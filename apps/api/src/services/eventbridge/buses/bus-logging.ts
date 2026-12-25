@@ -6,6 +6,8 @@ import {
   DeleteDeliveryDestinationCommand,
   DeleteDeliverySourceCommand,
   type Delivery,
+  type DeliveryDestination,
+  type DeliverySource,
   paginateDescribeDeliveries,
   paginateDescribeDeliveryDestinations,
   paginateDescribeDeliverySources,
@@ -14,6 +16,7 @@ import {
 } from '@aws-sdk/client-cloudwatch-logs';
 import type { IncludeDetail, Level, LogConfig } from '@aws-sdk/client-eventbridge';
 import { z } from 'zod';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { ensureLogGroup, logGroupArn, logGroupNameFromArn } from '../targets/log-group.js';
 
@@ -30,10 +33,13 @@ export const busLoggingSchema = z.object({
     .regex(/^[\w./#-]{1,512}$/, 'Log group names use letters, numbers and . _ - / #'),
 });
 
-export type BusLoggingInput = z.infer<typeof busLoggingSchema>;
+/** Without a log group, the records keep going where they go now. */
+export const busLoggingChangeSchema = busLoggingSchema.partial({ logGroupName: true });
+
+export type BusLoggingInput = z.infer<typeof busLoggingChangeSchema>;
 
 export interface BusLogging {
-  level: Level;
+  level: Exclude<Level, 'OFF'>;
   includesDetail: boolean;
   /** Null when the records go to no CloudWatch log group. */
   logGroupName: string | null;
@@ -41,8 +47,8 @@ export interface BusLogging {
 
 interface BusDelivery {
   delivery: Delivery;
-  logType: string | undefined;
-  logGroupName: string | null;
+  source: DeliverySource;
+  destination: DeliveryDestination | null;
 }
 
 /** Both members are always sent, because the service refuses one without the other. */
@@ -64,19 +70,21 @@ function logTypeOf(level: Level): string {
   return level === 'ERROR' ? 'ERROR_LOGS' : 'INFO_LOGS';
 }
 
-async function findLogGroupName(
+async function findDestination(
   client: CloudWatchLogsClient,
   destinationArn: string | undefined,
-): Promise<string | null> {
+): Promise<DeliveryDestination | null> {
   for await (const page of paginateDescribeDeliveryDestinations({ client }, {})) {
     const destination = page.deliveryDestinations?.find(({ arn }) => arn === destinationArn);
-    if (destination) {
-      return logGroupNameFromArn(
-        destination.deliveryDestinationConfiguration?.destinationResourceArn,
-      );
-    }
+    if (destination) return destination;
   }
   return null;
+}
+
+function logGroupNameOf(delivery: BusDelivery | null): string | null {
+  return logGroupNameFromArn(
+    delivery?.destination?.deliveryDestinationConfiguration?.destinationResourceArn,
+  );
 }
 
 /** The delivery that carries the records of the bus to a log group. A bus can have one. */
@@ -85,26 +93,24 @@ async function findBusDelivery(
   busArn: string,
 ): Promise<BusDelivery | null> {
   const client = context.logs();
-  const logTypes = new Map<string, string | undefined>();
+  const sources = new Map<string, DeliverySource>();
   for await (const page of paginateDescribeDeliverySources({ client }, {})) {
     for (const source of page.deliverySources ?? []) {
       if (source.name && source.resourceArns?.includes(busArn)) {
-        logTypes.set(source.name, source.logType);
+        sources.set(source.name, source);
       }
     }
   }
-  if (logTypes.size === 0) return null;
+  if (sources.size === 0) return null;
   for await (const page of paginateDescribeDeliveries({ client }, {})) {
     const delivery = page.deliveries?.find(
       ({ deliverySourceName, deliveryDestinationType }) =>
-        deliveryDestinationType === LOG_GROUP_DESTINATION && logTypes.has(deliverySourceName ?? ''),
+        deliveryDestinationType === LOG_GROUP_DESTINATION && sources.has(deliverySourceName ?? ''),
     );
-    if (delivery) {
-      return {
-        delivery,
-        logType: logTypes.get(delivery.deliverySourceName ?? ''),
-        logGroupName: await findLogGroupName(client, delivery.deliveryDestinationArn),
-      };
+    const source = sources.get(delivery?.deliverySourceName ?? '');
+    if (delivery && source) {
+      const destination = await findDestination(client, delivery.deliveryDestinationArn);
+      return { delivery, source, destination };
     }
   }
   return null;
@@ -119,20 +125,55 @@ export async function getBusLogging(
   return {
     level: config.Level,
     includesDetail: config.IncludeDetail === 'FULL',
-    logGroupName: (await findBusDelivery(context, busArn))?.logGroupName ?? null,
+    logGroupName: logGroupNameOf(await findBusDelivery(context, busArn)),
   };
 }
 
+/** Registers how to put back what it deletes. */
 async function removeDelivery(
   client: CloudWatchLogsClient,
-  { id, deliverySourceName, deliveryDestinationArn }: Delivery,
+  busArn: string,
+  { delivery, source, destination }: BusDelivery,
+  onFailure: OnFailure,
 ): Promise<void> {
+  const { id, deliverySourceName, deliveryDestinationArn } = delivery;
   await client.send(new DeleteDeliveryCommand({ id }));
+  onFailure(() =>
+    client.send(
+      new CreateDeliveryCommand({
+        deliverySourceName,
+        deliveryDestinationArn,
+        recordFields: delivery.recordFields,
+        fieldDelimiter: delivery.fieldDelimiter || undefined,
+        tags: delivery.tags,
+      }),
+    ),
+  );
   // A source or a destination that someone else named may serve other deliveries too
   if (!deliverySourceName?.startsWith(DELIVERY_NAME_PREFIX)) return;
   await client.send(new DeleteDeliverySourceCommand({ name: deliverySourceName }));
+  onFailure(() =>
+    client.send(
+      new PutDeliverySourceCommand({
+        name: deliverySourceName,
+        resourceArn: busArn,
+        logType: source.logType,
+        tags: source.tags,
+      }),
+    ),
+  );
   if (deliveryDestinationArn?.endsWith(`:${deliverySourceName}`)) {
     await client.send(new DeleteDeliveryDestinationCommand({ name: deliverySourceName }));
+    onFailure(() =>
+      client.send(
+        new PutDeliveryDestinationCommand({
+          name: deliverySourceName,
+          outputFormat: destination?.outputFormat,
+          deliveryDestinationConfiguration: destination?.deliveryDestinationConfiguration,
+          tags: destination?.tags,
+        }),
+      ),
+    );
   }
 }
 
@@ -142,30 +183,35 @@ export async function removeBusLogDelivery(
   busArn: string,
 ): Promise<void> {
   const current = await findBusDelivery(context, busArn);
-  if (current) await removeDelivery(context.logs(), current.delivery);
+  // The bus is gone, so there is nothing to put back
+  if (current) await removeDelivery(context.logs(), busArn, current, () => undefined);
 }
 
 /**
  * A bus only writes records. Where they go is a delivery in CloudWatch Logs from the bus to a
- * log group, which the console creates together with the bus.
+ * log group, which the console creates together with the bus. The old delivery has to go first, as
+ * a bus can have one, so every step registers how to undo it.
  */
 export async function setBusLogDelivery(
   context: EventBridgeContext,
   busArn: string,
   logging: BusLoggingInput | undefined,
+  onFailure: OnFailure,
 ): Promise<void> {
+  // Without a log group, the records go to a place that Playground doesn't manage
+  if (logging && !logging.logGroupName) return;
   const client = context.logs();
   const current = await findBusDelivery(context, busArn);
   const isUnchanged =
     logging !== undefined &&
-    current?.logGroupName === logging.logGroupName &&
-    current.logType === logTypeOf(logging.level);
+    logGroupNameOf(current) === logging.logGroupName &&
+    current?.source.logType === logTypeOf(logging.level);
   if (isUnchanged) return;
-  if (current) await removeDelivery(client, current.delivery);
-  if (!logging) return;
+  if (logging?.logGroupName) await ensureLogGroup(context, logging.logGroupName);
+  if (current) await removeDelivery(client, busArn, current, onFailure);
+  if (!logging?.logGroupName) return;
 
   const name = deliveryName(busArn);
-  await ensureLogGroup(context, logging.logGroupName);
   await client.send(
     new PutDeliverySourceCommand({
       name,
@@ -173,6 +219,7 @@ export async function setBusLogDelivery(
       logType: logTypeOf(logging.level),
     }),
   );
+  onFailure(() => client.send(new DeleteDeliverySourceCommand({ name })));
   const { deliveryDestination } = await client.send(
     new PutDeliveryDestinationCommand({
       name,
@@ -181,10 +228,14 @@ export async function setBusLogDelivery(
       },
     }),
   );
-  await client.send(
+  onFailure(() => client.send(new DeleteDeliveryDestinationCommand({ name })));
+  const { delivery } = await client.send(
     new CreateDeliveryCommand({
       deliverySourceName: name,
       deliveryDestinationArn: deliveryDestination?.arn,
+      // A choice of fields was made for the bus, not for the log group
+      recordFields: current?.delivery.recordFields,
     }),
   );
+  onFailure(() => client.send(new DeleteDeliveryCommand({ id: delivery?.id })));
 }

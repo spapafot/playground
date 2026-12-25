@@ -1,7 +1,8 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { type ApiError, isChangedSinceOpened } from '../../../api/client';
 import { useReportError } from '../../../shell/notifications';
 import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
@@ -14,7 +15,7 @@ import {
   validateSchedulePattern,
   validateScheduleSettings,
 } from './schedule-form-model';
-import { validateScheduleTarget } from './schedule-target-model';
+import { validateScheduleTargetChanges } from './schedule-target-model';
 import { SchedulePatternStep } from './SchedulePatternStep';
 import { ScheduleReviewStep } from './ScheduleReviewStep';
 import type { ScheduleInput, ScheduleRef } from './scheduler-types';
@@ -25,22 +26,37 @@ const NO_SETTINGS_ERRORS = { delivery: {}, role: null };
 
 interface ScheduleWizardProps {
   mode: 'create' | 'edit';
-  initialValues: ScheduleFormValues;
-  /** Creates or updates the schedule. A rejection is shown as a flash message. */
+  values: ScheduleFormValues;
+  onChange: (changes: Partial<ScheduleFormValues>) => void;
+  /** The values of the schedule to edit as it is stored. */
+  opened?: ScheduleFormValues;
+  /** Shown below the review, above the buttons. */
+  notice?: ReactNode;
+  /**
+   * Creates or updates the schedule. A rejection is shown as a flash message, except for a change
+   * made elsewhere, which is for the notice.
+   */
   onSave: (schedule: ScheduleRef, input: ScheduleInput) => Promise<void>;
   onCancel: () => void;
 }
 
 /** Built without a capture. */
-export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: ScheduleWizardProps) {
+export function ScheduleWizard({
+  mode,
+  values,
+  onChange: change,
+  opened,
+  notice,
+  onSave,
+  onCancel,
+}: ScheduleWizardProps) {
   const reportError = useReportError();
-  const [values, setValues] = useState(initialValues);
   const [isSaving, setIsSaving] = useState(false);
   const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
   const nameError = rejectedNameError(rejectedName, values.name);
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
     (stepIndex) =>
-      isScheduleStepValid(stepIndex, values) &&
+      isScheduleStepValid(stepIndex, values, opened) &&
       !(stepIndex === SCHEDULE_STEP.pattern && nameError !== undefined),
     SCHEDULE_STEP.review,
   );
@@ -51,10 +67,6 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
     'Settings',
     `Review and ${verb} schedule`,
   ];
-
-  function change(changes: Partial<ScheduleFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   async function discardRole(roleName: string): Promise<void> {
     try {
@@ -89,7 +101,7 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
       if (mode === 'create' && isConflict(error)) {
         setRejectedName({ name: values.name.trim(), message: error.message });
         setActiveStepIndex(SCHEDULE_STEP.pattern);
-      } else {
+      } else if (!isChangedSinceOpened(error)) {
         reportError(error as ApiError, `Failed to ${verb} schedule`);
       }
     } finally {
@@ -127,7 +139,9 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
             <ScheduleTargetStep
               target={values.target}
               errors={
-                showsErrors(SCHEDULE_STEP.target) ? validateScheduleTarget(values.target) : {}
+                showsErrors(SCHEDULE_STEP.target)
+                  ? validateScheduleTargetChanges(values.target, opened?.target)
+                  : {}
               }
               onChange={(target) => change({ target })}
             />
@@ -150,11 +164,14 @@ export function ScheduleWizard({ mode, initialValues, onSave, onCancel }: Schedu
         {
           title: stepTitles[SCHEDULE_STEP.review] ?? '',
           content: (
-            <ScheduleReviewStep
-              values={values}
-              stepTitles={stepTitles}
-              onEdit={setActiveStepIndex}
-            />
+            <SpaceBetween size="l">
+              <ScheduleReviewStep
+                values={values}
+                stepTitles={stepTitles}
+                onEdit={setActiveStepIndex}
+              />
+              {notice}
+            </SpaceBetween>
           ),
         },
       ]}

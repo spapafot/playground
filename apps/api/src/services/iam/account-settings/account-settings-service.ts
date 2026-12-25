@@ -9,12 +9,17 @@ import {
   UpdateAccountPasswordPolicyCommand,
   type PasswordPolicy as SdkPasswordPolicy,
 } from '@aws-sdk/client-iam';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { isNoSuchEntity } from '../iam-common.js';
 import type { IamContext } from '../iam-context.js';
 
 /** The minimum IAM applies when an account has no password policy of its own. */
 const SDK_MINIMUM_PASSWORD_LENGTH = 6;
 const GLOBAL_ENDPOINT_V2_TOKEN = 2;
+const SUBJECT = 'The password policy';
+/** Only passwords that expire can need an administrator after that. */
+const EXPIRY_FIELDS = ['maxPasswordAge', 'hardExpiry'] as const;
 
 export interface PasswordPolicy {
   minimumPasswordLength: number;
@@ -82,11 +87,32 @@ export async function getPasswordPolicy(
   }
 }
 
-/** UpdateAccountPasswordPolicy resets every setting it is not given, so all are sent. */
+/** What the user changed since `loaded` on top of the policy as it is now. */
+async function mergePasswordPolicy(
+  context: IamContext,
+  edited: PasswordPolicy,
+  loaded: PasswordPolicy | null | undefined,
+): Promise<PasswordPolicy> {
+  if (loaded === undefined) return edited;
+  const current = await getPasswordPolicy(context);
+  if (loaded && current) {
+    return mergeEdit(SUBJECT, { current, edited, loaded }, { units: [EXPIRY_FIELDS] });
+  }
+  // From or to the IAM default there is no single setting to compare
+  assertLoadedState(SUBJECT, loaded, current);
+  return edited;
+}
+
+/**
+ * UpdateAccountPasswordPolicy resets every setting it is not given, so all are sent. `loaded` is
+ * the policy that the page was opened with, null for the IAM default.
+ */
 export async function updatePasswordPolicy(
   context: IamContext,
-  policy: PasswordPolicy,
+  edited: PasswordPolicy,
+  loaded?: PasswordPolicy | null,
 ): Promise<void> {
+  const policy = await mergePasswordPolicy(context, edited, loaded);
   await context.iam().send(
     new UpdateAccountPasswordPolicyCommand({
       MinimumPasswordLength: policy.minimumPasswordLength,

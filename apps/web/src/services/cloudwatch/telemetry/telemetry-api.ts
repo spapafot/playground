@@ -16,7 +16,7 @@ import type {
   TelemetryPipelineDetail,
   TelemetryPipelineSummary,
   TelemetryRuleDetail,
-  TelemetryRuleSettings,
+  TelemetryRuleEdit,
   TelemetryRuleSummary,
 } from './telemetry-types';
 
@@ -65,11 +65,14 @@ export const telemetryApi = {
       })
     ).rule,
 
-  updateRule: async (name: string, settings: TelemetryRuleSettings): Promise<TelemetryRuleDetail> =>
+  updateRule: async (
+    name: string,
+    { settings, loaded }: TelemetryRuleEdit,
+  ): Promise<TelemetryRuleDetail> =>
     (
       await request<{ rule: TelemetryRuleDetail }>(rulePath(name), {
         method: 'PUT',
-        body: settings,
+        body: { ...settings, loaded },
       })
     ).rule,
 
@@ -94,11 +97,15 @@ export const telemetryApi = {
       })
     ).pipeline,
 
-  updatePipeline: async (name: string, configuration: string): Promise<TelemetryPipelineDetail> =>
+  /** `loaded` is the configuration that the page was opened with. */
+  updatePipeline: async (
+    name: string,
+    edit: { configuration: string; loaded: string },
+  ): Promise<TelemetryPipelineDetail> =>
     (
       await request<{ pipeline: TelemetryPipelineDetail }>(pipelinePath(name), {
         method: 'PUT',
-        body: { configuration },
+        body: edit,
       })
     ).pipeline,
 

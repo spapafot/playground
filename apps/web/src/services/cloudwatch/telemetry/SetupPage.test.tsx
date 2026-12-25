@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { cloudwatchApiUrls } from '../cloudwatch-test-data';
 import { telemetryApiUrls } from './telemetry-test-data';
@@ -107,8 +108,62 @@ describe('SetupPage', () => {
         enableTagEnrichment: true,
         includeFilters: [],
         excludeFilters: [{ namespace: 'AWS/Lambda', metricNames: ['Errors'] }],
+        loaded: {
+          status: 'Stopped',
+          enableTagEnrichment: false,
+          includeFilters: [],
+          excludeFilters: [],
+        },
       },
     ]);
     expect(await screen.findByText('AWS/Lambda (Errors)')).toBeVisible();
+  });
+
+  it('should keep the edited settings when OTel enrichment changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = telemetryApiUrls.otelEnrichment;
+    const running = { ...STOPPED_OTEL, status: 'Running', enableTagEnrichment: true };
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { otelEnrichment: running },
+        after: { otelEnrichment: STOPPED_OTEL },
+        saved: { status: 200, body: { otelEnrichment: running } },
+      }),
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.enrichment]: {
+        body: { enrichment: { status: 'Stopped', resourceExplorerViewArn: null } },
+      },
+    });
+    renderApp('/cloudwatch/setup');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit OTel enrichment' });
+    const tagLabels = within(dialog).getByRole('checkbox', {
+      name: /^Include resource tag labels/,
+    });
+    await user.click(tagLabels);
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(
+      await within(dialog).findByText('OTel enrichment changed since you opened this page'),
+    ).toBeVisible();
+    expect(tagLabels).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('OTel enrichment was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      expect.objectContaining({
+        enableTagEnrichment: false,
+        loaded: expect.objectContaining({ status: 'Running' }) as unknown,
+      }),
+      expect.objectContaining({
+        enableTagEnrichment: false,
+        loaded: expect.objectContaining({ status: 'Stopped' }) as unknown,
+      }),
+    ]);
   });
 });

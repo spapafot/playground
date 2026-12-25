@@ -67,6 +67,37 @@ describeLive('CloudWatch dashboards against the emulator', () => {
     expect(afterDelete.status).toBe(404);
   });
 
+  it('should refuse a save that started from an old body, and take the second one', async () => {
+    // Arrange
+    const name = uniqueName('lc-eve-dash');
+    const textBody = (markdown: string) =>
+      JSON.stringify({ widgets: [{ type: 'text', properties: { markdown } }] });
+    await sendJson('/api/cloudwatch/dashboards', 'POST', { name, body: textBody('opened') });
+    await sendJson(dashboardPath(name), 'PUT', { body: textBody('changed elsewhere') });
+
+    try {
+      // Act
+      const refused = await sendJson(dashboardPath(name), 'PUT', {
+        body: textBody('mine'),
+        loaded: textBody('opened'),
+      });
+      const afterRefusal = await app.request(dashboardPath(name));
+      const saved = await sendJson(dashboardPath(name), 'PUT', {
+        body: textBody('mine'),
+        loaded: textBody('changed elsewhere'),
+      });
+
+      // Assert
+      expect(refused.status).toBe(409);
+      expect(((await afterRefusal.json()) as { dashboard: DashboardDetail }).dashboard.body).toBe(
+        textBody('changed elsewhere'),
+      );
+      expect(saved.status).toBe(200);
+    } finally {
+      await app.request(dashboardPath(name), { method: 'DELETE' });
+    }
+  });
+
   it('should save a dashboard as another and rename it with its tags', async () => {
     // Arrange
     const name = uniqueName('lc-cw-dash');

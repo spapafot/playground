@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../iam-types';
 
 export type ExternalAccessType = 'ACCOUNT' | 'ORGANIZATION';
 export type FindingStatus = 'ACTIVE' | 'ARCHIVED' | 'RESOLVED';
@@ -58,6 +59,11 @@ export interface ArchiveRuleInput {
   archiveActiveFindings: boolean;
 }
 
+export interface ArchiveRuleEdit extends ArchiveRuleInput {
+  /** The criteria that the page was opened with. */
+  loaded: Pick<ArchiveRule, 'criteria'>;
+}
+
 const ANALYZERS_PATH = '/iam/access-analyzer/analyzers';
 
 function analyzerPath(name: string): string {
@@ -78,8 +84,8 @@ export const accessAnalyzerApi = {
       .analyzer,
   deleteAnalyzer: (name: string): Promise<void> =>
     request<void>(analyzerPath(name), { method: 'DELETE' }),
-  setAnalyzerTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${analyzerPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setAnalyzerTags: (name: string, change: TagsChange): Promise<void> =>
+    request<void>(`${analyzerPath(name)}/tags`, { method: 'PUT', body: change }),
   listFindings: async (analyzerName: string, status?: FindingStatus): Promise<Finding[]> =>
     (
       await request<{ findings: Finding[] }>(
@@ -115,9 +121,9 @@ export const accessAnalyzerApi = {
   updateArchiveRule: (
     analyzerName: string,
     ruleName: string,
-    input: ArchiveRuleInput,
+    edit: ArchiveRuleEdit,
   ): Promise<void> =>
-    request<void>(rulePath(analyzerName, ruleName), { method: 'PUT', body: input }),
+    request<void>(rulePath(analyzerName, ruleName), { method: 'PUT', body: edit }),
   deleteArchiveRule: (analyzerName: string, ruleName: string): Promise<void> =>
     request<void>(rulePath(analyzerName, ruleName), { method: 'DELETE' }),
   /** Archives the analyzer's active findings that match the rule. */

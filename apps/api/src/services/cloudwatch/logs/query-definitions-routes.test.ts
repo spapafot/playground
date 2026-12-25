@@ -70,12 +70,16 @@ describe('saved query routes', () => {
     const body = { name: 'errors', queryString: 'fields @message', logGroupNames: ['orders'] };
 
     // Act
-    const updated = await send(routes, `/query-definitions/${QUERY_ID}`, 'PUT', body);
+    const loaded = { ...body, name: 'warnings' };
+    const updated = await send(routes, `/query-definitions/${QUERY_ID}`, 'PUT', {
+      ...body,
+      loaded,
+    });
     const deleted = await send(routes, `/query-definitions/${QUERY_ID}`, 'DELETE');
 
     // Assert
     expect([updated.status, deleted.status]).toEqual([204, 204]);
-    expect(service.updateSavedQuery).toHaveBeenCalledWith(QUERY_ID, body);
+    expect(service.updateSavedQuery).toHaveBeenCalledWith(QUERY_ID, body, loaded);
     expect(service.deleteSavedQuery).toHaveBeenCalledWith(QUERY_ID);
   });
 

@@ -9,9 +9,11 @@ import {
 
 import { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import type { TagsChange } from '../components/ManageTagsModal';
 import { alarmsApi } from './alarms-api';
 import type {
   AlarmContributor,
+  AlarmEdit,
   AlarmHistoryEntry,
   AlarmSummary,
   CompositeAlarmSettings,
@@ -20,7 +22,7 @@ import type {
   CreateLogAlarmInput,
   CreateQueryAlarmInput,
   LogAlarmSettings,
-  QueryAlarmSettings,
+  QueryAlarmEdit,
   CreateMuteRuleInput,
   MetricAlarmEdit,
   MutedAlarm,
@@ -214,11 +216,11 @@ export function useCreateLogAlarm(): UseMutationResult<
 
 export function useUpdateLogAlarm(
   name: string,
-): UseMutationResult<AlarmSummary, ApiError, LogAlarmSettings> {
+): UseMutationResult<AlarmSummary, ApiError, AlarmEdit<LogAlarmSettings>> {
   const queryClient = useQueryClient();
-  return useMutation<AlarmSummary, ApiError, LogAlarmSettings>({
-    mutationFn: (settings) => alarmsApi.updateLogAlarm(name, settings),
-    onSuccess: () => invalidateAfterSave(queryClient),
+  return useMutation<AlarmSummary, ApiError, AlarmEdit<LogAlarmSettings>>({
+    mutationFn: (edit) => alarmsApi.updateLogAlarm(name, edit),
+    onSettled: () => invalidateAfterSave(queryClient),
   });
 }
 
@@ -236,11 +238,11 @@ export function useCreateQueryAlarm(): UseMutationResult<
 
 export function useUpdateQueryAlarm(
   name: string,
-): UseMutationResult<AlarmSummary, ApiError, QueryAlarmSettings> {
+): UseMutationResult<AlarmSummary, ApiError, QueryAlarmEdit> {
   const queryClient = useQueryClient();
-  return useMutation<AlarmSummary, ApiError, QueryAlarmSettings>({
-    mutationFn: (settings) => alarmsApi.updateQueryAlarm(name, settings),
-    onSuccess: () => invalidateAfterSave(queryClient),
+  return useMutation<AlarmSummary, ApiError, QueryAlarmEdit>({
+    mutationFn: (edit) => alarmsApi.updateQueryAlarm(name, edit),
+    onSettled: () => invalidateAfterSave(queryClient),
   });
 }
 
@@ -275,11 +277,11 @@ export function useCreateCompositeAlarm(): UseMutationResult<
 
 export function useUpdateCompositeAlarm(
   name: string,
-): UseMutationResult<AlarmSummary, ApiError, CompositeAlarmSettings> {
+): UseMutationResult<AlarmSummary, ApiError, AlarmEdit<CompositeAlarmSettings>> {
   const queryClient = useQueryClient();
-  return useMutation<AlarmSummary, ApiError, CompositeAlarmSettings>({
-    mutationFn: (settings) => alarmsApi.updateCompositeAlarm(name, settings),
-    onSuccess: () => invalidateAfterSave(queryClient),
+  return useMutation<AlarmSummary, ApiError, AlarmEdit<CompositeAlarmSettings>>({
+    mutationFn: (edit) => alarmsApi.updateCompositeAlarm(name, edit),
+    onSettled: () => invalidateAfterSave(queryClient),
   });
 }
 
@@ -290,12 +292,10 @@ export function useAlarmTags(name: string): UseQueryResult<Record<string, string
   });
 }
 
-export function useSetAlarmTags(
-  name: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+export function useSetAlarmTags(name: string): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => alarmsApi.setAlarmTags(name, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => alarmsApi.setAlarmTags(name, change),
     onSettled: () => queryClient.invalidateQueries({ queryKey: alarmsQueryKeys.tags(name) }),
   });
 }
@@ -364,22 +364,18 @@ export function useCreateMuteRule(): UseMutationResult<
   });
 }
 
-export interface UpdateMuteRuleVariables {
-  name: string;
-  settings: MuteRuleSettings;
-}
-
-export function useUpdateMuteRule(): UseMutationResult<
-  MuteRuleDetail,
-  ApiError,
-  UpdateMuteRuleVariables
-> {
+export function useUpdateMuteRule(
+  name: string,
+): UseMutationResult<MuteRuleDetail, ApiError, AlarmEdit<MuteRuleSettings>> {
   const queryClient = useQueryClient();
-  return useMutation<MuteRuleDetail, ApiError, UpdateMuteRuleVariables>({
-    mutationFn: ({ name, settings }) => alarmsApi.updateMuteRule(name, settings),
-    onSuccess: async (rule) => {
-      queryClient.setQueryData(alarmsQueryKeys.muteRule(rule.name), rule);
-      await invalidateMuteRules(queryClient);
+  return useMutation<MuteRuleDetail, ApiError, AlarmEdit<MuteRuleSettings>>({
+    mutationFn: (edit) => alarmsApi.updateMuteRule(name, edit),
+    // Also after a failure: the rule may have changed elsewhere
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: alarmsQueryKeys.muteRule(name) }),
+        invalidateMuteRules(queryClient),
+      ]);
     },
   });
 }

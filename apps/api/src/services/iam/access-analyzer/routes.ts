@@ -52,27 +52,45 @@ const tagsSchema = z
   .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
   .refine((tags) => Object.keys(tags).length <= MAX_TAGS, `Add at most ${MAX_TAGS} tags`);
 
-const criterionSchema = z
-  .object({
-    key: z.enum(ARCHIVE_RULE_KEYS),
-    operator: z.enum(CRITERION_OPERATORS),
-    values: z.array(z.string().min(1)),
-  })
-  .refine(
-    (criterion) =>
-      criterion.operator === 'exists'
-        ? criterion.values.length <= 1 && ['true', 'false'].includes(criterion.values[0] ?? 'true')
-        : criterion.values.length > 0,
-    'Enter at least one value',
-  );
+const updateTagsSchema = z.object({
+  tags: tagsSchema,
+  /** The tags that the dialog was opened with. They are only compared. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});
+
+function criterionSchema<Key extends z.ZodType<string>>(key: Key) {
+  return z
+    .object({
+      key,
+      operator: z.enum(CRITERION_OPERATORS),
+      values: z.array(z.string().min(1)),
+    })
+    .refine(
+      ({ operator, values }) =>
+        operator === 'exists'
+          ? values.length <= 1 && ['true', 'false'].includes(values[0] ?? 'true')
+          : values.length > 0,
+      'Enter at least one value',
+    );
+}
 
 const criteriaSchema = z
-  .array(criterionSchema)
+  .array(criterionSchema(z.enum(ARCHIVE_RULE_KEYS)))
   .min(1, 'Add at least one criterion')
   .max(MAX_CRITERIA)
   .refine(
     (criteria) => new Set(criteria.map((criterion) => criterion.key)).size === criteria.length,
     'Use each property once',
+  );
+
+/** A stored rule can have other properties, and a property with several operators. They stay. */
+const editedCriteriaSchema = z
+  .array(criterionSchema(z.string().min(1)))
+  .min(1, 'Add at least one criterion')
+  .refine(
+    (criteria) =>
+      new Set(criteria.map(({ key, operator }) => `${key} ${operator}`)).size === criteria.length,
+    'Use each property and operator once',
   );
 
 const createAnalyzerSchema = z.object({
@@ -88,8 +106,20 @@ const createArchiveRuleSchema = z.object({
 });
 
 const updateArchiveRuleSchema = z.object({
-  criteria: criteriaSchema,
+  criteria: editedCriteriaSchema,
   archiveActiveFindings: z.boolean().default(false),
+  /** The criteria that the page was opened with, which can have keys that the form lacks. */
+  loaded: z
+    .object({
+      criteria: z.array(
+        z.object({
+          key: z.string(),
+          operator: z.enum(CRITERION_OPERATORS),
+          values: z.array(z.string()),
+        }),
+      ),
+    })
+    .optional(),
 });
 
 const findingsQuerySchema = z.object({ status: z.enum(FINDING_STATUSES).optional() });
@@ -111,9 +141,9 @@ export function createAccessAnalyzerRoutes(context: IamContext): Hono {
   });
   routes.put(
     '/access-analyzer/analyzers/:name/tags',
-    validate('json', z.object({ tags: tagsSchema })),
+    validate('json', updateTagsSchema),
     async (c) => {
-      await setAnalyzerTags(context, c.req.param('name'), c.req.valid('json').tags);
+      await setAnalyzerTags(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     },
   );
@@ -157,12 +187,8 @@ export function createAccessAnalyzerRoutes(context: IamContext): Hono {
     '/access-analyzer/analyzers/:name/archive-rules/:rule',
     validate('json', updateArchiveRuleSchema),
     async (c) => {
-      await updateArchiveRule(
-        context,
-        c.req.param('name'),
-        c.req.param('rule'),
-        c.req.valid('json'),
-      );
+      const { loaded, ...input } = c.req.valid('json');
+      await updateArchiveRule(context, c.req.param('name'), c.req.param('rule'), input, loaded);
       return c.body(null, 204);
     },
   );

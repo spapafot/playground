@@ -250,7 +250,10 @@ describe('IAM routes', () => {
 
     // Assert
     expect(response).toEqual({ status: 201, body: { version: { versionId: 'v2' } } });
-    expect(service.createPolicyVersion).toHaveBeenCalledWith(POLICY_ARN, TRUST_POLICY, true);
+    expect(service.createPolicyVersion).toHaveBeenCalledWith(POLICY_ARN, {
+      document: TRUST_POLICY,
+      setAsDefault: true,
+    });
   });
 
   it('should remove a member from a group with the user and group in the right order', async () => {

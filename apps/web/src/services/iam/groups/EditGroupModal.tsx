@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { iamPaths } from '../iam-paths';
 import { useRenameGroup } from '../iam-queries';
@@ -22,7 +23,6 @@ interface EditGroupModalProps {
 export function EditGroupModal({ groupName, onDismiss }: EditGroupModalProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const renameGroup = useRenameGroup(groupName);
   const [newGroupName, setNewGroupName] = useState(groupName);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -46,9 +46,7 @@ export function EditGroupModal({ groupName, onDismiss }: EditGroupModalProps) {
       onError: (error: ApiError) => {
         if (error.status === HTTP_CONFLICT) {
           setRejection({ name: trimmedName, message: error.message });
-          return;
         }
-        reportError(error, 'Failed to update the user group');
       },
     });
   }
@@ -58,6 +56,11 @@ export function EditGroupModal({ groupName, onDismiss }: EditGroupModalProps) {
       title="Edit user group"
       confirmLabel="Save changes"
       loading={renameGroup.isPending}
+      error={
+        renameGroup.error?.status === HTTP_CONFLICT
+          ? undefined
+          : dialogFailure(renameGroup.error, 'Failed to update the user group')
+      }
       disabled={trimmedName === groupName}
       onConfirm={save}
       onDismiss={onDismiss}

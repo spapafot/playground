@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventBusDetail,
@@ -129,8 +130,16 @@ describe('event bus settings', () => {
 
       // Assert
       expect(await screen.findByText(`Event bus ${BUS_NAME} was saved.`)).toBeInTheDocument();
+      const kept = { description: 'Order events', kmsKeyIdentifier: KEY_ARN };
       expect(getRequestBodies(fetchMock, 'PUT', BUS_API_PATH)).toEqual([
-        { description: 'Order events', kmsKeyIdentifier: KEY_ARN },
+        {
+          ...kept,
+          loaded: {
+            ...kept,
+            deadLetterQueueArn: QUEUE_ARN,
+            logging: ordersBus.logging,
+          },
+        },
       ]);
     });
 
@@ -152,9 +161,61 @@ describe('event bus settings', () => {
       // Assert
       await screen.findByText('Event bus default was saved.');
       expect(getRequestBodies(fetchMock, 'PUT', eventBusApiPath('default'))).toEqual([
-        { description: 'Main bus' },
+        { description: 'Main bus', loaded: {} },
       ]);
     });
+  });
+
+  it('should show the choice again when the logs were switched off elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockBusApi(
+      ordersBus,
+      changedElsewhere({
+        read: `GET ${BUS_API_PATH}`,
+        save: `PUT ${BUS_API_PATH}`,
+        before: { eventBus: ordersBus },
+        after: { eventBus: { ...ordersBus, description: 'Elsewhere', logging: null } },
+        saved: { status: 200, body: { arn: ordersBus.arn } },
+      }),
+    );
+    renderApp(eventbridgePaths.editEventBus(BUS_NAME));
+    await screen.findByRole('combobox', { name: 'Dead-letter queue' });
+    await chooseLogLevel(user, 'Error');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The event bus changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`Event bus ${BUS_NAME} was saved.`);
+    const kept = {
+      description: 'Elsewhere',
+      kmsKeyIdentifier: KEY_ARN,
+      deadLetterQueueArn: QUEUE_ARN,
+    };
+    expect(getRequestBodies(fetchMock, 'PUT', BUS_API_PATH)[1]).toEqual({
+      ...kept,
+      logging: { ...ordersBus.logging, level: 'ERROR' },
+      loaded: kept,
+    });
+  });
+
+  it('should send nothing for an unchanged bus that logs to another place', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const logging = { level: 'INFO' as const, includesDetail: false, logGroupName: null };
+    const fetchMock = mockBusApi({ ...ordersBus, logging });
+    renderApp(eventbridgePaths.editEventBus(BUS_NAME));
+    expect(await screen.findByText(/The records go to no log group now/)).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: BUS_NAME })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', BUS_API_PATH)).toEqual([]);
   });
 
   describe('Manage permissions', () => {
@@ -194,7 +255,43 @@ describe('event bus settings', () => {
       fireEvent.change(editor, { target: { value: '' } });
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       await screen.findByText(`The policy of ${BUS_NAME} was saved.`);
-      expect(getRequestBodies(fetchMock, 'DELETE', `${BUS_API_PATH}/policy`)).toHaveLength(1);
+      expect(getRequestBodies(fetchMock, 'DELETE', `${BUS_API_PATH}/policy`)).toEqual([
+        { loaded: '{}' },
+      ]);
+    });
+
+    it('should keep the typed policy when another one was stored meanwhile', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const [before, elsewhere, mine] = ['before', 'elsewhere', 'mine'].map(
+        (Sid) => `{"Statement":[{"Sid":"${Sid}"}]}`,
+      ) as [string, string, string];
+      const eventBus = createEventBusDetail({ name: BUS_NAME, policy: before });
+      const fetchMock = mockBusApi(
+        eventBus,
+        changedElsewhere({
+          read: `GET ${BUS_API_PATH}`,
+          save: `PUT ${BUS_API_PATH}/policy`,
+          before: { eventBus },
+          after: { eventBus: { ...eventBus, policy: elsewhere } },
+        }),
+      );
+      renderApp(eventbridgePaths.eventBusPolicy(BUS_NAME));
+      const editor = await screen.findByRole('textbox', { name: 'Resource-based policy' });
+      fireEvent.change(editor, { target: { value: mine } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+      expect(editor).toHaveValue(mine);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText(`The policy of ${BUS_NAME} was saved.`);
+      expect(getRequestBodies(fetchMock, 'PUT', `${BUS_API_PATH}/policy`)).toEqual([
+        { policy: mine, loaded: before },
+        { policy: mine, loaded: elsewhere },
+      ]);
     });
   });
 });

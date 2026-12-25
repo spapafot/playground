@@ -7,7 +7,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { OptionalLabel } from '../components/OptionalLabel';
@@ -34,10 +34,14 @@ const METHOD_OPTIONS = API_DESTINATION_HTTP_METHODS.map((method) => ({
 }));
 
 interface ApiDestinationFormProps {
-  initialValues: ApiDestinationFormValues;
+  values: ApiDestinationFormValues;
+  onChange: (changes: Partial<ApiDestinationFormValues>) => void;
   isEdit: boolean;
   isSaving: boolean;
-  onSubmit: (values: ApiDestinationFormValues) => void;
+  /** Shown above the buttons. */
+  notice?: ReactNode;
+  /** Called with values that passed the validation. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
@@ -109,26 +113,23 @@ function ConnectionFields({
 
 /** Built without a capture. Create API destination and Edit API destination. */
 export function ApiDestinationForm({
-  initialValues,
+  values,
+  onChange: change,
   isEdit,
   isSaving,
+  notice,
   onSubmit,
   onCancel,
 }: ApiDestinationFormProps) {
-  const [values, setValues] = useState(initialValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateApiDestinationForm(values, isEdit) : NO_ERRORS;
-
-  function change(changes: Partial<ApiDestinationFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (!hasApiDestinationFormErrors(validateApiDestinationForm(values, isEdit))) {
-      onSubmit(values);
+      onSubmit();
     }
   }
 
@@ -221,6 +222,7 @@ export function ApiDestinationForm({
           >
             <ConnectionFields values={values} errors={errors} onChange={change} />
           </Container>
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

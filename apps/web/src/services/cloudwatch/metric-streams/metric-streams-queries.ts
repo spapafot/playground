@@ -8,11 +8,12 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import type { TagsChange } from '../components/ManageTagsModal';
 import { metricStreamsApi } from './metric-streams-api';
 import type {
   CreateMetricStreamInput,
   MetricStreamDetail,
-  MetricStreamSettings,
+  MetricStreamEdit,
   MetricStreamSummary,
 } from './metric-streams-types';
 
@@ -60,11 +61,12 @@ export function useCreateMetricStream(): UseMutationResult<
 
 export function useUpdateMetricStream(
   name: string,
-): UseMutationResult<MetricStreamDetail, ApiError, MetricStreamSettings> {
+): UseMutationResult<MetricStreamDetail, ApiError, MetricStreamEdit> {
   const invalidate = useInvalidateStreams();
-  return useMutation<MetricStreamDetail, ApiError, MetricStreamSettings>({
-    mutationFn: (settings) => metricStreamsApi.updateStream(name, settings),
-    onSuccess: invalidate,
+  return useMutation<MetricStreamDetail, ApiError, MetricStreamEdit>({
+    mutationFn: (edit) => metricStreamsApi.updateStream(name, edit),
+    // Also after a failure: the stream may have changed elsewhere
+    onSettled: invalidate,
   });
 }
 
@@ -97,10 +99,10 @@ export function useSetMetricStreamRunning(): UseMutationResult<
 
 export function useSetMetricStreamTags(
   name: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, TagsChange> {
   const invalidate = useInvalidateStreams();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => metricStreamsApi.setTags(name, tags),
-    onSuccess: invalidate,
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => metricStreamsApi.setTags(name, change),
+    onSettled: invalidate,
   });
 }

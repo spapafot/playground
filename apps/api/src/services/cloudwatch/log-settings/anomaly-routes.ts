@@ -33,6 +33,15 @@ const updateDetectorSchema = z.object({
   evaluationFrequency,
   filterPattern: filterPattern.optional(),
   anomalyVisibilityTime: anomalyVisibilityTime.optional(),
+  // What the form was opened with: only what differs from it is saved
+  loaded: z
+    .object({
+      enabled: z.boolean(),
+      evaluationFrequency: evaluationFrequency.optional(),
+      filterPattern: z.string().optional(),
+      anomalyVisibilityTime: z.number().optional(),
+    })
+    .optional(),
 });
 
 const listAnomaliesQuery = z.object({ detectorArn: z.string().min(1).optional() });
@@ -51,7 +60,8 @@ export function createAnomalyRoutes(service: AnomalyDetectorsService) {
       return context.json({ anomalyDetector }, 201);
     })
     .put('/anomaly-detectors/:arn', validate('json', updateDetectorSchema), async (context) => {
-      await service.updateDetector(context.req.param('arn'), context.req.valid('json'));
+      const { loaded, ...edited } = context.req.valid('json');
+      await service.updateDetector(context.req.param('arn'), edited, loaded);
       return context.body(null, 204);
     })
     .delete('/anomaly-detectors/:arn', async (context) => {

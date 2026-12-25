@@ -15,10 +15,11 @@ import {
   TagPolicyCommand,
   UntagPolicyCommand,
 } from '@aws-sdk/client-iam';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { hasTags } from '../iam-common.js';
 import { removePermissionsBoundary } from '../permissions-boundaries/permissions-boundaries-service.js';
 import {
-  diffTags,
   type PolicyDetail,
   type PolicyEntity,
   type PolicySummary,
@@ -40,6 +41,13 @@ export interface CreatePolicyInput {
   description?: string;
   path?: string;
   tags?: Record<string, string>;
+}
+
+export interface CreatePolicyVersionInput {
+  document: string;
+  setAsDefault: boolean;
+  /** The default version that the document was made from. */
+  loaded?: { defaultVersionId: string };
 }
 
 export function createPoliciesService(getClient: () => IAMClient) {
@@ -144,9 +152,12 @@ export function createPoliciesService(getClient: () => IAMClient) {
 
   async function createPolicyVersion(
     policyArn: string,
-    document: string,
-    setAsDefault: boolean,
+    { document, setAsDefault, loaded }: CreatePolicyVersionInput,
   ): Promise<PolicyVersionSummary> {
+    if (loaded) {
+      const { DefaultVersionId: defaultVersionId } = await getSdkPolicy(policyArn);
+      assertLoadedState('The default version of the policy', loaded, { defaultVersionId });
+    }
     const response = await getClient().send(
       new CreatePolicyVersionCommand({
         PolicyArn: policyArn,
@@ -169,21 +180,13 @@ export function createPoliciesService(getClient: () => IAMClient) {
     );
   }
 
-  async function setPolicyTags(policyArn: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(
-      toTagMap((await getSdkPolicy(policyArn)).Tags),
-      tags,
-    );
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagPolicyCommand({ PolicyArn: policyArn, TagKeys: removedKeys }),
-      );
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
-        new TagPolicyCommand({ PolicyArn: policyArn, Tags: toTagList(changedTags) }),
-      );
-    }
+  async function setPolicyTags(policyArn: string, change: TagsChange): Promise<void> {
+    await saveTags(toTagMap((await getSdkPolicy(policyArn)).Tags), change, {
+      remove: (keys) =>
+        getClient().send(new UntagPolicyCommand({ PolicyArn: policyArn, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagPolicyCommand({ PolicyArn: policyArn, Tags: toTagList(tags) })),
+    });
   }
 
   async function removePermissionsBoundaries(policyArn: string): Promise<void> {

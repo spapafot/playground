@@ -8,6 +8,7 @@ import {
   PutAlarmMuteRuleCommand,
   paginateListAlarmMuteRules,
 } from '@aws-sdk/client-cloudwatch';
+import { mergeEdit } from '../../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../../cloudwatch-errors.js';
 import { toIsoTime } from '../alarm-summary.js';
 
@@ -15,8 +16,14 @@ export const MAX_LISTED_MUTE_RULES = 1000;
 const ARN_NAME_MARKER = ':alarm-mute-rule:';
 const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 const ACTIVE_STATUS: AlarmMuteRuleStatus = 'ACTIVE';
+/** The alarms that one rule can mute. */
+export const MAX_TARGET_ALARMS = 100;
+/** When a rule mutes: an hour means nothing without its time zone, nor a start without its end. */
+const SCHEDULE_FIELDS = ['expression', 'duration', 'timezone', 'startDate', 'expireDate'] as const;
 /** CloudWatch reads a schedule in UTC unless the rule names a time zone. */
 const DEFAULT_TIMEZONE = 'UTC';
+/** Recurring rules have a cron() expression. */
+export const ONE_TIME_EXPRESSION_START = 'at(';
 
 export interface MuteRuleSummary {
   name: string;
@@ -99,6 +106,18 @@ export function toMuteRuleDetail(rule: GetAlarmMuteRuleCommandOutput): MuteRuleD
   };
 }
 
+function toMuteRuleSettings(rule: MuteRuleDetail): MuteRuleSettings {
+  return {
+    description: rule.description ?? undefined,
+    expression: rule.expression,
+    duration: rule.duration,
+    timezone: rule.timezone,
+    alarmNames: rule.alarmNames,
+    startDate: rule.startDate ?? undefined,
+    expireDate: rule.expireDate ?? undefined,
+  };
+}
+
 function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && error.name === NOT_FOUND_ERROR;
 }
@@ -173,9 +192,24 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     return getMuteRule(input.name);
   }
 
-  /** PutAlarmMuteRule would create a missing rule, so editing checks that it exists. */
-  async function updateMuteRule(name: string, settings: MuteRuleSettings): Promise<MuteRuleDetail> {
-    await getMuteRule(name);
+  /**
+   * PutAlarmMuteRule would create a missing rule, so editing checks that it exists. With `loaded`,
+   * the settings that the form was opened with, only what differs from them changes.
+   */
+  async function updateMuteRule(
+    name: string,
+    edited: MuteRuleSettings,
+    loaded?: MuteRuleSettings,
+  ): Promise<MuteRuleDetail> {
+    const current = toMuteRuleSettings(await getMuteRule(name));
+    const settings = mergeEdit(
+      `The mute rule ${name}`,
+      { current, edited, loaded },
+      {
+        units: [SCHEDULE_FIELDS],
+        lists: { alarmNames: { fewest: 1, most: MAX_TARGET_ALARMS } },
+      },
+    );
     await putMuteRule(name, settings);
     return getMuteRule(name);
   }

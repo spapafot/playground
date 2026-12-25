@@ -1,16 +1,22 @@
-import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { eventbridgePaths, STEP_QUERY_PARAMETER } from '../eventbridge-paths';
-import { useRule, useUpdateRule } from '../eventbridge-queries';
+import { eventbridgeKeys, useRule, useUpdateRule } from '../eventbridge-queries';
 import type { RuleDetail } from '../eventbridge-types';
+import { targetNotes } from './rule-target-model';
 import {
-  buildRuleInput,
+  buildRuleEdit,
+  describeRule,
+  reapplyRuleEdits,
   type RuleWizardValues,
   STEP_INDEX,
   valuesFromRule,
@@ -37,26 +43,50 @@ function EditRuleWizard({
   const reportError = useReportError();
   const updateRule = useUpdateRule(rule.eventBusName, rule.name);
   const sampleEventContext = useSampleEventContext();
-  // Read once: a refetch after saving must not reset what the user is editing
-  const [initialValues] = useState(() => valuesFromRule(rule, sampleEventContext));
+  const form = useEditForm(
+    eventbridgeKeys.rule(rule.eventBusName, rule.name),
+    rule,
+    (current) => valuesFromRule(current, sampleEventContext),
+    { reapply: reapplyRuleEdits, describe: describeRule },
+  );
+  const { state, opened, firstOpened, values, hasChanged, replaced, reloadAfter } = form;
   const rulePath = eventbridgePaths.rule(rule.eventBusName, rule.name);
 
-  function submit(values: RuleWizardValues): void {
-    updateRule.mutate(buildRuleInput(values), {
+  function submit(submitted: RuleWizardValues): void {
+    const edit = buildRuleEdit(submitted, opened, state);
+    if (isSameValue(edit.input, edit.loaded)) {
+      navigate(rulePath);
+      return;
+    }
+    updateRule.mutate(edit, {
       onSuccess: () => {
         notify({ type: 'success', content: `Rule ${rule.name} was updated successfully.` });
         navigate(rulePath);
       },
-      onError: (error) => reportError(error, 'Failed to update rule'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to update rule');
+      },
     });
   }
 
   return (
     <RuleWizard
       mode="edit"
-      initialValues={initialValues}
+      values={values}
+      onChange={form.change}
+      opened={opened}
       initialStepIndex={initialStepIndex}
+      storedTags={state.tags}
       isSubmitting={updateRule.isPending}
+      notice={
+        hasChanged && (
+          <ChangedFieldsAlert
+            setting="The rule"
+            replaced={replaced}
+            notes={targetNotes(firstOpened.targets, opened.targets, values.targets)}
+          />
+        )
+      }
       onSubmit={submit}
       onCancel={() => navigate(rulePath)}
     />
@@ -66,10 +96,18 @@ function EditRuleWizard({
 export function EditRulePage() {
   const { bus: eventBusName = '', rule: ruleName = '' } = useParams();
   const [searchParams] = useSearchParams();
-  const { data: rule, error, isPending, refetch } = useRule(eventBusName, ruleName);
+  const query = useRule(eventBusName, ruleName);
+  const { error, refetch } = query;
+  const rule = freshData(query);
 
-  if (isPending) {
-    return <LoadingState text="Loading rule" />;
+  // First, so that a failed refresh doesn't take the form away
+  if (rule) {
+    return (
+      <EditRuleWizard
+        rule={rule}
+        initialStepIndex={toStepIndex(searchParams.get(STEP_QUERY_PARAMETER))}
+      />
+    );
   }
   if (error && isNotFound(error)) {
     return (
@@ -84,10 +122,5 @@ export function EditRulePage() {
   if (error) {
     return <ResourceErrorAlert error={error} resourceLabel="rule" onRetry={() => void refetch()} />;
   }
-  return (
-    <EditRuleWizard
-      rule={rule}
-      initialStepIndex={toStepIndex(searchParams.get(STEP_QUERY_PARAMETER))}
-    />
-  );
+  return <LoadingState text="Loading rule" />;
 }

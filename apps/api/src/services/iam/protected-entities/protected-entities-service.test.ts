@@ -35,6 +35,7 @@ const USER_POLICY_ARN = 'arn:aws:iam::000000000000:policy/playground-access';
 const GROUP_POLICY_ARN = 'arn:aws:iam::000000000000:policy/admins-access';
 const BOUNDARY_ARN = 'arn:aws:iam::000000000000:policy/playground-boundary';
 const AWS_POLICY_ARN = 'arn:aws:iam::aws:policy/AdministratorAccess';
+const NEW_VERSION = { document: '{}', setAsDefault: true };
 const CREATED = new Date('2026-12-20T00:00:00Z');
 const iam = new IAMClient({ region: 'us-east-1' });
 const sts = new STSClient({ region: 'us-east-1' });
@@ -150,12 +151,12 @@ describe('protected entities', () => {
       ],
       [
         'change a policy attached to its group',
-        () => service.createPolicyVersion(GROUP_POLICY_ARN, '{}', true),
+        () => service.createPolicyVersion(GROUP_POLICY_ARN, NEW_VERSION),
         () => iamMock.commandCalls(CreatePolicyVersionCommand).length,
       ],
       [
         'change its boundary policy',
-        () => service.createPolicyVersion(BOUNDARY_ARN, '{}', true),
+        () => service.createPolicyVersion(BOUNDARY_ARN, NEW_VERSION),
         () => iamMock.commandCalls(CreatePolicyVersionCommand).length,
       ],
     ])('should refuse to %s with 409', async (_label, change, sentCount) => {
@@ -197,6 +198,9 @@ describe('protected entities', () => {
     it('should let other users be changed', async () => {
       // Arrange
       iamMock.on(AttachUserPolicyCommand).resolves({});
+      iamMock
+        .on(ListAttachedUserPoliciesCommand, { UserName: 'developer' })
+        .resolves({ AttachedPolicies: [] });
 
       // Act
       await service.attachPolicies('user', 'developer', [AWS_POLICY_ARN]);

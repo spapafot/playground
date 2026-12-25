@@ -199,11 +199,12 @@ describe('CloudWatch Logs routes', () => {
       const { routes, service } = createApp();
 
       // Act
-      const response = await call(routes, `${groupPath()}/tags`, 'PUT', { tags: { env: 'dev' } });
+      const body = { tags: { env: 'dev' }, loaded: { env: 'prod' } };
+      const response = await call(routes, `${groupPath()}/tags`, 'PUT', body);
 
       // Assert
       expect(response.status).toBe(HTTP_NO_CONTENT);
-      expect(service.setTags).toHaveBeenCalledWith(GROUP_NAME, { env: 'dev' });
+      expect(service.setTags).toHaveBeenCalledWith(GROUP_NAME, body);
     });
   });
 

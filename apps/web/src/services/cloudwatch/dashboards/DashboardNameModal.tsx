@@ -1,11 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { FormModal } from '../../../components/FormModal';
+import type { FailureMessage } from '../../../shell/notifications';
 import { DASHBOARD_NAME_CONSTRAINT, dashboardNameError } from './dashboard-name';
 
 interface DashboardNameModalProps {
@@ -15,6 +13,8 @@ interface DashboardNameModalProps {
   isSubmitting: boolean;
   /** An error from the last submit for the Name field, such as a taken name. */
   serverError: string | undefined;
+  /** Why the last submit failed, when it was not the name. */
+  failure?: FailureMessage;
   onNameChange: () => void;
   onSubmit: (name: string) => void;
   onDismiss: () => void;
@@ -27,6 +27,7 @@ export function DashboardNameModal({
   initialName,
   isSubmitting,
   serverError,
+  failure,
   onNameChange,
   onSubmit,
   onDismiss,
@@ -41,23 +42,13 @@ export function DashboardNameModal({
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={header}
-      closeAriaLabel="Close modal"
+      saveLabel={submitText}
+      saving={isSubmitting}
+      error={failure}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSubmitting} onClick={submit}>
-              {submitText}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form
         onSubmit={(event) => {
@@ -81,6 +72,6 @@ export function DashboardNameModal({
           />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

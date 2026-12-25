@@ -1,35 +1,38 @@
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { getJsonErrorText } from '../../../utils/json';
+import { getJsonErrorText, isSameJson } from '../../../utils/json';
 import { PolicyEditor } from '../components/PolicyEditor';
 import { formatPolicyDocument } from '../iam-format';
 import { iamPaths } from '../iam-paths';
-import { useRole, useUpdateTrustPolicy } from '../iam-queries';
+import { iamQueryKeys, useRole, useUpdateTrustPolicy } from '../iam-queries';
+import type { RoleDetail } from '../iam-types';
 
 const TRUST_RELATIONSHIPS_TAB_ID = 'trust-relationships';
 const HTTP_BAD_REQUEST = 400;
 
-interface TrustPolicyFormProps {
-  roleName: string;
-  initialDocument: string;
-}
-
-function TrustPolicyForm({ roleName, initialDocument }: TrustPolicyFormProps) {
+function TrustPolicyForm({ role }: { role: RoleDetail }) {
+  const { roleName } = role;
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateTrustPolicy = useUpdateTrustPolicy(roleName);
-  const [document, setDocument] = useState(initialDocument);
+  const opened = useLoadedState(iamQueryKeys.role(roleName), role);
+  const { trustPolicy } = opened.state;
+  const [document, setDocument] = useState(() => formatPolicyDocument(trustPolicy));
   const [rejection, setRejection] = useState<{ document: string; message: string } | null>(null);
   const rolePath = iamPaths.role(roleName, TRUST_RELATIONSHIPS_TAB_ID);
   // An API rejection stays under the editor until the document changes
@@ -43,19 +46,27 @@ function TrustPolicyForm({ roleName, initialDocument }: TrustPolicyFormProps) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!document.trim() || getJsonErrorText(document)) return;
-    updateTrustPolicy.mutate(document, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Trust policy updated for ${roleName}.` });
-        navigate(rolePath);
+    if (isSameJson(document, trustPolicy)) {
+      navigate(rolePath);
+      return;
+    }
+    updateTrustPolicy.mutate(
+      { document, loaded: trustPolicy },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Trust policy updated for ${roleName}.` });
+          navigate(rolePath);
+        },
+        onError: (error) => {
+          if (error.status === HTTP_BAD_REQUEST) {
+            setRejection({ document, message: error.message });
+            return;
+          }
+          if (opened.reloadAfter(error)) return;
+          reportError(error, 'Failed to update the trust policy');
+        },
       },
-      onError: (error) => {
-        if (error.status === HTTP_BAD_REQUEST) {
-          setRejection({ document, message: error.message });
-          return;
-        }
-        reportError(error, 'Failed to update the trust policy');
-      },
-    });
+    );
   }
 
   return (
@@ -70,14 +81,19 @@ function TrustPolicyForm({ roleName, initialDocument }: TrustPolicyFormProps) {
           />
         }
       >
-        <Container>
-          <PolicyEditor
-            value={document}
-            onChange={setDocument}
-            ariaLabel="Trust policy"
-            errorText={errorText}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          <Container>
+            <PolicyEditor
+              value={document}
+              onChange={setDocument}
+              ariaLabel="Trust policy"
+              errorText={errorText}
+            />
+          </Container>
+          {opened.hasChanged && (
+            <ChangedPolicyAlert policyName="trust policy" storedPolicy={trustPolicy} />
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -85,8 +101,11 @@ function TrustPolicyForm({ roleName, initialDocument }: TrustPolicyFormProps) {
 
 export function EditTrustPolicyPage() {
   const { name: roleName = '' } = useParams();
-  const { data: role, error, isPending, refetch } = useRole(roleName);
+  const query = useRole(roleName);
+  const role = freshData(query);
+  if (role) return <TrustPolicyForm role={role} />;
 
+  const { error, refetch } = query;
   if (isNotFound(error)) {
     return (
       <NotFoundState
@@ -100,9 +119,5 @@ export function EditTrustPolicyPage() {
   if (error) {
     return <ResourceErrorAlert error={error} resourceLabel="role" onRetry={() => void refetch()} />;
   }
-  if (isPending) return <LoadingState text="Loading trust policy" />;
-
-  return (
-    <TrustPolicyForm roleName={roleName} initialDocument={formatPolicyDocument(role.trustPolicy)} />
-  );
+  return <LoadingState text="Loading trust policy" />;
 }

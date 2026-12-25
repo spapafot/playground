@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   CreatePipeCommand,
   DeletePipeCommand,
@@ -13,7 +14,8 @@ import {
   UntagResourceCommand,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
-import { diffTags } from '../../shared/tags.js';
+import { assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
@@ -25,10 +27,12 @@ import {
 } from './pipe-logging.js';
 import {
   type PipeSourceKind,
+  type PipeSourceChange,
   pipeSourceKind,
   type PipeSourceSettings,
   type PipeSourceSettingsInput,
   toCreatedSourceParameters,
+  toFilterCriteria,
   toPipeFilters,
   toPipeSourceSettings,
   toUpdatedSourceParameters,
@@ -40,6 +44,11 @@ import {
   toPipeTargetSettings,
   toSdkTargetParameters,
 } from './pipe-target.js';
+
+/** The target's template reads what the enrichment answers, and the role may call only the two. */
+const PIPE_PATH_FIELDS = ['enrichment', 'target', 'roleArn'] as const;
+/** A queue takes a batch of more than 10 messages only with a batching window. */
+const BATCHING_FIELDS = ['batchSize', 'batchingWindowInSeconds'] as const;
 
 export interface PipeSummary {
   name: string;
@@ -76,6 +85,11 @@ export interface PipeInput {
   roleArn: string;
   logging?: PipeLoggingInput;
   kmsKeyArn?: string;
+}
+
+/** The settings of a pipe that exists: it can have no batch size of its own. */
+export interface PipeSettings extends Omit<PipeInput, 'source'> {
+  source: PipeSourceChange;
 }
 
 export interface CreatePipeInput extends PipeInput {
@@ -171,37 +185,123 @@ export async function createPipe(
   return response.Arn ?? '';
 }
 
-/** UpdatePipe keeps what it isn't sent, so a setting without a value is sent as an empty one. */
+/** The stored pipe in the shape that its form sends. */
+function toPipeSettings(pipe: DescribePipeCommandOutput): PipeSettings {
+  const { source, target, logging, ...detail } = toPipeDetail(pipe);
+  const { stream } = source;
+  return {
+    description: detail.description ?? undefined,
+    source: {
+      batchSize: source.batchSize ?? undefined,
+      batchingWindowInSeconds: source.batchingWindowInSeconds,
+      stream: stream
+        ? {
+            ...stream,
+            startingAt: stream.startingAt ?? undefined,
+            deadLetterQueueArn: stream.deadLetterQueueArn ?? undefined,
+          }
+        : undefined,
+    },
+    filters: detail.filters,
+    enrichment: detail.enrichmentArn
+      ? {
+          arn: detail.enrichmentArn,
+          inputTemplate: detail.enrichmentInputTemplate ?? undefined,
+        }
+      : undefined,
+    target: {
+      arn: detail.targetArn,
+      inputTemplate: target.inputTemplate ?? undefined,
+      waitsForResponse: target.waitsForResponse,
+      sqsMessageGroupId: target.sqsMessageGroupId ?? undefined,
+      sqsMessageDeduplicationId: target.sqsMessageDeduplicationId ?? undefined,
+      kinesisPartitionKey: target.kinesisPartitionKey ?? undefined,
+      event: {
+        source: target.event.source ?? undefined,
+        detailType: target.event.detailType ?? undefined,
+      },
+    },
+    roleArn: detail.roleArn,
+    logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
+    kmsKeyArn: detail.kmsKeyArn ?? undefined,
+  };
+}
+
+/**
+ * The edits since `loaded` on top of the stored pipe. Refused when the filters, the batching or
+ * the way through the enrichment to the target changed on both sides.
+ */
+function mergePipeSettings(
+  name: string,
+  current: PipeSettings,
+  edited: PipeSettings,
+  loaded: PipeSettings | undefined,
+): PipeSettings {
+  if (!loaded) return edited;
+  const edit = { current, edited, loaded };
+  assertSameSwitch(`The logs of ${name}`, edit, 'logging');
+  return {
+    ...mergeEdit(`The pipe ${name}`, edit, {
+      units: ['filters', PIPE_PATH_FIELDS],
+      nested: ['logging'],
+    }),
+    source: mergeEdit(
+      `The source of ${name}`,
+      { current: current.source, edited: edited.source, loaded: loaded.source },
+      { units: [BATCHING_FIELDS], nested: ['stream'] },
+    ),
+  };
+}
+
+/**
+ * Saves what changed since `loaded`. UpdatePipe keeps what it isn't sent, so a setting that was
+ * cleared goes as an empty one. It replaces the parameters of one service, such as those of a
+ * queue, and the log configuration as a whole.
+ */
 export async function updatePipe(
   context: EventBridgeContext,
   name: string,
-  input: PipeInput,
+  edited: PipeSettings,
+  loaded?: PipeSettings,
 ): Promise<string> {
   const current = await describePipe(context, name);
-  const { enrichment } = input;
-  const isSameEnrichment = enrichment?.arn === current.Enrichment;
+  const settings = mergePipeSettings(name, toPipeSettings(current), edited, loaded);
+  const { enrichment, target } = settings;
+  const isChanged = (setting: keyof PipeSettings) =>
+    !loaded || !isDeepStrictEqual(edited[setting], loaded[setting]);
+  const sourceParameters = {
+    ...(isChanged('source') &&
+      toUpdatedSourceParameters(pipeSourceKind(current.Source ?? ''), settings.source)),
+    ...(isChanged('filters') && { FilterCriteria: toFilterCriteria(settings.filters) }),
+  };
   const response = await context.pipes().send(
     new UpdatePipeCommand({
       Name: name,
-      Description: input.description ?? '',
-      SourceParameters: toUpdatedSourceParameters(
-        pipeSourceKind(current.Source ?? ''),
-        input.source,
-        input.filters,
-      ),
-      Enrichment: enrichment?.arn ?? '',
-      EnrichmentParameters: {
-        ...(isSameEnrichment ? current.EnrichmentParameters : {}),
-        InputTemplate: enrichment?.inputTemplate ?? '',
-      },
-      Target: input.target.arn,
-      TargetParameters: toSdkTargetParameters(
-        input.target,
-        input.target.arn === current.Target ? current.TargetParameters : undefined,
-      ),
-      RoleArn: input.roleArn,
-      LogConfiguration: await prepareLogConfiguration(context, input.logging),
-      KmsKeyIdentifier: input.kmsKeyArn ?? '',
+      RoleArn: settings.roleArn,
+      ...(isChanged('description') && { Description: settings.description ?? '' }),
+      ...(Object.keys(sourceParameters).length > 0 && { SourceParameters: sourceParameters }),
+      ...(isChanged('enrichment') && {
+        Enrichment: enrichment?.arn ?? '',
+        EnrichmentParameters: {
+          ...(enrichment?.arn === current.Enrichment ? current.EnrichmentParameters : {}),
+          InputTemplate: enrichment?.inputTemplate ?? '',
+        },
+      }),
+      ...(isChanged('target') && {
+        Target: target.arn,
+        TargetParameters: toSdkTargetParameters(
+          target,
+          target.arn === current.Target ? current.TargetParameters : undefined,
+        ),
+      }),
+      ...(isChanged('logging') && {
+        LogConfiguration: await prepareLogConfiguration(
+          context,
+          settings.logging,
+          current.LogConfiguration,
+        ),
+      }),
+      ...(isChanged('kmsKeyArn') && { KmsKeyIdentifier: settings.kmsKeyArn ?? '' }),
     }),
   );
   return response.Arn ?? '';
@@ -219,18 +319,15 @@ export async function deletePipe(context: EventBridgeContext, name: string): Pro
   await context.pipes().send(new DeletePipeCommand({ Name: name }));
 }
 
-/** Replaces the pipe's tags with the given set. */
+/** Saves what the user changed in the pipe's tags. */
 export async function setPipeTags(
   context: EventBridgeContext,
   name: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
   const { Arn: resourceArn, Tags: currentTags = {} } = await describePipe(context, name);
-  const { removedKeys, changedTags } = diffTags(currentTags, tags);
-  if (removedKeys.length > 0) {
-    await context.pipes().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-  }
-  if (Object.keys(changedTags).length > 0) {
-    await context.pipes().send(new TagResourceCommand({ resourceArn, tags: changedTags }));
-  }
+  await saveTags(currentTags, change, {
+    remove: (tagKeys) => context.pipes().send(new UntagResourceCommand({ resourceArn, tagKeys })),
+    set: (tags) => context.pipes().send(new TagResourceCommand({ resourceArn, tags })),
+  });
 }

@@ -46,11 +46,15 @@ export const lookupTablesApi = {
     return body.lookupTable;
   },
 
-  /** Replaces the description and the whole CSV content. */
-  update: async (name: string, input: LookupTableInput): Promise<LookupTable> => {
+  /** Saves what changed since `loaded`. New CSV content replaces the whole content. */
+  update: async (
+    name: string,
+    input: LookupTableInput,
+    loaded?: LookupTableInput,
+  ): Promise<LookupTable> => {
     const body = await request<{ lookupTable: LookupTable }>(tablePath(name), {
       method: 'PUT',
-      body: input,
+      body: { ...input, loaded },
     });
     return body.lookupTable;
   },

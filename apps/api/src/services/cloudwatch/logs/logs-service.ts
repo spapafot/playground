@@ -20,6 +20,7 @@ import {
   UntagResourceCommand,
   paginateDescribeLogGroups,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 
 /** The console loads at most this many log groups ("By default, we only load up to 10,000"). */
 export const MAX_LISTED_LOG_GROUPS = 10_000;
@@ -120,12 +121,6 @@ export interface FilteredLogEventPage {
   nextToken: string | null;
 }
 
-export interface TagChanges {
-  removedKeys: string[];
-  /** Tags to add or overwrite; unchanged tags are left out. */
-  changedTags: Record<string, string>;
-}
-
 /** An error the API error mapper turns into 404 Not Found. */
 function notFoundError(message: string): Error {
   return Object.assign(new Error(message), {
@@ -186,18 +181,6 @@ export function toFilteredLogEvent(event: SdkFilteredLogEvent): FilteredLogEvent
     ...toLogEvent(event),
     id: event.eventId ?? '',
     logStreamName: event.logStreamName ?? '',
-  };
-}
-
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): TagChanges {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
   };
 }
 
@@ -284,17 +267,12 @@ export function createLogsService(getClient: () => CloudWatchLogsClient) {
     );
   }
 
-  /** Replaces the log group's tags with the given set. */
-  async function setTags(name: string, tags: Record<string, string>): Promise<void> {
+  async function setTags(name: string, change: TagsChange): Promise<void> {
     const resourceArn = taggableLogGroupArn(await findLogGroup(name));
-    const { removedKeys, changedTags } = diffTags(await getTags(resourceArn), tags);
-
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-    }
-    if (hasEntries(changedTags)) {
-      await getClient().send(new TagResourceCommand({ resourceArn, tags: changedTags }));
-    }
+    await saveTags(await getTags(resourceArn), change, {
+      remove: (tagKeys) => getClient().send(new UntagResourceCommand({ resourceArn, tagKeys })),
+      set: (tags) => getClient().send(new TagResourceCommand({ resourceArn, tags })),
+    });
   }
 
   async function listLogStreams(

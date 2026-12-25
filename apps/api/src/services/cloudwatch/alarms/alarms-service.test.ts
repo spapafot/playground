@@ -859,6 +859,14 @@ describe('alarms service', () => {
     const settings: Omit<CreateAlarmInput, 'name'> = { ...createInput };
     delete (settings as Partial<CreateAlarmInput>).name;
     const editSettings: MetricAlarmSettings = { ...settings, description: undefined };
+    /** The stored alarm that a page with `settings` was opened with. */
+    const openedAlarm = {
+      ...describedAlarm,
+      Statistic: undefined,
+      ExtendedStatistic: 'p90',
+      EvaluationPeriods: 3,
+      DatapointsToAlarm: 2,
+    };
 
     it('should put every setting again, keeping the unit and the actions switch', async () => {
       // Arrange
@@ -881,18 +889,15 @@ describe('alarms service', () => {
     });
 
     it('should put only the changes of the page on top of an alarm that changed since', async () => {
-      // Arrange: the page showed the settings below, then everything but the threshold changed
+      // Arrange: the page showed the settings below, then all but the condition was changed
       const STOP_ARN = 'arn:aws:automate:us-east-1:ec2:stop';
       const loaded: MetricAlarmSettings = { ...settings, alarmActions: [TOPIC_ARN, STOP_ARN] };
       cloudwatchMock.on(DescribeAlarmsCommand).resolves({
         MetricAlarms: [
           {
-            ...describedAlarm,
+            ...openedAlarm,
             AlarmDescription: 'Changed elsewhere',
             Unit: 'Seconds',
-            Period: 60,
-            EvaluationPeriods: 5,
-            DatapointsToAlarm: 4,
             TreatMissingData: 'ignore',
             AlarmActions: [TOPIC_ARN],
             OKActions: [TOPIC_ARN],
@@ -908,11 +913,8 @@ describe('alarms service', () => {
       expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input).toMatchObject({
         AlarmDescription: 'Changed elsewhere',
         Threshold: 99,
-        Statistic: 'Average',
+        ExtendedStatistic: 'p90',
         Unit: 'Seconds',
-        Period: 60,
-        EvaluationPeriods: 5,
-        DatapointsToAlarm: 4,
         TreatMissingData: 'ignore',
         AlarmActions: [TOPIC_ARN],
         OKActions: [TOPIC_ARN],
@@ -948,7 +950,7 @@ describe('alarms service', () => {
       // Arrange: an alarm on another metric with the old unit would never get data
       cloudwatchMock
         .on(DescribeAlarmsCommand)
-        .resolves({ MetricAlarms: [{ ...describedAlarm, Unit: 'Seconds' }] });
+        .resolves({ MetricAlarms: [{ ...openedAlarm, Unit: 'Seconds' }] });
       cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
 
       // Act
@@ -965,13 +967,17 @@ describe('alarms service', () => {
         { threshold: 11 },
       ],
       ['its periods', { EvaluationPeriods: 9, DatapointsToAlarm: 9 }, { evaluationPeriods: 4 }],
+      ['the length of its period', { Period: 60 }, { threshold: 11 }],
+      ['its statistic', { ExtendedStatistic: 'p50' }, { threshold: 11 }],
+      ['its metric', { MetricName: 'Errors' }, { threshold: 11 }],
+      ['its threshold', { Threshold: 12 }, { period: 60 }],
     ])(
-      'should save nothing when the change no longer fits %s',
+      'should save nothing when the user changed the condition and somebody else %s',
       async (_name, elsewhere, change) => {
         // Arrange
         cloudwatchMock
           .on(DescribeAlarmsCommand)
-          .resolves({ MetricAlarms: [{ ...describedAlarm, ...elsewhere }] });
+          .resolves({ MetricAlarms: [{ ...openedAlarm, ...elsewhere }] });
 
         // Act
         const update = service.updateAlarm(
@@ -1245,7 +1251,7 @@ describe('alarms service', () => {
       });
 
       // Act
-      await service.setTags(ALARM_NAME, { team: 'checkout', tier: 'gold' });
+      await service.setTags(ALARM_NAME, { tags: { team: 'checkout', tier: 'gold' } });
 
       // Assert
       expect(cloudwatchMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({

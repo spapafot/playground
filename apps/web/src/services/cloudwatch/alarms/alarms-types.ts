@@ -152,14 +152,22 @@ export interface MetricAlarmSettings {
   insufficientDataActions: string[];
 }
 
-export interface MetricAlarmEdit {
-  settings: MetricAlarmSettings;
-  /**
-   * The settings that the form was filled from; undefined when it was filled from an alarm of
-   * another kind, which the save replaces as a whole.
-   */
-  loaded: MetricAlarmSettings | undefined;
+/** Only what differs between the two is saved. */
+export interface AlarmEdit<Settings, Loaded = Settings> {
+  settings: Settings;
+  /** The settings that the form was filled from; undefined when it could not show them all. */
+  loaded: Loaded | undefined;
 }
+
+/** An alarm can change from a metric to a query and back. */
+export type MetricAlarmEdit = AlarmEdit<
+  MetricAlarmSettings,
+  MetricAlarmSettings | QueryAlarmSettings
+>;
+export type QueryAlarmEdit = AlarmEdit<
+  QueryAlarmSettings,
+  MetricAlarmSettings | QueryAlarmSettings
+>;
 
 export interface CreateAlarmInput extends MetricAlarmSettings {
   name: string;

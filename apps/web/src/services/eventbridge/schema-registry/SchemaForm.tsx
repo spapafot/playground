@@ -9,7 +9,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
@@ -48,20 +48,26 @@ const SAMPLE_EVENT = formatJson(
 
 interface SchemaFormProps {
   mode: 'create' | 'edit';
-  initialValues: SchemaFormValues;
+  values: SchemaFormValues;
+  onChange: (changes: Partial<SchemaFormValues>) => void;
   /** The version a changed definition becomes, for the edit page. */
   nextVersion?: number;
   isSaving: boolean;
-  onSubmit: (values: SchemaFormValues) => void;
+  /** Above the buttons. */
+  notice?: ReactNode;
+  /** Called once the values passed validation. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 /** Built without a capture. Create schema and Edit schema. */
 export function SchemaForm({
   mode,
-  initialValues,
+  values,
+  onChange: change,
   nextVersion,
   isSaving,
+  notice,
   onSubmit,
   onCancel,
 }: SchemaFormProps) {
@@ -69,7 +75,6 @@ export function SchemaForm({
   const registries = useRegistries();
   const discovery = useDiscoverSchema();
   const reportError = useReportError();
-  const [values, setValues] = useState(initialValues);
   const [contentSource, setContentSource] = useState<ContentSource>('template');
   const [event, setEvent] = useState(SAMPLE_EVENT);
   const [eventError, setEventError] = useState<string | undefined>();
@@ -79,10 +84,6 @@ export function SchemaForm({
   const registryOptions = (registries.data ?? [])
     .filter(({ isAwsManaged }) => !isAwsManaged)
     .map(({ name }) => ({ value: name, label: name }));
-
-  function change(changes: Partial<SchemaFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   function changeType(type: SchemaType): void {
     // An untouched template follows the type; a definition of the user's own is kept
@@ -108,7 +109,7 @@ export function SchemaForm({
   function submit(formEvent: FormEvent): void {
     formEvent.preventDefault();
     setHasSubmitted(true);
-    if (!hasFormErrors(validateSchemaForm(values, isCreate))) onSubmit(values);
+    if (!hasFormErrors(validateSchemaForm(values, isCreate))) onSubmit();
   }
 
   return (
@@ -252,6 +253,7 @@ export function SchemaForm({
               </FormField>
             </SpaceBetween>
           </Container>
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

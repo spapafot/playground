@@ -11,19 +11,19 @@ import { invalidateEventBridge } from '../eventbridge-queries';
 import { integrationApi } from './integration-api';
 import type {
   ApiDestinationDetail,
-  ApiDestinationSettingsInput,
+  ApiDestinationEdit,
   ApiDestinationSummary,
   ConnectionDetail,
+  ConnectionEdit,
   ConnectionSummary,
   CreateApiDestinationInput,
   CreateConnectionInput,
-  UpdateConnectionInput,
 } from './integration-types';
 
 const TRANSITION_REFRESH_MS = 1000;
 const TRANSITION_SUFFIX = 'ING';
 
-const integrationKeys = {
+export const integrationKeys = {
   connections: ['eventbridge', 'connections'] as const,
   connection: (name: string) => ['eventbridge', 'connections', name] as const,
   apiDestinations: ['eventbridge', 'api-destinations'] as const,
@@ -80,8 +80,9 @@ function useIntegrationMutation<Variables, Result>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: (_result, variables) =>
-      invalidateEventBridge(queryClient, deletedKey ? [deletedKey(variables)] : []),
+    // Also after a refusal: then something else may have changed
+    onSettled: (_result, error, variables) =>
+      invalidateEventBridge(queryClient, deletedKey && !error ? [deletedKey(variables)] : []),
   });
 }
 
@@ -92,8 +93,8 @@ export function useCreateConnection() {
 }
 
 export function useUpdateConnection(name: string) {
-  return useIntegrationMutation((input: UpdateConnectionInput) =>
-    integrationApi.updateConnection(name, input),
+  return useIntegrationMutation((edit: ConnectionEdit) =>
+    integrationApi.updateConnection(name, edit),
   );
 }
 
@@ -112,8 +113,8 @@ export function useCreateApiDestination() {
 }
 
 export function useUpdateApiDestination(name: string) {
-  return useIntegrationMutation((settings: ApiDestinationSettingsInput) =>
-    integrationApi.updateApiDestination(name, settings),
+  return useIntegrationMutation((edit: ApiDestinationEdit) =>
+    integrationApi.updateApiDestination(name, edit),
   );
 }
 

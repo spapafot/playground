@@ -1,5 +1,9 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { useDeauthorizeConnection } from './integration-queries';
 
 const CONFIRMATION_TEXT = 'confirm';
@@ -12,8 +16,8 @@ interface DeauthorizeConnectionModalProps {
 /** Built without a capture. Mount it only while it is open. */
 export function DeauthorizeConnectionModal({ name, onDismiss }: DeauthorizeConnectionModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const deauthorization = useDeauthorizeConnection();
+  const failure = dialogFailure(deauthorization.error, `Failed to deauthorize connection ${name}`);
 
   function deauthorize(): void {
     deauthorization.mutate(name, {
@@ -21,7 +25,6 @@ export function DeauthorizeConnectionModal({ name, onDismiss }: DeauthorizeConne
         notify({ type: 'success', content: `Connection ${name} is being deauthorized.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to deauthorize connection ${name}`),
     });
   }
 
@@ -36,9 +39,14 @@ export function DeauthorizeConnectionModal({ name, onDismiss }: DeauthorizeConne
       onConfirm={deauthorize}
       onDismiss={onDismiss}
     >
-      EventBridge removes the authorization and the parameters of this connection. Its API
-      destinations can no longer send requests until you edit the connection and enter the
-      authorization again.
+      <SpaceBetween size="m">
+        <div>
+          EventBridge removes the authorization and the parameters of this connection. Its API
+          destinations can no longer send requests until you edit the connection and enter the
+          authorization again.
+        </div>
+        {failure && <DialogError error={failure} />}
+      </SpaceBetween>
     </TypedConfirmationModal>
   );
 }

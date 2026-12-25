@@ -26,6 +26,15 @@ export function validateEventBridgeTags(tags: TagDraft[]): Array<string | null> 
   });
 }
 
+/** Unlike the other services, EventBridge Scheduler refuses a tag without a value. */
+export function validateScheduleGroupTags(tags: TagDraft[]): Array<string | null> {
+  const errors = validateEventBridgeTags(tags);
+  return tags.map(
+    ({ value }, index) =>
+      errors[index] ?? (value ? null : 'Enter a value. Every tag of a schedule group needs one.'),
+  );
+}
+
 export function hasTagErrors(errors: Array<string | null>): boolean {
   return errors.some((error) => error !== null);
 }

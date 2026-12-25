@@ -2,12 +2,13 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
 import { DEFAULT_ACCOUNT_ID } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import {
   useAccountAlias,
   useDeleteAccountAlias,
@@ -34,12 +35,12 @@ export function validateAccountAlias(alias: string): string | undefined {
 
 function EditAliasModal({ alias, onDismiss }: { alias: string | null; onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setAlias = useSetAccountAlias();
+  const [openedAlias] = useState(alias);
   const [value, setValue] = useState(alias ?? '');
   const [showError, setShowError] = useState(false);
   const errorText = showError ? validateAccountAlias(value) : undefined;
-  const verb = alias ? 'Edit' : 'Create';
+  const verb = openedAlias ? 'Edit' : 'Create';
 
   function submit(event?: FormEvent): void {
     event?.preventDefault();
@@ -47,45 +48,38 @@ function EditAliasModal({ alias, onDismiss }: { alias: string | null; onDismiss:
       setShowError(true);
       return;
     }
+    if (value === openedAlias) {
+      onDismiss();
+      return;
+    }
     setAlias.mutate(value, {
       onSuccess: () => {
         notify({ type: 'success', content: `Account alias ${value} saved.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save the account alias'),
     });
   }
 
   return (
-    <Modal
-      visible
-      onDismiss={onDismiss}
+    <FormModal
       header={`${verb} alias for AWS account ${DEFAULT_ACCOUNT_ID}`}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setAlias.isPending} onClick={() => submit()}>
-              {alias ? 'Save changes' : 'Create alias'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
+      saveLabel={openedAlias ? 'Save changes' : 'Create alias'}
+      saving={setAlias.isPending}
+      error={dialogFailure(setAlias.error, 'Failed to save the account alias')}
+      onSave={submit}
+      onDismiss={onDismiss}
     >
       <form onSubmit={submit}>
         <FormField label="Preferred alias" constraintText={ALIAS_RULES} errorText={errorText}>
           <Input value={value} onChange={({ detail }) => setValue(detail.value)} />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }
 
 function DeleteAliasModal({ alias, onDismiss }: { alias: string; onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const deleteAlias = useDeleteAccountAlias();
 
   function confirm(): void {
@@ -94,30 +88,20 @@ function DeleteAliasModal({ alias, onDismiss }: { alias: string; onDismiss: () =
         notify({ type: 'success', content: `Account alias ${alias} deleted.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to delete the account alias'),
     });
   }
 
   return (
-    <Modal
-      visible
-      onDismiss={onDismiss}
+    <FormModal
       header="Delete account alias?"
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={deleteAlias.isPending} onClick={confirm}>
-              Delete
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
+      saveLabel="Delete"
+      saving={deleteAlias.isPending}
+      error={dialogFailure(deleteAlias.error, 'Failed to delete the account alias')}
+      onSave={confirm}
+      onDismiss={onDismiss}
     >
       The alias {alias} is removed from AWS account {DEFAULT_ACCOUNT_ID}.
-    </Modal>
+    </FormModal>
   );
 }
 

@@ -1,5 +1,6 @@
 import { request } from '../../../../api/client';
 import type {
+  LoadedMetricQuery,
   MetricQueryDefinition,
   MetricQueryInput,
   MetricQuerySummary,
@@ -22,9 +23,18 @@ export const metricQueriesApi = {
     (await request<{ query: MetricQueryDefinition }>(BASE_PATH, { method: 'POST', body: input }))
       .query,
 
-  updateQuery: async (id: string, input: MetricQueryInput): Promise<MetricQueryDefinition> =>
-    (await request<{ query: MetricQueryDefinition }>(queryPath(id), { method: 'PUT', body: input }))
-      .query,
+  /** Saves what changed since `loaded`. */
+  updateQuery: async (
+    id: string,
+    input: MetricQueryInput,
+    loaded: LoadedMetricQuery,
+  ): Promise<MetricQueryDefinition> =>
+    (
+      await request<{ query: MetricQueryDefinition }>(queryPath(id), {
+        method: 'PUT',
+        body: { ...input, loaded },
+      })
+    ).query,
 
   deleteQuery: async (id: string): Promise<void> => {
     await request<void>(queryPath(id), { method: 'DELETE' });

@@ -10,7 +10,8 @@ import {
   pipelineConfigurationSchema,
   pipelineTestSchema,
   runningSchema,
-  telemetryRuleSettings,
+  updatePipelineSchema,
+  updateTelemetryRuleSchema,
 } from './telemetry-schemas.js';
 import type { TelemetrySetupService } from './telemetry-setup-service.js';
 
@@ -42,10 +43,15 @@ export function createTelemetryRoutes({ config, rules, pipelines, setup }: Telem
       .get('/telemetry/rules/:name', async (context) =>
         context.json({ rule: await rules.getRule(context.req.param('name')) }),
       )
-      .put('/telemetry/rules/:name', validate('json', telemetryRuleSettings), async (context) =>
-        context.json({
-          rule: await rules.updateRule(context.req.param('name'), context.req.valid('json')),
-        }),
+      .put(
+        '/telemetry/rules/:name',
+        validate('json', updateTelemetryRuleSchema),
+        async (context) => {
+          const { loaded, ...settings } = context.req.valid('json');
+          return context.json({
+            rule: await rules.updateRule(context.req.param('name'), settings, loaded),
+          });
+        },
       )
       .delete('/telemetry/rules/:name', async (context) => {
         await rules.deleteRule(context.req.param('name'));
@@ -80,14 +86,17 @@ export function createTelemetryRoutes({ config, rules, pipelines, setup }: Telem
       )
       .put(
         '/telemetry/pipelines/:name',
-        validate('json', pipelineConfigurationSchema),
-        async (context) =>
-          context.json({
+        validate('json', updatePipelineSchema),
+        async (context) => {
+          const { configuration, loaded } = context.req.valid('json');
+          return context.json({
             pipeline: await pipelines.updatePipeline(
               context.req.param('name'),
-              context.req.valid('json').configuration,
+              configuration,
+              loaded,
             ),
-          }),
+          });
+        },
       )
       .delete('/telemetry/pipelines/:name', async (context) => {
         await pipelines.deletePipeline(context.req.param('name'));
@@ -108,9 +117,9 @@ export function createTelemetryRoutes({ config, rules, pipelines, setup }: Telem
         '/telemetry/otel-enrichment',
         validate('json', otelEnrichmentSchema),
         async (context) => {
-          const { running, ...settings } = context.req.valid('json');
+          const { running, loaded, ...settings } = context.req.valid('json');
           const otelEnrichment = running
-            ? await setup.startOTelEnrichment(settings)
+            ? await setup.startOTelEnrichment(settings, loaded)
             : await setup.stopOTelEnrichment();
           return context.json({ otelEnrichment });
         },

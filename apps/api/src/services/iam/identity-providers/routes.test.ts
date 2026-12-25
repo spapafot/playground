@@ -233,6 +233,47 @@ describe('IAM identity provider routes', () => {
     ).toEqual({ OpenIDConnectProviderArn: OIDC_ARN, ThumbprintList: [THUMBPRINT] });
   });
 
+  it('should keep a thumbprint that was added since the dialog was opened', async () => {
+    // Arrange
+    const [kept, removed, elsewhere, added] = ['a', 'b', 'c', 'd'].map((c) => c.repeat(40));
+    iamMock.on(GetOpenIDConnectProviderCommand).resolves({
+      Url: 'token.example.com/auth',
+      ThumbprintList: [kept!, removed!, elsewhere!],
+    });
+    iamMock.on(UpdateOpenIDConnectProviderThumbprintCommand).resolves({});
+
+    // Act
+    const response = await callRoute(routes(), providerPath(OIDC_ARN, '/thumbprints'), 'PUT', {
+      thumbprints: [kept, added],
+      loaded: [kept, removed],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(
+      iamMock.commandCalls(UpdateOpenIDConnectProviderThumbprintCommand)[0]?.args[0].input
+        .ThumbprintList,
+    ).toEqual([kept, elsewhere, added]);
+  });
+
+  it('should refuse to remove the last thumbprint when the other was removed elsewhere', async () => {
+    // Arrange
+    const [mine, elsewhere] = ['a', 'b'].map((c) => c.repeat(40));
+    iamMock
+      .on(GetOpenIDConnectProviderCommand)
+      .resolves({ Url: 'token.example.com/auth', ThumbprintList: [mine!] });
+
+    // Act
+    const response = await callRoute(routes(), providerPath(OIDC_ARN, '/thumbprints'), 'PUT', {
+      thumbprints: [elsewhere],
+      loaded: [mine, elsewhere],
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(iamMock.commandCalls(UpdateOpenIDConnectProviderThumbprintCommand)).toHaveLength(0);
+  });
+
   it('should tag and untag only the keys that changed', async () => {
     iamMock.on(GetOpenIDConnectProviderCommand).resolves({
       Url: 'token.example.com/auth',

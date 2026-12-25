@@ -11,11 +11,14 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../../../api/client';
+import { useLoadedState } from '../../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../../components/ChangedElsewhereAlert';
 import { JsonEditor } from '../../../../../components/JsonEditor';
 import { useNotifications } from '../../../../../shell/notifications';
+import { isSameValue } from '../../../../../utils/changed-fields';
 import { logSettingsApi } from './log-settings-api';
-import { useSaveTransformer } from './log-settings-queries';
-import type { TransformedEvent, TransformerProcessor } from './log-settings-types';
+import { logSettingsQueryKeys, useSaveTransformer } from './log-settings-queries';
+import type { TransformedEvent, Transformer, TransformerProcessor } from './log-settings-types';
 import { ProcessorFormEditor } from './ProcessorFormEditor';
 import { FIRST_PROCESSORS, parseProcessors } from './transformer-form';
 import {
@@ -39,7 +42,7 @@ type EditMode = 'form' | 'json';
 
 interface EditTransformerModalProps {
   logGroupName: string;
-  processors: TransformerProcessor[] | null;
+  transformer: Transformer | null;
   onDismiss: () => void;
 }
 
@@ -53,11 +56,17 @@ function messagesOf(text: string): string[] {
  */
 export function EditTransformerModal({
   logGroupName,
-  processors,
+  transformer,
   onDismiss,
 }: EditTransformerModalProps) {
   const { notify } = useNotifications();
   const save = useSaveTransformer(logGroupName);
+  const { state, hasChanged, reloadAfter } = useLoadedState(
+    logSettingsQueryKeys.transformer(logGroupName),
+    transformer,
+  );
+  // What the user edits stays when the transformer changes elsewhere
+  const [processors] = useState(transformer?.processors ?? null);
   const [initialDrafts] = useState(() =>
     processors ? draftsFromProcessors(processors) : [emptyProcessorDraft('parseJSON')],
   );
@@ -138,13 +147,23 @@ export function EditTransformerModal({
     const parsed = parsedOrError();
     if (!parsed) return;
     setFormError(undefined);
-    save.mutate(parsed, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `The transformer of ${logGroupName} was saved.` });
-        onDismiss();
+    const loaded = state?.processors ?? null;
+    if (isSameValue(parsed, loaded)) {
+      onDismiss();
+      return;
+    }
+    save.mutate(
+      { processors: parsed, loaded },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `The transformer of ${logGroupName} was saved.` });
+          onDismiss();
+        },
+        onError: (error) => {
+          if (!reloadAfter(error)) setFormError(error.message);
+        },
       },
-      onError: (error) => setFormError(error.message),
-    });
+    );
   }
 
   return (
@@ -223,6 +242,13 @@ export function EditTransformerModal({
                 },
               ]}
             />
+          )}
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The transformer">
+              {state
+                ? 'Saving again replaces the processors that are stored now.'
+                : 'The transformer was deleted. Saving again creates it with these processors.'}
+            </ChangedElsewhereAlert>
           )}
         </SpaceBetween>
       </Form>

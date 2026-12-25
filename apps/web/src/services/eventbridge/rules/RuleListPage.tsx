@@ -120,12 +120,14 @@ function RuleList({
       selection: { trackBy: 'arn' },
     });
 
-  const selectedRules = collectionProps.selectedItems ?? [];
+  // The selection keeps the rows as they were, so the rules are looked up in the current list
+  const selectedArns = new Set(collectionProps.selectedItems?.map(({ arn }) => arn));
+  const selectedRules = (rules ?? []).filter(({ arn }) => selectedArns.has(arn));
   const hasSelection = selectedRules.length > 0;
   const hasManagedRule = selectedRules.some(isManagedRule);
   const managedReason = hasManagedRule ? MANAGED_RULE_REASON : undefined;
   const [singleSelectedRule] = selectedRules;
-  const toggleState = nextRuleState([...selectedRules]);
+  const toggleState = nextRuleState(selectedRules);
 
   if (error && isNotFound(error)) {
     return (
@@ -195,7 +197,7 @@ function RuleList({
                   disabled={!hasSelection || hasManagedRule}
                   disabledReason={managedReason}
                   loading={ruleStateToggle.isPending}
-                  onClick={() => ruleStateToggle.toggle([...selectedRules])}
+                  onClick={() => ruleStateToggle.toggle(selectedRules)}
                 >
                   {ruleStateActionLabel(toggleState)}
                 </Button>

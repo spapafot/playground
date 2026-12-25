@@ -10,6 +10,7 @@ import {
   TagResourceCommand,
   paginateListDashboards,
 } from '@aws-sdk/client-cloudwatch';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 import { alreadyExistsError } from '../cloudwatch-errors.js';
 
 export const MAX_LISTED_DASHBOARDS = 10_000;
@@ -136,8 +137,19 @@ export function createDashboardsService(getClient: () => CloudWatchClient) {
     return renamed;
   }
 
-  /** Invalid bodies fail with DashboardInvalidInputError; warnings come back as messages. */
-  async function saveDashboard(name: string, body: string): Promise<DashboardValidationEntry[]> {
+  /**
+   * PutDashboard replaces the whole body. `loaded` is the one that the edits started from: the
+   * save is refused when the dashboard changed since. Invalid bodies fail with
+   * DashboardInvalidInputError; warnings come back as messages.
+   */
+  async function saveDashboard(
+    name: string,
+    body: string,
+    loaded?: string,
+  ): Promise<DashboardValidationEntry[]> {
+    if (loaded !== undefined) {
+      assertLoadedPolicy(`The dashboard ${name}`, loaded, (await getDashboard(name)).body);
+    }
     const response = await getClient().send(
       new PutDashboardCommand({ DashboardName: name, DashboardBody: body }),
     );

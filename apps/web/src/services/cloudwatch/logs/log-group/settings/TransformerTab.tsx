@@ -73,7 +73,7 @@ export function TransformerTab({ logGroupName }: { logGroupName: string }) {
       {openModal === 'edit' && (
         <EditTransformerModal
           logGroupName={logGroupName}
-          processors={transformer?.processors ?? null}
+          transformer={transformer ?? null}
           onDismiss={() => setOpenModal(null)}
         />
       )}

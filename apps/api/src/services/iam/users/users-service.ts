@@ -11,6 +11,8 @@ import {
   UntagUserCommand,
   type User,
 } from '@aws-sdk/client-iam';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { AccessKeysService } from '../access-keys/access-keys-service.js';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import type { PoliciesService } from '../policies/policies-service.js';
@@ -18,7 +20,6 @@ import { protectedCredentialsError } from '../access-keys/access-keys-service.js
 import { expectEntity, getSdkUser, hasTags } from '../iam-common.js';
 import {
   type AttachedPolicy,
-  diffTags,
   NO_USER_CREDENTIALS,
   toTagList,
   toTagMap,
@@ -114,12 +115,18 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
     };
   }
 
+  /** All or none: the user leaves the new groups again when a later one is refused. */
   async function addUserToGroups(userName: string, groupNames: string[]): Promise<void> {
-    for (const groupName of groupNames) {
-      await getClient().send(
-        new AddUserToGroupCommand({ GroupName: groupName, UserName: userName }),
-      );
-    }
+    if (groupNames.length === 0) return;
+    const currentGroupNames = await listUserGroupNames(userName);
+    await withRollback(async (onFailure) => {
+      for (const groupName of groupNames.filter((name) => !currentGroupNames.includes(name))) {
+        await getClient().send(
+          new AddUserToGroupCommand({ GroupName: groupName, UserName: userName }),
+        );
+        onFailure(() => removeUserFromGroup(userName, groupName));
+      }
+    });
   }
 
   async function removeUserFromGroup(userName: string, groupName: string): Promise<void> {
@@ -184,19 +191,13 @@ export function createUsersService(getClient: () => IAMClient, dependencies: Use
     };
   }
 
-  async function setUserTags(userName: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(
-      toTagMap((await getSdkUser(getClient(), userName)).Tags),
-      tags,
-    );
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagUserCommand({ UserName: userName, TagKeys: removedKeys }));
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
-        new TagUserCommand({ UserName: userName, Tags: toTagList(changedTags) }),
-      );
-    }
+  async function setUserTags(userName: string, change: TagsChange): Promise<void> {
+    await saveTags(toTagMap((await getSdkUser(getClient(), userName)).Tags), change, {
+      remove: (keys) =>
+        getClient().send(new UntagUserCommand({ UserName: userName, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagUserCommand({ UserName: userName, Tags: toTagList(tags) })),
+    });
   }
 
   /** Direct, group and inline policies, as on the console's user Permissions tab. */

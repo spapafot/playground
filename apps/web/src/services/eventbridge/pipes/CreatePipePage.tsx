@@ -15,16 +15,17 @@ export function CreatePipePage() {
   const createPipe = useCreatePipe();
   // Only the queue page links here with a source
   const queueArn = searchParams.get(SOURCE_QUERY_PARAMETER);
-  const [initialValues] = useState(() =>
+  const [values, setValues] = useState(() =>
     createPipeFormValues(queueArn ? { kind: 'sqs', arn: queueArn } : undefined),
   );
 
   return (
     <PipeWizard
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       onCancel={() => navigate(eventbridgePaths.pipes)}
-      onSave={async (values, input) => {
+      onSave={async (input) => {
         const name = values.name.trim();
         await createPipe.mutateAsync({
           ...input,

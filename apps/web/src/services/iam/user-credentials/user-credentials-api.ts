@@ -13,6 +13,8 @@ export interface ConsoleAccessInput {
   passwordType: PasswordType;
   password?: string;
   passwordResetRequired: boolean;
+  /** The console access that the dialog was opened with; null when the user had none. */
+  loaded: LoginProfile | null;
 }
 
 export interface MfaDevice {

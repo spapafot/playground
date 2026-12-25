@@ -13,6 +13,7 @@ import {
 import { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { TagsChange } from '../components/ManageTagsModal';
 import { logsApi } from './logs-api';
 import type {
   CreatedLogResource,
@@ -161,12 +162,10 @@ export function useSetDeletionProtection(name: string): UseMutationResult<void, 
   });
 }
 
-export function useSetLogGroupTags(
-  name: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+export function useSetLogGroupTags(name: string): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => logsApi.setTags(name, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => logsApi.setTags(name, change),
     onSettled: () => invalidateLogGroup(queryClient, name),
   });
 }

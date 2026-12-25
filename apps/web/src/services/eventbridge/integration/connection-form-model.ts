@@ -1,15 +1,16 @@
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { customKeyError } from '../components/custom-key';
 import type {
   AuthorizationType,
   ConnectionAuthorizationInput,
   ConnectionDetail,
+  ConnectionEdit,
   ConnectionParameter,
   ConnectionParameters,
   CreateConnectionInput,
   OauthHttpMethod,
   ParametersInput,
-  UpdateConnectionInput,
 } from './integration-types';
-import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const HTTPS_URL = /^https:\/\/\S+$/;
@@ -23,6 +24,12 @@ const MAX_PARAMETERS_PER_LOCATION = 100;
 export const CONNECTION_NAME_CONSTRAINT =
   'Up to 64 letters, numbers, periods (.), hyphens (-) and underscores (_).';
 export const SECRET_AGAIN_TEXT = 'Enter the value again: EventBridge does not return it.';
+
+export const AUTHORIZATION_TYPE_LABELS: Record<AuthorizationType, string> = {
+  BASIC: 'Basic (Username/Password)',
+  OAUTH_CLIENT_CREDENTIALS: 'OAuth Client Credentials',
+  API_KEY: 'API Key',
+};
 
 export const PARAMETER_LOCATIONS = ['header', 'queryString', 'body'] as const;
 export type ParameterLocation = (typeof PARAMETER_LOCATIONS)[number];
@@ -155,6 +162,63 @@ export function connectionToFormValues(connection: ConnectionDetail): Connection
     clientSecret: '',
     oauthParameters: toParameterDrafts(connection.oauth?.parameters),
     invocationParameters: toParameterDrafts(connection.invocationParameters),
+  };
+}
+
+/** The fields of the authorization, which EventBridge saves and checks as one. */
+const AUTHORIZATION_FIELDS = [
+  'authorizationType',
+  'apiKeyName',
+  'apiKeyValue',
+  'username',
+  'password',
+  'authorizationEndpoint',
+  'oauthHttpMethod',
+  'clientId',
+  'clientSecret',
+  'oauthParameters',
+  'invocationParameters',
+] as const satisfies readonly (keyof AuthorizationValues)[];
+
+/** The user's changes, put into the connection as somebody else saved it meanwhile. */
+export function reapplyConnectionEdits(
+  opened: ConnectionFormValues,
+  current: ConnectionFormValues,
+  reopened: ConnectionFormValues,
+): ConnectionFormValues {
+  return reapplyFields(opened, current, reopened, [
+    AUTHORIZATION_FIELDS,
+    ['usesCustomKey', 'kmsKeyIdentifier'],
+  ]);
+}
+
+function describeParameters(drafts: ParameterDraft[]): string {
+  return drafts
+    .map(({ location, key, value, isSecret }) => {
+      const label = PARAMETER_LOCATION_LABELS[location];
+      return `${label} ${key}: ${isSecret ? 'a secret value' : value}`;
+    })
+    .join(', ');
+}
+
+/**
+ * What the fields say, to name the stored values that a save replaces. EventBridge returns no
+ * secret, so only the names of them are here.
+ */
+export function describeConnection(values: ConnectionFormValues): FieldTexts {
+  const type = values.authorizationType;
+  const isOauth = type === 'OAUTH_CLIENT_CREDENTIALS';
+  return {
+    Description: values.description,
+    'AWS KMS key': values.usesCustomKey ? values.kmsKeyIdentifier : 'AWS owned key',
+    'Authorization type': AUTHORIZATION_TYPE_LABELS[type],
+    'API key name': type === 'API_KEY' ? values.apiKeyName : '',
+    Username: type === 'BASIC' ? values.username : '',
+    'Authorization endpoint': isOauth ? values.authorizationEndpoint : '',
+    'HTTP method': isOauth ? values.oauthHttpMethod : '',
+    'Client ID': isOauth ? values.clientId : '',
+    'OAuth Http Parameters': isOauth ? describeParameters(values.oauthParameters) : '',
+    'Invocation Http Parameters': describeParameters(values.invocationParameters),
   };
 }
 
@@ -304,21 +368,31 @@ export function buildAuthorization(values: AuthorizationValues): ConnectionAutho
 export function buildCreateConnectionInput(values: ConnectionFormValues): CreateConnectionInput {
   return {
     name: values.name.trim(),
-    description: values.description.trim() || undefined,
-    kmsKeyIdentifier: values.kmsKeyIdentifier || undefined,
+    ...buildConnectionSettings(values),
     authorization: buildAuthorization(values),
   };
 }
 
-export function buildUpdateConnectionInput(
-  values: ConnectionFormValues,
-  initial: ConnectionFormValues,
-): UpdateConnectionInput {
+function buildConnectionSettings(values: ConnectionFormValues) {
   return {
     description: values.description.trim() || undefined,
     kmsKeyIdentifier: values.kmsKeyIdentifier || undefined,
-    authorization: hasAuthorizationChanged(values, initial)
-      ? buildAuthorization(values)
-      : undefined,
+  };
+}
+
+/** `opened` are the values that `connection` filled the form with. */
+export function buildConnectionEdit(
+  values: ConnectionFormValues,
+  opened: ConnectionFormValues,
+  connection: ConnectionDetail,
+): ConnectionEdit {
+  const { authorizationType, apiKeyName, username, oauth, invocationParameters } = connection;
+  return {
+    ...buildConnectionSettings(values),
+    authorization: hasAuthorizationChanged(values, opened) ? buildAuthorization(values) : undefined,
+    loaded: {
+      ...buildConnectionSettings(opened),
+      authorization: { authorizationType, apiKeyName, username, oauth, invocationParameters },
+    },
   };
 }

@@ -58,17 +58,26 @@ export function useCreateDashboard(): UseMutationResult<
   });
 }
 
+export interface SaveDashboardVariables {
+  body: string;
+  /** The stored body that the edits started from. */
+  loaded: string;
+}
+
 export function useSaveDashboard(
   name: string,
-): UseMutationResult<DashboardValidationMessage[], ApiError, string> {
+): UseMutationResult<DashboardValidationMessage[], ApiError, SaveDashboardVariables> {
   const queryClient = useQueryClient();
-  return useMutation<DashboardValidationMessage[], ApiError, string>({
-    mutationFn: (body) => dashboardsApi.saveDashboard(name, body),
-    onSuccess: async (_, body) => {
+  return useMutation<DashboardValidationMessage[], ApiError, SaveDashboardVariables>({
+    mutationFn: ({ body, loaded }) => dashboardsApi.saveDashboard(name, body, loaded),
+    onSuccess: (_, { body }) => {
       // The page shows the saved body at once instead of the old one until the refetch lands
       queryClient.setQueryData<DashboardDetail>(dashboardsQueryKeys.dashboard(name), (current) =>
         current ? { ...current, body } : current,
       );
+    },
+    // After a refused save too: the page then needs the body that it was refused for
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboard(name) }),
         queryClient.invalidateQueries({ queryKey: dashboardsQueryKeys.dashboards, exact: true }),

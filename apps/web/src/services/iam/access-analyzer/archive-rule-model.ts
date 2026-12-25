@@ -1,3 +1,4 @@
+import { isSameValue } from '../../../utils/changed-fields';
 import type { ArchiveRuleCriterion, CriterionOperator } from './access-analyzer-api';
 
 const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]*$/;
@@ -39,19 +40,38 @@ function isBooleanCriterion(draft: CriterionDraft): boolean {
   return draft.operator === 'exists' || BOOLEAN_PROPERTIES.includes(draft.key);
 }
 
-export function validateCriteria(drafts: CriterionDraft[]): Record<number, CriterionErrors> {
+function toDraft({ key, operator, values }: ArchiveRuleCriterion): CriterionDraft {
+  return { key, operator, values: values.join(', ') };
+}
+
+/**
+ * `stored` are the criteria of the rule that is edited. A rule made elsewhere can hold what this
+ * form does not offer, such as one property with two operators. That stays as it is.
+ */
+export function validateCriteria(
+  drafts: CriterionDraft[],
+  stored: ArchiveRuleCriterion[] = [],
+): Record<number, CriterionErrors> {
   const errors: Record<number, CriterionErrors> = {};
-  const seenKeys = new Set<string>();
+  const isRepeated = (draft: CriterionDraft, index: number) =>
+    drafts
+      .slice(0, index)
+      .some(
+        ({ key, operator }) =>
+          key === draft.key &&
+          (operator === draft.operator ||
+            !stored.some((item) => item.key === key && item.operator === draft.operator)),
+      );
   drafts.forEach((draft, index) => {
     const draftErrors: CriterionErrors = {};
     if (!draft.key) draftErrors.key = 'Choose a property.';
-    else if (seenKeys.has(draft.key)) draftErrors.key = 'Use each property once.';
-    seenKeys.add(draft.key);
+    else if (isRepeated(draft, index)) draftErrors.key = 'Use each property once.';
     const values = splitValues(draft.values);
     if (values.length === 0) {
       draftErrors.values = 'Enter a value.';
     } else if (
       isBooleanCriterion(draft) &&
+      !stored.some((item) => isSameValue(toDraft(item), draft)) &&
       values.some((value) => !['true', 'false'].includes(value))
     ) {
       draftErrors.values = 'Enter true or false.';
@@ -61,23 +81,26 @@ export function validateCriteria(drafts: CriterionDraft[]): Record<number, Crite
   return errors;
 }
 
-export function toCriteria(drafts: CriterionDraft[]): ArchiveRuleCriterion[] {
-  return drafts.map((draft) => ({
-    key: draft.key,
-    operator: draft.operator,
-    values:
-      draft.operator === 'exists'
-        ? splitValues(draft.values).slice(0, 1)
-        : splitValues(draft.values),
-  }));
+/** A row that was not edited keeps its stored values, as one of them can hold a comma. */
+export function toCriteria(
+  drafts: CriterionDraft[],
+  stored: ArchiveRuleCriterion[] = [],
+): ArchiveRuleCriterion[] {
+  return drafts.map(
+    (draft) =>
+      stored.find((item) => isSameValue(toDraft(item), draft)) ?? {
+        key: draft.key,
+        operator: draft.operator,
+        values:
+          draft.operator === 'exists'
+            ? splitValues(draft.values).slice(0, 1)
+            : splitValues(draft.values),
+      },
+  );
 }
 
 export function toDrafts(criteria: ArchiveRuleCriterion[]): CriterionDraft[] {
-  return criteria.map((criterion) => ({
-    key: criterion.key,
-    operator: criterion.operator,
-    values: criterion.values.join(', '),
-  }));
+  return criteria.map(toDraft);
 }
 
 export const EMPTY_CRITERION: CriterionDraft = { key: '', operator: 'eq', values: '' };

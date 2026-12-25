@@ -62,7 +62,18 @@ const createSubscriptionFilterSchema = z.object({
   name: filterName,
   ...subscriptionFilterSettings,
 });
-const updateSubscriptionFilterSchema = z.object(subscriptionFilterSettings);
+const updateSubscriptionFilterSchema = z.object({
+  ...subscriptionFilterSettings,
+  // What the form was opened with: only what differs from it is saved
+  loaded: z
+    .object({
+      filterPattern: z.string(),
+      destinationArn: z.string(),
+      roleArn: z.string().nullable(),
+      distribution: z.string(),
+    })
+    .optional(),
+});
 
 export function createSubscriptionFilterRoutes(service: SubscriptionFiltersService) {
   return new Hono()
@@ -86,10 +97,12 @@ export function createSubscriptionFilterRoutes(service: SubscriptionFiltersServi
       '/log-groups/:name/subscription-filters/:filter',
       validate('json', updateSubscriptionFilterSchema),
       async (context) => {
+        const { loaded, ...edited } = context.req.valid('json');
         const subscriptionFilter = await service.updateSubscriptionFilter(
           context.req.param('name'),
           context.req.param('filter'),
-          context.req.valid('json'),
+          edited,
+          loaded,
         );
         return context.json({ subscriptionFilter });
       },

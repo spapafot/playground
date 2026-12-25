@@ -1,11 +1,15 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useId, useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { FormModal } from '../../../../components/FormModal';
+import {
+  describeFailure,
+  type FailureMessage,
+  useNotifications,
+  useReportError,
+} from '../../../../shell/notifications';
 import { optionValueToRetention, RETENTION_OPTIONS, retentionToOptionValue } from '../logs-format';
 import { useSetRetention } from '../logs-queries';
 
@@ -48,44 +52,49 @@ export function EditRetentionModal({
   const reportError = useReportError();
   const setRetention = useSetRetention();
   const labelId = useId();
+  const isSingleGroup = logGroupNames.length === 1;
+  const [failure, setFailure] = useState<FailureMessage>();
+  const [openedRetentionInDays] = useState(initialRetentionInDays);
   const [selectedOption, setSelectedOption] = useState(() =>
     findRetentionOption(initialRetentionInDays),
   );
 
   function save(): void {
     const retentionInDays = optionValueToRetention(selectedOption.value ?? '');
+    // Several groups can have other settings than the one shown
+    if (isSingleGroup && retentionInDays === openedRetentionInDays) {
+      onDismiss();
+      return;
+    }
+    setFailure(undefined);
     setRetention.mutate(
       { names: logGroupNames, retentionInDays },
       {
         onSuccess: ({ succeededNames, failures }) => {
+          const headerOf = (name: string) => `Failed to update the retention of ${name}`;
+          const [firstFailure] = failures;
+          if (firstFailure && isSingleGroup) {
+            setFailure(describeFailure(firstFailure.error, headerOf(firstFailure.name)));
+            return;
+          }
           if (succeededNames.length > 0) {
             notify({ type: 'success', content: describeUpdated(succeededNames) });
           }
-          for (const failure of failures) {
-            reportError(failure.error, `Failed to update the retention of ${failure.name}`);
-          }
+          for (const { name, error } of failures) reportError(error, headerOf(name));
+          onDismiss();
         },
-        onSettled: onDismiss,
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Retention setting"
-      closeAriaLabel="Close modal"
+      saveLabel="Save"
+      saving={setRetention.isPending}
+      error={failure}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={setRetention.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="xs">
         <Box variant="p" id={labelId}>
@@ -98,6 +107,6 @@ export function EditRetentionModal({
           onChange={({ detail }) => setSelectedOption(detail.selectedOption)}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

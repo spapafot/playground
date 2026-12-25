@@ -4,6 +4,9 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
+import { DialogError } from '../../../components/DialogError';
+import type { FailureMessage } from '../../../shell/notifications';
+
 interface ConfirmModalProps {
   /** Disables the primary button, for a form that is not complete. */
   disabled?: boolean;
@@ -11,6 +14,8 @@ interface ConfirmModalProps {
   children: ReactNode;
   confirmLabel: string;
   loading?: boolean;
+  /** Why the last try failed. A flash message would stand behind the dialog. */
+  error?: FailureMessage;
   onConfirm: () => void;
   onDismiss: () => void;
 }
@@ -22,6 +27,7 @@ export function ConfirmModal({
   confirmLabel,
   loading = false,
   disabled = false,
+  error,
   onConfirm,
   onDismiss,
 }: ConfirmModalProps) {
@@ -44,7 +50,14 @@ export function ConfirmModal({
         </Box>
       }
     >
-      {children}
+      {error ? (
+        <SpaceBetween size="l">
+          <div>{children}</div>
+          <DialogError error={error} />
+        </SpaceBetween>
+      ) : (
+        children
+      )}
     </Modal>
   );
 }

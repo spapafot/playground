@@ -140,14 +140,22 @@ export function isWallClockTimezone(text: string): boolean {
   }
 }
 
+/**
+ * `storedMetrics` are the other metrics of the expression of an edited alarm. An alarm made
+ * elsewhere can hold a statistic that this form does not know, such as tm99, which stays.
+ */
 export function validateEvaluation(
   values: AlarmEvaluationValues,
   period: number,
   isMetricAlarm: boolean,
+  storedMetrics: readonly AlarmMathMetric[] = [],
 ): EvaluationErrors {
   const errors: EvaluationErrors = {};
   if (!isMetricAlarm) return errors;
   const { math } = values;
+  const isKnownStatistic = ({ id, statistic }: AlarmMathMetric) =>
+    isStatistic(statistic.trim()) ||
+    storedMetrics.some((stored) => stored.id === id && stored.statistic === statistic);
   if (math) {
     const ids = [math.mainMetricId, ...math.otherMetrics.map((metric) => metric.id)];
     const unknown = expressionMetricIds(math.expression).filter((id) => !ids.includes(id));
@@ -158,7 +166,7 @@ export function validateEvaluation(
     }
     if (math.otherMetrics.length + 1 > MAX_MATH_METRICS) {
       errors.mathMetrics = `An expression can use up to ${MAX_MATH_METRICS} metrics.`;
-    } else if (math.otherMetrics.some((metric) => !isStatistic(metric.statistic.trim()))) {
+    } else if (!math.otherMetrics.every(isKnownStatistic)) {
       errors.mathMetrics = 'Enter a statistic such as Average, Sum or p90 for each metric.';
     }
   }

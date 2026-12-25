@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { cloudwatchApiUrls } from '../cloudwatch-test-data';
 import { logSettingsApiUrls } from '../logs/log-group/settings/log-settings-test-data';
 import {
@@ -116,6 +122,31 @@ describe('S3 table integration data sources', () => {
     expect(getRequestBodies(fetchMock, 'POST', SOURCES_URL)).toEqual([
       { name: 'aws_cloudtrail', type: 'data' },
     ]);
+  });
+
+  it('should show in the dialog why a data source was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...baseRoutes(() => []),
+      [`POST ${SOURCES_URL}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The data source is already associated.'),
+      },
+    });
+    renderApp(TAB_PATH);
+    const dialog = await openAssociateDialog(user);
+    await user.type(dialog.getByRole('combobox', { name: 'Data source name' }), 'amazon_vpc');
+    await user.type(dialog.getByRole('combobox', { name: 'Data source type' }), 'flow');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Associate data source' }));
+
+    // Assert
+    await expectErrorInDialog('Associate data source', {
+      header: 'Failed to associate data source',
+      message: 'The data source is already associated.',
+    });
   });
 
   it('should explain each rule a typed data source breaks and send nothing', async () => {

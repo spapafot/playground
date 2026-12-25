@@ -156,9 +156,33 @@ export interface CreateRoleInput {
   inlinePolicy?: { policyName: string; document: string };
 }
 
-export interface UpdateRoleInput {
-  description?: string;
-  maxSessionDuration?: number;
+export interface RoleSummarySettings {
+  description: string;
+  maxSessionDuration: number;
+}
+
+/** The settings of the dialog, and those that it was opened with: only the difference is saved. */
+export interface RoleSummaryEdit extends RoleSummarySettings {
+  loaded: RoleSummarySettings;
+}
+
+/** The tags of a form, and those that it was opened with: only the difference is saved. */
+export interface TagsChange {
+  tags: Record<string, string>;
+  loaded: Record<string, string>;
+}
+
+/** A policy document, and the one that the page was opened with. */
+export interface TrustPolicyEdit {
+  document: string;
+  loaded: string;
+}
+
+export interface PolicyVersionInput {
+  document: string;
+  setAsDefault: boolean;
+  /** The default version that the document was made from, when the new one replaces it. */
+  loaded?: { defaultVersionId: string };
 }
 
 export interface CreatePolicyInput {

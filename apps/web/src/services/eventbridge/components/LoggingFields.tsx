@@ -47,12 +47,16 @@ export function LoggingFields({
       {value.level !== 'OFF' && (
         <FormField
           label={<OptionalLabel>CloudWatch log group</OptionalLabel>}
-          description={logGroupDescription}
+          description={
+            value.goesElsewhere
+              ? 'The records go to no log group now. Leave this empty to keep it that way.'
+              : logGroupDescription
+          }
           errorText={errorText}
         >
           <Input
             value={value.logGroupName}
-            placeholder={suggestedLogGroupName}
+            placeholder={value.goesElsewhere ? undefined : suggestedLogGroupName}
             onChange={({ detail }) => onChange({ ...value, logGroupName: detail.value })}
           />
         </FormField>

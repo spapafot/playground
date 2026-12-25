@@ -5,7 +5,14 @@ import {
   isDateTimeEmpty,
   type DateTimeValue,
 } from '../../../../components/date-time-value';
+import {
+  errorsOfChanges,
+  type FieldTexts,
+  keepStored,
+  reapplyFields,
+} from '../../../../utils/edited-form';
 import type {
+  AlarmEdit,
   CreateMuteRuleInput,
   MuteRuleDetail,
   MuteRuleSettings,
@@ -113,6 +120,20 @@ function dateError(value: DateTimeValue, label: string): string | undefined {
   if (isDateTimeEmpty(value)) return undefined;
   if (!isDateTimeComplete(value)) return `Enter both a date and a time for the ${label}.`;
   return hasSeconds(value) ? 'Mute rules take whole minutes. Set the seconds to 00.' : undefined;
+}
+
+/** What is wrong with an edit. A stored value that the user left alone blocks no other change. */
+export function validateMuteRuleEdit(
+  values: MuteRuleValues,
+  opened: MuteRuleValues,
+): MuteRuleErrors {
+  return errorsOfChanges(validateMuteRule(values, []), values, opened, {
+    cronFields: ['scheduleType', 'cronFields'],
+    startsAt: ['scheduleType', 'startsAt'],
+    duration: ['durationText', 'durationUnit'],
+    startDate: ['scheduleType', 'startDate'],
+    expireDate: ['scheduleType', 'startDate', 'expireDate'],
+  });
 }
 
 export function validateMuteRule(
@@ -232,6 +253,65 @@ export function muteRuleValuesFrom(rule: MuteRuleDetail): MuteRuleValues {
     startDate: fromIso(rule.startDate),
     expireDate: fromIso(rule.expireDate),
     alarmNames: rule.alarmNames,
+  };
+}
+
+/** They say together when the rule mutes: the hours of the expression are in the time zone. */
+const SCHEDULE_FIELDS = [
+  'scheduleType',
+  'cronFields',
+  'startsAt',
+  'startDate',
+  'expireDate',
+  'durationText',
+  'durationUnit',
+  'timezone',
+] as const satisfies readonly (keyof MuteRuleValues)[];
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyMuteRuleEdits(
+  opened: MuteRuleValues,
+  current: MuteRuleValues,
+  reopened: MuteRuleValues,
+): MuteRuleValues {
+  return reapplyFields(opened, current, reopened, [SCHEDULE_FIELDS]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeMuteRule(values: MuteRuleValues): FieldTexts {
+  const isRecurring = values.scheduleType === 'recurring';
+  const formatTyped = ({ date, time }: DateTimeValue) => `${date} ${time}`.trim();
+  return {
+    Description: values.description,
+    'Cron expression': isRecurring ? values.cronFields : '',
+    'Mute starts at': isRecurring ? '' : formatTyped(values.startsAt),
+    Duration: `${values.durationText} ${values.durationUnit}`,
+    'Time zone': values.timezone,
+    'Start date': isRecurring ? formatTyped(values.startDate) : '',
+    'Expire date': isRecurring ? formatTyped(values.expireDate) : '',
+    Alarms: values.alarmNames.join(', '),
+  };
+}
+
+/** The edit to save. `opened` are the values that `rule` filled the form with. */
+export function buildMuteRuleEdit(
+  values: MuteRuleValues,
+  opened: MuteRuleValues,
+  rule: MuteRuleDetail,
+): AlarmEdit<MuteRuleSettings> {
+  const loaded: MuteRuleSettings = {
+    description: rule.description ?? undefined,
+    expression: rule.expression,
+    duration: rule.duration,
+    timezone: rule.timezone || undefined,
+    alarmNames: rule.alarmNames,
+    startDate: rule.startDate ?? undefined,
+    expireDate: rule.expireDate ?? undefined,
+  };
+  // The form writes a duration such as PT120M, and a date, in its own way
+  return {
+    settings: keepStored(loaded, toMuteRuleSettings(opened), toMuteRuleSettings(values)),
+    loaded,
   };
 }
 

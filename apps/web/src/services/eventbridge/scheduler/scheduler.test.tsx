@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { ScheduleDetail } from './scheduler-types';
 
@@ -269,36 +270,148 @@ describe('Create schedule', () => {
 });
 
 describe('Edit schedule', () => {
-  it('should send back every setting it was opened with', async () => {
+  const path = `${SCHEDULES}/reports/nightly`;
+  const openedWith = {
+    description: 'Nightly report',
+    scheduleExpression: 'cron(0 2 * * ? *)',
+    timeZone: 'Europe/Athens',
+    startAt: '2026-12-01T22:00:00.000Z',
+    flexibleWindowMinutes: 15,
+    state: 'ENABLED',
+    actionAfterCompletion: 'NONE',
+    target: {
+      arn: QUEUE_ARN,
+      input: 'run',
+      roleArn: ROLE_ARN,
+      maximumRetryAttempts: 3,
+      maximumEventAgeInSeconds: 5400,
+    },
+  };
+
+  async function goToReview(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+
+  it('should save nothing when nothing was changed', async () => {
     // Arrange
-    const path = `${SCHEDULES}/reports/nightly`;
     const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: schedule.arn } } });
     const user = userEvent.setup();
     renderApp('/eventbridge/schedules/reports/nightly/edit');
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await goToReview(user);
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    expect(await screen.findByRole('tab', { name: 'Target' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([]);
+  });
+
+  it('should send the edited settings with the ones it was opened with', async () => {
+    // Arrange
+    const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: schedule.arn } } });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    const description = await screen.findByLabelText(/^Description/);
+
+    // Act
+    await user.clear(description);
+    await user.type(description, 'Weekly');
+    await goToReview(user);
     await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', path)).toHaveLength(1));
     expect(getRequestBodies(fetchMock, 'PUT', path)[0]).toEqual({
-      description: 'Nightly report',
-      scheduleExpression: 'cron(0 2 * * ? *)',
-      timeZone: 'Europe/Athens',
-      startAt: '2026-12-01T22:00:00.000Z',
-      flexibleWindowMinutes: 15,
-      state: 'ENABLED',
-      actionAfterCompletion: 'NONE',
-      target: {
-        arn: QUEUE_ARN,
-        input: 'run',
-        roleArn: ROLE_ARN,
-        maximumRetryAttempts: 3,
-        maximumEventAgeInSeconds: 5400,
+      ...openedWith,
+      description: 'Weekly',
+      loaded: openedWith,
+    });
+  });
+});
+
+describe('Edit schedule after a change elsewhere', () => {
+  const path = `${SCHEDULES}/reports/nightly`;
+
+  function mockChange(changes: Partial<ScheduleDetail>) {
+    const after = { ...schedule, description: 'Elsewhere', ...changes };
+    return mockApi({
+      ...routes,
+      ...changedElsewhere({
+        read: path,
+        save: `PUT ${path}`,
+        before: { schedule },
+        after: { schedule: after },
+        saved: { status: 200, body: { arn: schedule.arn } },
+      }),
+    });
+  }
+
+  it('should save the target as the form shows it and name the stored settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = { ...schedule.target, input: 'elsewhere', maximumRetryAttempts: 9 };
+    const fetchMock = mockChange({ target: elsewhere });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Message/ }), {
+      target: { value: 'mine' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+    await screen.findByText('The schedule changed since you opened this page');
+    expect(screen.queryByText('Failed to save schedule')).not.toBeInTheDocument();
+    expect(screen.getByText('Input: elsewhere')).toBeVisible();
+    expect(screen.getByText('Retry attempts: 9')).toBeVisible();
+    expect(screen.queryByText('Description: Elsewhere')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    const [first, second] = getRequestBodies(fetchMock, 'PUT', path);
+    expect(first).toMatchObject({
+      target: { input: 'mine' },
+      loaded: { target: { input: 'run' } },
+    });
+    expect(second).toMatchObject({
+      description: 'Elsewhere',
+      target: { input: 'mine', maximumRetryAttempts: 3 },
+      loaded: {
+        description: 'Elsewhere',
+        target: { input: 'elsewhere', maximumRetryAttempts: 9 },
       },
+    });
+  });
+
+  it('should save the expression and its time zone as the review shows them', async () => {
+    // Arrange: the user picks another time zone, somebody else another hour
+    const user = userEvent.setup();
+    const fetchMock = mockChange({ scheduleExpression: 'cron(0 5 * * ? *)' });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await screen.findByLabelText(/^Description/);
+    await chooseOption(user, /^Time zone/, /America\/New_York/);
+    for (let step = 1; step <= 3; step += 1) {
+      await user.click(await screen.findByRole('button', { name: 'Next' }));
+    }
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Act
+    expect(await screen.findByText('Schedule expression: cron(0 5 * * ? *)')).toBeVisible();
+    expect(screen.getByText('cron(0 2 * * ? *)')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toMatchObject({
+      description: 'Elsewhere',
+      scheduleExpression: 'cron(0 2 * * ? *)',
+      timeZone: 'America/New_York',
+      loaded: { scheduleExpression: 'cron(0 5 * * ? *)', timeZone: 'Europe/Athens' },
     });
   });
 });
@@ -371,6 +484,51 @@ describe('Schedule groups', () => {
         'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('should ask for the value of a tag, as Scheduler takes none without', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    renderApp('/eventbridge/schedule-groups/create');
+    await user.type(await screen.findByLabelText(/^Schedule group name/), 'billing');
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create schedule group' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter a value. Every tag of a schedule group needs one.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/eventbridge/schedule-groups')).toEqual([]);
+  });
+
+  it('should ask for the value of a tag that an existing group gets', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const groupPath = '/api/eventbridge/schedule-groups/reports';
+    const fetchMock = mockApi({
+      ...routes,
+      [groupPath]: { body: { scheduleGroup: { ...group, tags: {} } } },
+      [`${SCHEDULES}?group=reports`]: { body: { schedules: [] } },
+      [`PUT ${groupPath}/tags`]: { status: 204 },
+    });
+    renderApp('/eventbridge/schedule-groups/reports');
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter a value. Every tag of a schedule group needs one.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${groupPath}/tags`)).toEqual([]);
   });
 
   it('should create a group with its tags', async () => {
