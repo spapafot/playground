@@ -36,8 +36,9 @@ export const help: ServiceHelp = {
       create users.
     `,
     'Return URL': `
-      The address to which Amazon Cognito sends users after they signed in. It has to be HTTPS,
-      except for localhost.
+      The address to which Amazon Cognito sends users after they signed in. It has to use HTTPS.
+      HTTP works only for localhost, and a mobile application can use a scheme of its own, such as
+      myapp://example.
     `,
     'App clients': `
       An app client is the entry of one application to the user pool. It sets the ways to sign in,
@@ -105,6 +106,58 @@ export const help: ServiceHelp = {
       Attributes of your own, with the prefix custom:. You can add them at any time, but neither
       change nor remove them.
     `,
+    'Cognito user pool sign-in': `
+      What users of this pool type to sign in: an email address, a phone number or a user name. It
+      was chosen when the pool was created and cannot be changed.
+    `,
+    'Options for choice-based sign-in': `
+      With choice-based sign-in a user picks the first proof: a password, a passkey, or a code by
+      email or SMS. Here you decide which of them the pool offers. An app client also has to allow
+      this kind of sign-in (ALLOW_USER_AUTH).
+    `,
+    'Multi-factor authentication': `
+      Asks for a second proof after the first one: a code from an authenticator app, by SMS or by
+      email. With optional MFA only users who set up a second factor are asked for it. With required
+      MFA everyone needs one.
+    `,
+    'Device tracking': `
+      The pool can remember the devices of a user. A sign-in from a remembered device can then skip
+      the second factor.
+    `,
+    'User account recovery': `
+      How users who forgot their password get a code to set a new one: by email or by SMS. The
+      address or number has to be verified. Without a method, an administrator resets the password.
+    `,
+    'Attribute verification and user account confirmation': `
+      Amazon Cognito can send a code to the email address or phone number of a new user. The right
+      code proves that it is theirs and confirms the account. Otherwise an administrator or a Lambda
+      function has to confirm it.
+    `,
+    'Required attributes': `
+      What every user has to enter when they sign up. The list was chosen when the pool was created
+      and cannot be changed.
+    `,
+    'Self-service sign-up': `
+      Decides whether new users can register by themselves. Without it, only an administrator can
+      create users.
+    `,
+    Email: `
+      Sends the messages with codes and invitations. The sender of Amazon Cognito is meant for tests
+      and has a low daily limit. Use Amazon SES for a sender address of your own and for more
+      messages.
+    `,
+    SMS: `
+      Sends codes to phone numbers with Amazon SNS. The IAM role lets Amazon Cognito use it. Each
+      message costs money.
+    `,
+    'Password policy': `
+      The length and the kinds of characters that a password needs. A longer password protects
+      better than more kinds of characters.
+    `,
+    Passkey: `
+      Lets users sign in with a fingerprint, a face, a PIN or a security key instead of a password.
+      A passkey belongs to one domain, the relying party ID, and works only there.
+    `,
     'Authentication methods': `
       The ways to prove an identity: a password, a code by email or SMS, or a passkey. More than one
       factor protects accounts better.
@@ -125,8 +178,10 @@ export const help: ServiceHelp = {
       attributes of the user pool.
     `,
     'Add identity provider': `
-      Connects Google, Facebook, Amazon, Apple, or a provider with SAML or OpenID Connect. Register
-      your user pool there first, with the address of your domain followed by /oauth2/idpresponse.
+      Connects Google, Facebook, Amazon, Apple, or a provider with SAML or OpenID Connect.
+
+      Register your user pool there first, with the address of your domain followed by
+      /oauth2/idpresponse, or by /saml2/idpresponse for a SAML provider.
     `,
     'Edit identity provider': `
       Change the client ID, the secret, the scopes or the way that attributes are copied. Users who
@@ -141,8 +196,8 @@ export const help: ServiceHelp = {
       delete them, and reset their password.
     `,
     'User details': `
-      The attributes, the status and the second factors of the user. The sub is the only ID that
-      never changes.
+      The attributes, the status and the second factors of the user. The sub identifies
+      a user in the pool and never changes.
     `,
     Devices: `
       The devices that the user signed in with and that the pool remembers. Forget one to make its

@@ -48,7 +48,8 @@ export const help: ServiceHelp = {
     `,
     Runtime: `
       The language and version that run your code. AWS adds security updates to a runtime as long as
-      it is supported. A runtime that is deprecated can no longer be chosen for new functions.
+      it is supported. Some time after a runtime is deprecated, Lambda accepts no new functions
+      with it.
     `,
     'Runtime settings': `
       The runtime, the handler and the architecture of the function. The handler is the method that
@@ -155,7 +156,8 @@ export const help: ServiceHelp = {
     `,
     VPC: `
       Connect the function to a VPC when it needs private resources, such as a database. It then
-      reaches the internet only through a NAT gateway.
+      reaches the internet only from a private subnet with a route to a NAT gateway, or to an
+      egress-only internet gateway for IPv6.
 
       The execution role needs permission to manage network interfaces.
     `,
@@ -203,6 +205,19 @@ export const help: ServiceHelp = {
     'Custom settings': `
       Choose settings that differ from the defaults: the architecture, the execution role, a
       function URL, a VPC, encryption and tags. You can change most of them later.
+    `,
+    General: `
+      The processor type, and the IAM role that the function uses. Without a choice, the function
+      gets x86_64 and a new role that may only write logs.
+    `,
+    Networking: `
+      How the function is reached and what it reaches: an HTTPS address of its own, a separate
+      environment for each tenant, and a connection to your VPC. Tenant isolation can be turned on
+      only when the function is created.
+    `,
+    'Security & governance': `
+      Code signing accepts only code from publishers that you trust. A KMS key of your own encrypts
+      the deployment package. Tags help you to find functions and to sort your bill.
     `,
     'Capacity providers': `
       A capacity provider runs functions on EC2 instances in your VPC that Lambda manages. You

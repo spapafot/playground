@@ -40,6 +40,23 @@ export const help: ServiceHelp = {
       The Region, and for some resources the Availability Zone, where the resource is created.
       Choose one near your users. It cannot be changed later.
     `,
+    'Static IP location': `
+      The Region of the static IP. It can be attached only to an instance in the same Region.
+    `,
+    'Bucket location': `
+      The Region where the bucket stores its objects. Choose one near your users. It cannot be
+      changed later.
+    `,
+    'Container service location': `
+      The Region where the containers run. Choose one near your users. It cannot be changed later.
+    `,
+    'Database location': `
+      The Region and the Availability Zone where the database runs. Choose the Region of your
+      instances, so that they reach it with a short delay. It cannot be changed later.
+    `,
+    'Load balancer location': `
+      The Region of the load balancer. It can send requests only to instances in the same Region.
+    `,
     'New disk location': `
       A disk can be attached only to instances in the same Region and Availability Zone.
     `,
@@ -89,9 +106,8 @@ export const help: ServiceHelp = {
       set the name servers of the zone at the company where you registered the domain.
     `,
     'Choose your origin': `
-      The origin is the resource with your content: an instance with a static IP, a load balancer, a
-      container service or a bucket. The distribution reads a file from there when it does not have
-      it in its cache.
+      The origin is the resource with your content: an instance with a static IP, a load balancer or
+      a bucket. The distribution reads a file from there when it does not have it in its cache.
     `,
     'Choose your caching preset': `
       Best for static content caches everything except what you exclude. Best for dynamic content

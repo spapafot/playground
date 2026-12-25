@@ -356,12 +356,13 @@ export const help: ServiceHelp = {
     `,
     'Credit specification': `
       Burstable types collect CPU credits while they are idle and use them for peaks. Unlimited lets
-      the instance go on at full speed without credits, for an extra charge.
+      the instance go on at full speed without credits. That costs extra when the average use of a
+      day is above the baseline of the type.
     `,
     'Default credit specification': `
       Burstable types collect CPU credits while they are idle and use them for peaks. This default
-      applies to new instances of a family. Unlimited lets them go on without credits, for an extra
-      charge.
+      applies to new instances of a family. Unlimited lets them go on without credits, which costs
+      extra when the average use of a day is above the baseline of the type.
     `,
     'Placement group': `
       Decides how instances are placed on the hardware: close together for speed, or apart for
@@ -444,6 +445,17 @@ export const help: ServiceHelp = {
     Instances: `
       An instance is a virtual server. You pay while it runs. A stopped instance costs nothing
       except for its volumes and addresses. A terminated one is gone.
+    `,
+    'Instance summary': `
+      The most used facts of the instance: its ID, state, type, addresses and VPC.
+    `,
+    'Instance details': `
+      How the instance was launched: the image, the key pair, the launch time, and what happens when
+      it stops or is terminated.
+    `,
+    'Host and placement group': `
+      The tenancy and the hardware of the instance. A placement group decides how close to each other
+      its instances run.
     `,
     'Instance overview': `
       The state, the addresses, the type and the network of the instance. A public IPv4 address that
@@ -553,7 +565,7 @@ export const help: ServiceHelp = {
       of AWS services, such as a load balancer, are managed by the service.
     `,
     'Interface type': `
-      ENA fits every instance. An Elastic Fabric Adapter (EFA) adds direct access to the network
+      ENA fits most uses. An Elastic Fabric Adapter (EFA) adds direct access to the network
       hardware for clusters that compute together.
     `,
     Details: `
@@ -583,8 +595,8 @@ export const help: ServiceHelp = {
       With tags, the rule covers only resources that have them.
     `,
     'Edit retention rule': `
-      A new period applies to resources that are deleted from now on, and to those that are already
-      in the Recycle Bin.
+      A new period applies to resources that are deleted from now on. Those that are already in the
+      Recycle Bin keep the time that they have.
     `,
     Zones: `
       The Availability Zones, Local Zones and Wavelength Zones of the Region. Local Zones and
@@ -655,7 +667,7 @@ export const help: ServiceHelp = {
     `,
     'Network mapping': `
       The load balancer gets an address in each subnet that you choose and sends traffic to targets
-      in these zones. Choose subnets in two or more zones.
+      in these zones. An Application Load Balancer needs subnets in two or more zones.
     `,
     'Listeners and routing': `
       A listener waits for connections on a protocol and a port. Its rules decide which target group
@@ -677,8 +689,8 @@ export const help: ServiceHelp = {
       Sends the client to another address, for example from HTTP to HTTPS.
     `,
     'Response code': `
-      Answers the request without a target. The code is between 200 and 599, and the body is up to
-      1,024 characters.
+      Answers the request without a target. The code is a 2XX, 4XX or 5XX code, and the body is up
+      to 1,024 characters.
     `,
     'Target group stickiness': `
       Keeps a client on the same target group for some time when a rule has several.

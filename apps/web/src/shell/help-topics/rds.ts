@@ -189,8 +189,9 @@ export const help: ServiceHelp = {
       cannot be read any more when the key is deleted.
     `,
     'Auto minor version upgrade': `
-      RDS installs new minor versions by itself, during the maintenance window. A major version is
-      never installed without you.
+      RDS installs new minor versions by itself, during the maintenance window. It does not install
+      major versions this way. Only when AWS no longer supports a major version, RDS upgrades the
+      databases that still use it.
     `,
     'Maintenance window': `
       The time of the week, in UTC, when RDS may change the database, for example to install

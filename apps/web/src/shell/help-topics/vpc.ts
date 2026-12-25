@@ -45,6 +45,10 @@ export const help: ServiceHelp = {
       Watches or enforces the encryption of traffic inside the VPC. In monitor mode you see which
       resources do not encrypt. In enforce mode such resources are not allowed.
     `,
+    'VPC encryption controls': `
+      An encryption control watches or enforces the encryption of traffic inside one VPC. In monitor
+      mode you see which resources do not encrypt. In enforce mode such resources are not allowed.
+    `,
     'Number of Availability Zones': `
       The subnets are spread over this many zones. Use at least two for applications that have to
       survive the failure of one zone.
@@ -90,8 +94,8 @@ export const help: ServiceHelp = {
       server of Amazon answers inside the VPC. Private host names of endpoints need both.
     `,
     'Enable DNS resolution': `
-      The DNS server of Amazon answers queries inside the VPC, at the second address of the VPC
-      range. Without it you need a DNS server of your own.
+      The DNS server of Amazon answers queries inside the VPC. Its address is the first address of
+      the VPC range plus two, for example 10.0.0.2. Without it you need a DNS server of your own.
     `,
     'Enable DNS hostnames': `
       Instances with a public IPv4 address get a public DNS name. It needs DNS resolution.
@@ -145,11 +149,13 @@ export const help: ServiceHelp = {
     `,
     'Egress-only internet gateway': `
       Lets resources with IPv6 addresses open connections to the internet, while nobody can connect
-      to them from there. It is the counterpart of a NAT gateway for IPv6 and costs nothing.
+      to them from there. It is the counterpart of a NAT gateway for IPv6. The gateway itself costs
+      nothing, but you pay for the data.
     `,
     'Egress-only internet gateways': `
       Lets resources with IPv6 addresses open connections to the internet, while nobody can connect
-      to them from there. It is the counterpart of a NAT gateway for IPv6 and costs nothing.
+      to them from there. It is the counterpart of a NAT gateway for IPv6. The gateway itself costs
+      nothing, but you pay for the data.
     `,
     'Network ACLs': `
       A network ACL is a firewall for a whole subnet. Its rules are checked in the order of their

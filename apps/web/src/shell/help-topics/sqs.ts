@@ -15,7 +15,9 @@ export const help: ServiceHelp = {
       These settings decide how long the queue keeps a message, how long a received message stays
       hidden, and how long the queue waits for messages before it answers a consumer.
 
-      You can change them at any time. A change can take up to a minute to reach the whole queue.
+      You can change them at any time. A change can take up to a minute to reach the whole queue,
+      and up to 15 minutes for the message retention period. A shorter retention period also
+      applies to the messages that are in the queue already.
     `,
     'Visibility timeout': `
       After a consumer receives a message, the queue hides it from other consumers for this time.

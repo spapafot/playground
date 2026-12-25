@@ -8,10 +8,73 @@ import { TopicHelpPanel } from './TopicHelpPanel';
 
 /** Services whose pages have a text for every topic that they name. */
 const SERVICE_SOURCES = import.meta.glob<string>(
-  ['../services/*/**/*.tsx', '!../services/**/*.test.tsx'],
+  ['../services/*/**/*.{ts,tsx}', '!../services/**/*.test.{ts,tsx}'],
   { query: '?raw', import: 'default' },
 );
 const TOPIC_PATTERN = /(?:<InfoLink\s+topic|infoTopic)="([^"]+)"/g;
+const CONSTANT_TOPIC_PATTERN = /<InfoLink\s+topic=\{([A-Z_]+)\}/g;
+const TITLE_CONSTANT_PATTERN = /const ([A-Z_]+) = '([^']+)'/g;
+/** A section component that shows an Info link with its own title or label as the topic. */
+const TITLED_COMPONENT_PATTERN =
+  /^(?:export )?function ([A-Z]\w*)[\s\S]*<InfoLink\s+topic=\{(?:title|label)\}/;
+/** Some of them show the link only when the page asks for it with `info`. */
+const INFO_ON_REQUEST_PATTERN = /\binfo \? <InfoLink/;
+const FUNCTION_NAME_PATTERN = /^(?:export )?function (\w+)/;
+const FUNCTION_START = /\n(?=(?:export )?function )/;
+
+function findTitleConstants(source: string): Map<string, string> {
+  return new Map(
+    [...source.matchAll(TITLE_CONSTANT_PATTERN)].map(([, name, title]) => [
+      name ?? '',
+      title ?? '',
+    ]),
+  );
+}
+
+interface TitledComponent {
+  name: string;
+  isInfoOnRequest: boolean;
+}
+
+function findTitledComponents(sources: readonly string[]): TitledComponent[] {
+  const functions = sources.flatMap((source) => source.split(FUNCTION_START));
+  return (
+    functions
+      .flatMap((code) => {
+        const name = TITLED_COMPONENT_PATTERN.exec(code)?.[1];
+        return name ? [{ name, isInfoOnRequest: INFO_ON_REQUEST_PATTERN.test(code) }] : [];
+      })
+      // A second component of the same name in the service may have no link
+      .filter(({ name }) =>
+        functions
+          .filter((code) => FUNCTION_NAME_PATTERN.exec(code)?.[1] === name)
+          .every((code) => TITLED_COMPONENT_PATTERN.test(code)),
+      )
+  );
+}
+
+function findTopicsOfSource(
+  source: string,
+  titles: ReadonlyMap<string, string>,
+  titledComponents: readonly TitledComponent[],
+): string[] {
+  const literals = [...source.matchAll(TOPIC_PATTERN)].map(([, topic]) => topic);
+  const constants = [...source.matchAll(CONSTANT_TOPIC_PATTERN)].map(([, name]) =>
+    titles.get(name ?? ''),
+  );
+  const titled = titledComponents.flatMap(({ name, isInfoOnRequest }) => {
+    const section = new RegExp(
+      `<${name}\\s+(?:title|label)=(?:"([^"]+)"|\\{([A-Z_]+)\\})([^>]*)`,
+      'g',
+    );
+    return [...source.matchAll(section)]
+      .filter(([, , , otherProps = '']) =>
+        isInfoOnRequest ? /\binfo\b/.test(otherProps) : !otherProps.includes('hasInfo={false}'),
+      )
+      .map(([, title, constant]) => title ?? titles.get(constant ?? ''));
+  });
+  return [...literals, ...constants, ...titled].filter((topic) => topic !== undefined);
+}
 
 async function findTopics(serviceId: string): Promise<string[]> {
   const sources = await Promise.all(
@@ -19,8 +82,15 @@ async function findTopics(serviceId: string): Promise<string[]> {
       .filter(([path]) => path.startsWith(`../services/${serviceId}/`))
       .map(([, loadSource]) => loadSource()),
   );
+  const sharedTitles = findTitleConstants(sources.join('\n'));
+  const titledComponents = findTitledComponents(sources);
   const topics = sources.flatMap((source) =>
-    [...source.matchAll(TOPIC_PATTERN)].map(([, topic]) => topic ?? ''),
+    findTopicsOfSource(
+      source,
+      // Several files can use one name, and a file means its own constant
+      new Map([...sharedTitles, ...findTitleConstants(source)]),
+      titledComponents,
+    ),
   );
   return [...new Set(topics)].sort();
 }
@@ -36,7 +106,10 @@ function renderTopicHelp(topic: string): void {
 describe('topic help', () => {
   it.each([
     'apigateway',
+    'bedrock',
+    'bedrock-agentcore',
     'cloudwatch',
+    'cognito',
     'dynamodb',
     'ec2',
     'ecr',

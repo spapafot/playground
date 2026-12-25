@@ -46,6 +46,41 @@ export const help: ServiceHelp = {
       ECS Exec opens a shell in a running container. Here you choose the key that encrypts the
       session and where its commands and output are logged.
     `,
+    'KMS Key ID for ECS Exec session': `
+      The AWS KMS key that encrypts an ECS Exec session between your computer and the container. The
+      role of the task needs permission to use the key.
+    `,
+    'Managed storage': `
+      The AWS KMS key for the storage that Amazon ECS manages for the tasks of this cluster. Without
+      a choice, AWS uses a key of its own.
+    `,
+    'Fargate ephemeral storage': `
+      The AWS KMS key for the disk space that Fargate gives to the tasks of this cluster. Without a
+      choice, AWS uses a key of its own.
+    `,
+    Account: `
+      Account settings turn features of Amazon ECS on or off. They belong to the IAM user or role
+      that is named here. The account can also have default settings, which apply to everyone without
+      settings of their own.
+    `,
+    'AWSVPC Trunking': `
+      In the awsvpc network mode each task needs a network interface, and an instance has only a
+      few. With trunking, supported instance types get more, so that more tasks fit on an instance.
+      It applies to container instances that are launched after you turned it on.
+    `,
+    'CloudWatch Container Insights observability': `
+      Decides whether new clusters collect metrics and logs with Container Insights. Clusters that
+      exist keep their own setting. It costs extra.
+    `,
+    'Resource Tagging Authorization': `
+      With this setting, creating a resource with tags also needs the permission ecs:TagResource.
+      Without it, the permission to create the resource is enough.
+    `,
+    'Default log driver mode': `
+      What a container does when its logs cannot be delivered fast enough. With blocking it waits,
+      which can stop the application. With non-blocking the logs go through a buffer, and messages
+      are lost when it is full. It applies to containers without a mode of their own.
+    `,
     'Task definitions': `
       A task definition is the plan for a task: its containers, their images, CPU, memory, ports,
       volumes and roles. Each change creates a new revision.
@@ -146,8 +181,8 @@ export const help: ServiceHelp = {
       Limits of the operating system for the container, such as the number of open files (nofile).
     `,
     'Ephemeral storage': `
-      The disk space of a Fargate task, between 20 GiB and 200 GiB. Everything on it is gone when
-      the task stops.
+      The disk space of a Fargate task: 20 GiB, or more if you ask for it, up to 200 GiB. Everything
+      on it is gone when the task stops.
     `,
     Volumes: `
       Storage that containers of the task share, or that stays after the task: bind mounts, Amazon

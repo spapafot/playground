@@ -12,8 +12,8 @@ export const help: ServiceHelp = {
     `,
     'Custom models': `
       A custom model is a copy of a base model that learned from your data. Fine-tuning uses
-      examples of prompts and answers. The base model does not change, and nobody else sees your
-      data.
+      examples of prompts and answers. The base model does not change, and the custom model is
+      only for your account.
     `,
     'Create fine-tuning job': `
       Fine-tuning teaches a copy of a base model with examples of prompts and answers from a JSONL
@@ -43,8 +43,8 @@ export const help: ServiceHelp = {
       Routers of your own, with the models and the difference in quality that you accept.
     `,
     'Batch inference': `
-      Processes many prompts from a file and writes the answers to a bucket. It costs less than
-      single requests but takes hours.
+      Processes many prompts from a file and writes the answers to a bucket. The answers
+      come later than with single requests, so use it for work that can wait.
     `,
     'Create batch inference job': `
       Choose the model, the JSONL file with the prompts, the place for the answers and an IAM role
