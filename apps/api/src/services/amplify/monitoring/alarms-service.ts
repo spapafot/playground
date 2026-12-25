@@ -12,6 +12,7 @@ import {
   paginateListTopics,
   SubscribeCommand,
 } from '@aws-sdk/client-sns';
+import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import { AmplifyRequestError, conflictError } from '../hosting/request-errors.js';
 
@@ -22,6 +23,8 @@ const EMAIL_PROTOCOL = 'email';
 const TOPIC_UNSAFE_CHARACTERS = /[^A-Za-z0-9_-]/g;
 // "amplify-<app id>-alarm-" takes at most 34 of an SNS topic name's 256 characters
 const MAX_TOPIC_SUFFIX_LENGTH = 200;
+/** The second topic of a name ends in "-2". */
+const FIRST_COPY_NUMBER = 2;
 
 /** The metrics of the Create alarm dialog: Requests ... Time to first byte (Latency). */
 export const ALARM_METRICS = [
@@ -145,16 +148,30 @@ async function describeAlarmsNamed(context: AmplifyContext, alarmNames: string[]
   );
 }
 
+/**
+ * CreateTopic answers an existing topic of the same name, such as the one that a deleted alarm
+ * left behind with its subscribers. A new topic therefore gets a name that is still free.
+ */
+async function findFreeTopicName(context: AmplifyContext, name: string): Promise<string> {
+  const takenNames = new Set((await listAlarmTopics(context)).map((topic) => topic.name));
+  let freeName = name;
+  for (let copy = FIRST_COPY_NUMBER; takenNames.has(freeName); copy += 1) {
+    freeName = `${name}-${copy}`;
+  }
+  return freeName;
+}
+
 async function createAlarmTopic(
   context: AmplifyContext,
-  appId: string,
-  input: CreateAlarmInput,
+  name: string,
   emails: string[],
+  onFailure: OnFailure,
 ): Promise<string> {
   const client = context.sns();
   const { TopicArn: topicArn = '' } = await client.send(
-    new CreateTopicCommand({ Name: alarmTopicName(appId, input.alarmName) }),
+    new CreateTopicCommand({ Name: await findFreeTopicName(context, name) }),
   );
+  onFailure(() => client.send(new DeleteTopicCommand({ TopicArn: topicArn })));
   for (const email of emails) {
     await client.send(
       new SubscribeCommand({ TopicArn: topicArn, Protocol: EMAIL_PROTOCOL, Endpoint: email }),
@@ -163,17 +180,9 @@ async function createAlarmTopic(
   return topicArn;
 }
 
-async function deleteTopicAfterFailure(context: AmplifyContext, topicArn: string): Promise<void> {
-  try {
-    await context.sns().send(new DeleteTopicCommand({ TopicArn: topicArn }));
-  } catch {
-    // The caller rethrows the error that failed the alarm, which says more than this one
-  }
-}
-
 /**
  * Create alarm. PutMetricAlarm overwrites an alarm of the same name, so a taken name is refused
- * first. "New" creates a topic with email subscriptions, deleted again if the alarm fails.
+ * first. "New" creates a topic with email subscriptions, deleted again if a later step fails.
  */
 export async function createAlarm(
   context: AmplifyContext,
@@ -189,12 +198,16 @@ export async function createAlarm(
     // Answers 404 for a topic that does not exist, which PutMetricAlarm would accept
     await context.sns().send(new GetTopicAttributesCommand({ TopicArn: notification.topicArn }));
   }
-  const topicArn =
-    notification.type === 'NEW'
-      ? await createAlarmTopic(context, appId, input, notification.emails)
-      : notification.topicArn;
-
-  try {
+  await withRollback(async (onFailure) => {
+    const topicArn =
+      notification.type === 'NEW'
+        ? await createAlarmTopic(
+            context,
+            alarmTopicName(appId, input.alarmName),
+            notification.emails,
+            onFailure,
+          )
+        : notification.topicArn;
     await context.cloudwatch().send(
       new PutMetricAlarmCommand({
         AlarmName: input.alarmName,
@@ -209,10 +222,7 @@ export async function createAlarm(
         AlarmActions: [topicArn],
       }),
     );
-  } catch (error) {
-    if (notification.type === 'NEW') await deleteTopicAfterFailure(context, topicArn);
-    throw error;
-  }
+  });
   const { MetricAlarms: created = [] } = await describeAlarmsNamed(context, [input.alarmName]);
   return toAmplifyAlarmDto(created[0] ?? { AlarmName: input.alarmName });
 }

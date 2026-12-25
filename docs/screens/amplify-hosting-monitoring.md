@@ -201,7 +201,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
   - operator select: ">", ">=" (default), "<", "=" (captured label of `LessThanOrEqualToThreshold`, sic);
   - threshold number input (1); "for at least"; evaluation periods number input (1); "consecutive period(s) of"; period select "1 minute" (default), "5 minutes", "1 hour".
 - Footer (divider): "Cancel" (normal), "Confirm" (primary). `PutMetricAlarm`, plus `CreateTopic` and `Subscribe` for "New" (convention); toast "Successfully created <alarm name>."
-  - "New" names the topic `amplify-<app id>-alarm-<alarm name>` (characters a topic name cannot hold become "-"); if the alarm cannot be created the topic is deleted again.
+  - "New" names the topic `amplify-<app id>-alarm-<alarm name>` (characters a topic name cannot hold become "-"). A topic of that name can be left from an earlier, deleted alarm, with its subscribers: the new one then ends in "-2", "-3" and so on. If the alarm cannot be created, only the new topic is deleted again.
   - A name already used by any alarm in the account is refused (`PutMetricAlarm` would overwrite it): "An alarm named <name> already exists." Evaluation periods times the period may not exceed 7 days.
 
 ## Metrics (capture 31)

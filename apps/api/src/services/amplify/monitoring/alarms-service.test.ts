@@ -72,6 +72,7 @@ const NEW_ALARM = {
 beforeEach(() => {
   cloudwatchMock.reset();
   snsMock.reset();
+  snsMock.on(ListTopicsCommand).resolves({ Topics: [] });
 });
 
 describe('Amplify alarm routes', () => {
@@ -179,6 +180,48 @@ describe('Amplify alarm routes', () => {
     expect(snsMock.commandCalls(DeleteTopicCommand)[0]?.args[0].input).toEqual({
       TopicArn: TOPIC_ARN,
     });
+  });
+
+  it('should keep the topic of an earlier alarm of the same name when the alarm fails', async () => {
+    // Arrange
+    const topicName = alarmTopicName(APP_ID, 'High requests');
+    const earlierArn = `arn:aws:sns:us-east-1:000000000000:${topicName}`;
+    cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [] });
+    cloudwatchMock.on(PutMetricAlarmCommand).rejects(new Error('Invalid threshold'));
+    snsMock.on(ListTopicsCommand).resolves({ Topics: [{ TopicArn: earlierArn }] });
+    // As SNS does, which answers an existing topic of the same name
+    snsMock.on(CreateTopicCommand).callsFake(({ Name }: { Name: string }) => ({
+      TopicArn: `arn:aws:sns:us-east-1:000000000000:${Name}`,
+    }));
+    snsMock.on(SubscribeCommand).resolves({});
+    snsMock.on(DeleteTopicCommand).resolves({});
+
+    // Act
+    const { status } = await call('/alarms', 'POST', NEW_ALARM);
+
+    // Assert
+    expect(status).toBe(500);
+    const newArn = `${earlierArn}-2`;
+    expect(snsMock.commandCalls(SubscribeCommand)[0]?.args[0].input.TopicArn).toBe(newArn);
+    expect(snsMock.commandCalls(DeleteTopicCommand).map((c) => c.args[0].input.TopicArn)).toEqual([
+      newArn,
+    ]);
+  });
+
+  it('should delete the new topic when an email cannot be subscribed', async () => {
+    // Arrange
+    cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [] });
+    snsMock.on(CreateTopicCommand).resolves({ TopicArn: TOPIC_ARN });
+    snsMock.on(SubscribeCommand).resolvesOnce({}).rejects(new Error('Invalid email address'));
+    snsMock.on(DeleteTopicCommand).resolves({});
+
+    // Act
+    const { status } = await call('/alarms', 'POST', NEW_ALARM);
+
+    // Assert
+    expect(status).toBe(500);
+    expect(snsMock.commandCalls(DeleteTopicCommand)).toHaveLength(1);
+    expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)).toHaveLength(0);
   });
 
   it('should answer 404 for an existing topic that does not exist', async () => {
