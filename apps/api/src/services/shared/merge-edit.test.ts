@@ -169,9 +169,15 @@ describe('assertNotChangedByBoth', () => {
     expect(save('{ "source": [ "c" ] }', '{"source":["b"]}')).toThrow('The rule changed');
   });
 
-  it('should not count blanks around a text as a change', () => {
-    expect(() =>
-      check({ ...loaded, description: ' old ' }, { ...loaded, description: 'new' }),
-    ).not.toThrow();
+  it('should not count blanks around a text or between its words as a change', () => {
+    const save = (stored: string, opened: string) => () =>
+      assertNotChangedByBoth(
+        'The rule',
+        { current: { cron: stored }, edited: { cron: '0 5 * * *' }, loaded: { cron: opened } },
+        ['cron'],
+      );
+
+    expect(save(' 0  2 * * *\n', '0 2 * * *')).not.toThrow();
+    expect(save('0 3 * * *', '0 2 * * *')).toThrow('The rule changed');
   });
 });

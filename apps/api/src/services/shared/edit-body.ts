@@ -3,10 +3,15 @@ import { z } from 'zod';
 
 type Path = readonly PropertyKey[];
 
-/** The entry of `opened` that `entry` came from: the one with its ID, or else at its place. */
+/**
+ * The entry of `opened` that `entry` came from: the one with its ID, or else the same one, or
+ * else the one at its place.
+ */
 function openedEntry(entry: unknown, opened: readonly unknown[], index: number): unknown {
   const id = (entry as { id?: unknown } | null | undefined)?.id;
-  if (id === undefined) return opened[index];
+  if (id === undefined) {
+    return opened.some((candidate) => isDeepStrictEqual(candidate, entry)) ? entry : opened[index];
+  }
   return opened.find((candidate) => (candidate as { id?: unknown } | null)?.id === id);
 }
 

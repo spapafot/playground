@@ -62,14 +62,15 @@ export function mergeEdit<Settings extends object>(
   return definedMembers(merged);
 }
 
-/** A JSON document as its value, and any other text without the blanks around it. */
+/** A JSON document as its value, and any other text with single blanks between its words. */
 function readText(text: string): unknown {
   const trimmed = text.trim();
-  if (!/^[[{]/.test(trimmed)) return trimmed;
+  const words = trimmed.replace(/\s+/g, ' ');
+  if (!/^[[{]/.test(trimmed)) return words;
   try {
     return JSON.parse(trimmed);
   } catch {
-    return trimmed;
+    return words;
   }
 }
 

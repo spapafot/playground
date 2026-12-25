@@ -62,6 +62,17 @@ describe('editBody', () => {
     });
   });
 
+  it('should pass a stored entry that moved up because the user removed one', () => {
+    const listSchema = editBody(
+      { names: z.array(z.string().max(3, 'Too long')) },
+      z.object({ names: z.array(z.string()) }),
+    );
+    const loaded = { names: ['one', 'a stored name'] };
+
+    expect(listSchema.safeParse({ names: ['a stored name'], loaded }).success).toBe(true);
+    expect(listSchema.safeParse({ names: ['another name'], loaded }).success).toBe(false);
+  });
+
   it('should still refuse a wrong value that the user entered', () => {
     const loaded = { description: 'much too long', targets: [STORED] };
 
