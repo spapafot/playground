@@ -193,16 +193,21 @@ export function toCachingDraft(distribution: DistributionSummary): CachingDraft 
 }
 
 export function toCachingValues(distribution: DistributionSummary): CachingValues {
-  const { cacheBehaviorSettings, cacheBehaviors } = distribution;
-  return { ...toCachingDraft(distribution), stored: { cacheBehaviorSettings, cacheBehaviors } };
+  const { defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors } = distribution;
+  return {
+    ...toCachingDraft(distribution),
+    stored: { defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors },
+  };
 }
 
-/** The fields that are checked against each other or show the parts of one setting. */
+/** The fields that must fit each other or show the parts of one setting. */
 const SETTING_GROUPS = [
   ['minimumTtl', 'defaultTtl', 'maximumTtl'],
   ['cookies', 'cookieNames'],
   ['headers', 'headerNames'],
   ['forwardQueryStrings', 'queryStringNames'],
+  // Only a method that is allowed can be cached
+  ['allowedMethods', 'cachedMethods'],
 ] as const satisfies readonly (readonly (keyof CacheSettingsDraft)[])[];
 
 /** The new stored caching with what the user changed between `opened` and `current`. */
@@ -212,7 +217,8 @@ export function reapplyCaching(
   reopened: CachingValues,
 ): CachingValues {
   return {
-    ...reapplyFields(opened, current, reopened),
+    // The overrides say what differs from the default behavior
+    ...reapplyFields(opened, current, reopened, [['behavior', 'perPath']]),
     settings: reapplyFields(opened.settings, current.settings, reopened.settings, SETTING_GROUPS),
     perPath: reapplyEntries(opened.perPath, current.perPath, reopened.perPath, ({ path }) =>
       path.trim(),
@@ -356,6 +362,57 @@ export function toCachingUpdate(
       : settings;
   }
   return Object.keys(update).length > 0 ? { ...update, loaded: stored } : {};
+}
+
+function forwardingText(option: ForwardOption, names: readonly string[]): string {
+  const label = FORWARD_OPTIONS.find(({ value }) => value === option)?.label ?? option;
+  return option === 'allow-list' ? `${label} (${names.join(', ')})` : label;
+}
+
+/** The stored caching that `update` replaces, such as "Maximum TTL (seconds): 600". */
+export function replacedCaching(
+  { settings, stored }: CachingValues,
+  update: UpdateDistributionInput,
+): string[] {
+  const changes = stored.cacheBehaviorSettings ? (update.cacheBehaviorSettings ?? {}) : {};
+  const queryStrings = splitNames(settings.queryStringNames).join(', ') || 'all';
+  const replaced: [change: unknown, label: string, value: string][] = [
+    [
+      update.defaultCacheBehavior,
+      'Default behavior',
+      formatCacheBehavior(stored.defaultCacheBehavior?.behavior),
+    ],
+    [
+      update.cacheBehaviors,
+      'Directory and file overrides',
+      stored.cacheBehaviors
+        .map(({ path, behavior }) => `${path} (${formatPathBehavior(behavior)})`)
+        .join(', ') || 'none',
+    ],
+    [changes.defaultTTL, 'Default TTL (seconds)', settings.defaultTtl],
+    [changes.minimumTTL, 'Minimum TTL (seconds)', settings.minimumTtl],
+    [changes.maximumTTL, 'Maximum TTL (seconds)', settings.maximumTtl],
+    [changes.allowedHTTPMethods, 'Allowed HTTP methods', settings.allowedMethods],
+    [changes.cachedHTTPMethods, 'Cached HTTP methods', settings.cachedMethods],
+    [
+      changes.forwardedCookies,
+      'Forward cookies',
+      forwardingText(settings.cookies, splitNames(settings.cookieNames)),
+    ],
+    [
+      changes.forwardedHeaders,
+      'Forward headers',
+      forwardingText(settings.headers, settings.headerNames),
+    ],
+    [
+      changes.forwardedQueryStrings,
+      'Query strings',
+      settings.forwardQueryStrings ? `forwarded (${queryStrings})` : 'not forwarded',
+    ],
+  ];
+  return replaced
+    .filter(([change]) => change !== undefined)
+    .map(([, label, value]) => `${label}: ${value}`);
 }
 
 /** "Cache everything" / "Cache nothing", as the tabs show the default behavior. */

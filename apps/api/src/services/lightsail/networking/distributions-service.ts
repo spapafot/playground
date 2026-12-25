@@ -283,9 +283,12 @@ export async function createDistribution(
     : getDistribution(context, input.distributionName);
 }
 
-/** The cache settings that must fit each other: the default lies between the other two. */
-const TTL_FIELDS = ['minimumTTL', 'defaultTTL', 'maximumTTL'] as const;
 type CacheSettingField = keyof DistributionCacheSettings;
+
+/** Cache settings that must fit each other: the default TTL lies between the other two. */
+const TTL_FIELDS: readonly CacheSettingField[] = ['minimumTTL', 'defaultTTL', 'maximumTTL'];
+/** Only a method that is allowed can be cached. */
+const METHOD_FIELDS: readonly CacheSettingField[] = ['allowedHTTPMethods', 'cachedHTTPMethods'];
 
 /** Refuses a save when a part that it changes is no longer as the form was opened with. */
 function assertLoadedDistribution(
@@ -295,14 +298,19 @@ function assertLoadedDistribution(
   if (!loaded) return;
   const { name } = current;
   if (update.origin) assertLoadedState(`The origin of ${name}`, loaded.origin, current.origin);
-  if (update.cacheBehaviors) {
-    assertLoadedState(`The caching of ${name}`, loaded.cacheBehaviors, current.cacheBehaviors);
+  // An override says what differs from the default behavior
+  if (update.cacheBehaviors || update.defaultCacheBehavior) {
+    const { defaultCacheBehavior, cacheBehaviors } = loaded;
+    assertLoadedState(`The caching of ${name}`, cacheBehaviors, current.cacheBehaviors);
+    assertLoadedState(`The caching of ${name}`, defaultCacheBehavior, current.defaultCacheBehavior);
   }
   const loadedSettings = loaded.cacheBehaviorSettings;
   if (!update.cacheBehaviorSettings || loadedSettings === undefined) return;
   const fields = Object.keys(update.cacheBehaviorSettings) as CacheSettingField[];
-  const isTtlChange = TTL_FIELDS.some((field) => fields.includes(field));
-  for (const field of new Set([...fields, ...(isTtlChange ? TTL_FIELDS : [])])) {
+  const changedUnits = [TTL_FIELDS, METHOD_FIELDS].filter((unit) =>
+    unit.some((field) => fields.includes(field)),
+  );
+  for (const field of new Set([...fields, ...changedUnits.flat()])) {
     assertLoadedState(
       `The caching of ${name}`,
       loadedSettings?.[field] ?? null,

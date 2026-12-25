@@ -223,6 +223,7 @@ describe('distributions service', () => {
         origin: { ...summary.origin },
         cacheBehaviorSettings: { ...summary.cacheBehaviorSettings },
         cacheBehaviors: summary.cacheBehaviors.map((behavior) => ({ ...behavior })),
+        defaultCacheBehavior: { behavior: 'cache' as const },
       };
 
       function mockStored(stored: Partial<LightsailDistribution> = {}): void {
@@ -322,6 +323,26 @@ describe('distributions service', () => {
               forwardedHeaders: { option: 'none' as const, headersAllowList: [] },
             },
           },
+        ],
+        [
+          'the default behavior that an override differs from',
+          { defaultCacheBehavior: { behavior: 'dont-cache' as const } },
+          { cacheBehaviors: [{ path: 'images/*', behavior: 'dont-cache' as const }] },
+        ],
+        [
+          'the overrides of the default behavior',
+          { cacheBehaviors: [] },
+          { defaultCacheBehavior: { behavior: 'dont-cache' as const } },
+        ],
+        [
+          'the allowed methods of the cached ones',
+          {
+            cacheBehaviorSettings: {
+              ...deployedDistribution.cacheBehaviorSettings,
+              allowedHTTPMethods: 'GET,HEAD,OPTIONS,PUT,PATCH,POST,DELETE',
+            },
+          },
+          { cacheBehaviorSettings: { cachedHTTPMethods: 'GET,HEAD,OPTIONS' as const } },
         ],
         [
           'a TTL next to the changed one',

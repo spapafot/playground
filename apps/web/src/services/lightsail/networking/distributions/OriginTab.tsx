@@ -5,7 +5,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -118,7 +118,13 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
             onChange={form.change}
             errorText={isSubmitted ? draftError : null}
           />
-          {form.hasConflict && <ChangedFieldsAlert setting="The origin" />}
+          {form.hasConflict && (
+            <ChangedElsewhereAlert setting="The origin">
+              {origin
+                ? `Saving again replaces ${origin.name ?? EMPTY_VALUE} (${formatOriginType(origin.resourceType)}, ${formatProtocolPolicy(origin.protocolPolicy)}).`
+                : 'The distribution has no origin now.'}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Container>
     </SpaceBetween>

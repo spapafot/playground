@@ -8,7 +8,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
@@ -17,6 +17,7 @@ import {
   cachingChangeErrors,
   hasCachingErrors,
   reapplyCaching,
+  replacedCaching,
   toCachingUpdate,
   toCachingValues,
 } from '../distribution-cache-model';
@@ -92,11 +93,12 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
   const { notify } = useNotifications();
   const reportError = useReportError();
   const errors = cachingChangeErrors(opened, draft);
+  const changes = toCachingUpdate(opened, draft);
+  const replaced = replacedCaching(opened, changes);
 
   function save(): void {
     setSubmitted(true);
     if (hasCachingErrors(errors)) return;
-    const changes = toCachingUpdate(opened, draft);
     // Such as a blank typed after a name
     if (Object.keys(changes).length === 0) {
       setSubmitted(false);
@@ -160,7 +162,12 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
             />
           </FormField>
           <CachingFields draft={draft} onChange={change} errors={isSubmitted ? errors : null} />
-          {form.hasConflict && <ChangedFieldsAlert setting="The caching" />}
+          {form.hasConflict && (
+            <ChangedElsewhereAlert setting="The caching">
+              The fields that you left alone now show the new values.
+              {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
+            </ChangedElsewhereAlert>
+          )}
           {distribution.cacheBehaviorSettings === null && (
             <Box variant="small">
               This distribution was created without cache settings, so the fields show the defaults.

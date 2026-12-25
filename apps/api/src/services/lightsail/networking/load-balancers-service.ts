@@ -16,6 +16,7 @@ import {
   type LoadBalancerTlsPolicy as SdkLoadBalancerTlsPolicy,
   UpdateLoadBalancerAttributeCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
@@ -312,13 +313,21 @@ export async function detachInstances(
 
 /**
  * Applies the attributes one call at a time, in the order of toAttributeUpdates. When one is
- * refused, those before it get their previous values back.
+ * refused, those before it get their previous values back. The switch of session persistence and
+ * the duration of its cookie are one setting: `loaded` has to match both.
  */
 export async function updateLoadBalancerAttributes(
   context: LightsailContext,
   loadBalancerName: string,
-  attributes: LoadBalancerAttributesInput,
+  { loaded, ...attributes }: LoadBalancerAttributesInput,
 ): Promise<void> {
+  if (loaded) {
+    const { configurationOptions } = await getLoadBalancer(context, loadBalancerName);
+    assertLoadedState(`The session persistence of ${loadBalancerName}`, loaded, {
+      sessionStickinessEnabled: configurationOptions.sessionStickinessEnabled,
+      cookieDurationSeconds: configurationOptions.cookieDurationSeconds,
+    });
+  }
   const updates = toAttributeUpdates(attributes);
   const send = (update: AttributeUpdate) =>
     context

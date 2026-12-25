@@ -55,13 +55,13 @@ export function toOriginValues(origin: DistributionOrigin | null): OriginValues 
   return { ...toOriginDraft(origin), stored: origin };
 }
 
-/** The new stored origin with what the user chose. The type and the resource go together. */
+/** The new stored origin, or the one of the form when the user chose any part of it. */
 export function reapplyOrigin(
   opened: OriginValues,
   current: OriginValues,
   reopened: OriginValues,
 ): OriginValues {
-  return reapplyFields(opened, current, reopened, [['resourceType', 'name']]);
+  return reapplyFields(opened, current, reopened, [['resourceType', 'name', 'protocolPolicy']]);
 }
 
 export function originDraftError(draft: OriginDraft): string | null {

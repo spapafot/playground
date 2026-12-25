@@ -237,7 +237,7 @@ describe('DistributionPage', () => {
     // Arrange
     const user = userEvent.setup();
     const before = testDistribution();
-    const origin = { ...testDistribution().origin!, responseTimeout: 55 };
+    const origin = { ...testDistribution().origin!, name: 'lc-ls-other', responseTimeout: 55 };
     const fetchMock = mockApi(
       pageRoutes(
         before,
@@ -259,6 +259,9 @@ describe('DistributionPage', () => {
     // Assert
     expect(
       await screen.findByText('The origin changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only\)\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Origin protocol policy/ })).toHaveTextContent(
       'HTTPS only',
@@ -314,13 +317,23 @@ describe('DistributionPage', () => {
     ).toBeInTheDocument();
     expect(defaultTtl).toHaveValue(300);
     expect(await screen.findByRole('textbox', { name: 'Path 1' })).toHaveValue('api/*');
+    expect(
+      screen.getByText(
+        /replaces these: Default TTL \(seconds\): 86400; Maximum TTL \(seconds\): 600\./,
+      ),
+    ).toBeInTheDocument();
 
     // Act
     await user.click(save);
 
     // Assert
     await screen.findByText(`Saved the caching of ${DISTRIBUTION_NAME}.`);
-    const stored = ({ cacheBehaviorSettings, cacheBehaviors }: DistributionSummary) => ({
+    const stored = ({
+      defaultCacheBehavior,
+      cacheBehaviorSettings,
+      cacheBehaviors,
+    }: DistributionSummary) => ({
+      defaultCacheBehavior,
       cacheBehaviorSettings,
       cacheBehaviors,
     });
@@ -364,6 +377,7 @@ describe('DistributionPage', () => {
         defaultCacheBehavior: { behavior: 'dont-cache' },
         cacheBehaviors: [{ path: 'images/*', behavior: 'cache' }],
         loaded: {
+          defaultCacheBehavior: testDistribution().defaultCacheBehavior,
           cacheBehaviorSettings: testDistribution().cacheBehaviorSettings,
           cacheBehaviors: [],
         },

@@ -97,6 +97,8 @@ export interface LoadBalancerAttributesInput {
   cookieDurationSeconds?: number;
   httpsRedirectionEnabled?: boolean;
   tlsPolicyName?: string;
+  /** Session persistence as the form was opened with it. */
+  loaded?: LoadBalancerSummary['configurationOptions'];
 }
 
 export type CacheBehavior = 'cache' | 'dont-cache';
@@ -190,7 +192,10 @@ export interface CreateDistributionInput extends CachingInput {
 }
 
 /** The stored caching settings that a save replaces as a whole. */
-export type StoredCaching = Pick<DistributionSummary, 'cacheBehaviorSettings' | 'cacheBehaviors'>;
+export type StoredCaching = Pick<
+  DistributionSummary,
+  'defaultCacheBehavior' | 'cacheBehaviorSettings' | 'cacheBehaviors'
+>;
 
 export interface UpdateDistributionInput {
   origin?: OriginInput;

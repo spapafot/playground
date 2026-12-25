@@ -198,9 +198,14 @@ describeLive('Lightsail networking against the emulator', () => {
       tlsPolicyName: 'TLS-FS-1-2-Res-2019-08',
     });
     const changed = await getLoadBalancer(loadBalancerName);
+    const outdated = await send(`/load-balancers/${loadBalancerName}/attributes`, 'PATCH', {
+      cookieDurationSeconds: 60,
+      loaded: { sessionStickinessEnabled: false, cookieDurationSeconds: 3600 },
+    });
 
     // Assert
     expect(attributes.status).toBe(204);
+    expect(outdated.status).toBe(409);
     expect(changed).toMatchObject({
       healthCheckPath: '/ping',
       configurationOptions: { sessionStickinessEnabled: true, cookieDurationSeconds: 3600 },
@@ -356,6 +361,10 @@ describeLive('Lightsail networking against the emulator', () => {
       cacheBehaviorSettings: { defaultTTL: 90 },
       loaded: afterUpdate,
     });
+    const staleOverride = await send(`/distributions/${distributionName}`, 'PATCH', {
+      cacheBehaviors: [],
+      loaded: { ...afterPartial, defaultCacheBehavior: { behavior: 'cache' } },
+    });
 
     // Assert
     expect(partial.status).toBe(204);
@@ -365,6 +374,7 @@ describeLive('Lightsail networking against the emulator', () => {
     });
     expect(afterPartial.cacheBehaviors).toEqual(afterUpdate.cacheBehaviors);
     expect(stale.status).toBe(409);
+    expect(staleOverride.status).toBe(409);
 
     // Act
     const httpsOrigin = await send(`/distributions/${distributionName}`, 'PATCH', {

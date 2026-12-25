@@ -223,6 +223,29 @@ describe('load balancers service', () => {
       ]);
     });
 
+    it('should refuse a new cookie duration when somebody turned session persistence off', async () => {
+      // Arrange
+      lightsailMock.on(GetLoadBalancerCommand).resolves({
+        loadBalancer: {
+          ...activeLoadBalancer,
+          configurationOptions: {
+            SessionStickinessEnabled: 'false',
+            SessionStickiness_LB_CookieDurationSeconds: '500',
+          },
+        },
+      });
+
+      // Act
+      const save = updateLoadBalancerAttributes(context, 'lc-ls-net-lb', {
+        cookieDurationSeconds: 900,
+        loaded: { sessionStickinessEnabled: true, cookieDurationSeconds: 500 },
+      });
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(lightsailMock.commandCalls(UpdateLoadBalancerAttributeCommand)).toHaveLength(0);
+    });
+
     it('should put the first attribute back when the second one is refused', async () => {
       // Arrange
       lightsailMock.on(GetLoadBalancerCommand).resolves({ loadBalancer: activeLoadBalancer });

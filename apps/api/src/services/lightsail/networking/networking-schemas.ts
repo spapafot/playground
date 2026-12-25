@@ -109,10 +109,19 @@ export const loadBalancerAttributesSchema = z
       .optional(),
     httpsRedirectionEnabled: z.boolean().optional(),
     tlsPolicyName: z.string().min(1).max(MAX_TLS_POLICY_NAME_LENGTH).optional(),
+    /** Session persistence with its cookie, as the form was opened with them. */
+    loaded: z
+      .object({
+        sessionStickinessEnabled: z.boolean(),
+        cookieDurationSeconds: z.number().nullable(),
+      })
+      .optional(),
   })
-  .refine((attributes) => Object.values(attributes).some((value) => value !== undefined), {
-    message: 'Change at least one attribute',
-  });
+  .refine(
+    (attributes) =>
+      Object.entries(attributes).some(([key, value]) => key !== 'loaded' && value !== undefined),
+    { message: 'Change at least one attribute' },
+  );
 
 export const deleteCertificateQuerySchema = z.object({
   force: z
@@ -215,6 +224,7 @@ export const createDistributionSchema = z.object({
 /** What the distribution's GET route answered when the form was opened. */
 const loadedDistributionSchema = z.object({
   origin: z.looseObject({}).nullable().optional(),
+  defaultCacheBehavior: z.looseObject({}).nullable().optional(),
   cacheBehaviorSettings: z.looseObject({}).nullable().optional(),
   cacheBehaviors: z.array(z.looseObject({})).optional(),
 });

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { catalogRoutes, testInstance } from '../../lightsail-test-data';
 import {
@@ -326,7 +327,11 @@ describe('LoadBalancerPage', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', attributesApi)).toEqual([
       { healthCheckPath: '/ping' },
-      { sessionStickinessEnabled: true, cookieDurationSeconds: 3600 },
+      {
+        sessionStickinessEnabled: true,
+        cookieDurationSeconds: 3600,
+        loaded: testLoadBalancer().configurationOptions,
+      },
     ]);
   });
 
@@ -356,8 +361,49 @@ describe('LoadBalancerPage', () => {
       await screen.findByText(`Changed the cookie duration of ${LOAD_BALANCER_NAME}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', attributesApi)).toEqual([
-      { cookieDurationSeconds: 900 },
+      { cookieDurationSeconds: 900, loaded: loadBalancer.configurationOptions },
     ]);
+  });
+
+  it('should turn session persistence on again only after it said that somebody turned it off', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const attributesApi = loadBalancerApi(LOAD_BALANCER_NAME, '/attributes');
+    const withSessions = (sessionStickinessEnabled: boolean, cookieDurationSeconds: number) => ({
+      loadBalancer: {
+        ...testLoadBalancer(),
+        configurationOptions: { sessionStickinessEnabled, cookieDurationSeconds },
+      },
+    });
+    const fetchMock = mockApi(
+      pageRoutes(
+        withSessions(true, 500).loadBalancer,
+        [],
+        changedElsewhere({
+          read: loadBalancerApi(),
+          save: `PATCH ${attributesApi}`,
+          before: withSessions(true, 500),
+          after: withSessions(false, 60),
+        }),
+      ),
+    );
+    renderApp(`${PAGE}?tab=sessions`);
+    const duration = await screen.findByRole('spinbutton', { name: 'Cookie duration (seconds)' });
+    await user.clear(duration);
+    await user.type(duration, '900');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/session persistence is off, with a cookie duration of 60 seconds/);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Turned on session persistence for ${LOAD_BALANCER_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', attributesApi)[1]).toEqual({
+      sessionStickinessEnabled: true,
+      cookieDurationSeconds: 900,
+      loaded: { sessionStickinessEnabled: false, cookieDurationSeconds: 60 },
+    });
   });
 
   it('should show the emulator refusal when the load balancer is an origin', async () => {
