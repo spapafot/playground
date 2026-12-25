@@ -198,6 +198,24 @@ describe('AppShell', () => {
     expect(helpPanel.getByRole('heading', { name: 'Amazon SQS' })).toBeInTheDocument();
   });
 
+  it('should open the help of a topic from its Info link until the page changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(emptyQueueApi);
+    renderApp('/sqs/queues/create');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Info: Configuration' }));
+
+    // Assert
+    const helpPanel = within(screen.getByRole('complementary', { name: 'Help panel' }));
+    expect(await helpPanel.findByRole('heading', { name: 'Configuration' })).toBeInTheDocument();
+    expect(helpPanel.getByText(/how long the queue keeps a message/)).toBeInTheDocument();
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    await user.click(breadcrumbs.getByRole('link', { name: 'Queues' }));
+    expect(await helpPanel.findByRole('heading', { name: 'Amazon SQS' })).toBeInTheDocument();
+  });
+
   it('should open the help panel from the help and support menu', async () => {
     // Arrange
     const user = userEvent.setup();
