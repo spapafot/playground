@@ -3,6 +3,7 @@ import { useCallback, useId, useState } from 'react';
 
 import type { Health } from '../api/types';
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION, EMPTY_VALUE } from '../config';
+import { describeCaller } from './caller-identity';
 import { CaretIcon } from './CaretIcon';
 import { formatRegionName } from './regions';
 import { useDismissablePopup } from './use-dismissable-popup';
@@ -56,7 +57,7 @@ function TextField({ label, value }: { label: string; value: string }) {
 /**
  * Account menu of the top bar. The label has the console's two lines: the account on top and,
  * where the console names the signed-in role, the emulator endpoint, since Playground has no
- * sign-in. The menu itself only shows facts.
+ * sign-in. The menu itself only shows facts, such as the identity whose keys the API uses.
  */
 export function AccountMenu({ health }: { health: Health | undefined }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -65,6 +66,7 @@ export function AccountMenu({ health }: { health: Health | undefined }) {
   const panelId = useId();
   const accountId = health?.accountId ?? DEFAULT_ACCOUNT_ID;
   const regionCode = health?.region ?? DEFAULT_REGION;
+  const caller = describeCaller(health?.userArn);
 
   return (
     <div className="playground-top-nav-popup" ref={containerRef}>
@@ -93,6 +95,7 @@ export function AccountMenu({ health }: { health: Health | undefined }) {
           aria-label="Account details"
         >
           <CopyableField label="Account ID" value={formatAccountId(accountId)} />
+          {caller && <CopyableField label={caller.label} value={caller.name} />}
           <TextField label="Region" value={`${formatRegionName(regionCode)} (${regionCode})`} />
           {health?.endpoint ? (
             <CopyableField label="Endpoint" value={health.endpoint} />

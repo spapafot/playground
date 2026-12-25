@@ -124,7 +124,7 @@ describe('AppShell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Buckets' })).toBeInTheDocument();
   });
 
-  it('should show the account, region and endpoint in the account menu', async () => {
+  it('should show the account, user, region and endpoint in the account menu', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({});
@@ -138,6 +138,8 @@ describe('AppShell', () => {
     expect(accountDetails.getByText('0000-0000-0000')).toBeInTheDocument();
     expect(accountDetails.getByText('United States (N. Virginia) (us-east-1)')).toBeInTheDocument();
     expect(await accountDetails.findByText('https://127.0.0.1:9297')).toBeInTheDocument();
+    expect(accountDetails.getByText('IAM user')).toBeInTheDocument();
+    expect(accountDetails.getByText('emulator')).toBeInTheDocument();
     expect(accountDetails.getByRole('button', { name: 'Copy Endpoint' })).toBeInTheDocument();
   });
 
@@ -321,6 +323,7 @@ describe('AppShell', () => {
             endpoint: 'https://127.0.0.1:9297',
             region: 'us-east-1',
             accountId: null,
+            userArn: null,
             error: 'connect ECONNREFUSED 127.0.0.1:9297',
           },
         },
