@@ -55,10 +55,6 @@ function isIpRange(range: string): boolean {
   return Number(prefix) <= (version === 4 ? MAX_IPV4_PREFIX : MAX_IPV6_PREFIX);
 }
 
-const ipRangesSchema = z
-  .array(z.string().refine(isIpRange, 'Enter a range in CIDR notation, such as 192.0.2.0/24'))
-  .max(MAX_IP_RANGES);
-
 const riskResponseSchema = z
   .object({
     action: z.enum(['BLOCK', 'MFA_IF_CONFIGURED', 'MFA_REQUIRED', 'NO_ACTION']),
@@ -86,10 +82,16 @@ const notificationSchema = z
   })
   .nullable();
 
-const riskChangesSchema = z
+const ipRangesSchema = z.array(z.string()).max(MAX_IP_RANGES);
+
+const riskSettingsSchema = z
   .object({
-    compromisedCredentialsAction: z.enum(['BLOCK', 'NO_ACTION']).nullable(),
-    compromisedCredentialsEvents: z.array(z.enum(COMPROMISED_CREDENTIALS_EVENTS)).min(1),
+    compromisedCredentials: z
+      .object({
+        action: z.enum(['BLOCK', 'NO_ACTION']),
+        events: z.array(z.enum(COMPROMISED_CREDENTIALS_EVENTS)).min(1),
+      })
+      .nullable(),
     lowRisk: riskResponseSchema,
     mediumRisk: riskResponseSchema,
     highRisk: riskResponseSchema,
@@ -97,15 +99,26 @@ const riskChangesSchema = z
     allowedIpRanges: ipRangesSchema,
     blockedIpRanges: ipRangesSchema,
   })
-  .partial()
+  .partial();
+
+const riskChangesSchema = riskSettingsSchema
   .extend({
-    // The lists that the form was opened with
-    loaded: z
-      .object({
-        allowedIpRanges: z.array(z.string()).optional(),
-        blockedIpRanges: z.array(z.string()).optional(),
-      })
-      .optional(),
+    // The settings that the form was opened with
+    loaded: riskSettingsSchema.optional(),
+  })
+  .superRefine((changes, context) => {
+    for (const list of ['allowedIpRanges', 'blockedIpRanges'] as const) {
+      // A range that is stored already stays, whatever it looks like
+      const stored = changes.loaded?.[list] ?? [];
+      const invalid = changes[list]?.find((range) => !stored.includes(range) && !isIpRange(range));
+      if (invalid !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          path: [list],
+          message: `"${invalid}" is not a range in CIDR notation, such as 192.0.2.0/24.`,
+        });
+      }
+    }
   });
 
 const modesSchema = z

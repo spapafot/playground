@@ -163,6 +163,16 @@ describe('PATCH /risk-settings', () => {
     );
   });
 
+  it('should keep a stored range that is none', async () => {
+    cognitoMock.on(DescribeRiskConfigurationCommand).resolves({});
+    const body = {
+      blockedIpRanges: ['everywhere', '192.0.2.0/24'],
+      loaded: { blockedIpRanges: ['everywhere'] },
+    };
+
+    expect(await send('PATCH', 'risk-settings', body)).toBe(HTTP_NO_CONTENT);
+  });
+
   it('should take IPv4 and IPv6 ranges for one app client', async () => {
     cognitoMock.on(DescribeRiskConfigurationCommand).resolves({});
     const blockedIpRanges = ['192.0.2.0/24', '2001:db8::/32'];

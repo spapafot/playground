@@ -119,8 +119,7 @@ describeLive('Cognito user pool security (live)', () => {
     const pool = `user-pools/${poolId}`;
     await save('PUT', `${pool}/threat-protection`, { standardAuthMode: 'ENFORCED' });
     await save('PATCH', `${pool}/risk-settings`, {
-      compromisedCredentialsAction: 'BLOCK',
-      compromisedCredentialsEvents: ['SIGN_IN'],
+      compromisedCredentials: { action: 'BLOCK', events: ['SIGN_IN'] },
       highRisk: { action: 'BLOCK', notify: false },
     });
 
@@ -133,8 +132,7 @@ describeLive('Cognito user pool security (live)', () => {
     const { body } = await call('GET', `${pool}/risk-settings`);
     expect(body).toMatchObject({
       riskSettings: {
-        compromisedCredentialsAction: 'BLOCK',
-        compromisedCredentialsEvents: ['SIGN_IN'],
+        compromisedCredentials: { action: 'BLOCK', events: ['SIGN_IN'] },
         lowRisk: null,
         highRisk: { action: 'BLOCK', notify: false },
         blockedIpRanges: ['203.0.113.0/24'],
@@ -142,6 +140,20 @@ describeLive('Cognito user pool security (live)', () => {
     });
     const detail = (await call('GET', pool)).body as { userPool: UserPoolDetail };
     expect(detail.userPool.threatProtection.standardAuthMode).toBe('ENFORCED');
+  });
+
+  it('should refuse a response that was built from an outdated one', async () => {
+    const path = `user-pools/${poolId}/risk-settings`;
+    const lowRisk = { action: 'NO_ACTION', notify: false };
+    await save('PATCH', path, { lowRisk, loaded: {} });
+
+    const outdated = { lowRisk: { ...lowRisk, notify: true }, loaded: { lowRisk: null } };
+
+    expect(await call('PATCH', path, outdated)).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    await save('PATCH', path, { lowRisk: null, loaded: { lowRisk } });
   });
 
   it('should give an app client settings of its own and take them away again', async () => {

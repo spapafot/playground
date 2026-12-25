@@ -1,18 +1,20 @@
 import {
   type AccountTakeoverActionType,
   type AccountTakeoverEventActionType,
+  type AccountTakeoverRiskConfigurationType,
   type CognitoIdentityProviderClient,
   type CompromisedCredentialsEventActionType,
+  type CompromisedCredentialsRiskConfigurationType,
   DescribeRiskConfigurationCommand,
   DescribeUserPoolClientCommand,
   type EventFilterType,
   type NotifyConfigurationType,
   type NotifyEmailType,
   type RiskConfigurationType,
+  type RiskExceptionConfigurationType,
   SetRiskConfigurationCommand,
-  type SetRiskConfigurationCommandInput,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 
 export const COMPROMISED_CREDENTIALS_EVENTS = [
   'SIGN_IN',
@@ -42,11 +44,15 @@ export interface RiskNotification {
   noActionEmail: NotificationTemplate | null;
 }
 
+export interface CompromisedCredentials {
+  action: CompromisedCredentialsEventActionType;
+  /** Every event when the configuration has no filter. */
+  events: EventFilterType[];
+}
+
 /** A setting is null while the risk configuration does not name it. */
 export interface RiskSettings {
-  compromisedCredentialsAction: CompromisedCredentialsEventActionType | null;
-  /** Every event when the configuration has no filter. */
-  compromisedCredentialsEvents: EventFilterType[];
+  compromisedCredentials: CompromisedCredentials | null;
   lowRisk: RiskResponse | null;
   mediumRisk: RiskResponse | null;
   highRisk: RiskResponse | null;
@@ -56,27 +62,20 @@ export interface RiskSettings {
   blockedIpRanges: string[];
 }
 
-const LIST_SETTINGS = ['allowedIpRanges', 'blockedIpRanges'] as const;
-
-/** The lists that a form was opened with, to tell what the user changed in them. */
-export type LoadedRiskLists = Partial<Pick<RiskSettings, (typeof LIST_SETTINGS)[number]>>;
+/** The settings whose values belong together, so a save replaces them as a whole. */
+const UNITS = [
+  'compromisedCredentials',
+  'lowRisk',
+  'mediumRisk',
+  'highRisk',
+  'notification',
+] as const satisfies readonly (keyof RiskSettings)[];
 
 /** A whole user pool, or one app client that has settings of its own. */
 export interface RiskScope {
   userPoolId: string;
   clientId?: string;
 }
-
-const NO_SETTINGS: RiskSettings = {
-  compromisedCredentialsAction: null,
-  compromisedCredentialsEvents: [...COMPROMISED_CREDENTIALS_EVENTS],
-  lowRisk: null,
-  mediumRisk: null,
-  highRisk: null,
-  notification: null,
-  allowedIpRanges: [],
-  blockedIpRanges: [],
-};
 
 function toRiskResponse(action: AccountTakeoverActionType | undefined): RiskResponse | null {
   if (!action?.EventAction) return null;
@@ -104,14 +103,19 @@ function toNotification(notify: NotifyConfigurationType | undefined): RiskNotifi
   };
 }
 
+function toCompromisedCredentials(
+  compromised: CompromisedCredentialsRiskConfigurationType | undefined,
+): CompromisedCredentials | null {
+  const action = compromised?.Actions?.EventAction;
+  if (!action) return null;
+  const events = compromised.EventFilter ?? [];
+  return { action, events: events.length > 0 ? events : [...COMPROMISED_CREDENTIALS_EVENTS] };
+}
+
 export function toRiskSettings(risk: RiskConfigurationType): RiskSettings {
-  const compromised = risk.CompromisedCredentialsRiskConfiguration;
   const takeover = risk.AccountTakeoverRiskConfiguration;
-  const events = compromised?.EventFilter ?? [];
   return {
-    compromisedCredentialsAction: compromised?.Actions?.EventAction ?? null,
-    compromisedCredentialsEvents:
-      events.length > 0 ? events : NO_SETTINGS.compromisedCredentialsEvents,
+    compromisedCredentials: toCompromisedCredentials(risk.CompromisedCredentialsRiskConfiguration),
     lowRisk: toRiskResponse(takeover?.Actions?.LowAction),
     mediumRisk: toRiskResponse(takeover?.Actions?.MediumAction),
     highRisk: toRiskResponse(takeover?.Actions?.HighAction),
@@ -148,74 +152,101 @@ function toNotifyConfiguration(
   };
 }
 
-/** SetRiskConfiguration clears each part that the request leaves out, so a part without a setting is. */
-export function toSetRiskConfigurationInput(
-  { userPoolId, clientId }: RiskScope,
-  settings: RiskSettings,
-): SetRiskConfigurationCommandInput {
-  const { lowRisk, mediumRisk, highRisk, notification } = settings;
-  const hasTakeoverSettings = [lowRisk, mediumRisk, highRisk, notification].some(Boolean);
-  const hasExceptions = settings.allowedIpRanges.length + settings.blockedIpRanges.length > 0;
-  return {
-    UserPoolId: userPoolId,
-    ClientId: clientId,
-    CompromisedCredentialsRiskConfiguration: settings.compromisedCredentialsAction
-      ? {
-          EventFilter: settings.compromisedCredentialsEvents,
-          Actions: { EventAction: settings.compromisedCredentialsAction },
-        }
-      : undefined,
-    AccountTakeoverRiskConfiguration: hasTakeoverSettings
-      ? {
-          Actions: {
-            LowAction: toAction(lowRisk),
-            MediumAction: toAction(mediumRisk),
-            HighAction: toAction(highRisk),
-          },
-          NotifyConfiguration: toNotifyConfiguration(notification),
-        }
-      : undefined,
-    RiskExceptionConfiguration: hasExceptions
-      ? {
-          SkippedIPRangeList: settings.allowedIpRanges,
-          BlockedIPRangeList: settings.blockedIpRanges,
-        }
-      : undefined,
+function changeCompromisedCredentials(
+  current: CompromisedCredentialsRiskConfigurationType | undefined,
+  { compromisedCredentials: changed }: Partial<RiskSettings>,
+): CompromisedCredentialsRiskConfigurationType | undefined {
+  if (changed === undefined) return current;
+  return changed
+    ? { EventFilter: changed.events, Actions: { EventAction: changed.action } }
+    : undefined;
+}
+
+function changeAccountTakeover(
+  current: AccountTakeoverRiskConfigurationType | undefined,
+  { lowRisk, mediumRisk, highRisk, notification }: Partial<RiskSettings>,
+): AccountTakeoverRiskConfigurationType | undefined {
+  const isUnchanged = [lowRisk, mediumRisk, highRisk, notification].every(
+    (setting) => setting === undefined,
+  );
+  if (isUnchanged) return current;
+  const actions = {
+    LowAction: lowRisk === undefined ? current?.Actions?.LowAction : toAction(lowRisk),
+    MediumAction: mediumRisk === undefined ? current?.Actions?.MediumAction : toAction(mediumRisk),
+    HighAction: highRisk === undefined ? current?.Actions?.HighAction : toAction(highRisk),
   };
+  const notifyConfiguration =
+    notification === undefined ? current?.NotifyConfiguration : toNotifyConfiguration(notification);
+  const isEmpty = !notifyConfiguration && Object.values(actions).every((action) => !action);
+  return isEmpty ? undefined : { Actions: actions, NotifyConfiguration: notifyConfiguration };
+}
+
+function changeIpRanges(
+  current: RiskExceptionConfigurationType | undefined,
+  changes: Partial<RiskSettings>,
+  loaded: Partial<RiskSettings>,
+): RiskExceptionConfigurationType | undefined {
+  const { allowedIpRanges, blockedIpRanges } = changes;
+  if (!allowedIpRanges && !blockedIpRanges) return current;
+  const merge = (stored: string[] = [], opened = stored, desired = stored) =>
+    applyListEdit(stored, opened, desired);
+  const allowed = merge(current?.SkippedIPRangeList, loaded.allowedIpRanges, allowedIpRanges);
+  const blocked = merge(current?.BlockedIPRangeList, loaded.blockedIpRanges, blockedIpRanges);
+  if (allowed.length + blocked.length === 0) return undefined;
+  return { SkippedIPRangeList: allowed, BlockedIPRangeList: blocked };
+}
+
+async function readRiskConfiguration(
+  client: CognitoIdentityProviderClient,
+  { userPoolId, clientId }: RiskScope,
+): Promise<RiskConfigurationType | undefined> {
+  const { RiskConfiguration: risk } = await client.send(
+    new DescribeRiskConfigurationCommand({ UserPoolId: userPoolId, ClientId: clientId }),
+  );
+  return risk;
 }
 
 /** Null while the pool or the app client has no settings of its own. */
 export async function getRiskSettings(
   client: CognitoIdentityProviderClient,
-  { userPoolId, clientId }: RiskScope,
+  scope: RiskScope,
 ): Promise<RiskSettings | null> {
-  const { RiskConfiguration: risk } = await client.send(
-    new DescribeRiskConfigurationCommand({ UserPoolId: userPoolId, ClientId: clientId }),
-  );
+  const risk = await readRiskConfiguration(client, scope);
   return risk ? toRiskSettings(risk) : null;
 }
 
-/** Changes the given settings and keeps the others, in the lists also what was added elsewhere. */
+/**
+ * Changes the given settings. SetRiskConfiguration clears each part that a request leaves out, so
+ * the other parts go along as they are stored. `loaded` holds the settings that the form was
+ * opened with: an IP range added elsewhere stays, and another setting that changed is refused.
+ */
 export async function updateRiskSettings(
   client: CognitoIdentityProviderClient,
   scope: RiskScope,
   changes: Partial<RiskSettings>,
-  loaded: LoadedRiskLists = {},
+  loaded: Partial<RiskSettings> = {},
 ): Promise<void> {
-  const current = (await getRiskSettings(client, scope)) ?? NO_SETTINGS;
-  const lists = LIST_SETTINGS.flatMap((name) => {
-    const desired = changes[name];
-    if (desired === undefined) return [];
-    return [[name, applyListEdit(current[name], loaded[name] ?? current[name], desired)]];
-  });
+  const risk = (await readRiskConfiguration(client, scope)) ?? {};
+  const current = toRiskSettings(risk);
+  for (const unit of UNITS) {
+    if (changes[unit] !== undefined) {
+      assertLoadedState('The risk responses', loaded[unit], current[unit]);
+    }
+  }
   await client.send(
-    new SetRiskConfigurationCommand(
-      toSetRiskConfigurationInput(scope, {
-        ...current,
-        ...changes,
-        ...Object.fromEntries(lists),
-      }),
-    ),
+    new SetRiskConfigurationCommand({
+      UserPoolId: scope.userPoolId,
+      ClientId: scope.clientId,
+      CompromisedCredentialsRiskConfiguration: changeCompromisedCredentials(
+        risk.CompromisedCredentialsRiskConfiguration,
+        changes,
+      ),
+      AccountTakeoverRiskConfiguration: changeAccountTakeover(
+        risk.AccountTakeoverRiskConfiguration,
+        changes,
+      ),
+      RiskExceptionConfiguration: changeIpRanges(risk.RiskExceptionConfiguration, changes, loaded),
+    }),
   );
 }
 
