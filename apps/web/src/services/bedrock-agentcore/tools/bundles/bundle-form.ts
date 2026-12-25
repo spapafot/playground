@@ -1,6 +1,11 @@
 import { changedFields } from '../../../../utils/changed-fields';
-import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
-import { formatJson } from '../tools-format';
+import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
+import {
+  comparableJson,
+  formatJsonText,
+  isJsonObject,
+  numberError,
+} from '../../components/exact-json';
 import type {
   BundleComponentChanges,
   ConfigurationBundle,
@@ -44,19 +49,8 @@ export function newRow(rows: readonly ComponentRow[]): ComponentRow {
   return { key, id: '', configuration: EMPTY_CONFIGURATION };
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
-  try {
-    const value = JSON.parse(text) as unknown;
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function toComponent({ id, configuration }: ComponentRow) {
-  return { id: id.trim(), configuration: parseObject(configuration) ?? {} };
+  return { id: id.trim(), configuration };
 }
 
 function componentIdError(rows: readonly ComponentRow[], index: number): string | null {
@@ -82,8 +76,10 @@ export function validateBundleForm(values: BundleFormValues): BundleFormErrors {
     componentIds: values.components.map((_row, index) =>
       componentIdError(values.components, index),
     ),
-    configurations: values.components.map((row) =>
-      parseObject(row.configuration) ? null : 'Enter the configuration as a JSON object.',
+    configurations: values.components.map(({ configuration }) =>
+      isJsonObject(configuration)
+        ? numberError(configuration)
+        : 'Enter the configuration as a JSON object.',
     ),
   };
 }
@@ -115,7 +111,7 @@ export function bundleFormValues(bundle: ConfigurationBundle): BundleFormValues 
     components: bundle.components.map(({ id, configuration }, key) => ({
       key,
       id,
-      configuration: formatJson(configuration),
+      configuration: formatJsonText(configuration),
     })),
   };
 }
@@ -123,12 +119,7 @@ export function bundleFormValues(bundle: ConfigurationBundle): BundleFormValues 
 /** A row that differs from the stored component by its content, not only by its layout. */
 function isChangedRow(opened: ConfigurationBundle, row: ComponentRow): boolean {
   const stored = opened.components.find(({ id }) => id === row.id.trim());
-  if (!stored) return true;
-  if (row.configuration === formatJson(stored.configuration)) return false;
-  const configuration = parseObject(row.configuration);
-  return (
-    'configuration' in changedFields({ configuration: stored.configuration }, { configuration })
-  );
+  return !stored || comparableJson(row.configuration) !== comparableJson(stored.configuration);
 }
 
 function componentChanges(
@@ -184,46 +175,32 @@ export function validateBundleChanges(
   };
 }
 
-/** The user's changes on top of a version that was made elsewhere while the form was open. */
-export function rebaseBundleValues(
-  opened: ConfigurationBundle,
-  values: BundleFormValues,
-  stored: ConfigurationBundle,
-): Rebased<BundleFormValues> {
-  const storedValues = bundleFormValues(stored);
-  const rebased = rebaseForm(
-    bundleFormValues(opened),
-    { ...values, commitMessage: '' },
-    storedValues,
-    { name: named('Name'), description: another('description') },
+/** A component is one setting: after a change elsewhere the user's stays as typed. */
+export function reapplyBundleEdits(
+  opened: BundleFormValues,
+  current: BundleFormValues,
+  reopened: BundleFormValues,
+): BundleFormValues {
+  const components = reapplyEntries(
+    opened.components,
+    current.components,
+    reopened.components,
+    ({ id }) => id.trim(),
   );
-  const removed = componentChanges(opened, values.components)?.remove ?? [];
-  const changedRows = values.components.filter((row) => isChangedRow(opened, row));
-  const changedIds = changedRows.map((row) => row.id.trim());
-  const keptRows = storedValues.components.filter(
-    ({ id }) => !removed.includes(id) && !changedIds.includes(id),
-  );
-  const configurationOf = (bundle: ConfigurationBundle, componentId: string) => ({
-    configuration: bundle.components.find(({ id }) => id === componentId)?.configuration ?? null,
-  });
-  const differingIds = changedRows.filter((row) => isChangedRow(stored, row)).map(({ id }) => id);
-  // Only the components that are no longer what the form was opened with
-  const replacedComponents = [...differingIds.map((id) => id.trim()), ...removed]
-    .filter((id) => {
-      const elsewhere = changedFields(configurationOf(opened, id), configurationOf(stored, id));
-      return 'configuration' in elsewhere;
-    })
-    .map((id) =>
-      configurationOf(stored, id).configuration
-        ? `another configuration of the component ${id}`
-        : `no component ${id}`,
-    );
   return {
-    values: {
-      ...rebased.values,
-      commitMessage: values.commitMessage,
-      components: [...keptRows, ...changedRows].map((row, key) => ({ ...row, key })),
-    },
-    replaced: [...rebased.replaced, ...replacedComponents],
+    ...reapplyFields(opened, current, reopened),
+    components: components.map((row, key) => ({ ...row, key })),
+  };
+}
+
+export function describeBundle(values: BundleFormValues): FieldTexts {
+  const components = values.components.map(({ id, configuration }) => [
+    `Component ${id.trim()}`,
+    comparableJson(configuration),
+  ]);
+  return {
+    Name: values.name,
+    Description: values.description,
+    ...(Object.fromEntries(components) as FieldTexts),
   };
 }

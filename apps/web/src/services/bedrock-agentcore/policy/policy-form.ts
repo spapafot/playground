@@ -1,6 +1,6 @@
-import { type TagDraft, toTagMap } from '../../../utils/tags';
 import { changedFields } from '../../../utils/changed-fields';
-import { another, type Rebased, rebaseForm } from '../components/rebase-form';
+import type { FieldTexts } from '../../../utils/edited-form';
+import { type TagDraft, toTagMap } from '../../../utils/tags';
 import { ENFORCEMENT_MODE_LABELS } from './policy-format';
 import type {
   CreatePolicyEngineInput,
@@ -126,14 +126,10 @@ export function toUpdatePolicyInput(
   return { ...changes, loaded: { updatedAt: opened.updatedAt } };
 }
 
-export function rebasePolicyValues(
-  opened: Policy,
-  edited: PolicyFormValues,
-  stored: Policy,
-): Rebased<PolicyFormValues> {
-  return rebaseForm(policyFormValues(opened), edited, policyFormValues(stored), {
-    description: another('description'),
-    enforcementMode: (mode) => `Enforcement mode ${ENFORCEMENT_MODE_LABELS[mode]}`,
-    statement: another('policy statement'),
-  });
+export function describePolicy(values: PolicyFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    'Enforcement mode': ENFORCEMENT_MODE_LABELS[values.enforcementMode],
+    'Cedar statement': values.statement,
+  };
 }

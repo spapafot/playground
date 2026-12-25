@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { replacedValues } from '../../../../utils/edited-form';
 import { createOAuthClient } from '../identity-memory-test-data';
 import {
+  describeOAuthClient,
   EMPTY_OAUTH_CLIENT_FORM,
   formValuesFromClient,
-  rebaseOAuthClientValues,
   hasOAuthClientFormErrors,
+  reapplyOAuthClientEdits,
   toCreateOAuthClientInput,
   toUpdateOAuthClientInput,
   validateOAuthClientForm,
@@ -153,10 +155,21 @@ describe('oauth-client-form', () => {
     const stored = createOAuthClient({ vendor: 'SlackOauth2', clientId: 'theirs' });
 
     // Act
-    const { values, replaced } = rebaseOAuthClientValues(opened, edited, stored);
+    const openedValues = formValuesFromClient(opened);
+    const storedValues = formValuesFromClient(stored);
+    const values = reapplyOAuthClientEdits(openedValues, edited, storedValues);
 
     // Assert
     expect(values).toEqual(edited);
-    expect(replaced).toEqual(['Provider Slack', 'Client ID theirs']);
+    expect(
+      replacedValues(
+        describeOAuthClient(openedValues),
+        describeOAuthClient(storedValues),
+        describeOAuthClient(values),
+      ),
+    ).toEqual([
+      { label: 'Provider', text: 'Slack' },
+      { label: 'Client ID', text: 'theirs' },
+    ]);
   });
 });

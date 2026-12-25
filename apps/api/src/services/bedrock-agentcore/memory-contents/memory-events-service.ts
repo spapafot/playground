@@ -10,6 +10,7 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, toIsoString } from '../identity-memory/identity-memory-format.js';
+import { toJsonText } from '../shared/exact-json.js';
 
 export const EVENT_ROLES = ['USER', 'ASSISTANT', 'TOOL', 'OTHER'] as const satisfies Role[];
 
@@ -50,7 +51,7 @@ function toEventPart(payload: PayloadType): EventPartDto {
     const { role, content } = payload.conversational;
     return { role: role ?? null, text: content?.text ?? '' };
   }
-  return { role: null, text: JSON.stringify(payload.blob ?? payload) };
+  return { role: null, text: toJsonText(payload.blob ?? payload) };
 }
 
 function toMemoryEventDto(event: Event | undefined): MemoryEventDto {

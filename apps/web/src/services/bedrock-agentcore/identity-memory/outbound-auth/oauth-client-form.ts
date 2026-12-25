@@ -1,8 +1,8 @@
-import { named, type Rebased, rebaseForm } from '../../components/rebase-form';
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import { formatVendor, OAUTH_VENDOR_LABELS } from '../identity-memory-format';
 import {
-  OAUTH_VENDORS,
   type CreateOAuthClientInput,
+  OAUTH_VENDORS,
   type OAuthClient,
   type OAuthVendor,
   type UpdateOAuthClientInput,
@@ -186,37 +186,42 @@ export function toCreateOAuthClientInput(values: OAuthClientFormValues): CreateO
   };
 }
 
-/** The user's changes on top of a client that was changed elsewhere while the form was open. */
-export function rebaseOAuthClientValues(
-  opened: OAuthClient,
-  values: OAuthClientFormValues,
-  stored: OAuthClient,
-): Rebased<OAuthClientFormValues> {
-  const discoveryFields = [
+/**
+ * A save sends the whole client, so all its fields are one unit: after a change elsewhere they
+ * stay as the user sees them once one of them was changed.
+ */
+const CLIENT_FIELDS = [
+  [
+    'vendor',
+    'clientId',
+    'clientSecret',
+    'tenantId',
+    'discoveryType',
     'discoveryUrl',
     'issuer',
     'authorizationEndpoint',
     'tokenEndpoint',
-  ] as const;
-  return rebaseForm(
-    formValuesFromClient(opened),
-    values,
-    formValuesFromClient(stored),
-    {
-      vendor: (vendor) => `Provider ${formatVendor(vendor)}`,
-      clientId: named('Client ID'),
-      tenantId: named('Tenant ID'),
-      discoveryUrl: named('Discovery URL'),
-      issuer: named('Issuer'),
-      authorizationEndpoint: named('Authorization endpoint'),
-      tokenEndpoint: named('Token endpoint'),
-    },
-    [
-      { kind: 'discoveryType', fields: discoveryFields },
-      {
-        kind: 'vendor',
-        fields: ['clientId', 'clientSecret', 'tenantId', 'discoveryType', ...discoveryFields],
-      },
-    ],
-  );
+  ],
+] as const satisfies readonly (readonly (keyof OAuthClientFormValues)[])[];
+
+export function reapplyOAuthClientEdits(
+  opened: OAuthClientFormValues,
+  current: OAuthClientFormValues,
+  reopened: OAuthClientFormValues,
+): OAuthClientFormValues {
+  return reapplyFields(opened, current, reopened, CLIENT_FIELDS);
+}
+
+/** Every value that a save replaces, but for the secret, which nobody can read. */
+export function describeOAuthClient(values: OAuthClientFormValues): FieldTexts {
+  const client = { Provider: formatVendor(values.vendor), 'Client ID': values.clientId };
+  if (values.vendor === 'MicrosoftOauth2') return { ...client, 'Tenant ID': values.tenantId };
+  if (values.vendor !== 'CustomOauth2') return client;
+  if (values.discoveryType === 'url') return { ...client, 'Discovery URL': values.discoveryUrl };
+  return {
+    ...client,
+    Issuer: values.issuer,
+    'Authorization endpoint': values.authorizationEndpoint,
+    'Token endpoint': values.tokenEndpoint,
+  };
 }

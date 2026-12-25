@@ -433,14 +433,16 @@ describe('Outbound Auth', () => {
         await screen.findByText('The OAuth client changed since you opened this page'),
       ).toBeVisible();
       expect(secret).toHaveValue('new-secret');
-      expect(screen.getByPlaceholderText('Enter the client ID')).toHaveValue('lc-elsewhere');
+      expect(screen.getByPlaceholderText('Enter the client ID')).toHaveValue('lc-client-id');
+      expect(screen.getByText('Client ID: lc-elsewhere')).toBeVisible();
+      expect(screen.getByText(/Saving again stores the one you entered/)).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Assert
       expect(await screen.findByText(`OAuth client ${CLIENT_NAME} updated.`)).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PUT', API.oauthClient(CLIENT_NAME))).toMatchObject([
         { clientId: 'lc-client-id', loaded: { updatedAt: UPDATED_AT } },
-        { clientId: 'lc-elsewhere', loaded: { updatedAt: changedAt } },
+        { clientId: 'lc-client-id', loaded: { updatedAt: changedAt } },
       ]);
     });
   });

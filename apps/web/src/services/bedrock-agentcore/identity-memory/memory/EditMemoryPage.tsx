@@ -6,20 +6,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
-import { ChangedAlert } from '../../components/ChangedAlert';
-import { updateFailure } from '../../components/update-failure';
-import { useRebasedForm } from '../../components/use-rebased-form';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { identityMemoryKeys, useMemory, useUpdateMemory } from '../identity-memory-queries';
 import type { Memory } from '../identity-memory-types';
 import {
+  describeMemory,
   hasMemoryFormErrors,
-  rebaseMemoryValues,
+  reapplyMemoryEdits,
   toUpdateMemoryInput,
   validateMemoryForm,
   valuesFromMemory,
@@ -31,12 +32,18 @@ function EditForm({ memory }: { memory: Memory }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateMemory = useUpdateMemory(memory.id);
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: identityMemoryKeys.memory(memory.id),
-    openedWith: memory,
-    toValues: valuesFromMemory,
-    rebase: rebaseMemoryValues,
+  const {
+    state: opened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(identityMemoryKeys.memory(memory.id), memory, valuesFromMemory, {
+    reapply: reapplyMemoryEdits,
+    describe: describeMemory,
   });
+  const reportFailure = useReportUpdateFailure(`memory ${memory.name}`);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateMemoryForm(values, opened);
   const detailsPath = identityMemoryPaths.memoryDetails(memory.id);
@@ -55,9 +62,7 @@ function EditForm({ memory }: { memory: Memory }) {
         notify({ type: 'success', content: `Memory ${memory.name} is being updated.` });
         navigate(detailsPath);
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) notify(updateFailure(error, `memory ${memory.name}`));
-      },
+      onError: (error) => reportFailure(error, reloadAfter(error)),
     });
   }
 
@@ -80,7 +85,7 @@ function EditForm({ memory }: { memory: Memory }) {
             onChange={change}
             storedMemory={opened}
           />
-          <ChangedAlert setting="The memory" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The memory" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

@@ -6,14 +6,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { changedFields } from '../../../../utils/changed-fields';
-import { ChangedAlert } from '../../components/ChangedAlert';
-import { updateFailure } from '../../components/update-failure';
-import { useRebasedForm } from '../../components/use-rebased-form';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import {
@@ -23,25 +23,45 @@ import {
 } from '../identity-memory-queries';
 import type { OAuthClient } from '../identity-memory-types';
 import {
+  describeOAuthClient,
   formValuesFromClient,
   hasOAuthClientFormErrors,
-  rebaseOAuthClientValues,
+  keepsClientSecret,
+  type OAuthClientFormValues,
+  reapplyOAuthClientEdits,
   toUpdateOAuthClientInput,
   validateOAuthClientForm,
 } from './oauth-client-form';
 import { OAuthClientFields } from './OAuthClientFields';
+
+/** AgentCore never returns the secret, so a change of it can't be named. */
+function secretNotes(stored: OAuthClient, values: OAuthClientFormValues): string[] {
+  if (values.clientSecret) {
+    return ['The client secret may have changed too. Saving again stores the one you entered.'];
+  }
+  return keepsClientSecret(stored, values)
+    ? ['The client secret may have changed too. Saving again keeps the stored one.']
+    : [];
+}
 
 /** The client ID, the secret and the provider belong together: a save sends all of them. */
 function EditForm({ client }: { client: OAuthClient }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateClient = useUpdateOAuthClient(client.name);
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: identityMemoryKeys.oauthClient(client.name),
-    openedWith: client,
-    toValues: formValuesFromClient,
-    rebase: rebaseOAuthClientValues,
+  const {
+    state: opened,
+    opened: openedValues,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(identityMemoryKeys.oauthClient(client.name), client, formValuesFromClient, {
+    reapply: reapplyOAuthClientEdits,
+    describe: describeOAuthClient,
   });
+  const reportFailure = useReportUpdateFailure(`OAuth client ${client.name}`);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateOAuthClientForm(values, opened);
   const detailsPath = identityMemoryPaths.oauthClient(client.name);
@@ -49,7 +69,6 @@ function EditForm({ client }: { client: OAuthClient }) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    const openedValues = formValuesFromClient(opened);
     if (Object.keys(changedFields(openedValues, values)).length === 0) {
       navigate(detailsPath);
       return;
@@ -60,9 +79,7 @@ function EditForm({ client }: { client: OAuthClient }) {
         notify({ type: 'success', content: `OAuth client ${client.name} updated.` });
         navigate(detailsPath);
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) notify(updateFailure(error, `OAuth client ${client.name}`));
-      },
+      onError: (error) => reportFailure(error, reloadAfter(error)),
     });
   }
 
@@ -96,7 +113,13 @@ function EditForm({ client }: { client: OAuthClient }) {
             onChange={change}
             storedClient={opened}
           />
-          <ChangedAlert setting="The OAuth client" replaced={replaced} />
+          {hasChanged && (
+            <ChangedFieldsAlert
+              setting="The OAuth client"
+              replaced={replaced}
+              notes={secretNotes(opened, values)}
+            />
+          )}
         </SpaceBetween>
       </Form>
     </form>

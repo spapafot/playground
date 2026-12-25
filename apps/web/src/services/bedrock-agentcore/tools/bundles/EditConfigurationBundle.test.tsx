@@ -23,8 +23,8 @@ const loaded = { versionId: VERSION_ID };
 
 const TWO_COMPONENTS = bundle({
   components: [
-    { id: COMPONENT_ID, configuration: { model: 'fast' } },
-    { id: OTHER_ID, configuration: { limit: 5 } },
+    { id: COMPONENT_ID, configuration: '{"model":"fast"}' },
+    { id: OTHER_ID, configuration: '{"id":12345678901234567890,"limit":5}' },
   ],
 });
 
@@ -61,7 +61,7 @@ describe('Edit configuration bundle', () => {
     await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
       {
-        components: { set: [{ id: OTHER_ID, configuration: { limit: 9 } }], remove: [] },
+        components: { set: [{ id: OTHER_ID, configuration: '{"limit": 9}' }], remove: [] },
         commitMessage: 'Raise the limit',
         loaded,
       },
@@ -103,6 +103,69 @@ describe('Edit configuration bundle', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([]);
   });
 
+  it('should name a component that was removed elsewhere and that a save brings back', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [kept] = TWO_COMPONENTS.components;
+    const newer = bundle({ versionId: NEXT_VERSION_ID, components: [kept!] });
+    const fetchMock = mockApi({
+      [API.bundleVersions(BUNDLE_ID)]: { body: { versions: [] } },
+      ...changedElsewhere({
+        read: BUNDLE,
+        save: `PATCH ${BUNDLE}`,
+        before: { configurationBundle: TWO_COMPONENTS },
+        after: { configurationBundle: newer },
+        saved: { status: 200, body: { configurationBundle: newer } },
+      }),
+    });
+    const commitMessage = await openForm();
+    fireEvent.change(screen.getByLabelText('Configuration of component 2'), {
+      target: { value: '{"limit": 9}' },
+    });
+    await user.type(commitMessage, 'Raise the limit');
+
+    // Act
+    await user.click(save());
+    expect(await screen.findByText(`Component ${OTHER_ID}: none`)).toBeVisible();
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE).at(-1)).toMatchObject({
+      components: { set: [{ id: OTHER_ID, configuration: '{"limit": 9}' }], remove: [] },
+    });
+  });
+
+  it('should keep every digit of a number, and refuse one that the service would round', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockBundle(TWO_COMPONENTS);
+    const commitMessage = await openForm();
+    const configuration = screen.getByLabelText('Configuration of component 2');
+    expect(configuration).toHaveValue('{\n  "id": 12345678901234567890,\n  "limit": 5\n}');
+    const change = (value: string) => fireEvent.change(configuration, { target: { value } });
+    await user.type(commitMessage, 'Another ID');
+
+    // Act
+    change('{"id":123456789012345678901}');
+    await user.click(save());
+    expect(
+      screen.getByText(/cannot keep every digit of 123456789012345678901\. Use fewer digits/),
+    ).toBeVisible();
+    change('{"id":12345678901234567891,"limit":5}');
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Configuration bundle lc_agentcore_tools_bundle updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toMatchObject([
+      {
+        components: {
+          set: [{ id: OTHER_ID, configuration: '{"id":12345678901234567891,"limit":5}' }],
+        },
+      },
+    ]);
+  });
+
   it('should say that a stored description cannot be removed', async () => {
     const user = userEvent.setup();
     mockBundle(bundle({ description: 'Models' }));
@@ -121,8 +184,8 @@ describe('Edit configuration bundle', () => {
       name: 'renamed_elsewhere',
       versionId: NEXT_VERSION_ID,
       components: [
-        { id: COMPONENT_ID, configuration: { model: 'slow' } },
-        { id: OTHER_ID, configuration: { limit: 7 } },
+        { id: OTHER_ID, configuration: '{"limit":7,"id":12345678901234567890}' },
+        { id: COMPONENT_ID, configuration: '{"model":"slow"}' },
       ],
     });
     const fetchMock = mockApi({
@@ -143,19 +206,17 @@ describe('Edit configuration bundle', () => {
 
     // Act
     await user.click(save());
-    await screen.findByText(
-      new RegExp(`It now has: another configuration of the component ${OTHER_ID}\\.`),
-    );
+    await screen.findByText(`Component ${OTHER_ID}: {"id":12345678901234567890,"limit":7}`);
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('renamed_elsewhere');
-    expect(screen.getByLabelText('Configuration of component 1')).toHaveValue(
+    expect(screen.getByLabelText('Configuration of component 1')).toHaveValue('{"limit": 9}');
+    expect(screen.getByLabelText('Configuration of component 2')).toHaveValue(
       '{\n  "model": "slow"\n}',
     );
-    expect(screen.getByLabelText('Configuration of component 2')).toHaveValue('{"limit": 9}');
     await user.click(save());
     await screen.findByText('Configuration bundle renamed_elsewhere updated.');
-    const components = { set: [{ id: OTHER_ID, configuration: { limit: 9 } }], remove: [] };
+    const components = { set: [{ id: OTHER_ID, configuration: '{"limit": 9}' }], remove: [] };
     expect(getRequestBodies(fetchMock, 'PATCH', BUNDLE)).toEqual([
       { components, commitMessage: 'Raise the limit', loaded },
       { components, commitMessage: 'Raise the limit', loaded: { versionId: NEXT_VERSION_ID } },
@@ -171,7 +232,7 @@ describe('Versions of a configuration bundle', () => {
       ...bundleVersion(),
       versionId: NEXT_VERSION_ID,
       versionCreatedAt: '2026-12-21T10:00:00.000Z',
-      components: [{ id: OTHER_ID, configuration: { limit: 9 } }],
+      components: [{ id: OTHER_ID, configuration: '{"limit":9}' }],
       lineage: {
         ...bundleVersion().lineage,
         commitMessage: 'Raise the limit',

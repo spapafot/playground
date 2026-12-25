@@ -137,7 +137,7 @@ describe('PolicyEngineDetailsPage', () => {
     expect(dialog.getByText('A description can be changed but not removed.')).toBeVisible();
     await user.type(description, 'Mine');
     await save();
-    expect(await dialog.findByText(/It now has: another description\./)).toBeVisible();
+    expect(await dialog.findByText('Description: Theirs')).toBeVisible();
     expect(description).toHaveValue('Mine');
     await save();
 
@@ -340,7 +340,7 @@ describe('Policies', () => {
 
     // Act
     await user.click(button('Save changes'));
-    expect(await screen.findByText(/It now has: another policy statement\./)).toBeVisible();
+    expect(await screen.findByText(`Cedar statement: ${after.statement}`)).toBeVisible();
     expect(statement).toHaveValue(mine);
     expect(screen.getByRole('radio', { name: /Log only/ })).toBeChecked();
     await user.click(button('Save changes'));

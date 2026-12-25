@@ -195,7 +195,8 @@ export interface UpdateTargetInput {
 
 export interface BundleComponent {
   id: string;
-  configuration: unknown;
+  /** A JSON text, because a page cannot hold every number of it. */
+  configuration: string;
 }
 
 export interface BundleLineage {
@@ -234,7 +235,7 @@ export interface ConfigurationBundleVersion extends BundleVersionSummary {
 
 export interface BundleComponentChanges {
   /** New components, and components with another configuration. */
-  set: { id: string; configuration: Record<string, unknown> }[];
+  set: BundleComponent[];
   remove: string[];
 }
 
@@ -252,6 +253,6 @@ export interface CreateConfigurationBundleInput {
   name: string;
   description?: string;
   commitMessage?: string;
-  components: { id: string; configuration: Record<string, unknown> }[];
+  components: BundleComponent[];
   tags: Record<string, string>;
 }

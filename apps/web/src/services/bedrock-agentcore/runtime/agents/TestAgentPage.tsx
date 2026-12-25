@@ -21,8 +21,9 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { describeFailure, useNotifications, useReportError } from '../../../../shell/notifications';
-import { getJsonErrorText, indentJson } from '../../../../utils/json';
+import { getJsonErrorText } from '../../../../utils/json';
 import { externalPaths } from '../../agentcore-paths';
+import { formatJsonText } from '../../components/exact-json';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { endAgentSession, invokeAgent } from '../runtime-api';
 import { DEFAULT_ENDPOINT_NAME } from '../runtime-format';
@@ -77,7 +78,7 @@ function Answer({ answer }: { answer: AgentAnswer }) {
       {answer.text === null ? (
         <Box color="text-body-secondary">The answer is not text, so it is not shown.</Box>
       ) : (
-        <JsonBlock label="Answer" text={indentJson(answer.text)} showCopyButton />
+        <JsonBlock label="Answer" text={formatJsonText(answer.text)} showCopyButton />
       )}
     </SpaceBetween>
   );

@@ -288,7 +288,7 @@ describe('Memory', () => {
         await screen.findByText('The memory changed since you opened this page'),
       ).toBeVisible();
       const name = before.strategies[0]?.name ?? '';
-      expect(screen.getByText(new RegExp(`It now has: no strategy ${name}\\.`))).toBeVisible();
+      expect(screen.getByText(`Strategy ${name}: none`)).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Assert

@@ -744,7 +744,7 @@ describe('AgentCore tools routes', () => {
       const response = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
         commitMessage: 'First',
-        components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+        components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
         tags: { team: 'support' },
       });
 
@@ -764,7 +764,7 @@ describe('AgentCore tools routes', () => {
           description: null,
           createdAt: CREATED_AT.toISOString(),
           versionId: VERSION_ID,
-          components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+          components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
           updatedAt: CREATED_AT.toISOString(),
           lineage: {
             branchName: 'mainline',
@@ -777,7 +777,7 @@ describe('AgentCore tools routes', () => {
       });
     });
 
-    it('should refuse a bundle without components or with one identifier twice', async () => {
+    it('should refuse a bundle without components, with one twice or without an object', async () => {
       // Act
       const empty = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
@@ -786,14 +786,19 @@ describe('AgentCore tools routes', () => {
       const twice = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
         components: [
-          { id: COMPONENT_ID, configuration: {} },
-          { id: COMPONENT_ID, configuration: {} },
+          { id: COMPONENT_ID, configuration: '{}' },
+          { id: COMPONENT_ID, configuration: '{}' },
         ],
+      });
+      const list = await callRoute(routes, '/configuration-bundles', 'POST', {
+        name: 'lc_agentcore_tools_bundle',
+        components: [{ id: COMPONENT_ID, configuration: '[1]' }],
       });
 
       // Assert
       expect(empty.status).toBe(400);
       expect(twice.status).toBe(400);
+      expect(list.status).toBe(400);
     });
 
     describe('when an edited bundle is saved', () => {
@@ -826,7 +831,10 @@ describe('AgentCore tools routes', () => {
       it('should change one component and send the others as they were read', async () => {
         const { status, body } = await callRoute(routes, path, 'PATCH', {
           commitMessage: 'Slower',
-          components: { set: [{ id: COMPONENT_ID, configuration: { model: 'slow' } }], remove: [] },
+          components: {
+            set: [{ id: COMPONENT_ID, configuration: `{"model":"slow","id":${BIG_NUMBER}}` }],
+            remove: [],
+          },
           loaded: { versionId: VERSION_ID },
         });
         expect(status).toBe(200);
@@ -834,18 +842,17 @@ describe('AgentCore tools routes', () => {
           bundleId: BUNDLE_ID,
           commitMessage: 'Slower',
           components: {
-            [COMPONENT_ID]: { configuration: { model: 'slow' } },
+            [COMPONENT_ID]: { configuration: { model: 'slow', id: BIG_NUMBER } },
             [OTHER_ID]: { configuration: { id: BIG_NUMBER } },
           },
           parentVersionIds: [VERSION_ID],
           branchName: 'mainline',
         });
-        // The answer still holds the number, rounded to what JSON in a browser can hold
         expect(body).toMatchObject({
           configurationBundle: {
             components: [
               { id: COMPONENT_ID },
-              { id: OTHER_ID, configuration: { id: Number(BIG_NUMBER) } },
+              { id: OTHER_ID, configuration: '{"id":12345678901234567890}' },
             ],
           },
         });

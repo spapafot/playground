@@ -127,7 +127,7 @@ describe('Configuration bundle pages', () => {
       {
         name: 'lc_agentcore_tools_bundle',
         commitMessage: 'First version',
-        components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+        components: [{ id: COMPONENT_ID, configuration: '{"model": "fast"}' }],
         tags: { team: 'support' },
       },
     ]);

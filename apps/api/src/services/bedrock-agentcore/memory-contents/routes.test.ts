@@ -89,8 +89,10 @@ describe('memory events', () => {
   });
 
   it('should list the messages and the stored data of a session', async () => {
+    // The SDK reads a number that a double cannot hold as a BigInt, which its types don't say
+    const blob = { step: 1, id: 12345678901234567890n as unknown as number };
     dataMock.on(ListEventsCommand).resolves({
-      events: [event(), event({ eventId: 'blob', payload: [{ blob: { step: 1 } }] })],
+      events: [event(), event({ eventId: 'blob', payload: [{ blob }] })],
     });
     const { body } = await callRoute(routes, `${PAGE}/events?${SESSION_QUERY}`);
     expect(body).toEqual({
@@ -102,7 +104,10 @@ describe('memory events', () => {
           createdAt: CREATED_AT.toISOString(),
           parts: [{ role: 'USER', text: 'Hello' }],
         },
-        expect.objectContaining({ id: 'blob', parts: [{ role: null, text: '{"step":1}' }] }),
+        expect.objectContaining({
+          id: 'blob',
+          parts: [{ role: null, text: '{"step":1,"id":12345678901234567890}' }],
+        }),
       ],
     });
   });

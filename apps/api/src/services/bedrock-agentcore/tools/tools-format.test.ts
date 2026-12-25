@@ -36,7 +36,7 @@ describe('tools format', () => {
       // Arrange
       const json =
         '{"createdAt":1795207991.954836130,"updatedAt":1795207991.95,' +
-        '"versionCreatedAt":1795207992,"components":{"a":{"configuration":{"count":3}}}}';
+        '"versionCreatedAt":1795207992,"components":{"a":{"configuration":{"createdAt":3}}}}';
 
       // Act
       const quoted = quoteBundleTimestamps(json);
@@ -46,7 +46,7 @@ describe('tools format', () => {
         createdAt: '1795207991.954836130',
         updatedAt: '1795207991.95',
         versionCreatedAt: '1795207992',
-        components: { a: { configuration: { count: 3 } } },
+        components: { a: { configuration: { createdAt: 3 } } },
       });
     });
   });

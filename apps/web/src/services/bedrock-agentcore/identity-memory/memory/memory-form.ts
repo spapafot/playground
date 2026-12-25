@@ -1,4 +1,4 @@
-import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
+import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
 import {
   type ServiceRoleChoice,
   serviceRoleError,
@@ -18,9 +18,11 @@ export const MIN_EVENT_EXPIRY_DAYS = 7;
 export const MAX_EVENT_EXPIRY_DAYS = 365;
 export const DEFAULT_EVENT_EXPIRY_DAYS = '90';
 const MAX_DESCRIPTION_LENGTH = 4096;
-// The emulator's patterns for memory and strategy names and for namespaces
+// The emulator's pattern for memory and strategy names
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
-const NAMESPACE_PATTERN = /^[a-zA-Z0-9\-_/]*(\{[a-zA-Z][a-zA-Z0-9]*\}[a-zA-Z0-9\-_/]*)*$/;
+// The service takes any variable, but fills in only these: with another one it makes no records
+const NAMESPACE_PATTERN =
+  /^[a-zA-Z0-9\-_/]*(\{(?:actorId|sessionId|memoryStrategyId)\}[a-zA-Z0-9\-_/]*)*$/;
 
 export const NAME_CONSTRAINT =
   'Start with a letter. Up to 48 letters, numbers and underscores (_).';
@@ -180,55 +182,40 @@ export function uneditableStrategyNames(memory: Memory): string[] {
     .map((strategy) => strategy.name);
 }
 
-/** One strategy with the user's changes; null when nothing is left of it. */
-function rebaseStrategyRow(
-  opened: StrategyRow | undefined,
-  edited: StrategyRow | undefined,
-  stored: StrategyRow | undefined,
-): Rebased<StrategyRow> | null {
-  if (!opened) return stored ? { values: stored, replaced: [] } : null;
-  if (!edited) return null;
-  if (stored) {
-    return rebaseForm(opened, edited, stored, {
-      namespace: (namespace) => `${named('Namespace')(namespace)} of strategy ${stored.name}`,
-      description: (text) => `${another('description')(text)} of strategy ${stored.name}`,
-    });
-  }
-  const isUnchanged =
-    opened.namespace === edited.namespace && opened.description === edited.description;
-  if (isUnchanged) return null;
-  // Deleted elsewhere: the user's strategy stays in the form as one to add
-  return { values: { ...edited, existingId: null }, replaced: [`no strategy ${edited.name}`] };
+/**
+ * The user's changes on top of a memory that was changed elsewhere. A strategy that the user
+ * changed and that was deleted elsewhere stays in the form, as one to add.
+ */
+export function reapplyMemoryEdits(
+  opened: MemoryFormValues,
+  current: MemoryFormValues,
+  reopened: MemoryFormValues,
+): MemoryFormValues {
+  const storedIds = new Set(reopened.strategies.map(({ existingId }) => existingId));
+  const strategies = reapplyEntries(
+    opened.strategies,
+    current.strategies,
+    reopened.strategies,
+    ({ key }) => key,
+  );
+  return {
+    ...reapplyFields(opened, current, reopened),
+    strategies: strategies.map((row) =>
+      storedIds.has(row.existingId) ? row : { ...row, existingId: null },
+    ),
+  };
 }
 
-/** The user's changes on top of a memory that was changed elsewhere while the form was open. */
-export function rebaseMemoryValues(
-  opened: Memory,
-  edited: MemoryFormValues,
-  stored: Memory,
-): Rebased<MemoryFormValues> {
-  const openedValues = valuesFromMemory(opened);
-  const storedValues = valuesFromMemory(stored);
-  const memory = rebaseForm(openedValues, edited, storedValues, {
-    description: another('description'),
-    eventExpiryDays: (days) => `Short-term memory (raw event) expiration ${days}`,
-  });
-  const rowOf = (rows: readonly StrategyRow[], id: string) => rows.find(({ key }) => key === id);
-  const ids = new Set(
-    [...storedValues.strategies, ...openedValues.strategies].map((row) => row.key),
-  );
-  const rows = [...ids].flatMap((id) => {
-    const row = rebaseStrategyRow(
-      rowOf(openedValues.strategies, id),
-      rowOf(edited.strategies, id),
-      rowOf(storedValues.strategies, id),
-    );
-    return row ?? [];
-  });
-  const added = edited.strategies.filter((row) => !ids.has(row.key));
+export function describeMemory(values: MemoryFormValues): FieldTexts {
+  const strategies = values.strategies.flatMap(({ name, type, namespace, description }) => [
+    [`Strategy ${name}`, STRATEGY_TYPE_LABELS[type]],
+    [`Namespace of strategy ${name}`, namespace],
+    [`Description of strategy ${name}`, description],
+  ]);
   return {
-    values: { ...memory.values, strategies: [...rows.map(({ values }) => values), ...added] },
-    replaced: [...memory.replaced, ...rows.flatMap(({ replaced }) => replaced)],
+    Description: values.description,
+    'Short-term memory (raw event) expiration': `${values.eventExpiryDays} days`,
+    ...(Object.fromEntries(strategies) as FieldTexts),
   };
 }
 

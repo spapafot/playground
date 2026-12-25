@@ -205,9 +205,18 @@ const bundleNameSchema = z
 
 const commitMessageSchema = z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH);
 
+function isJsonObject(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
 const bundleComponentSchema = z.object({
   id: z.string().min(1).max(MAX_ARN_LENGTH),
-  configuration: z.record(z.string(), z.json()),
+  configuration: z.string().refine(isJsonObject, 'Enter the configuration as a JSON object'),
 });
 
 export const createConfigurationBundleSchema = z.object({

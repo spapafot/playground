@@ -1,10 +1,10 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
+import { formatJsonText } from '../../components/exact-json';
 import { formatList, splitList } from '../../components/value-lists';
 import {
   formatApiKeyLocation,
   formatJson,
-  formatJsonText,
   formatOutboundAuth,
   formatTargetType,
 } from '../tools-format';

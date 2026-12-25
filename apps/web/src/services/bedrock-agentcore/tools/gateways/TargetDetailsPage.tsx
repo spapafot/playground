@@ -9,6 +9,7 @@ import KeyValuePairs, {
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { formatJsonText } from '../../components/exact-json';
 
 import { isNotFound } from '../../../../api/client';
 import { JsonBlock } from '../../../../components/JsonBlock';
@@ -18,14 +19,13 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
-import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { formatList } from '../../components/value-lists';
+import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { StatusCell } from '../components/StatusCell';
 import {
   canSynchronize,
   formatApiKeyLocation,
   formatJson,
-  formatJsonText,
   formatOutboundAuth,
   formatTargetType,
   isSettling,

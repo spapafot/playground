@@ -15,13 +15,15 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { fromJsonText, toJsonText } from '../shared/exact-json.js';
 import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
-import { toIsoString, withPlainNumbers, withQuotedBundleTimestamps } from './tools-format.js';
+import { toIsoString, withQuotedBundleTimestamps } from './tools-format.js';
 
 export interface BundleComponentDto {
   /** The component identifier, an ARN such as a gateway's. */
   id: string;
-  configuration: unknown;
+  /** The JSON text, because a page cannot hold every number of it. */
+  configuration: string;
 }
 
 export interface ConfigurationBundleSummaryDto {
@@ -59,12 +61,10 @@ export interface ConfigurationBundleVersionDto extends BundleVersionSummaryDto {
   components: BundleComponentDto[];
 }
 
-/** A component's configuration: a JSON document. */
-export type BundleConfiguration = NonNullable<ComponentConfiguration['configuration']>;
-
 export interface BundleComponentInput {
   id: string;
-  configuration: BundleConfiguration;
+  /** The text of a JSON object. */
+  configuration: string;
 }
 
 export interface CreateConfigurationBundleInput {
@@ -90,7 +90,7 @@ function toComponentDtos(
 ): BundleComponentDto[] {
   return Object.entries(components ?? {}).map(([id, component]) => ({
     id,
-    configuration: withPlainNumbers(component.configuration ?? null),
+    configuration: toJsonText(component.configuration ?? null),
   }));
 }
 
@@ -210,7 +210,10 @@ function toComponents(
   components: readonly BundleComponentInput[],
 ): Record<string, ComponentConfiguration> {
   return Object.fromEntries(
-    components.map(({ id, configuration }) => [id, { configuration }] as const),
+    components.map(({ id, configuration }) => [
+      id,
+      { configuration: fromJsonText(configuration) as ComponentConfiguration['configuration'] },
+    ]),
   );
 }
 

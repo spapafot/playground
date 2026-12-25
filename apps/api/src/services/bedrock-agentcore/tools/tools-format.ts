@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { quoteTopLevelNumbers } from '../shared/exact-json.js';
 
 /** The SDK's Date as an ISO string, or null. */
 export function toIsoString(date: Date | undefined): string | null {
@@ -18,12 +19,8 @@ export function parseS3Uri(uri: string): S3LocationParts {
   return { bucket: path.slice(0, slash), prefix: path.slice(slash + 1) };
 }
 
-/**
- * The configuration bundle timestamps: epoch seconds by the SDK model, sent by the emulator with
- * nine decimals (1795207991.954836130).
- */
-const BUNDLE_TIMESTAMP =
-  /("(?:createdAt|updatedAt|versionCreatedAt)"\s*:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,}\]])/g;
+/** In epoch seconds by the SDK model, sent by the emulator with nine decimals. */
+const BUNDLE_TIMESTAMPS = ['createdAt', 'updatedAt', 'versionCreatedAt'];
 
 /**
  * Quotes the bundle timestamps. When a response holds a document (the components of Get and Get
@@ -33,10 +30,7 @@ const BUNDLE_TIMESTAMP =
  * accepts the same number as a string.
  */
 export function quoteBundleTimestamps(json: string): string {
-  return json.replace(
-    BUNDLE_TIMESTAMP,
-    (_match, prefix: string, seconds: string) => `${prefix}"${seconds}"`,
-  );
+  return quoteTopLevelNumbers(json, BUNDLE_TIMESTAMPS);
 }
 
 interface ResponseWithBody {
@@ -89,23 +83,4 @@ export function withQuotedBundleTimestamps<Command extends object>(command: Comm
     { step: 'deserialize', priority: 'low', name: 'quoteBundleTimestampsMiddleware' },
   );
   return command;
-}
-
-/** The SDK's class for a decimal that a double cannot hold exactly. */
-function isExactDecimal(value: unknown): value is { string: string } {
-  return typeof value === 'object' && value !== null && 'type' in value && 'string' in value
-    ? value.type === 'bigDecimal' && Object.getPrototypeOf(value) !== Object.prototype
-    : false;
-}
-
-/**
- * A document from the SDK as plain JSON. The SDK reads numbers that a double cannot hold as BigInt
- * or as its own class, and neither can go into an answer. They lose their last digits here.
- */
-export function withPlainNumbers(document: unknown): unknown {
-  const text = JSON.stringify(document, (_key, value: unknown) => {
-    if (typeof value === 'bigint') return Number(value);
-    return isExactDecimal(value) ? Number(value.string) : value;
-  });
-  return JSON.parse(text) as unknown;
 }

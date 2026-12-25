@@ -388,7 +388,7 @@ describeLive('AgentCore tools (live)', () => {
       name,
       description: 'Playground live test',
       commitMessage: 'First version',
-      components: [{ id: componentId, configuration: { model: 'fast', retries: 2 } }],
+      components: [{ id: componentId, configuration: '{"model":"fast"}' }],
       tags: { team: 'support' },
     });
 
@@ -399,7 +399,7 @@ describeLive('AgentCore tools (live)', () => {
     expect(configurationBundle).toMatchObject({
       name,
       description: 'Playground live test',
-      components: [{ id: componentId, configuration: { model: 'fast', retries: 2 } }],
+      components: [{ id: componentId, configuration: '{"model":"fast"}' }],
       lineage: { branchName: 'mainline', commitMessage: 'First version' },
     });
     expect(configurationBundle.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -416,9 +416,11 @@ describeLive('AgentCore tools (live)', () => {
     // Act and assert: a change makes a version, and the page with the old one cannot save
     const bundlePath = `/bedrock-agentcore/configuration-bundles/${configurationBundle.id}`;
     const addedId = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/lc-added';
+    // Whole numbers that a double cannot hold: the service stores them as they are
+    const largeNumbers = '{"ids":[12345678901234567890,-9007199254740993]}';
     const change = {
       commitMessage: 'Second version',
-      components: { set: [{ id: addedId, configuration: { limit: 1e21 } }], remove: [] },
+      components: { set: [{ id: addedId, configuration: largeNumbers }], remove: [] },
       loaded: { versionId: configurationBundle.versionId },
     };
     const updated = await send(bundlePath, 'PATCH', change);
@@ -427,8 +429,8 @@ describeLive('AgentCore tools (live)', () => {
       configurationBundle: {
         description: 'Playground live test',
         components: expect.arrayContaining([
-          { id: componentId, configuration: { model: 'fast', retries: 2 } },
-          { id: addedId, configuration: { limit: 1e21 } },
+          { id: componentId, configuration: '{"model":"fast"}' },
+          { id: addedId, configuration: largeNumbers },
         ]),
         lineage: { parentVersionIds: [configurationBundle.versionId] },
       },

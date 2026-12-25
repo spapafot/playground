@@ -17,7 +17,7 @@ const ANSWER = {
   sessionId: 'answered-session',
   contentType: 'application/json',
   sizeInBytes: 18,
-  text: '{"result":"Hi Bob"}',
+  text: '{"result":"Hi Bob","ticket":12345678901234567890}',
 };
 
 interface InvocationBody {
@@ -52,7 +52,9 @@ describe('TestAgentPage', () => {
     // Act
     fireEvent.change(payload, { target: { value: '{"prompt":"Bob"}' } });
     await user.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await screen.findByLabelText('Answer')).toHaveTextContent('"result": "Hi Bob"');
+    expect(await screen.findByLabelText('Answer')).toHaveTextContent(
+      '{ "result": "Hi Bob", "ticket": 12345678901234567890 }',
+    );
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
     // Assert

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { replacedValues } from '../../../../utils/edited-form';
 import { createMemory, SEMANTIC_NAMESPACE } from '../identity-memory-test-data';
 import {
   changeRowType,
+  describeMemory,
   hasMemoryFormErrors,
   initialCreateValues,
+  NAMESPACE_CONSTRAINT,
   newStrategyRow,
-  rebaseMemoryValues,
+  reapplyMemoryEdits,
   toCreateMemoryInput,
   toUpdateMemoryInput,
   validateMemoryForm,
@@ -105,6 +108,19 @@ describe('memory-form', () => {
       expect(hasMemoryFormErrors(errors)).toBe(false);
     });
 
+    it('should refuse a variable that the service does not fill in', () => {
+      // Arrange
+      const values = initialCreateValues('role');
+      const row = newStrategyRow('SEMANTIC', []);
+      const errorFor = (namespace: string) =>
+        validateMemoryForm({ ...values, strategies: [{ ...row, namespace }] }).strategies[row.key]
+          ?.namespace;
+
+      // Act and assert
+      expect(errorFor('/x/{unknown}')).toBe(NAMESPACE_CONSTRAINT);
+      expect(errorFor('/{memoryStrategyId}/{actorId}/{sessionId}')).toBeUndefined();
+    });
+
     it('should refuse to clear a namespace, which the service would keep', () => {
       // Arrange
       const memory = createMemory();
@@ -121,7 +137,7 @@ describe('memory-form', () => {
     });
   });
 
-  describe('rebaseMemoryValues', () => {
+  describe('reapplyMemoryEdits', () => {
     it('should put the changes of the user on top of the strategies as they are now', () => {
       // Arrange
       const opened = createMemory();
@@ -140,16 +156,15 @@ describe('memory-form', () => {
       });
 
       // Act
-      const { values: rebased, replaced } = rebaseMemoryValues(opened, edited, stored);
+      const reapplied = reapplyMemoryEdits(values, edited, valuesFromMemory(stored));
 
       // Assert
-      expect(rebased).toMatchObject({ description: 'Mine', eventExpiryDays: '90' });
-      expect(rebased.strategies).toMatchObject([
+      expect(reapplied).toMatchObject({ description: 'Mine', eventExpiryDays: '90' });
+      expect(reapplied.strategies).toMatchObject([
         { existingId: semantic!.id, description: 'Facts', namespace: '/moved' },
         { existingId: 'Other-aaaaaaaaaa' },
         { existingId: null, name: 'SummaryMemory' },
       ]);
-      expect(replaced).toEqual([]);
     });
 
     it('should name what was changed elsewhere and the user changed too', () => {
@@ -164,14 +179,23 @@ describe('memory-form', () => {
       const stored = createMemory({ strategies: [{ ...semantic!, namespaces: ['/theirs'] }] });
 
       // Act
-      const { values: rebased, replaced } = rebaseMemoryValues(opened, edited, stored);
+      const storedValues = valuesFromMemory(stored);
+      const reapplied = reapplyMemoryEdits(values, edited, storedValues);
 
       // Assert
-      expect(replaced).toEqual([
-        `Namespace /theirs of strategy ${semantic!.name}`,
-        `no strategy ${preference!.name}`,
+      expect(
+        replacedValues(
+          describeMemory(values),
+          describeMemory(storedValues),
+          describeMemory(reapplied),
+        ),
+      ).toEqual([
+        { label: `Namespace of strategy ${semantic!.name}`, text: '/theirs' },
+        { label: `Strategy ${preference!.name}`, text: '' },
+        { label: `Namespace of strategy ${preference!.name}`, text: '' },
+        { label: `Description of strategy ${preference!.name}`, text: '' },
       ]);
-      expect(toUpdateMemoryInput(rebased, stored)).toMatchObject({
+      expect(toUpdateMemoryInput(reapplied, stored)).toMatchObject({
         modifyStrategies: [
           {
             id: semantic!.id,

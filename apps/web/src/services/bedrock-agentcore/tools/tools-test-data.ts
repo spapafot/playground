@@ -191,7 +191,7 @@ export function bundle(overrides: Partial<ConfigurationBundle> = {}): Configurat
     description: null,
     createdAt: CREATED_AT,
     versionId: VERSION_ID,
-    components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+    components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
     updatedAt: CREATED_AT,
     lineage: {
       branchName: 'mainline',

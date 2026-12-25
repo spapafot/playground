@@ -11,11 +11,12 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import './harness-chat.css';
 import type { ApiError } from '../../../api/client';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { RouterLink } from '../../../components/RouterLink';
 import { describeFailure, useNotifications, useReportError } from '../../../shell/notifications';
-import { indentJson } from '../../../utils/json';
+import { formatJsonText } from '../components/exact-json';
 import { endHarnessSession, sendHarnessMessage } from './harness-api';
 import { formatModel } from './harness-format';
 import { harnessPaths } from './harness-paths';
@@ -25,7 +26,6 @@ import type {
   HarnessAnswerPart,
   HarnessMessageInput,
 } from './harness-types';
-import './harness-chat.css';
 
 type ToolRequest = Extract<HarnessAnswerPart, { type: 'TOOL_USE' }>;
 
@@ -46,7 +46,7 @@ function AnswerPart({ part }: { part: HarnessAnswerPart }) {
       <span>
         The harness asks for the tool <b>{part.name}</b>.
       </span>
-      <JsonBlock label={`Input of ${part.name}`} text={indentJson(part.input)} />
+      <JsonBlock label={`Input of ${part.name}`} text={formatJsonText(part.input)} />
     </SpaceBetween>
   );
 }
