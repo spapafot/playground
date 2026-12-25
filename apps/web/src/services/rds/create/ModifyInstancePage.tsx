@@ -174,7 +174,11 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
             </SpaceBetween>
           </Container>
           <InstanceConfigurationContainer {...props} template={null} />
-          <StorageContainer {...props} storage={storage} />
+          <StorageContainer
+            {...props}
+            storage={storage}
+            keepsAutoscaling={opened.storageAutoscaling && form.storageAutoscaling}
+          />
           <Container header={<Header variant="h2">Availability & durability</Header>}>
             <DeploymentField {...props} variant="radio" />
           </Container>

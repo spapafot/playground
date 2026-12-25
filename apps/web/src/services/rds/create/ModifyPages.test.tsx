@@ -78,6 +78,26 @@ describe('ModifyInstancePage', () => {
     ).toBeChecked();
   });
 
+  it('should not offer to turn storage autoscaling off, which the emulator refuses', async () => {
+    // Arrange
+    const instance = dbInstance({ allocatedStorage: 20, maxAllocatedStorage: 100 });
+    mockApi({
+      ...instanceRoutes(),
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+
+    // Act
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+
+    // Assert
+    const autoscaling = await screen.findByRole('checkbox', { name: /Enable storage autoscaling/ });
+    expect(autoscaling).toBeChecked();
+    expect(autoscaling).toBeDisabled();
+    expect(
+      screen.getByText('The emulator cannot turn storage autoscaling off again.'),
+    ).toBeInTheDocument();
+  });
+
   it('should send only the changed retention, and not the monitoring settings next to it', async () => {
     // Arrange
     const user = userEvent.setup();
