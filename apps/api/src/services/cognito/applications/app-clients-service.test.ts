@@ -318,6 +318,51 @@ describe('updateAppClient', () => {
       expect(sentInput()).toBeUndefined();
     });
 
+    it.each([
+      ['another scope', { allowedOAuthFlows: ['code'], allowedOAuthScopes: ['openid'] }],
+      ['another grant type', { allowedOAuthFlows: [], allowedOAuthScopes: ['openid', 'email'] }],
+    ])('should refuse a grant type of a form that was opened with %s', async (_case, loaded) => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({ UserPoolClient: createSdkClient() });
+
+      const save = updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { allowedOAuthFlows: ['implicit'] },
+        loaded,
+      );
+
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentInput()).toBeUndefined();
+    });
+
+    it('should refuse a token duration whose unit changed since the form was opened', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({
+          AccessTokenValidity: 20,
+          IdTokenValidity: 2,
+          TokenValidityUnits: { AccessToken: 'hours', IdToken: 'hours' },
+        }),
+      });
+      const loaded = {
+        accessToken: { value: 20, unit: 'minutes' },
+        idToken: { value: 2, unit: 'hours' },
+      } as const;
+      const save = (token: 'accessToken' | 'idToken') =>
+        updateAppClient(
+          client,
+          POOL_ID,
+          CLIENT_ID,
+          { tokenValidity: { [token]: { value: 30, unit: 'minutes' } } },
+          { tokenValidity: { [token]: loaded[token] } },
+        );
+
+      await expect(save('accessToken')).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentInput()).toBeUndefined();
+      await save('idToken');
+      expect(sentInput()).toMatchObject({ AccessTokenValidity: 20, IdTokenValidity: 30 });
+    });
+
     it('should keep the scopes when only the flows change', async () => {
       cognitoMock.on(DescribeUserPoolClientCommand).resolves({ UserPoolClient: createSdkClient() });
 

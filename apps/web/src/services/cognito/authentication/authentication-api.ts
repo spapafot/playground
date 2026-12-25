@@ -3,7 +3,7 @@ import { userPoolApiPath } from '../cognito-queries';
 import type {
   AccountRecoverySettings,
   AcrLevelChanges,
-  AttributeVerificationSettings,
+  AttributeVerificationChange,
   CustomAttributeInput,
   DeviceTrackingMode,
   EmailChange,
@@ -52,10 +52,8 @@ export const authenticationApi = {
     put(poolId, 'account-recovery', settings),
   setAcr: (poolId: string, levels: AcrLevelChanges) => put(poolId, 'acr-configuration', { levels }),
   /** loaded: the lists that the form was opened with. */
-  setAttributeVerification: (
-    poolId: string,
-    changes: Partial<AttributeVerificationSettings> & { loaded: AttributeVerificationSettings },
-  ) => put(poolId, 'attribute-verification', changes),
+  setAttributeVerification: (poolId: string, changes: AttributeVerificationChange) =>
+    put(poolId, 'attribute-verification', changes),
   addCustomAttributes: (poolId: string, attributes: CustomAttributeInput[]) =>
     request<void>(`${userPoolApiPath(poolId)}/custom-attributes`, {
       method: 'POST',

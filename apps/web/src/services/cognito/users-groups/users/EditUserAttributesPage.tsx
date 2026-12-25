@@ -8,7 +8,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { dialogFailure } from '../../../../components/dialog-failure';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { NotFoundState } from '../../../../components/NotFoundState';
@@ -18,9 +19,10 @@ import type { SchemaAttribute, UserPoolDetail } from '../../cognito-types';
 import { EditFormLoader } from '../../EditFormLoader';
 import { userDisplayName } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
-import { useUpdateUserAttributes, useUser } from '../users-groups-queries';
+import { useUpdateUserAttributes, useUser, usersGroupsKeys } from '../users-groups-queries';
 import type { CognitoUser, UserAttribute } from '../users-groups-types';
 import {
+  contactAttributes,
   diffUserAttributes,
   editableAttributes,
   hasAttributeChanges,
@@ -57,6 +59,7 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateAttributes = useUpdateUserAttributes(pool.id, user.userName);
+  const loaded = useLoadedState(usersGroupsKeys.user(pool.id, user.userName), user);
   const editable = editableAttributes(pool.schemaAttributes);
   const schemaByName = new Map<string, SchemaAttribute>(
     editable.map((attribute) => [attribute.name, attribute]),
@@ -66,7 +69,7 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const rowErrors = hasSubmitted ? validateRows(rows) : [];
   const userPath = usersGroupsPaths.user(pool.id, user.userName);
-  const failure = dialogFailure(updateAttributes.error, 'Failed to update user attributes');
+  const failure = saveFailure(updateAttributes.error, 'Failed to update user attributes');
   const usedNames = new Set(rows.map((row) => row.name));
   const canAddRow = editable.some((attribute) => !usedNames.has(attribute.name));
 
@@ -91,15 +94,19 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
       navigate(userPath);
       return;
     }
-    updateAttributes.mutate(changes, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Attributes of user ${userDisplayName(user)} updated.`,
-        });
-        navigate(userPath);
+    updateAttributes.mutate(
+      { ...changes, loaded: contactAttributes(loaded.state.attributes) },
+      {
+        onError: (error) => loaded.reloadAfter(error),
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Attributes of user ${userDisplayName(user)} updated.`,
+          });
+          navigate(userPath);
+        },
       },
-    });
+    );
   }
 
   return (
@@ -180,6 +187,12 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
               }
             />
           </Container>
+          {loaded.hasChanged && (
+            <ChangedElsewhereAlert setting="The email address or phone number">
+              Save again to replace the ones that you changed, and whether they are verified, with
+              the values on this page, or cancel to see the current ones.
+            </ChangedElsewhereAlert>
+          )}
           {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>

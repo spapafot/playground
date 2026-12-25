@@ -142,6 +142,8 @@ const updateAttributesSchema = z.object({
     z.object({ name: attributeNameSchema, value: z.string().max(MAX_ATTRIBUTE_VALUE_LENGTH) }),
   ),
   removedAttributeNames: z.array(attributeNameSchema),
+  // The email address and phone number that the form was opened with, with their verification
+  loaded: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 
 const setPasswordSchema = z.object({
@@ -227,7 +229,8 @@ function userRoutes(context: CognitoContext): Hono {
     validate('json', updateAttributesSchema),
     async (c) => {
       const { poolId, userName } = c.req.valid('param');
-      await updateUserAttributes(context.cognito(), poolId, userName, c.req.valid('json'));
+      const { loaded, ...changes } = c.req.valid('json');
+      await updateUserAttributes(context.cognito(), poolId, userName, changes, loaded);
       return c.body(null, 204);
     },
   );

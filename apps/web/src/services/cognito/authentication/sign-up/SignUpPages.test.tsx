@@ -2,8 +2,9 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import type { SchemaAttribute } from '../../cognito-types';
 import {
   authenticationApiUrls,
@@ -146,6 +147,46 @@ describe('EditAttributeVerificationPage', () => {
       {
         attributesToVerify: ['email', 'phone_number'],
         loaded: { attributesToVerify: ['email'], attributesRequireVerificationBeforeUpdate: [] },
+      },
+    ]);
+  });
+
+  it('should save both lists as shown after they were changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saveUrl = authenticationApiUrls.setting('attribute-verification');
+    const pool = createUserPoolDetail({ autoVerifiedAttributes: ['email'] });
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...changedElsewhere({
+        read: cognitoApiUrls.userPool(),
+        save: `PUT ${saveUrl}`,
+        before: { userPool: pool },
+        after: { userPool: { ...pool, autoVerifiedAttributes: [] } },
+      }),
+    });
+    renderApp(editPagePath('attributeVerification'));
+    await user.click(
+      await screen.findByRole('checkbox', { name: /Keep original attribute value active/ }),
+    );
+    await user.click(screen.getByRole('checkbox', { name: /^Email address/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/The attribute verification changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Sign-up/ });
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
+      {
+        attributesRequireVerificationBeforeUpdate: ['email'],
+        loaded: { attributesToVerify: ['email'], attributesRequireVerificationBeforeUpdate: [] },
+      },
+      {
+        attributesToVerify: ['email'],
+        attributesRequireVerificationBeforeUpdate: ['email'],
+        loaded: { attributesToVerify: [], attributesRequireVerificationBeforeUpdate: [] },
       },
     ]);
   });

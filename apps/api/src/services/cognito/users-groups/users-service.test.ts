@@ -197,6 +197,36 @@ describe('updateUserAttributes', () => {
     });
   });
 
+  it('should not verify an email address that was changed elsewhere', async () => {
+    cognitoMock.on(AdminGetUserCommand).resolves({
+      Username: 'ana',
+      UserAttributes: [
+        { Name: 'email', Value: 'elsewhere@example.com' },
+        { Name: 'email_verified', Value: 'false' },
+      ],
+    });
+    cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
+    const loaded = [
+      { name: 'email', value: 'ana@example.com' },
+      { name: 'email_verified', value: 'false' },
+    ];
+    const save = (name: string, value: string) =>
+      updateUserAttributes(
+        client,
+        POOL_ID,
+        'ana',
+        { attributes: [{ name, value }], removedAttributeNames: [] },
+        loaded,
+      );
+
+    await expect(save('email_verified', 'true')).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+    });
+    expect(cognitoMock.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(0);
+    await save('given_name', 'Ana');
+    expect(cognitoMock.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(1);
+  });
+
   it('should give the changed attributes their old values when the removal fails', async () => {
     cognitoMock.on(AdminGetUserCommand).resolves({
       Username: 'ana',

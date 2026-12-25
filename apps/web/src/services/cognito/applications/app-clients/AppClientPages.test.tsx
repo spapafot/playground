@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
@@ -455,9 +456,54 @@ describe('EditAppClientInformationPage', () => {
           'ALLOW_REFRESH_TOKEN_AUTH',
         ],
         tokenValidity: { refreshToken: { value: 7, unit: 'days' } },
-        loaded: { explicitAuthFlows: webClient.explicitAuthFlows },
+        loaded: {
+          explicitAuthFlows: webClient.explicitAuthFlows,
+          tokenValidity: { refreshToken: webClient.tokenValidity.refreshToken },
+        },
       },
     ]);
+  });
+
+  it('should replace a token expiration that was changed elsewhere on the second save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saveUrl = applicationsApiUrls.appClient();
+    const elsewhere = {
+      ...webClient,
+      tokenValidity: {
+        ...webClient.tokenValidity,
+        refreshToken: { value: 90, unit: 'minutes' as const },
+      },
+    };
+    const fetchMock = mockPool(
+      changedElsewhere({
+        read: saveUrl,
+        save: `PATCH ${saveUrl}`,
+        before: { appClient: webClient },
+        after: { appClient: elsewhere },
+        saved: { body: { appClient: webClient } },
+      }),
+    );
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+    const refreshToken = await screen.findByRole('spinbutton', {
+      name: /Refresh token expiration/,
+    });
+    fireEvent.change(refreshToken, { target: { value: '7' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/A token expiration changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`App client ${webClient.clientName} updated.`);
+    const tokenValidity = { refreshToken: { value: 7, unit: 'days' } };
+    expect(getRequestBodies(fetchMock, 'PATCH', saveUrl)).toEqual(
+      [webClient, elsewhere].map((opened) => ({
+        tokenValidity,
+        loaded: { tokenValidity: { refreshToken: opened.tokenValidity.refreshToken } },
+      })),
+    );
   });
 
   it('should send nothing when the user changed nothing', async () => {
@@ -754,7 +800,48 @@ describe('EditLoginPagesPage', () => {
           'https://gone.example.com/read',
           'https://api.example.com/read',
         ],
-        loaded: { allowedOAuthScopes: ['openid', 'https://gone.example.com/read'] },
+        loaded: {
+          allowedOAuthFlows: ['code'],
+          allowedOAuthScopes: ['openid', 'https://gone.example.com/read'],
+        },
+      },
+    ]);
+  });
+
+  it('should save the grant types with the scopes after they were changed elsewhere', async () => {
+    // Arrange: a scope is added, while OAuth is turned off elsewhere
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({ allowedOAuthScopes: ['openid'] });
+    const withoutOAuth = { ...appClient, allowedOAuthFlows: [], allowedOAuthScopes: [] };
+    const saveUrl = applicationsApiUrls.appClient();
+    const fetchMock = mockLoginPages(
+      changedElsewhere({
+        read: saveUrl,
+        save: `PATCH ${saveUrl}`,
+        before: { appClient },
+        after: { appClient: withoutOAuth },
+        saved: { body: { appClient } },
+      }),
+    );
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+    await user.click(await screen.findByRole('checkbox', { name: /^Profile/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/The grant types or scopes changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Login pages of lc-cog-apps-web updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', saveUrl)).toEqual([
+      {
+        allowedOAuthScopes: ['openid', 'profile'],
+        loaded: { allowedOAuthFlows: ['code'], allowedOAuthScopes: ['openid'] },
+      },
+      {
+        allowedOAuthFlows: ['code'],
+        allowedOAuthScopes: ['openid', 'profile'],
+        loaded: { allowedOAuthFlows: [], allowedOAuthScopes: [] },
       },
     ]);
   });

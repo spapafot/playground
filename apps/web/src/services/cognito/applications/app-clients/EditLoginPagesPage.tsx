@@ -8,12 +8,17 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { dialogFailure } from '../../../../components/dialog-failure';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications } from '../../../../shell/notifications';
 import { applicationsPaths } from '../applications-paths';
-import { useIdentityProviderOptions, useUpdateAppClient } from '../applications-queries';
+import {
+  applicationsKeys,
+  useIdentityProviderOptions,
+  useUpdateAppClient,
+} from '../applications-queries';
 import type { AppClientDetail, OAuthFlow } from '../applications-types';
 import {
   COGNITO_PROVIDER,
@@ -93,6 +98,7 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateAppClient = useUpdateAppClient(poolId, appClient.clientId);
+  const loaded = useLoadedState(applicationsKeys.appClient(poolId, appClient.clientId), appClient);
   const openedState = loginPagesFromDetail(appClient);
   const [state, setState] = useState<LoginPagesFormState>(openedState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -100,7 +106,7 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
   const validation = validateLoginPageChanges(openedState, state, hasSecret);
   const errors = hasSubmitted ? validation : NO_ERRORS;
   const detailPath = applicationsPaths.appClient(poolId, appClient.clientId);
-  const failure = dialogFailure(updateAppClient.error, 'Failed to update the login pages');
+  const failure = saveFailure(updateAppClient.error, 'Failed to update the login pages');
 
   function update(changes: Partial<LoginPagesFormState>): void {
     setState((current) => ({ ...current, ...changes }));
@@ -110,12 +116,17 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasLoginPagesErrors(validation)) return;
-    const changes = toClientChanges(toLoginPagesSettings(openedState), toLoginPagesSettings(state));
+    const changes = toClientChanges(
+      toLoginPagesSettings(openedState),
+      toLoginPagesSettings(state),
+      loaded.state,
+    );
     if (!changes) {
       navigate(detailPath);
       return;
     }
     updateAppClient.mutate(changes, {
+      onError: (error) => loaded.reloadAfter(error),
       onSuccess: () => {
         notify({ type: 'success', content: `Login pages of ${appClient.clientName} updated.` });
         navigate(detailPath);
@@ -239,6 +250,12 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
               />
             </SpaceBetween>
           </Container>
+          {loaded.hasChanged && (
+            <ChangedElsewhereAlert setting="The grant types or scopes">
+              Save again to replace the OAuth 2.0 grant types and all scopes with the ones on this
+              page, or cancel to see them.
+            </ChangedElsewhereAlert>
+          )}
           {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>

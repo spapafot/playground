@@ -43,6 +43,14 @@ const tokenValiditySchema = z.object({
   unit: z.enum(['seconds', 'minutes', 'hours', 'days']),
 });
 
+const tokenValiditiesSchema = z
+  .object({
+    refreshToken: tokenValiditySchema,
+    accessToken: tokenValiditySchema,
+    idToken: tokenValiditySchema,
+  })
+  .partial();
+
 const urlListSchema = z.array(z.string().min(1).max(MAX_URL_LENGTH)).max(MAX_URLS);
 
 // Cognito reads an empty list as "every attribute"
@@ -52,14 +60,7 @@ const clientSettingsSchema = z.object({
   clientName: clientNameSchema.optional(),
   // The flows without "ALLOW_" are older ones, which a client from elsewhere can still have
   explicitAuthFlows: z.array(z.enum(ExplicitAuthFlowsType)).optional(),
-  tokenValidity: z
-    .object({
-      refreshToken: tokenValiditySchema,
-      accessToken: tokenValiditySchema,
-      idToken: tokenValiditySchema,
-    })
-    .partial()
-    .optional(),
+  tokenValidity: tokenValiditiesSchema.optional(),
   authSessionValidityMinutes: z
     .number()
     .int()
@@ -79,7 +80,7 @@ const clientSettingsSchema = z.object({
 
 const loadedListSchema = z.array(z.string()).optional();
 const updateClientSchema = clientSettingsSchema.extend({
-  // The lists that the form was opened with
+  // What the form was opened with, of the settings that it changes
   loaded: z
     .object({
       explicitAuthFlows: loadedListSchema,
@@ -90,6 +91,7 @@ const updateClientSchema = clientSettingsSchema.extend({
       allowedOAuthScopes: loadedListSchema,
       readAttributes: loadedListSchema,
       writeAttributes: loadedListSchema,
+      tokenValidity: tokenValiditiesSchema.optional(),
     })
     .optional(),
 });

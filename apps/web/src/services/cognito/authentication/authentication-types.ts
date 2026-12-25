@@ -106,6 +106,11 @@ export interface AttributeVerificationSettings {
   attributesRequireVerificationBeforeUpdate: VerifiableAttribute[];
 }
 
+/** loaded: both lists that the form was opened with. */
+export type AttributeVerificationChange = Partial<AttributeVerificationSettings> & {
+  loaded: Record<keyof AttributeVerificationSettings, string[]>;
+};
+
 export type CustomAttributeType = 'String' | 'Number' | 'DateTime' | 'Boolean';
 
 export interface CustomAttributeInput {

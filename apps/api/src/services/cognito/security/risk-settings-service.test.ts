@@ -138,9 +138,19 @@ describe('updateRiskSettings', () => {
     expect(cognitoMock.commandCalls(SetRiskConfigurationCommand)).toHaveLength(0);
   });
 
-  it('should save next to a change elsewhere of a setting that the user left alone', async () => {
+  it('should refuse a risk level when another part of the responses changed elsewhere', async () => {
     mockStored(RISK);
     const loaded = { ...LOADED, notification: null };
+
+    const save = updateRiskSettings(client, SCOPE, { mediumRisk: null }, loaded);
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cognitoMock.commandCalls(SetRiskConfigurationCommand)).toHaveLength(0);
+  });
+
+  it('should save next to a change elsewhere of another unit', async () => {
+    mockStored(RISK);
+    const loaded = { ...LOADED, compromisedCredentials: null };
 
     await updateRiskSettings(client, SCOPE, { mediumRisk: null }, loaded);
 

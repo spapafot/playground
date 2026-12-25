@@ -62,14 +62,14 @@ export interface RiskSettings {
   blockedIpRanges: string[];
 }
 
-/** The settings whose values belong together, so a save replaces them as a whole. */
+/**
+ * The settings that mean something only together. The response to a level may not be stricter than
+ * the one to a higher level, and a level that notifies users needs the notification.
+ */
 const UNITS = [
-  'compromisedCredentials',
-  'lowRisk',
-  'mediumRisk',
-  'highRisk',
-  'notification',
-] as const satisfies readonly (keyof RiskSettings)[];
+  ['compromisedCredentials'],
+  ['lowRisk', 'mediumRisk', 'highRisk', 'notification'],
+] as const satisfies readonly (readonly (keyof RiskSettings)[])[];
 
 /** A whole user pool, or one app client that has settings of its own. */
 export interface RiskScope {
@@ -218,7 +218,7 @@ export async function getRiskSettings(
 /**
  * Changes the given settings. SetRiskConfiguration clears each part that a request leaves out, so
  * the other parts go along as they are stored. `loaded` holds the settings that the form was
- * opened with: an IP range added elsewhere stays, and another setting that changed is refused.
+ * opened with: an IP range added elsewhere stays, and a unit that changed in any part is refused.
  */
 export async function updateRiskSettings(
   client: CognitoIdentityProviderClient,
@@ -229,8 +229,10 @@ export async function updateRiskSettings(
   const risk = (await readRiskConfiguration(client, scope)) ?? {};
   const current = toRiskSettings(risk);
   for (const unit of UNITS) {
-    if (changes[unit] !== undefined) {
-      assertLoadedState('The risk responses', loaded[unit], current[unit]);
+    if (unit.some((setting) => changes[setting] !== undefined)) {
+      for (const setting of unit) {
+        assertLoadedState('The risk responses', loaded[setting], current[setting]);
+      }
     }
   }
   await client.send(

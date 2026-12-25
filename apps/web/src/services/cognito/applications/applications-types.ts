@@ -67,7 +67,8 @@ export interface AppClientSettings {
   writeAttributes?: string[];
 }
 
-export type AppClientLists = Partial<
+/** loaded: what the form was opened with, of the settings that it changes. */
+export type LoadedClientSettings = Partial<
   Record<
     | 'explicitAuthFlows'
     | 'callbackUrls'
@@ -79,12 +80,12 @@ export type AppClientLists = Partial<
     | 'writeAttributes',
     string[]
   >
->;
+> & { tokenValidity?: Partial<TokenValidities> };
 
-/** What an edit page sends: the changed settings, and how it was opened with the changed lists. */
+/** What an edit page sends. */
 export interface AppClientChanges extends Omit<AppClientSettings, 'tokenValidity'> {
   tokenValidity?: Partial<TokenValidities>;
-  loaded?: AppClientLists;
+  loaded?: LoadedClientSettings;
 }
 
 export interface CreateAppClientInput extends AppClientSettings {

@@ -13,7 +13,11 @@ import {
   type TokenValidityUnitsType,
   type UserPoolClientType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
+import {
+  applyListEdit,
+  assertLoadedState,
+  changedSinceOpenedError,
+} from '../../shared/loaded-state.js';
 import { given } from '../given.js';
 import { updateUserPoolClient, type UserPoolClientChanges } from '../user-pool-update.js';
 import {
@@ -54,16 +58,24 @@ const LIST_SETTINGS = [
   'callbackUrls',
   'logoutUrls',
   'supportedIdentityProviders',
-  'allowedOAuthFlows',
-  'allowedOAuthScopes',
   'readAttributes',
   'writeAttributes',
 ] as const;
 
+/** Grant types without scopes mean nothing, and Cognito keeps both in an order of its own. */
+const OAUTH_SETTINGS = ['allowedOAuthFlows', 'allowedOAuthScopes'] as const;
+
+const TOKENS = ['refreshToken', 'accessToken', 'idToken'] as const;
+
 type ClientLists = Record<(typeof LIST_SETTINGS)[number], string[]>;
 
-/** The lists that a form was opened with, to tell what the user changed in them. */
-export type LoadedClientLists = Partial<ClientLists>;
+/**
+ * What a form was opened with. The lists tell what the user changed in them; the OAuth settings
+ * and each token's duration with its unit must still be the same.
+ */
+export type LoadedClientSettings = Partial<
+  ClientLists & Record<(typeof OAUTH_SETTINGS)[number], string[]>
+> & { tokenValidity?: Partial<TokenValidities> };
 
 export interface CreateAppClientInput extends AppClientSettings {
   clientName: string;
@@ -207,10 +219,29 @@ async function listPermissionAttributes(
   );
 }
 
+function assertLoadedUnits(
+  settings: AppClientSettings,
+  loaded: LoadedClientSettings,
+  current: AppClientDetail,
+): void {
+  if (OAUTH_SETTINGS.some((name) => settings[name] !== undefined)) {
+    for (const name of OAUTH_SETTINGS) {
+      const subject = `The OAuth 2.0 settings of ${current.clientName}`;
+      assertLoadedState(subject, loaded[name]?.toSorted(), current[name].toSorted());
+    }
+  }
+  for (const token of TOKENS) {
+    if (settings.tokenValidity?.[token]) {
+      const subject = `The token expiration of ${current.clientName}`;
+      assertLoadedState(subject, loaded.tokenValidity?.[token], current.tokenValidity[token]);
+    }
+  }
+}
+
 /** Applies to the client's lists only what the user changed since the form was opened. */
 function withListEdits(
   settings: AppClientSettings,
-  loaded: LoadedClientLists,
+  loaded: LoadedClientSettings,
   current: ClientLists,
 ): AppClientSettings {
   const lists = LIST_SETTINGS.flatMap((name) => {
@@ -223,11 +254,12 @@ function withListEdits(
 
 function toUpdateChanges(
   settings: AppClientSettings,
-  loaded: LoadedClientLists,
+  loaded: LoadedClientSettings,
   stored: UserPoolClientType,
   allAttributes: string[],
 ): UserPoolClientChanges {
   const detail = toAppClientDetail(stored);
+  assertLoadedUnits(settings, loaded, detail);
   const current = {
     ...detail,
     readAttributes: detail.readAttributes ?? allAttributes,
@@ -263,7 +295,7 @@ export async function updateAppClient(
   userPoolId: string,
   clientId: string,
   settings: AppClientSettings,
-  loaded: LoadedClientLists = {},
+  loaded: LoadedClientSettings = {},
 ): Promise<AppClientDetail> {
   const allAttributes = changesAttributePermissions(settings)
     ? await listPermissionAttributes(client, userPoolId)

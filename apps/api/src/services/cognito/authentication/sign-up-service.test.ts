@@ -79,22 +79,19 @@ describe('setAttributeVerification', () => {
     });
   });
 
-  it('should keep an attribute that was added elsewhere while the form was open', async () => {
-    // Arrange: the form was opened with email only, and phone_number was added since
+  it.each([
+    ['attributes to verify', { attributesToVerify: ['email'] }],
+    [
+      'attributes that keep their value',
+      { attributesToVerify: ['phone_number'], attributesRequireVerificationBeforeUpdate: [] },
+    ],
+  ])('should refuse a form that was opened with other %s', async (_case, loaded) => {
     mockPool();
 
-    // Act
-    await setAttributeVerification(
-      client,
-      POOL_ID,
-      { attributesToVerify: [] },
-      { attributesToVerify: ['email'] },
-    );
+    const save = setAttributeVerification(client, POOL_ID, { attributesToVerify: [] }, loaded);
 
-    // Assert
-    expect(
-      cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input.AutoVerifiedAttributes,
-    ).toEqual(['phone_number']);
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand)).toHaveLength(0);
   });
 
   it('should keep the list that the request leaves out', async () => {

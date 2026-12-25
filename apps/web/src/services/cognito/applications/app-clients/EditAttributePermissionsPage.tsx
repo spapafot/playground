@@ -87,7 +87,7 @@ function EditPermissionsForm({ pool, appClient }: EditPermissionsFormProps) {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    const changes = toClientChanges(opened, permissions);
+    const changes = toClientChanges(opened, permissions, appClient);
     if (!changes) {
       navigate(detailPath);
       return;

@@ -334,22 +334,27 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       });
     });
 
-    it('should change only one attribute of the verification lists', async () => {
+    it('should refuse attributes to verify from an older state', async () => {
       // Arrange: the form was opened when the pool verified nothing
       const poolId = await createPool();
+      const before = await readPool(poolId);
 
       // Act
-      await save('PUT', `${poolId}/attribute-verification`, {
-        attributesRequireVerificationBeforeUpdate: [],
-        loaded: { attributesToVerify: [], attributesRequireVerificationBeforeUpdate: [] },
-      });
+      const refused = await app.request(
+        `/api/cognito/user-pools/${poolId}/attribute-verification`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            attributesToVerify: ['phone_number'],
+            loaded: { attributesToVerify: [], attributesRequireVerificationBeforeUpdate: [] },
+          }),
+        },
+      );
 
       // Assert
-      const pool = await readPool(poolId);
-      expect(pool.AutoVerifiedAttributes).toEqual(['email']);
-      expect(pool.UserAttributeUpdateSettings).toEqual({
-        AttributesRequireVerificationBeforeUpdate: ['email'],
-      });
+      expect(refused.status).toBe(409);
+      expect(await readPool(poolId)).toEqual(before);
     });
 
     it('should refuse hosted UI CSS from an older state and keep the logo', async () => {
@@ -428,6 +433,14 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       };
     }
 
+    async function patch(path: string, body: unknown): Promise<Response> {
+      return app.request(`/api/cognito/user-pools/${path}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
+
     beforeAll(async () => {
       poolId = await createPool();
     });
@@ -485,6 +498,36 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       expect(before.ReadAttributes).toBeUndefined();
       expect([...ReadAttributes].sort()).toEqual(all.filter((name) => name !== 'birthdate').sort());
       expect(after).toEqual({ ...before, ReadAttributes: undefined });
+    });
+
+    it('should refuse a scope and a token duration from an older state', async () => {
+      // Arrange: OAuth went off, and the access tokens went from 20 hours to 20 minutes
+      const { path, read } = await createClient({
+        ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+        AllowedOAuthFlowsUserPoolClient: false,
+        AllowedOAuthFlows: undefined,
+        AllowedOAuthScopes: undefined,
+      });
+      const before = await read();
+      const outdated = [
+        {
+          allowedOAuthScopes: ['openid', 'email', 'phone'],
+          loaded: { allowedOAuthFlows: ['code'], allowedOAuthScopes: ['openid', 'email'] },
+        },
+        {
+          tokenValidity: { accessToken: { value: 30, unit: 'minutes' } },
+          loaded: { tokenValidity: { accessToken: { value: 20, unit: 'hours' } } },
+        },
+      ];
+
+      // Act
+      const statuses = await Promise.all(
+        outdated.map(async (body) => (await patch(path, body)).status),
+      );
+
+      // Assert
+      expect(statuses).toEqual([409, 409]);
+      expect(await read()).toEqual(before);
     });
 
     it('should add a callback URL next to one that was added elsewhere', async () => {

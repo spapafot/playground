@@ -21,6 +21,7 @@ import {
   paginateListUsers,
   type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { buildUserFilter, type UserFilterProperty } from './user-filter.js';
 
@@ -278,6 +279,23 @@ async function deleteUserAttributes(
   );
 }
 
+/** Whether a contact is verified says something only about the value that it was said of. */
+const CONTACT_ATTRIBUTES = ['email', 'phone_number'];
+
+function assertLoadedContacts(
+  changedNames: string[],
+  loaded: UserAttribute[],
+  current: UserAttribute[],
+): void {
+  for (const name of CONTACT_ATTRIBUTES) {
+    const pair = [name, `${name}${VERIFIED_SUFFIX}`];
+    if (!pair.some((part) => changedNames.includes(part))) continue;
+    const valuesIn = (attributes: UserAttribute[]) =>
+      pair.map((part) => attributes.find((attribute) => attribute.name === part)?.value ?? null);
+    assertLoadedState(`The ${name} attribute`, valuesIn(loaded), valuesIn(current));
+  }
+}
+
 /** The values that these attributes had, and whether an email or phone number was verified. */
 function previousAttributes(before: UserAttribute[], changedNames: string[]): UserAttribute[] {
   const names = new Set(changedNames.flatMap((name) => [name, `${name}${VERIFIED_SUFFIX}`]));
@@ -287,21 +305,28 @@ function previousAttributes(before: UserAttribute[], changedNames: string[]): Us
 /**
  * Writes the changed attributes, then removes the deleted ones; either list may be empty. When the
  * removal fails, the changed ones get their old values back, so a failed save changes nothing.
+ * `loaded` are the contacts that the form was opened with. An email address or phone number that
+ * changed elsewhere since then is refused, so it does not become verified by mistake.
  */
 export async function updateUserAttributes(
   client: CognitoIdentityProviderClient,
   poolId: string,
   userName: string,
   changes: { attributes: UserAttribute[]; removedAttributeNames: string[] },
+  loaded?: UserAttribute[],
 ): Promise<void> {
   const { attributes, removedAttributeNames } = changes;
+  const changedNames = attributes.map(({ name }) => name);
+  if (loaded) {
+    const { attributes: current } = await getUser(client, poolId, userName);
+    assertLoadedContacts([...changedNames, ...removedAttributeNames], loaded, current);
+  }
   if (attributes.length === 0 || removedAttributeNames.length === 0) {
     await writeUserAttributes(client, poolId, userName, attributes);
     await deleteUserAttributes(client, poolId, userName, removedAttributeNames);
     return;
   }
   const before = (await getUser(client, poolId, userName)).attributes;
-  const changedNames = attributes.map(({ name }) => name);
   await withReportedRollback(
     `These attributes keep their new values: ${changedNames.join(', ')}.`,
     async (onFailure) => {

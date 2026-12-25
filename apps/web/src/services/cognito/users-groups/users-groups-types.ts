@@ -97,6 +97,8 @@ export interface CreateUserInput {
 export interface UserAttributeChanges {
   attributes: UserAttribute[];
   removedAttributeNames: string[];
+  /** The email address and phone number that the form was opened with, with their verification. */
+  loaded: UserAttribute[];
 }
 
 export type UserAction = 'disable' | 'enable' | 'reset-password' | 'confirm' | 'global-sign-out';
