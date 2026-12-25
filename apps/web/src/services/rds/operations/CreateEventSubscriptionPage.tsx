@@ -29,9 +29,11 @@ export function CreateEventSubscriptionPage() {
       isSubmitting={createSubscription.isPending}
       isEdit={false}
       onCancel={() => navigate(rdsPaths.eventSubscriptions)}
-      onSubmit={() =>
+      onSubmit={() => {
+        const input = toSubscriptionInput(state);
+        if (!input) return;
         createSubscription.mutate(
-          { name: state.name.trim(), ...toSubscriptionInput(state) },
+          { name: state.name.trim(), ...input },
           {
             onSuccess: (subscription) => {
               notify({
@@ -42,8 +44,8 @@ export function CreateEventSubscriptionPage() {
             },
             onError: (error) => reportError(error, 'Failed to create event subscription'),
           },
-        )
-      }
+        );
+      }}
     />
   );
 }

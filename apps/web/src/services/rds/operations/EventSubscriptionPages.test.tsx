@@ -270,6 +270,67 @@ describe('Event subscriptions', () => {
       ).toBeInTheDocument();
     });
 
+    it('should save the source type of a subscription that had none', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const path = `${API.subscriptions}/${SUBSCRIPTION}`;
+      const fetchMock = mockApi({
+        ...formRoutes,
+        [API.subscriptions]: { body: { subscriptions: [] } },
+        [path]: { body: { subscription: createSubscription(SUBSCRIPTION, { sourceType: null }) } },
+        [`PATCH ${path}`]: { body: { subscription: createSubscription(SUBSCRIPTION) } },
+      });
+      renderApp(`/rds/event-subscriptions/${SUBSCRIPTION}/edit`);
+      await screen.findByRole('textbox', { name: 'Name' });
+
+      // Act
+      await user.click(
+        (await openSelect(user, /^Source type/)).getByRole('option', { name: 'Instances' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PATCH', path)).toEqual([
+          {
+            sourceType: 'db-instance',
+            sourceIds: [],
+            eventCategories: [],
+            loaded: { sourceType: null, sourceIds: [], eventCategories: [] },
+          },
+        ]),
+      );
+    });
+
+    it('should say that the choice is gone when the source type changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const path = `${API.subscriptions}/${SUBSCRIPTION}`;
+      mockApi({
+        ...formRoutes,
+        ...changedElsewhere({
+          read: `GET ${path}`,
+          save: `PATCH ${path}`,
+          before: {
+            subscription: createSubscription(SUBSCRIPTION, { eventCategories: ['backup'] }),
+          },
+          after: { subscription: createSubscription(SUBSCRIPTION, { sourceType: 'db-cluster' }) },
+          saved: { body: { subscription: createSubscription(SUBSCRIPTION) } },
+        }),
+      });
+      renderApp(`/rds/event-subscriptions/${SUBSCRIPTION}/edit`);
+      await user.click(await screen.findByRole('radio', { name: 'All event categories' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      expect(
+        await screen.findByText(/Only the sources and event categories that you chose are gone/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Source type/ })).toHaveTextContent('Clusters');
+    });
+
     it('should say when the subscription does not exist', async () => {
       mockApi({
         ...formRoutes,

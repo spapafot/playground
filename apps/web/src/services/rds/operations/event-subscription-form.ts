@@ -22,6 +22,8 @@ export interface EventSubscriptionFormState {
   sourceIds: string[];
   allCategories: boolean;
   eventCategories: string[];
+  /** The chosen sources or categories were dropped: the source type changed elsewhere. */
+  hasLostChoice?: boolean;
 }
 
 export type EventSubscriptionFormErrors = Partial<
@@ -95,15 +97,25 @@ export function hasErrors(errors: EventSubscriptionFormErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
-/** What the API takes; call only after validateSubscriptionForm found nothing. */
-export function toSubscriptionInput(state: EventSubscriptionFormState): EventSubscriptionInput {
+type SubscriptionSettings = Omit<EventSubscriptionInput, 'sourceType'> &
+  Pick<EventSubscriptionFormState, 'sourceType'>;
+
+function toSettings(state: EventSubscriptionFormState): SubscriptionSettings {
   return {
     snsTopicArn: state.snsTopicArn,
-    sourceType: state.sourceType ?? 'db-instance',
+    sourceType: state.sourceType,
     sourceIds: state.allSources ? [] : state.sourceIds,
     eventCategories: state.allCategories ? [] : state.eventCategories,
     enabled: state.enabled,
   };
+}
+
+/** What a create sends, or null without a source type. */
+export function toSubscriptionInput(
+  state: EventSubscriptionFormState,
+): EventSubscriptionInput | null {
+  const { sourceType, ...settings } = toSettings(state);
+  return sourceType && { ...settings, sourceType };
 }
 
 /** What an edit sends, or null when nothing was changed. */
@@ -111,11 +123,15 @@ export function subscriptionChanges(
   state: EventSubscriptionFormState,
   stored: EventSubscription,
 ): ModifyEventSubscriptionInput | null {
-  const edited = toSubscriptionInput(state);
-  const changes: Partial<EventSubscriptionInput> = changedFields(
-    toSubscriptionInput(formFromSubscription(stored)),
+  const edited = toSettings(state);
+  const { sourceType: newSourceType, ...otherChanges } = changedFields(
+    toSettings(formFromSubscription(stored)),
     edited,
   );
+  const changes: Partial<EventSubscriptionInput> = {
+    ...otherChanges,
+    ...(newSourceType && { sourceType: newSourceType }),
+  };
   if (Object.keys(changes).length === 0) return null;
   const { sourceType, sourceIds, eventCategories } = stored;
   return {
@@ -161,8 +177,10 @@ export function reapplySubscription(
   if (current.sourceType !== opened.sourceType) {
     return reapplyFields(opened, current, reopened, [SELECTION_FIELDS]);
   }
-  const base = reopened.sourceType === opened.sourceType ? current : { ...current };
+  const base = { ...current };
   if (reopened.sourceType !== opened.sourceType) {
+    const choice = changedFields(opened, current);
+    base.hasLostChoice ||= SELECTION_FIELDS.some((field) => field in choice);
     for (const field of SELECTION_FIELDS) Object.assign(base, { [field]: opened[field] });
   }
   return reapplyFields(opened, base, reopened, [

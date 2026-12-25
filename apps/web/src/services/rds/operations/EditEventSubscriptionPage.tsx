@@ -74,6 +74,8 @@ function EditForm({ openedWith }: { openedWith: EventSubscription }) {
       alert={
         hasChanged && (
           <ChangedElsewhereAlert setting="The event subscription">
+            {values.hasLostChoice &&
+              'Only the sources and event categories that you chose are gone, because the source type is another one now. '}
             The settings that you left alone now show the new values.
             {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
           </ChangedElsewhereAlert>
