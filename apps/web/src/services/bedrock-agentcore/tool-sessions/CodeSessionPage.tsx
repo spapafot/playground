@@ -121,7 +121,7 @@ function CodeRunner({ toolId, session }: CodeRunnerProps) {
         header={
           <Header
             variant="h2"
-            description="Variables and files stay from one run to the next, until the session ends."
+            description="Variables and files stay from one run to the next, until the session ends. It stays open until you stop it or it times out, also when you leave this page."
           >
             Run code
           </Header>
@@ -151,7 +151,9 @@ function CodeRunner({ toolId, session }: CodeRunnerProps) {
             />
           </FormField>
           <FormField label="Code" stretch>
+            {/* The editor loads the colors of a language only when it opens */}
             <JsonEditor
+              key={language.value}
               ariaLabel="Code"
               language={language.editorLanguage}
               value={code}
@@ -236,9 +238,13 @@ export function CodeSessionPage() {
         <Header
           variant="h1"
           actions={
-            session &&
-            isRunning(session) && (
-              <Button loading={stopSession.isPending} onClick={stop}>
+            session && (
+              <Button
+                disabled={!isRunning(session)}
+                disabledReason="The session has ended."
+                loading={stopSession.isPending}
+                onClick={stop}
+              >
                 Stop session
               </Button>
             )

@@ -24,30 +24,33 @@ import {
   executionStatus,
   FILTER_OPERATOR_LABELS,
   formatOtherSettings,
+  isDeletedEvaluator,
+  isProvidedEvaluator,
 } from './evaluations-format';
 import { evaluationPaths } from './evaluations-paths';
-import { useEvaluationConfiguration } from './evaluations-queries';
+import { useEvaluationConfiguration, useEvaluators } from './evaluations-queries';
 import type { EvaluationConfiguration } from './evaluations-types';
 import { CONFIGURATION_LIMITATION } from './limitations';
 
 const DEFAULT_SESSION_TIMEOUT = '15 minutes (default)';
-/** The IDs of the evaluators without a page, such as "Builtin.Correctness". */
-const PROVIDED_EVALUATOR_PATTERN = /^(Builtin|ThirdParty)\./;
 
 function Lines({ values }: { values: readonly string[] }) {
   if (values.length === 0) return EMPTY_VALUE;
   return values.map((value) => <div key={value}>{value}</div>);
 }
 
+function EvaluatorName({ id }: { id: string }) {
+  const { data: evaluators } = useEvaluators();
+  if (isProvidedEvaluator(id)) return id;
+  if (isDeletedEvaluator(id, evaluators)) return `${id} (deleted)`;
+  return <RouterLink href={evaluationPaths.evaluator(id)}>{id}</RouterLink>;
+}
+
 function Evaluators({ ids }: { ids: readonly string[] }) {
   if (ids.length === 0) return EMPTY_VALUE;
   return ids.map((id) => (
     <div key={id}>
-      {PROVIDED_EVALUATOR_PATTERN.test(id) ? (
-        id
-      ) : (
-        <RouterLink href={evaluationPaths.evaluator(id)}>{id}</RouterLink>
-      )}
+      <EvaluatorName id={id} />
     </div>
   ));
 }

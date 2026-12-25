@@ -111,7 +111,12 @@ export function MemoryEventsTab({ memoryId }: { memoryId: string }) {
             sortingField: 'createdAt',
             width: 260,
           },
-          { id: 'messages', header: 'Messages', cell: (event) => <EventMessages event={event} /> },
+          {
+            id: 'messages',
+            header: 'Messages',
+            cell: (event) => <EventMessages event={event} />,
+            minWidth: 300,
+          },
           { id: 'id', header: 'Event ID', cell: ({ id }) => id, isRowHeader: true, width: 280 },
         ]}
         renderActions={(selected) => (

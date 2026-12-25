@@ -9,7 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import './harness-chat.css';
 import type { ApiError } from '../../../api/client';
@@ -110,6 +110,21 @@ function ToolResultsForm({
   );
 }
 
+/**
+ * The button that sends a message is disabled or gone while the answer comes, and the keyboard
+ * focus with it. This puts it into the field for the next message.
+ */
+function useFocusAfterAnswer(status: string, answeredId: number | undefined) {
+  const formRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const hasAnswer = status === 'success' || status === 'error';
+    if (hasAnswer && document.activeElement === document.body) {
+      formRef.current?.querySelector('textarea')?.focus();
+    }
+  }, [status, answeredId]);
+  return formRef;
+}
+
 /** Built without a capture. One session with a harness; the service keeps what was said in it. */
 export function HarnessChat({ harness }: { harness: Harness }) {
   const { notify } = useNotifications();
@@ -126,6 +141,7 @@ export function HarnessChat({ harness }: { harness: Harness }) {
   const lastEntry = entries.at(-1);
   const openRequests = toolRequests(lastEntry?.from === 'harness' ? lastEntry.answer : undefined);
   const failure = sending.error && describeFailure(sending.error, 'The harness did not answer');
+  const formRef = useFocusAfterAnswer(sending.status, lastEntry?.id);
 
   /** The message joins the chat with its answer, so a failed one can be sent again. */
   function send(message: Message, title: string, text: string): void {
@@ -181,6 +197,9 @@ export function HarnessChat({ harness }: { harness: Harness }) {
               <RouterLink href={harnessPaths.playground}>Test another Harness</RouterLink>
               <Button
                 disabled={entries.length === 0 || sending.isPending}
+                disabledReason={
+                  sending.isPending ? 'The harness is still answering.' : 'No session is open yet.'
+                }
                 loading={ending.isPending}
                 onClick={endSession}
               >
@@ -196,7 +215,8 @@ export function HarnessChat({ harness }: { harness: Harness }) {
       <SpaceBetween size="l">
         <Alert type="info">
           The emulator runs no language model. It answers with a text of its own, and it fills the
-          input of a tool with example values.
+          input of a tool with example values. A session stays open until you end it or it times
+          out, also when you leave this page.
         </Alert>
         {entries.map((entry) => (
           <ChatEntryView key={entry.id} entry={entry} harness={harness} />
@@ -209,26 +229,28 @@ export function HarnessChat({ harness }: { harness: Harness }) {
             {failure.content}
           </Alert>
         )}
-        {openRequests.length > 0 ? (
-          <ToolResultsForm
-            key={lastEntry?.id}
-            requests={openRequests}
-            isSending={sending.isPending}
-            onSend={sendResults}
-          />
-        ) : (
-          <PromptInput
-            value={prompt}
-            ariaLabel="Message"
-            placeholder="Enter a message"
-            minRows={2}
-            actionButtonIconName="send"
-            actionButtonAriaLabel="Send message"
-            disableActionButton={!prompt.trim() || sending.isPending}
-            onChange={({ detail }) => setPrompt(detail.value)}
-            onAction={sendPrompt}
-          />
-        )}
+        <div ref={formRef}>
+          {openRequests.length > 0 ? (
+            <ToolResultsForm
+              key={lastEntry?.id}
+              requests={openRequests}
+              isSending={sending.isPending}
+              onSend={sendResults}
+            />
+          ) : (
+            <PromptInput
+              value={prompt}
+              ariaLabel="Message"
+              placeholder="Enter a message"
+              minRows={2}
+              actionButtonIconName="send"
+              actionButtonAriaLabel="Send message"
+              disableActionButton={!prompt.trim() || sending.isPending}
+              onChange={({ detail }) => setPrompt(detail.value)}
+              onAction={sendPrompt}
+            />
+          )}
+        </div>
       </SpaceBetween>
     </Container>
   );

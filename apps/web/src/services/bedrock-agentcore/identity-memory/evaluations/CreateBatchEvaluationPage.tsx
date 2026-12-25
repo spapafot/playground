@@ -12,6 +12,7 @@ import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { EvaluatorsField } from '../../evaluations/EvaluatorsField';
+import { BATCH_EVALUATION_LIMITATION } from '../../evaluations/limitations';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useStartBatchEvaluation } from '../identity-memory-queries';
 import {
@@ -94,7 +95,7 @@ export function CreateBatchEvaluationPage() {
           <Header
             variant="h1"
             info={<InfoLink topic="Create batch evaluation" />}
-            description="Assess the traces of your agent's sessions with built-in and custom evaluators."
+            description={`Assess the traces of your agent's sessions with built-in and custom evaluators. ${BATCH_EVALUATION_LIMITATION}`}
           >
             Create batch evaluation
           </Header>

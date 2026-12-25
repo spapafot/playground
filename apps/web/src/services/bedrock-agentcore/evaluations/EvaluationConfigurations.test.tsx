@@ -134,8 +134,15 @@ describe('Create evaluation configuration', () => {
     await user.click(await screen.findByRole('option', { name: new RegExp(EVALUATOR_NAME) }));
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Add filter' }));
-    await user.type(screen.getByPlaceholderText('Enter key'), 'tier');
+    const filterKey = screen.getByPlaceholderText('Enter key');
+    await user.type(filterKey, 'the tier');
     await user.type(screen.getByPlaceholderText('Enter value'), 'gold');
+    await user.click(submit);
+    expect(
+      screen.getByText('Use letters, numbers and the characters . _ - in a key.'),
+    ).toBeVisible();
+    await user.clear(filterKey);
+    await user.type(filterKey, 'tier');
     await user.click(submit);
 
     // Assert
@@ -185,6 +192,31 @@ describe('Edit evaluation configuration', () => {
         loaded,
       },
     ]);
+  });
+
+  it('should say that an evaluator was deleted, in the form and on the page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...FORM_ROUTES,
+      [EVALUATIONS_API.evaluators]: { body: { evaluators: [] } },
+      [EVALUATIONS_API.configuration]: {
+        body: {
+          evaluationConfiguration: createConfiguration({
+            evaluatorIds: ['Builtin.Correctness', EVALUATOR_ID],
+          }),
+        },
+      },
+    });
+
+    // Act and assert
+    await openForm();
+    expect(await screen.findByText(`${EVALUATOR_ID} (deleted)`)).toBeVisible();
+    expect(screen.queryByText('Builtin.Correctness (deleted)')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('heading', { level: 1, name: CONFIGURATION_NAME });
+    expect(await screen.findByText(`${EVALUATOR_ID} (deleted)`)).toBeVisible();
+    expect(screen.queryByRole('link', { name: EVALUATOR_ID })).toBeNull();
   });
 
   it('should send nothing without a change, even for values that the form would refuse', async () => {

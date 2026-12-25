@@ -19,10 +19,10 @@ Captured, centred in one container without a page title:
 `?harness=<harness id>`. One container per session:
 
 - Header `<harness name>`, "Model: <model>. Session: <session id>"; links "View harness" and "Test another Harness"; "End session" (enabled after the first answer), which starts a new session. Flash "Session <id> ended."
-- Alert: "The emulator runs no language model. It answers with a text of its own, and it fills the input of a tool with example values."
+- Alert: "The emulator runs no language model. It answers with a text of its own, and it fills the input of a tool with example values. A session stays open until you end it or it times out, also when you leave this page."
 - The messages ("You") and answers (`<harness name>`), with "<n> input tokens, <n> output tokens" under each answer.
 - A tool request shows "The harness asks for the tool <name>." with its input. The message field then gives way to "Result of <tool>" ("The emulator runs no tool for a harness. Enter what the tool returns.") and "Send result".
-- Message field "Enter a message" with "Send message". Only the new message is sent, as the service keeps the conversation of a session. A failure shows under "The harness did not answer", and the message stays in the field.
+- Message field "Enter a message" with "Send message". Only the new message is sent, as the service keeps the conversation of a session. A failure shows under "The harness did not answer", and the message stays in the field. After each answer the keyboard focus is in the field for the next message.
 
 ## Harnesses table
 

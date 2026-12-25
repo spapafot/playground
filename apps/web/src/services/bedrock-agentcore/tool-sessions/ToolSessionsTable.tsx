@@ -97,6 +97,7 @@ export function ToolSessionsTable({
           <SpaceBetween direction="horizontal" size="xs">
             <Button
               disabled={!selected || !isRunning(selected)}
+              disabledReason={selected ? 'The session has ended.' : 'Select a session first.'}
               loading={stopSession.isPending}
               onClick={() => selected && stop(selected)}
             >

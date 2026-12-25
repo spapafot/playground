@@ -42,6 +42,8 @@ async function renderTester() {
   return screen.findByRole('textbox', { name: 'Payload' });
 }
 
+const endSession = () => screen.getByRole('button', { name: 'End session' });
+
 describe('TestAgentPage', () => {
   it('should send the payload with the session and show what the agent answers', async () => {
     // Arrange
@@ -108,21 +110,53 @@ describe('TestAgentPage', () => {
     });
     await renderTester();
     const cancel = screen.getByRole('button', { name: 'Cancel' });
-    expect(cancel).toBeDisabled();
+    expect(cancel).toHaveAttribute('aria-disabled', 'true');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Send' }));
+    const newSession = screen.getByRole('button', { name: 'New session' });
+    expect(newSession).toHaveAttribute('aria-disabled', 'true');
     await user.click(cancel);
 
     // Assert
     expect(await screen.findByText('You canceled the request')).toBeVisible();
     expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
     expect(screen.queryByText('The agent did not answer')).toBeNull();
-    expect(screen.getByRole('button', { name: 'End session' })).toBeDisabled();
+    expect(endSession()).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    expect(cancel).toHaveFocus();
   });
 
-  it('should send nothing while the payload is not JSON or the session ID is too short', async () => {
+  it('should offer to end the session of code that failed, but not without a session', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let code = 'InvalidSignatureException';
+    mockAgent({
+      [`POST ${INVOCATIONS}`]: () => ({ status: 400, body: errorBody(code, `Refused: ${code}`) }),
+    });
+    await renderTester();
+
+    // Act and assert
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Refused: InvalidSignatureException');
+    expect(endSession()).toHaveAttribute('aria-disabled', 'true');
+    code = 'RuntimeClientError';
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Refused: RuntimeClientError');
+    expect(endSession()).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('should say that an answer is empty', async () => {
+    const user = userEvent.setup();
+    mockAgent({
+      [`POST ${INVOCATIONS}`]: { body: { answer: { ...ANSWER, sizeInBytes: 0, text: '' } } },
+    });
+    await renderTester();
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('The answer is empty.')).toBeVisible();
+  });
+
+  it('should send nothing while the payload is no JSON or the session ID is refused', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockAgent();
@@ -131,13 +165,13 @@ describe('TestAgentPage', () => {
     // Act
     fireEvent.change(payload, { target: { value: 'hello' } });
     fireEvent.change(screen.getByRole('textbox', { name: /^Session ID/ }), {
-      target: { value: 'short' },
+      target: { value: '<img src=x> of a session with 40 characters' },
     });
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
     // Assert
     expect(screen.getAllByText(/^Invalid JSON/)[0]).toBeVisible();
-    expect(screen.getByText('Enter a session ID with 33 to 256 characters.')).toBeVisible();
+    expect(screen.getByText(/^Enter 33 to 256 letters, numbers, hyphens/)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', INVOCATIONS)).toHaveLength(0);
   });
 
@@ -149,13 +183,13 @@ describe('TestAgentPage', () => {
     mockAgent({ [`DELETE ${session}`]: { status: 204 } });
     await renderTester();
     const sessionInput = screen.getByRole('textbox', { name: /^Session ID/ });
-    expect(screen.getByRole('button', { name: 'End session' })).toBeDisabled();
+    expect(endSession()).toHaveAttribute('aria-disabled', 'true');
 
     // Act
     fireEvent.change(sessionInput, { target: { value: sessionId } });
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByLabelText('Answer');
-    await user.click(screen.getByRole('button', { name: 'End session' }));
+    await user.click(endSession());
 
     // Assert
     expect(await screen.findByText(`Session ${sessionId} ended.`)).toBeVisible();

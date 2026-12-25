@@ -56,6 +56,25 @@ export function isBuiltIn({ type }: Pick<EvaluatorSummary, 'type'>): boolean {
   return type === BUILT_IN_TYPE;
 }
 
+/** The IDs of the evaluators that the service provides, such as "Builtin.Correctness". */
+const PROVIDED_EVALUATOR_PATTERN = /^(Builtin|ThirdParty)\./;
+
+export function isProvidedEvaluator(id: string): boolean {
+  return PROVIDED_EVALUATOR_PATTERN.test(id);
+}
+
+/**
+ * Whether a configuration names an evaluator that is gone: the service deletes one that is in use.
+ * `evaluators` is undefined while nobody knows.
+ */
+export function isDeletedEvaluator(
+  id: string,
+  evaluators: readonly EvaluatorSummary[] | undefined,
+): boolean {
+  if (!evaluators || isProvidedEvaluator(id)) return false;
+  return !evaluators.some((evaluator) => evaluator.id === id);
+}
+
 export function formatEvaluatorType(type: string | null): string {
   return type ? (EVALUATOR_TYPES[type] ?? type) : EMPTY_VALUE;
 }

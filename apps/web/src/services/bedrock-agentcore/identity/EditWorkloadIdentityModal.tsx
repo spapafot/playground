@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { type ApiError, isNotFound } from '../../../api/client';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { updateFailure } from '../components/update-failure';
@@ -30,6 +31,9 @@ export function EditWorkloadIdentityModal({ identity, onDismiss }: EditWorkloadI
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errorText = returnUrlsError(text);
 
+  const describeError = (error: ApiError) =>
+    updateFailure(error, `workload identity ${identity.name}`);
+
   function save(): void {
     setHasSubmitted(true);
     if (errorText) return;
@@ -45,6 +49,10 @@ export function EditWorkloadIdentityModal({ identity, onDismiss }: EditWorkloadI
           notify({ type: 'success', content: `Workload identity ${identity.name} updated.` });
           onDismiss();
         },
+        // The page then says that the identity does not exist, and takes the dialog away
+        onError: (error) => {
+          if (isNotFound(error)) notify(describeError(error));
+        },
       },
     );
   }
@@ -54,7 +62,7 @@ export function EditWorkloadIdentityModal({ identity, onDismiss }: EditWorkloadI
     <FormModal
       header="Edit workload identity"
       saving={updateIdentity.isPending}
-      error={error ? updateFailure(error, `workload identity ${identity.name}`) : undefined}
+      error={error ? describeError(error) : undefined}
       onSave={save}
       onDismiss={onDismiss}
     >

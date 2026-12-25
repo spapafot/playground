@@ -227,5 +227,8 @@ describe('Workload identities', () => {
     });
     await user.click(save());
     expect(await screen.findByText('Workload identity not found')).toBeVisible();
+    expect(
+      screen.getByText('Nothing was saved. It was deleted since you opened this page.'),
+    ).toBeVisible();
   });
 });

@@ -35,8 +35,7 @@ const MAX_ENTRY_POINT_PARTS = 2;
 const MAX_ENTRY_POINT_LENGTH = 128;
 const MAX_NETWORK_IDS = 16;
 const MIN_LIFECYCLE_SECONDS = 60;
-const MIN_SESSION_ID_LENGTH = 33;
-const MAX_SESSION_ID_LENGTH = 256;
+const SESSION_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{32,255}$/;
 
 // AgentCore's rules: names for runtimes and endpoints, the ECR image URI and the role ARN
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
@@ -171,8 +170,7 @@ const updateEndpointSchema = z.object({
 
 const sessionIdSchema = z
   .string()
-  .min(MIN_SESSION_ID_LENGTH, `Use at least ${MIN_SESSION_ID_LENGTH} characters`)
-  .max(MAX_SESSION_ID_LENGTH);
+  .regex(SESSION_ID_PATTERN, 'Use 33 to 256 letters, numbers, hyphens and underscores');
 
 const invocationSchema = z.object({
   endpoint: nameSchema,

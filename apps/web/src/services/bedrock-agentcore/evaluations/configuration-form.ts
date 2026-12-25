@@ -121,9 +121,15 @@ function sessionTimeoutError(text: string): string | undefined {
   return isValid ? undefined : 'Enter a whole number from 1 to 1440.';
 }
 
+// The service's pattern for the key of a filter
+const FILTER_KEY_PATTERN = /^[a-zA-Z0-9._-]+$/;
+
 function filterErrors({ key, valueType, value }: FilterRow): FilterRowErrors {
   const errors: FilterRowErrors = {};
   if (!key.trim()) errors.key = 'Enter a key.';
+  else if (!FILTER_KEY_PATTERN.test(key.trim())) {
+    errors.key = 'Use letters, numbers and the characters . _ - in a key.';
+  }
   if (valueType === 'TEXT' && !value) errors.value = 'Enter a value.';
   if (valueType === 'NUMBER' && !NUMBER_PATTERN.test(value.trim())) {
     errors.value = 'Enter a number.';

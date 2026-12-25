@@ -107,6 +107,7 @@ describe('Evaluations', () => {
 
       // Act
       await user.type(await screen.findByPlaceholderText('Enter a name'), 'lc_eval');
+      expect(screen.getByText(/The emulator runs no evaluators/)).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Create batch evaluation' }));
       expect(screen.getAllByText('Choose 1 to 10 evaluators.').length).toBeGreaterThan(1);
       expect(screen.getByText('Enter at least one service name.')).toBeVisible();

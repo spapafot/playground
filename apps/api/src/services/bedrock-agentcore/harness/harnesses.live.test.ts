@@ -18,6 +18,7 @@ const MODEL_ID = 'amazon.nova-micro-v1:0';
 describeLive('AgentCore harnesses (live)', () => {
   const roleName = uniqueName('lc-ac-harness-role');
   let harness: HarnessDto;
+  let strayMemoryPath: string | undefined;
 
   async function readReady(): Promise<HarnessDto> {
     return waitFor(
@@ -49,6 +50,8 @@ describeLive('AgentCore harnesses (live)', () => {
 
   afterAll(async () => {
     await sendLive(`/harnesses/${harness.id}?withManagedMemory=true`, 'DELETE');
+    // The service deletes only a memory that the harness still manages
+    if (strayMemoryPath) await sendLive(strayMemoryPath, 'DELETE');
     await deleteLiveRole(roleName);
   });
 
@@ -93,6 +96,33 @@ describeLive('AgentCore harnesses (live)', () => {
         maxIterations: 10,
         memory: { type: 'MANAGED' },
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the managed memory that a harness no longer uses, and connect it again',
+    async () => {
+      // Arrange
+      const memory = { type: 'MANAGED', arn: harness.memory?.arn ?? null };
+      const memoryPath = `/memories/${memory.arn?.split('/').at(-1)}`;
+
+      // Act
+      const switchedOff = await change({ memory: { type: 'DISABLED' }, loaded: { memory } });
+      const kept = await sendLive(memoryPath);
+      const outdated = await change({ memory: { type: 'DISABLED' }, loaded: { memory } });
+      const connected = await change({
+        memory: { type: 'EXISTING', arn: memory.arn },
+        loaded: { memory: { type: 'DISABLED', arn: null } },
+      });
+
+      // Assert
+      expect(switchedOff.status, JSON.stringify(switchedOff.body)).toBe(200);
+      expect(kept.body).toMatchObject({ memory: { arn: memory.arn, status: 'ACTIVE' } });
+      expect(outdated.status).toBe(409);
+      expect(connected.status, JSON.stringify(connected.body)).toBe(200);
+      expect((await readReady()).memory).toEqual({ type: 'EXISTING', arn: memory.arn });
+      strayMemoryPath = memoryPath;
     },
     TEST_TIMEOUT_MS,
   );

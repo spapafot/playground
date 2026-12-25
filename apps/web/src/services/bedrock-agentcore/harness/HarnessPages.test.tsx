@@ -350,6 +350,7 @@ describe('harness pages', () => {
       await user.click(screen.getByRole('button', { name: 'Send message' }));
       const result = await screen.findByRole('textbox', { name: /^Result of weather/ });
       expect(screen.getByLabelText('Input of weather')).toHaveTextContent('"a": 1');
+      await waitFor(() => expect(result).toHaveFocus());
       await user.type(result, 'Sunny');
       await user.click(screen.getByRole('button', { name: 'Send result' }));
 
@@ -364,6 +365,7 @@ describe('harness pages', () => {
         toolResults: [{ toolUseId: 'use-1', text: 'Sunny' }],
       });
       expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
     });
 
     it('should keep the message when the harness cannot answer', async () => {

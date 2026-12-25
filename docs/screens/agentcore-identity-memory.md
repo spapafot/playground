@@ -92,8 +92,9 @@ Console conventions (DESIGN.md "Page patterns"); labels follow the AgentCore API
   - "Batch evaluation details": "Name" (letters, numbers and underscores, as memory names), "Description - optional".
   - "Evaluators": Multiselect of the evaluators that the service lists, in the groups "Built-in evaluators" and "Custom evaluators", "Choose 1 to 10 evaluators.".
   - "Data source" (CloudWatch Logs): "Service names" (one per line, at least one), "Log group names - optional", "Log group name prefixes - optional", "Session IDs - optional" (one per line each).
+  - The header says: "The emulator runs no evaluators: a batch evaluation completes without sessions and scores." The details page says it too.
   - Footer: Cancel, "Create batch evaluation".
-- **Batch evaluation details** (`.../batch-evaluations/<id>`): header the name; actions Stop (while Pending or In progress), Delete. "Batch evaluation details": Name, Batch evaluation ID (copy), ARN (copy), Status, Description, Creation time, Updated time. "Evaluators (`<n>`)" list. "Data source": Service names, Log group names, Log group name prefixes, Session IDs. "Results" (sessions completed, in progress, failed, ignored, total; one row per evaluator with its average score) only when the emulator returns them; "Errors" when `errorDetails` is set. The page refreshes itself until the evaluation finishes.
+- **Batch evaluation details** (`.../batch-evaluations/<id>`): header the name; actions Stop (while Pending or In progress), Delete. "Batch evaluation details": Name, Batch evaluation ID (copy), ARN (copy), Status, Description, Creation time, Updated time. "Evaluators (`<n>`)" list. "Data source": Service names, Log group names, Log group name prefixes, Session IDs. "Results" (sessions completed, in progress, failed, ignored, total; one row per evaluator with its average score, or "No scores") only when the emulator returns them; "Errors" when `errorDetails` is set. The page refreshes itself until the evaluation finishes.
 - **Delete** everywhere: the console's typed confirmation ("To confirm deletion, type "delete" in the field.").
 
 ## Left out

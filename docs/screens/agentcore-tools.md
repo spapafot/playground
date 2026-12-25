@@ -161,10 +161,10 @@ On the details pages of a browser and of the code interpreter, below the other c
 
 ### Session of the code interpreter (built without a capture)
 
-- Header: the session name, or its ID; action "Stop session" while it runs.
+- Header: the session name, or its ID; action "Stop session", disabled once the session has ended.
 - Info alert: "The code runs inside the emulator. It has no network and no extra Python packages, and a program that runs too long is stopped."
 - **Session details:** "Session ID", "Name", "Status", "Session timeout", "Created".
-- **Run code** ("Variables and files stay from one run to the next, until the session ends."): "Language" ("Python", "JavaScript", "Shell command"), "Code" (editor), button "Run".
+- **Run code** ("Variables and files stay from one run to the next, until the session ends. It stays open until you stop it or it times out, also when you leave this page."): "Language" ("Python", "JavaScript", "Shell command"), "Code" (editor), button "Run".
 - **Result:** "Exit code", "Duration", "Output", "Error output", all as plain text; "The code printed nothing." without either.
 - After the end of the session: "This session has ended", "Its variables and files are gone. Start another session to run code."; "Run" is disabled, the code and the last result stay.
 

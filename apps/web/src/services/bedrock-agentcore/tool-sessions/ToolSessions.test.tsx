@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -57,22 +57,31 @@ describe('Sessions of a browser', () => {
   it('should stop a running session, but not one that has ended', async () => {
     // Arrange
     const user = userEvent.setup();
+    let status = 'READY';
     const fetchMock = mockApi({
       ...BROWSER_ROUTE,
-      [BROWSER_SESSIONS]: {
-        body: { sessions: [toolSession(), toolSession({ id: 's2', status: 'TERMINATED' })] },
+      [BROWSER_SESSIONS]: () => ({
+        body: {
+          sessions: [toolSession({ status }), toolSession({ id: 's2', status: 'TERMINATED' })],
+        },
+      }),
+      [`POST ${BROWSER_SESSIONS}/s1/stop`]: () => {
+        status = 'TERMINATED';
+        return { status: 204 };
       },
-      [`POST ${BROWSER_SESSIONS}/s1/stop`]: { status: 204 },
     });
     renderApp(`/bedrock-agentcore/browser/${BROWSER_ID}`);
     const ended = await screen.findByRole('row', { name: /s2/ });
 
     // Act and assert
     await user.click(within(ended).getByRole('radio'));
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
+    const stop = screen.getByRole('button', { name: 'Stop' });
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(screen.getByRole('row', { name: /s1/ })).getByRole('radio'));
-    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    await user.click(stop);
     expect(await screen.findByText('Session s1 was stopped.')).toBeVisible();
+    await waitFor(() => expect(stop).toHaveAttribute('aria-disabled', 'true'));
+    expect(stop).toHaveFocus();
     expect(getRequestBodies(fetchMock, 'POST', `${BROWSER_SESSIONS}/s1/stop`)).toHaveLength(1);
   });
 
@@ -236,7 +245,10 @@ describe('Sessions of the code interpreter', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
     expect(screen.getByLabelText('Code')).toHaveValue('print(1)');
     expect(screen.getByText('Session s1 is not active')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Stop session' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stop session' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('should say that a session does not exist', async () => {

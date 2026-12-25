@@ -31,18 +31,15 @@ import { useAgentRuntime, useAgentRuntimeEndpoints } from '../runtime-queries';
 import type { AgentAnswer, AgentRuntime, InvokeAgentInput } from '../runtime-types';
 
 const EXAMPLE_PAYLOAD = JSON.stringify({ prompt: 'Hello' }, null, 2);
-const MIN_SESSION_ID_LENGTH = 33;
-const MAX_SESSION_ID_LENGTH = 256;
+// The length is the rule of the request, the characters are those of an ID that the service answers
+const SESSION_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{32,255}$/;
+const SESSION_ID_ERROR =
+  'Enter 33 to 256 letters, numbers, hyphens (-) and underscores (_). Start with a letter or number.';
+/** The error of the service for code that ran and failed. */
+const AGENT_FAILED_CODE = 'RuntimeClientError';
 
 function newSessionId(): string {
   return crypto.randomUUID();
-}
-
-function sessionIdError(sessionId: string): string | undefined {
-  if (sessionId.length >= MIN_SESSION_ID_LENGTH && sessionId.length <= MAX_SESSION_ID_LENGTH) {
-    return undefined;
-  }
-  return `Enter a session ID with ${MIN_SESSION_ID_LENGTH} to ${MAX_SESSION_ID_LENGTH} characters.`;
 }
 
 function payloadError(payload: string): string | undefined {
@@ -53,14 +50,27 @@ function logGroupName(agentRuntimeId: string, endpoint: string): string {
   return `/aws/bedrock-agentcore/runtimes/${agentRuntimeId}-${endpoint}`;
 }
 
+function runsInEmulator(runtime: AgentRuntime): boolean {
+  return runtime.code?.runtime.startsWith('PYTHON') ?? false;
+}
+
 /** What to expect of a test here, which depends on how the agent was deployed. */
 function EmulatorNote({ runtime }: { runtime: AgentRuntime }) {
   return (
-    <Alert type={runtime.code?.runtime.startsWith('PYTHON') ? 'info' : 'warning'}>
+    <Alert type={runsInEmulator(runtime) ? 'info' : 'warning'}>
       The emulator runs the code of agents that are deployed as Python code from Amazon S3. Agents
       from a container image or with Node.js code answer with an error.
       {runtime.jwt && ' It does not ask for the JSON Web Token that this agent expects.'}
     </Alert>
+  );
+}
+
+function AnswerText({ text }: { text: string | null }) {
+  if (text) return <JsonBlock label="Answer" text={formatJsonText(text)} showCopyButton />;
+  return (
+    <Box color="text-body-secondary">
+      {text === null ? 'The answer is not text, so it is not shown.' : 'The answer is empty.'}
+    </Box>
   );
 }
 
@@ -75,11 +85,7 @@ function Answer({ answer }: { answer: AgentAnswer }) {
           { label: 'Session ID', value: answer.sessionId },
         ]}
       />
-      {answer.text === null ? (
-        <Box color="text-body-secondary">The answer is not text, so it is not shown.</Box>
-      ) : (
-        <JsonBlock label="Answer" text={formatJsonText(answer.text)} showCopyButton />
-      )}
+      <AnswerText text={answer.text} />
     </SpaceBetween>
   );
 }
@@ -94,23 +100,26 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const [isCanceled, setIsCanceled] = useState(false);
-  // The last request that the agent answered, also with an error: its session can be ended
+  // The last request that reached the agent's code, also when that failed: it has a session
   const [answered, setAnswered] = useState<InvokeAgentInput | null>(null);
   const invocation = useMutation<AgentAnswer, ApiError, InvokeAgentInput>({
     mutationFn: async (input) => {
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
-      try {
-        return await invokeAgent(runtime.id, input, abortController.signal);
-      } finally {
-        if (!abortController.signal.aborted) setAnswered(input);
-      }
+      return invokeAgent(runtime.id, input, abortController.signal);
+    },
+    onSuccess: (_answer, input) => setAnswered(input),
+    onError: ({ code }, input) => {
+      if (code === AGENT_FAILED_CODE && runsInEmulator(runtime)) setAnswered(input);
     },
   });
   const ending = useMutation<void, ApiError, InvokeAgentInput>({
     mutationFn: (sent) => endAgentSession(runtime.id, sent.sessionId, sent.endpoint),
   });
-  const errors = { sessionId: sessionIdError(sessionId), payload: payloadError(payload) };
+  const errors = {
+    sessionId: SESSION_ID_PATTERN.test(sessionId) ? undefined : SESSION_ID_ERROR,
+    payload: payloadError(payload),
+  };
   const openSession = answered?.sessionId === sessionId ? answered : null;
   const failure = invocation.error && describeFailure(invocation.error, 'The agent did not answer');
 
@@ -173,11 +182,21 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
             <Button variant="primary" loading={invocation.isPending} onClick={send}>
               Send
             </Button>
-            <Button disabled={!invocation.isPending} onClick={cancel}>
+            {/* With a reason a disabled button keeps the keyboard focus */}
+            <Button
+              disabled={!invocation.isPending}
+              disabledReason="No request is running."
+              onClick={cancel}
+            >
               Cancel
             </Button>
             <Button
               disabled={!openSession || invocation.isPending}
+              disabledReason={
+                invocation.isPending
+                  ? 'A request is running.'
+                  : 'This session ID has no open session.'
+              }
               loading={ending.isPending}
               onClick={() => openSession && endSession(openSession)}
             >
@@ -205,13 +224,23 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
           </FormField>
           <FormField
             label="Session ID"
-            description="Requests with the same session ID belong to one session."
+            description="Requests with the same session ID belong to one session. It stays open until you end it or it times out, also when you leave this page."
             errorText={hasSubmitted && errors.sessionId}
             secondaryControl={
-              <Button onClick={() => setSessionId(newSessionId())}>New session</Button>
+              <Button
+                disabled={invocation.isPending}
+                disabledReason="A request is running."
+                onClick={() => setSessionId(newSessionId())}
+              >
+                New session
+              </Button>
             }
           >
-            <Input value={sessionId} onChange={({ detail }) => setSessionId(detail.value)} />
+            <Input
+              value={sessionId}
+              readOnly={invocation.isPending}
+              onChange={({ detail }) => setSessionId(detail.value)}
+            />
           </FormField>
           <FormField
             label="Payload"
