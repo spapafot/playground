@@ -2,10 +2,11 @@ import {
   type AcrLevelConfigType,
   type AuthFactorType,
   type CognitoIdentityProviderClient,
+  type GetUserPoolMfaConfigResponse,
   type RecoveryOptionNameType,
   type RecoveryOptionType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
 import { updateMfaConfig, updateUserPool } from '../user-pool-update.js';
 
@@ -81,23 +82,36 @@ export async function setSignInFactors(
   });
 }
 
+function toMfaSettings(current: GetUserPoolMfaConfigResponse): Required<MfaSettings> {
+  return {
+    enforcement: current.MfaConfiguration ?? 'OFF',
+    authenticatorApps: current.SoftwareTokenMfaConfiguration?.Enabled === true,
+    email: current.EmailMfaConfiguration !== undefined,
+  };
+}
+
+/** `loaded` are the settings that the form was opened with: MFA needs at least one method. */
 export async function setMfa(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   settings: MfaSettings,
+  loaded?: MfaSettings,
 ): Promise<void> {
   const { enforcement, authenticatorApps, email } = settings;
-  await updateMfaConfig(client, userPoolId, (current) => ({
-    ...given({
-      MfaConfiguration: enforcement,
-      SoftwareTokenMfaConfiguration:
-        authenticatorApps === undefined ? undefined : { Enabled: authenticatorApps },
-    }),
-    // An empty configuration turns email MFA on with Cognito's default message, none turns it off
-    ...(email === undefined
-      ? {}
-      : { EmailMfaConfiguration: email ? (current.EmailMfaConfiguration ?? {}) : undefined }),
-  }));
+  await updateMfaConfig(client, userPoolId, (current) => {
+    assertLoadedState('Multi-factor authentication', loaded, toMfaSettings(current));
+    return {
+      ...given({
+        MfaConfiguration: enforcement,
+        SoftwareTokenMfaConfiguration:
+          authenticatorApps === undefined ? undefined : { Enabled: authenticatorApps },
+      }),
+      // An empty configuration turns email MFA on with Cognito's default message, none turns it off
+      ...(email === undefined
+        ? {}
+        : { EmailMfaConfiguration: email ? (current.EmailMfaConfiguration ?? {}) : undefined }),
+    };
+  });
 }
 
 export async function setDeviceTracking(

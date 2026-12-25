@@ -6,6 +6,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
@@ -13,6 +15,7 @@ import type { MfaConfiguration, UserPoolDetail } from '../../cognito-types';
 import { ESSENTIALS_PLAN_TEXT } from '../../plan-options';
 import { authenticationApi } from '../authentication-api';
 import { MFA_ENFORCEMENT_LABELS } from '../authentication-format';
+import { authenticationKeys } from '../authentication-queries';
 import type { MfaConfigDetail, MfaSettings } from '../authentication-types';
 import { OptionCheckbox } from '../components/OptionCheckbox';
 import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
@@ -53,17 +56,27 @@ function SmsMethod({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
+function toMfaSettings(mfaConfig: MfaConfigDetail): MfaSettings {
+  return {
+    enforcement: mfaConfig.mfaConfiguration,
+    authenticatorApps: mfaConfig.authenticatorAppsEnabled,
+    email: mfaConfig.emailEnabled,
+  };
+}
+
 function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConfigDetail }) {
   const returnPath = cognitoPaths.section(pool.id, 'signIn');
   const [enforcement, setEnforcement] = useState<MfaConfiguration>(mfaConfig.mfaConfiguration);
   const [authenticatorApps, setAuthenticatorApps] = useState(mfaConfig.authenticatorAppsEnabled);
   const [email, setEmail] = useState(mfaConfig.emailEnabled);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const loaded = useLoadedState(authenticationKeys.mfaConfig(pool.id), mfaConfig);
   const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setMfa, {
     poolId: pool.id,
     returnPath,
     successMessage: `Multi-factor authentication for user pool ${pool.name} updated.`,
     failureHeader: 'Failed to update multi-factor authentication',
+    onRefused: loaded.reloadAfter,
   });
   const hasMethod = authenticatorApps || email || pool.smsConfiguration !== null;
   const methodsError =
@@ -72,17 +85,17 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
   function onSubmit(): void {
     setHasSubmitted(true);
     if (methodsError) return;
-    const loaded: MfaSettings = {
-      enforcement: mfaConfig.mfaConfiguration,
-      authenticatorApps: mfaConfig.authenticatorAppsEnabled,
-      email: mfaConfig.emailEnabled,
-    };
+    const opened = toMfaSettings(mfaConfig);
     // Without MFA the form does not show the methods, so they stay as they are
-    const edited: MfaSettings =
-      enforcement === 'OFF'
-        ? { ...loaded, enforcement }
-        : { enforcement, authenticatorApps, email };
-    submit(changesSince(loaded, edited));
+    const edited: Partial<MfaSettings> =
+      enforcement === 'OFF' ? { enforcement } : { enforcement, authenticatorApps, email };
+    const changes = changesSince<Partial<MfaSettings>>(opened, { ...opened, ...edited });
+    submit(
+      changes && {
+        ...(loaded.hasChanged ? edited : changes),
+        loaded: toMfaSettings(loaded.state),
+      },
+    );
   }
 
   return (
@@ -134,6 +147,12 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
           )}
         </SpaceBetween>
       </Container>
+      {loaded.hasChanged && (
+        <ChangedElsewhereAlert setting="Multi-factor authentication">
+          Save again to replace the MFA enforcement and the MFA methods with the ones on this page,
+          or cancel to see them.
+        </ChangedElsewhereAlert>
+      )}
     </SettingsForm>
   );
 }

@@ -14,6 +14,7 @@ import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import { cognitoKeys } from '../../cognito-queries';
 import type { SmsSendingService, UserPoolDetail } from '../../cognito-types';
+import { takenRoleNameError } from '../../identity-pools/role-form';
 import { authenticationApi } from '../authentication-api';
 import { REGION_OPTION } from '../authentication-format';
 import { useIamRoleOptions } from '../authentication-queries';
@@ -202,7 +203,7 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
   const [opened] = useState(() => toSmsFormState(pool));
   const [state, setState] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setSms, {
+  const { submit, isSaving, failure, error } = useSettingsSave(authenticationApi.setSms, {
     poolId: pool.id,
     returnPath,
     successMessage: `SMS configuration for user pool ${pool.name} updated.`,
@@ -210,7 +211,11 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
     onRefused: loaded.reloadAfter,
   });
   const errors = validateSmsForm(state, opened, pool.smsConfiguration);
-  const shownErrors: SmsFormErrors = hasSubmitted ? errors : {};
+  const takenNameError =
+    state.roleChoice === 'new' ? takenRoleNameError(error, state.roleName) : undefined;
+  const shownErrors: SmsFormErrors = hasSubmitted
+    ? { ...errors, roleName: errors.roleName ?? takenNameError }
+    : {};
   const change = (changes: Partial<SmsFormState>) =>
     setState((current) => ({ ...current, ...changes }));
 
@@ -224,7 +229,7 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
     submit(
       changes && {
         ...changes,
-        loaded: { sendingService: loaded.state.smsConfiguration?.sendingService ?? null },
+        loaded: loaded.state.smsConfiguration,
       },
     );
   }
@@ -234,7 +239,7 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit SMS configuration"
       cancelPath={returnPath}
       isSubmitting={isSaving}
-      failure={failure}
+      failure={takenNameError ? undefined : failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">SMS</Header>}>
@@ -278,9 +283,9 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
         </SpaceBetween>
       </Container>
       {loaded.hasChanged && (
-        <ChangedElsewhereAlert setting="The SMS sending service">
-          Save again to replace the whole SMS configuration with the settings on this page, or
-          cancel to see it.
+        <ChangedElsewhereAlert setting="The SMS configuration">
+          Save again to replace the sending service, the IAM role with its external ID and all
+          settings of the service with the ones on this page, or cancel to see them.
         </ChangedElsewhereAlert>
       )}
     </SettingsForm>

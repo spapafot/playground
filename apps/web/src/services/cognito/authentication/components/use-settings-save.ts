@@ -21,6 +21,8 @@ interface SettingsSave<Value> {
   isSaving: boolean;
   /** Why the last save was refused, for the SettingsForm. */
   failure: FailureMessage | undefined;
+  /** The refusal itself, for a form that shows it at a field. */
+  error: ApiError | null;
 }
 
 /**
@@ -56,5 +58,6 @@ export function useSettingsSave<Value>(
     submit,
     isSaving: mutation.isPending,
     failure: saveFailure(mutation.error, failureHeader),
+    error: mutation.error,
   };
 }

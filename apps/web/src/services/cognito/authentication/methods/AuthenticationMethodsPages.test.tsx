@@ -24,6 +24,15 @@ const SES_EMAIL = {
   configurationSet: 'lc-cog-auth-set',
 };
 
+const { replyToEmailAddress: _, ...SES_SENDER } = SES_EMAIL;
+const COGNITO_SENDER = {
+  sendingAccount: 'COGNITO_DEFAULT' as const,
+  sourceArn: null,
+  from: null,
+  configurationSet: null,
+};
+const DOMAIN_IDENTITY = 'arn:aws:ses:us-east-1:000000000000:identity/example.com';
+
 function container(name: string): HTMLElement {
   const heading = screen.getByRole('heading', { level: 2, name });
   const element = heading.closest<HTMLElement>('[data-testid="settings-container"]');
@@ -151,6 +160,7 @@ describe('EditEmailPage', () => {
         sendingAccount: 'DEVELOPER',
         fromEmailAddress: 'noreply@example.com',
         fromSenderName: 'Example App',
+        loaded: COGNITO_SENDER,
       },
     ]);
   });
@@ -216,7 +226,7 @@ describe('EditEmailPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
-    ).toEqual([{ fromSenderName: null }]);
+    ).toEqual([{ fromSenderName: null, loaded: SES_SENDER }]);
   });
 
   it('should switch to Cognito email without the Amazon SES settings', async () => {
@@ -233,7 +243,53 @@ describe('EditEmailPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
-    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT' }]);
+    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT', loaded: SES_SENDER }]);
+  });
+
+  it('should put the sender back only on the second save after a change elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saveUrl = authenticationApiUrls.setting('email-configuration');
+    const pool = createUserPoolDetail({
+      emailConfiguration: { ...SES_EMAIL, sourceArn: DOMAIN_IDENTITY },
+    });
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...changedElsewhere({
+        read: cognitoApiUrls.userPool(),
+        save: `PUT ${saveUrl}`,
+        before: { userPool: pool },
+        after: {
+          userPool: {
+            ...pool,
+            emailConfiguration: { ...COGNITO_SENDER, replyToEmailAddress: null },
+          },
+        },
+      }),
+    });
+    renderApp(editPagePath('email'));
+    const senderName = await screen.findByRole('textbox', { name: 'FROM sender name - optional' });
+    await user.clear(senderName);
+    await user.type(senderName, 'Shop');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/The email sender changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
+      { fromSenderName: 'Shop', loaded: { ...SES_SENDER, sourceArn: DOMAIN_IDENTITY } },
+      {
+        sendingAccount: 'DEVELOPER',
+        sourceArn: DOMAIN_IDENTITY,
+        fromEmailAddress: 'noreply@example.com',
+        fromSenderName: 'Shop',
+        configurationSet: 'lc-cog-auth-set',
+        loaded: COGNITO_SENDER,
+      },
+    ]);
   });
 });
 
@@ -262,7 +318,7 @@ describe('EditSmsPage', () => {
         role: { type: 'new', name: 'lc-cog-test-pool-SMS-Role' },
         externalId: 'lc-ext',
         snsRegion: 'us-east-1',
-        loaded: { sendingService: null },
+        loaded: null,
       },
     ]);
   });
@@ -321,14 +377,9 @@ describe('EditSmsPage', () => {
 
   it('should keep the Region and the missing external ID of a pool made elsewhere', async () => {
     const user = userEvent.setup();
+    const smsConfiguration = createSmsConfiguration({ externalId: null, snsRegion: 'eu-west-1' });
     const fetchMock = mockApi({
-      ...poolMocks({
-        smsConfiguration: {
-          ...createSmsConfiguration(),
-          externalId: null,
-          snsRegion: 'eu-west-1',
-        },
-      }),
+      ...poolMocks({ smsConfiguration }),
       ...saveMock('sms-configuration'),
       [authenticationApiUrls.iamRoles]: {
         body: { roles: [{ roleName: 'other', arn: 'arn:aws:iam::000000000000:role/other' }] },
@@ -348,7 +399,7 @@ describe('EditSmsPage', () => {
     ).toEqual([
       {
         role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/other' },
-        loaded: { sendingService: 'SNS' },
+        loaded: smsConfiguration,
       },
     ]);
   });
@@ -356,15 +407,14 @@ describe('EditSmsPage', () => {
   it('should send only what changed for End User Messaging SMS', async () => {
     // Arrange
     const user = userEvent.setup();
+    const smsConfiguration = createSmsConfiguration({
+      sendingService: 'EUMS_SMS',
+      snsRegion: null,
+      originationIdentity: 'a stored sender',
+      configurationSet: 'lc-set',
+    });
     const fetchMock = mockApi({
-      ...poolMocks({
-        smsConfiguration: createSmsConfiguration({
-          sendingService: 'EUMS_SMS',
-          snsRegion: null,
-          originationIdentity: 'a stored sender',
-          configurationSet: 'lc-set',
-        }),
-      }),
+      ...poolMocks({ smsConfiguration }),
       ...saveMock('sms-configuration'),
       [authenticationApiUrls.iamRoles]: { body: { roles: [] } },
     });
@@ -384,7 +434,7 @@ describe('EditSmsPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
-    ).toEqual([{ configurationSet: null, loaded: { sendingService: 'EUMS_SMS' } }]);
+    ).toEqual([{ configurationSet: null, loaded: smsConfiguration }]);
   });
 
   it('should refuse an origination identity that is no phone number or ARN', async () => {
@@ -429,21 +479,45 @@ describe('EditSmsPage', () => {
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByText(/The SMS sending service changed since/)).toBeVisible();
+    expect(await screen.findByText(/The SMS configuration changed since/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
-      { externalId: 'other', loaded: { sendingService: 'SNS' } },
+      { externalId: 'other', loaded: createSmsConfiguration() },
       {
         sendingService: 'SNS',
         role: { type: 'existing', arn: TEST_SMS_ROLE_ARN },
         externalId: 'other',
         snsRegion: 'us-east-1',
-        loaded: { sendingService: 'EUMS_SMS' },
+        loaded: createSmsConfiguration({ sendingService: 'EUMS_SMS' }),
       },
     ]);
+  });
+
+  it('should show at the field that the name of the new role is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Role with name lc-cog-test-pool-SMS-Role already exists.';
+    mockApi({
+      ...poolMocks(),
+      [`PUT ${authenticationApiUrls.setting('sms-configuration')}`]: {
+        status: 409,
+        body: errorBody('EntityAlreadyExistsException', message),
+      },
+    });
+    renderApp(editPagePath('sms'));
+    const roleName = await screen.findByRole('textbox', { name: 'IAM role name' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    const fieldError = await screen.findByText(/^A role with the name .* exists already\./);
+    expect(fieldError).toBeVisible();
+    expect(roleName).toBeInvalid();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 });
 

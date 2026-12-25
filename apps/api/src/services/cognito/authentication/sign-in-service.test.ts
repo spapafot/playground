@@ -152,6 +152,23 @@ describe('setMfa after a change made elsewhere', () => {
     });
   });
 
+  it('should refuse a new enforcement when the methods were changed elsewhere', async () => {
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
+      MfaConfiguration: 'OPTIONAL',
+      EmailMfaConfiguration: {},
+    });
+
+    const save = setMfa(
+      client,
+      POOL_ID,
+      { enforcement: 'ON' },
+      { enforcement: 'OPTIONAL', authenticatorApps: true, email: true },
+    );
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(sentMfaConfig()).toBeUndefined();
+  });
+
   it('should keep the enforcement when only a method changes', async () => {
     cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({ MfaConfiguration: 'ON' });
     cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});

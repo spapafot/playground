@@ -1,6 +1,11 @@
 /** Shapes of the authentication area's API; mirrors apps/api/src/services/cognito/authentication. */
 
-import type { MfaConfiguration, SmsSendingService } from '../cognito-types';
+import type {
+  EmailSender,
+  MfaConfiguration,
+  SmsConfiguration,
+  SmsSendingService,
+} from '../cognito-types';
 
 export type UserVerification = 'preferred' | 'required';
 
@@ -25,11 +30,16 @@ export interface MfaConfigDetail {
  */
 export interface EmailSettings {
   sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  /** Only with the whole sender: the identity that the pool had when the form was opened. */
+  sourceArn: string;
   fromEmailAddress: string;
   fromSenderName: string | null;
   replyToEmailAddress: string | null;
   configurationSet: string | null;
 }
+
+/** loaded: the sender that the form was opened with, when the change is about the sender. */
+export type EmailChange = Partial<EmailSettings> & { loaded?: EmailSender };
 
 export interface SmsSettings {
   sendingService: SmsSendingService;
@@ -42,10 +52,8 @@ export interface SmsSettings {
   indiaTemplateId: string | null;
 }
 
-/** loaded: the service that the form was opened with, null for none. */
-export type SmsChange = Partial<SmsSettings> & {
-  loaded: { sendingService: SmsSendingService | null };
-};
+/** loaded: the configuration that the form was opened with, null for none. */
+export type SmsChange = Partial<SmsSettings> & { loaded: SmsConfiguration | null };
 
 export interface PasswordPolicySettings {
   minimumLength: number;
@@ -75,6 +83,9 @@ export interface MfaSettings {
   authenticatorApps: boolean;
   email: boolean;
 }
+
+/** loaded: the settings that the form was opened with. */
+export type MfaChange = Partial<MfaSettings> & { loaded: MfaSettings };
 
 export type DeviceTrackingMode = 'off' | 'always' | 'opt-in';
 

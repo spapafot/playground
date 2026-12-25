@@ -6,10 +6,10 @@ import type {
   AttributeVerificationSettings,
   CustomAttributeInput,
   DeviceTrackingMode,
-  EmailSettings,
+  EmailChange,
   InvitationMessageSettings,
   MfaConfigDetail,
-  MfaSettings,
+  MfaChange,
   PasskeySettings,
   PasswordPolicySettings,
   SignInFactorsChange,
@@ -37,8 +37,7 @@ export const authenticationApi = {
   getMfaConfig: async (poolId: string): Promise<MfaConfigDetail> =>
     (await request<{ mfaConfig: MfaConfigDetail }>(`${userPoolApiPath(poolId)}/mfa-config`))
       .mfaConfig,
-  setEmail: (poolId: string, changes: Partial<EmailSettings>) =>
-    put(poolId, 'email-configuration', changes),
+  setEmail: (poolId: string, changes: EmailChange) => put(poolId, 'email-configuration', changes),
   setSms: (poolId: string, change: SmsChange) => put(poolId, 'sms-configuration', change),
   setPasswordPolicy: (poolId: string, changes: Partial<PasswordPolicySettings>) =>
     put(poolId, 'password-policy', changes),
@@ -46,7 +45,7 @@ export const authenticationApi = {
     put(poolId, 'passkey', changes),
   setSignInFactors: (poolId: string, change: SignInFactorsChange) =>
     put(poolId, 'sign-in-factors', change),
-  setMfa: (poolId: string, changes: Partial<MfaSettings>) => put(poolId, 'mfa', changes),
+  setMfa: (poolId: string, changes: MfaChange) => put(poolId, 'mfa', changes),
   setDeviceTracking: (poolId: string, mode: DeviceTrackingMode) =>
     put(poolId, 'device-tracking', { mode }),
   setAccountRecovery: (poolId: string, settings: AccountRecoverySettings) =>

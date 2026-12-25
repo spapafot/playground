@@ -1,4 +1,5 @@
 import type {
+  EmailConfigurationType,
   LambdaConfigType,
   SchemaAttributeType,
   SmsConfigurationType,
@@ -73,6 +74,14 @@ export interface SmsConfiguration {
   indiaTemplateId: string | null;
 }
 
+/** What sends the emails of a pool. The identity, FROM and configuration set are of Amazon SES. */
+export interface EmailSender {
+  sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  sourceArn: string | null;
+  from: string | null;
+  configurationSet: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -109,13 +118,7 @@ export interface UserPoolDetail {
     customAuthMode: ThreatProtectionMode;
   };
   accountRecovery: { name: string; priority: number }[];
-  emailConfiguration: {
-    sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
-    sourceArn: string | null;
-    from: string | null;
-    replyToEmailAddress: string | null;
-    configurationSet: string | null;
-  };
+  emailConfiguration: EmailSender & { replyToEmailAddress: string | null };
   smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
@@ -192,7 +195,18 @@ export function smsSendingServiceOf(
   return sms?.SnsCallerArn ? 'SNS' : null;
 }
 
-function toSmsConfigurationDetail(sms: SmsConfigurationType | undefined): SmsConfiguration | null {
+export function toEmailSender(email: EmailConfigurationType | undefined): EmailSender {
+  return {
+    sendingAccount: email?.EmailSendingAccount ?? 'COGNITO_DEFAULT',
+    sourceArn: email?.SourceArn ?? null,
+    from: email?.From ?? null,
+    configurationSet: email?.ConfigurationSet ?? null,
+  };
+}
+
+export function toSmsConfigurationDetail(
+  sms: SmsConfigurationType | undefined,
+): SmsConfiguration | null {
   const sendingService = smsSendingServiceOf(sms);
   if (!sms || !sendingService) return null;
   const eums = sms.EumsSms;
@@ -304,12 +318,8 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
       .map((mechanism) => ({ name: mechanism.Name ?? '', priority: mechanism.Priority ?? 0 }))
       .sort((first, second) => first.priority - second.priority),
     emailConfiguration: {
-      sendingAccount: (email?.EmailSendingAccount ?? 'COGNITO_DEFAULT') as
-        'COGNITO_DEFAULT' | 'DEVELOPER',
-      sourceArn: email?.SourceArn ?? null,
-      from: email?.From ?? null,
+      ...toEmailSender(email),
       replyToEmailAddress: email?.ReplyToEmailAddress ?? null,
-      configurationSet: email?.ConfigurationSet ?? null,
     },
     smsConfiguration: toSmsConfigurationDetail(pool.SmsConfiguration),
     verificationMessageTemplate: {

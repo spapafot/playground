@@ -3,7 +3,9 @@ import {
   type EmailConfigurationType,
   GetUserPoolMfaConfigCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
+import { toEmailSender } from '../user-pool-mappers.js';
 import { updateMfaConfig, updateUserPool } from '../user-pool-update.js';
 import { CognitoSettingsRequestError } from './authentication-errors.js';
 import {
@@ -21,6 +23,8 @@ const SES_IDENTITY_ARN_PREFIX = 'arn:aws:ses:us-east-1:000000000000:identity/';
 /** A setting that is left out stays as it is; null clears one. */
 export interface EmailSettings {
   sendingAccount?: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  /** The SES identity of a page that saves its sender as a whole; it covers the FROM address. */
+  sourceArn?: string;
   fromEmailAddress?: string;
   fromSenderName?: string | null;
   replyToEmailAddress?: string | null;
@@ -101,21 +105,27 @@ export function toEmailConfiguration(
   if (settings.configurationSet !== undefined) {
     configuration.ConfigurationSet = settings.configurationSet ?? undefined;
   }
+  if (settings.sourceArn !== undefined) {
+    configuration.SourceArn = settings.sourceArn;
+    configuration.From = undefined;
+  }
   if (settings.fromEmailAddress !== undefined || settings.fromSenderName !== undefined) {
-    const stored = parseFrom(current.From);
+    const stored = parseFrom(configuration.From);
     // Without a From of its own, the pool sends from the address of its identity
-    const address = settings.fromEmailAddress ?? stored.address ?? identityOf(current.SourceArn);
-    if (!address?.includes('@')) {
+    const address =
+      settings.fromEmailAddress ?? stored.address ?? identityOf(configuration.SourceArn);
+    const senderName =
+      settings.fromSenderName === undefined ? stored.senderName : settings.fromSenderName;
+    if (address?.includes('@')) {
+      configuration.From = senderName ? `${senderName} <${address}>` : address;
+      if (!coversAddress(configuration.SourceArn, address)) {
+        configuration.SourceArn = sesIdentityArn(address);
+      }
+    } else if (senderName) {
       throw new CognitoSettingsRequestError(
         'InvalidParameterException',
         'A sender name needs a FROM email address.',
       );
-    }
-    const senderName =
-      settings.fromSenderName === undefined ? stored.senderName : settings.fromSenderName;
-    configuration.From = senderName ? `${senderName} <${address}>` : address;
-    if (!coversAddress(current.SourceArn, address)) {
-      configuration.SourceArn = sesIdentityArn(address);
     }
   }
   if (settings.sendingAccount === 'DEVELOPER' && !configuration.SourceArn) {
@@ -127,14 +137,27 @@ export function toEmailConfiguration(
   return configuration;
 }
 
+function changesSender({ replyToEmailAddress: _, ...sender }: EmailSettings): boolean {
+  return Object.values(sender).some((value) => value !== undefined);
+}
+
+/**
+ * `loaded` is the sender that the form was opened with. The account, the SES identity, the FROM
+ * address and the configuration set mean something only together; the reply-to address does not
+ * depend on them.
+ */
 export async function setEmailConfiguration(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   settings: EmailSettings,
+  loaded?: Record<string, unknown>,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, ({ EmailConfiguration }) => ({
-    EmailConfiguration: toEmailConfiguration(settings, EmailConfiguration),
-  }));
+  await updateUserPool(client, userPoolId, ({ EmailConfiguration }) => {
+    if (changesSender(settings)) {
+      assertLoadedState('The email sender', loaded, toEmailSender(EmailConfiguration));
+    }
+    return { EmailConfiguration: toEmailConfiguration(settings, EmailConfiguration) };
+  });
 }
 
 export async function setPasswordPolicy(

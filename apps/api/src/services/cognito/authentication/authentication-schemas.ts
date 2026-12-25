@@ -16,6 +16,7 @@ import {
 const EMAIL_ADDRESS_PATTERN = /^[\p{L}\p{M}\p{S}\p{N}\p{P}]+@[\p{L}\p{M}\p{S}\p{N}\p{P}]+$/u;
 const MAX_SENDER_NAME_LENGTH = 256;
 const CONFIGURATION_SET_PATTERN = /^[\w-]{1,64}$/;
+const SES_IDENTITY_ARN_PATTERN = /^arn:aws[\w-]*:ses:[\w-]+:\d{12}:identity\/\S+$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
 const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 const EXTERNAL_ID_PATTERN = /^[\w+=,.@:/-]{2,1224}$/;
@@ -51,9 +52,13 @@ const emailAddressSchema = z
 
 // Every form sends only the settings that the user changed: one that is left out stays as it is
 
+/** What the form was opened with, as the pool detail answers it. It is only compared. */
+const loadedSettingsSchema = z.record(z.string(), z.string().nullable());
+
 const emailSchema = z
   .object({
     sendingAccount: z.enum(['COGNITO_DEFAULT', 'DEVELOPER']),
+    sourceArn: z.string().regex(SES_IDENTITY_ARN_PATTERN),
     fromEmailAddress: emailAddressSchema,
     fromSenderName: z
       .string()
@@ -66,6 +71,7 @@ const emailSchema = z
       .string()
       .regex(CONFIGURATION_SET_PATTERN, 'Up to 64 letters, numbers, hyphens and underscores')
       .nullable(),
+    loaded: loadedSettingsSchema,
   })
   .partial();
 
@@ -101,8 +107,8 @@ const smsSchema = z
       .nullable(),
     indiaEntityId: indiaIdSchema.nullable(),
     indiaTemplateId: indiaIdSchema.nullable(),
-    // The service that the form was opened with, null for none
-    loaded: z.object({ sendingService: smsSendingServiceSchema.nullable() }),
+    // Null for a pool without an SMS configuration
+    loaded: loadedSettingsSchema.nullable(),
   })
   .partial();
 
@@ -143,13 +149,18 @@ const signInFactorsSchema = z.object({
   loaded: z.array(z.string()).optional(),
 });
 
-const mfaSchema = z
+const mfaSettingsSchema = z
   .object({
     enforcement: z.enum(MFA_ENFORCEMENTS),
     authenticatorApps: z.boolean(),
     email: z.boolean(),
   })
   .partial();
+
+const mfaSchema = mfaSettingsSchema.extend({
+  // The settings that the form was opened with
+  loaded: mfaSettingsSchema.optional(),
+});
 
 const deviceTrackingSchema = z.object({
   mode: z.enum(DEVICE_TRACKING_MODES),

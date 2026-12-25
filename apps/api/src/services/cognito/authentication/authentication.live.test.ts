@@ -183,13 +183,13 @@ describeLive('Cognito authentication settings (live)', () => {
       sendingService: 'EUMS_SMS',
       originationIdentity: '+12065550100',
       configurationSet: 'lc-set',
-      loaded: { sendingService: 'SNS' },
+      loaded: (await readPool()).smsConfiguration,
     });
     const withMessaging = (await readPool()).smsConfiguration;
     await save('PUT', '/sms-configuration', {
       sendingService: 'SNS',
       snsRegion: 'us-east-1',
-      loaded: { sendingService: 'EUMS_SMS' },
+      loaded: withMessaging,
     });
     const withSns = (await readPool()).smsConfiguration;
 
@@ -206,6 +206,26 @@ describeLive('Cognito authentication settings (live)', () => {
       roleArn: smsRoleArn,
       externalId: EXTERNAL_ID,
       originationIdentity: null,
+    });
+  });
+
+  it('should refuse a sender name after the pool went back to Cognito email', async () => {
+    // Arrange: the emulator takes no SES identity from Playground, so the form's state is made up
+    const loaded = {
+      sendingAccount: 'DEVELOPER',
+      sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+      from: 'noreply@example.com',
+      configurationSet: null,
+    };
+
+    // Act
+    const refused = await send('PUT', '/email-configuration', { fromSenderName: 'Shop', loaded });
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect((await readPool()).emailConfiguration).toMatchObject({
+      sendingAccount: 'COGNITO_DEFAULT',
+      from: null,
     });
   });
 

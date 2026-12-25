@@ -15,7 +15,11 @@ import { assertLoadedState } from '../../shared/loaded-state.js';
 import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import type { CognitoContext } from '../cognito-context.js';
 import { given } from '../given.js';
-import { type SmsSendingService, smsSendingServiceOf } from '../user-pool-mappers.js';
+import {
+  type SmsSendingService,
+  smsSendingServiceOf,
+  toSmsConfigurationDetail,
+} from '../user-pool-mappers.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { CognitoSettingsRequestError } from './authentication-errors.js';
 
@@ -169,21 +173,17 @@ export function toSmsConfiguration(
 }
 
 /**
- * `loaded` is the sending service that the form was opened with, null for none: its settings mean
- * nothing for the other service.
+ * `loaded` is the configuration that the form was opened with, null for none. Its parts belong
+ * together: the role trusts one external ID and may send with one service only.
  */
 export async function setSmsConfiguration(
   context: CognitoContext,
   userPoolId: string,
   { role, ...settings }: SmsSettings,
-  loaded?: { sendingService: SmsSendingService | null },
+  loaded?: Record<string, unknown> | null,
 ): Promise<void> {
-  function assertLoadedService(current: SmsConfigurationType | undefined): void {
-    assertLoadedState(
-      'The SMS sending service',
-      loaded?.sendingService,
-      smsSendingServiceOf(current),
-    );
+  function assertLoadedSms(current: SmsConfigurationType | undefined): void {
+    assertLoadedState('The SMS configuration', loaded, toSmsConfigurationDetail(current));
   }
 
   // A role created for a save that fails would only clutter IAM
@@ -191,7 +191,7 @@ export async function setSmsConfiguration(
     let roleArn = role?.type === 'existing' ? role.arn : undefined;
     if (role?.type === 'new') {
       const current = await currentSmsConfiguration(context.cognito(), userPoolId);
-      assertLoadedService(current);
+      assertLoadedSms(current);
       const externalId = settings.externalId ?? externalIdOf(current);
       if (externalId === undefined) {
         throw new CognitoSettingsRequestError(
@@ -203,7 +203,7 @@ export async function setSmsConfiguration(
       roleArn = await createSmsRole(context.iam(), role.name, externalId, service, onFailure);
     }
     await updateUserPool(context.cognito(), userPoolId, ({ SmsConfiguration }) => {
-      assertLoadedService(SmsConfiguration);
+      assertLoadedSms(SmsConfiguration);
       return { SmsConfiguration: toSmsConfiguration({ ...settings, roleArn }, SmsConfiguration) };
     });
   });

@@ -59,6 +59,14 @@ export interface SmsConfiguration {
   indiaTemplateId: string | null;
 }
 
+/** What sends the emails of a pool. The identity, FROM and configuration set are of Amazon SES. */
+export interface EmailSender {
+  sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  sourceArn: string | null;
+  from: string | null;
+  configurationSet: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -92,13 +100,7 @@ export interface UserPoolDetail {
     customAuthMode: ThreatProtectionMode;
   };
   accountRecovery: { name: string; priority: number }[];
-  emailConfiguration: {
-    sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
-    sourceArn: string | null;
-    from: string | null;
-    replyToEmailAddress: string | null;
-    configurationSet: string | null;
-  };
+  emailConfiguration: EmailSender & { replyToEmailAddress: string | null };
   smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';

@@ -43,11 +43,9 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       c.json({ mfaConfig: await getMfaConfig(context.cognito(), c.req.valid('param').poolId) }),
     )
     .put(`${POOL_PATH}/email-configuration`, param, validate('json', schemas.email), async (c) => {
-      await setEmailConfiguration(
-        context.cognito(),
-        c.req.valid('param').poolId,
-        c.req.valid('json'),
-      );
+      const { loaded, ...settings } = c.req.valid('json');
+      const { poolId } = c.req.valid('param');
+      await setEmailConfiguration(context.cognito(), poolId, settings, loaded);
       return c.body(null, HTTP_NO_CONTENT);
     })
     .put(`${POOL_PATH}/sms-configuration`, param, validate('json', schemas.sms), async (c) => {
@@ -92,7 +90,8 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       },
     )
     .put(`${POOL_PATH}/mfa`, param, validate('json', schemas.mfa), async (c) => {
-      await setMfa(context.cognito(), c.req.valid('param').poolId, c.req.valid('json'));
+      const { loaded, ...settings } = c.req.valid('json');
+      await setMfa(context.cognito(), c.req.valid('param').poolId, settings, loaded);
       return c.body(null, HTTP_NO_CONTENT);
     })
     .put(

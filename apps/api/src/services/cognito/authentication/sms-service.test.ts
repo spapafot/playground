@@ -227,19 +227,32 @@ describe('setSmsConfiguration with a stored configuration', () => {
     });
   });
 
+  const opened = {
+    sendingService: 'SNS',
+    roleArn: ROLE_ARN,
+    externalId: 'lc-ext',
+    snsRegion: 'eu-west-1',
+    originationIdentity: null,
+    configurationSet: null,
+    indiaEntityId: null,
+    indiaTemplateId: null,
+  };
+
   it.each([
-    ['another service', 'EUMS_SMS' as const],
-    ['no service', null],
+    ['another service', { ...opened, sendingService: 'EUMS_SMS' }],
+    ['another role', { ...opened, roleArn: `${ROLE_ARN}-2` }],
+    ['another external ID', { ...opened, externalId: 'other' }],
+    ['no configuration', null],
   ])(
     'should refuse a form that was opened with %s, before it creates a role',
-    async (_case, sendingService) => {
+    async (_case, loaded) => {
       mockPool({ SmsConfiguration: stored });
 
       const save = setSmsConfiguration(
         context,
         POOL_ID,
         { role: { type: 'new', name: 'r' } },
-        { sendingService },
+        loaded,
       );
 
       await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
@@ -247,6 +260,14 @@ describe('setSmsConfiguration with a stored configuration', () => {
       expect(cognitoMock.commandCalls(UpdateUserPoolCommand)).toHaveLength(0);
     },
   );
+
+  it('should save when the configuration is still the one of the form', async () => {
+    mockPool({ SmsConfiguration: stored });
+
+    await setSmsConfiguration(context, POOL_ID, { externalId: 'other' }, opened);
+
+    expect(sentUpdate()?.SmsConfiguration).toEqual({ ...stored, ExternalId: 'other' });
+  });
 
   it('should delete the new role when its policy fails', async () => {
     mockPool();

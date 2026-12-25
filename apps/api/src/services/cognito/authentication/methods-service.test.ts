@@ -210,6 +210,63 @@ describe('setEmailConfiguration', () => {
       DeviceConfiguration: { DeviceOnlyRememberedOnUserPrompt: true },
     });
   });
+
+  describe('with a sender that was changed elsewhere', () => {
+    const DOMAIN_ARN = 'arn:aws:ses:us-east-1:000000000000:identity/example.com';
+    const opened = {
+      sendingAccount: 'DEVELOPER',
+      sourceArn: DOMAIN_ARN,
+      from: 'noreply@example.com',
+      configurationSet: null,
+    };
+    const nowCognito = {
+      sendingAccount: 'COGNITO_DEFAULT',
+      sourceArn: null,
+      from: null,
+      configurationSet: null,
+    };
+
+    beforeEach(() => {
+      mockPool({ EmailConfiguration: { EmailSendingAccount: 'COGNITO_DEFAULT' } });
+      cognitoMock.on(UpdateUserPoolCommand).resolves({});
+    });
+
+    it('should refuse a sender name of a pool that sends with Cognito now', async () => {
+      const save = setEmailConfiguration(client, POOL_ID, { fromSenderName: 'Shop' }, opened);
+
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentUpdate()).toBeUndefined();
+    });
+
+    it('should save the reply-to address, which does not depend on the sender', async () => {
+      const reply = { replyToEmailAddress: 'help@example.com' };
+
+      await setEmailConfiguration(client, POOL_ID, reply, opened);
+
+      expect(sentUpdate()?.EmailConfiguration).toEqual({
+        EmailSendingAccount: 'COGNITO_DEFAULT',
+        ReplyToEmailAddress: 'help@example.com',
+      });
+    });
+
+    it('should put the whole sender back with its SES identity', async () => {
+      const whole = {
+        sendingAccount: 'DEVELOPER',
+        sourceArn: DOMAIN_ARN,
+        fromEmailAddress: 'noreply@example.com',
+        fromSenderName: 'Shop',
+        configurationSet: null,
+      } as const;
+
+      await setEmailConfiguration(client, POOL_ID, whole, nowCognito);
+
+      expect(sentUpdate()?.EmailConfiguration).toEqual({
+        EmailSendingAccount: 'DEVELOPER',
+        SourceArn: DOMAIN_ARN,
+        From: 'Shop <noreply@example.com>',
+      });
+    });
+  });
 });
 
 describe('setPasswordPolicy', () => {

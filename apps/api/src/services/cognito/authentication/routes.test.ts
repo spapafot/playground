@@ -88,6 +88,20 @@ describe('Cognito authentication routes', () => {
   it.each([
     ['email-configuration', { sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress: null }],
     [
+      'email-configuration',
+      {
+        sendingAccount: 'DEVELOPER',
+        sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+        fromEmailAddress: 'noreply@example.com',
+        loaded: {
+          sendingAccount: 'COGNITO_DEFAULT',
+          sourceArn: null,
+          from: null,
+          configurationSet: null,
+        },
+      },
+    ],
+    [
       'sms-configuration',
       {
         role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/lc-cog-auth' },
@@ -102,7 +116,7 @@ describe('Cognito authentication routes', () => {
         role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/lc-cog-auth' },
         originationIdentity: '+12065550100',
         configurationSet: null,
-        loaded: { sendingService: null },
+        loaded: null,
       },
     ],
     [
