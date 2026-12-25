@@ -25,6 +25,7 @@ import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
 import { ServicesMenuContext, useServicesMenuState } from './services-menu-state';
 import { SplitPanelContext, useSplitPanelController } from './split-panel';
+import { TopicHelpPanel } from './TopicHelpPanel';
 import { TopNav, TOP_NAV_ELEMENT_ID } from './TopNav';
 
 const HOME_PATH = '/';
@@ -157,7 +158,14 @@ export function AppShell() {
     if (helpPanel.topicContent) {
       return helpPanel.topicContent;
     }
-    return activeService ? <ServiceHelpPanel service={activeService} /> : <ConsoleHomeHelp />;
+    if (!activeService) {
+      return <ConsoleHomeHelp />;
+    }
+    return helpPanel.topic ? (
+      <TopicHelpPanel service={activeService} topic={helpPanel.topic} />
+    ) : (
+      <ServiceHelpPanel service={activeService} />
+    );
   }
 
   if (isStandalone) {

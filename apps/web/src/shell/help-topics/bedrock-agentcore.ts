@@ -1,0 +1,51 @@
+import type { ServiceHelp } from '../topic-help';
+
+export const help: ServiceHelp = {
+  documentationUrl:
+    'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html',
+  topics: {
+    Memory: `
+      Lets an agent remember. Short-term memory keeps the events of a session. Long-term memory
+      keeps what strategies extract from them, such as facts and preferences of the user.
+    `,
+    'Create memory': `
+      Choose how long events are kept, and the strategies that extract long-term memories from them.
+      Without a strategy, only the events are stored.
+    `,
+    Gateways: `
+      A gateway turns APIs, Lambda functions and other services into tools that an agent can call
+      with the Model Context Protocol (MCP), behind one address.
+    `,
+    'Outbound Auth': `
+      Stores the API keys and OAuth clients that agents use to call other services, so that no
+      secret is in the code of an agent.
+    `,
+    'Add OAuth client': `
+      Register an application at the provider first, then enter its client ID and secret here.
+      Agents use it to get tokens, for themselves or for a user who agrees.
+    `,
+    Browser: `
+      A web browser in the cloud that an agent can control. Each session runs isolated and ends
+      after a while. Recordings show what the agent did.
+    `,
+    'Code interpreter': `
+      A sandbox in which an agent can run code, for example to analyze data. Each session is
+      isolated from the others.
+    `,
+    Profiles: `
+      A browser profile keeps cookies and local data from one session to the next, so that an agent
+      does not have to sign in again.
+    `,
+    'Configuration bundles': `
+      A bundle keeps a version of the settings of an agent, so that you can compare versions and go
+      back to an old one.
+    `,
+    'Batch evaluation': `
+      Rates many sessions of an agent at once with evaluators, for example whether it reached the
+      goal of the user or chose the right tools.
+    `,
+    'Create batch evaluation': `
+      Choose the sessions to rate and the evaluators. The results show a score for each evaluator.
+    `,
+  },
+};
