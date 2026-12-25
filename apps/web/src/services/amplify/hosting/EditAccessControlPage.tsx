@@ -156,6 +156,8 @@ function AccessForm({ appId, openedWith }: AccessFormProps) {
       {hasChanged && (
         <ChangedElsewhereWarning setting="The access control">
           The branches that you left alone now show the new settings.
+          {draft.deletedBranches.length > 0 &&
+            ` These branches were deleted, and what you entered for them is gone: ${draft.deletedBranches.join(', ')}.`}
           {replaced.length > 0 && ` Saving again replaces these: ${replaced.join(', ')}.`}
         </ChangedElsewhereWarning>
       )}

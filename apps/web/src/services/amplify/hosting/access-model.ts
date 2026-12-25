@@ -51,6 +51,8 @@ export interface AccessDraft {
   /** The single "All branches" row. */
   app: AccessDraftRow;
   branches: AccessDraftRow[];
+  /** Branches that the user edited and that were deleted elsewhere before the save. */
+  deletedBranches: string[];
 }
 
 export interface AccessRowErrors {
@@ -75,6 +77,7 @@ export function accessDraft(accessControl: AccessControl): AccessDraft {
       password: '',
       hasCredentials: branch.hasCredentials,
     })),
+    deletedBranches: [],
   };
 }
 
@@ -162,6 +165,10 @@ export function reapplyAccess(
       : {};
   const rowOf = (draft: AccessDraft, branchName: string) =>
     draft.branches.find((row) => row.branchName === branchName);
+  const deletedBranches = current.branches
+    .filter((row) => isRowChanged(row, rowOf(opened, row.branchName)?.restricted))
+    .map((row) => row.branchName)
+    .filter((branchName) => !rowOf(reopened, branchName));
   return {
     allBranches: current.allBranches,
     app: { ...reopened.app, ...reapplyRow(opened.app, current.app) },
@@ -169,6 +176,7 @@ export function reapplyAccess(
       ...row,
       ...reapplyRow(rowOf(opened, row.branchName), rowOf(current, row.branchName)),
     })),
+    deletedBranches: [...current.deletedBranches, ...deletedBranches],
   };
 }
 

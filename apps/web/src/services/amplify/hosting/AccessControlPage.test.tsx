@@ -244,4 +244,41 @@ describe('EditAccessControlPage', () => {
       { allBranches: false, branches, loaded: elsewhere },
     ]);
   });
+
+  it('should name an edited branch that was deleted elsewhere', async () => {
+    // Arrange
+    const withoutDev: AccessControl = {
+      ...PUBLIC_ACCESS,
+      branches: PUBLIC_ACCESS.branches.filter((branch) => branch.branchName !== 'dev'),
+    };
+    mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${ACCESS_PATH}`,
+        save: `PUT ${ACCESS_PATH}`,
+        before: { accessControl: PUBLIC_ACCESS },
+        after: { accessControl: withoutDev },
+        saved: { body: { accessControl: withoutDev } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/access/edit`);
+    const devRow = await screen.findByRole('group', { name: 'dev' });
+    await user.selectOptions(
+      within(devRow).getByLabelText('Access settings'),
+      'Restricted - password required',
+    );
+    await user.type(within(devRow).getByLabelText('Username'), 'admin');
+    await user.type(within(devRow).getByLabelText('Password'), 'secret123');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/These branches were deleted, .* is gone: dev\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'dev' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saving again replaces/)).not.toBeInTheDocument();
+  });
 });
