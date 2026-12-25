@@ -115,6 +115,36 @@ describe('assertNotChangedByBoth', () => {
     expect(() => check({ ...loaded, actions: ['b'] }, { ...loaded, actions: ['b'] })).not.toThrow();
   });
 
+  it('should take a group of fields as one', () => {
+    interface Range {
+      from: string;
+      to?: string;
+    }
+    const opened: Range = { from: '1', to: '5' };
+    const save = (current: Range, edited: Range) => () =>
+      assertNotChangedByBoth('The rule', { current, edited, loaded: opened }, [['from', 'to']]);
+
+    expect(save({ from: '1', to: '7' }, { from: '2', to: '5' })).toThrow('The rule changed');
+    expect(save({ from: '1' }, { from: '2', to: '5' })).toThrow('The rule changed');
+    expect(save(opened, { from: '2', to: '5' })).not.toThrow();
+  });
+
+  it('should not count the layout of a JSON document as a change', () => {
+    const save = (stored: string, typed: string) => () =>
+      assertNotChangedByBoth(
+        'The rule',
+        {
+          current: { pattern: stored },
+          edited: { pattern: typed },
+          loaded: { pattern: '{"source":["a"]}' },
+        },
+        ['pattern'],
+      );
+
+    expect(save('{ "source": [ "a" ] }', '{"source":["b"]}')).not.toThrow();
+    expect(save('{ "source": [ "c" ] }', '{"source":["b"]}')).toThrow('The rule changed');
+  });
+
   it('should not count blanks around a text as a change', () => {
     expect(() =>
       check({ ...loaded, description: ' old ' }, { ...loaded, description: 'new' }),
