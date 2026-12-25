@@ -25,6 +25,7 @@ Static segments (`create`, `profiles`, `configuration-bundles`) are registered b
 | `/bedrock-agentcore/browser`                                                      | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
 | `/bedrock-agentcore/browser/create`                                               | Create browser (built without a capture)                       | Create browser              |
 | `/bedrock-agentcore/browser/profiles/create`                                      | Create profile (built without a capture)                       | Create profile              |
+| `/bedrock-agentcore/browser/profiles/:profileId`                                  | Profile details (built without a capture)                      | `<profile id>`              |
 | `/bedrock-agentcore/browser/:browserId`                                           | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
 | `/bedrock-agentcore/code-interpreter`                                             | Code interpreter                                               | Code Interpreter            |
 | `/bedrock-agentcore/code-interpreter/:codeInterpreterId`                          | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
@@ -50,6 +51,7 @@ API routes (under `/api/bedrock-agentcore`):
 | `GET /browsers/:id`                                  | GetBrowser                                                                                                                                                                           |
 | `DELETE /browsers/:id`                               | DeleteBrowser; 204                                                                                                                                                                   |
 | `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                                                                                                                                     |
+| `GET /browser-profiles/:id`                          | GetBrowserProfile                                                                                                                                                                    |
 | `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201                                                                                                                                    |
 | `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                                                                                                                                            |
 | `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`)                                                                                                                      |
@@ -95,7 +97,7 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 
 - **Table:** "Profiles (0)" with "Info"; actions "Delete", "Create" (primary). Description: "Reusable profiles save local storage and cookies across browser sessions."
 - Filter placeholder "Find resources"; pagination; single selection.
-- **Columns:** "Profile name", "Status", "Description", "Profile ARN", "Date created (UTC+02:00)".
+- **Columns:** "Profile name" (link, convention), "Status", "Description", "Profile ARN", "Date created (UTC+02:00)".
 - **Empty state:** "No profiles" (bold only, no description or button).
 
 ### Create browser (built without a capture)
@@ -104,12 +106,14 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - **Browser details** container: "Name" (constraint "Start with a letter. Use up to 48 letters, numbers and underscores (_)."), "Description - optional" (constraint "The description can have up to 4,096 characters.").
 - **Network settings** container: "Network mode", one choice "Public" ("The browser can reach the public internet."). VPC is left out.
 - **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`, with the inline policy `AgentCoreBrowserRecordingWrite` that allows `s3:PutObject` under the S3 location). The role field's description: "The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create browser". Success: "Browser <name> created." and the browser's details page.
 
 ### Create profile (built without a capture)
 
 - Header "Create profile"; breadcrumbs "Browser" > "Create profile".
 - **Profile details** container: "Name" (same rule as browsers), "Description - optional".
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create profile". Success: "Profile <name> created." and the Profiles tab.
 
 ### Browser details (built without a capture)
@@ -117,6 +121,13 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - Header: the name ("AgentCore Browser Tool" for the built-in browser); "Delete" for custom browsers only.
 - **Browser details:** "Name", "Browser ID", "Browser ARN" (copy), "Status", "Type" ("Built-in" or "Custom"), "Description", "Network mode", "Execution role", "Created", "Last updated".
 - **Session recording:** "Recording" ("Enabled" or "Disabled"), "S3 location".
+- **Tags (n)** table with "Manage tags", for custom browsers only: the service has no tags for the built-in one.
+
+### Profile details (built without a capture)
+
+- Header: the name; "Delete". The page exists for the tags: a profile has no other settings, and the service cannot change them.
+- **Profile details:** "Name", "Profile ID", "Profile ARN" (copy), "Status", "Description", "Created", "Last updated".
+- **Tags (n)** table with "Manage tags".
 
 ### Delete (browsers and profiles)
 
@@ -234,6 +245,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 - Header "Create configuration bundle"; breadcrumbs "Configuration bundles" > "Create configuration bundle".
 - **Configuration bundle details:** "Name" (constraint "Start with a letter. Use up to 100 letters, numbers and underscores (_)."), "Description - optional", "Commit message - optional".
 - **Components** ("Each component maps a component identifier ARN to its configuration. The component type is inferred from the ARN."): one or more rows of "Component identifier" (placeholder `arn:aws:bedrock-agentcore:us-east-1:<account>:gateway/<id>`) and "Configuration" (JSON editor, an object); "Add component", "Remove".
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create configuration bundle". Success: "Configuration bundle <name> created." and its details page.
 
 ### Edit configuration bundle (built without a capture)
@@ -248,6 +260,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 - **Configuration bundle details:** "Name", "Bundle ID", "Bundle ARN" (copy), "Description", "Current version", "Branch", "Created", "Last updated".
 - **Components (n):** one expandable section per component identifier with its configuration (JSON).
 - **Versions (n):** "Version ID" (link), "Branch", "Commit message", "Created by", "Version created"; the newest first, of every branch. Search "Find versions".
+- **Tags (n)** table with "Manage tags".
 
 ### Version of a configuration bundle (built without a capture)
 
@@ -256,7 +269,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 ## Built without a capture
 
-No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
+No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Profile details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
 
 ## Left out
 
@@ -269,7 +282,6 @@ No create form, detail page or target page was opened in the console. These foll
 | Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                                                                                                                                              |
 | Gateway target types Smithy model, API Gateway, connector, HTTP and inference; tool schema from S3             | Not probed; the three built (Lambda, OpenAPI inline, MCP server) cover the console's main choices.                                                                                                                                              |
 | Gateway interceptors, KMS key, semantic search, exception level                                                | Not probed.                                                                                                                                                                                                                                     |
-| Tags                                                                                                           | `TagResource`, `UntagResource` and `ListTagsForResource` are stubs.                                                                                                                                                                             |
 | The " - new" and "New" tab badges                                                                              | Console decoration.                                                                                                                                                                                                                             |
 
 ## Emulator behaviour

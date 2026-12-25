@@ -17,6 +17,7 @@ import { ResourceTable } from '../../../../components/ResourceTable';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { ResourceTags } from '../../components/ResourceTags';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { toolsPaths } from '../tools-paths';
 import {
@@ -143,6 +144,7 @@ export function ConfigurationBundleDetailsPage() {
         <BundleDetails bundle={bundle} />
         <BundleComponents components={bundle.components} />
         <BundleVersions bundleId={bundle.id} />
+        <ResourceTags arn={bundle.arn} resourceType="configuration bundle" />
       </SpaceBetween>
     );
   }

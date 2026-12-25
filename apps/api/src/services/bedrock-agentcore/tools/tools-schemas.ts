@@ -49,6 +49,7 @@ export const createBrowserSchema = z
     description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
     executionRoleArn: roleArnSchema.optional(),
     recordingS3Uri: recordingS3UriSchema.optional(),
+    tags: tagsSchema.optional(),
   })
   .refine((input) => !input.recordingS3Uri || input.executionRoleArn, {
     message: 'A recording needs an execution role',
@@ -58,6 +59,7 @@ export const createBrowserSchema = z
 export const createBrowserProfileSchema = z.object({
   name: toolNameSchema,
   description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
+  tags: tagsSchema.optional(),
 });
 
 const gatewayDescriptionSchema = z.string().min(1).max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional();
@@ -218,6 +220,7 @@ export const createConfigurationBundleSchema = z.object({
     .refine((components) => new Set(components.map(({ id }) => id)).size === components.length, {
       message: 'Each component identifier can be used once',
     }),
+  tags: tagsSchema.optional(),
 });
 
 /** Only what the user changed. The service has no way to remove a description. */

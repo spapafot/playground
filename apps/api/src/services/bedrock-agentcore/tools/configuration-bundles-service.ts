@@ -15,6 +15,7 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 import { toIsoString, withPlainNumbers, withQuotedBundleTimestamps } from './tools-format.js';
 
 export interface BundleComponentDto {
@@ -71,6 +72,7 @@ export interface CreateConfigurationBundleInput {
   description?: string;
   commitMessage?: string;
   components: BundleComponentInput[];
+  tags?: TagMap;
 }
 
 /** Only what the user changed; the other components stay as they are. */
@@ -222,6 +224,7 @@ export async function createConfigurationBundle(
       description: input.description,
       commitMessage: input.commitMessage,
       components: toComponents(input.components),
+      tags: tagsOrNone(input.tags),
     }),
   );
   return getConfigurationBundle(context, response.bundleId ?? '');

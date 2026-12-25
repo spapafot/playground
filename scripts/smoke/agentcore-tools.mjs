@@ -191,6 +191,22 @@ async function prepareData() {
   functionArn = created.function.functionArn;
 }
 
+async function addTag(page) {
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('team');
+  await page.getByPlaceholder('Enter value').fill('support');
+}
+
+/** Changes the tag of addTag on a details page. */
+async function changeTag(page) {
+  await page.getByRole('row', { name: 'team support' }).waitFor();
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  await page.getByRole('dialog').getByPlaceholder('Enter value').fill('sales');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Tags updated.');
+  await page.getByRole('row', { name: 'team sales' }).waitFor();
+}
+
 async function browserPages(page) {
   log('Browser: built-in browser');
   await openPage(
@@ -211,6 +227,7 @@ async function browserPages(page) {
     .getByRole('textbox', { name: 'S3 location' })
     .fill(`s3://${recordingBucket}/sessions/`);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(browserRoleName);
+  await addTag(page);
   await screenshot(page, 'browser-create');
   await page.getByRole('button', { name: 'Create browser', exact: true }).click();
   const browserId = await waitForResourcePage(page, BROWSER_ID_IN_URL);
@@ -218,6 +235,7 @@ async function browserPages(page) {
   await page.getByRole('heading', { level: 1, name: browserName }).waitFor();
   await page.getByText('Enabled', { exact: true }).waitFor();
   await page.getByText(`s3://${recordingBucket}/sessions/`).waitFor();
+  await page.getByRole('row', { name: 'team support' }).waitFor();
   await screenshot(page, 'browser-detail');
   await browserSession(page);
 
@@ -233,10 +251,14 @@ async function browserPages(page) {
   await page.getByRole('heading', { level: 1, name: 'Create profile' }).waitFor();
   await page.getByPlaceholder('Enter name').fill(profileName);
   await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await addTag(page);
   await page.getByRole('button', { name: 'Create profile', exact: true }).click();
   await expectFlash(page, `Profile ${profileName} created.`);
   await page.getByRole('radio', { name: `Select ${profileName}` }).check();
   await screenshot(page, 'profiles');
+  await page.getByRole('link', { name: profileName }).click();
+  await changeTag(page);
+  await screenshot(page, 'profile-detail');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${profileName}?`);
   await expectFlash(page, `Profile ${profileName} deleted.`);
@@ -424,6 +446,7 @@ async function bundlePages(page) {
   await page.getByPlaceholder('Enter name').fill(bundleName);
   await page.getByPlaceholder('Enter commit message').fill('First version');
   await page.getByRole('textbox', { name: 'Component identifier 1' }).fill(componentId);
+  await addTag(page);
   await screenshot(page, 'bundle-create');
   await page.getByRole('button', { name: 'Create configuration bundle', exact: true }).click();
   const bundleId = await waitForResourcePage(page, BUNDLE_ID_IN_URL);
@@ -431,6 +454,7 @@ async function bundlePages(page) {
   await page.getByRole('heading', { level: 1, name: bundleName }).waitFor();
   await page.getByText('First version', { exact: true }).waitFor();
   await page.getByText(componentId, { exact: true }).first().waitFor();
+  await page.getByRole('row', { name: 'team support' }).waitFor();
   await screenshot(page, 'bundle-detail');
 
   log('Edit the bundle: another configuration makes a second version');

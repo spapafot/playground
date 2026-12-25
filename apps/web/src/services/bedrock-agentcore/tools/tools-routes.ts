@@ -8,6 +8,7 @@ import {
   BundleBreadcrumbs,
   CodeInterpreterBreadcrumbs,
   GatewayBreadcrumbs,
+  ProfileBreadcrumbs,
   TargetBreadcrumbs,
 } from './components/ToolsBreadcrumbs';
 import { toolsPaths } from './tools-paths';
@@ -20,6 +21,9 @@ const CreateBrowserPage = lazy(async () => ({
 }));
 const CreateProfilePage = lazy(async () => ({
   default: (await import('./browser/CreateProfilePage')).CreateProfilePage,
+}));
+const ProfileDetailsPage = lazy(async () => ({
+  default: (await import('./browser/ProfileDetailsPage')).ProfileDetailsPage,
 }));
 const BrowserDetailsPage = lazy(async () => ({
   default: (await import('./browser/BrowserDetailsPage')).BrowserDetailsPage,
@@ -129,6 +133,19 @@ export const toolsRoutes: ServiceRoute[] = [
     title: 'Create profile',
     listCrumb: PROFILES_CRUMB,
   }),
+  {
+    path: toolsPaths.profilePattern,
+    component: ProfileDetailsPage,
+    pageTitle: (params) => param(params, 'profileId'),
+    breadcrumbs: (params) => [
+      PROFILES_CRUMB,
+      {
+        text: param(params, 'profileId'),
+        href: toolsPaths.profile(param(params, 'profileId')),
+      },
+    ],
+    breadcrumbGroup: ProfileBreadcrumbs,
+  },
   {
     path: toolsPaths.browserDetailsPattern,
     component: BrowserDetailsPage,

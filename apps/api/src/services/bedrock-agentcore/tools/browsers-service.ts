@@ -15,6 +15,7 @@ import {
   ListBrowsersCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 import { parseS3Uri, toIsoString } from './tools-format.js';
 
 /** The only network mode Playground offers; the built-in browser uses it too. */
@@ -74,11 +75,13 @@ export interface CreateBrowserInput {
   executionRoleArn?: string;
   /** "s3://bucket/prefix/" turns session recording on. */
   recordingS3Uri?: string;
+  tags?: TagMap;
 }
 
 export interface CreateBrowserProfileInput {
   name: string;
   description?: string;
+  tags?: TagMap;
 }
 
 /** Built-in tools are AWS-owned ("browser/aws.browser.v1"); custom ones "browser-custom/<id>". */
@@ -180,6 +183,7 @@ export async function createBrowser(
       recording: input.recordingS3Uri
         ? { enabled: true, s3Location: parseS3Uri(input.recordingS3Uri) }
         : undefined,
+      tags: tagsOrNone(input.tags),
     }),
   );
   return getBrowser(context, response.browserId ?? '');
@@ -213,9 +217,13 @@ export async function createBrowserProfile(
   context: AgentCoreContext,
   input: CreateBrowserProfileInput,
 ): Promise<BrowserProfileDto> {
-  const response = await context
-    .control()
-    .send(new CreateBrowserProfileCommand({ name: input.name, description: input.description }));
+  const response = await context.control().send(
+    new CreateBrowserProfileCommand({
+      name: input.name,
+      description: input.description,
+      tags: tagsOrNone(input.tags),
+    }),
+  );
   return getBrowserProfile(context, response.profileId ?? '');
 }
 

@@ -8,6 +8,7 @@ import {
   deleteBrowserProfile,
   getBrowser,
   getCodeInterpreter,
+  getBrowserProfile,
   listBrowserProfiles,
   listBrowsers,
 } from './browsers-service.js';
@@ -74,6 +75,9 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
     const browserProfile = await createBrowserProfile(context, c.req.valid('json'));
     return c.json({ browserProfile }, HTTP_CREATED);
   });
+  routes.get('/browser-profiles/:id', async (c) =>
+    c.json({ browserProfile: await getBrowserProfile(context, c.req.param('id')) }),
+  );
   routes.delete('/browser-profiles/:id', async (c) => {
     await deleteBrowserProfile(context, c.req.param('id'));
     return c.body(null, 204);

@@ -1,10 +1,13 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
+import { TagsContainer } from '../../components/TagsContainer';
 import { toolsPaths } from '../tools-paths';
 import { useCreateConfigurationBundle } from '../tools-queries';
 import {
@@ -28,6 +31,7 @@ export function CreateConfigurationBundlePage() {
     commitMessage: '',
     components: [newRow([])],
   });
+  const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateBundleForm(values);
   const cancel = () => navigate(toolsPaths.gateways('configuration-bundles'));
@@ -35,14 +39,17 @@ export function CreateConfigurationBundlePage() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasBundleErrors(errors)) return;
-    createBundle.mutate(toCreateBundleInput(values), {
-      onSuccess: (bundle) => {
-        notify({ type: 'success', content: `Configuration bundle ${bundle.name} created.` });
-        navigate(toolsPaths.bundle(bundle.id));
+    if (hasBundleErrors(errors) || validateTags(tags).some(Boolean)) return;
+    createBundle.mutate(
+      { ...toCreateBundleInput(values), tags: toTagMap(tags) },
+      {
+        onSuccess: (bundle) => {
+          notify({ type: 'success', content: `Configuration bundle ${bundle.name} created.` });
+          navigate(toolsPaths.bundle(bundle.id));
+        },
+        onError: (error) => reportError(error, 'Failed to create configuration bundle'),
       },
-      onError: (error) => reportError(error, 'Failed to create configuration bundle'),
-    });
+    );
   }
 
   return (
@@ -57,17 +64,20 @@ export function CreateConfigurationBundlePage() {
           />
         }
       >
-        <BundleFormFields
-          values={values}
-          onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
-          errors={hasSubmitted ? errors : null}
-          commitMessageLabel={
-            <>
-              Commit message - <i>optional</i>
-            </>
-          }
-          commitMessageDescription="Describes the first version of the bundle."
-        />
+        <SpaceBetween size="l">
+          <BundleFormFields
+            values={values}
+            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            errors={hasSubmitted ? errors : null}
+            commitMessageLabel={
+              <>
+                Commit message - <i>optional</i>
+              </>
+            }
+            commitMessageDescription="Describes the first version of the bundle."
+          />
+          <TagsContainer tags={tags} onChange={setTags} hasSubmitted={hasSubmitted} />
+        </SpaceBetween>
       </Form>
     </form>
   );

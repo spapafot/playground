@@ -14,6 +14,7 @@ import {
   deleteGateway,
   deleteTarget,
   getBrowser,
+  getBrowserProfile,
   getCodeInterpreter,
   getConfigurationBundle,
   getConfigurationBundleVersion,
@@ -64,6 +65,7 @@ export const toolsKeys = {
   browser: (id: string) => agentCoreKeys.resource('browsers', id),
   profiles: PROFILES_KEY,
   profileList: [...PROFILES_KEY, 'list'] as const,
+  profile: (id: string) => [...PROFILES_KEY, id] as const,
   codeInterpreter: (id: string) => agentCoreKeys.resource('code-interpreters', id),
   gateways: GATEWAYS_KEY,
   gatewayList: [...GATEWAYS_KEY, 'list'] as const,
@@ -121,12 +123,24 @@ export function useBrowserProfiles(): UseQueryResult<BrowserProfile[], ApiError>
   });
 }
 
+export function useBrowserProfile(id: string): UseQueryResult<BrowserProfile, ApiError> {
+  return useQuery<BrowserProfile, ApiError>({
+    queryKey: toolsKeys.profile(id),
+    queryFn: () => getBrowserProfile(id),
+    refetchInterval: (query) => refreshWhileSettling(query.state.data && [query.state.data]),
+  });
+}
+
 export function useCreateBrowserProfile() {
   return useAgentCoreMutation(createBrowserProfile, () => [PROFILES_KEY]);
 }
 
 export function useDeleteBrowserProfile() {
-  return useAgentCoreMutation(deleteBrowserProfile, () => [PROFILES_KEY]);
+  return useAgentCoreMutation(
+    deleteBrowserProfile,
+    () => [PROFILES_KEY],
+    (id: string) => [toolsKeys.profile(id)],
+  );
 }
 
 export function useCodeInterpreter(id: string): UseQueryResult<CodeInterpreter, ApiError> {

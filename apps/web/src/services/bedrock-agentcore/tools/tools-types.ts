@@ -53,11 +53,13 @@ export interface CreateBrowserInput {
   description?: string;
   executionRoleArn?: string;
   recordingS3Uri?: string;
+  tags: Record<string, string>;
 }
 
 export interface CreateBrowserProfileInput {
   name: string;
   description?: string;
+  tags: Record<string, string>;
 }
 
 /** What a form can choose. A gateway can also have another type, which its edit form keeps. */
@@ -251,4 +253,5 @@ export interface CreateConfigurationBundleInput {
   description?: string;
   commitMessage?: string;
   components: { id: string; configuration: Record<string, unknown> }[];
+  tags: Record<string, string>;
 }

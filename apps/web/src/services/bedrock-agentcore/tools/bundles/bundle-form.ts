@@ -95,8 +95,10 @@ export function hasBundleErrors(errors: BundleFormErrors): boolean {
   );
 }
 
-/** The request body; call it only once the form has no errors. */
-export function toCreateBundleInput(values: BundleFormValues): CreateConfigurationBundleInput {
+/** The request body without the tags; call it only once the form has no errors. */
+export function toCreateBundleInput(
+  values: BundleFormValues,
+): Omit<CreateConfigurationBundleInput, 'tags'> {
   return {
     name: values.name,
     description: values.description || undefined,

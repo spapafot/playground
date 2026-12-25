@@ -70,6 +70,11 @@ export async function listBrowserProfiles(): Promise<BrowserProfile[]> {
     .browserProfiles;
 }
 
+export async function getBrowserProfile(id: string): Promise<BrowserProfile> {
+  return (await request<{ browserProfile: BrowserProfile }>(toolsApiPaths.browserProfile(id)))
+    .browserProfile;
+}
+
 export async function createBrowserProfile(
   input: CreateBrowserProfileInput,
 ): Promise<BrowserProfile> {

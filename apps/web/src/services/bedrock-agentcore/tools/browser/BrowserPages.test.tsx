@@ -157,6 +157,7 @@ describe('Browser pages', () => {
         [API.serviceRoles]: { body: SERVICE_ROLES },
         [`POST ${API.browsers}`]: { status: 201, body: { browser: customBrowser() } },
         [API.browser(BROWSER_ID)]: { body: { browser: customBrowser() } },
+        [API.readTags(customBrowser().arn)]: { body: { tags: { team: 'support' } } },
       });
       renderApp('/bedrock-agentcore/browser/create');
       await user.type(
@@ -171,6 +172,9 @@ describe('Browser pages', () => {
       await user.click(screen.getByRole('radio', { name: 'Use an existing service role' }));
       await user.click(screen.getByRole('button', { name: /Service role/ }));
       await user.click(await screen.findByRole('option', { name: /lc-agentcore-tools-role/ }));
+      await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+      await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+      await user.type(screen.getByPlaceholderText('Enter value'), 'support');
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Create browser' }));
@@ -182,10 +186,12 @@ describe('Browser pages', () => {
           name: 'lc_agentcore_tools_browser',
           executionRoleArn: ROLE_ARN,
           recordingS3Uri: 's3://lc-recordings/sessions/',
+          tags: { team: 'support' },
         },
       ]);
       expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
       expect(await screen.findByText('s3://lc-recordings/sessions/')).toBeVisible();
+      expect(await screen.findByRole('row', { name: 'team support' })).toBeVisible();
     });
 
     it('should create the new role with permission to write to the recording location', async () => {
@@ -201,6 +207,7 @@ describe('Browser pages', () => {
         },
         [`POST ${API.browsers}`]: { status: 201, body: { browser: customBrowser() } },
         [API.browser(BROWSER_ID)]: { body: { browser: customBrowser() } },
+        [API.readTags(customBrowser().arn)]: { body: { tags: { team: 'support' } } },
       });
       renderApp('/bedrock-agentcore/browser/create');
       await user.type(
@@ -229,6 +236,7 @@ describe('Browser pages', () => {
           name: 'lc_agentcore_tools_browser',
           executionRoleArn: ROLE_ARN,
           recordingS3Uri: 's3://lc-recordings/sessions/',
+          tags: {},
         },
       ]);
     });
@@ -255,9 +263,49 @@ describe('Browser pages', () => {
       // Assert
       expect(await screen.findByText('Profile lc_agentcore_tools_profile created.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.profiles)).toEqual([
-        { name: 'lc_agentcore_tools_profile', description: 'Signed in' },
+        { name: 'lc_agentcore_tools_profile', description: 'Signed in', tags: {} },
       ]);
       expect(await screen.findByText('lc_agentcore_tools_profile')).toBeVisible();
+    });
+
+    it('should not create a profile with one tag key twice', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({});
+      renderApp('/bedrock-agentcore/browser/profiles/create');
+      await user.type(await screen.findByPlaceholderText('Enter name'), 'lc_profile');
+      for (const index of [0, 1]) {
+        await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+        const key = screen.getAllByPlaceholderText('Enter key')[index];
+        if (key) await user.type(key, 'team');
+      }
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create profile' }));
+
+      // Assert
+      expect(getRequestBodies(fetchMock, 'POST', API.profiles)).toHaveLength(0);
+    });
+  });
+
+  describe('ProfileDetailsPage', () => {
+    it('should open from the list and show the profile and its tags', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [API.profiles]: { body: { browserProfiles: [PROFILE] } },
+        [API.profile(PROFILE.id)]: { body: { browserProfile: PROFILE } },
+        [API.readTags(PROFILE.arn)]: { body: { tags: { team: 'support' } } },
+      });
+      renderApp('/bedrock-agentcore/browser?tab=profiles');
+
+      // Act
+      await user.click(await screen.findByRole('link', { name: PROFILE.name }));
+
+      // Assert
+      expect(await screen.findByRole('row', { name: 'team support' })).toBeVisible();
+      expect(screen.getByText(PROFILE.arn)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Manage tags' })).toBeEnabled();
     });
   });
 
@@ -287,6 +335,7 @@ describe('Browser pages', () => {
       expect(screen.getByText('Built-in')).toBeVisible();
       expect(screen.getByText('Disabled')).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Manage tags' })).toBeNull();
     });
 
     it('should say when the browser does not exist', async () => {

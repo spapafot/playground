@@ -21,6 +21,8 @@ export const toolsPaths = {
   browser: (tab?: BrowserTabId) => withTab(agentCorePaths.browser, tab),
   createBrowser: `${agentCorePaths.browser}/create`,
   createProfile: `${agentCorePaths.browser}/profiles/create`,
+  profilePattern: `${agentCorePaths.browser}/profiles/:profileId`,
+  profile: (id: string) => `${agentCorePaths.browser}/profiles/${pathSegment(id)}`,
   browserDetailsPattern: `${agentCorePaths.browser}/:browserId`,
   browserDetails: (id: string) => `${agentCorePaths.browser}/${pathSegment(id)}`,
   codeInterpreter: agentCorePaths.codeInterpreter,

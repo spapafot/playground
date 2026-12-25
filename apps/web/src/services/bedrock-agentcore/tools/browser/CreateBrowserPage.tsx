@@ -13,9 +13,11 @@ import { useNavigate } from 'react-router-dom';
 import type { ApiError } from '../../../../api/client';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
 import { S3LocationField } from '../../components/S3LocationField';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
 import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import { TagsContainer } from '../../components/TagsContainer';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useCreateBrowser } from '../tools-queries';
@@ -45,6 +47,7 @@ export function CreateBrowserPage() {
     recordingS3Uri: '',
     role: { mode: 'new', roleName: defaultRoleName },
   }));
+  const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isResolvingRole, setIsResolvingRole] = useState(false);
   const errors = validateBrowserForm(values);
@@ -57,7 +60,7 @@ export function CreateBrowserPage() {
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasErrors(errors)) return;
+    if (hasErrors(errors) || validateTags(tags).some(Boolean)) return;
     let executionRoleArn: string | undefined;
     if (values.recordingEnabled) {
       setIsResolvingRole(true);
@@ -81,6 +84,7 @@ export function CreateBrowserPage() {
         description: values.description || undefined,
         executionRoleArn,
         recordingS3Uri: values.recordingEnabled ? values.recordingS3Uri : undefined,
+        tags: toTagMap(tags),
       },
       {
         onSuccess: (browser) => {
@@ -190,6 +194,7 @@ export function CreateBrowserPage() {
               )}
             </SpaceBetween>
           </Container>
+          <TagsContainer tags={tags} onChange={setTags} hasSubmitted={hasSubmitted} />
         </SpaceBetween>
       </Form>
     </form>

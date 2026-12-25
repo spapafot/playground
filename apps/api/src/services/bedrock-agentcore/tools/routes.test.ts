@@ -142,6 +142,7 @@ describe('AgentCore tools routes', () => {
         name: 'lc_agentcore_tools_browser',
         executionRoleArn: ROLE_ARN,
         recordingS3Uri: 's3://lc-recordings/sessions/',
+        tags: { team: 'support' },
       });
 
       // Assert
@@ -151,6 +152,7 @@ describe('AgentCore tools routes', () => {
         executionRoleArn: ROLE_ARN,
         networkConfiguration: { networkMode: 'PUBLIC' },
         recording: { enabled: true, s3Location: { bucket: 'lc-recordings', prefix: 'sessions/' } },
+        tags: { team: 'support' },
       });
       expect(response.body).toMatchObject({
         browser: {
@@ -208,7 +210,7 @@ describe('AgentCore tools routes', () => {
   });
 
   describe('browser profiles and the code interpreter', () => {
-    it('should create a profile and answer 201 with it', async () => {
+    it('should create a profile, answer 201 with it and read it again', async () => {
       // Arrange
       controlMock
         .on(CreateBrowserProfileCommand)
@@ -227,10 +229,21 @@ describe('AgentCore tools routes', () => {
       const response = await callRoute(routes, '/browser-profiles', 'POST', {
         name: 'lc_agentcore_tools_profile',
         description: 'Signed in',
+        tags: {},
       });
+      const read = await callRoute(
+        routes,
+        '/browser-profiles/lc_agentcore_tools_profile-a1b2c3d4e5',
+      );
 
       // Assert
       expect(response.status).toBe(201);
+      // The service refuses an empty map of tags
+      expect(controlMock.commandCalls(CreateBrowserProfileCommand)[0]?.args[0].input).toEqual({
+        name: 'lc_agentcore_tools_profile',
+        description: 'Signed in',
+      });
+      expect(read.body).toEqual(response.body);
       expect(response.body).toEqual({
         browserProfile: {
           id: 'lc_agentcore_tools_profile-a1b2c3d4e5',
@@ -686,6 +699,7 @@ describe('AgentCore tools routes', () => {
         name: 'lc_agentcore_tools_bundle',
         commitMessage: 'First',
         components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+        tags: { team: 'support' },
       });
 
       // Assert
@@ -694,6 +708,7 @@ describe('AgentCore tools routes', () => {
         bundleName: 'lc_agentcore_tools_bundle',
         commitMessage: 'First',
         components: { [COMPONENT_ID]: { configuration: { model: 'fast' } } },
+        tags: { team: 'support' },
       });
       expect(response.body).toEqual({
         configurationBundle: {
