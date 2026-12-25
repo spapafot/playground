@@ -69,7 +69,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - **Custom domain card (built without a capture):** h2 the domain name, the badge, "Status" with the capitalised `domainStatus` (for example "Creating", "Requesting certificate", "Pending verification", "In progress", "Available", "Failed"; convention), the same table with one row per subdomain (`https://<prefix>.<domain>` or `https://<domain>`), and an "Actions" menu on the card: "Manage subdomains", "Delete domain" (convention). Delete opens a dialog "Delete domain?" with "Cancel" and "Delete" (destructive); toast "Successfully deleted <domain>."
   - "Failed" shows the `statusReason` under the status (convention). In the emulator a domain under `example.com` fails after about a second with the certificate's "additional verification" reason; any other domain stays "Pending verification" (`amplify.md`), so the card keeps polling.
   - "Redirects to" shows the target of a 301 or 302 rewrite rule whose source is the row's URL (the root redirect below), else "-".
-  - **"Manage subdomains" (built without a capture):** a dialog "Manage subdomains" with the domain name, the domain's subdomain rows ("Subdomain", "Branch", "Remove") and "Add new", as on the domain setup below; footer "Cancel", "Save" (primary). Save sends `UpdateDomainAssociation` with the rows, then closes with the toast "Successfully updated <domain>.". The emulator does not implement it yet: Save answers 501 and the dialog shows the "Not supported by the emulator" state. The action works without a Playground change once the emulator implements the operation.
+  - **"Manage subdomains" (built without a capture):** a dialog "Manage subdomains" with the domain name, the domain's subdomain rows ("Subdomain", "Branch", "Remove") and "Add new", as on the domain setup below; footer "Cancel", "Save" (primary). Save sends `UpdateDomainAssociation` with the rows, then closes with the toast "Successfully updated <domain>.". It sends the rows with those that the dialog was opened with, and only the difference is applied; a subdomain that got another branch here and elsewhere is refused with a warning. The emulator does not implement it yet: Save answers 501 and the dialog shows the "Not supported by the emulator" state. The action works without a Playground change once the emulator implements the operation.
 - The default domain's pager shows even with one page, as in the capture. The kit's `mrt` table shows its pager only from two pages, so Playground lacks it until the kit has an option for it.
 
 ## Add domain (capture 20)
@@ -84,7 +84,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 
 - The page stays on the route and grows (convention). A green alert "<domain> is available." (or a red one with the API's message for a domain the app already has).
 - **"Subdomains"** (h2): rows of "Subdomain" (text input, empty for the root) and "Branch" (select of the app's branches), each with a trash icon "Remove"; "Add new" (full width). Defaults: one row for the root and one for `www`, both on the production branch.
-- Checkbox "Set up redirect from https://<domain> to https://www.<domain>" (checked by default).
+- Checkbox "Set up redirect from https://<domain> to https://www.<domain>" (checked by default). When the redirect cannot be saved, the new domain is deleted again.
 - Footer "Cancel", "Add domain" (primary). `CreateDomainAssociation` (domain, sub-domain settings); Custom domains with the toast "Successfully added <domain>." and the new card polling every 5 seconds while its status is not "Available" or "Failed".
 - The redirect checkbox adds the rewrite rule `https://<domain>` to `https://www.<domain>` with status 302 before the app's other rules (convention), so it shows on Rewrites and redirects. Deleting the domain leaves the rule.
 - The emulator accepts a subdomain for a branch that does not exist; Playground refuses it ("The branch <name> does not exist.").
@@ -106,6 +106,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - Text "Edit inline and save to store your custom header settings on our servers as an alternative to storing customHttp.yml in your repository root customHttp.yml." with "Learn more" (external).
 - Editable `amplify-code-editor` "customHttp.yml" (YAML), prefilled with the current value.
 - Footer (divider): "Cancel" (normal), "Save" (primary). `UpdateApp` `customHeaders`. Invalid YAML (convention): the API refuses it and the dialog stays open with its message; the web side has no YAML parser, so nothing is checked before saving. Toast "Successfully updated custom headers." (convention).
+- When the headers changed elsewhere since the dialog was opened, nothing is saved: the typed text stays, and a warning shows the stored headers that a second "Save" replaces. A save without a change closes the dialog and sends nothing.
 - The site sends the custom headers only with a served file: a 404 or a redirect carries none.
 
 ### Edit cache key settings (capture 23)
@@ -132,6 +133,8 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - The same secondary text and "Learn more"; info alert "Redirects are evaluated in the order they are defined."
 - Editable `amplify-code-editor` card, header "redirects", JSON: an array of objects with `"source"`, `"status"`, `"target"` (and `"condition"` when set). Captured content: the default rule `{ "source": "/<*>", "status": "404-200", "target": "/index.html" }`.
 - "Cancel" (normal) and "Save" (primary), right-aligned under the editor. `UpdateApp` `customRules`. Invalid JSON or a rule without `source`, `target` or `status` (convention): red text under the editor, no save. Toast "Successfully updated rewrites and redirects." (convention).
+- A stored rule without a `status`, which Amplify takes from the CLI, shows without one and does not block a change of the other rules.
+- When the rules changed elsewhere since the page was opened, nothing is saved: the typed text stays, and a warning shows the stored rules that a second "Save" replaces. A save without a change sends nothing.
 - **"Examples" side panel** (`amplify-side-panel`): heading h2 "Examples" and a close icon button (aria label "Close editor"); closed in the capture, content not captured. Convention: a list of titled JSON snippets with a "Copy" button each: "Single page app" (the default rule), "Permanent redirect (301)", "Temporary redirect (302)", "Trailing slash", "Country-based redirect".
 
 ## Firewall (built without a capture)

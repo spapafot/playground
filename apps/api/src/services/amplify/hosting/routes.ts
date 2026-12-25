@@ -153,28 +153,46 @@ export const createDomainSchema = z.object({
   redirectRootToWww: z.boolean().optional(),
 });
 
-export const updateDomainSchema = z.object({ subDomains: subDomainsSchema });
+export const updateDomainSchema = editBody(
+  { subDomains: subDomainsSchema },
+  z.object({
+    subDomains: z.array(z.object({ prefix: z.string(), branchName: z.string() })),
+  }),
+);
 
 export const customHeadersSchema = z.object({
   customHeaders: z.string().max(MAX_CUSTOM_HEADERS_LENGTH),
+  loaded: z.object({ customHeaders: z.string() }).optional(),
 });
 
 export const cacheSchema = z.object({ cacheConfigType: z.enum(CacheConfigType) });
 
 const ruleField = z.string().trim().min(1).max(MAX_RULE_FIELD_LENGTH);
 
-export const customRulesSchema = z.object({
-  customRules: z
-    .array(
+export const customRulesSchema = editBody(
+  {
+    customRules: z
+      .array(
+        z.object({
+          source: ruleField,
+          target: ruleField,
+          status: z.enum(CUSTOM_RULE_STATUSES),
+          condition: z.string().trim().max(MAX_RULE_FIELD_LENGTH).nullish(),
+        }),
+      )
+      .max(MAX_CUSTOM_RULES),
+  },
+  z.object({
+    customRules: z.array(
       z.object({
-        source: ruleField,
-        target: ruleField,
-        status: z.enum(CUSTOM_RULE_STATUSES),
-        condition: z.string().trim().max(MAX_RULE_FIELD_LENGTH).nullish(),
+        source: z.string(),
+        target: z.string(),
+        status: z.string().nullable(),
+        condition: z.string().nullable(),
       }),
-    )
-    .max(MAX_CUSTOM_RULES),
-});
+    ),
+  }),
+);
 
 function isCidr(text: string): boolean {
   const [address = '', prefixLength = '', ...rest] = text.split('/');
@@ -307,8 +325,8 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       validate('json', updateDomainSchema),
       async (c) => {
         const { appId, domainName } = c.req.valid('param');
-        const { subDomains } = c.req.valid('json');
-        return c.json({ domain: await updateDomain(context, appId, domainName, subDomains) });
+        const domain = await updateDomain(context, appId, domainName, c.req.valid('json'));
+        return c.json({ domain });
       },
     )
     .delete(
@@ -332,7 +350,7 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
           customHeaders: await updateCustomHeaders(
             context,
             c.req.valid('param').appId,
-            c.req.valid('json').customHeaders,
+            c.req.valid('json'),
           ),
         }),
     )
@@ -355,11 +373,7 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       validate('json', customRulesSchema),
       async (c) =>
         c.json({
-          app: await updateCustomRules(
-            context,
-            c.req.valid('param').appId,
-            c.req.valid('json').customRules,
-          ),
+          app: await updateCustomRules(context, c.req.valid('param').appId, c.req.valid('json')),
         }),
     )
     .get('/apps/:appId/firewall', validate('param', appParamsSchema), async (c) =>

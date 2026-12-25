@@ -1,3 +1,5 @@
+import type { CustomRule } from '../amplify-types';
+
 /** The API's Hosting DTOs (apps/api/src/services/amplify/hosting). */
 
 export interface BranchAccess {
@@ -88,6 +90,12 @@ export interface SubDomainInput {
   branchName: string;
 }
 
+export interface SubDomainsChange {
+  subDomains: SubDomainInput[];
+  /** The subdomains that the dialog was opened with. The API applies the difference. */
+  loaded: { subDomains: SubDomainInput[] };
+}
+
 export interface CreateDomainInput {
   domainName: string;
   subDomains: SubDomainInput[];
@@ -140,8 +148,22 @@ export type FirewallInput = (
 export interface CustomRuleInput {
   source: string;
   target: string;
-  status: string;
+  /** Null only for a stored rule that has none. */
+  status: string | null;
   condition?: string | null;
+}
+
+/** The whole list, as the rules are evaluated in order. The API refuses to replace newer ones. */
+export interface CustomRulesChange {
+  customRules: CustomRuleInput[];
+  /** The rules that the editor was opened with. */
+  loaded: { customRules: CustomRule[] };
+}
+
+export interface CustomHeadersChange {
+  customHeaders: string;
+  /** The headers that the editor was opened with. */
+  loaded: { customHeaders: string };
 }
 
 export type CacheConfigType = 'AMPLIFY_MANAGED' | 'AMPLIFY_MANAGED_NO_COOKIES';

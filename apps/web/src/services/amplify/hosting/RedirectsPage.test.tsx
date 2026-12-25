@@ -2,9 +2,10 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
-import { APP_ID, appPath, appRoutes, makeApp } from './hosting-test-fixtures';
+import { APP_ID, APP_PATH, appPath, appRoutes, makeApp } from './hosting-test-fixtures';
 
 const RULES_PATH = appPath('/custom-rules');
 const EDITOR_NAME = 'Rewrites and redirects JSON';
@@ -133,8 +134,61 @@ describe('EditRedirectsPage', () => {
           { source: '/old', target: '/new', status: '301' },
           { source: '/<*>', target: '/index.html', status: '404-200', condition: '<US>' },
         ],
+        loaded: { customRules: [] },
       },
     ]);
+  });
+
+  it('should keep the typed rules after a change elsewhere, and a stored one as it is', async () => {
+    // Arrange: Amplify takes a rule without a status
+    const withoutStatus = { source: '/a', target: '/b', status: null, condition: null };
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${APP_PATH}`,
+        save: `PUT ${RULES_PATH}`,
+        before: { app: makeApp({ customRules: [withoutStatus] }) },
+        after: { app: makeApp({ customRules: [withoutStatus, RULES[0]!] }) },
+        saved: { body: { app: makeApp() } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/redirects/edit`);
+    const editor = await screen.findByRole('textbox', { name: EDITOR_NAME });
+    const added = { source: '/new', status: '301', target: '/c' };
+    const typed = JSON.stringify([added, { source: '/a', target: '/b' }]);
+    fireEvent.change(editor, { target: { value: typed } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const stored = await screen.findByText(/"\/old"/, { selector: 'pre' });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(stored).toBeInTheDocument();
+    expect(
+      await screen.findByText('Successfully updated rewrites and redirects.'),
+    ).toBeInTheDocument();
+    const customRules = [added, withoutStatus];
+    expect(getRequestBodies(fetchMock, 'PUT', RULES_PATH)).toEqual([
+      { customRules, loaded: { customRules: [withoutStatus] } },
+      { customRules, loaded: { customRules: [withoutStatus, RULES[0]] } },
+    ]);
+  });
+
+  it('should close without a request when nothing was changed', async () => {
+    // Arrange
+    const fetchMock = mockApi(appRoutes({ customRules: RULES }));
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/redirects/edit`);
+    await screen.findByRole('textbox', { name: EDITOR_NAME });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('table', { name: 'Rewrites and redirects' })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', RULES_PATH)).toEqual([]);
   });
 
   it('should open the examples side panel', async () => {

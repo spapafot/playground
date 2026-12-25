@@ -8,11 +8,12 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
-  CustomRuleInput,
+  CustomHeadersChange,
+  CustomRulesChange,
   Firewall,
   FirewallInput,
   NotificationsChange,
-  SubDomainInput,
+  SubDomainsChange,
   WebAclSummary,
 } from './hosting-types';
 
@@ -56,23 +57,23 @@ export const hostingApi = {
   updateDomain: async (
     appId: string,
     domainName: string,
-    subDomains: SubDomainInput[],
+    change: SubDomainsChange,
   ): Promise<CustomDomain> =>
     (
       await request<{ domain: CustomDomain }>(domainApiPath(appId, domainName), {
         method: 'PUT',
-        body: { subDomains },
+        body: change,
       })
     ).domain,
   deleteDomain: (appId: string, domainName: string): Promise<void> =>
     request<void>(domainApiPath(appId, domainName), { method: 'DELETE' }),
   getCustomHeaders: async (appId: string): Promise<string> =>
     (await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'))).customHeaders,
-  updateCustomHeaders: async (appId: string, customHeaders: string): Promise<string> =>
+  updateCustomHeaders: async (appId: string, change: CustomHeadersChange): Promise<string> =>
     (
       await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'), {
         method: 'PUT',
-        body: { customHeaders },
+        body: change,
       })
     ).customHeaders,
   updateCache: async (appId: string, cacheConfigType: CacheConfigType): Promise<AmplifyApp> =>
@@ -82,11 +83,11 @@ export const hostingApi = {
         body: { cacheConfigType },
       })
     ).app,
-  updateCustomRules: async (appId: string, customRules: CustomRuleInput[]): Promise<AmplifyApp> =>
+  updateCustomRules: async (appId: string, change: CustomRulesChange): Promise<AmplifyApp> =>
     (
       await request<{ app: AmplifyApp }>(appApiPath(appId, '/custom-rules'), {
         method: 'PUT',
-        body: { customRules },
+        body: change,
       })
     ).app,
   getFirewall: async (appId: string): Promise<Firewall> =>

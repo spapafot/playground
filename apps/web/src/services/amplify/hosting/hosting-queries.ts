@@ -17,11 +17,12 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
-  CustomRuleInput,
+  CustomHeadersChange,
+  CustomRulesChange,
   Firewall,
   FirewallInput,
   NotificationsChange,
-  SubDomainInput,
+  SubDomainsChange,
   WebAclSummary,
 } from './hosting-types';
 
@@ -133,13 +134,13 @@ export function useCreateDomain(appId: string) {
 
 export interface UpdateDomainVariables {
   domainName: string;
-  subDomains: SubDomainInput[];
+  change: SubDomainsChange;
 }
 
 /** "Manage subdomains": UpdateDomainAssociation, a stub in the emulator today (501). */
 export function useUpdateDomain(appId: string) {
-  return useAppMutation<CustomDomain, UpdateDomainVariables>(appId, ({ domainName, subDomains }) =>
-    hostingApi.updateDomain(appId, domainName, subDomains),
+  return useAppMutation<CustomDomain, UpdateDomainVariables>(appId, ({ domainName, change }) =>
+    hostingApi.updateDomain(appId, domainName, change),
   );
 }
 
@@ -150,8 +151,8 @@ export function useDeleteDomain(appId: string) {
 }
 
 export function useUpdateCustomHeaders(appId: string) {
-  return useAppMutation<string, string>(appId, (customHeaders) =>
-    hostingApi.updateCustomHeaders(appId, customHeaders),
+  return useAppMutation<string, CustomHeadersChange>(appId, (change) =>
+    hostingApi.updateCustomHeaders(appId, change),
   );
 }
 
@@ -162,8 +163,8 @@ export function useUpdateCache(appId: string) {
 }
 
 export function useUpdateCustomRules(appId: string) {
-  return useAppMutation<AmplifyApp, CustomRuleInput[]>(appId, (customRules) =>
-    hostingApi.updateCustomRules(appId, customRules),
+  return useAppMutation<AmplifyApp, CustomRulesChange>(appId, (change) =>
+    hostingApi.updateCustomRules(appId, change),
   );
 }
 

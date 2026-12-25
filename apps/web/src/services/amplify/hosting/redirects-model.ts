@@ -1,3 +1,4 @@
+import { isSameValue } from '../../../utils/changed-fields';
 import type { CustomRule } from '../amplify-types';
 import type { CustomRuleInput } from './hosting-types';
 
@@ -24,11 +25,11 @@ export function ruleTypeLabel(status: string | null): string {
   return RULE_TYPE_LABELS[status] ?? status;
 }
 
-/** The editor's JSON: source, status, target, and condition when the rule has one. */
-export function rulesJson(rules: readonly CustomRule[]): string {
+/** The editor's JSON: source, target, and status and condition when the rule has one. */
+export function rulesJson(rules: readonly CustomRuleInput[]): string {
   const objects = rules.map((rule) => ({
     source: rule.source,
-    status: rule.status ?? '',
+    ...(rule.status ? { status: rule.status } : {}),
     target: rule.target,
     ...(rule.condition ? { condition: rule.condition } : {}),
   }));
@@ -68,8 +69,11 @@ function ruleError(value: unknown, position: number): string | undefined {
   return undefined;
 }
 
-/** Reads the editor's JSON into rules, or the first problem in it. */
-export function parseRules(text: string): RulesParseResult {
+/**
+ * Reads the editor's JSON into rules, or the first problem in it. A rule of `stored` passes as it
+ * is, such as one without a status, so it does not block a change of the others.
+ */
+export function parseRules(text: string, stored: readonly CustomRule[]): RulesParseResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -84,6 +88,11 @@ export function parseRules(text: string): RulesParseResult {
   }
   const rules: CustomRuleInput[] = [];
   for (const [index, value] of parsed.entries()) {
+    const storedRule = stored.find((rule) => isSameValue(JSON.parse(rulesJson([rule]))[0], value));
+    if (storedRule) {
+      rules.push(storedRule);
+      continue;
+    }
     const error = ruleError(value, index + 1);
     if (error) {
       return { error };

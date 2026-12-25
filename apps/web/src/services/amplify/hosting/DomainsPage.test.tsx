@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
@@ -128,6 +129,62 @@ describe('DomainsPage', () => {
           { prefix: 'www', branchName: 'main' },
           { prefix: 'app', branchName: 'main' },
         ],
+        loaded: { subDomains: [{ prefix: 'www', branchName: 'main' }] },
+      },
+    ]);
+  });
+
+  it('should keep the edited subdomain and take over the others after a change elsewhere', async () => {
+    // Arrange
+    const [www] = makeDomain().subDomains;
+    const elsewhere = makeDomain({
+      subDomains: [
+        { ...www!, branchName: 'other' },
+        { ...www!, prefix: 'api', url: 'https://api.example.com' },
+      ],
+    });
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${DOMAINS_PATH}`,
+        save: `PUT ${DOMAINS_PATH}/example.com`,
+        before: { domains: [makeDomain()] },
+        after: { domains: [elsewhere] },
+        saved: { body: { domain: elsewhere } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+    await user.click(within(customCard).getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Manage subdomains' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage subdomains' });
+    await within(dialog).findByRole('option', { name: 'dev' });
+    await user.selectOptions(within(dialog).getByLabelText('Branch'), 'dev');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await within(dialog).findByText(/Saving again replaces www \(other\)\./);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated example.com.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DOMAINS_PATH}/example.com`)).toEqual([
+      {
+        subDomains: [{ prefix: 'www', branchName: 'dev' }],
+        loaded: { subDomains: [{ prefix: 'www', branchName: 'main' }] },
+      },
+      {
+        subDomains: [
+          { prefix: 'www', branchName: 'dev' },
+          { prefix: 'api', branchName: 'main' },
+        ],
+        loaded: {
+          subDomains: [
+            { prefix: 'www', branchName: 'other' },
+            { prefix: 'api', branchName: 'main' },
+          ],
+        },
       },
     ]);
   });

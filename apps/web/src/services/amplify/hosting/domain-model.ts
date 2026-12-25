@@ -1,3 +1,4 @@
+import { reapplyEntries } from '../../../utils/edited-form';
 import type { CustomDomain, SubDomainInput } from './hosting-types';
 
 /** The API's domain name rule (apps/api/src/services/amplify/hosting/route-params.ts). */
@@ -67,6 +68,46 @@ export function subDomainErrors(rows: readonly SubDomainDraft[]): Map<number, st
     seen.add(prefix);
   }
   return errors;
+}
+
+/** The rows of a domain's subdomains; none when the domain is gone. */
+export function subDomainDrafts(domain: CustomDomain | undefined): SubDomainDraft[] {
+  return (domain?.subDomains ?? []).map(({ prefix, branchName }, key) => ({
+    key,
+    prefix,
+    branchName,
+  }));
+}
+
+/** The rows after a refused save: those that the user changed stay, the others are the new ones. */
+export function reapplySubDomains(
+  opened: readonly SubDomainDraft[],
+  current: readonly SubDomainDraft[],
+  reopened: readonly SubDomainDraft[],
+): SubDomainDraft[] {
+  const [before, now, after] = [opened, current, reopened].map(subDomainInputs) as [
+    SubDomainInput[],
+    SubDomainInput[],
+    SubDomainInput[],
+  ];
+  return reapplyEntries(before, now, after, (row) => row.prefix).map((row, key) => ({
+    key,
+    ...row,
+  }));
+}
+
+/** The stored subdomains that the next save changes or removes, such as "www (main)". */
+export function replacedSubDomains(
+  rows: readonly SubDomainDraft[],
+  stored: readonly SubDomainInput[],
+): string[] {
+  const wanted = subDomainInputs(rows);
+  return stored
+    .filter(
+      ({ prefix, branchName }) =>
+        !wanted.some((row) => row.prefix === prefix && row.branchName === branchName),
+    )
+    .map(({ prefix, branchName }) => `${prefix || 'the root domain'} (${branchName})`);
 }
 
 export function subDomainInputs(rows: readonly SubDomainDraft[]): SubDomainInput[] {

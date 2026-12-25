@@ -73,6 +73,22 @@ export function ChangedElsewhereWarning({ setting, children }: ChangedElsewhereW
   );
 }
 
+export interface StoredTextProps {
+  /** Names the text, for example "Stored rules". */
+  label: string;
+  text: string;
+}
+
+/** In a ChangedElsewhereWarning: the document that the next save replaces, folded away. */
+export function StoredText({ label, text }: StoredTextProps) {
+  return (
+    <details className="playground-amplify-stored-text">
+      <summary>{label}</summary>
+      <pre>{text}</pre>
+    </details>
+  );
+}
+
 export interface LoadingStateProps {
   text: string;
 }

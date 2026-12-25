@@ -10,6 +10,8 @@ import {
   type DomainAssociation,
   type SubDomain,
 } from '@aws-sdk/client-amplify';
+import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import { listBranches } from '../amplify-service.js';
 import { validationError } from './request-errors.js';
@@ -157,16 +159,23 @@ export async function getDomain(
   return toDomainDto(domainAssociation ?? {}, rules);
 }
 
-async function addRootRedirect(context: AmplifyContext, appId: string, domainName: string) {
+/** Answers the rules with the redirect of the root domain, which it adds when there is none. */
+async function addRootRedirect(
+  context: AmplifyContext,
+  appId: string,
+  domainName: string,
+): Promise<CustomRule[]> {
   const rules = await getCustomRules(context, appId);
   const redirect = {
     source: `https://${domainName}`,
     target: `https://www.${domainName}`,
     status: ROOT_REDIRECT_STATUS,
   };
-  if (rules.some((rule) => rule.source === redirect.source)) return;
+  if (rules.some((rule) => rule.source === redirect.source)) return rules;
   // Rules are evaluated in order, so the domain redirect goes before the app's own rules
-  await context.amplify().send(new UpdateAppCommand({ appId, customRules: [redirect, ...rules] }));
+  const customRules = [redirect, ...rules];
+  await context.amplify().send(new UpdateAppCommand({ appId, customRules }));
+  return customRules;
 }
 
 export async function createDomain(
@@ -183,8 +192,42 @@ export async function createDomain(
       subDomainSettings: input.subDomains,
     }),
   );
-  if (input.redirectRootToWww) await addRootRedirect(context, appId, input.domainName);
-  return toDomainDto(domainAssociation ?? {}, await getCustomRules(context, appId));
+  if (!input.redirectRootToWww) {
+    return toDomainDto(domainAssociation ?? {}, await getCustomRules(context, appId));
+  }
+  return withReportedRollback(
+    `The domain ${input.domainName} stays without the redirect.`,
+    async (onFailure) => {
+      onFailure(() => deleteDomain(context, appId, input.domainName));
+      const rules = await addRootRedirect(context, appId, input.domainName);
+      return toDomainDto(domainAssociation ?? {}, rules);
+    },
+  );
+}
+
+export interface UpdateDomainInput {
+  subDomains: SubDomainInput[];
+  /** What the form was opened with: only the difference is applied. */
+  loaded?: { subDomains: SubDomainInput[] };
+}
+
+/** The user's change of the sub-domains on top of the current ones, which are replaced as a list. */
+function editSubDomains(
+  domainName: string,
+  current: SubDomainInput[],
+  { subDomains, loaded }: Required<UpdateDomainInput>,
+): SubDomainInput[] {
+  const [now, opened, desired] = [current, loaded.subDomains, subDomains].map((list) =>
+    list.map(({ prefix, branchName }) => JSON.stringify({ prefix, branchName })),
+  ) as [string[], string[], string[]];
+  const edited = applyListEdit(now, opened, desired).map(
+    (entry) => JSON.parse(entry) as SubDomainInput,
+  );
+  // Two branches for one prefix: it was changed here and elsewhere
+  if (new Set(edited.map(({ prefix }) => prefix)).size < edited.length) {
+    throw changedSinceOpenedError(`A subdomain of ${domainName}`);
+  }
+  return edited;
 }
 
 /** "Manage subdomains". The emulator does not implement UpdateDomainAssociation yet (501). */
@@ -192,12 +235,27 @@ export async function updateDomain(
   context: AmplifyContext,
   appId: string,
   domainName: string,
-  subDomains: SubDomainInput[],
+  input: UpdateDomainInput,
 ): Promise<DomainDto> {
-  await assertBranchesExist(context, appId, subDomains);
+  const { loaded } = input;
+  const isStored = ({ prefix, branchName }: SubDomainInput) =>
+    loaded?.subDomains.some(
+      (stored) => stored.prefix === prefix && stored.branchName === branchName,
+    );
+  await assertBranchesExist(
+    context,
+    appId,
+    input.subDomains.filter((subDomain) => !isStored(subDomain)),
+  );
+  const subDomainSettings = loaded
+    ? editSubDomains(domainName, (await getDomain(context, appId, domainName)).subDomains, {
+        subDomains: input.subDomains,
+        loaded,
+      })
+    : input.subDomains;
   const { domainAssociation } = await context
     .amplify()
-    .send(new UpdateDomainAssociationCommand({ appId, domainName, subDomainSettings: subDomains }));
+    .send(new UpdateDomainAssociationCommand({ appId, domainName, subDomainSettings }));
   return toDomainDto(domainAssociation ?? {}, await getCustomRules(context, appId));
 }
 

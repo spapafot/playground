@@ -1,4 +1,4 @@
-import { AmplifyClient, UpdateBranchCommand } from '@aws-sdk/client-amplify';
+import { AmplifyClient, UpdateAppCommand, UpdateBranchCommand } from '@aws-sdk/client-amplify';
 import { DeleteAlarmsCommand, CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import {
   DeleteTopicCommand,
@@ -173,6 +173,47 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     );
     expect(resaved.body.customHeaders).toBe(saved.body.customHeaders);
     expect(read.body.customHeaders).toBe(saved.body.customHeaders);
+  });
+
+  it('should refuse to replace rules and headers that changed elsewhere', async () => {
+    // Arrange
+    const { body: opened } = await send<{ app: AppDto }>(`/apps/${appId}`);
+    const { body: headers } = await send<{ customHeaders: string }>(
+      `/apps/${appId}/custom-headers`,
+    );
+    const elsewhere = { source: '/lc-amp', target: '/else' };
+    await amplify().send(
+      new UpdateAppCommand({
+        appId,
+        customRules: [elsewhere],
+        customHeaders:
+          "customHeaders:\n  - pattern: '/x'\n    headers:\n      - key: a\n        value: b\n",
+      }),
+    );
+    const added = { source: '/first', target: '/one', status: '301' };
+    const saveRules = (customRules: unknown[], loaded: AppDto) =>
+      send<{ app: AppDto }>(`/apps/${appId}/custom-rules`, 'PUT', {
+        customRules,
+        loaded: { customRules: loaded.customRules },
+      });
+
+    // Act
+    const outdatedRules = await saveRules([added], opened.app);
+    const outdatedHeaders = await send(`/apps/${appId}/custom-headers`, 'PUT', {
+      customHeaders: '',
+      loaded: headers,
+    });
+    const { body: current } = await send<{ app: AppDto }>(`/apps/${appId}`);
+    const saved = await saveRules([added, ...current.app.customRules], current.app);
+
+    // Assert
+    expect(outdatedRules.status).toBe(409);
+    expect(outdatedHeaders.status).toBe(409);
+    // A stored rule without a status does not block the change of another one
+    expect(saved.body.app.customRules).toEqual([
+      { ...added, condition: null },
+      { ...elsewhere, status: null, condition: null },
+    ]);
   });
 
   it('should keep cookies in the cache key when the cache config is AMPLIFY_MANAGED', async () => {

@@ -10,10 +10,13 @@ import {
 } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 
+import { isChangedSinceOpened } from '../../../api/client';
+import { useEditForm } from '../../../api/use-edit-form';
 import type { AmplifyApp } from '../amplify-types';
 import {
   AmplifyDialog,
   CardField,
+  ChangedElsewhereWarning,
   CodeEditorCard,
   ErrorState,
   ExternalLink,
@@ -21,12 +24,18 @@ import {
   Icon,
   LoadingState,
   PageHeading,
+  StoredText,
   useAmplifyToast,
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { useCustomHeaders, useUpdateCache, useUpdateCustomHeaders } from './hosting-queries';
+import {
+  hostingQueryKeys,
+  useCustomHeaders,
+  useUpdateCache,
+  useUpdateCustomHeaders,
+} from './hosting-queries';
 
 const FILE_NAME = 'customHttp.yml';
 /** Keeping cookies in the cache key is the AMPLIFY_MANAGED cache type. */
@@ -118,15 +127,29 @@ interface EditHeadersDialogProps {
 function EditHeadersDialog({ appId, initialValue, onClose }: EditHeadersDialogProps) {
   const toast = useAmplifyToast();
   const update = useUpdateCustomHeaders(appId);
-  const [value, setValue] = useState(initialValue);
+  const {
+    state: stored,
+    values: { yaml },
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(hostingQueryKeys.customHeaders(appId), initialValue, (text) => ({ yaml: text }));
 
   function save(): void {
-    update.mutate(value, {
-      onSuccess: () => {
-        toast.show({ type: 'success', message: 'Successfully updated custom headers.' });
-        onClose();
+    if (yaml === stored) {
+      onClose();
+      return;
+    }
+    update.mutate(
+      { customHeaders: yaml, loaded: { customHeaders: stored } },
+      {
+        onSuccess: () => {
+          toast.show({ type: 'success', message: 'Successfully updated custom headers.' });
+          onClose();
+        },
+        onError: (error) => reloadAfter(error),
       },
-    });
+    );
   }
 
   return (
@@ -152,12 +175,20 @@ function EditHeadersDialog({ appId, initialValue, onClose }: EditHeadersDialogPr
         </Text>
         <CodeEditorCard
           fileName={FILE_NAME}
-          value={value}
-          onChange={setValue}
+          value={yaml}
+          onChange={(text) => change({ yaml: text })}
           language="yaml"
           ariaLabel="Edit customHttp.yml"
         />
-        {update.isError && (
+        {hasChanged && (
+          <ChangedElsewhereWarning setting="The custom headers">
+            {stored === ''
+              ? 'They were deleted. Saving again stores yours.'
+              : 'Saving again replaces the headers that are stored now.'}
+            {stored !== '' && <StoredText label="Stored headers" text={stored} />}
+          </ChangedElsewhereWarning>
+        )}
+        {update.isError && !isChangedSinceOpened(update.error) && (
           <Alert variation="error" heading="Failed to update custom headers">
             {update.error.message}
           </Alert>
