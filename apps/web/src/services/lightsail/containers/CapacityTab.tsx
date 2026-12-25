@@ -5,15 +5,34 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { reapplyFields } from '../../../utils/edited-form';
 import { useStoredForm } from '../components/use-stored-form';
 import { useContainerPowers } from '../lightsail-queries';
 import { CapacityFields } from './CapacityFields';
 import { DEFAULT_POWER, formatMonthlyCost, isPowerName } from './containers-format';
 import { isContainerServiceTransitional, useUpdateContainerService } from './containers-queries';
-import type { ContainerServiceDetail } from './containers-types';
+import type { ContainerPowerName, ContainerServiceDetail } from './containers-types';
+
+interface CapacityValues {
+  power: ContainerPowerName;
+  scale: number;
+  /** What the fields were filled from. */
+  stored: Pick<ContainerServiceDetail, 'power' | 'scale'>;
+}
+
+/** The user chose the power and the scale for the price that both make together. */
+function reapplyCapacity(
+  opened: CapacityValues,
+  current: CapacityValues,
+  reopened: CapacityValues,
+): CapacityValues {
+  return reapplyFields(opened, current, reopened, [['power', 'scale']]);
+}
 
 /** The Capacity tab (built without a capture): "Change capacity" with the create form's fields. */
 export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
@@ -21,23 +40,37 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
   const updateService = useUpdateContainerService();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const form = useStoredForm({
-    power: isPowerName(service.power) ? service.power : DEFAULT_POWER,
-    scale: service.scale,
-  });
+  const form = useStoredForm(
+    {
+      power: isPowerName(service.power) ? service.power : DEFAULT_POWER,
+      scale: service.scale,
+      stored: { power: service.power, scale: service.scale },
+    },
+    reapplyCapacity,
+  );
   const { values: shown, change, isChanged } = form;
   const selectedPower = powers.data?.find((power) => power.name === shown.power);
   const isBusy = isContainerServiceTransitional(service.state);
 
   function save(): void {
     updateService.mutate(
-      { name: service.name, update: form.changes },
+      {
+        name: service.name,
+        update: {
+          ...(shown.power !== form.opened.power && { power: shown.power }),
+          ...(shown.scale !== form.opened.scale && { scale: shown.scale }),
+          loaded: form.opened.stored,
+        },
+      },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Changing the capacity of ${service.name}.` });
           form.markSaved(shown);
         },
-        onError: (error) => reportError(error, `Failed to change the capacity of ${service.name}`),
+        onError: (error) => {
+          if (form.reloadAfter(error)) return;
+          reportError(error, `Failed to change the capacity of ${service.name}`);
+        },
       },
     );
   }
@@ -96,6 +129,11 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
           <Box variant="p">
             {`Your container service will cost ${formatMonthlyCost(selectedPower.price, shown.scale)} per month.`}
           </Box>
+        )}
+        {form.hasConflict && (
+          <ChangedElsewhereAlert setting="The capacity">
+            {`Saving again replaces the power ${service.power ?? EMPTY_VALUE} with a scale of ${service.scale}.`}
+          </ChangedElsewhereAlert>
         )}
       </SpaceBetween>
     </Container>

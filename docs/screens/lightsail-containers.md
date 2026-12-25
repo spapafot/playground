@@ -71,7 +71,7 @@ Built from the capture (`lightsail.md`): the location block without a button, th
 
 ### Capacity, Tags, Delete
 
-- Capacity: "Change capacity" with the create form's description, power tiles, scale slider and cost line; actions "Reset" and "Save" (only when something changed, and not while the service changes state, with an info alert "The capacity can be changed once the container service has finished its current change."). Only the changed values are sent. Flash "Changing the capacity of <name>."
+- Capacity: "Change capacity" with the create form's description, power tiles, scale slider and cost line; actions "Reset" and "Save" (only when something changed, and not while the service changes state, with an info alert "The capacity can be changed once the container service has finished its current change."). Only the changed values are sent. The power and the scale are one unit, as they make the price together: when either changed since the form was opened, the save is refused (409) and the form names the stored capacity. Flash "Changing the capacity of <name>."
 - Tags: the shared ResourceTagsTab (TagResource / UntagResource work on container services).
 - Delete: the shared DeleteResourceTab ("Delete container service", text "Deleting a container service removes it permanently, with every deployment version and its public domain."); after the delete, back to Containers with "Deleted the container service <name>."
 

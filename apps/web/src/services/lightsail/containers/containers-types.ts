@@ -130,4 +130,6 @@ export interface UpdateContainerServiceInput {
   power?: ContainerPowerName;
   scale?: number;
   isDisabled?: boolean;
+  /** The capacity that the form was opened with. */
+  loaded?: Pick<ContainerServiceDetail, 'power' | 'scale'>;
 }

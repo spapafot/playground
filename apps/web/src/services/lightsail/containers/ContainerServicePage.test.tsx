@@ -239,42 +239,37 @@ describe('ContainerServicePage', () => {
     // Assert
     expect(await screen.findByText(`Changing the capacity of ${SERVICE_NAME}.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', containerServiceApi())).toEqual([
-      { power: 'small', scale: 2 },
+      { power: 'small', scale: 2, loaded: { power: 'micro', scale: 1 } },
     ]);
   });
 
-  it('should send only the power when the scale was changed elsewhere meanwhile', async () => {
+  it('should save the power with the scale that the form shows after a change elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    let scale = 1;
     const fetchMock = mockApi(
-      pageRoutes(testContainerService(), {
-        [containerServiceApi()]: () => ({
-          body: { containerService: testContainerService({ scale }) },
+      pageRoutes(
+        testContainerService(),
+        changedElsewhere({
+          read: containerServiceApi(),
+          save: `PATCH ${containerServiceApi()}`,
+          before: { containerService: testContainerService({ scale: 1 }) },
+          after: { containerService: testContainerService({ scale: 3 }) },
         }),
-        [`PATCH ${containerServiceApi()}`]: () => {
-          // The first save fails, and the page then reads the new scale
-          const isFirst = scale === 1;
-          scale = 3;
-          return isFirst
-            ? { status: 400, body: errorBody('InvalidInputException', 'Not now') }
-            : { status: 204 };
-        },
-      }),
+      ),
     );
     renderApp(`${PAGE_PATH}?tab=capacity`);
     await user.click(await screen.findByRole('radio', { name: /Small/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Not now')).toBeVisible();
+    await screen.findByText(/replaces the power micro with a scale of 3\./);
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
     expect(await screen.findByText(`Changing the capacity of ${SERVICE_NAME}.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', containerServiceApi())).toEqual([
-      { power: 'small' },
-      { power: 'small' },
+      { power: 'small', loaded: { power: 'micro', scale: 1 } },
+      { power: 'small', scale: 1, loaded: { power: 'micro', scale: 3 } },
     ]);
   });
 

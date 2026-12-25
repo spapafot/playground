@@ -277,12 +277,19 @@ export async function createContainerService(
   return toContainerServiceDetail(output.containerService ?? {}, context.region);
 }
 
-/** Changes power and scale, or disables / enables the service; it turns UPDATING first. */
+/**
+ * Changes power and scale, or disables / enables the service; it turns UPDATING first. The power
+ * and the scale are one decision, as they make the price together: `loaded` has to match both.
+ */
 export async function updateContainerService(
   context: LightsailContext,
   serviceName: string,
   update: UpdateContainerServiceInput,
 ): Promise<void> {
+  if (update.loaded) {
+    const { power, scale } = await getContainerService(context, serviceName);
+    assertLoadedState(`The capacity of ${serviceName}`, update.loaded, { power, scale });
+  }
   await context.lightsail().send(
     new UpdateContainerServiceCommand({
       serviceName,

@@ -181,6 +181,8 @@ export const updateContainerServiceSchema = z
     power: powerSchema.optional(),
     scale: scaleSchema.optional(),
     isDisabled: z.boolean().optional(),
+    /** The capacity that the form was opened with. */
+    loaded: z.object({ power: z.string().nullable(), scale: z.number() }).optional(),
   })
   .refine(
     (update) =>

@@ -207,6 +207,15 @@ describeLive('Lightsail container services against the emulator', () => {
     expect(afterResize).toMatchObject({ power: 'small', powerId: 'small-1', scale: 3 });
 
     // Act
+    const outdated = await send(`/container-services/${serviceName}`, 'PATCH', {
+      power: 'micro',
+      loaded: { power: 'small', scale: 1 },
+    });
+
+    // Assert
+    expect(outdated.status).toBe(409);
+
+    // Act
     const disabled = await send(`/container-services/${serviceName}`, 'PATCH', {
       isDisabled: true,
     });
