@@ -196,7 +196,7 @@ describeLive('Lightsail instances against the emulator', () => {
     });
     const { ports } = await readJson<{ ports: FirewallRuleState[] }>(`/instances/${name}/ports`);
     // A form that was opened before 443 was opened elsewhere takes nothing else back
-    const opened = ports.map(({ state: _state, ...rule }) => rule);
+    const opened = ports.map((rule) => ({ ...rule, state: undefined }));
     const httpsRule = {
       protocol: 'tcp',
       fromPort: 443,

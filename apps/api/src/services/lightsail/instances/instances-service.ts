@@ -25,6 +25,7 @@ import {
   StartInstanceCommand,
   StopInstanceCommand,
 } from '@aws-sdk/client-lightsail';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { listBlueprints, listBundles } from '../catalog/catalog-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
@@ -36,7 +37,6 @@ import {
   toSdkTags,
   toTags,
 } from '../lightsail-mappers.js';
-import { applyListEdit } from '../../shared/loaded-state.js';
 import { collectPages } from '../lightsail-pages.js';
 import { planProblem, snapshotSizeProblem } from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
