@@ -10,13 +10,9 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { InfoLink } from '../../../components/InfoLink';
 import { EMPTY_VALUE } from '../../../config';
 import type { UserPoolDetail } from '../cognito-types';
+import { KEY_TYPE_NAMES } from './pool-names';
 import { PoolContent } from './PoolContent';
 import { poolsPaths } from './pools-paths';
-
-const KEY_TYPE_NAMES: Record<UserPoolDetail['keyConfiguration']['keyType'], string> = {
-  AWS_OWNED_KEY: 'AWS owned key',
-  CUSTOMER_MANAGED_KEY: 'Customer managed key',
-};
 
 function formatDeletionProtection(value: UserPoolDetail['deletionProtection']): string {
   return value === 'ACTIVE' ? 'Active' : 'Inactive';
@@ -56,11 +52,8 @@ function DeletionProtectionContainer({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
-/**
- * Read-only: changing the key needs a KMS key, and Playground has no KMS client to create or
- * pick one with.
- */
 function EncryptionAtRestContainer({ pool }: { pool: UserPoolDetail }) {
+  const navigate = useNavigate();
   const { keyType, kmsKeyArn } = pool.keyConfiguration;
   return (
     <Container
@@ -69,6 +62,14 @@ function EncryptionAtRestContainer({ pool }: { pool: UserPoolDetail }) {
           variant="h2"
           info={<InfoLink topic="Encryption at rest" />}
           description="Cognito encrypts user pool data at rest with this key."
+          actions={
+            <Button
+              ariaLabel="Edit encryption at rest"
+              onClick={() => navigate(poolsPaths.editEncryption(pool.id))}
+            >
+              Edit
+            </Button>
+          }
         >
           Encryption at rest
         </Header>

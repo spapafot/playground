@@ -8,9 +8,8 @@ import { cognitoPaths, type PoolSection } from '../cognito-paths';
 const POOL_CRUMB_INDEX = 1;
 
 /**
- * The console's pool side navigation, with only the items Playground builds. Left out: MCP
- * auth (no emulator API), the whole Security section (AWS WAF, threat protection, log
- * streaming), Multi-Region replication and Point-in-time recovery.
+ * The console's pool side navigation, with only the items Playground builds. Left out, as the
+ * emulator does not support them: MCP auth, Multi-Region replication and Point-in-time recovery.
  */
 export function buildPoolNavItems(
   poolId: string,
@@ -58,6 +57,15 @@ export function buildPoolNavItems(
         link('Sign-up', 'signUp'),
         link('Social and external providers', 'providers'),
         link('Extensions', 'extensions'),
+      ],
+    },
+    {
+      type: 'section',
+      text: 'Security',
+      items: [
+        link('AWS WAF', 'awsWaf'),
+        link('Threat protection', 'threatProtection'),
+        link('Log streaming', 'logStreaming'),
       ],
     },
     {

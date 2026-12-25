@@ -3,14 +3,14 @@ import { useId } from 'react';
 
 interface GroupCheckboxProps {
   label: string;
-  description: string;
+  description?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }
 
 /**
- * One of several checkboxes in a form field. By default each would take the ID and the label of
- * the field, which belong to one control.
+ * A checkbox in a form field that has a label of its own. By default it would take the ID and the
+ * label of the field, which belong to one control.
  */
 export function GroupCheckbox({ label, description, checked, onChange }: GroupCheckboxProps) {
   return (

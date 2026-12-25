@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 
-import { dialogFailure } from '../../../../components/dialog-failure';
+import type { ApiError } from '../../../../api/client';
+import { saveFailure } from '../../../../api/use-loaded-state';
 import { type FailureMessage, useNotifications } from '../../../../shell/notifications';
 import { usePoolSettingMutation } from '../authentication-queries';
 
@@ -10,6 +11,8 @@ interface SettingsSaveOptions {
   returnPath: string;
   successMessage: string;
   failureHeader: string;
+  /** For a form that takes over a setting that was changed elsewhere, see useLoadedState. */
+  onRefused?: (error: ApiError) => void;
 }
 
 interface SettingsSave<Value> {
@@ -26,7 +29,7 @@ interface SettingsSave<Value> {
  */
 export function useSettingsSave<Value>(
   save: (poolId: string, value: Value) => Promise<void>,
-  { poolId, returnPath, successMessage, failureHeader }: SettingsSaveOptions,
+  { poolId, returnPath, successMessage, failureHeader, onRefused }: SettingsSaveOptions,
 ): SettingsSave<Value> {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -44,6 +47,7 @@ export function useSettingsSave<Value>(
           notify({ type: 'success', content: successMessage });
           navigate(returnPath);
         },
+        onError: onRefused,
       },
     );
   }
@@ -51,6 +55,6 @@ export function useSettingsSave<Value>(
   return {
     submit,
     isSaving: mutation.isPending,
-    failure: dialogFailure(mutation.error, failureHeader),
+    failure: saveFailure(mutation.error, failureHeader),
   };
 }

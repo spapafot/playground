@@ -37,7 +37,7 @@ Not captured (built from console conventions):
   - Section "Settings": "Feature plan", "Multi-Region replication" [New], "Point-in-time recovery", "Tags", "User pool security".
   - "Identity pools" at the bottom, outside the sections.
   - [New] is a badge after the link that opens a popover (content not captured).
-- **Playground pool nav:** the same order with the left-out items removed: no "MCP auth", no "Security" section (all three items left out), no "Multi-Region replication", no "Point-in-time recovery". The pool switcher is shown as the pool name (convention: a link to the overview), not a menu.
+- **Playground pool nav:** the same order with the left-out items removed: no "MCP auth", no "Multi-Region replication", no "Point-in-time recovery". The pool switcher is shown as the pool name (convention: a link to the overview), not a menu.
 - **Flashbar:** the console shows an info item "Introducing Multi-Region replication" / "You can now host a replica of your user pool in a second AWS Region. Multi-Region replication includes DNS failover and automatic sync of your user directory between instances." with "Get started" and "Dismiss" on the list and the overview. Left out (replication is not built).
 - **Info links:** "Info" with aria-label `Display more information in the sidebar about the topic: <topic>.`. The console's help panel was empty in every capture; Playground's `InfoLink` opens the service help.
 - **Dates:** the list shows relative times ("`<n>` weeks ago", "`<n>` months ago"); the overview shows `November 8, 2026 at 18:46 GMT+2` (local time, 24-hour clock).
@@ -48,27 +48,31 @@ Not captured (built from console conventions):
 
 All under `/cognito`. Static segments come before parameters. `:poolId` is the user pool id.
 
-| Path                                                                                                                   | Page                                                                 | Area           |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------- |
-| `/cognito/user-pools`                                                                                                  | User pools list, tab "User pools"                                    | pools          |
-| `/cognito/user-pools/provisioned-limits`                                                                               | User pools list, tab "Provisioned limits"                            | pools          |
-| `/cognito/set-up-your-application`                                                                                     | Set up resources for your application                                | pools          |
-| `/cognito/user-pools/:poolId/overview`                                                                                 | Overview                                                             | pools          |
-| `/cognito/user-pools/:poolId/applications/app-clients[/...]`                                                           | App clients, create, details, edit                                   | applications   |
-| `/cognito/user-pools/:poolId/applications/resource-servers[/...]`                                                      | Resource servers, create, edit                                       | applications   |
-| `/cognito/user-pools/:poolId/user-management/users[/create, /create-import-job, /details/:userName[/edit-attributes]]` | Users, Create user, Create import job, user details, Edit attributes | users-groups   |
-| `/cognito/user-pools/:poolId/user-management/groups[/create, /details/:groupName[/edit]]`                              | Groups, Create group, group details, Edit group                      | users-groups   |
-| `/cognito/user-pools/:poolId/authentication/authentication-methods[/edit/...]`                                         | Authentication methods and its Edit pages                            | authentication |
-| `/cognito/user-pools/:poolId/authentication/sign-in[/edit/...]`                                                        | Sign-in and its Edit pages                                           | authentication |
-| `/cognito/user-pools/:poolId/authentication/sign-up[/...]`                                                             | Sign-up, its Edit pages, Add custom attributes                       | authentication |
-| `/cognito/user-pools/:poolId/authentication/social-and-custom-providers[/add, /details/:providerName[/edit]]`          | Providers, Add identity provider, provider details, Edit             | providers      |
-| `/cognito/user-pools/:poolId/authentication/extensions[/lambda/create, /lambda/:trigger/edit]`                         | Extensions, Add / Edit Lambda trigger                                | providers      |
-| `/cognito/user-pools/:poolId/branding/domain[/...]`                                                                    | Domain, Create / Edit Cognito domain                                 | applications   |
-| `/cognito/user-pools/:poolId/branding/managed-login[/...]`                                                             | Managed login (tabs), Create a style, Create terms document          | applications   |
-| `/cognito/user-pools/:poolId/branding/message-templates[/...]`                                                         | Message templates, Edit                                              | authentication |
-| `/cognito/user-pools/:poolId/settings/feature-plan`                                                                    | Feature plan                                                         | pools          |
-| `/cognito/user-pools/:poolId/settings/tags`                                                                            | Tags                                                                 | pools          |
-| `/cognito/user-pools/:poolId/settings/user-pool-security[/edit/deletion-protection]`                                   | User pool security, Edit deletion protection                         | pools          |
+| Path                                                                                                                   | Page                                                                  | Area           |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------- |
+| `/cognito/user-pools`                                                                                                  | User pools list, tab "User pools"                                     | pools          |
+| `/cognito/user-pools/provisioned-limits`                                                                               | User pools list, tab "Provisioned limits"                             | pools          |
+| `/cognito/set-up-your-application`                                                                                     | Set up resources for your application                                 | pools          |
+| `/cognito/user-pools/:poolId/overview`                                                                                 | Overview                                                              | pools          |
+| `/cognito/user-pools/:poolId/applications/app-clients[/...]`                                                           | App clients, create, details, edit                                    | applications   |
+| `/cognito/user-pools/:poolId/applications/resource-servers[/...]`                                                      | Resource servers, create, edit                                        | applications   |
+| `/cognito/user-pools/:poolId/user-management/users[/create, /create-import-job, /details/:userName[/edit-attributes]]` | Users, Create user, Create import job, user details, Edit attributes  | users-groups   |
+| `/cognito/user-pools/:poolId/user-management/groups[/create, /details/:groupName[/edit]]`                              | Groups, Create group, group details, Edit group                       | users-groups   |
+| `/cognito/user-pools/:poolId/authentication/authentication-methods[/edit/...]`                                         | Authentication methods and its Edit pages                             | authentication |
+| `/cognito/user-pools/:poolId/authentication/sign-in[/edit/...]`                                                        | Sign-in and its Edit pages                                            | authentication |
+| `/cognito/user-pools/:poolId/authentication/sign-up[/...]`                                                             | Sign-up, its Edit pages, Add custom attributes                        | authentication |
+| `/cognito/user-pools/:poolId/authentication/social-and-custom-providers[/add, /details/:providerName[/edit]]`          | Providers, Add identity provider, provider details, Edit              | providers      |
+| `/cognito/user-pools/:poolId/authentication/extensions[/lambda/create, /lambda/:trigger/edit]`                         | Extensions, Add / Edit Lambda trigger                                 | providers      |
+| `/cognito/user-pools/:poolId/branding/domain[/...]`                                                                    | Domain, Create / Edit Cognito domain                                  | applications   |
+| `/cognito/user-pools/:poolId/branding/managed-login[/...]`                                                             | Managed login (tabs), Create a style, Create terms document           | applications   |
+| `/cognito/user-pools/:poolId/branding/message-templates[/...]`                                                         | Message templates, Edit                                               | authentication |
+| `/cognito/user-pools/:poolId/settings/feature-plan`                                                                    | Feature plan                                                          | pools          |
+| `/cognito/user-pools/:poolId/settings/tags`                                                                            | Tags                                                                  | pools          |
+| `/cognito/user-pools/:poolId/settings/user-pool-security[/edit/deletion-protection]`, `[/edit/encryption-at-rest]`     | User pool security, Edit deletion protection, Edit encryption at rest | pools          |
+| `/cognito/user-pools/:poolId/security/aws-waf[/edit/acl]`                                                              | AWS WAF, Edit AWS WAF                                                 | security       |
+| `/cognito/user-pools/:poolId/security/threat-protection[/edit/enforcement-mode]`, `[/edit/risk-responses]`             | Threat protection, Edit enforcement mode, Edit risk responses         | security       |
+| `/cognito/user-pools/:poolId/security/log-streaming[/edit/user-activity-logs]`                                         | Log streaming, Edit user activity log export                          | security       |
+| `/cognito/user-pools/:poolId/applications/app-clients/:clientId/edit/threat-protection`                                | Edit threat protection                                                | security       |
 
 ## User pools list
 
@@ -269,10 +273,44 @@ Capture `admin/cognito/11-extensions`. H1 "Extensions" + Info.
 - Playground adds an info alert that the emulator may not invoke every trigger (convention). "Attached Lambda function" links to the Playground function page. "Trigger event version" (convention): "Basic features" (V1_0), "Basic features + access token customization" (V2_0), "Basic features + access token customization for user and machine identities" (V3_0), "-" without a version. "Add Lambda trigger" is disabled once all ten triggers are attached.
 - Add and Edit Lambda trigger (convention, `.../extensions/lambda/create`, `.../extensions/lambda/:trigger/edit`): "Trigger type" tiles for the groups "Sign-up", "Authentication", "Custom authentication", "Messaging", "Migration", then the group's triggers (attached ones are not offered on Add); "Assign Lambda function" from the Playground Lambda functions with an external "Create Lambda function" link; "Trigger event version" for Pre token generation (V2 and V3 disabled on Lite). Saving sets PreTokenGeneration and PreTokenGenerationConfig to the same function. The console's lambda:AddPermission grant is not made (the emulator does not need it).
 
-## AWS WAF, Threat protection, Log streaming (left out)
+## Security
 
-- `12-aws-waf`: H1 "AWS WAF", container "WAF settings" with "Status" "Inactive" and "Edit". Left out: WAF (wafv2) is not a Playground service.
-- `13-threat-protection`, `14-log-streaming`: Plus-plan upsell banners ("Switch to the **Plus plan** to use threat protection!", "Switch to the **Plus plan** to export user activity logs!", "Switch to Plus", "View plans") and the list "Why should I switch to Plus plan?". Left out by decision for this session, although the emulator implements SetRiskConfiguration and SetLogDeliveryConfiguration (see "Emulator behaviour").
+Section "Security" of the pool navigation: "AWS WAF", "Threat protection", "Log streaming". The Edit pages, and everything that a Plus plan user pool shows, are built without a capture, with the names that the Amazon Cognito developer guide uses.
+
+### AWS WAF
+
+Capture `admin/cognito/12-aws-waf`. H1 "AWS WAF" + Info.
+
+- **Container "WAF settings"** + Info + "Edit" (aria-label "Edit AWS WAF"). Description "Use AWS WAF web ACLs to monitor requests to your user pool." "Status" "Inactive" (grey) or "Active" (green, convention), and then "Web ACL" with its name.
+- **Edit AWS WAF** (`.../security/aws-waf/edit/acl`): the checkbox "Use AWS WAF with your user pool" and the select "AWS WAF web ACL" with a refresh button. It lists the regional web ACLs. A web ACL that is associated but not listed stays selected. Playground has no AWS WAF pages, so an empty list names the AWS CLI command that creates a web ACL (`aws wafv2 create-web-acl --scope REGIONAL`). The console's "Create web ACL in AWS WAF" is left out.
+- Deleting a user pool takes its web ACL off first, and puts it back when the user pool cannot be deleted.
+
+### Threat protection
+
+Capture `admin/cognito/13-threat-protection`, a user pool without the Plus plan. H1 "Threat protection" + Info.
+
+- **Without the Plus plan:** "Switch to the **Plus plan** to use threat protection!", "This feature is offered in the Plus plan. To access new features, switch your feature plan." + "Learn more" (external), the primary button "Switch to Plus" (the dialog of the Feature plan page) and the link "View plans" (the Feature plan page). Below it the open section "Why should I switch to Plus plan?" in two columns, each with an Info link:
+  - "Protect against malicious sign-in attempts" / "Determine if a user's session has unusual behavior that suggests malicious activity. Configure your user pool to automatically respond and secure the user account."
+  - "Protect against unsafe passwords" / "Determine if a user's password is on a list of leaked credentials and take action against the risk."
+  - "Log and analyze user activity" / "Generate logs, risk ratings, and CloudWatch metrics from user authentication activity in your user pool."
+  - "Monitor authentication activities for analysis", with the text of the first one.
+  - "Extend your recovery window to 14 days" / "Recover your users, groups, MFA settings, and passkeys for up to 14 days in the past." Left out: the emulator has no point-in-time recovery. The pictures are left out too.
+- **With the Plus plan** (convention): an info alert says what the emulator does with these settings. Container "Enforcement mode" + "Edit": "Standard authentication" and "Custom authentication", each "No enforcement", "Audit only" or "Full function". Container "Risk responses" + "Edit" with the groups "Compromised credentials", "Adaptive authentication" and "IP address exceptions".
+- **Edit enforcement mode** (`.../edit/enforcement-mode`): one radio group for each. Only the one that changed is sent. "No enforcement" is disabled for custom authentication once that is on, as Cognito has no value for it.
+- **Edit risk responses** (`.../edit/risk-responses`):
+  - "Compromised credentials configuration": "Cognito defaults" or "Custom" with "Event detection" ("Sign-in", "Sign-up", "Password change") and "Compromised credentials response" ("Block sign-in", "Allow sign-in").
+  - "Adaptive authentication configuration": "Cognito defaults" or "Custom" with "Low risk", "Medium risk" and "High risk": "Allow sign-in", "Optional MFA", "Require MFA" or "Block sign-in", and "Notify user". A higher risk cannot have a weaker response than a lower one. With a "Notify user" on: "FROM email address", "FROM sender name - optional", "REPLY-TO email address - optional" and "Email templates" with a custom message for an allowed sign-in, MFA and a blocked sign-in (subject 1 to 140 characters, HTML and plaintext 6 to 20,000 characters).
+  - "IP address exceptions": the lists "Always-allow" and "Always-block" in CIDR notation, up to 200 ranges each.
+- **App client details** (Plus plan only): the container "Threat protection" + "Edit" shows the app client's own risk responses, or "This app client uses the risk responses of its user pool.". Its Edit page (`.../app-clients/<client id>/edit/threat-protection`) starts with "Use the settings of the user pool" / "Use settings for this app client". The own settings start from the ones of the user pool. At least one of them must be custom, as Cognito keeps no empty configuration.
+- **Saves:** an app or a user can change the settings while the form is open. The IP ranges of both sides are merged. Any other setting that the user changed too is refused at first (409): the form then shows the new settings with the user's changes on top and names them, and a second save goes through. Stored settings that the form would not take as new ones do not block a save.
+
+### Log streaming
+
+Capture `admin/cognito/14-log-streaming`, a user pool without the Plus plan: the same offer with "Switch to the **Plus plan** to export user activity logs!".
+
+- **With the Plus plan** (convention): container "Export user activity logs" + "Edit" with "Logging status" "Inactive" or "Active" and the destination, a link to its page for a log group or a bucket.
+- **Edit user activity log export** (`.../edit/user-activity-logs`): "Logging status" with the checkbox "Activate user activity log export", and "Logging destination" "CloudWatch log group", "Amazon Data Firehose stream" or "S3 bucket". The log group and the bucket are selects with a refresh button and "Create" (new tab). The stream is an ARN field: Playground has no Amazon Data Firehose pages.
+- The logs about messages that could not be delivered (`userNotification`) are not in the console. A save keeps them when another tool has set them.
 
 ## Domain
 
@@ -334,7 +372,7 @@ Convention: H1 "Tags", a `TagsTable` "Tags (`<n>`)" with "Manage tags" opening `
 Convention, from the console's links (`.../user-pool-security/edit/encryption-at-rest`):
 
 - Container "Deletion protection" + "Edit" (full page `.../user-pool-security/edit/deletion-protection`, checkbox "Activate deletion protection"): "Deletion protection" "Active" / "Inactive" (UpdateUserPool `DeletionProtection`). Flash "Deletion protection for user pool `<name>` updated.".
-- Container "Encryption at rest", read-only: "Encryption key type" "AWS owned key" / "Customer managed key", "KMS key ARN". Editing is left out: Playground has no KMS client, so customer managed keys were not probed.
+- Container "Encryption at rest" + "Edit": "Encryption key type" "AWS owned key" / "Customer managed key", "KMS key ARN". The edit page (`.../user-pool-security/edit/encryption-at-rest`) has the two key types and, for a customer managed key, the shared KMS key field and the expandable "Key policy statement for Cognito". Cognito takes only the ARN of a key, and refuses a key whose policy does not let it use the key.
 
 ## Identity pools
 
@@ -450,7 +488,12 @@ Probe scripts ran against the running emulator with SDK v3 (`@aws-sdk/client-cog
 - **Deletion protection:** DeleteUserPool on a protected pool answers 400 InvalidParameterException "The user pool cannot be deleted because deletion protection is activated. Deletion protection must be inactivated first."
 - **Well-known endpoints:** `https://127.0.0.1:9297/<pool id>/.well-known/openid-configuration` and `/jwks.json` answer 200; the issuer and endpoints in the document use the emulator host.
 - **Feature plans:** UserPoolTier switches between LITE, ESSENTIALS and PLUS. The emulator gates features: setting LITE while choice-based sign-in (EMAIL_OTP) is on answers FeatureUnavailableInTierException "The following features need to be disabled for the LITE pricing tier configured: Choice Based Authentication". A PLUS pool with a risk configuration can go back to ESSENTIALS. PasswordHistorySize stayed accepted on LITE.
-- **Plus-only, recorded for the coverage file:** SetRiskConfiguration works on a PLUS pool; GetLogDeliveryConfiguration answers an empty list; AdminListUserAuthEvents answers UserPoolAddOnNotEnabledException even on PLUS without advanced security; CreateUserPoolReplica refuses a pool without a customer-managed KMS key.
+- **Replica:** CreateUserPoolReplica refuses a pool without a customer-managed KMS key.
+- **Threat protection:** needs the PLUS plan. Turning on the standard authentication mode without a mode for custom authentication sets that one to AUDIT. CustomAuthMode has no value for "off" and stays when a request leaves it out. The emulator rates every sign-in as NoRisk and never finds compromised credentials, so the adaptive and the compromised credentials responses are only stored. With the mode ENFORCED, a sign-in from an always-block range is refused (NotAuthorizedException).
+- **Risk configuration:** SetRiskConfiguration clears each part that the request leaves out. With only a client ID it clears the app client's settings, and DescribeRiskConfiguration then answers no configuration. Any text passes as an IP range. An SES identity whose policy does not name `cognito-idp.amazonaws.com` is refused (InvalidEmailRoleAccessPolicyException).
+- **Log delivery:** the logs do arrive, in a log group (one stream per user pool) or as a gzip file in a bucket. SetLogDeliveryConfiguration replaces the whole list and refuses a log group ARN that ends in `:*`. `userAuthEvents` needs the PLUS plan, `userNotification` takes only a log group.
+- **AWS WAF:** a web ACL filters the public operations of the user pools API (ForbiddenException, 403), but not the managed login pages. The association outlives a deleted user pool, and the web ACL can then never be deleted.
+- **Encryption at rest:** UpdateUserPool checks the key policy for `kms:DescribeKey` and `kms:Decrypt`, and refuses a key ID, an alias and a key that does not exist. AWS_OWNED_KEY goes back to the default.
 - **Provisioned limits:** GetProvisionedLimit needs `LimitDefinition: { LimitClass: 'API_CATEGORY', Attributes: { Category } }`. Seven categories answer, with ProvisionedLimitValue equal to FreeLimitValue: UserAuthentication 120, UserCreation 50, UserFederation 25, UserAccountRecovery 30, UserRead 120, UserUpdate 25, UserResourceRead 50. Others answer "Unknown API_CATEGORY category".
 - **App clients:** a client with `AllowedOAuthFlowsUserPoolClient: true` must have AllowedOAuthFlows and AllowedOAuthScopes; `client_credentials` needs a resource server scope. A new client without auth flows gets `ALLOW_REFRESH_TOKEN_AUTH`, `ALLOW_USER_SRP_AUTH`, `ALLOW_CUSTOM_AUTH`. Defaults: RefreshTokenValidity 30 (days), AuthSessionValidity 3 (minutes), EnableTokenRevocation true, PreventUserExistenceErrors `LEGACY`; access and ID token validity are absent (the console's defaults are 60 minutes). OAuth scopes come back sorted. Client secrets: ListUserPoolClientSecrets lists the original secret, AddUserPoolClientSecret adds a second, DeleteUserPoolClientSecret removes one.
 - **Resource servers:** create, describe, list, update (replaces the scopes) and delete work; the scope order is kept.

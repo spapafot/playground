@@ -18,7 +18,6 @@ describe('UserPoolSecurityPage', () => {
     expect(await screen.findByText('Inactive')).toBeInTheDocument();
     expect(screen.getByText('AWS owned key')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit deletion protection' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Edit encryption/ })).not.toBeInTheDocument();
   });
 
   it('should show a customer managed key with its ARN', async () => {
@@ -65,6 +64,35 @@ describe('UserPoolSecurityPage', () => {
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', poolsApiUrls.deletionProtection())).toEqual([
       { deletionProtection: 'ACTIVE' },
+    ]);
+  });
+
+  it('should encrypt the pool with a customer managed key, by its ARN', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const encryptionUrl = `${cognitoApiUrls.userPool()}/encryption`;
+    const fetchMock = mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
+      [`PUT ${encryptionUrl}`]: { status: 204 },
+      '/api/kms/keys?manager=customer': { body: { keys: [] } },
+    });
+    renderApp(SECURITY_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit encryption at rest' }));
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /Customer managed key/ }));
+    const keyField = screen.getByRole('combobox', { name: 'AWS KMS key' });
+    await user.type(keyField, 'alias/lc-cog');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/does not take a key ID or an alias/)).toBeVisible();
+    await user.clear(keyField);
+    await user.type(keyField, KMS_KEY_ARN);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(/Encryption at rest for user pool .* updated/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', encryptionUrl)).toEqual([
+      { keyType: 'CUSTOMER_MANAGED_KEY', kmsKeyArn: KMS_KEY_ARN },
     ]);
   });
 

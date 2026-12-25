@@ -7,10 +7,10 @@ import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { GroupCheckbox } from '../../components/GroupCheckbox';
 import type { ProviderKind } from '../identity-pool-types';
 import { PROVIDER_SOURCES } from '../provider-sources';
 import type { CreateIdentityPoolValues, TrustErrors } from './create-identity-pool-form';
-import { GroupCheckbox } from './GroupCheckbox';
 
 const ACCESS_COLUMNS = 2;
 const SOURCE_COLUMNS = 3;

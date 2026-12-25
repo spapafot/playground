@@ -1,4 +1,4 @@
-import type { UserPoolTier } from '../cognito-types';
+import type { UserPoolDetail, UserPoolTier } from '../cognito-types';
 
 const MAX_NAME_LENGTH = 128;
 /** PoolName and ClientName share this pattern in AWS and the emulator. */
@@ -30,3 +30,8 @@ const TIER_NAMES: Record<UserPoolTier, string> = {
 export function formatTier(tier: UserPoolTier): string {
   return TIER_NAMES[tier];
 }
+
+export const KEY_TYPE_NAMES: Record<UserPoolDetail['keyConfiguration']['keyType'], string> = {
+  AWS_OWNED_KEY: 'AWS owned key',
+  CUSTOMER_MANAGED_KEY: 'Customer managed key',
+};

@@ -16,6 +16,7 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCognitoDateTime } from '../../cognito-format';
+import { ClientThreatProtection } from '../../security/threat-protection/ClientThreatProtection';
 import { applicationsPaths } from '../applications-paths';
 import { useAppClient } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
@@ -210,6 +211,7 @@ export function AppClientDetailPage() {
         {appClient && <InformationContainer poolId={poolId} appClient={appClient} />}
         {appClient && <LoginPagesContainer poolId={poolId} appClient={appClient} />}
         {appClient && <AttributePermissionsTable poolId={poolId} appClient={appClient} />}
+        {appClient && <ClientThreatProtection poolId={poolId} clientId={clientId} />}
         {appClient?.clientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
       </SpaceBetween>
     </ContentLayout>

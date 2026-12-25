@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type { DeletionProtection, UserPoolSummary } from '../cognito-types';
 import { userPoolApiPath } from '../cognito-queries';
 import type {
+  EncryptionKeyInput,
   ProvisionedLimit,
   ProvisionedLimitCategory,
   SetUpApplicationInput,
@@ -35,6 +36,10 @@ export const poolsApi = {
       method: 'PUT',
       body: { deletionProtection },
     }),
+
+  /** The key policy must let Cognito use a customer managed key. */
+  setEncryptionKey: (poolId: string, key: EncryptionKeyInput): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/encryption`, { method: 'PUT', body: key }),
 
   getTags: async (poolId: string): Promise<Record<string, string>> =>
     (await request<{ tags: Record<string, string> }>(`${userPoolApiPath(poolId)}/tags`)).tags,
