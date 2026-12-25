@@ -112,3 +112,18 @@ export function assertNotChangedByBoth<Settings extends object>(
   });
   if (isInConflict) throw changedSinceOpenedError(subject);
 }
+
+/**
+ * Refuses an edit of settings that were switched on or off elsewhere meanwhile, such as logging:
+ * mergeEdit would switch them back.
+ */
+export function assertSameSwitch<Settings extends object>(
+  subject: string,
+  { current, edited, loaded }: { current: Settings; edited: Settings; loaded?: Settings },
+  field: keyof Settings,
+): void {
+  if (!loaded || isDeepStrictEqual(edited[field], loaded[field])) return;
+  if (isDeepStrictEqual(edited[field], current[field])) return;
+  const [wasOn, isOn] = [loaded[field] !== undefined, current[field] !== undefined];
+  if (wasOn !== isOn) throw changedSinceOpenedError(subject);
+}

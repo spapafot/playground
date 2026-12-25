@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertNotChangedByBoth, mergeEdit } from './merge-edit.js';
+import { assertNotChangedByBoth, assertSameSwitch, mergeEdit } from './merge-edit.js';
 
 interface Settings {
   description?: string;
@@ -92,6 +92,30 @@ describe('mergeEdit of a field with settings of its own', () => {
     expect(mergeEdit<Nested>(loaded, { destination: null }, loaded, nested)).toEqual({
       destination: null,
     });
+  });
+});
+
+describe('assertSameSwitch', () => {
+  interface Logs {
+    logging?: { level: string };
+  }
+  const ON: Logs = { logging: { level: 'INFO' } };
+  const ERRORS_ONLY: Logs = { logging: { level: 'ERROR' } };
+  const OFF: Logs = {};
+
+  function save(loaded: Logs, current: Logs, edited: Logs) {
+    return () => assertSameSwitch('The logs', { current, edited, loaded }, 'logging');
+  }
+
+  it('should refuse an edit of settings that were switched on or off elsewhere', () => {
+    expect(save(ON, OFF, ERRORS_ONLY)).toThrow('The logs changed');
+    expect(save(OFF, ON, ERRORS_ONLY)).toThrow('The logs changed');
+  });
+
+  it('should take an untouched setting, the same switch and a change of its details', () => {
+    expect(save(ON, OFF, ON)).not.toThrow();
+    expect(save(ON, OFF, OFF)).not.toThrow();
+    expect(save(ON, ERRORS_ONLY, OFF)).not.toThrow();
   });
 });
 
