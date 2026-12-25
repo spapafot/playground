@@ -31,8 +31,8 @@ import type {
   EvaluationJob,
   EvaluationJobSummary,
   Project,
-  ProjectInput,
   ProjectSummary,
+  UpdateProjectInput,
 } from './build-assess-types';
 
 const DATA_AUTOMATION_KEY = bedrockKeys.area('data-automation');
@@ -83,7 +83,7 @@ export function useCreateProject() {
 
 export function useUpdateProject() {
   return useBedrockMutation(
-    ({ arn, input }: { arn: string; input: ProjectInput }) => updateProject(arn, input),
+    ({ arn, input }: { arn: string; input: UpdateProjectInput }) => updateProject(arn, input),
     () => [PROJECTS_KEY],
   );
 }
@@ -131,7 +131,8 @@ export function useCreateBlueprint() {
 
 export function useUpdateBlueprintSchema() {
   return useBedrockMutation(
-    ({ arn, schema }: { arn: string; schema: string }) => updateBlueprintSchema(arn, schema),
+    ({ arn, ...input }: { arn: string; schema: string; loaded: string }) =>
+      updateBlueprintSchema(arn, input),
     () => [BLUEPRINTS_KEY],
   );
 }

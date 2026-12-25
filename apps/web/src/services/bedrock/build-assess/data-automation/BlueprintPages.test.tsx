@@ -2,7 +2,15 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import {
   API,
   BLUEPRINT_ARN,
@@ -86,6 +94,36 @@ describe('BlueprintsPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', addPath)).toEqual([
       { blueprintArns: [BLUEPRINT_ARN, PHOTO_BLUEPRINT_ARN] },
     ]);
+  });
+
+  it('should show in the dialog why blueprints could not be added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The project is being updated.';
+    mockApi({
+      [API.blueprints]: { body: { blueprints: [createBlueprintSummary()] } },
+      [API.projects]: { body: { projects: [createProjectSummary()] } },
+      [`POST ${API.project(PROJECT_ARN)}/blueprints`]: {
+        status: 409,
+        body: errorBody('ConflictException', message),
+      },
+    });
+    renderApp(PAGES.blueprints);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-invoice' }));
+    await user.click(screen.getByRole('button', { name: 'Add to project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to an existing project' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add to project' });
+    await user.click(within(dialog).getByRole('button', { name: /Project/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /lc-invoices/ }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add to project' }));
+
+    // Assert
+    await expectErrorInDialog('Add to project', {
+      header: 'Failed to add blueprints to the project',
+      message,
+    });
   });
 
   it('should open Create project with the selected blueprints for a new project', async () => {
@@ -252,7 +290,44 @@ describe('BlueprintDetailsPage', () => {
     // Assert
     expect(await screen.findByText('Blueprint lc-invoice updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', API.blueprint(BLUEPRINT_ARN))).toEqual([
-      { schema: newSchema },
+      { schema: newSchema, loaded: SCHEMA },
     ]);
+  });
+
+  it('should show the stored schema after a change made elsewhere and save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typedSchema = '{"class":"Receipt"}';
+    const storedSchema = '{"class":"CreditNote"}';
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${API.blueprint(BLUEPRINT_ARN)}`,
+        save: `PUT ${API.blueprint(BLUEPRINT_ARN)}`,
+        before: { blueprint: createBlueprint() },
+        after: { blueprint: createBlueprint({ schema: storedSchema }) },
+        saved: { status: 200, body: { blueprint: createBlueprint({ schema: typedSchema }) } },
+      }),
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+    });
+    renderApp(`${PAGES.blueprint(BLUEPRINT_ARN)}/edit`);
+    fireEvent.change(await screen.findByLabelText('Blueprint schema'), {
+      target: { value: typedSchema },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const stored = await screen.findByLabelText('Stored schema', { selector: 'pre' });
+    const editor = screen.getByLabelText('Blueprint schema');
+
+    // Act
+    const typedAfterRefusal = (editor as HTMLTextAreaElement).value;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(stored).toHaveTextContent('CreditNote');
+    expect(typedAfterRefusal).toBe(typedSchema);
+    expect(await screen.findByText('Blueprint lc-invoice updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', API.blueprint(BLUEPRINT_ARN))[1]).toEqual({
+      schema: typedSchema,
+      loaded: storedSchema,
+    });
   });
 });

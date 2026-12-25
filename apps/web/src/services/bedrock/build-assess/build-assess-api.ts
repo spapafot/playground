@@ -11,8 +11,8 @@ import type {
   EvaluationJob,
   EvaluationJobSummary,
   Project,
-  ProjectInput,
   ProjectSummary,
+  UpdateProjectInput,
 } from './build-assess-types';
 
 const PROJECTS_PATH = `${BEDROCK_API_PATH}/data-automation/projects`;
@@ -44,9 +44,9 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
   return body.project;
 }
 
-export async function updateProject(arn: string, input: ProjectInput): Promise<Project> {
+export async function updateProject(arn: string, input: UpdateProjectInput): Promise<Project> {
   const body = await request<{ project: Project }>(projectApiPath(arn), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return body.project;
@@ -79,10 +79,14 @@ export async function createBlueprint(input: CreateBlueprintInput): Promise<Blue
   return body.blueprint;
 }
 
-export async function updateBlueprintSchema(arn: string, schema: string): Promise<Blueprint> {
+/** `loaded` is the schema that the form was opened with; a save from an older one is refused. */
+export async function updateBlueprintSchema(
+  arn: string,
+  input: { schema: string; loaded: string },
+): Promise<Blueprint> {
   const body = await request<{ blueprint: Blueprint }>(blueprintApiPath(arn), {
     method: 'PUT',
-    body: { schema },
+    body: input,
   });
   return body.blueprint;
 }

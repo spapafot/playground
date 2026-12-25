@@ -33,7 +33,27 @@ export function validateName(name: string, resourceLabel: string): string | null
   return null;
 }
 
-export function validateProjectForm(values: ProjectFormValues): ProjectFormErrors {
+/**
+ * `openedWith` are the values of an existing project. One that the form would refuse but that did
+ * not change must not block the other changes, such as a project without document output.
+ */
+export function validateProjectForm(
+  values: ProjectFormValues,
+  openedWith?: ProjectFormValues,
+): ProjectFormErrors {
+  const errors = projectFormErrors(values);
+  if (!openedWith) return errors;
+  const stored = projectFormErrors(openedWith);
+  return {
+    // Projects can't be renamed
+    name: null,
+    description: errors.description,
+    granularity: stored.granularity ? null : errors.granularity,
+    textFormats: stored.textFormats ? null : errors.textFormats,
+  };
+}
+
+function projectFormErrors(values: ProjectFormValues): ProjectFormErrors {
   const { document } = values.standardOutput;
   return {
     name: validateName(values.name, 'project'),

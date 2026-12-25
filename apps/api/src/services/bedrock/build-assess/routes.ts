@@ -106,6 +106,18 @@ const projectSchema = z.object({
 
 const createProjectSchema = projectSchema.extend({ name: dataAutomationNameSchema });
 
+/** A field that is left out stays as it is; an empty description removes it. */
+const updateProjectSchema = z
+  .object({
+    description: z.string().max(MAX_PROJECT_DESCRIPTION_LENGTH),
+    standardOutput: standardOutputSchema,
+    blueprintArns: z.array(arnSchema).max(MAX_PROJECT_BLUEPRINTS),
+    loaded: z
+      .object({ standardOutput: standardOutputSchema, blueprintArns: z.array(z.string()) })
+      .partial(),
+  })
+  .partial();
+
 const addBlueprintsSchema = z.object({
   blueprintArns: z.array(arnSchema).min(1).max(MAX_PROJECT_BLUEPRINTS),
 });
@@ -118,7 +130,10 @@ const createBlueprintSchema = z.object({
   schema: schemaTextSchema,
 });
 
-const blueprintSchemaUpdateSchema = z.object({ schema: schemaTextSchema });
+const blueprintSchemaUpdateSchema = z.object({
+  schema: schemaTextSchema,
+  loaded: z.string().optional(),
+});
 
 const versionParamSchema = z.object({
   arn: z.string().min(1),
@@ -166,7 +181,7 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/data-automation/projects/:arn', async (c) =>
     c.json({ project: await getProject(context, c.req.param('arn')) }),
   );
-  routes.put('/data-automation/projects/:arn', validate('json', projectSchema), async (c) =>
+  routes.patch('/data-automation/projects/:arn', validate('json', updateProjectSchema), async (c) =>
     c.json({ project: await updateProject(context, c.req.param('arn'), c.req.valid('json')) }),
   );
   routes.delete('/data-automation/projects/:arn', async (c) => {
@@ -197,11 +212,7 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
     validate('json', blueprintSchemaUpdateSchema),
     async (c) =>
       c.json({
-        blueprint: await updateBlueprintSchema(
-          context,
-          c.req.param('arn'),
-          c.req.valid('json').schema,
-        ),
+        blueprint: await updateBlueprintSchema(context, c.req.param('arn'), c.req.valid('json')),
       }),
   );
   routes.delete('/data-automation/blueprints/:arn', async (c) => {

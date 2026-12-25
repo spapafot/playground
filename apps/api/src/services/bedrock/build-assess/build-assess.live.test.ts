@@ -1,5 +1,16 @@
+import {
+  CreateBlueprintCommand,
+  CreateDataAutomationProjectCommand,
+  GetBlueprintCommand,
+  GetDataAutomationProjectCommand,
+} from '@aws-sdk/client-bedrock-data-automation';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   BlueprintDto,
   BlueprintSummaryDto,
@@ -73,6 +84,8 @@ describeLive('Bedrock build-assess (live)', () => {
   const createdBlueprintArns: string[] = [];
   const createdProjectArns: string[] = [];
   const createdJobArns: string[] = [];
+  const createdKeyIds: string[] = [];
+  const { dataAutomation } = createLiveBedrockContext();
   let roleArn = '';
 
   async function send(path: string, method = 'GET', body?: unknown) {
@@ -174,6 +187,7 @@ describeLive('Bedrock build-assess (live)', () => {
         await waitForJob(arn, (status) => FINAL_JOB_STATUSES.has(status));
       await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: createdJobArns });
     }
+    for (const keyId of createdKeyIds) await deleteLiveKmsKey(app, keyId);
     await app.request(`/api/s3/buckets/${bucketName}/empty`, { method: 'POST' });
     await app.request(`/api/s3/buckets/${bucketName}`, { method: 'DELETE' });
     await app.request(`/api/iam/roles/${roleName}`, { method: 'DELETE' });
@@ -228,6 +242,88 @@ describeLive('Bedrock build-assess (live)', () => {
     expect((await send(blueprintPath(blueprint.arn))).status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should keep the KMS key of a blueprint and refuse an edit of an older schema', async () => {
+    // Arrange
+    const keyId = await createLiveKmsKey(app, uniqueName('lc-bedrock-build'));
+    createdKeyIds.push(keyId);
+    const { blueprint } = await dataAutomation().send(
+      new CreateBlueprintCommand({
+        blueprintName: uniqueName('lc-bedrock-build-kms'),
+        type: 'DOCUMENT',
+        schema: SCHEMA,
+        encryptionConfiguration: { kmsKeyId: keyId, kmsEncryptionContext: { team: 'lc' } },
+      }),
+    );
+    const blueprintArn = blueprint?.blueprintArn ?? '';
+    createdBlueprintArns.push(blueprintArn);
+    const read = async () =>
+      (await dataAutomation().send(new GetBlueprintCommand({ blueprintArn }))).blueprint;
+    const before = await read();
+
+    // Act
+    const saved = await send(blueprintPath(blueprintArn), 'PUT', {
+      schema: SCHEMA.replace('An invoice', 'A receipt'),
+      loaded: SCHEMA,
+    });
+    const stale = await send(blueprintPath(blueprintArn), 'PUT', {
+      schema: SCHEMA,
+      loaded: SCHEMA,
+    });
+    const after = await read();
+
+    // Assert
+    expect(before?.kmsKeyId).toContain(keyId);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(after).toEqual({
+      ...before,
+      schema: SCHEMA.replace('An invoice', 'A receipt'),
+      lastModifiedTime: after?.lastModifiedTime,
+    });
+  });
+
+  it(
+    'should keep the settings of a project that no form shows when its description changes',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName('lc-bedrock-build'));
+      createdKeyIds.push(keyId);
+      const { projectArn = '' } = await dataAutomation().send(
+        new CreateDataAutomationProjectCommand({
+          projectName: uniqueName('lc-bedrock-build-kms'),
+          projectStage: 'LIVE',
+          standardOutputConfiguration: {
+            document: {
+              extraction: { granularity: { types: ['WORD'] }, boundingBox: { state: 'ENABLED' } },
+            },
+          },
+          overrideConfiguration: { document: { splitter: { state: 'ENABLED' } } },
+          encryptionConfiguration: { kmsKeyId: keyId, kmsEncryptionContext: { team: 'lc' } },
+        }),
+      );
+      createdProjectArns.push(projectArn);
+      await waitForProject(projectArn);
+      const read = async () =>
+        (await dataAutomation().send(new GetDataAutomationProjectCommand({ projectArn }))).project;
+      const before = await read();
+
+      // Act
+      const saved = await send(projectPath(projectArn), 'PATCH', { description: 'Changed' });
+      await waitForProject(projectArn);
+      const after = await read();
+
+      // Assert
+      expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+      expect(before?.kmsKeyId).toContain(keyId);
+      expect(after).toEqual({
+        ...before,
+        projectDescription: 'Changed',
+        lastModifiedTime: after?.lastModifiedTime,
+      });
+    },
+    WAIT_TIMEOUT_MS,
+  );
+
   it(
     'should create a project, edit it, add a blueprint and delete it',
     async () => {
@@ -260,7 +356,7 @@ describeLive('Bedrock build-assess (live)', () => {
         description: 'Playground live test',
       });
 
-      const edited = await send(projectPath(project.arn), 'PUT', {
+      const edited = await send(projectPath(project.arn), 'PATCH', {
         description: 'Edited',
         standardOutput: {
           ...STANDARD_OUTPUT,

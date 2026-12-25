@@ -70,7 +70,9 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const deleteVersion = useDeleteBlueprintVersion();
-  const [selected, setSelected] = useState<BlueprintVersion | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  // Looked up in the current list, which a refresh may have changed
+  const selected = versions?.find(({ version }) => version === selectedVersion) ?? null;
   const [viewed, setViewed] = useState<BlueprintVersion | null>(null);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [deletingVersion, setDeletingVersion] = useState<BlueprintVersion | null>(null);
@@ -86,7 +88,7 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
             type: 'success',
             content: `Version ${version} of blueprint ${blueprint.name} deleted.`,
           });
-          setSelected(null);
+          setSelectedVersion(null);
         },
         onError: (mutationError) =>
           reportError(mutationError, `Failed to delete version ${version}`),
@@ -111,7 +113,9 @@ function VersionsTable({ blueprint }: { blueprint: Blueprint }) {
         loadingText="Loading versions"
         selectionType="single"
         selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0] ?? null)}
+        onSelectionChange={({ detail }) =>
+          setSelectedVersion(detail.selectedItems[0]?.version ?? null)
+        }
         ariaLabels={{
           selectionGroupLabel: 'Version selection',
           itemSelectionLabel: (_selection, version) => `Select version ${version.version}`,

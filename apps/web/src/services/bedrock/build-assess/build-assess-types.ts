@@ -75,6 +75,12 @@ export interface ProjectInput {
   blueprintArns: string[];
 }
 
+/** Only what the user changed. An empty description removes it. */
+export interface UpdateProjectInput extends Partial<ProjectInput> {
+  /** The settings that the form was opened with, for what the user changed in them. */
+  loaded: Pick<ProjectInput, 'standardOutput' | 'blueprintArns'>;
+}
+
 export interface CreateProjectInput extends ProjectInput {
   name: string;
 }

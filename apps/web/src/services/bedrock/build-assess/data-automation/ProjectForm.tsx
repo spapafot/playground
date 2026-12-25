@@ -27,6 +27,8 @@ interface ProjectFormProps {
   nameReadOnly?: boolean;
   submitLabel: string;
   isSubmitting: boolean;
+  /** Why the last save failed, above the buttons. */
+  saveError?: string;
   onSubmit: (values: ProjectFormValues) => void;
   onCancel: () => void;
 }
@@ -54,13 +56,14 @@ export function ProjectForm({
   nameReadOnly = false,
   submitLabel,
   isSubmitting,
+  saveError,
   onSubmit,
   onCancel,
 }: ProjectFormProps) {
   const [values, setValues] = useState<ProjectFormValues>(initialValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { data: blueprints, isPending, error } = useBlueprints();
-  const errors = validateProjectForm(values);
+  const errors = validateProjectForm(values, nameReadOnly ? initialValues : undefined);
   const shown = hasSubmitted ? errors : null;
   const options = blueprintOptions(blueprints ?? [], values.blueprintArns);
 
@@ -81,7 +84,7 @@ export function ProjectForm({
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">{title}</Header>}
-        errorText={standardOutputError ? 'Fix the errors in the Document tab.' : undefined}
+        errorText={standardOutputError ? 'Fix the errors in the Document tab.' : saveError}
         actions={
           <FormActions submitLabel={submitLabel} isSubmitting={isSubmitting} onCancel={onCancel} />
         }

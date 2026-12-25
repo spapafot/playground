@@ -322,7 +322,7 @@ describe('Bedrock build-assess routes', () => {
       const response = await callRoute(
         routes,
         `/data-automation/projects/${encodeURIComponent(PROJECT_ARN)}`,
-        'PUT',
+        'PATCH',
         {
           description: 'Receipts',
           standardOutput: STANDARD_OUTPUT,
@@ -346,6 +346,120 @@ describe('Bedrock build-assess routes', () => {
         overrideConfiguration: OVERRIDES,
       });
       expect(input).not.toHaveProperty('projectStage');
+    });
+
+    describe('PATCH with the settings the form was opened with', () => {
+      const LOADED_OUTPUT: StandardOutputSettings = {
+        document: {
+          granularity: ['PAGE'],
+          boundingBox: true,
+          generativeSummary: false,
+          textFormats: ['MARKDOWN'],
+          additionalFileFormat: false,
+        },
+        image: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+        video: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+        audio: {
+          extractionCategories: [],
+          speakerLabeling: false,
+          channelLabeling: false,
+          generativeFields: [],
+        },
+      };
+
+      async function patchProject(current: ReturnType<typeof project>, body: unknown) {
+        dataAutomationMock.on(GetDataAutomationProjectCommand).resolves({ project: current });
+        dataAutomationMock
+          .on(UpdateDataAutomationProjectCommand)
+          .resolves({ projectArn: PROJECT_ARN });
+        const response = await callRoute(
+          routes,
+          `/data-automation/projects/${encodeURIComponent(PROJECT_ARN)}`,
+          'PATCH',
+          body,
+        );
+        expect(response.status).toBe(200);
+        return dataAutomationMock.commandCalls(UpdateDataAutomationProjectCommand)[0]?.args[0]
+          .input;
+      }
+
+      it('should keep the stored settings and the KMS key when only the description changes', async () => {
+        // Arrange
+        const current = project({
+          kmsKeyId: 'lc-key',
+          kmsEncryptionContext: { team: 'lc' },
+          dataAutomationLibraryConfiguration: { libraries: [{ libraryArn: 'lc-library' }] },
+        });
+
+        // Act
+        const input = await patchProject(current, { description: 'Receipts' });
+
+        // Assert
+        expect(input).toEqual({
+          projectArn: PROJECT_ARN,
+          projectDescription: 'Receipts',
+          standardOutputConfiguration: current.standardOutputConfiguration,
+          customOutputConfiguration: current.customOutputConfiguration,
+          overrideConfiguration: OVERRIDES,
+          dataAutomationLibraryConfiguration: { libraries: [{ libraryArn: 'lc-library' }] },
+          encryptionConfiguration: {
+            kmsKeyId: 'lc-key',
+            kmsEncryptionContext: { team: 'lc' },
+          },
+        });
+      });
+
+      it('should keep blueprints and output settings that were changed meanwhile', async () => {
+        // Arrange
+        const addedElsewhere = { blueprintArn: OTHER_BLUEPRINT_ARN, blueprintVersion: '2' };
+        const current = project({
+          customOutputConfiguration: {
+            blueprints: [
+              { blueprintArn: BLUEPRINT_ARN, blueprintStage: 'LIVE' as const },
+              addedElsewhere,
+            ],
+          },
+          standardOutputConfiguration: {
+            document: {
+              extraction: {
+                granularity: { types: ['PAGE' as const, 'WORD' as const] },
+                boundingBox: { state: 'ENABLED' as const },
+              },
+              generativeField: { state: 'DISABLED' as const },
+              outputFormat: {
+                textFormat: { types: ['MARKDOWN' as const] },
+                additionalFileFormat: { state: 'DISABLED' as const },
+              },
+            },
+          },
+        });
+
+        // Act
+        const input = await patchProject(current, {
+          standardOutput: {
+            ...LOADED_OUTPUT,
+            document: { ...LOADED_OUTPUT.document, generativeSummary: true },
+          },
+          blueprintArns: [],
+          loaded: { standardOutput: LOADED_OUTPUT, blueprintArns: [BLUEPRINT_ARN] },
+        });
+
+        // Assert
+        expect(input?.customOutputConfiguration).toEqual({ blueprints: [addedElsewhere] });
+        expect(input?.standardOutputConfiguration).toEqual({
+          document: {
+            extraction: {
+              granularity: { types: ['PAGE', 'WORD'] },
+              boundingBox: { state: 'ENABLED' },
+            },
+            generativeField: { state: 'ENABLED' },
+            outputFormat: {
+              textFormat: { types: ['MARKDOWN'] },
+              additionalFileFormat: { state: 'DISABLED' },
+            },
+          },
+        });
+      });
     });
 
     it('should add blueprints to a project and keep its configuration', async () => {
@@ -548,6 +662,48 @@ describe('Bedrock build-assess routes', () => {
         blueprintArn: BLUEPRINT_ARN,
         schema: '{"class":"Receipt"}',
       });
+    });
+
+    it('should keep the KMS key of a blueprint', async () => {
+      // Arrange
+      dataAutomationMock.on(UpdateBlueprintCommand).resolves({ blueprint: blueprint() });
+      dataAutomationMock.on(GetBlueprintCommand).resolves({
+        blueprint: blueprint({ kmsKeyId: 'lc-key', kmsEncryptionContext: { team: 'lc' } }),
+      });
+      dataAutomationMock.on(ListBlueprintsCommand).resolves({ blueprints: [] });
+
+      // Act
+      await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
+        'PUT',
+        { schema: '{"class":"Receipt"}', loaded: SCHEMA },
+      );
+
+      // Assert
+      expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)[0]?.args[0].input).toEqual({
+        blueprintArn: BLUEPRINT_ARN,
+        schema: '{"class":"Receipt"}',
+        encryptionConfiguration: { kmsKeyId: 'lc-key', kmsEncryptionContext: { team: 'lc' } },
+      });
+    });
+
+    it('should refuse a schema that was edited from an older one', async () => {
+      // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
+        'PUT',
+        { schema: '{"class":"Receipt"}', loaded: '{"class":"Older"}' },
+      );
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)).toHaveLength(0);
     });
 
     it('should list the versions newest first and skip a deleted one', async () => {

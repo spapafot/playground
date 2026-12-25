@@ -42,7 +42,7 @@ API routes (under `/api/bedrock`):
 | `GET /data-automation/projects`                       | ListDataAutomationProjects (every page, both stages), then GetDataAutomationProject of each |
 | `POST /data-automation/projects`                      | CreateDataAutomationProject, then Get; 201                                                  |
 | `GET /data-automation/projects/:arn`                  | GetDataAutomationProject                                                                    |
-| `PUT /data-automation/projects/:arn`                  | UpdateDataAutomationProject (keeps the stage and the override settings), then Get           |
+| `PATCH /data-automation/projects/:arn`                | UpdateDataAutomationProject with what changed and the rest as it is stored, then Get        |
 | `POST /data-automation/projects/:arn/blueprints`      | Adds blueprints to the custom output: Get, then UpdateDataAutomationProject; 204            |
 | `DELETE /data-automation/projects/:arn`               | DeleteDataAutomationProject; 204                                                            |
 | `GET /data-automation/blueprints`                     | ListBlueprints (account, every stage and page), then GetBlueprint of each                   |
@@ -109,7 +109,7 @@ All labels are convention. Breadcrumbs "Projects" > "Create project".
 
 ### Edit project (built without a capture)
 
-The create form with the name read-only; footer "Cancel", "Save changes". UpdateDataAutomationProject replaces the whole configuration, so Playground sends the form's standard output, the chosen blueprints and the project's current override settings, without a stage (the project keeps its stage).
+The create form with the name read-only; footer "Cancel", "Save changes". Only what the user changed is saved: UpdateDataAutomationProject replaces the whole configuration, so the API applies each changed setting and each added or removed blueprint to the current project and sends the rest back as it is stored (override settings, libraries, KMS key), without a stage (the project keeps its stage). A failure shows above the buttons.
 
 ### Delete project (built without a capture)
 
@@ -143,7 +143,7 @@ Convention labels; the console's create flow (upload a sample, generate with a p
 
 ### Edit blueprint schema (built without a capture)
 
-h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint).
+h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint, with the KMS key the blueprint has). When the schema was changed elsewhere meanwhile, the save is refused and "Stored schema" shows it; saving again replaces it. Any other failure shows above the buttons.
 
 ## Evaluations
 
@@ -211,7 +211,7 @@ Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 - **Standard output defaults:** a file type left out of `standardOutputConfiguration` gets the emulator's defaults (document: page and element granularity, Markdown; image: text detection, bounding boxes, image summary; video: text detection, bounding boxes, video and chapter summaries; audio: transcript).
 - **Update replaces:** UpdateDataAutomationProject without `customOutputConfiguration` removes every blueprint from the project. An unknown blueprint ARN is refused on update but accepted on create.
 - **Deleting a blueprint** that a project uses succeeds.
-- **Update without a description** clears it: UpdateDataAutomationProject without `projectDescription` removes the description, so Playground always sends the current one.
+- **Update without a description** clears it: UpdateDataAutomationProject without `projectDescription` removes the description, so Playground always sends the current one. UpdateDataAutomationProject and UpdateBlueprint without `encryptionConfiguration` also remove the KMS key.
 - **Filters:** `ListBlueprints` with `blueprintArn` works (Playground reads the latest version that way); `ListDataAutomationProjects` with `blueprintFilter` answers no projects even when one uses the blueprint.
 - **Evaluation jobs by ARN only:** GetEvaluationJob, StopEvaluationJob and BatchDeleteEvaluationJob refuse a bare job id (400), so Playground's routes carry the job ARN.
 - **Deleting a running job:** (up to 1.0.1111, when jobs still ran) BatchDeleteEvaluationJob of an `InProgress` job fails the whole request with 400 `ValidationException` "Evaluation job: <arn> is in status InProgress and cannot be deleted. An evaluation job can only be deleted if it has following status FAILED, COMPLETED, and STOPPED." A missing job comes back in `errors` (code 404). Deleted jobs come back by id, not ARN; their results stay in S3.

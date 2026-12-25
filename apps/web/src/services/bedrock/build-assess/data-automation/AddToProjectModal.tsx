@@ -1,12 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import { useNotifications } from '../../../../shell/notifications';
 import { useAddBlueprintsToProject, useProjects } from '../build-assess-queries';
 
 interface AddToProjectModalProps {
@@ -18,7 +16,6 @@ interface AddToProjectModalProps {
 /** Built without a capture: "Add to project" > "Add to an existing project". */
 export function AddToProjectModal({ blueprints, onDismiss, onAdded }: AddToProjectModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const { data: projects, isPending, error } = useProjects();
   const addBlueprints = useAddBlueprintsToProject();
   const [projectArn, setProjectArn] = useState<string | null>(null);
@@ -42,29 +39,18 @@ export function AddToProjectModal({ blueprints, onDismiss, onAdded }: AddToProje
           onAdded();
           onDismiss();
         },
-        onError: (mutationError) =>
-          reportError(mutationError, `Failed to add blueprints to project ${project.name}`),
       },
     );
   }
 
   return (
-    <Modal
-      visible
-      onDismiss={onDismiss}
+    <FormModal
       header="Add to project"
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={addBlueprints.isPending} onClick={confirm}>
-              Add to project
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
+      saveLabel="Add to project"
+      saving={addBlueprints.isPending}
+      error={dialogFailure(addBlueprints.error, 'Failed to add blueprints to the project')}
+      onSave={confirm}
+      onDismiss={onDismiss}
     >
       <FormField
         label="Project"
@@ -87,6 +73,6 @@ export function AddToProjectModal({ blueprints, onDismiss, onAdded }: AddToProje
           filteringType="auto"
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }

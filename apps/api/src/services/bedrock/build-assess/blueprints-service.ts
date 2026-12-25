@@ -9,6 +9,7 @@ import {
   type Type,
   UpdateBlueprintCommand,
 } from '@aws-sdk/client-bedrock-data-automation';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { arnResourceId, settledExceptNotFound, toIsoString } from './build-assess-format.js';
 
@@ -56,6 +57,12 @@ export interface CreateBlueprintInput {
   name: string;
   type: BlueprintTypeValue;
   schema: string;
+}
+
+export interface UpdateBlueprintInput {
+  schema: string;
+  /** The schema as the GET route answered it when the form was opened. */
+  loaded?: string;
 }
 
 interface SchemaLabels {
@@ -143,15 +150,11 @@ async function listBlueprintSummaries(
   return summaries;
 }
 
-async function readBlueprint(
-  context: BedrockContext,
-  blueprintArn: string,
-  latestVersion: string | null,
-): Promise<BlueprintDto> {
+async function readBlueprint(context: BedrockContext, blueprintArn: string): Promise<Blueprint> {
   const response = await context.dataAutomation().send(new GetBlueprintCommand({ blueprintArn }));
   if (!response.blueprint)
     throw new Error(`GetBlueprint answered no blueprint for ${blueprintArn}`);
-  return toBlueprintDto(response.blueprint, latestVersion);
+  return response.blueprint;
 }
 
 /**
@@ -161,8 +164,11 @@ async function readBlueprint(
 export async function listBlueprints(context: BedrockContext): Promise<BlueprintSummaryDto[]> {
   const summaries = await listBlueprintSummaries(context);
   const blueprints = await settledExceptNotFound(
-    summaries.map((summary) =>
-      readBlueprint(context, summary.blueprintArn ?? '', summary.blueprintVersion ?? null),
+    summaries.map(async (summary) =>
+      toBlueprintDto(
+        await readBlueprint(context, summary.blueprintArn ?? ''),
+        summary.blueprintVersion ?? null,
+      ),
     ),
   );
   return blueprints.map(toSummaryDto);
@@ -171,10 +177,10 @@ export async function listBlueprints(context: BedrockContext): Promise<Blueprint
 /** Get carries no version number, so the list filtered to this ARN supplies the latest one. */
 export async function getBlueprint(context: BedrockContext, arn: string): Promise<BlueprintDto> {
   const [blueprint, summaries] = await Promise.all([
-    readBlueprint(context, arn, null),
+    readBlueprint(context, arn),
     listBlueprintSummaries(context, arn),
   ]);
-  return { ...blueprint, latestVersion: summaries[0]?.blueprintVersion ?? null };
+  return toBlueprintDto(blueprint, summaries[0]?.blueprintVersion ?? null);
 }
 
 export async function createBlueprint(
@@ -193,12 +199,29 @@ export async function createBlueprint(
   return toBlueprintDto(response.blueprint, null);
 }
 
+/**
+ * Replaces the working schema. `loaded` is the schema the form was opened with: a save from an
+ * older one is refused. UpdateBlueprint removes the KMS key when a request names none.
+ */
 export async function updateBlueprintSchema(
   context: BedrockContext,
   arn: string,
-  schema: string,
+  { schema, loaded }: UpdateBlueprintInput,
 ): Promise<BlueprintDto> {
-  await context.dataAutomation().send(new UpdateBlueprintCommand({ blueprintArn: arn, schema }));
+  const { schema: currentSchema = '', ...current } = await readBlueprint(context, arn);
+  assertLoadedPolicy(
+    `The schema of blueprint ${current.blueprintName ?? arnResourceId(arn)}`,
+    loaded,
+    currentSchema,
+  );
+  const { kmsKeyId, kmsEncryptionContext } = current;
+  await context.dataAutomation().send(
+    new UpdateBlueprintCommand({
+      blueprintArn: arn,
+      schema,
+      encryptionConfiguration: kmsKeyId ? { kmsKeyId, kmsEncryptionContext } : undefined,
+    }),
+  );
   return getBlueprint(context, arn);
 }
 

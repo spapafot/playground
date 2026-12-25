@@ -1,13 +1,16 @@
 import {
   type BlueprintItem,
   CreateDataAutomationProjectCommand,
+  type CustomOutputConfiguration,
   type DataAutomationProject,
   type DataAutomationProjectSummary,
   DeleteDataAutomationProjectCommand,
   GetDataAutomationProjectCommand,
   ListDataAutomationProjectsCommand,
   UpdateDataAutomationProjectCommand,
+  type UpdateDataAutomationProjectCommandInput,
 } from '@aws-sdk/client-bedrock-data-automation';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { arnResourceId, settledExceptNotFound, toIsoString } from './build-assess-format.js';
 import {
@@ -15,6 +18,7 @@ import {
   type StandardOutputSettings,
   toStandardOutputConfiguration,
 } from './standard-output.js';
+import { applyStandardOutputEdit, withStandardOutput } from './standard-output-edit.js';
 
 export interface ProjectBlueprintDto {
   arn: string;
@@ -50,6 +54,12 @@ export interface ProjectInput {
 
 export interface CreateProjectInput extends ProjectInput {
   name: string;
+}
+
+/** What to change in a project. A field that is left out stays as it is. */
+export interface UpdateProjectInput extends Partial<ProjectInput> {
+  /** The settings the form was opened with: only what the user changed in them is saved. */
+  loaded?: Partial<Pick<ProjectInput, 'standardOutput' | 'blueprintArns'>>;
 }
 
 function toBlueprintItemDto(item: BlueprintItem): ProjectBlueprintDto {
@@ -160,32 +170,72 @@ export async function createProject(
 }
 
 /**
- * UpdateDataAutomationProject replaces the whole configuration: a member left out is cleared
- * (the description, the blueprints). The update sends no stage, so the project keeps its own,
- * and it keeps the override settings the form does not show.
+ * UpdateDataAutomationProject replaces the whole configuration and clears a member that a request
+ * leaves out, so everything that does not change goes in as it is stored, with the settings that
+ * the form does not show and the KMS key. The update sends no stage, so the project keeps its own.
  */
+async function saveProject(
+  context: BedrockContext,
+  current: DataAutomationProject,
+  changes: Partial<UpdateDataAutomationProjectCommandInput>,
+): Promise<void> {
+  const { kmsKeyId, kmsEncryptionContext } = current;
+  await context.dataAutomation().send(
+    new UpdateDataAutomationProjectCommand({
+      projectArn: current.projectArn,
+      projectDescription: current.projectDescription || undefined,
+      standardOutputConfiguration: current.standardOutputConfiguration ?? {},
+      customOutputConfiguration: current.customOutputConfiguration,
+      overrideConfiguration: current.overrideConfiguration,
+      dataAutomationLibraryConfiguration: current.dataAutomationLibraryConfiguration,
+      encryptionConfiguration: kmsKeyId ? { kmsKeyId, kmsEncryptionContext } : undefined,
+      ...changes,
+    }),
+  );
+}
+
+function blueprintArnsOf(project: DataAutomationProject): string[] {
+  return (project.customOutputConfiguration?.blueprints ?? []).flatMap((item) =>
+    item.blueprintArn ? [item.blueprintArn] : [],
+  );
+}
+
+function withBlueprints(
+  project: DataAutomationProject,
+  blueprintArns: readonly string[],
+): CustomOutputConfiguration {
+  return {
+    ...project.customOutputConfiguration,
+    blueprints: blueprintItems(blueprintArns, project.customOutputConfiguration?.blueprints ?? []),
+  };
+}
+
+/** Changes the fields that the input names; an empty description removes it. */
 export async function updateProject(
   context: BedrockContext,
   arn: string,
-  input: ProjectInput,
+  { description, standardOutput, blueprintArns, loaded }: UpdateProjectInput,
 ): Promise<ProjectDto> {
   const current = await readProject(context, arn);
-  await context.dataAutomation().send(
-    new UpdateDataAutomationProjectCommand({
-      projectArn: arn,
-      projectDescription: input.description || undefined,
-      standardOutputConfiguration: toStandardOutputConfiguration(input.standardOutput),
-      customOutputConfiguration: {
-        ...current.customOutputConfiguration,
-        blueprints: blueprintItems(
-          input.blueprintArns,
-          current.customOutputConfiguration?.blueprints ?? [],
-        ),
-      },
-      overrideConfiguration: current.overrideConfiguration,
-      dataAutomationLibraryConfiguration: current.dataAutomationLibraryConfiguration,
-    }),
-  );
+  const changes: Partial<UpdateDataAutomationProjectCommandInput> = {};
+  if (description !== undefined) changes.projectDescription = description || undefined;
+  if (standardOutput) {
+    const currentOutput = fromStandardOutputConfiguration(current.standardOutputConfiguration);
+    changes.standardOutputConfiguration = withStandardOutput(
+      current.standardOutputConfiguration,
+      loaded?.standardOutput
+        ? applyStandardOutputEdit(currentOutput, loaded.standardOutput, standardOutput)
+        : standardOutput,
+    );
+  }
+  if (blueprintArns) {
+    const currentArns = blueprintArnsOf(current);
+    changes.customOutputConfiguration = withBlueprints(
+      current,
+      applyListEdit(currentArns, loaded?.blueprintArns ?? currentArns, blueprintArns),
+    );
+  }
+  await saveProject(context, current, changes);
   return getProject(context, arn);
 }
 
@@ -196,23 +246,12 @@ export async function addBlueprintsToProject(
   blueprintArns: readonly string[],
 ): Promise<void> {
   const current = await readProject(context, arn);
-  const currentItems = current.customOutputConfiguration?.blueprints ?? [];
-  const currentArns = currentItems.flatMap((item) =>
-    item.blueprintArn ? [item.blueprintArn] : [],
-  );
-  await context.dataAutomation().send(
-    new UpdateDataAutomationProjectCommand({
-      projectArn: arn,
-      projectDescription: current.projectDescription || undefined,
-      standardOutputConfiguration: current.standardOutputConfiguration ?? {},
-      customOutputConfiguration: {
-        ...current.customOutputConfiguration,
-        blueprints: blueprintItems([...currentArns, ...blueprintArns], currentItems),
-      },
-      overrideConfiguration: current.overrideConfiguration,
-      dataAutomationLibraryConfiguration: current.dataAutomationLibraryConfiguration,
-    }),
-  );
+  await saveProject(context, current, {
+    customOutputConfiguration: withBlueprints(current, [
+      ...blueprintArnsOf(current),
+      ...blueprintArns,
+    ]),
+  });
 }
 
 export async function deleteProject(context: BedrockContext, arn: string): Promise<void> {
