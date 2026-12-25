@@ -27,8 +27,8 @@ export interface AppClientSummary {
 export interface AppClientDetail {
   clientId: string;
   clientName: string;
-  /** Null for a public client (single-page and mobile apps). */
-  clientSecret: string | null;
+  /** False for a public client (single-page and mobile apps). */
+  hasClientSecret: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
   explicitAuthFlows: string[];
@@ -43,6 +43,9 @@ export interface AppClientDetail {
   supportedIdentityProviders: string[];
   allowedOAuthFlows: OAuthFlow[];
   allowedOAuthScopes: string[];
+  /** Null while no list is set: the client then has access to every attribute of the pool. */
+  readAttributes: string[] | null;
+  writeAttributes: string[] | null;
 }
 
 export interface ClientSecretSummary {
@@ -86,7 +89,7 @@ export function toAppClientDetail(appClient: UserPoolClientType): AppClientDetai
   return {
     clientId: appClient.ClientId ?? '',
     clientName: appClient.ClientName ?? '',
-    clientSecret: appClient.ClientSecret ?? null,
+    hasClientSecret: Boolean(appClient.ClientSecret),
     creationDate: isoDate(appClient.CreationDate),
     lastModifiedDate: isoDate(appClient.LastModifiedDate),
     explicitAuthFlows: appClient.ExplicitAuthFlows ?? [],
@@ -121,6 +124,8 @@ export function toAppClientDetail(appClient: UserPoolClientType): AppClientDetai
     allowedOAuthScopes: appClient.AllowedOAuthFlowsUserPoolClient
       ? (appClient.AllowedOAuthScopes ?? [])
       : [],
+    readAttributes: appClient.ReadAttributes ?? null,
+    writeAttributes: appClient.WriteAttributes ?? null,
   };
 }
 

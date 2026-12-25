@@ -23,7 +23,9 @@ describe('FeaturePlanPage', () => {
     renderApp(FEATURE_PLAN_PATH);
 
     // Assert
-    expect(await screen.findByText('Current plan')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('columnheader', { name: /^Current plan Essentials/ }),
+    ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Switch to Plus' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Switch to Essentials' })).not.toBeInTheDocument();
     expect(

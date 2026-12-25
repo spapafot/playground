@@ -17,7 +17,7 @@ import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { UserPoolDetail } from '../user-pool-mappers.js';
 import type { MfaConfigDetail } from './mfa-config-mappers.js';
-import { smsRoleTrustPolicy } from './methods-service.js';
+import { smsRoleTrustPolicy } from './sms-service.js';
 
 const PREFIX = 'lc-cog-auth';
 const EXTERNAL_ID = 'lc-cog-auth-external-id';
@@ -173,8 +173,60 @@ describeLive('Cognito authentication settings (live)', () => {
 
     const sms = (await readPool()).smsConfiguration;
     expect(sms).toMatchObject({ externalId: EXTERNAL_ID, snsRegion: 'us-east-1' });
-    expect(sms?.snsCallerArn).toMatch(new RegExp(`:role/${roleName}$`));
-    smsRoleArn = sms?.snsCallerArn ?? '';
+    expect(sms?.roleArn).toMatch(new RegExp(`:role/${roleName}$`));
+    smsRoleArn = sms?.roleArn ?? '';
+  });
+
+  it('should send SMS messages with End User Messaging and switch back to Amazon SNS', async () => {
+    // Act
+    await save('PUT', '/sms-configuration', {
+      sendingService: 'EUMS_SMS',
+      originationIdentity: '+12065550100',
+      configurationSet: 'lc-set',
+      loaded: (await readPool()).smsConfiguration,
+    });
+    const withMessaging = (await readPool()).smsConfiguration;
+    await save('PUT', '/sms-configuration', {
+      sendingService: 'SNS',
+      snsRegion: 'us-east-1',
+      loaded: withMessaging,
+    });
+    const withSns = (await readPool()).smsConfiguration;
+
+    // Assert
+    expect(withMessaging).toMatchObject({
+      sendingService: 'EUMS_SMS',
+      roleArn: smsRoleArn,
+      externalId: EXTERNAL_ID,
+      originationIdentity: '+12065550100',
+      configurationSet: 'lc-set',
+    });
+    expect(withSns).toMatchObject({
+      sendingService: 'SNS',
+      roleArn: smsRoleArn,
+      externalId: EXTERNAL_ID,
+      originationIdentity: null,
+    });
+  });
+
+  it('should refuse a sender name after the pool went back to Cognito email', async () => {
+    // Arrange: the emulator takes no SES identity from Playground, so the form's state is made up
+    const loaded = {
+      sendingAccount: 'DEVELOPER',
+      sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+      from: 'noreply@example.com',
+      configurationSet: null,
+    };
+
+    // Act
+    const refused = await send('PUT', '/email-configuration', { fromSenderName: 'Shop', loaded });
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect((await readPool()).emailConfiguration).toMatchObject({
+      sendingAccount: 'COGNITO_DEFAULT',
+      from: null,
+    });
   });
 
   it('should save the password policy with a password history', async () => {
@@ -268,7 +320,7 @@ describeLive('Cognito authentication settings (live)', () => {
     });
 
     // Clearing puts every level back to its default name, which the detail leaves out
-    await save('PUT', '/acr-configuration', { levels: {} });
+    await save('PUT', '/acr-configuration', { levels: { '1': null, '3': null } });
 
     expect((await readPool()).acrConfiguration).toEqual({});
   });
@@ -371,7 +423,7 @@ describeLive('Cognito authentication settings (live)', () => {
 
     // Assert
     const pool = await readPool();
-    expect(pool.smsConfiguration?.snsCallerArn).toMatch(new RegExp(`:role/${roleName}$`));
+    expect(pool.smsConfiguration?.roleArn).toMatch(new RegExp(`:role/${roleName}$`));
     expect(pool.smsConfiguration?.externalId).toBe(otherExternalId);
     expect(pool.smsAuthenticationMessage).toBe('Second sign-in code {####}');
     expect(await readMfa()).toMatchObject({
@@ -379,7 +431,7 @@ describeLive('Cognito authentication settings (live)', () => {
       smsEnabled: true,
       smsAuthenticationMessage: 'Second sign-in code {####}',
     });
-    smsRoleArn = pool.smsConfiguration?.snsCallerArn ?? '';
+    smsRoleArn = pool.smsConfiguration?.roleArn ?? '';
   });
 
   it('should keep every other section, MFA included, when one section is saved', async () => {
@@ -404,11 +456,11 @@ describeLive('Cognito authentication settings (live)', () => {
       lastModifiedDate: null,
     });
     expect(await readMfa()).toEqual(mfaBefore);
-    expect(after.smsConfiguration?.snsCallerArn).toBe(smsRoleArn);
+    expect(after.smsConfiguration?.roleArn).toBe(smsRoleArn);
   });
 
   it('should turn MFA off and keep its methods', async () => {
-    await save('PUT', '/mfa', { enforcement: 'OFF', authenticatorApps: false, email: false });
+    await save('PUT', '/mfa', { enforcement: 'OFF' });
 
     expect(await readMfa()).toMatchObject({
       mfaConfiguration: 'OFF',

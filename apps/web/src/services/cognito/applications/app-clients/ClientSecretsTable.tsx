@@ -18,6 +18,7 @@ import {
 } from '../applications-queries';
 import type { ClientSecretSummary } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { findSelectedRow } from '../../selected-row';
 
 /** Cognito keeps at most two secrets per client, so one can be rotated out. */
 const MAX_CLIENT_SECRETS = 2;
@@ -41,7 +42,7 @@ export function ClientSecretsTable({ poolId, clientId }: ClientSecretsTableProps
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [deletingSecret, setDeletingSecret] = useState<ClientSecretSummary | null>(null);
   const secretCount = secrets?.length ?? 0;
-  const [selectedSecret] = selected;
+  const selectedSecret = findSelectedRow(secrets, selected, 'clientSecretId');
 
   function add(): void {
     addSecret.mutate(undefined, {

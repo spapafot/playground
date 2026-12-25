@@ -83,7 +83,11 @@ describeLive('Cognito applications (live)', () => {
       preventUserExistenceErrors: true,
     });
 
-    expect(appClient.clientSecret).toEqual(expect.any(String));
+    expect(appClient.hasClientSecret).toBe(true);
+    const secret = await send('GET', `/app-clients/${appClient.clientId}/client-secret`);
+    const { clientSecret } = secret.body as { clientSecret: string };
+    expect(clientSecret).toMatch(/^\w{20,}$/);
+    expect(JSON.stringify(appClient)).not.toContain(clientSecret);
     expect(appClient.allowedOAuthFlows).toEqual(['code']);
     // Create answers the request order; Describe answers them sorted
     expect([...appClient.allowedOAuthScopes].sort()).toEqual(['email', 'openid', 'phone']);
@@ -102,7 +106,9 @@ describeLive('Cognito applications (live)', () => {
         allowedOAuthFlows: ['code'],
         allowedOAuthScopes: ['openid'],
       });
-      expect(appClient.clientSecret).toBeNull();
+      expect(appClient.hasClientSecret).toBe(false);
+      const secret = await send('GET', `/app-clients/${appClient.clientId}/client-secret`);
+      expect(secret.body).toEqual({ clientSecret: null });
     }
   });
 
@@ -163,7 +169,7 @@ describeLive('Cognito applications (live)', () => {
     const appClient = (detail.body as { appClient: AppClientDetail }).appClient;
     expect(appClient).toMatchObject({
       clientName: `${PREFIX}-kept`,
-      clientSecret: created.clientSecret,
+      hasClientSecret: true,
       explicitAuthFlows: ['ALLOW_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
       tokenValidity: { refreshToken: DAYS_7, accessToken: MINUTES_30, idToken: MINUTES_30 },
       authSessionValidityMinutes: 10,
@@ -393,7 +399,7 @@ describeLive('Cognito applications (live)', () => {
     await send('DELETE', '/domain');
 
     expect(before.body).toEqual({
-      uiCustomization: { css: '', lastModifiedDate: null, requiresDomain: true },
+      uiCustomization: { css: '', hasLogo: false, lastModifiedDate: null, requiresDomain: true },
     });
     expect(saved.status).toBe(200);
     expect(read.body).toMatchObject({ uiCustomization: { css } });

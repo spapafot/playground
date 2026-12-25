@@ -5,13 +5,16 @@ import {
   CreateUserPoolCommand,
   CreateUserPoolDomainCommand,
   DeleteUserPoolCommand,
-  DescribeUserPoolCommand,
   GetProvisionedLimitCommand,
   ListTagsForResourceCommand,
   paginateListUserPools,
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
+import { deleteWithoutWebAcl } from '../../ec2/load-balancers/web-acls.js';
+import { diffTags } from '../../shared/tags.js';
+import { getUserPoolArn } from '../user-pool-arn.js';
 import type { DeletionProtection, UserPoolSummary, UserPoolTier } from '../user-pool-mappers.js';
 import { toUserPoolSummary } from '../user-pool-mappers.js';
 import { updateUserPool } from '../user-pool-update.js';
@@ -67,11 +70,16 @@ export async function listUserPools(
 }
 
 /** The emulator deletes the pool's domain, clients and users with it. */
+/** Takes the web ACL off first: the emulator keeps the association of a deleted user pool. */
 export async function deleteUserPool(
   client: CognitoIdentityProviderClient,
+  wafv2: WAFV2Client,
   userPoolId: string,
 ): Promise<void> {
-  await client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }));
+  const userPoolArn = await getUserPoolArn(client, userPoolId);
+  await deleteWithoutWebAcl(wafv2, userPoolArn, () =>
+    client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId })),
+  );
 }
 
 export async function renameUserPool(
@@ -115,15 +123,6 @@ export async function getProvisionedLimit(
   };
 }
 
-async function getUserPoolArn(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-): Promise<string> {
-  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
-  if (!UserPool?.Arn) throw new Error(`DescribeUserPool returned no ARN for ${userPoolId}.`);
-  return UserPool.Arn;
-}
-
 async function listTagsOfArn(
   client: CognitoIdentityProviderClient,
   arn: string,
@@ -139,23 +138,20 @@ export async function listUserPoolTags(
   return listTagsOfArn(client, await getUserPoolArn(client, userPoolId));
 }
 
-/** Makes the pool's tags exactly `tags`: removed keys are untagged, new and changed ones tagged. */
-export async function replaceUserPoolTags(
+/** Saves the tags of a form, see diffTags. New tags go first: those are the ones refused. */
+export async function setUserPoolTags(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   tags: Record<string, string>,
+  loaded?: Record<string, string>,
 ): Promise<void> {
   const arn = await getUserPoolArn(client, userPoolId);
-  const current = await listTagsOfArn(client, arn);
-  const removedKeys = Object.keys(current).filter((key) => !(key in tags));
-  const changedTags = Object.fromEntries(
-    Object.entries(tags).filter(([key, value]) => current[key] !== value),
-  );
-  if (removedKeys.length > 0) {
-    await client.send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
-  }
+  const { removedKeys, changedTags } = diffTags(await listTagsOfArn(client, arn), tags, loaded);
   if (Object.keys(changedTags).length > 0) {
     await client.send(new TagResourceCommand({ ResourceArn: arn, Tags: changedTags }));
+  }
+  if (removedKeys.length > 0) {
+    await client.send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
   }
 }
 

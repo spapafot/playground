@@ -23,7 +23,7 @@ import {
   type ManagedLoginTab,
   TAB_SEARCH_PARAM,
 } from '../applications-paths';
-import { useDomain } from '../applications-queries';
+import { useCustomDomain, useDomain } from '../applications-queries';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
 import { MANAGED_LOGIN_VERSION } from '../domain/domain-options';
 import { HostedUiTab } from './HostedUiTab';
@@ -67,10 +67,33 @@ function Introduction() {
   );
 }
 
+/** Where a domain changes its branding version: the page of the only one, or the page of both. */
+function updateVersionPath(poolId: string, hasPrefixDomain: boolean, hasCustomDomain: boolean) {
+  if (hasPrefixDomain && hasCustomDomain) return applicationsPaths.domain(poolId);
+  return hasCustomDomain
+    ? applicationsPaths.editCustomDomain(poolId)
+    : applicationsPaths.editDomain(poolId);
+}
+
 function ManagedLoginSettings({ poolId }: { poolId: string }) {
-  const { data: domain, error, isPending, refetch } = useDomain(poolId);
-  const managedLoginDomain =
-    domain?.managedLoginVersion === MANAGED_LOGIN_VERSION ? domain : undefined;
+  const prefixDomain = useDomain(poolId);
+  const customDomain = useCustomDomain(poolId);
+  const error = prefixDomain.error ?? customDomain.error;
+  const isPending = prefixDomain.isPending || customDomain.isPending;
+  const managedLoginUrls = [
+    ...(prefixDomain.data?.managedLoginVersion === MANAGED_LOGIN_VERSION
+      ? [cognitoDomainUrl(prefixDomain.data.prefix)]
+      : []),
+    ...(customDomain.data?.managedLoginVersion === MANAGED_LOGIN_VERSION
+      ? [`https://${customDomain.data.domain}`]
+      : []),
+  ];
+
+  function retry(): void {
+    void prefixDomain.refetch();
+    void customDomain.refetch();
+  }
+
   return (
     <Container
       header={
@@ -83,10 +106,8 @@ function ManagedLoginSettings({ poolId }: { poolId: string }) {
         </Header>
       }
     >
-      {error && (
-        <ResourceErrorAlert error={error} resourceLabel="domain" onRetry={() => void refetch()} />
-      )}
-      {isPending && <Spinner />}
+      {error && <ResourceErrorAlert error={error} resourceLabel="domains" onRetry={retry} />}
+      {isPending && !error && <Spinner />}
       {!error && !isPending && (
         <KeyValuePairs
           items={[
@@ -94,11 +115,19 @@ function ManagedLoginSettings({ poolId }: { poolId: string }) {
               label: 'Domains with managed login branding',
               value: (
                 <SpaceBetween size="xxs">
-                  <Box>
-                    {managedLoginDomain ? cognitoDomainUrl(managedLoginDomain.prefix) : EMPTY_VALUE}
-                  </Box>
-                  {domain && (
-                    <RouterLink href={applicationsPaths.editDomain(poolId)}>
+                  {managedLoginUrls.length > 0 ? (
+                    managedLoginUrls.map((url) => <Box key={url}>{url}</Box>)
+                  ) : (
+                    <Box>{EMPTY_VALUE}</Box>
+                  )}
+                  {(prefixDomain.data || customDomain.data) && (
+                    <RouterLink
+                      href={updateVersionPath(
+                        poolId,
+                        Boolean(prefixDomain.data),
+                        Boolean(customDomain.data),
+                      )}
+                    >
                       Update version
                     </RouterLink>
                   )}

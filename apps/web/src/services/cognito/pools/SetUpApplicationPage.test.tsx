@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { applicationsApiUrls, createAppClientDetail } from '../applications/applications-test-data';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../cognito-test-data';
 import { poolsApiUrls } from './pools-test-data';
 
@@ -86,13 +87,16 @@ describe('SetUpApplicationPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('should create the user directory and open the new pool overview', async () => {
+  it('should create the user directory and open the quick setup guide', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [`POST ${poolsApiUrls.setup}`]: { status: 201, body: SETUP_RESULT },
       [cognitoApiUrls.userPool()]: {
         body: { userPool: createUserPoolDetail({ name: POOL_NAME }) },
+      },
+      [applicationsApiUrls.appClient('client-1')]: {
+        body: { appClient: createAppClientDetail({ clientName: 'orders web' }) },
       },
     });
     renderApp(SETUP_PATH);
@@ -102,7 +106,7 @@ describe('SetUpApplicationPage', () => {
     await user.click(screen.getByRole('checkbox', { name: /Email/ }));
     await user.click(screen.getByRole('checkbox', { name: /Enable self-registration/ }));
     await user.click(screen.getByRole('button', { name: /Select attributes/ }));
-    await user.click(await screen.findByRole('option', { name: 'name' }));
+    await user.click(await screen.findByRole('option', { name: /^name/ }));
     const returnUrl = screen.getByRole('textbox', { name: 'Return URL' });
     await user.clear(returnUrl);
     await user.type(returnUrl, 'https://localhost:3000/callback');
@@ -112,7 +116,7 @@ describe('SetUpApplicationPage', () => {
 
     // Assert
     expect(
-      await screen.findByRole('heading', { level: 1, name: `Overview: ${POOL_NAME}` }),
+      await screen.findByRole('heading', { level: 1, name: /Set up your application: orders web/ }),
     ).toBeInTheDocument();
     expect(screen.getByText(`User pool ${POOL_NAME} created.`)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', poolsApiUrls.setup)).toEqual([
@@ -133,6 +137,9 @@ describe('SetUpApplicationPage', () => {
     const fetchMock = mockApi({
       [`POST ${poolsApiUrls.setup}`]: { status: 201, body: SETUP_RESULT },
       [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
+      [applicationsApiUrls.appClient('client-1')]: {
+        body: { appClient: createAppClientDetail() },
+      },
     });
     renderApp(SETUP_PATH);
     await user.click(await screen.findByRole('radio', { name: /Machine-to-machine application/ }));
@@ -141,7 +148,7 @@ describe('SetUpApplicationPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create user directory' }));
 
     // Assert
-    await screen.findByRole('heading', { level: 1, name: /Overview:/ });
+    await screen.findByRole('heading', { level: 1, name: /Set up your application:/ });
     expect(screen.queryByText('Configure options')).not.toBeInTheDocument();
     const [body] = getRequestBodies(fetchMock, 'POST', poolsApiUrls.setup);
     expect(body).toMatchObject({

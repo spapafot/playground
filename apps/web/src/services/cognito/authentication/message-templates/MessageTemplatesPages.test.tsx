@@ -63,14 +63,30 @@ describe('EditVerificationMessagePage', () => {
     ).toEqual([
       {
         defaultEmailOption: 'CONFIRM_WITH_LINK',
-        emailSubject: null,
-        emailMessage: null,
         emailSubjectByLink: 'Your verification link',
         emailMessageByLink:
           'Please click the link below to verify your email address. {##Verify Email##}',
-        smsMessage: 'Your verification code is {####}.',
       },
     ]);
+  });
+
+  it('should send only the text that was changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('message-templates/verification') });
+    renderApp(editPagePath('verificationMessage'));
+    await screen.findByRole('textbox', { name: 'Email subject' });
+    setText('Email subject', 'Welcome');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Verification message for user pool lc-cog-test-pool updated.');
+    expect(
+      getRequestBodies(
+        fetchMock,
+        'PUT',
+        authenticationApiUrls.setting('message-templates/verification'),
+      ),
+    ).toEqual([{ emailSubject: 'Welcome' }]);
   });
 
   it('should refuse an SMS message without the code placeholder', async () => {
@@ -116,13 +132,7 @@ describe('EditInvitationMessagePage', () => {
         'PUT',
         authenticationApiUrls.setting('message-templates/invitation'),
       ),
-    ).toEqual([
-      {
-        emailSubject: 'Your temporary password',
-        emailMessage: 'Hello {username}, your password is {####}',
-        smsMessage: 'Your username is {username} and temporary password is {####}.',
-      },
-    ]);
+    ).toEqual([{ emailMessage: 'Hello {username}, your password is {####}' }]);
   });
 });
 

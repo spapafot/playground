@@ -74,25 +74,27 @@ const providerNameSchema = z
   .max(MAX_PROVIDER_NAME_LENGTH)
   .regex(PROVIDER_NAME_PATTERN, 'Use 3-32 characters without spaces or underscores');
 
+const attributeMappingSchema = z
+  .record(
+    z.string().min(1).max(MAX_MAPPING_KEY_LENGTH),
+    z.string().min(1).max(MAX_MAPPING_VALUE_LENGTH),
+  )
+  .refine((mapping) => Object.keys(mapping).length <= MAX_MAPPINGS, {
+    message: `Map at most ${MAX_MAPPINGS} attributes`,
+  });
+const idpIdentifiersSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_IDENTIFIER_LENGTH)
+      .regex(IDENTIFIER_PATTERN, 'Use letters, numbers, spaces and + = . @ -'),
+  )
+  .max(MAX_IDENTIFIERS);
 const commonFields = {
-  attributeMapping: z
-    .record(
-      z.string().min(1).max(MAX_MAPPING_KEY_LENGTH),
-      z.string().min(1).max(MAX_MAPPING_VALUE_LENGTH),
-    )
-    .refine((mapping) => Object.keys(mapping).length <= MAX_MAPPINGS, {
-      message: `Map at most ${MAX_MAPPINGS} attributes`,
-    }),
-  idpIdentifiers: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(MAX_IDENTIFIER_LENGTH)
-        .regex(IDENTIFIER_PATTERN, 'Use letters, numbers, spaces and + = . @ -'),
-    )
-    .max(MAX_IDENTIFIERS),
+  attributeMapping: attributeMappingSchema,
+  idpIdentifiers: idpIdentifiersSchema,
 };
 
 const googleSchema = z.object({
@@ -126,13 +128,52 @@ const samlSchema = z.object({
   ...commonFields,
 });
 
+const commonChanges = {
+  attributeMapping: attributeMappingSchema.optional(),
+  idpIdentifiers: idpIdentifiersSchema.optional(),
+  // What the form was opened with, as the provider's GET route answers it
+  loaded: z
+    .object({
+      providerDetails: z.record(z.string(), z.string()).optional(),
+      attributeMapping: z.record(z.string(), z.string()).optional(),
+      idpIdentifiers: z.array(z.string()).optional(),
+    })
+    .optional(),
+};
+const socialChanges = {
+  providerDetails: socialDetailsSchema.partial().optional(),
+  ...commonChanges,
+};
+const removableUrl = httpsUrl.nullish();
+
+// Only the changed details; null removes one
 const updateProviderSchema = z.discriminatedUnion('providerType', [
-  googleSchema,
-  facebookSchema,
-  amazonSchema,
-  appleSchema,
-  oidcSchema,
-  samlSchema,
+  z.object({ providerType: z.literal('Google'), ...socialChanges }),
+  z.object({ providerType: z.literal('Facebook'), ...socialChanges }),
+  z.object({ providerType: z.literal('LoginWithAmazon'), ...socialChanges }),
+  z.object({
+    providerType: z.literal('SignInWithApple'),
+    providerDetails: appleDetailsSchema.partial().optional(),
+    ...commonChanges,
+  }),
+  z.object({
+    providerType: z.literal('OIDC'),
+    providerDetails: oidcDetailsSchema
+      .partial()
+      .extend({
+        authorize_url: removableUrl,
+        token_url: removableUrl,
+        attributes_url: removableUrl,
+        jwks_uri: removableUrl,
+      })
+      .optional(),
+    ...commonChanges,
+  }),
+  z.object({
+    providerType: z.literal('SAML'),
+    providerDetails: samlDetailsSchema.optional(),
+    ...commonChanges,
+  }),
 ]);
 
 // Social providers are named after their type; SAML and OIDC providers take a name

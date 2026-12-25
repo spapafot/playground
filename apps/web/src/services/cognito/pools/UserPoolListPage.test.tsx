@@ -28,6 +28,20 @@ function getRowOf(name: string): HTMLElement {
 }
 
 describe('UserPoolListPage', () => {
+  it('should name the Regions of a pool with replicas', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const pool = createUserPoolSummary({ replicaRegions: ['us-east-1', 'eu-west-1'] });
+    mockApi({ [cognitoApiUrls.userPools]: { body: { userPools: [pool] } } });
+    renderApp('/cognito/user-pools');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Multi-Region' }));
+
+    // Assert
+    expect(await screen.findByText('Europe (Ireland)')).toBeVisible();
+  });
+
   it('should list the pools sorted by name with their ID, Region and relative times', async () => {
     // Arrange
     mockApi({ [cognitoApiUrls.userPools]: { body: { userPools: [ordersPool, accountsPool] } } });

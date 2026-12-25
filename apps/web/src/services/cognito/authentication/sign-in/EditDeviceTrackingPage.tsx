@@ -10,7 +10,7 @@ import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { DEVICE_TRACKING_LABELS, deviceTrackingMode } from '../authentication-format';
 import type { DeviceTrackingMode } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 
@@ -24,8 +24,9 @@ const MODES: readonly DeviceTrackingMode[] = ['off', 'always', 'opt-in'];
 
 function DeviceTrackingForm({ pool }: { pool: UserPoolDetail }) {
   const returnPath = cognitoPaths.section(pool.id, 'signIn');
-  const [mode, setMode] = useState<DeviceTrackingMode>(deviceTrackingMode(pool));
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setDeviceTracking, {
+  const currentMode = deviceTrackingMode(pool);
+  const [mode, setMode] = useState<DeviceTrackingMode>(currentMode);
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setDeviceTracking, {
     poolId: pool.id,
     returnPath,
     successMessage: `Device tracking for user pool ${pool.name} updated.`,
@@ -37,14 +38,8 @@ function DeviceTrackingForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit device tracking"
       cancelPath={returnPath}
       isSubmitting={isSaving}
-      onSubmit={() =>
-        submit({
-          mode,
-          // Not on the form: the pool's current value is kept
-          challengeRequiredOnNewDevice:
-            pool.deviceConfiguration?.challengeRequiredOnNewDevice ?? false,
-        })
-      }
+      failure={failure}
+      onSubmit={() => submit(mode === currentMode ? undefined : mode)}
     >
       <Container header={<Header variant="h2">Device tracking</Header>}>
         <FormField label="Remember user devices">
@@ -67,8 +62,8 @@ function DeviceTrackingForm({ pool }: { pool: UserPoolDetail }) {
 export function EditDeviceTrackingPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <DeviceTrackingForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

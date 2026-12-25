@@ -3,27 +3,38 @@ import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { cognitoPaths } from '../cognito-paths';
+import { useUserPool } from '../cognito-queries';
 import type { UserPoolDetail } from '../cognito-types';
-import { PoolContent } from './PoolContent';
+import { EditFormLoader } from '../EditFormLoader';
+import { UserPoolNotFound } from './PoolContent';
 import { useSetDeletionProtection } from './pools-queries';
 
 /** Built without a capture: a full page, as the console's other Edit buttons open one. */
 function DeletionProtectionForm({ pool }: { pool: UserPoolDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const save = useSetDeletionProtection();
-  const [isActive, setIsActive] = useState(pool.deletionProtection === 'ACTIVE');
+  const wasActive = pool.deletionProtection === 'ACTIVE';
+  const [isActive, setIsActive] = useState(wasActive);
   const securityPath = cognitoPaths.section(pool.id, 'userPoolSecurity');
+
+  const failure = dialogFailure(save.error, 'Failed to update deletion protection');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (isActive === wasActive) {
+      navigate(securityPath);
+      return;
+    }
     save.mutate(
       { poolId: pool.id, value: isActive ? 'ACTIVE' : 'INACTIVE' },
       {
@@ -34,7 +45,6 @@ function DeletionProtectionForm({ pool }: { pool: UserPoolDetail }) {
           });
           navigate(securityPath);
         },
-        onError: (error) => reportError(error, 'Failed to update deletion protection'),
       },
     );
   }
@@ -51,17 +61,20 @@ function DeletionProtectionForm({ pool }: { pool: UserPoolDetail }) {
           />
         }
       >
-        <Container header={<Header variant="h2">Deletion protection</Header>}>
-          <FormField label="Deletion protection">
-            <Checkbox
-              checked={isActive}
-              description="Prevents the user pool from being deleted. To delete a protected user pool, deactivate deletion protection first."
-              onChange={({ detail }) => setIsActive(detail.checked)}
-            >
-              Activate deletion protection
-            </Checkbox>
-          </FormField>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Deletion protection</Header>}>
+            <FormField label="Deletion protection">
+              <Checkbox
+                checked={isActive}
+                description="Prevents the user pool from being deleted. To delete a protected user pool, deactivate deletion protection first."
+                onChange={({ detail }) => setIsActive(detail.checked)}
+              >
+                Activate deletion protection
+              </Checkbox>
+            </FormField>
+          </Container>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -70,6 +83,12 @@ function DeletionProtectionForm({ pool }: { pool: UserPoolDetail }) {
 export function EditDeletionProtectionPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolContent poolId={poolId}>{(pool) => <DeletionProtectionForm pool={pool} />}</PoolContent>
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="user pool"
+      notFound={<UserPoolNotFound poolId={poolId} />}
+    >
+      {(pool) => <DeletionProtectionForm pool={pool} />}
+    </EditFormLoader>
   );
 }

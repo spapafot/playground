@@ -10,6 +10,7 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { formatCognitoTimeAgo } from '../../cognito-format';
+import { findSelectedRow } from '../../selected-row';
 import { AddUserToGroupModal } from '../components/AddUserToGroupModal';
 import { RemoveFromGroupModal } from '../components/RemoveFromGroupModal';
 import { formatValue, userDisplayName } from '../user-format';
@@ -49,7 +50,11 @@ export function UserGroupsTable({ poolId, user }: { poolId: string; user: Cognit
   const { items, actions, collectionProps } = useCollection(memberships.data ?? [], {
     selection: { trackBy: 'groupName' },
   });
-  const selectedGroup = collectionProps.selectedItems?.[0];
+  const selectedGroup = findSelectedRow(
+    memberships.data,
+    collectionProps.selectedItems,
+    'groupName',
+  );
   const memberOf = new Set((memberships.data ?? []).map((group) => group.groupName));
   const groupOptions = (allGroups.data ?? [])
     .filter((group) => !memberOf.has(group.groupName))

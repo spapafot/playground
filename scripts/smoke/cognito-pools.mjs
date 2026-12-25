@@ -1,4 +1,5 @@
-// Browser smoke test for the Cognito pools area: the setup wizard, the overview (rename), the
+// Browser smoke test for the Cognito pools area: the setup wizard, the quick setup
+// guide, the overview (rename), the
 // feature plan, tags, user pool security (deletion protection), the list's delete (refused while
 // protected, then done) and the provisioned limits tab. Needs the API, the web dev server and the
 // emulator running. Everything it creates is deleted at the end.
@@ -20,7 +21,8 @@ const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
-const POOL_ID_IN_URL = /\/cognito\/user-pools\/([^/]+)\/overview/;
+const GUIDE_URL =
+  /\/cognito\/user-pools\/([^/]+)\/applications\/app-clients\/[^/]+\/quick-setup-guide/;
 const RETURN_URL = 'https://localhost:3000/callback';
 const DELETION_PROTECTION_REFUSAL = 'deletion protection is activated';
 
@@ -40,6 +42,8 @@ let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let poolId = '';
+/** A second pool, for the pool switcher. */
+let otherPool = null;
 
 function log(message) {
   console.log(`[cognito-pools smoke] ${message}`);
@@ -167,25 +171,48 @@ async function runWizard(page) {
   await nameInput.fill(appName);
   await page.getByRole('checkbox', { name: /Email/ }).check();
   await page.getByRole('button', { name: /Select attributes/ }).click();
-  await page.getByRole('option', { name: 'name', exact: true }).click();
+  await page.getByRole('option', { name: /^name/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Return URL' }).fill(RETURN_URL);
   await screenshot(page, 'wizard');
   await page.getByRole('button', { name: 'Create user directory' }).click();
 
-  await page.waitForURL(POOL_ID_IN_URL);
-  poolId = decodeURIComponent(POOL_ID_IN_URL.exec(page.url())?.[1] ?? '');
-  await page.getByRole('heading', { level: 1, name: /^Overview: User pool - / }).waitFor();
+  await page.waitForURL(GUIDE_URL);
+  poolId = decodeURIComponent(GUIDE_URL.exec(page.url())?.[1] ?? '');
+  await page.getByRole('heading', { level: 1, name: /^Set up your application: / }).waitFor();
   await expectFlash(page, /User pool User pool - [a-z0-9]{6} created\./);
   const { userPool } = await apiJson(`/cognito/user-pools/${poolId}`);
   if (!userPool.domain) throw new Error('The wizard did not create a domain.');
   log(`Created ${poolId} with domain ${userPool.domain}`);
 }
 
+async function quickSetupGuide(page) {
+  log('Quick setup guide');
+  await page.getByText(`/${poolId}/.well-known/jwks.json`, { exact: false }).first().waitFor();
+  await page.getByRole('radio', { name: /^Angular/ }).check();
+  await page.getByLabel('Add the code to main.ts', { exact: true }).waitFor();
+  await screenshot(page, 'quick-setup-guide');
+
+  log('The sign-in page of the emulator');
+  const loginUrl = await page.getByText(/\/login\?client_id=/).innerText();
+  // Opened as from the address bar: the emulator refuses the link of another site
+  const context = await page.context().browser().newContext({ ignoreHTTPSErrors: true });
+  try {
+    const loginPage = await context.newPage();
+    await loginPage.goto(loginUrl.trim());
+    await loginPage.getByRole('heading', { name: 'Sign in' }).waitFor();
+  } finally {
+    await context.close();
+  }
+  await page.getByRole('button', { name: 'Go to overview' }).click();
+  await page.getByRole('heading', { level: 1, name: /^Overview: User pool - / }).waitFor();
+  await page.getByRole('link', { name: 'View quick setup guide' }).waitFor();
+}
+
 async function renamePool(page) {
   log('Overview and rename');
   await page.getByRole('button', { name: 'Copy User pool ID' }).waitFor();
-  await page.getByText('US East (N. Virginia) - Primary').waitFor();
+  await page.getByText('Current Region', { exact: true }).waitFor();
   await expectTitle(page, `Overview | ${poolId} | Cognito`);
   await screenshot(page, 'overview');
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -194,7 +221,35 @@ async function renamePool(page) {
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `User pool renamed to ${poolName}.`);
   await page.getByRole('heading', { level: 1, name: `Overview: ${poolName}` }).waitFor();
-  await sideNavigationLink(page, poolName).waitFor();
+}
+
+async function createOtherPool() {
+  const { userPool } = await apiJson('/cognito/user-pools/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      applicationType: 'machine-to-machine',
+      applicationName: `${appName}-other`,
+      signInIdentifiers: [],
+      selfRegistration: false,
+      requiredAttributes: [],
+    }),
+  });
+  otherPool = userPool;
+}
+
+async function switchPool(page) {
+  log('Pool switcher');
+  await createOtherPool();
+  const navigation = page.getByRole('navigation', { name: 'Service navigation' });
+  await navigation.getByRole('button', { name: `Current user pool ${poolName}` }).click();
+  await page.getByRole('option', { name: new RegExp(otherPool.id) }).click();
+  await page.getByRole('heading', { level: 1, name: `Overview: ${otherPool.name}` }).waitFor();
+  await screenshot(page, 'pool-switcher');
+  await navigation.getByRole('button', { name: `Current user pool ${otherPool.name}` }).click();
+  await page.getByRole('option', { name: new RegExp(poolId) }).click();
+  await page.getByRole('heading', { level: 1, name: `Overview: ${poolName}` }).waitFor();
+  await navigation.getByRole('link', { name: 'View all', exact: true }).waitFor();
 }
 
 async function switchPlan(page) {
@@ -296,15 +351,20 @@ async function provisionedLimits(page) {
 }
 
 async function cleanUp() {
-  if (!poolId) return;
-  const poolPath = `${API_URL}/cognito/user-pools/${encodeURIComponent(poolId)}`;
+  for (const id of [poolId, otherPool?.id]) {
+    if (id) await deleteLeftPool(id);
+  }
+}
+
+async function deleteLeftPool(id) {
+  const poolPath = `${API_URL}/cognito/user-pools/${encodeURIComponent(id)}`;
   await fetch(`${poolPath}/deletion-protection`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deletionProtection: 'INACTIVE' }),
   }).catch(() => {});
   await fetch(poolPath, { method: 'DELETE' }).catch(() => {});
-  log(`Cleaned up ${poolId}`);
+  log(`Cleaned up ${id}`);
 }
 
 async function run() {
@@ -317,7 +377,9 @@ async function run() {
   try {
     await warmUp(page);
     await runWizard(page);
+    await quickSetupGuide(page);
     await renamePool(page);
+    await switchPool(page);
     await switchPlan(page);
     await editTags(page);
     await deletePool(page);

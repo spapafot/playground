@@ -21,6 +21,7 @@ import { useDeleteResourceServer, useResourceServers } from '../applications-que
 import type { ResourceServer } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { findSelectedRow } from '../../selected-row';
 import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
@@ -126,7 +127,7 @@ export function ResourceServerListPage() {
 
   if (isNotFound(error)) return <PoolNotFoundState poolId={poolId} />;
 
-  const [selectedServer] = collectionProps.selectedItems ?? [];
+  const selectedServer = findSelectedRow(servers, collectionProps.selectedItems, 'identifier');
 
   return (
     <ContentLayout header={<Header variant="h1">Resource servers</Header>}>

@@ -13,10 +13,10 @@ import { authenticationApi } from '../authentication-api';
 import { FIRST_AUTH_FACTOR_LABELS, FIRST_AUTH_FACTOR_ORDER } from '../authentication-format';
 import type { FirstAuthFactor, MfaConfigDetail } from '../authentication-types';
 import { OptionCheckbox } from '../components/OptionCheckbox';
-import { PoolAndMfaContent } from '../components/PoolSettingsContent';
+import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
-import { hasPasskeyRelyingParty, isFirstAuthFactor } from './sign-in-format';
+import { hasPasskeyRelyingParty } from './sign-in-format';
 
 const FACTOR_DESCRIPTIONS: Record<FirstAuthFactor, string> = {
   PASSWORD: 'Users sign in with their password. Password sign-in is always available.',
@@ -64,13 +64,13 @@ function ChoiceBasedSignInForm({
   mfaConfig: MfaConfigDetail;
 }) {
   const returnPath = cognitoPaths.section(pool.id, 'signIn');
-  const [factors, setFactors] = useState<FirstAuthFactor[]>(() => [
-    'PASSWORD',
-    ...pool.allowedFirstAuthFactors
-      .filter(isFirstAuthFactor)
-      .filter((factor) => factor !== 'PASSWORD'),
-  ]);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setSignInFactors, {
+  const [loaded] = useState<FirstAuthFactor[]>(() =>
+    FIRST_AUTH_FACTOR_ORDER.filter(
+      (factor) => factor === 'PASSWORD' || pool.allowedFirstAuthFactors.includes(factor),
+    ),
+  );
+  const [factors, setFactors] = useState(loaded);
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setSignInFactors, {
     poolId: pool.id,
     returnPath,
     successMessage: `Choice-based sign-in for user pool ${pool.name} updated.`,
@@ -85,12 +85,18 @@ function ChoiceBasedSignInForm({
     );
   }
 
+  function onSubmit(): void {
+    const hasChanged = factors.join() !== loaded.join();
+    submit(hasChanged ? { allowedFirstAuthFactors: factors, loaded } : undefined);
+  }
+
   return (
     <SettingsForm
       title="Edit options for choice-based sign-in"
       cancelPath={returnPath}
       isSubmitting={isSaving}
-      onSubmit={() => submit(factors)}
+      failure={failure}
+      onSubmit={onSubmit}
     >
       {pool.tier === 'LITE' && (
         <Alert type="info" header="Choice-based sign-in is not available on the Lite plan">
@@ -127,8 +133,8 @@ function ChoiceBasedSignInForm({
 export function EditChoiceBasedSignInPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolAndMfaContent poolId={poolId}>
+    <OpenedPoolAndMfaSettings poolId={poolId}>
       {(pool, mfaConfig) => <ChoiceBasedSignInForm pool={pool} mfaConfig={mfaConfig} />}
-    </PoolAndMfaContent>
+    </OpenedPoolAndMfaSettings>
   );
 }

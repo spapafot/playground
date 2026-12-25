@@ -10,6 +10,8 @@ import type {
   UpdateGroupInput,
   UserAction,
   UserAttributeChanges,
+  EventFeedback,
+  UserAuthEventPage,
   UserDevice,
   UserFilter,
   UserImportJob,
@@ -17,6 +19,10 @@ import type {
 
 function userApiPath(poolId: string, userName: string): string {
   return `${userPoolApiPath(poolId)}/users/${encodeURIComponent(userName)}`;
+}
+
+function deviceApiPath(poolId: string, userName: string, deviceKey: string): string {
+  return `${userApiPath(poolId, userName)}/devices/${encodeURIComponent(deviceKey)}`;
 }
 
 function groupApiPath(poolId: string, groupName: string): string {
@@ -87,6 +93,40 @@ export const usersGroupsApi = {
 
   listUserDevices: async (poolId: string, userName: string): Promise<UserDevice[]> =>
     (await request<{ devices: UserDevice[] }>(`${userApiPath(poolId, userName)}/devices`)).devices,
+
+  setDeviceRemembered: (
+    poolId: string,
+    userName: string,
+    deviceKey: string,
+    isRemembered: boolean,
+  ): Promise<void> =>
+    request<void>(deviceApiPath(poolId, userName, deviceKey), {
+      method: 'PUT',
+      body: { isRemembered },
+    }),
+
+  forgetDevice: (poolId: string, userName: string, deviceKey: string): Promise<void> =>
+    request<void>(deviceApiPath(poolId, userName, deviceKey), { method: 'DELETE' }),
+
+  listAuthEvents: (
+    poolId: string,
+    userName: string,
+    nextToken: string | null,
+  ): Promise<UserAuthEventPage> => {
+    const query = nextToken ? `?nextToken=${encodeURIComponent(nextToken)}` : '';
+    return request<UserAuthEventPage>(`${userApiPath(poolId, userName)}/auth-events${query}`);
+  },
+
+  setEventFeedback: (
+    poolId: string,
+    userName: string,
+    eventId: string,
+    feedback: EventFeedback,
+  ): Promise<void> =>
+    request<void>(
+      `${userApiPath(poolId, userName)}/auth-events/${encodeURIComponent(eventId)}/feedback`,
+      { method: 'PUT', body: { feedback } },
+    ),
 
   listGroups: async (poolId: string): Promise<CognitoGroup[]> =>
     (await request<{ groups: CognitoGroup[] }>(`${userPoolApiPath(poolId)}/groups`)).groups,

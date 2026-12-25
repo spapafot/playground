@@ -1,4 +1,4 @@
-import { PROVIDER_TYPES, type ProviderType } from '../providers-types';
+import { type IdentityProviderDetail, PROVIDER_TYPES, type ProviderType } from '../providers-types';
 
 /** The console's names for each type (convention: the Add page was not captured). */
 export const PROVIDER_TYPE_LABELS: Record<ProviderType, string> = {
@@ -94,8 +94,6 @@ const DETAIL_LABELS: Record<string, string> = {
   RequestSigningAlgorithm: 'Signing algorithm',
 };
 
-/** Secrets are shown masked on the details page. */
-const MASKED_DETAIL_KEYS = new Set(['client_secret', 'private_key']);
 const MASKED_VALUE = '********';
 /** Shown in its own block on the details page, not as a key-value pair. */
 export const METADATA_FILE_KEY = 'MetadataFile';
@@ -112,19 +110,26 @@ function detailLabel(type: string, key: string): string {
   return DETAIL_LABELS[key] ?? key;
 }
 
-/** The known keys in the console's order, then any other key Cognito stored, by name. */
-export function toDetailItems(type: string, details: Record<string, string>): DetailItem[] {
+/**
+ * The known keys in the console's order, then any other key Cognito stored, by name. A stored
+ * secret shows masked.
+ */
+export function toDetailItems({
+  providerType,
+  providerDetails,
+  storedSecrets,
+}: Pick<
+  IdentityProviderDetail,
+  'providerType' | 'providerDetails' | 'storedSecrets'
+>): DetailItem[] {
   const knownKeys = Object.keys(DETAIL_LABELS);
   const rank = (key: string): number => {
     const index = knownKeys.indexOf(key);
     return index === -1 ? knownKeys.length : index;
   };
-  return Object.entries(details)
+  const secrets = storedSecrets.map((key): [string, string] => [key, MASKED_VALUE]);
+  return [...Object.entries(providerDetails), ...secrets]
     .filter(([key]) => key !== METADATA_FILE_KEY)
     .sort(([first], [second]) => rank(first) - rank(second) || first.localeCompare(second))
-    .map(([key, value]) => ({
-      key,
-      label: detailLabel(type, key),
-      value: MASKED_DETAIL_KEYS.has(key) ? MASKED_VALUE : value,
-    }));
+    .map(([key, value]) => ({ key, label: detailLabel(providerType, key), value }));
 }

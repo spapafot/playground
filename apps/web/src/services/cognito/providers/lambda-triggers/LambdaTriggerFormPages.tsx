@@ -8,29 +8,35 @@ import Link from '@cloudscape-design/components/link';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import { type FormEvent, type ReactElement, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../../api/client';
+import { isChangedSinceOpened } from '../../../../api/client';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
-import { LoadingState } from '../../../../components/LoadingState';
+import { KmsKeyField } from '../../../../components/KmsKeyField';
 import { NotFoundState } from '../../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { useUserPool } from '../../cognito-queries';
+import { useNotifications } from '../../../../shell/notifications';
+import { cognitoKeys, useUserPool } from '../../cognito-queries';
 import type { UserPoolDetail, UserPoolTier } from '../../cognito-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { changesSince } from '../../changes-since';
+import { EditFormLoader } from '../../EditFormLoader';
 import { lambdaPagePaths, providersPaths } from '../providers-paths';
 import { useSetLambdaTrigger } from '../providers-queries';
-import type { EditableTrigger, TriggerEventVersion } from '../providers-types';
-import { EmulatorTriggerNote } from './ExtensionsPage';
+import type { LambdaTriggerName, TriggerEventVersion } from '../providers-types';
+import { KeptPermissionNote } from './KeptPermissionNote';
 import { LambdaFunctionSelect } from './LambdaFunctionSelect';
 import {
   DEFAULT_TRIGGER_VERSION,
-  isEditableTrigger,
+  isCustomSender,
+  isLambdaTrigger,
   isVersionAvailable,
+  membersOfTrigger,
   toTriggerRows,
   TRIGGER_CATEGORIES,
   TRIGGER_DESCRIPTIONS,
@@ -41,15 +47,24 @@ import {
   VERSION_LABELS,
 } from './lambda-trigger-options';
 
-const TOKEN_TRIGGER: EditableTrigger = 'PreTokenGeneration';
+const TOKEN_TRIGGER: LambdaTriggerName = 'PreTokenGeneration';
 
 interface TriggerFormState {
-  trigger: EditableTrigger;
+  trigger: LambdaTriggerName;
   lambdaArn: string;
   lambdaVersion: TriggerEventVersion;
+  /** For the custom senders only. */
+  kmsKeyArn: string;
 }
 
-function categoryOf(trigger: EditableTrigger): TriggerCategory | undefined {
+const KMS_ARN_PATTERN = /^arn:[^:]+:kms:[^:]+:\d{12}:(key|alias)\/[\w/-]+$/;
+
+function validateKmsKeyArn(arn: string): string | undefined {
+  if (arn === '') return 'Choose a KMS key.';
+  return KMS_ARN_PATTERN.test(arn) ? undefined : 'Choose a key or enter its ARN.';
+}
+
+function categoryOf(trigger: LambdaTriggerName): TriggerCategory | undefined {
   return TRIGGER_CATEGORIES.find((category) => category.triggers.includes(trigger));
 }
 
@@ -59,8 +74,8 @@ function TriggerTypeFields({
   onChange,
 }: {
   categories: readonly TriggerCategory[];
-  trigger: EditableTrigger;
-  onChange: (trigger: EditableTrigger) => void;
+  trigger: LambdaTriggerName;
+  onChange: (trigger: LambdaTriggerName) => void;
 }) {
   // From the offered categories: on Add they hold only the triggers the pool does not have
   const category = categories.find((item) => item.triggers.includes(trigger));
@@ -92,7 +107,7 @@ function TriggerTypeFields({
               description: TRIGGER_DESCRIPTIONS[member],
             }))}
             onChange={({ detail }) => {
-              if (isEditableTrigger(detail.value)) onChange(detail.value);
+              if (isLambdaTrigger(detail.value)) onChange(detail.value);
             }}
           />
         </FormField>
@@ -146,23 +161,42 @@ interface LambdaTriggerFormProps {
 function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTriggerFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setTrigger = useSetLambdaTrigger(pool.id);
+  const loaded = useLoadedState(cognitoKeys.userPool(pool.id), pool);
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
   const functionError = hasSubmitted && !state.lambdaArn ? 'Choose a Lambda function.' : undefined;
+  const isSender = isCustomSender(state.trigger);
+  const kmsKeyArn = state.kmsKeyArn.trim();
+  // A stored key passes as it is
+  const isStoredKey = kmsKeyArn !== '' && kmsKeyArn === initialState.kmsKeyArn;
+  const keyError = isSender && !isStoredKey ? validateKmsKeyArn(kmsKeyArn) : undefined;
   const extensionsPath = providersPaths.extensions(pool.id);
   const label = TRIGGER_LABELS[state.trigger];
   const title = isEdit ? 'Edit Lambda trigger' : 'Add Lambda trigger';
+  const failure = saveFailure(
+    setTrigger.error,
+    `Failed to ${isEdit ? 'update' : 'add'} the ${label} Lambda trigger`,
+  );
+
+  // On Add, the user can go on to another trigger
+  const isRefused =
+    isChangedSinceOpened(setTrigger.error) && setTrigger.variables?.trigger === state.trigger;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!state.lambdaArn) return;
+    if (!state.lambdaArn || keyError) return;
+    if (isEdit && !changesSince(initialState, state)) {
+      navigate(extensionsPath);
+      return;
+    }
     const attachment = {
       lambdaArn: state.lambdaArn,
       ...(state.trigger === TOKEN_TRIGGER ? { lambdaVersion: state.lambdaVersion } : {}),
+      ...(isSender ? { kmsKeyArn, loadedKmsKeyArn: loaded.state.lambdaKmsKeyId } : {}),
+      loaded: membersOfTrigger(loaded.state.lambdaTriggers, state.trigger),
     };
     setTrigger.mutate(
       { trigger: state.trigger, attachment },
@@ -174,8 +208,7 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
           });
           navigate(extensionsPath);
         },
-        onError: (error) =>
-          reportError(error, `Failed to ${isEdit ? 'update' : 'add'} the ${label} Lambda trigger`),
+        onError: (error) => loaded.reloadAfter(error),
       },
     );
   }
@@ -197,7 +230,6 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
         }
       >
         <SpaceBetween size="l">
-          <EmulatorTriggerNote />
           <Container header={<Header variant="h2">Lambda trigger</Header>}>
             {isEdit ? (
               <KeyValuePairs
@@ -236,6 +268,11 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
                   onChange={(lambdaArn) => setState((current) => ({ ...current, lambdaArn }))}
                 />
               </FormField>
+              {isEdit && state.lambdaArn !== initialState.lambdaArn && (
+                <Alert type="info">
+                  <KeptPermissionNote poolId={pool.id} lambdaArn={initialState.lambdaArn} />
+                </Alert>
+              )}
               {state.trigger === TOKEN_TRIGGER && (
                 <VersionField
                   value={state.lambdaVersion}
@@ -245,44 +282,34 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
                   }
                 />
               )}
+              {isSender && (
+                <KmsKeyField
+                  value={state.kmsKeyArn}
+                  description="Cognito encrypts the codes and temporary passwords for the function with this key. The custom email and SMS senders share it."
+                  errorText={hasSubmitted ? keyError : undefined}
+                  onChange={(arn) => setState((current) => ({ ...current, kmsKeyArn: arn }))}
+                />
+              )}
             </SpaceBetween>
           </Container>
+          {state.trigger === 'InboundFederation' && (
+            <Alert type="info">The emulator stores this trigger, but does not invoke it.</Alert>
+          )}
+          {failure && <DialogError error={failure} />}
+          {isRefused && (
+            <ChangedElsewhereAlert setting={`The ${label} Lambda trigger`}>
+              {isSender
+                ? 'Save again to replace it and the KMS key of the custom senders with the settings on this page, or cancel to see them.'
+                : 'Save again to replace it with the settings on this page, or cancel to see it.'}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-type PoolState = { pool: UserPoolDetail; element: null } | { pool: null; element: ReactElement };
-
-/** The pool the trigger pages need, or what to show until it is there. */
-function usePoolState(poolId: string): PoolState {
-  const userPool = useUserPool(poolId);
-  if (isNotFound(userPool.error))
-    return { pool: null, element: <PoolNotFoundState poolId={poolId} /> };
-  if (userPool.error) {
-    return {
-      pool: null,
-      element: (
-        <ResourceErrorAlert
-          error={userPool.error}
-          resourceLabel="user pool"
-          onRetry={() => void userPool.refetch()}
-        />
-      ),
-    };
-  }
-  if (!userPool.data) {
-    return { pool: null, element: <LoadingState text="Loading Lambda triggers" /> };
-  }
-  return { pool: userPool.data, element: null };
-}
-
-export function AddLambdaTriggerPage() {
-  const { poolId = '' } = useParams();
-  const { element, pool } = usePoolState(poolId);
-  if (!pool) return element;
-
+function AddLambdaTrigger({ pool }: { pool: UserPoolDetail }) {
   const attached = new Set<string>(toTriggerRows(pool.lambdaTriggers).map((row) => row.trigger));
   const categories = TRIGGER_CATEGORIES.map((category) => ({
     ...category,
@@ -307,23 +334,33 @@ export function AddLambdaTriggerPage() {
         trigger: firstTrigger,
         lambdaArn: '',
         lambdaVersion: DEFAULT_TRIGGER_VERSION,
+        kmsKeyArn: pool.lambdaKmsKeyId ?? '',
       }}
     />
   );
 }
 
-export function EditLambdaTriggerPage() {
-  const { poolId = '', trigger = '' } = useParams();
-  const { element, pool } = usePoolState(poolId);
-  if (!pool) return element;
+export function AddLambdaTriggerPage() {
+  const { poolId = '' } = useParams();
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="Lambda triggers"
+      notFound={<PoolNotFoundState poolId={poolId} />}
+    >
+      {(pool) => <AddLambdaTrigger pool={pool} />}
+    </EditFormLoader>
+  );
+}
 
+function EditLambdaTrigger({ pool, trigger }: { pool: UserPoolDetail; trigger: string }) {
   const row = toTriggerRows(pool.lambdaTriggers).find((current) => current.trigger === trigger);
-  if (!row || !isEditableTrigger(row.trigger)) {
+  if (!row) {
     return (
       <NotFoundState
         title="Lambda trigger not found"
-        message={`The user pool has no ${trigger} Lambda trigger that Playground can edit.`}
-        backHref={providersPaths.extensions(poolId)}
+        message={`The user pool has no ${trigger} Lambda trigger.`}
+        backHref={providersPaths.extensions(pool.id)}
         backText="Go to Extensions"
       />
     );
@@ -337,7 +374,21 @@ export function EditLambdaTriggerPage() {
         trigger: row.trigger,
         lambdaArn: row.lambdaArn,
         lambdaVersion: row.lambdaVersion ?? DEFAULT_TRIGGER_VERSION,
+        kmsKeyArn: pool.lambdaKmsKeyId ?? '',
       }}
     />
+  );
+}
+
+export function EditLambdaTriggerPage() {
+  const { poolId = '', trigger = '' } = useParams();
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="Lambda triggers"
+      notFound={<PoolNotFoundState poolId={poolId} />}
+    >
+      {(pool) => <EditLambdaTrigger pool={pool} trigger={trigger} />}
+    </EditFormLoader>
   );
 }

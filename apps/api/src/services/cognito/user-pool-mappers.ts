@@ -1,6 +1,8 @@
 import type {
+  EmailConfigurationType,
   LambdaConfigType,
   SchemaAttributeType,
+  SmsConfigurationType,
   UserPoolDescriptionType,
   UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -8,6 +10,7 @@ import type {
 export type UserPoolTier = 'LITE' | 'ESSENTIALS' | 'PLUS';
 export type DeletionProtection = 'ACTIVE' | 'INACTIVE';
 export type MfaConfiguration = 'OFF' | 'ON' | 'OPTIONAL';
+export type ThreatProtectionMode = 'OFF' | 'AUDIT' | 'ENFORCED';
 
 // Defaults the emulator and AWS apply when a pool has no value of its own
 const DEFAULT_TIER: UserPoolTier = 'ESSENTIALS';
@@ -55,6 +58,30 @@ export interface LambdaTrigger {
   lambdaVersion: string | null;
 }
 
+/** Amazon SNS, or AWS End User Messaging SMS. */
+export type SmsSendingService = 'SNS' | 'EUMS_SMS';
+
+export interface SmsConfiguration {
+  sendingService: SmsSendingService;
+  roleArn: string;
+  externalId: string | null;
+  /** Of Amazon SNS only. */
+  snsRegion: string | null;
+  // Of AWS End User Messaging SMS only
+  originationIdentity: string | null;
+  configurationSet: string | null;
+  indiaEntityId: string | null;
+  indiaTemplateId: string | null;
+}
+
+/** What sends the emails of a pool. The identity, FROM and configuration set are of Amazon SES. */
+export interface EmailSender {
+  sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  sourceArn: string | null;
+  from: string | null;
+  configurationSet: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -85,19 +112,14 @@ export interface UserPoolDetail {
     challengeRequiredOnNewDevice: boolean;
     deviceOnlyRememberedOnUserPrompt: boolean;
   } | null;
-  accountRecovery: { name: string; priority: number }[];
-  emailConfiguration: {
-    sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
-    sourceArn: string | null;
-    from: string | null;
-    replyToEmailAddress: string | null;
-    configurationSet: string | null;
+  /** Set apart for the standard sign-in flows and for custom authentication with Lambda. */
+  threatProtection: {
+    standardAuthMode: ThreatProtectionMode;
+    customAuthMode: ThreatProtectionMode;
   };
-  smsConfiguration: {
-    snsCallerArn: string;
-    externalId: string | null;
-    snsRegion: string | null;
-  } | null;
+  accountRecovery: { name: string; priority: number }[];
+  emailConfiguration: EmailSender & { replyToEmailAddress: string | null };
+  smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
     emailMessage: string | null;
@@ -165,6 +187,41 @@ function toSchemaAttribute(attribute: SchemaAttributeType): SchemaAttribute {
   };
 }
 
+/** The service that sends the pool's SMS messages, null for a pool that sends none. */
+export function smsSendingServiceOf(
+  sms: SmsConfigurationType | undefined,
+): SmsSendingService | null {
+  if (sms?.EumsSms) return 'EUMS_SMS';
+  return sms?.SnsCallerArn ? 'SNS' : null;
+}
+
+export function toEmailSender(email: EmailConfigurationType | undefined): EmailSender {
+  return {
+    sendingAccount: email?.EmailSendingAccount ?? 'COGNITO_DEFAULT',
+    sourceArn: email?.SourceArn ?? null,
+    from: email?.From ?? null,
+    configurationSet: email?.ConfigurationSet ?? null,
+  };
+}
+
+export function toSmsConfigurationDetail(
+  sms: SmsConfigurationType | undefined,
+): SmsConfiguration | null {
+  const sendingService = smsSendingServiceOf(sms);
+  if (!sms || !sendingService) return null;
+  const eums = sms.EumsSms;
+  return {
+    sendingService,
+    roleArn: eums?.CallerArn ?? sms.SnsCallerArn ?? '',
+    externalId: (eums ? eums.ExternalId : sms.ExternalId) ?? null,
+    snsRegion: (eums ? undefined : sms.SnsRegion) ?? null,
+    originationIdentity: eums?.OriginationIdentity ?? null,
+    configurationSet: eums?.ConfigurationSetName ?? null,
+    indiaEntityId: eums?.InEntityId ?? null,
+    indiaTemplateId: eums?.InTemplateId ?? null,
+  };
+}
+
 /** Flattens LambdaConfig into one row per trigger, as the Extensions table lists them. */
 export function toLambdaTriggers(config: LambdaConfigType | undefined): LambdaTrigger[] {
   if (!config) return [];
@@ -215,7 +272,6 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
   const wellKnownBase = `${emulatorEndpoint.replace(/\/$/, '')}/${id}/${WELL_KNOWN_PATH}`;
   const passwordPolicy = pool.Policies?.PasswordPolicy;
   const email = pool.EmailConfiguration;
-  const sms = pool.SmsConfiguration;
   const verification = pool.VerificationMessageTemplate;
   const invite = pool.AdminCreateUserConfig?.InviteMessageTemplate;
   const device = pool.DeviceConfiguration;
@@ -254,24 +310,18 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
           deviceOnlyRememberedOnUserPrompt: device.DeviceOnlyRememberedOnUserPrompt ?? false,
         }
       : null,
+    threatProtection: {
+      standardAuthMode: pool.UserPoolAddOns?.AdvancedSecurityMode ?? 'OFF',
+      customAuthMode: pool.UserPoolAddOns?.AdvancedSecurityAdditionalFlows?.CustomAuthMode ?? 'OFF',
+    },
     accountRecovery: (pool.AccountRecoverySetting?.RecoveryMechanisms ?? [])
       .map((mechanism) => ({ name: mechanism.Name ?? '', priority: mechanism.Priority ?? 0 }))
       .sort((first, second) => first.priority - second.priority),
     emailConfiguration: {
-      sendingAccount: (email?.EmailSendingAccount ?? 'COGNITO_DEFAULT') as
-        'COGNITO_DEFAULT' | 'DEVELOPER',
-      sourceArn: email?.SourceArn ?? null,
-      from: email?.From ?? null,
+      ...toEmailSender(email),
       replyToEmailAddress: email?.ReplyToEmailAddress ?? null,
-      configurationSet: email?.ConfigurationSet ?? null,
     },
-    smsConfiguration: sms?.SnsCallerArn
-      ? {
-          snsCallerArn: sms.SnsCallerArn,
-          externalId: sms.ExternalId ?? null,
-          snsRegion: sms.SnsRegion ?? null,
-        }
-      : null,
+    smsConfiguration: toSmsConfigurationDetail(pool.SmsConfiguration),
     verificationMessageTemplate: {
       defaultEmailOption: (verification?.DefaultEmailOption ?? 'CONFIRM_WITH_CODE') as
         'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK',

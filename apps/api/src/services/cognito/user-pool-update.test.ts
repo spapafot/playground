@@ -41,6 +41,7 @@ function createPool(overrides: Partial<UserPoolType> = {}): UserPoolType {
     EmailVerificationMessage: 'legacy',
     VerificationMessageTemplate: { DefaultEmailOption: 'CONFIRM_WITH_CODE' },
     UserPoolTier: 'ESSENTIALS',
+    UserPoolTags: { 'aws:cloudformation:stack-name': 'lc-stack' },
     CreationDate: new Date('2026-11-20T10:00:00Z'),
     EstimatedNumberOfUsers: 3,
     ...overrides,
@@ -60,6 +61,8 @@ describe('toUpdateUserPoolInput', () => {
     });
     // MFA goes through SetUserPoolMfaConfig instead
     expect(input).not.toHaveProperty('MfaConfiguration');
+    // They stay without being sent, and a request with a tag of AWS itself is refused
+    expect(input).not.toHaveProperty('UserPoolTags');
     expect(input.AdminCreateUserConfig).toEqual({
       AllowAdminCreateUserOnly: true,
       InviteMessageTemplate: { EmailSubject: 'Welcome' },
@@ -156,6 +159,75 @@ describe('updateUserPool', () => {
       SoftwareTokenMfaConfiguration: { Enabled: true },
       WebAuthnConfiguration: { RelyingPartyId: 'example.com', UserVerification: 'preferred' },
     });
+  });
+});
+
+describe('updateUserPool when the MFA settings cannot be restored', () => {
+  const cognitoMock = mockClient(CognitoIdentityProviderClient);
+  const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+  const mfaBefore = {
+    MfaConfiguration: 'ON' as const,
+    EmailMfaConfiguration: { Message: 'Code {####}' },
+  };
+  let refusal: Error;
+
+  beforeEach(() => {
+    refusal = new Error('Email MFA is not available for the LITE pricing tier');
+    cognitoMock.reset();
+    cognitoMock.on(DescribeUserPoolCommand).resolves({ UserPool: createPool() });
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves(mfaBefore);
+    cognitoMock.on(UpdateUserPoolCommand).resolves({});
+  });
+
+  it('should put the settings back, turn MFA on again and report the first error', async () => {
+    // Arrange
+    cognitoMock.on(SetUserPoolMfaConfigCommand).rejectsOnce(refusal).resolves({});
+
+    // Act
+    const save = updateUserPool(client, POOL_ID, { UserPoolTier: 'LITE' });
+
+    // Assert
+    await expect(save).rejects.toThrow(/^Email MFA is not available for the LITE pricing tier$/);
+    const tiers = cognitoMock
+      .commandCalls(UpdateUserPoolCommand)
+      .map((call) => call.args[0].input.UserPoolTier);
+    expect(tiers).toEqual(['LITE', 'ESSENTIALS']);
+    expect(cognitoMock.commandCalls(SetUserPoolMfaConfigCommand)[1]?.args[0].input).toMatchObject({
+      UserPoolId: POOL_ID,
+      ...mfaBefore,
+    });
+  });
+
+  it('should say that MFA may be off when it cannot be turned on again', async () => {
+    cognitoMock.on(SetUserPoolMfaConfigCommand).rejects(refusal);
+
+    const save = updateUserPool(client, POOL_ID, { UserPoolTier: 'LITE' });
+
+    await expect(save).rejects.toThrow(
+      'Email MFA is not available for the LITE pricing tier. Multi-factor authentication of this user pool may be off now.',
+    );
+  });
+});
+
+describe('updateUserPool with changes worked out from the current settings', () => {
+  const cognitoMock = mockClient(CognitoIdentityProviderClient);
+  const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+
+  beforeEach(() => cognitoMock.reset());
+
+  it('should give the freshly read settings to the function', async () => {
+    cognitoMock
+      .on(DescribeUserPoolCommand)
+      .resolves({ UserPool: createPool({ MfaConfiguration: 'OFF' }) });
+    cognitoMock.on(UpdateUserPoolCommand).resolves({});
+
+    await updateUserPool(client, POOL_ID, ({ AutoVerifiedAttributes = [] }) => ({
+      AutoVerifiedAttributes: [...AutoVerifiedAttributes, 'phone_number'],
+    }));
+
+    expect(
+      cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input.AutoVerifiedAttributes,
+    ).toEqual(['email', 'phone_number']);
   });
 });
 

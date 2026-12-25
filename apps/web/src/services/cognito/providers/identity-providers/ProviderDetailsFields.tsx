@@ -4,7 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import type {
   AttributeRequestMethod,
@@ -23,15 +23,19 @@ interface FieldsProps {
   onChange: (changes: Partial<ProviderFormState>) => void;
 }
 
-/** Reads a chosen text file into the field next to it. */
+/**
+ * Reads a chosen text file into the field next to it. Both controls stand in one FormField, which
+ * gives its ID and label to every control in it, so the file input gets an ID of its own here.
+ */
 function useTextFile(onText: (text: string) => void) {
+  const controlId = useId();
   const [files, setFiles] = useState<File[]>([]);
   async function choose(chosen: File[]): Promise<void> {
     setFiles(chosen);
     const [file] = chosen;
     if (file) onText(await file.text());
   }
-  return { files, choose };
+  return { controlId, files, choose };
 }
 
 function ClientIdField({ state, errors, onChange, label }: FieldsProps & { label: string }) {
@@ -48,7 +52,15 @@ function ClientIdField({ state, errors, onChange, label }: FieldsProps & { label
 
 function ClientSecretField({ state, errors, onChange }: FieldsProps) {
   return (
-    <FormField label="Client secret" errorText={errors.clientSecret}>
+    <FormField
+      label="Client secret"
+      description={
+        state.hasStoredSecret
+          ? 'Leave this field empty to keep the current client secret.'
+          : undefined
+      }
+      errorText={errors.clientSecret}
+    >
       <Input
         type="password"
         value={state.clientSecret}
@@ -111,14 +123,19 @@ export function AppleProviderFields(props: FieldsProps) {
       </FormField>
       <FormField
         label="Private key"
-        description="Choose the .p8 key file from Apple, or paste its contents."
+        description={
+          'Choose the .p8 key file from Apple, or paste its contents.' +
+          (state.hasStoredSecret ? ' Leave the field empty to keep the current private key.' : '')
+        }
         errorText={errors.privateKey}
       >
         <SpaceBetween size="xs">
           <FileInput
+            controlId={privateKeyFile.controlId}
             value={privateKeyFile.files}
             accept=".p8,.pem,.txt"
             ariaLabel="Choose a private key file"
+            ariaLabelledby=""
             onChange={({ detail }) => void privateKeyFile.choose(detail.value)}
           >
             Choose file
@@ -286,9 +303,11 @@ export function SamlProviderFields({ state, errors, onChange }: FieldsProps) {
         >
           <SpaceBetween size="xs">
             <FileInput
+              controlId={metadataFile.controlId}
               value={metadataFile.files}
               accept=".xml,text/xml,application/xml"
               ariaLabel="Choose a metadata document"
+              ariaLabelledby=""
               onChange={({ detail }) => void metadataFile.choose(detail.value)}
             >
               Choose file

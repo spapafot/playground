@@ -1,12 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import { useNotifications } from '../../../../shell/notifications';
 import { useAddUserToGroup } from '../users-groups-queries';
 
 export interface PickerOption {
@@ -42,7 +40,6 @@ export function AddUserToGroupModal({
   onDismiss,
 }: AddUserToGroupModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const addUser = useAddUserToGroup(poolId);
   const [selected, setSelected] = useState<SelectProps.Option | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -64,28 +61,17 @@ export function AddUserToGroupModal({
         notify({ type: 'success', content: `User ${userLabel} added to group ${groupLabel}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to add user ${userLabel} to the group`),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Add user to group"
-      closeAriaLabel="Close dialog"
+      saveLabel="Add"
+      saving={addUser.isPending}
+      error={dialogFailure(addUser.error, 'Failed to add the user to the group')}
+      onSave={add}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={addUser.isPending} onClick={add}>
-              Add
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label={fieldLabel}
@@ -103,6 +89,6 @@ export function AddUserToGroupModal({
           onChange={({ detail }) => setSelected(detail.selectedOption)}
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }

@@ -35,6 +35,19 @@ function toOptionGroups(servers: ResourceServer[]): MultiselectProps.OptionGroup
     }));
 }
 
+/** Scopes of a resource server that is gone stay visible, so they are not dropped unseen. */
+function toUnknownScopesGroup(
+  selectedScopes: string[],
+  serverGroups: MultiselectProps.OptionGroup[],
+): MultiselectProps.OptionGroup[] {
+  const known = new Set(serverGroups.flatMap(({ options }) => options.map(({ value }) => value)));
+  const unknown = selectedScopes.filter((scope) => !known.has(scope));
+  if (unknown.length === 0) return [];
+  return [
+    { label: 'Other scopes', options: unknown.map((scope) => ({ value: scope, label: scope })) },
+  ];
+}
+
 /** Picks scopes from the pool's resource servers, or points to creating one. */
 export function CustomScopesField({
   poolId,
@@ -45,7 +58,8 @@ export function CustomScopesField({
   errorText,
 }: CustomScopesFieldProps) {
   const { data: servers, error, isPending } = useResourceServers(poolId);
-  const groups = toOptionGroups(servers ?? []);
+  const serverGroups = toOptionGroups(servers ?? []);
+  const groups = [...serverGroups, ...toUnknownScopesGroup(selectedScopes, serverGroups)];
   const options = groups.flatMap((group) => group.options);
 
   if (servers && groups.length === 0) {

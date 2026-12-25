@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
 import type { SchemaAttribute } from '../../cognito-types';
@@ -164,7 +165,8 @@ describe('AddIdentityProviderPage', () => {
     await user.type(screen.getByLabelText('Services ID'), 'com.example.web');
     await user.type(screen.getByLabelText('Team ID'), 'TEAM123');
     await user.type(screen.getByLabelText('Key ID'), 'KEY123');
-    fireEvent.change(screen.getByPlaceholderText('-----BEGIN PRIVATE KEY-----'), {
+    // The label names the text box only, not also the file input next to it
+    fireEvent.change(screen.getByLabelText('Private key'), {
       target: { value: '-----BEGIN PRIVATE KEY-----\nMIGT\n-----END PRIVATE KEY-----' },
     });
 
@@ -376,9 +378,12 @@ describe('EditIdentityProviderPage', () => {
     });
     renderApp(providersPages.editProvider('Google'));
     const secret = await screen.findByLabelText('Client secret');
+    expect(secret).toHaveValue('');
+    expect(
+      screen.getByText('Leave this field empty to keep the current client secret.'),
+    ).toBeVisible();
     expect(screen.getByLabelText('Client ID')).toHaveValue('gid');
     expect(screen.getByDisplayValue('username')).toHaveAttribute('readonly');
-    await user.clear(secret);
     await user.type(secret, 'new-secret');
     await addMapping(user, 2, 'name', 'name', 'Google attribute');
 
@@ -391,16 +396,201 @@ describe('EditIdentityProviderPage', () => {
       [
         {
           providerType: 'Google',
-          providerDetails: {
-            client_id: 'gid',
-            client_secret: 'new-secret',
-            authorize_scopes: 'profile email openid',
-          },
+          providerDetails: { client_secret: 'new-secret' },
           attributeMapping: { email: 'email', name: 'name' },
-          idpIdentifiers: [],
+          loaded: {
+            providerDetails: createGoogleProvider().providerDetails,
+            attributeMapping: { username: 'sub', email: 'email' },
+          },
         },
       ],
     );
+  });
+
+  it('should ask for the secret of another client ID before it saves', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saveUrl = providersApiUrls.identityProvider('Google');
+    const fetchMock = mockForm({
+      [saveUrl]: { body: { identityProvider: createGoogleProvider() } },
+    });
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client ID'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter the client secret that belongs to this client ID.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([]);
+  });
+
+  it('should replace a mapping that was changed elsewhere only with the second save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.identityProvider('Google');
+    const provider = createGoogleProvider();
+    const changed = createGoogleProvider({
+      attributeMapping: { username: 'sub', email: 'email', nickname: 'name' },
+    });
+    const fetchMock = mockForm(
+      changedElsewhere({
+        read: url,
+        save: `PUT ${url}`,
+        before: { identityProvider: provider },
+        after: { identityProvider: changed },
+        saved: { body: { identityProvider: provider } },
+      }),
+    );
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client secret'), 'new-secret');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The identity provider Google changed since you opened this page'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider Google updated.')).toBeVisible();
+    const secondSave = getRequestBodies(fetchMock, 'PUT', url)[1];
+    expect(secondSave).toEqual({
+      providerType: 'Google',
+      providerDetails: { client_secret: 'new-secret' },
+      attributeMapping: { email: 'email' },
+      loaded: {
+        providerDetails: changed.providerDetails,
+        attributeMapping: changed.attributeMapping,
+      },
+    });
+  });
+
+  it('should take over a client that was replaced elsewhere with its stored secret', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.identityProvider('Google');
+    const provider = createGoogleProvider();
+    const changed = createGoogleProvider({
+      providerDetails: { ...provider.providerDetails, client_id: 'gid-elsewhere' },
+    });
+    const fetchMock = mockForm(
+      changedElsewhere({
+        read: url,
+        save: `PUT ${url}`,
+        before: { identityProvider: provider },
+        after: { identityProvider: changed },
+        saved: { body: { identityProvider: changed } },
+      }),
+    );
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Authorized scopes'), ' phone');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        /This page shows the new client ID now, and the stored client secret stays/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Client ID')).toHaveValue('gid-elsewhere');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider Google updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+      providerType: 'Google',
+      providerDetails: { authorize_scopes: 'profile email openid phone' },
+      loaded: {
+        providerDetails: changed.providerDetails,
+        attributeMapping: changed.attributeMapping,
+      },
+    });
+  });
+
+  it('should ask at once for the secret of an own client ID after a change elsewhere', async () => {
+    // Arrange: another tool left the secret out, so the first save needs none
+    const user = userEvent.setup();
+    const url = providersApiUrls.identityProvider('Google');
+    const provider = createGoogleProvider({ storedSecrets: [] });
+    const changed = createGoogleProvider({
+      providerDetails: { ...provider.providerDetails, client_id: 'gid-elsewhere' },
+    });
+    const fetchMock = mockForm(
+      changedElsewhere({
+        read: url,
+        save: `PUT ${url}`,
+        before: { identityProvider: provider },
+        after: { identityProvider: changed },
+        saved: { body: { identityProvider: changed } },
+      }),
+    );
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client ID'), '-mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(/is not the stored one, so enter its client secret first/),
+    ).toBeVisible();
+    expect(
+      screen.getByText('Enter the client secret that belongs to this client ID.'),
+    ).toBeVisible();
+    await user.type(screen.getByLabelText('Client secret'), 'my-secret');
+    expect(screen.getByText(/Save again to replace its settings/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider Google updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toMatchObject({
+      providerDetails: { client_id: 'gid-mine', client_secret: 'my-secret' },
+    });
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockForm({
+      [providersApiUrls.identityProvider('Google')]: {
+        body: { identityProvider: createGoogleProvider() },
+      },
+    });
+    renderApp(providersPages.editProvider('Google'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: 'Google', level: 1 });
+    expect(getRequestBodies(fetchMock, 'PUT', providersApiUrls.identityProvider('Google'))).toEqual(
+      [],
+    );
+  });
+
+  it('should show a refused save above the buttons', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockForm({
+      [providersApiUrls.identityProvider('Google')]: {
+        body: { identityProvider: createGoogleProvider() },
+      },
+      [`PUT ${providersApiUrls.identityProvider('Google')}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The client ID is not valid.'),
+      },
+    });
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client ID'), '-2');
+    await user.type(screen.getByLabelText('Client secret'), 'secret-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('The client ID is not valid.');
+    expect(screen.getByLabelText('Client ID')).toHaveValue('gid-2');
   });
 
   it('should explain a failed issuer lookup under the issuer URL', async () => {
@@ -419,6 +609,7 @@ describe('EditIdentityProviderPage', () => {
     const clientId = await screen.findByLabelText('Client ID');
     await user.clear(clientId);
     await user.type(clientId, 'oid2');
+    await user.type(screen.getByLabelText('Client secret'), 'secret-2');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save changes' }));

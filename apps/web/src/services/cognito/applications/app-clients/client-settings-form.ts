@@ -16,7 +16,8 @@ import { AUTH_FLOW_OPTIONS } from './app-client-options';
 
 /** The token and session settings the create page and the information edit page share. */
 export interface ClientSettingsFormState {
-  explicitAuthFlows: ExplicitAuthFlow[];
+  /** ExplicitAuthFlow, or an older flow that the client has already. */
+  explicitAuthFlows: string[];
   refreshToken: DurationValue;
   accessToken: DurationValue;
   idToken: DurationValue;
@@ -26,7 +27,9 @@ export interface ClientSettingsFormState {
 }
 
 export type ValidityField = 'refreshToken' | 'accessToken' | 'idToken';
-export type ClientSettingsErrors = Partial<Record<ValidityField | 'authSessionMinutes', string>>;
+export type ClientSettingsErrors = Partial<
+  Record<ValidityField | 'authSessionMinutes' | 'explicitAuthFlows', string>
+>;
 
 export const TOKEN_UNITS: readonly TimeUnit[] = ['minutes', 'hours', 'days'];
 
@@ -65,7 +68,13 @@ export const VALIDITY_RANGES: Record<ValidityField, ValidityRange> = {
 
 export const AUTH_SESSION_CONSTRAINT = 'Between 3 and 15 minutes.';
 
-const KNOWN_AUTH_FLOWS = new Set<string>(AUTH_FLOW_OPTIONS.map((option) => option.value));
+const KNOWN_AUTH_FLOWS: readonly string[] = AUTH_FLOW_OPTIONS.map((option) => option.value);
+const AUTH_FLOW_PREFIX = 'ALLOW_';
+
+/** The flows of a client that a new one does not offer, such as ADMIN_NO_SRP_AUTH. */
+export function otherAuthFlows(flows: readonly string[]): string[] {
+  return flows.filter((flow) => !KNOWN_AUTH_FLOWS.includes(flow));
+}
 
 /** Keeps the client's own unit; only seconds, which the form does not offer, are converted. */
 function toDuration(validity: TokenValidity): DurationValue {
@@ -77,10 +86,7 @@ function toDuration(validity: TokenValidity): DurationValue {
 
 export function clientSettingsFromDetail(appClient: AppClientDetail): ClientSettingsFormState {
   return {
-    // Legacy flows (ADMIN_NO_SRP_AUTH and the like) cannot be shown, so they are dropped
-    explicitAuthFlows: appClient.explicitAuthFlows.filter((flow): flow is ExplicitAuthFlow =>
-      KNOWN_AUTH_FLOWS.has(flow),
-    ),
+    explicitAuthFlows: appClient.explicitAuthFlows,
     refreshToken: toDuration(appClient.tokenValidity.refreshToken),
     accessToken: toDuration(appClient.tokenValidity.accessToken),
     idToken: toDuration(appClient.tokenValidity.idToken),
@@ -112,8 +118,17 @@ function validateValidity(duration: DurationValue, range: ValidityRange): string
   return undefined;
 }
 
+/** Cognito refuses a mix of the two generations of flows. */
+function validateAuthFlows(flows: readonly string[]): string | undefined {
+  const olderFlows = flows.filter((flow) => !flow.startsWith(AUTH_FLOW_PREFIX));
+  if (olderFlows.length === 0 || olderFlows.length === flows.length) return undefined;
+  return `Older flows can't be combined with the others. Clear ${olderFlows.join(', ')} first.`;
+}
+
 export function validateClientSettings(state: ClientSettingsFormState): ClientSettingsErrors {
   const errors: ClientSettingsErrors = {};
+  const flowsError = validateAuthFlows(state.explicitAuthFlows);
+  if (flowsError) errors.explicitAuthFlows = flowsError;
   for (const field of ['refreshToken', 'accessToken', 'idToken'] as const) {
     const error = validateValidity(state[field], VALIDITY_RANGES[field]);
     if (error) errors[field] = error;

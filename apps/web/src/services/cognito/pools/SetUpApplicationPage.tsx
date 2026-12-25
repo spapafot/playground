@@ -2,21 +2,28 @@ import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import Multiselect, { type MultiselectProps } from '@cloudscape-design/components/multiselect';
+import Popover from '@cloudscape-design/components/popover';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Tiles, { type TilesProps } from '@cloudscape-design/components/tiles';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { applicationsPaths } from '../applications/applications-paths';
 import { cognitoPaths } from '../cognito-paths';
+import { ATTRIBUTE_DESCRIPTIONS } from './attribute-descriptions';
 import { NAME_CONSTRAINT } from './pool-names';
 import { useSetUpApplication } from './pools-queries';
 import {
@@ -90,6 +97,7 @@ const SIGN_IN_OPTIONS: { identifier: SignInIdentifier; label: string }[] = [
 const ATTRIBUTE_OPTIONS: MultiselectProps.Option[] = STANDARD_ATTRIBUTES.map((attribute) => ({
   value: attribute,
   label: attribute,
+  description: ATTRIBUTE_DESCRIPTIONS[attribute],
 }));
 
 const RETURN_URL_CONSTRAINT =
@@ -97,16 +105,18 @@ const RETURN_URL_CONSTRAINT =
 
 function HowItWorks() {
   return (
-    <Container header={<Header variant="h2">How it works</Header>}>
-      <ColumnLayout columns={HOW_IT_WORKS_COLUMNS} variant="text-grid">
+    <ExpandableSection variant="container" headerText="How it works" defaultExpanded>
+      <ColumnLayout columns={HOW_IT_WORKS_COLUMNS}>
         {HOW_IT_WORKS_STEPS.map((step) => (
-          <div key={step.title}>
+          <Box key={step.title} textAlign="center">
             <Box variant="h3">{step.title}</Box>
-            <Box variant="p">{step.text}</Box>
-          </div>
+            <Box variant="p" color="text-body-secondary">
+              {step.text}
+            </Box>
+          </Box>
         ))}
       </ColumnLayout>
-    </Container>
+    </ExpandableSection>
   );
 }
 
@@ -139,6 +149,13 @@ function SignInIdentifiersField({ form, errors, update }: SectionProps) {
             {label}
           </Checkbox>
         ))}
+        <Popover
+          header="Social, SAML, and OIDC sign-in"
+          dismissAriaLabel="Close"
+          content="Create the user directory first. Then add social, SAML and OIDC providers to the user pool under Social and external providers."
+        >
+          Want to set up social, SAML, or OIDC sign-in?
+        </Popover>
       </SpaceBetween>
     </FormField>
   );
@@ -155,6 +172,12 @@ function ConfigureOptions(props: SectionProps) {
         >
           Configure options
         </Header>
+      }
+      footer={
+        <StatusIndicator type="warning">
+          Options for sign-in identifiers and required attributes can&apos;t be changed after the
+          app has been created.
+        </StatusIndicator>
       }
     >
       <SpaceBetween size="l">
@@ -185,7 +208,6 @@ function ConfigureOptions(props: SectionProps) {
           label="Required attributes for sign-up"
           info={<InfoLink topic="Required attributes for sign-up" />}
           description="Choose any attributes that you want to require users to provide. With username alone, you must set email address or phone number as a required attribute."
-          constraintText="Options for sign-in identifiers and required attributes can't be changed after the app has been created."
           errorText={errors.requiredAttributes}
         >
           <Multiselect
@@ -194,6 +216,8 @@ function ConfigureOptions(props: SectionProps) {
             )}
             options={ATTRIBUTE_OPTIONS}
             placeholder="Select attributes"
+            filteringType="auto"
+            filteringAriaLabel="Find attributes"
             onChange={({ detail }) =>
               update({
                 requiredAttributes: detail.selectedOptions.map(
@@ -216,12 +240,13 @@ function ReturnUrlSection({ form, errors, update }: SectionProps) {
           variant="h2"
           description="Choose a return URL. Cognito redirects to this URL after successful sign-in with the managed login pages on your user pool domain. Your application can then process the resulting tokens."
         >
-          Add a return URL - optional
+          Add a return URL - <i>optional</i>
         </Header>
       }
     >
       <FormField
         label="Return URL"
+        stretch
         info={<InfoLink topic="Return URL" />}
         constraintText={RETURN_URL_CONSTRAINT}
         errorText={errors.returnUrl}
@@ -239,7 +264,6 @@ function ReturnUrlSection({ form, errors, update }: SectionProps) {
 export function SetUpApplicationPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setUp = useSetUpApplication();
   const [nameSuffix] = useState(randomNameSuffix);
   const [form, setForm] = useState<SetupFormState>(() => createInitialSetupForm(nameSuffix));
@@ -247,6 +271,7 @@ export function SetUpApplicationPage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateSetupForm(form) : {};
   const hidesUserOptions = isMachineToMachine(form);
+  const failure = dialogFailure(setUp.error, 'Failed to create user directory');
 
   function update(changes: Partial<SetupFormState>): void {
     setForm((current) => ({ ...current, ...changes }));
@@ -257,11 +282,10 @@ export function SetUpApplicationPage() {
     setHasSubmitted(true);
     if (Object.keys(validateSetupForm(form)).length > 0) return;
     setUp.mutate(toSetupInput(form), {
-      onSuccess: ({ userPool }) => {
+      onSuccess: ({ userPool, appClient }) => {
         notify({ type: 'success', content: `User pool ${userPool.name} created.` });
-        navigate(cognitoPaths.section(userPool.id, 'overview'));
+        navigate(applicationsPaths.quickSetupGuide(userPool.id, appClient.clientId));
       },
-      onError: (error) => reportError(error, 'Failed to create user directory'),
     });
   }
 
@@ -312,6 +336,7 @@ export function SetUpApplicationPage() {
               </FormField>
               <FormField
                 label="Name your application"
+                stretch
                 info={<InfoLink topic="Name your application" />}
                 constraintText={NAME_CONSTRAINT}
                 errorText={errors.applicationName}
@@ -327,6 +352,7 @@ export function SetUpApplicationPage() {
           </Container>
           {!hidesUserOptions && <ConfigureOptions form={form} errors={errors} update={update} />}
           {!hidesUserOptions && <ReturnUrlSection form={form} errors={errors} update={update} />}
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
