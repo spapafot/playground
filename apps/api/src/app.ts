@@ -4,6 +4,7 @@ import type { AppConfig } from './config.js';
 import { ClientFactory } from './emulator/client-factory.js';
 import { EmulatorConnection } from './emulator/connection.js';
 import { toApiError } from './emulator/errors.js';
+import { sessionFiles } from './emulator/session-files.js';
 import { hostedSites } from './hosted-sites.js';
 import { localRequestsOnly } from './local-requests.js';
 import { serviceModules } from './services/index.js';
@@ -23,7 +24,11 @@ export function createApp(config: AppConfig) {
     .basePath('/api')
     .use('*', localRequestsOnly())
     .get('/health', async (context) => {
-      const base = { endpoint: config.emulatorEndpoint, region: config.region };
+      const base = {
+        endpoint: config.emulatorEndpoint,
+        region: config.region,
+        caFile: sessionFiles(config.emulatorSessionDirectory).caFile,
+      };
       try {
         await connection.checkHealth();
         const identity = await clients.sts().send(new GetCallerIdentityCommand({}));
