@@ -53,15 +53,3 @@ export const serviceRegistry: ServiceDefinition[] = [
 export function findServiceById(id: string): ServiceDefinition | undefined {
   return serviceRegistry.find((service) => service.id === id);
 }
-
-export function searchServices(searchText: string): ServiceDefinition[] {
-  const normalizedText = searchText.trim().toLowerCase();
-  if (!normalizedText) {
-    return serviceRegistry;
-  }
-  return serviceRegistry.filter((service) =>
-    [service.name, service.fullName, service.description].some((field) =>
-      field.toLowerCase().includes(normalizedText),
-    ),
-  );
-}
