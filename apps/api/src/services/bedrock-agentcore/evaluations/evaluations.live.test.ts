@@ -1,6 +1,7 @@
 import { UpdateEvaluatorCommand } from '@aws-sdk/client-bedrock-agentcore-control';
 import { expect, it } from 'vitest';
-import { describeLive, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../../test/live-lambda.js';
 import {
   deleteLiveRole,
   liveControlClient,
@@ -29,7 +30,6 @@ async function createEvaluator(name: string): Promise<EvaluatorBody['evaluator']
       maxTokens: 100,
       ratingScale: { type: 'CATEGORICAL', levels: [{ label: 'Good', definition: 'Polite' }] },
     },
-    tags: { team: 'agents' },
   });
   expect(status).toBe(201);
   return (body as unknown as EvaluatorBody).evaluator;
@@ -90,6 +90,44 @@ describeLive('evaluators', () => {
       expect((await sendLive(path, 'DELETE')).status).toBe(204);
     }
   });
+});
+
+describeLive('evaluators that call a Lambda function', () => {
+  it(
+    'should keep the function when only the timeout changes',
+    async () => {
+      // Arrange
+      const { createLoggingFunction, deleteLoggingFunction } = createLiveLambdaHelpers(liveApp());
+      const functionName = uniqueName('lc-ac-judge');
+      let path = '';
+      try {
+        const functionArn = await createLoggingFunction(functionName);
+        const { status, body } = await sendLive('/evaluators', 'POST', {
+          name: underscoreName('lc_ac_code'),
+          level: 'TRACE',
+          lambda: { functionArn },
+        });
+        expect(status).toBe(201);
+        const { id, updatedAt } = (body as unknown as EvaluatorBody).evaluator;
+        path = `/evaluators/${id}`;
+
+        // Act
+        const saved = await sendLive(path, 'PATCH', {
+          lambda: { timeoutSeconds: 30 },
+          loaded: { updatedAt },
+        });
+
+        // Assert
+        expect(saved.body).toMatchObject({
+          evaluator: { judge: null, lambda: { functionArn, timeoutSeconds: 30 } },
+        });
+      } finally {
+        if (path) await sendLive(path, 'DELETE');
+        await deleteLoggingFunction(functionName);
+      }
+    },
+    LAMBDA_LIVE_TEST_TIMEOUT_MS,
+  );
 });
 
 describeLive('evaluation configurations', () => {

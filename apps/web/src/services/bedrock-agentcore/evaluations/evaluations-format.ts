@@ -1,0 +1,68 @@
+import { EMPTY_VALUE } from '../../../config';
+import type { StatusDisplay } from '../identity-memory/identity-memory-format';
+import type {
+  EvaluationConfigurationSummary,
+  EvaluatorLevel,
+  EvaluatorSummary,
+} from './evaluations-types';
+
+const BUILT_IN_TYPE = 'Builtin';
+
+const EVALUATOR_TYPES: Record<string, string> = {
+  [BUILT_IN_TYPE]: 'Built-in',
+  Custom: 'Custom',
+  CustomCode: 'Custom code',
+  CustomDerived: 'Custom derived',
+  ThirdParty: 'Third party',
+};
+
+export const LEVEL_LABELS: Record<EvaluatorLevel, string> = {
+  SESSION: 'Session',
+  TRACE: 'Trace',
+  TOOL_CALL: 'Tool call',
+};
+
+const STATUSES: Record<string, StatusDisplay> = {
+  ACTIVE: { type: 'success', label: 'Active' },
+  CREATING: { type: 'in-progress', label: 'Creating' },
+  UPDATING: { type: 'in-progress', label: 'Updating' },
+  DELETING: { type: 'in-progress', label: 'Deleting' },
+  CREATE_FAILED: { type: 'error', label: 'Create failed' },
+  UPDATE_FAILED: { type: 'error', label: 'Update failed' },
+  ERROR: { type: 'error', label: 'Error' },
+};
+
+/** Names of the service for settings that no form has. */
+const SETTING_LABELS: Record<string, string> = {
+  additionalModelRequestFields: 'additional model request fields',
+  stopSequences: 'stop sequences',
+  insights: 'insights',
+  clusteringConfig: 'clustering of the insights',
+};
+
+export function isBuiltIn({ type }: Pick<EvaluatorSummary, 'type'>): boolean {
+  return type === BUILT_IN_TYPE;
+}
+
+export function formatEvaluatorType(type: string | null): string {
+  return type ? (EVALUATOR_TYPES[type] ?? type) : EMPTY_VALUE;
+}
+
+export function formatLevel(level: string | null): string {
+  return level ? (LEVEL_LABELS[level as EvaluatorLevel] ?? level) : EMPTY_VALUE;
+}
+
+export function evaluationStatus(status: string | null): StatusDisplay | null {
+  return status ? (STATUSES[status] ?? { type: 'info', label: status }) : null;
+}
+
+/** While true, the service refuses every change with a conflict. */
+export function isConfigurationChanging({
+  status,
+}: Pick<EvaluationConfigurationSummary, 'status'>): boolean {
+  return ['CREATING', 'UPDATING', 'DELETING'].includes(status ?? '');
+}
+
+export function formatOtherSettings(names: readonly string[]): string {
+  return names.map((name) => SETTING_LABELS[name] ?? name).join(', ');
+}

@@ -17,7 +17,6 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, toIsoString } from '../identity-memory/identity-memory-format.js';
-import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 
 export const EVALUATOR_LEVELS = ['SESSION', 'TRACE', 'TOOL_CALL'] as const;
 export const RATING_SCALE_TYPES = ['NUMERICAL', 'CATEGORICAL'] as const;
@@ -95,7 +94,6 @@ export interface CreateEvaluatorInput {
   level: EvaluatorLevel;
   judge?: JudgeChanges;
   lambda?: LambdaChanges;
-  tags?: TagMap;
 }
 
 export interface UpdateEvaluatorInput {
@@ -286,7 +284,6 @@ export async function createEvaluator(
       description: input.description,
       level: input.level,
       evaluatorConfig: toEvaluatorConfig(undefined, input),
-      tags: tagsOrNone(input.tags),
     }),
   );
   return getEvaluator(context, evaluatorId);

@@ -16,7 +16,6 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, nonEmpty, toIsoString } from '../identity-memory/identity-memory-format.js';
-import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 
 export const FILTER_OPERATORS = [
   'Equals',
@@ -79,7 +78,6 @@ export interface EvaluationConfigurationChanges {
 
 export interface CreateEvaluationConfigurationInput extends EvaluationConfigurationChanges {
   name: string;
-  tags?: TagMap;
 }
 
 export interface UpdateEvaluationConfigurationInput extends EvaluationConfigurationChanges {
@@ -226,7 +224,6 @@ export async function createEvaluationConfiguration(
       ...toSettings(undefined, input),
       onlineEvaluationConfigName: input.name,
       enableOnCreate: input.isEnabled ?? true,
-      tags: tagsOrNone(input.tags),
     }),
   );
   return getEvaluationConfiguration(context, onlineEvaluationConfigId);

@@ -8,7 +8,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import Tabs from '@cloudscape-design/components/tabs';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
@@ -17,6 +17,13 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
 import { currentSelection } from '../../components/current-selection';
+import { readTab } from '../../components/tab-param';
+import {
+  EVALUATION_TAB_IDS,
+  evaluationPaths,
+  type EvaluationTabId,
+} from '../../evaluations/evaluations-paths';
+import { EvaluatorsTable } from '../../evaluations/EvaluatorsTable';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
 import { StatusCell } from '../components/StatusCell';
@@ -202,12 +209,10 @@ function BatchEvaluationsTable() {
   );
 }
 
-/**
- * Evaluations, from 14-batch-evaluations.html: the Batch evaluation tab only (the Evaluation
- * configurations and Custom evaluators lists are stubs). Compare is left out: no results.
- */
+/** Compare is left out: the batch evaluations of the emulator have no results. */
 export function EvaluationsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   return (
     <ContentLayout header={<Header variant="h1">Evaluations</Header>}>
       <SpaceBetween size="l">
@@ -229,12 +234,18 @@ export function EvaluationsPage() {
           ]}
         />
         <Tabs
+          ariaLabel="Evaluations"
+          activeTabId={readTab(searchParams, EVALUATION_TAB_IDS)}
+          onChange={({ detail }) =>
+            navigate(evaluationPaths.tab(detail.activeTabId as EvaluationTabId), { replace: true })
+          }
           tabs={[
             {
               id: 'batch-evaluation',
               label: 'Batch evaluation',
               content: <BatchEvaluationsTable />,
             },
+            { id: 'evaluators', label: 'Custom evaluators', content: <EvaluatorsTable /> },
           ]}
         />
       </SpaceBetween>

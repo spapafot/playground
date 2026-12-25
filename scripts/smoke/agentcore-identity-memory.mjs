@@ -457,8 +457,8 @@ async function evaluations(page) {
   await page.getByPlaceholder('Enter a name').fill(evaluationName);
   await page.getByPlaceholder('Enter a description').fill('Playground smoke test');
   await page.getByRole('button', { name: /Choose evaluators/ }).click();
-  await page.getByRole('option', { name: 'Builtin.Helpfulness' }).click();
-  await page.getByRole('option', { name: 'Builtin.Correctness' }).click();
+  await page.getByRole('option', { name: /Builtin\.Helpfulness/ }).click();
+  await page.getByRole('option', { name: /Builtin\.Correctness/ }).click();
   await page.keyboard.press('Escape');
   await page.getByPlaceholder('<agent name>.DEFAULT').fill('lc_agent.DEFAULT');
   await page

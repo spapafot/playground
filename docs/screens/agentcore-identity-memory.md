@@ -4,7 +4,7 @@ The identity-memory area of AgentCore: Outbound Auth, Memory, Knowledge Bases (K
 
 ## Captures used
 
-Saved console pages of 2026-11-20: `10-outbound-auth.html`, `11-memory.html`, `05-knowledge-bases.html`, `14-batch-evaluations.html`. `15-evaluation-configurations.html` and `16-evaluators.html` were read for the tab names only. No create, detail or edit page was captured.
+Saved console pages of 2026-11-20: `10-outbound-auth.html`, `11-memory.html`, `05-knowledge-bases.html`, `14-batch-evaluations.html`. The evaluators are in `agentcore-evaluations.md`. No create, detail or edit page was captured.
 
 ## Outbound Auth (`/bedrock-agentcore/outbound-auth`)
 
@@ -54,7 +54,7 @@ From `14-batch-evaluations.html`.
 
 - **Header:** "Evaluations". The cross-Region notice and the "Transaction Search required for trace delivery" alert (a CloudWatch setting) are left out.
 - **How it works:** the console has three steps in three columns; Playground keeps the first, in the first of three columns, "Create a batch evaluation": "Create a batch evaluation to assess built-in or custom evaluator scores for agent traces. Compare results to assess performance over variations." Button "Create batch evaluation". "Create an evaluation configuration" and "View results in AgentCore Observability" are left out.
-- **Tabs:** Batch evaluation, Evaluation configurations, Custom evaluators. Playground shows "Batch evaluation" only.
+- **Tabs:** Batch evaluation, Evaluation configurations, Custom evaluators. Playground shows "Batch evaluation" and "Custom evaluators" (`agentcore-evaluations.md`); the address names the open tab (`?tab=`).
 - **Table "Batch evaluation (`<n>`)"**, "Info". Actions in order: Delete, Compare, Create batch evaluation (primary); Refresh first (convention). Filter placeholder "Find batch evaluation". Multi selection.
   - Columns: Name, Description, Evaluators, Status, Creation time (UTC`<offset>`), Updated time (UTC`<offset>`).
   - Empty state: "No batch evaluations available".
@@ -90,7 +90,7 @@ Console conventions (DESIGN.md "Page patterns"); labels follow the AgentCore API
 - **Edit memory** (`.../<memory id>/edit`): Description, Short-term memory expiration and the strategy rows (existing rows keep their type and name; their description and namespace can change; rows can be removed and added). The save sends one UpdateMemory with only the changes: the added, modified and deleted strategies and the changed description or expiration. A form without a change sends nothing. A namespace, like a description, can be changed but not removed. Custom and episodic strategies have no row; the form names them and keeps them. When a changed strategy was deleted elsewhere, the API answers 409, its row goes and the next save sends the other changes. Footer: Cancel, "Save changes".
 - **Create batch evaluation** (`/bedrock-agentcore/evaluations/batch-evaluations/create`):
   - "Batch evaluation details": "Name" (letters, numbers and underscores, as memory names), "Description - optional".
-  - "Evaluators": Multiselect of the built-in evaluators (`Builtin.Correctness`, `Builtin.Faithfulness`, `Builtin.Helpfulness`, `Builtin.ResponseRelevance`, `Builtin.Conciseness`, `Builtin.Coherence`, `Builtin.InstructionFollowing`, `Builtin.Refusal`, `Builtin.GoalSuccessRate`, `Builtin.ToolSelectionAccuracy`, `Builtin.ToolParameterAccuracy`, `Builtin.Harmfulness`, `Builtin.Stereotyping`), "Choose 1 to 10 evaluators.".
+  - "Evaluators": Multiselect of the evaluators that the service lists, in the groups "Built-in evaluators" and "Custom evaluators", "Choose 1 to 10 evaluators.".
   - "Data source" (CloudWatch Logs): "Service names" (one per line, at least one), "Log group names - optional", "Log group name prefixes - optional", "Session IDs - optional" (one per line each).
   - Footer: Cancel, "Create batch evaluation".
 - **Batch evaluation details** (`.../batch-evaluations/<id>`): header the name; actions Stop (while Pending or In progress), Delete. "Batch evaluation details": Name, Batch evaluation ID (copy), ARN (copy), Status, Description, Creation time, Updated time. "Evaluators (`<n>`)" list. "Data source": Service names, Log group names, Log group name prefixes, Session IDs. "Results" (sessions completed, in progress, failed, ignored, total; one row per evaluator with its average score) only when the emulator returns them; "Errors" when `errorDetails` is set. The page refreshes itself until the evaluation finishes.
@@ -106,7 +106,7 @@ Console conventions (DESIGN.md "Page patterns"); labels follow the AgentCore API
 | Memory: the six metric columns                                                                                                              | CloudWatch metrics; the emulator records none.                                                                        |
 | Memory: custom and episodic strategies, KMS key                                                                                             | Custom strategies need model and prompt overrides.                                                                    |
 | Knowledge Bases: Test, Use with Amazon Quick                                                                                                | Retrieval testing is not built (as in Bedrock); Amazon Quick is another product.                                      |
-| Evaluations: Evaluation configurations, Custom evaluators tabs                                                                              | `ListOnlineEvaluationConfigs` and `ListEvaluators` are stubs.                                                         |
+| Evaluations: Evaluation configurations tab                                                                                                  | Not built yet.                                                                                                        |
 | Evaluations: Compare                                                                                                                        | Needs evaluation results; the emulator returns none.                                                                  |
 | Evaluations: time range filter                                                                                                              | The emulator refuses the SDK's timestamps in `filterConfig.timeRange` (400 "invalid timestamp: failed to parse int"). |
 | Evaluations: How it works steps 2 and 3, Transaction Search alert                                                                           | Evaluation configurations and Observability are not built.                                                            |

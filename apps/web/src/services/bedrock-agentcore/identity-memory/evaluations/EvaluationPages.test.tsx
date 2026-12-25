@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  createBuiltInEvaluator,
+  createEvaluator,
+  EVALUATIONS_API,
+  EVALUATOR_ID,
+  EVALUATOR_NAME,
+} from '../../evaluations/evaluations-test-data';
 import { API, createBatchEvaluation, EVALUATION_ID } from '../identity-memory-test-data';
 
 const PAGE = '/bedrock-agentcore/evaluations';
@@ -19,7 +26,6 @@ describe('Evaluations', () => {
       // Assert
       expect(await screen.findByText('No batch evaluations available')).toBeVisible();
       expect(screen.getByRole('tab', { name: 'Batch evaluation' })).toBeVisible();
-      expect(screen.queryByRole('tab', { name: 'Evaluation configurations' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Compare' })).toBeNull();
       expect(screen.getAllByRole('button', { name: 'Create batch evaluation' })).toHaveLength(2);
       expect(document.title).toBe('Evaluations | Amazon Bedrock AgentCore | us-east-1');
@@ -91,7 +97,9 @@ describe('Evaluations', () => {
       // Arrange
       const user = userEvent.setup();
       const started = createBatchEvaluation({ status: 'PENDING' });
+      const evaluators = [createBuiltInEvaluator('Builtin.Helpfulness'), createEvaluator()];
       const fetchMock = mockApi({
+        [EVALUATIONS_API.evaluators]: { body: { evaluators } },
         [`POST ${API.batchEvaluations}`]: { status: 201, body: { batchEvaluation: started } },
         [API.batchEvaluation(EVALUATION_ID)]: { body: { batchEvaluation: started } },
       });
@@ -103,7 +111,8 @@ describe('Evaluations', () => {
       expect(screen.getAllByText('Choose 1 to 10 evaluators.').length).toBeGreaterThan(1);
       expect(screen.getByText('Enter at least one service name.')).toBeVisible();
       await user.click(screen.getByRole('button', { name: /Choose evaluators/ }));
-      await user.click(await screen.findByRole('option', { name: 'Builtin.Helpfulness' }));
+      await user.click(await screen.findByRole('option', { name: /Builtin\.Helpfulness/ }));
+      await user.click(screen.getByRole('option', { name: new RegExp(EVALUATOR_NAME) }));
       fireEvent.change(screen.getByPlaceholderText('<agent name>.DEFAULT'), {
         target: { value: 'lc_agent.DEFAULT\n' },
       });
@@ -117,7 +126,7 @@ describe('Evaluations', () => {
       expect(getRequestBodies(fetchMock, 'POST', API.batchEvaluations)).toEqual([
         {
           name: 'lc_eval',
-          evaluatorIds: ['Builtin.Helpfulness'],
+          evaluatorIds: ['Builtin.Helpfulness', EVALUATOR_ID],
           serviceNames: ['lc_agent.DEFAULT'],
           sessionIds: ['session-1', 'session-2'],
         },

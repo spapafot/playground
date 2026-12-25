@@ -24,7 +24,9 @@ export type AgentCoreQueryArea =
   | 'workload-identities'
   | 'memories'
   | 'knowledge-bases'
-  | 'evaluations';
+  | 'evaluations'
+  | 'evaluators'
+  | 'evaluation-configurations';
 
 /**
  * Every AgentCore query key is ['bedrock-agentcore', <area>, ...]. Keep finer keys in the

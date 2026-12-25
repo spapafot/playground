@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
-import { tagsSchema } from '../shared/tags-service.js';
 import {
   createEvaluationConfiguration,
   deleteEvaluationConfiguration,
@@ -91,7 +90,6 @@ const createEvaluatorSchema = z
     level: z.enum(EVALUATOR_LEVELS),
     judge: newJudgeSchema.optional(),
     lambda: newLambdaSchema.optional(),
-    tags: tagsSchema.optional(),
   })
   .refine(({ judge, lambda }) => Boolean(judge) !== Boolean(lambda), {
     message: 'Send either a judge or a Lambda function',
@@ -140,7 +138,7 @@ const configurationFields = {
 };
 
 const createConfigurationSchema = z
-  .object({ ...configurationFields, name: nameSchema, tags: tagsSchema.optional() })
+  .object({ ...configurationFields, name: nameSchema })
   .required({ serviceNames: true, evaluatorIds: true, samplingPercentage: true, roleArn: true });
 
 const updateConfigurationSchema = z.object({ ...configurationFields, loaded: loadedSchema });

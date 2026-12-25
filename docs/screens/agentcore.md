@@ -10,6 +10,7 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 | harness         | `agentcore-harness.md`         | Harnesses, Playground                                                              |
 | tools           | `agentcore-tools.md`           | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles |
 | identity-memory | `agentcore-identity-memory.md` | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations                           |
+| evaluations     | `agentcore-evaluations.md`     | Custom evaluators                                                                  |
 
 ## Captures
 
