@@ -22,10 +22,13 @@ import type {
   ContentFilter,
   DeniedTopic,
   GuardrailPolicies,
+  LimitedCheck,
   PiiEntity,
   RegexFilter,
 } from '../safeguards-types';
 import { GUARDRAIL_STEP } from './guardrail-form';
+import { limitText, PROFANITY_LIST } from './limited-checks';
+import { LimitNote } from './LimitNote';
 
 const NOT_CONFIGURED = 'Not configured';
 
@@ -83,14 +86,47 @@ function PolicyTable<Item>({
   );
 }
 
-const CONTENT_FILTER_COLUMNS: TableProps.ColumnDefinition<ContentFilter>[] = [
-  { id: 'type', header: 'Category', cell: (filter) => contentFilterLabel(filter.type) },
+/** What an entry is called, with a note when it is off or only detects. */
+function nameCell<Item>(
+  limitedChecks: readonly LimitedCheck[],
+  list: LimitedCheck['list'],
+  read: (item: Item) => { label: string; entry: string },
+): (item: Item) => ReactNode {
+  return (item) => {
+    const { label, entry } = read(item);
+    return (
+      <>
+        {label}
+        <LimitNote limitedChecks={limitedChecks} list={list} entry={entry} />
+      </>
+    );
+  };
+}
+
+const contentFilterColumns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<ContentFilter>[] => [
+  {
+    id: 'type',
+    header: 'Category',
+    cell: nameCell(limitedChecks, 'contentFilters', ({ type }) => ({
+      label: contentFilterLabel(type),
+      entry: type,
+    })),
+  },
   { id: 'input', header: 'Prompts', cell: (filter) => strengthLabel(filter.inputStrength) },
   { id: 'output', header: 'Responses', cell: (filter) => strengthLabel(filter.outputStrength) },
 ];
 
-const TOPIC_COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
-  { id: 'name', header: 'Name', cell: (topic) => topic.name, isRowHeader: true },
+const topicColumns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<DeniedTopic>[] => [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: nameCell(limitedChecks, 'deniedTopics', ({ name }) => ({ label: name, entry: name })),
+    isRowHeader: true,
+  },
   { id: 'definition', header: 'Definition', cell: (topic) => topic.definition },
   {
     id: 'examples',
@@ -99,8 +135,17 @@ const TOPIC_COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
   },
 ];
 
-const PII_COLUMNS: TableProps.ColumnDefinition<PiiEntity>[] = [
-  { id: 'type', header: 'PII type', cell: (entity) => piiTypeLabel(entity.type) },
+const piiColumns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<PiiEntity>[] => [
+  {
+    id: 'type',
+    header: 'PII type',
+    cell: nameCell(limitedChecks, 'piiEntities', ({ type }) => ({
+      label: piiTypeLabel(type),
+      entry: type,
+    })),
+  },
   {
     id: 'action',
     header: 'Guardrail behavior',
@@ -108,8 +153,15 @@ const PII_COLUMNS: TableProps.ColumnDefinition<PiiEntity>[] = [
   },
 ];
 
-const REGEX_COLUMNS: TableProps.ColumnDefinition<RegexFilter>[] = [
-  { id: 'name', header: 'Name', cell: (regex) => regex.name, isRowHeader: true },
+const regexColumns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<RegexFilter>[] => [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: nameCell(limitedChecks, 'regexes', ({ name }) => ({ label: name, entry: name })),
+    isRowHeader: true,
+  },
   { id: 'pattern', header: 'Regex pattern', cell: (regex) => regex.pattern },
   {
     id: 'action',
@@ -118,6 +170,11 @@ const REGEX_COLUMNS: TableProps.ColumnDefinition<RegexFilter>[] = [
   },
   { id: 'description', header: 'Description', cell: (regex) => regex.description ?? EMPTY_VALUE },
 ];
+
+function withLimit(word: string, limitedChecks: readonly LimitedCheck[]): string {
+  const text = limitText(limitedChecks, 'words', word);
+  return text ? `${word} (${text})` : word;
+}
 
 /** "<policy name> (Version <n>)", or the ARN until the policies are loaded. */
 function ReasoningPolicyNames({ policyArns }: { policyArns: string[] }) {
@@ -143,6 +200,7 @@ interface GuardrailPolicySectionsProps {
 export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySectionsProps) {
   const grounding = policies.contextualGrounding;
   const reasoning = policies.automatedReasoning;
+  const { limitedChecks } = policies;
   const hasWordFilters = policies.profanityFilter || policies.words.length > 0;
   const hasSensitiveFilters = policies.piiEntities.length > 0 || policies.regexes.length > 0;
   return (
@@ -151,7 +209,7 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
         {policies.contentFilters.length > 0 ? (
           <PolicyTable
             items={policies.contentFilters}
-            columns={CONTENT_FILTER_COLUMNS}
+            columns={contentFilterColumns(limitedChecks)}
             label="Content filters"
           />
         ) : (
@@ -162,7 +220,7 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
         {policies.deniedTopics.length > 0 ? (
           <PolicyTable
             items={policies.deniedTopics}
-            columns={TOPIC_COLUMNS}
+            columns={topicColumns(limitedChecks)}
             label="Denied topics"
           />
         ) : (
@@ -176,11 +234,24 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
             items={[
               {
                 label: 'Profanity filter',
-                value: policies.profanityFilter ? 'Enabled' : 'Disabled',
+                value: policies.profanityFilter ? (
+                  <>
+                    Enabled
+                    <LimitNote
+                      limitedChecks={limitedChecks}
+                      list="profanityFilter"
+                      entry={PROFANITY_LIST}
+                    />
+                  </>
+                ) : (
+                  'Disabled'
+                ),
               },
               {
                 label: 'Custom words and phrases',
-                value: policies.words.length > 0 ? policies.words.join(', ') : EMPTY_VALUE,
+                value:
+                  policies.words.map((word) => withLimit(word, limitedChecks)).join(', ') ||
+                  EMPTY_VALUE,
               },
             ]}
           />
@@ -196,12 +267,16 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
         {hasSensitiveFilters ? (
           <SpaceBetween size="m">
             {policies.piiEntities.length > 0 && (
-              <PolicyTable items={policies.piiEntities} columns={PII_COLUMNS} label="PII types" />
+              <PolicyTable
+                items={policies.piiEntities}
+                columns={piiColumns(limitedChecks)}
+                label="PII types"
+              />
             )}
             {policies.regexes.length > 0 && (
               <PolicyTable
                 items={policies.regexes}
-                columns={REGEX_COLUMNS}
+                columns={regexColumns(limitedChecks)}
                 label="Regex patterns"
               />
             )}
@@ -221,11 +296,29 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
             items={[
               {
                 label: 'Grounding score threshold',
-                value: formatScore(grounding.groundingThreshold),
+                value: (
+                  <>
+                    {formatScore(grounding.groundingThreshold)}
+                    <LimitNote
+                      limitedChecks={limitedChecks}
+                      list="contextualGrounding"
+                      entry="GROUNDING"
+                    />
+                  </>
+                ),
               },
               {
                 label: 'Relevance score threshold',
-                value: formatScore(grounding.relevanceThreshold),
+                value: (
+                  <>
+                    {formatScore(grounding.relevanceThreshold)}
+                    <LimitNote
+                      limitedChecks={limitedChecks}
+                      list="contextualGrounding"
+                      entry="RELEVANCE"
+                    />
+                  </>
+                ),
               },
             ]}
           />

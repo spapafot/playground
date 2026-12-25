@@ -35,7 +35,48 @@ function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
   });
 }
 
+/** A guardrail whose filters are partly off or only detect, as another tool can store it. */
+const LIMITED_GUARDRAIL = guardrail({
+  piiEntities: [{ type: 'EMAIL', action: 'BLOCK' }],
+  regexes: [{ name: 'order', pattern: 'ORD', action: 'BLOCK', description: null }],
+  contextualGrounding: { groundingThreshold: 0.7, relevanceThreshold: 0.6 },
+  limitedChecks: [
+    { list: 'contentFilters', entry: 'VIOLENCE', prompts: 'OFF', responses: 'OFF' },
+    { list: 'deniedTopics', entry: 'Investment advice', prompts: 'NONE', responses: null },
+    { list: 'words', entry: 'flibbertigibbet', prompts: 'NONE', responses: 'NONE' },
+    { list: 'profanityFilter', entry: 'PROFANITY', prompts: null, responses: 'OFF' },
+    { list: 'piiEntities', entry: 'EMAIL', prompts: 'ANONYMIZE', responses: null },
+    { list: 'regexes', entry: 'order', prompts: 'OFF', responses: 'NONE' },
+    { list: 'contextualGrounding', entry: 'GROUNDING', prompts: null, responses: 'NONE' },
+  ],
+});
+
 describe('GuardrailDetailsPage', () => {
+  it('should say which filters are off or only detect', async () => {
+    // Arrange
+    mockDetailsApi({ [`GET ${GUARDRAIL_API}`]: { body: { guardrail: LIMITED_GUARDRAIL } } });
+
+    // Act
+    renderApp(DETAILS_PATH);
+
+    // Assert
+    expect(
+      await screen.findByRole('cell', { name: 'Violence Prompts and responses: off' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('rowheader', { name: 'Investment advice Prompts: detect only' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('flibbertigibbet (Prompts and responses: detect only)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Responses: off')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Email Prompts: mask' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('rowheader', { name: 'order Prompts: off. Responses: detect only' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Responses: detect only')).toBeInTheDocument();
+  });
+
   it('should show the overview, every policy section, the versions and the tags', async () => {
     // Arrange
     mockDetailsApi();
@@ -287,6 +328,31 @@ describe('EditGuardrailPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', GUARDRAIL_API)).toEqual([
       { words: [], loaded: { words: ['flibbertigibbet'] } },
     ]);
+  });
+
+  it('should say in every step which filters are off or only detect', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailsApi({ [`GET ${GUARDRAIL_API}`]: { body: { guardrail: LIMITED_GUARDRAIL } } });
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act and assert
+    renderApp(`${DETAILS_PATH}/edit?step=1`);
+    expect(await screen.findByText('Prompts and responses: off')).toBeInTheDocument();
+    await next();
+    expect(await screen.findByText('Prompts: detect only')).toBeInTheDocument();
+    await next();
+    expect(await screen.findByText('Responses: off')).toBeInTheDocument();
+    expect(screen.getByText('Prompts and responses: detect only')).toBeInTheDocument();
+    await next();
+    expect(await screen.findByText('Prompts: mask')).toBeInTheDocument();
+    expect(screen.getByText('Prompts: off. Responses: detect only')).toBeInTheDocument();
+    await next();
+    expect(await screen.findByText(/Responses: detect only$/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Skip to Review and save' }));
+    expect(
+      await screen.findByRole('cell', { name: 'Violence Prompts and responses: off' }),
+    ).toBeInTheDocument();
   });
 
   it('should send nothing when nothing changed', async () => {

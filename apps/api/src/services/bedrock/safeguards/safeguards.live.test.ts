@@ -325,6 +325,8 @@ describeLive('Bedrock guardrails against the emulator', () => {
       createdGuardrails.push(guardrailId);
       const read = () => client.send(new GetGuardrailCommand({ guardrailIdentifier: guardrailId }));
       const before = await read();
+      const shown = await app.request(`${GUARDRAILS_API}/${guardrailId}`);
+      const { guardrail } = (await shown.json()) as { guardrail: GuardrailDto };
 
       // Act
       const response = await sendJson(`${GUARDRAILS_API}/${guardrailId}`, 'PATCH', {
@@ -338,6 +340,15 @@ describeLive('Bedrock guardrails against the emulator', () => {
       const after = await read();
 
       // Assert
+      expect(guardrail.limitedChecks).toEqual([
+        { list: 'contentFilters', entry: 'VIOLENCE', prompts: 'NONE', responses: 'OFF' },
+        { list: 'deniedTopics', entry: 'Investing', prompts: 'NONE', responses: null },
+        { list: 'words', entry: 'zanzibar', prompts: 'NONE', responses: null },
+        { list: 'profanityFilter', entry: 'PROFANITY', prompts: null, responses: 'OFF' },
+        { list: 'piiEntities', entry: 'EMAIL', prompts: 'BLOCK', responses: null },
+        { list: 'regexes', entry: 'order', prompts: null, responses: 'OFF' },
+        { list: 'contextualGrounding', entry: 'GROUNDING', prompts: null, responses: 'OFF' },
+      ]);
       expect(response.status).toBe(200);
       expect(stale.status).toBe(409);
       const [storedWord] = before.wordPolicy?.words ?? [];

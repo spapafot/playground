@@ -6,6 +6,8 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { GuardrailFormValues } from '../guardrail-form';
+import { limitText, PROFANITY_LIST } from '../limited-checks';
+import { LimitNote } from '../LimitNote';
 
 interface WordFiltersStepProps {
   values: GuardrailFormValues;
@@ -25,6 +27,13 @@ export function WordFiltersStep({ values, wordErrors, onChange }: WordFiltersSte
         >
           Filter profanity
         </Checkbox>
+        {values.profanityFilter && (
+          <LimitNote
+            limitedChecks={values.limitedChecks}
+            list="profanityFilter"
+            entry={PROFANITY_LIST}
+          />
+        )}
       </Container>
       <Container
         header={
@@ -54,6 +63,7 @@ export function WordFiltersStep({ values, wordErrors, onChange }: WordFiltersSte
                   }
                 />
               ),
+              constraintText: (word) => limitText(values.limitedChecks, 'words', word),
               errorText: (_word, index) => wordErrors[index],
             },
           ]}

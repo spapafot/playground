@@ -14,6 +14,8 @@ import {
 } from '../../safeguards-format';
 import type { FilterStrength, HarmfulCategory } from '../../safeguards-types';
 import type { CategoryStrengths, GuardrailFormValues } from '../guardrail-form';
+import { limitText } from '../limited-checks';
+import { LimitNote } from '../LimitNote';
 
 const STRENGTH_OPTIONS: SelectProps.Option[] = FILTER_STRENGTHS.map((strength) => ({
   value: strength,
@@ -62,7 +64,12 @@ export function ContentFiltersStep({ values, onChange }: ContentFiltersStepProps
     {
       id: 'category',
       header: 'Category',
-      cell: (category) => contentFilterLabel(category),
+      cell: (category) => (
+        <>
+          {contentFilterLabel(category)}
+          <LimitNote limitedChecks={values.limitedChecks} list="contentFilters" entry={category} />
+        </>
+      ),
       isRowHeader: true,
     },
     { id: 'input', header: 'Prompts', cell: (category) => strengthSelect(category, 'input') },
@@ -119,6 +126,7 @@ export function ContentFiltersStep({ values, onChange }: ContentFiltersStepProps
             <FormField
               label="Prompts"
               description="Prompt attacks are checked in user prompts only."
+              constraintText={limitText(values.limitedChecks, 'contentFilters', 'PROMPT_ATTACK')}
             >
               <Select
                 selectedOption={strengthOption(values.promptAttackStrength)}

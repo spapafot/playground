@@ -27,6 +27,7 @@ import {
   type TagMap,
   toBedrockTags,
 } from '../shared/bedrock-tags.js';
+import { type LimitedCheckDto, toLimitedCheckDtos } from './guardrail-limits.js';
 import {
   assertLoadedLists,
   type GuardrailUpdateInput,
@@ -95,6 +96,7 @@ export interface GuardrailDto extends GuardrailSummaryDto {
   regexes: RegexDto[];
   contextualGrounding: ContextualGroundingDto | null;
   automatedReasoning: AutomatedReasoningCheckDto | null;
+  limitedChecks: LimitedCheckDto[];
   statusReasons: string[];
   failureRecommendations: string[];
 }
@@ -256,6 +258,7 @@ export function toGuardrailDto(guardrail: GetGuardrailResponse): GuardrailDto {
             confidenceThreshold: reasoning.confidenceThreshold ?? null,
           }
         : null,
+    limitedChecks: toLimitedCheckDtos(guardrail),
     statusReasons: guardrail.statusReasons ?? [],
     failureRecommendations: guardrail.failureRecommendations ?? [],
   };

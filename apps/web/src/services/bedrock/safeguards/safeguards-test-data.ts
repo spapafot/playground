@@ -53,6 +53,7 @@ export function guardrail(overrides: Partial<Guardrail> = {}): Guardrail {
     automatedReasoning: null,
     statusReasons: [],
     failureRecommendations: [],
+    limitedChecks: [],
     ...overrides,
   };
 }

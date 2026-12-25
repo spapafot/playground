@@ -109,6 +109,7 @@ const GUARDRAIL_DTO_BASE = {
   regexes: [],
   contextualGrounding: null,
   automatedReasoning: null,
+  limitedChecks: [],
   statusReasons: [],
   failureRecommendations: [],
 };

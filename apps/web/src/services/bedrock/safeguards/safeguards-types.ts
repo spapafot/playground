@@ -56,6 +56,26 @@ export interface AutomatedReasoningCheck {
   confidenceThreshold: number | null;
 }
 
+/** OFF, or the action of one direction; NONE only detects. */
+export type LimitedAction = 'OFF' | SensitiveAction;
+
+/** A stored filter that is off or acts in another way than its entry says. No form sets this. */
+export interface LimitedCheck {
+  list:
+    | 'contentFilters'
+    | 'deniedTopics'
+    | 'words'
+    | 'profanityFilter'
+    | 'piiEntities'
+    | 'regexes'
+    | 'contextualGrounding';
+  /** The type, the name or the text of the entry. */
+  entry: string;
+  /** Null when the filter works as its entry says. */
+  prompts: LimitedAction | null;
+  responses: LimitedAction | null;
+}
+
 /** What a guardrail's policies hold; the details page and the wizard's review show it. */
 export interface GuardrailPolicies {
   contentFilters: ContentFilter[];
@@ -66,6 +86,7 @@ export interface GuardrailPolicies {
   regexes: RegexFilter[];
   contextualGrounding: ContextualGrounding | null;
   automatedReasoning: AutomatedReasoningCheck | null;
+  limitedChecks: LimitedCheck[];
 }
 
 export interface Guardrail extends GuardrailSummary, GuardrailPolicies {
@@ -97,7 +118,7 @@ export interface GuardrailInput {
 }
 
 /** The parts of a guardrail that go in as a whole. */
-export type GuardrailLists = Omit<GuardrailPolicies, 'profanityFilter'>;
+export type GuardrailLists = Omit<GuardrailPolicies, 'profanityFilter' | 'limitedChecks'>;
 
 /**
  * The body of PATCH /guardrails/:id: only what the user changed. An empty text or list and null

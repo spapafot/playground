@@ -6,11 +6,25 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EMPTY_VALUE } from '../../../../../config';
+import type { LimitedCheck } from '../../safeguards-types';
 import { MAX_TOPICS, type DeniedTopicRow } from '../guardrail-form';
+import { LimitNote } from '../LimitNote';
 import { DeniedTopicModal } from './DeniedTopicModal';
 
-const COLUMNS: TableProps.ColumnDefinition<DeniedTopicRow>[] = [
-  { id: 'name', header: 'Name', cell: (topic) => topic.name, isRowHeader: true },
+const columns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<DeniedTopicRow>[] => [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: ({ name, storedName }) => (
+      <>
+        {name}
+        <LimitNote limitedChecks={limitedChecks} list="deniedTopics" entry={storedName ?? name} />
+      </>
+    ),
+    isRowHeader: true,
+  },
   { id: 'definition', header: 'Definition', cell: (topic) => topic.definition },
   {
     id: 'examples',
@@ -21,13 +35,14 @@ const COLUMNS: TableProps.ColumnDefinition<DeniedTopicRow>[] = [
 
 interface DeniedTopicsStepProps {
   topics: DeniedTopicRow[];
+  limitedChecks: readonly LimitedCheck[];
   onChange: (topics: DeniedTopicRow[]) => void;
 }
 
 type ModalState = { mode: 'add' } | { mode: 'edit'; index: number } | null;
 
 /** Step 3, built without a capture from the CreateGuardrail topic policy. */
-export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
+export function DeniedTopicsStep({ topics, limitedChecks, onChange }: DeniedTopicsStepProps) {
   const [selected, setSelected] = useState<DeniedTopicRow[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [first] = selected;
@@ -56,7 +71,7 @@ export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
     <>
       <Table
         items={topics}
-        columnDefinitions={COLUMNS}
+        columnDefinitions={columns(limitedChecks)}
         selectionType="single"
         selectedItems={selected}
         onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}

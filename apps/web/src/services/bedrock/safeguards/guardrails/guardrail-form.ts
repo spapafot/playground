@@ -12,8 +12,10 @@ import type {
   GuardrailLists,
   GuardrailPolicies,
   HarmfulCategory,
+  LimitedCheck,
   SensitiveAction,
 } from '../safeguards-types';
+import { renameLimits } from './limited-checks';
 
 /** The wizard's steps, in the console's order. */
 export const GUARDRAIL_STEP = {
@@ -110,6 +112,8 @@ export interface GuardrailFormValues {
   promptAttackStrength: FilterStrength;
   /** The filters that the draft holds. One of these stays when its strengths are None. */
   storedFilterTypes: readonly string[];
+  /** Shown next to the entries; a save keeps them as they are stored. */
+  limitedChecks: readonly LimitedCheck[];
   deniedTopics: DeniedTopicRow[];
   profanityFilter: boolean;
   words: string[];
@@ -179,6 +183,7 @@ export function defaultGuardrailValues(): GuardrailFormValues {
     promptAttackEnabled: false,
     promptAttackStrength: DEFAULT_STRENGTH,
     storedFilterTypes: [],
+    limitedChecks: [],
     deniedTopics: [],
     profanityFilter: false,
     words: [],
@@ -234,6 +239,7 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
     promptAttackEnabled: promptAttack !== undefined,
     promptAttackStrength: promptAttack ? asStrength(promptAttack.inputStrength) : DEFAULT_STRENGTH,
     storedFilterTypes: guardrail.contentFilters.map((filter) => filter.type),
+    limitedChecks: guardrail.limitedChecks,
     deniedTopics: guardrail.deniedTopics.map((topic) => ({ ...topic, storedName: topic.name })),
     profanityFilter: guardrail.profanityFilter,
     words: [...guardrail.words],
@@ -448,6 +454,11 @@ export function previewPolicies(values: GuardrailFormValues): GuardrailPolicies 
           confidenceThreshold: reasoning.confidenceThreshold ?? null,
         }
       : null,
+    limitedChecks: renameLimits(
+      renameLimits(values.limitedChecks, 'deniedTopics', values.deniedTopics),
+      'regexes',
+      values.regexes,
+    ),
   };
 }
 

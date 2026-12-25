@@ -141,6 +141,7 @@ export function GuardrailWizard({
       content: (
         <DeniedTopicsStep
           topics={values.deniedTopics}
+          limitedChecks={values.limitedChecks}
           onChange={(deniedTopics) => change({ deniedTopics })}
         />
       ),
