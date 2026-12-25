@@ -80,7 +80,9 @@ export function ResourceListPage<Item>({
       sorting: { defaultState: { sortingColumn: { sortingField: defaultSortingField } } },
       selection: { trackBy: rowId },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selectedItem] = collectionProps.selectedItems ?? [];
+  // From the list: the selection keeps the row as it was when it was clicked
+  const selected = selectedItem && data?.find((item) => rowId(item) === rowId(selectedItem));
 
   return (
     <SpaceBetween size="m">

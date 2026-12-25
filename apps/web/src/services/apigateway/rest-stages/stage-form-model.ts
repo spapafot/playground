@@ -1,9 +1,13 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type { AccountSettings } from '../apigateway-types';
+import { definedChanges, mapChanges } from '../map-changes';
 import type {
+  CanaryChanges,
   CanaryInput,
+  CanarySettings,
   LoggingLevel,
   RestStageDetail,
-  StageSettingsInput,
+  StageSettingsChanges,
 } from './rest-stages-types';
 
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -196,7 +200,7 @@ export function validateStageForm(values: StageFormValues, hasLogsRole: boolean)
   return errors;
 }
 
-export function buildStageSettings(values: StageFormValues): StageSettingsInput {
+function buildStageSettings(values: StageFormValues) {
   return {
     description: values.description.trim(),
     tracingEnabled: values.tracingEnabled,
@@ -206,11 +210,9 @@ export function buildStageSettings(values: StageFormValues): StageSettingsInput 
       dataTrace: values.dataTrace,
       detailedMetrics: values.detailedMetrics,
     },
-    throttling: {
-      enabled: values.throttlingEnabled,
-      rateLimit: Number(values.rateLimit),
-      burstLimit: Number(values.burstLimit),
-    },
+    throttling: values.throttlingEnabled
+      ? { rateLimit: Number(values.rateLimit), burstLimit: Number(values.burstLimit) }
+      : null,
     accessLog: values.accessLogEnabled
       ? {
           destinationArn: values.accessLogDestinationArn.trim(),
@@ -218,6 +220,74 @@ export function buildStageSettings(values: StageFormValues): StageSettingsInput 
         }
       : null,
   };
+}
+
+/**
+ * What the user changed since the form was opened with `opened`, or null for nothing. A stage that
+ * follows the account's limits goes on doing so when only something else changes. A group that is
+ * off in the `stored` stage goes in whole, as one part of it would not turn it on.
+ */
+export function stageSettingsChanges(
+  opened: StageFormValues,
+  values: StageFormValues,
+  stored: Pick<RestStageDetail, 'throttling' | 'accessLog'>,
+): StageSettingsChanges | null {
+  const loaded = buildStageSettings(opened);
+  const changes = changedFields(loaded, buildStageSettings(values));
+  if (Object.keys(changes).length === 0) return null;
+  const { logging, throttling, accessLog } = changes;
+  const isThrottled = stored.throttling.enabled;
+  const isLogged = stored.accessLog !== null;
+  return {
+    ...changes,
+    ...(logging && { logging: changedFields(loaded.logging, logging) }),
+    ...(throttling &&
+      loaded.throttling &&
+      isThrottled && { throttling: changedFields(loaded.throttling, throttling) }),
+    ...(accessLog &&
+      loaded.accessLog &&
+      isLogged && { accessLog: changedFields(loaded.accessLog, accessLog) }),
+    ...((throttling || accessLog) && {
+      loaded: {
+        ...(throttling && { throttling: isThrottled }),
+        ...(accessLog && { accessLog: isLogged }),
+      },
+    }),
+  };
+}
+
+/** For a save that was refused: which groups are on or off now, unlike when the form opened. */
+export function describeSwitchedGroups(opened: RestStageDetail, stored: RestStageDetail): string {
+  const { throttling, accessLog } = stored;
+  const sentences: string[] = [];
+  if (throttling.enabled !== opened.throttling.enabled) {
+    sentences.push(
+      !throttling.enabled
+        ? 'Throttling is off now.'
+        : throttling.rateLimit === null || throttling.burstLimit === null
+          ? "Throttling is on now, with the account's limits."
+          : `Throttling is on now, with a rate of ${throttling.rateLimit} and a burst of ${throttling.burstLimit}.`,
+    );
+  }
+  if ((accessLog === null) !== (opened.accessLog === null)) {
+    sentences.push(
+      accessLog
+        ? `Access logs go to ${accessLog.destinationArn} now, with the format ${accessLog.format}.`
+        : 'Custom access logging is off now.',
+    );
+  }
+  return sentences.join(' ');
+}
+
+/** For a save that was refused: the canary that the stage has now. */
+export function describeCanary({ percentTraffic, stageVariableOverrides }: CanarySettings): string {
+  const overrides = Object.entries(stageVariableOverrides).map(
+    ([name, value]) => `${name} = ${value}`,
+  );
+  const share = `The stage has a canary now, with ${percentTraffic}% of the requests`;
+  return overrides.length > 0
+    ? `${share} and the stage variable overrides ${overrides.join(', ')}.`
+    : `${share} and no stage variable overrides.`;
 }
 
 export interface CanaryFormValues {
@@ -233,12 +303,27 @@ export function percentError(percentTraffic: string): string | undefined {
   return undefined;
 }
 
-export function buildCanaryInput(values: CanaryFormValues, useStageCache: boolean): CanaryInput {
+export function buildCanaryInput(values: CanaryFormValues): CanaryInput {
   return {
     percentTraffic: Number(values.percentTraffic),
     stageVariableOverrides: toVariables(values.overrides),
-    useStageCache,
+    useStageCache: false,
   };
+}
+
+/** What the user changed since the form was opened with `opened`, or null for nothing. */
+export function canaryChanges(
+  opened: CanarySettings,
+  values: CanaryFormValues,
+): CanaryChanges | null {
+  const percentTraffic = Number(values.percentTraffic);
+  return definedChanges<CanaryChanges>({
+    percentTraffic: percentTraffic === opened.percentTraffic ? undefined : percentTraffic,
+    stageVariableOverrides: mapChanges(
+      opened.stageVariableOverrides,
+      toVariables(values.overrides),
+    ),
+  });
 }
 
 export interface CreateStageValues {

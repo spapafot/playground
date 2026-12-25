@@ -1,13 +1,13 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useDeployHttpStage, useHttpStages } from '../apigateway-queries';
 import { useFormFlash } from '../use-form-flash';
@@ -62,34 +62,19 @@ export function DeployHttpApiModal({
           );
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, `Failed to deploy to stage ${stageName}`),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Deploy API"
-      closeAriaLabel="Close dialog"
+      saveLabel="Deploy"
+      saveDisabled={!stageName}
+      saving={deployStage.isPending}
+      error={dialogFailure(deployStage.error, `Failed to deploy to stage ${stageName ?? ''}`)}
+      onSave={deploy}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!stageName}
-              loading={deployStage.isPending}
-              onClick={deploy}
-            >
-              Deploy
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Box variant="p">
@@ -142,6 +127,6 @@ export function DeployHttpApiModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

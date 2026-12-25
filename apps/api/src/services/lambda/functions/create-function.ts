@@ -5,7 +5,7 @@ import {
   createBasicExecutionRole,
   deleteBasicExecutionRole,
 } from '../execution-role/basic-execution-role.js';
-import { putFunctionUrlConfig } from '../function-url/function-url-service.js';
+import { createFunctionUrlConfig } from '../function-url/function-url-service.js';
 import { apiError, getConfiguration, isAwsError, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { DURABLE_EXECUTION_GRANT, grantToRole, VPC_ACCESS_GRANT } from '../role-permissions.js';
@@ -116,6 +116,6 @@ export async function createFunction(
   }
   await createWithRole(context, input);
   await waitUntilReady(context, functionName);
-  if (input.functionUrl) await putFunctionUrlConfig(context, functionName, input.functionUrl);
+  if (input.functionUrl) await createFunctionUrlConfig(context, functionName, input.functionUrl);
   return getFunction(context, functionName);
 }

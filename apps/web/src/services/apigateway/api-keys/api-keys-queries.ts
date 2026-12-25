@@ -8,6 +8,7 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import { apiKeysApi } from './api-keys-api';
 import type {
@@ -96,13 +97,12 @@ export function useDeleteApiKey(): UseMutationResult<void, ApiError, string> {
   });
 }
 
-export function useSetApiKeyTags(
-  keyId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+export function useSetApiKeyTags(keyId: string): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => apiKeysApi.setTags(keyId, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => apiKeysApi.setTags(keyId, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: apiKeyKeys.detail(keyId), exact: true }),
   });
 }

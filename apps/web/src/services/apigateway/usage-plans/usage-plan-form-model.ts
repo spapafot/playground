@@ -1,8 +1,11 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { type TagDraft, toTagMap, validateTags } from '../../../utils/tags';
+import { formatQuota, formatThrottle } from './usage-plan-format';
 import type {
   CreateUsagePlanInput,
   QuotaPeriod,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanSettings,
 } from './usage-plans-types';
 
@@ -149,6 +152,48 @@ export function buildUsagePlanSettings(values: UsagePlanFormValues): UsagePlanSe
       ? { limit: Number(values.quotaLimit), period: values.quotaPeriod }
       : null,
   };
+}
+
+/**
+ * What the user changed since the form was opened, or null for nothing. Limits that the `stored`
+ * plan does not have go in whole, as one of them alone would not turn them on.
+ */
+export function usagePlanChanges(
+  opened: UsagePlan,
+  values: UsagePlanFormValues,
+  stored: UsagePlan,
+): UsagePlanChanges | null {
+  const loaded = buildUsagePlanSettings(usagePlanToValues(opened));
+  const changes = changedFields(loaded, buildUsagePlanSettings(values));
+  if (Object.keys(changes).length === 0) return null;
+  const { throttle, quota } = changes;
+  const isThrottled = stored.throttle !== null;
+  const hasQuota = stored.quota !== null;
+  return {
+    ...changes,
+    ...(throttle &&
+      loaded.throttle &&
+      isThrottled && { throttle: changedFields(loaded.throttle, throttle) }),
+    ...(quota && loaded.quota && hasQuota && { quota: changedFields(loaded.quota, quota) }),
+    ...((throttle || quota) && {
+      loaded: { ...(throttle && { throttle: isThrottled }), ...(quota && { quota: hasQuota }) },
+    }),
+  };
+}
+
+/** For a save that was refused: which limits the plan has now, unlike when the form opened. */
+export function describeSwitchedLimits(opened: UsagePlan, stored: UsagePlan): string {
+  const { throttle, quota } = stored;
+  const sentences: string[] = [];
+  if ((throttle === null) !== (opened.throttle === null)) {
+    sentences.push(
+      throttle ? `Throttling is on now: ${formatThrottle(throttle)}.` : 'Throttling is off now.',
+    );
+  }
+  if ((quota === null) !== (opened.quota === null)) {
+    sentences.push(quota ? `The quota is on now: ${formatQuota(quota)}.` : 'The quota is off now.');
+  }
+  return sentences.join(' ');
 }
 
 export function buildCreateUsagePlanInput(values: UsagePlanFormValues): CreateUsagePlanInput {

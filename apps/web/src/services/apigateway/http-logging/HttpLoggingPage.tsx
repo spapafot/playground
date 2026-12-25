@@ -10,7 +10,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useHttpStages } from '../apigateway-queries';
+import { apigatewayKeys, useHttpStages } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
 import { HttpApiLayout } from '../http-api/HttpApiLayout';
 import { findShownStage, useStageSelection } from '../http-api/stage-search-params';
@@ -60,6 +60,7 @@ function AccessLogging({ apiId, stage }: { apiId: string; stage: HttpStage }) {
       </Container>
       {isEditing && (
         <EditAccessLogModal
+          stagesKey={apigatewayKeys.httpStages(apiId)}
           stage={stage}
           save={saveAccessLog}
           formats={ACCESS_LOG_FORMATS}

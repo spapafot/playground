@@ -102,7 +102,7 @@ const AWS_MANAGED_CONNECTOR = ':aws:network-connector:';
 const LOOPBACK_ADDRESS = '127.0.0.1';
 
 /** The account's own egress connector; the AWS managed one means internet access. */
-function ownConnector(connectors: string[] | undefined): string | null {
+export function ownConnector(connectors: string[] | undefined): string | null {
   return connectors?.find((arn) => !arn.includes(AWS_MANAGED_CONNECTOR)) ?? null;
 }
 

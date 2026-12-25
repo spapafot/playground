@@ -2,7 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
 import { WEBSOCKET_ACCESS_LOG_FORMATS } from '../http-logging/access-log-model';
 import type {
@@ -256,7 +263,7 @@ describe('WebSocket API authorizers page', () => {
     const editDialog = within(await screen.findByRole('dialog', { name: 'Edit authorizer' }));
     const functionInput = editDialog.getByRole('combobox', { name: /Lambda function/ });
     await user.clear(functionInput);
-    await user.type(functionInput, 'orders-handler');
+    await user.type(functionInput, 'orders-archive');
     await user.click(editDialog.getByRole('button', { name: 'Save changes' }));
 
     // Assert
@@ -265,8 +272,47 @@ describe('WebSocket API authorizers page', () => {
       expect.objectContaining({ name: 'session', functionArn: FUNCTION_ARN }),
     ]);
     expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/authorizers/auth1`)).toEqual([
-      expect.objectContaining({ name: 'token', functionArn: FUNCTION_ARN }),
+      {
+        functionArn: FUNCTION_ARN.replace('orders-handler', 'orders-archive'),
+        grantPermission: true,
+      },
     ]);
+  });
+
+  it('should keep the typed identity source when another one was added, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const added = [...tokenAuthorizer.identitySources, 'route.request.header.Added'];
+    const fetchMock = mockWebSocketApi({
+      ...changedElsewhere({
+        read: `${API_PATH}/authorizers`,
+        save: `PUT ${API_PATH}/authorizers/auth1`,
+        before: { authorizers: [tokenAuthorizer] },
+        after: { authorizers: [{ ...tokenAuthorizer, identitySources: added }] },
+        saved: { body: { authorizer: tokenAuthorizer } },
+      }),
+    });
+    renderApp(`${PAGE_PATH}/authorizers`);
+    await user.click(await screen.findByRole('radio', { name: /token/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit authorizer' }));
+    const source = dialog.getByRole('textbox', { name: 'Identity source name 1' });
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/Added.* now\. Saving again replaces them/)).toBeInTheDocument();
+    expect(source).toHaveValue('Mine');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token.')).toBeInTheDocument();
+    const bodies = getRequestBodies(fetchMock, 'PUT', `${API_PATH}/authorizers/auth1`);
+    expect(bodies).toEqual([
+      expect.objectContaining({ loaded: { identitySources: tokenAuthorizer.identitySources } }),
+      expect.objectContaining({ loaded: { identitySources: added } }),
+    ]);
+    expect(bodies[1]).toMatchObject({ identitySources: [expect.stringMatching(/\.Mine$/)] });
   });
 
   it('should refuse a taken name and an empty identity source name', async () => {
@@ -412,8 +458,167 @@ describe('WebSocket API routes page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r2`)).toEqual([
-      { integration: { type: 'mock', responseBody: 'ok' }, twoWay: false },
+      {
+        integration: { type: 'mock', responseBody: 'ok' },
+        twoWay: false,
+        loaded: routes[1]?.integration,
+      },
     ]);
+  });
+
+  it('should send nothing when a route is saved without a change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWebSocketApi();
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r2`)).toEqual([]);
+  });
+
+  it('should leave an integration that the dialog cannot show as it is', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const otherRoute: WebSocketRoute = {
+      ...(routes[1] as WebSocketRoute),
+      integration: {
+        id: 'i3',
+        type: 'other',
+        functionArn: null,
+        method: 'POST',
+        url: 'https://example.com/hook',
+        responseBody: null,
+        templates: null,
+      },
+    };
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/routes`]: { body: { routes: [otherRoute] } },
+      [`PUT ${API_PATH}/routes/r2`]: { body: { routes: [otherRoute] } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+    expect(dialog.getByRole('button', { name: /^Integration type/ })).toHaveTextContent(
+      'Current integration',
+    );
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /Send the integration's response/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r2`)).toEqual([
+      { twoWay: false },
+    ]);
+  });
+
+  it('should change the proxy choice of a function with a stage variable', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const functionArn = FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}');
+    const [connectRoute] = routes as [WebSocketRoute];
+    const route = {
+      ...connectRoute,
+      routeKey: 'ping',
+      integration: connectRoute.integration && { ...connectRoute.integration, functionArn },
+    };
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/routes`]: { body: { routes: [route] } },
+      [`PUT ${API_PATH}/routes/r1`]: { body: { routes: [route] } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /proxy integration/i }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r1`)).toEqual([
+      expect.objectContaining({ integration: expect.objectContaining({ functionArn }) }),
+    ]);
+  });
+
+  it('should keep the typed response after a change made elsewhere, then save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [connectRoute, pingRoute] = routes as [WebSocketRoute, WebSocketRoute];
+    const changedIntegration = {
+      ...(pingRoute.integration as NonNullable<WebSocketRoute['integration']>),
+      type: 'http' as const,
+      method: 'POST',
+      url: 'https://example.com/elsewhere',
+      responseBody: null,
+    };
+    const fetchMock = mockWebSocketApi({
+      ...changedElsewhere({
+        read: `${API_PATH}/routes`,
+        save: `PUT ${API_PATH}/routes/r2`,
+        before: { routes },
+        after: { routes: [connectRoute, { ...pingRoute, integration: changedIntegration }] },
+        saved: { body: { routes } },
+      }),
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Response' }), {
+      target: { value: 'mine' },
+    });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/https:\/\/example\.com\/elsewhere/)).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: 'Response' })).toHaveValue('mine');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
+    const integration = { type: 'mock', responseBody: 'mine' };
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r2`)).toEqual([
+      { integration, loaded: pingRoute.integration },
+      { integration, loaded: changedIntegration },
+    ]);
+  });
+
+  it('should show a refused save inside the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWebSocketApi({
+      [`PUT ${API_PATH}/routes/r2`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'Invalid template'),
+      },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+
+    // Act
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Response' }), {
+      target: { value: 'mine' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Edit route ping', {
+      header: 'Failed to update route ping',
+      message: 'Invalid template',
+    });
   });
 
   it('should delete the selected route', async () => {
@@ -486,6 +691,7 @@ describe('WebSocket API stages page', () => {
       {
         destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:chat-access',
         format: WEBSOCKET_ACCESS_LOG_FORMATS.JSON,
+        loaded: null,
       },
     ]);
   });
@@ -573,7 +779,52 @@ describe('WebSocket API $connect authorization', () => {
       await screen.findByText('Successfully updated the authorization of $connect.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
-      { authorizationType: 'CUSTOM', authorizerId: 'auth1', apiKeyRequired: true },
+      {
+        authorizationType: 'CUSTOM',
+        authorizerId: 'auth1',
+        apiKeyRequired: true,
+        loaded: { authorizationType: 'NONE', authorizerId: null, apiKeyRequired: false },
+      },
+    ]);
+  });
+
+  it('should keep the chosen authorization after a change made elsewhere, then save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [connectRoute, pingRoute] = routes as [WebSocketRoute, WebSocketRoute];
+    const authorizationPath = `${API_PATH}/routes/r1/authorization`;
+    const fetchMock = mockWebSocketApi({
+      ...changedElsewhere({
+        read: `${API_PATH}/routes`,
+        save: `PUT ${authorizationPath}`,
+        before: { routes },
+        after: { routes: [{ ...connectRoute, authorizationType: 'AWS_IAM' }, pingRoute] },
+        saved: { body: { routes } },
+      }),
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /\$connect/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit authorization' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit authorization' }));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /API key required/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/no API key is required/)).toBeInTheDocument();
+    expect(dialog.getByRole('checkbox', { name: /API key required/ })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the authorization of $connect.'),
+    ).toBeInTheDocument();
+    const edited = { authorizationType: 'NONE', authorizerId: null, apiKeyRequired: true };
+    expect(getRequestBodies(fetchMock, 'PUT', authorizationPath)).toEqual([
+      { ...edited, loaded: { ...edited, apiKeyRequired: false } },
+      {
+        ...edited,
+        loaded: { authorizationType: 'AWS_IAM', authorizerId: null, apiKeyRequired: false },
+      },
     ]);
   });
 });
@@ -655,6 +906,7 @@ describe('WebSocket API models', () => {
           { key: '$default', modelName: 'Ping' },
           { key: 'image', modelName: 'Ping' },
         ],
+        loaded: { modelSelectionExpression: null, requestModels: { $default: 'Ping' } },
       },
     ]);
   });
@@ -680,7 +932,11 @@ describe('WebSocket API models', () => {
       await screen.findByText('Successfully updated the request models of route ping.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', requestModelsPath)).toEqual([
-      { modelSelectionExpression: null, models: [] },
+      {
+        modelSelectionExpression: null,
+        models: [],
+        loaded: { modelSelectionExpression: null, requestModels: { $default: 'Ping' } },
+      },
     ]);
   });
 });
@@ -770,9 +1026,7 @@ describe('WebSocket API settings page', () => {
     expect(await screen.findByText('Successfully updated API chat.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', API_PATH)).toEqual([
       {
-        name: 'chat',
         description: '',
-        routeSelectionExpression: '$request.body.action',
         apiKeySelectionExpression: '$context.authorizer.usageIdentifierKey',
       },
     ]);
@@ -797,6 +1051,8 @@ describe('WebSocket API settings page', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated the tags of chat.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([{ tags: { team: 'chat' } }]);
+    expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
+      { tags: { team: 'chat' }, loaded: { env: 'dev', team: 'chat' } },
+    ]);
   });
 });

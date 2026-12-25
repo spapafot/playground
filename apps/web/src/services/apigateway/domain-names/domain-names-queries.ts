@@ -8,13 +8,16 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import { domainNamesApi } from './domain-names-api';
 import type {
+  ApiMappingChanges,
   ApiMappingInput,
   CreateDomainNameInput,
   DomainKind,
   DomainNameDetail,
   DomainNameSummary,
+  SavePolicyInput,
   UpdateDomainNameInput,
 } from './domain-names-types';
 
@@ -69,19 +72,28 @@ export function useUpdateDomainName({
       queryClient.setQueryData(domainNameKeys.detail(kind, domainKey), domainName);
       await queryClient.invalidateQueries({ queryKey: domainNameKeys.all, exact: true });
     },
+    // The form needs the stored domain name after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: domainNameKeys.detail(kind, domainKey) }),
   });
 }
 
 /** Private REST domain names only. */
 export function useSetDomainNamePolicy(
   domainKey: string,
-): UseMutationResult<DomainNameDetail, ApiError, string> {
+): UseMutationResult<DomainNameDetail, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<DomainNameDetail, ApiError, string>({
-    mutationFn: (policy) => domainNamesApi.setPolicy(domainKey, policy),
+  return useMutation<DomainNameDetail, ApiError, SavePolicyInput>({
+    mutationFn: (input) => domainNamesApi.setPolicy(domainKey, input),
     onSuccess: (domainName) => {
       queryClient.setQueryData(domainNameKeys.detail('rest', domainKey), domainName);
     },
+    // The dialog needs the stored policy after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({
+        queryKey: domainNameKeys.detail('rest', domainKey),
+        exact: true,
+      }),
   });
 }
 
@@ -99,11 +111,12 @@ export function useDeleteDomainName(): UseMutationResult<void, ApiError, DomainR
 export function useSetDomainNameTags({
   kind,
   domainKey,
-}: DomainRef): UseMutationResult<void, ApiError, Record<string, string>> {
+}: DomainRef): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => domainNamesApi.setTags(kind, domainKey, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => domainNamesApi.setTags(kind, domainKey, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: domainNameKeys.detail(kind, domainKey),
         exact: true,
@@ -111,11 +124,9 @@ export function useSetDomainNameTags({
   });
 }
 
-export interface SaveMappingVariables {
-  /** Absent for a new mapping. */
-  mappingId?: string;
-  input: ApiMappingInput;
-}
+export type SaveMappingVariables =
+  | { mappingId?: undefined; input: ApiMappingInput }
+  | { mappingId: string; input: ApiMappingChanges };
 
 export function useSaveApiMapping({
   kind,
@@ -123,11 +134,12 @@ export function useSaveApiMapping({
 }: DomainRef): UseMutationResult<unknown, ApiError, SaveMappingVariables> {
   const queryClient = useQueryClient();
   return useMutation<unknown, ApiError, SaveMappingVariables>({
-    mutationFn: ({ mappingId, input }) =>
-      mappingId === undefined
-        ? domainNamesApi.createMapping(kind, domainKey, input)
-        : domainNamesApi.updateMapping(kind, domainKey, mappingId, input),
-    onSuccess: () =>
+    mutationFn: (save) =>
+      save.mappingId === undefined
+        ? domainNamesApi.createMapping(kind, domainKey, save.input)
+        : domainNamesApi.updateMapping(kind, domainKey, save.mappingId, save.input),
+    // The dialog needs the stored mapping after a refused save
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: domainNameKeys.detail(kind, domainKey),
         exact: true,

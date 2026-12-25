@@ -117,7 +117,7 @@ describeLive('Lambda event source mappings against the live emulator', () => {
       const kms = live.client('kms', (config) => new KMSClient(config));
       const queueName = live.uniqueName();
       const functionName = await live.createFunction();
-      await live.expectOk('/sqs/queues', 'POST', { name: queueName, type: 'standard' });
+      await live.expectOk('/sqs/queues', 'POST', { name: queueName });
       live.onCleanUp(() => live.send(`/sqs/queues/${queueName}`, 'DELETE'));
       const { KeyMetadata: key } = await kms.send(
         new CreateKeyCommand({
@@ -168,9 +168,16 @@ describeLive('Lambda event source mappings against the live emulator', () => {
         kmsKeyArn: key?.Arn,
         provisionedPollers: { minimum: 2, maximum: 10 },
       });
-      await live.expectOk(`/lambda/event-source-mappings/${created.uuid}`, 'PATCH', {
+      const mappingPath = `/lambda/event-source-mappings/${created.uuid}`;
+      const refused = await live.send(mappingPath, 'PATCH', {
+        provisionedPollers: null,
+        loaded: { provisionedPollers: { minimum: 1, maximum: 10 } },
+      });
+      expect(refused.status).toBe(409);
+      await live.expectOk(mappingPath, 'PATCH', {
         kmsKeyArn: null,
         provisionedPollers: null,
+        loaded: { provisionedPollers: { minimum: 2, maximum: 10 } },
       });
       expect(await waitForState(created.uuid, 'Disabled')).toMatchObject({
         filterPatterns,

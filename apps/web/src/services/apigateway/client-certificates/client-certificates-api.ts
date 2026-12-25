@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type { ClientCertificate, ClientCertificateDetail } from './client-certificates-types';
 
 const CERTIFICATES_PATH = '/apigateway/client-certificates';
@@ -33,6 +34,6 @@ export const clientCertificatesApi = {
     ).clientCertificate,
   remove: (certificateId: string): Promise<void> =>
     request<void>(certificatePath(certificateId), { method: 'DELETE' }),
-  setTags: (certificateId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${certificatePath(certificateId)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (certificateId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${certificatePath(certificateId)}/tags`, { method: 'PUT', body: input }),
 };

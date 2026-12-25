@@ -19,7 +19,11 @@ import {
   toFunctionConfiguration,
   toFunctionSummary,
 } from './function-mappers.js';
-import { type FunctionSettingsInput, toSettingsParameters } from './function-settings.js';
+import {
+  assertLoadedSettings,
+  type SettingsUpdateInput,
+  toUpdateParameters,
+} from './settings-update.js';
 
 /** DeleteFunction's answer when the function is still being deleted. */
 const HTTP_ACCEPTED = 202;
@@ -80,15 +84,16 @@ export async function deleteFunction(
 export async function updateConfiguration(
   context: LambdaContext,
   functionName: string,
-  input: FunctionSettingsInput,
+  input: SettingsUpdateInput,
 ): Promise<FunctionDetail> {
-  await waitUntilReady(context, functionName);
+  const current = await waitUntilReady(context, functionName);
+  assertLoadedSettings(functionName, input.loaded, current);
   // Lambda refuses a VPC unless the role may manage network interfaces, so add that first
   if (input.vpc) await grantVpcAccess(context, functionName);
   await context.lambda().send(
     new UpdateFunctionConfigurationCommand({
       FunctionName: functionName,
-      ...toSettingsParameters(input),
+      ...toUpdateParameters(input, current),
     }),
   );
   await waitUntilReady(context, functionName);

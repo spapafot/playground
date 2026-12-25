@@ -1,45 +1,39 @@
 import {
   CreateApiCommand,
   CreateDeploymentCommand,
-  CreateIntegrationCommand,
-  CreateIntegrationResponseCommand,
   CreateRouteCommand,
   CreateRouteResponseCommand,
   CreateStageCommand,
   DeleteApiCommand,
-  DeleteIntegrationCommand,
   DeleteRouteCommand,
   DeleteRouteResponseCommand,
   DeleteStageCommand,
   GetApiCommand,
-  GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
+  GetRouteCommand,
   GetRouteResponsesCommand,
   GetRoutesCommand,
   GetStagesCommand,
-  type Integration,
   type Route,
   UpdateApiCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { afterFinalStep, withReportedRollback } from '../../shared/reported-rollback.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
-import { grantApiInvokePermission } from '../lambda-permission.js';
-import { toLambdaIntegrationUri } from '../rest-apis/rest-api-mappers.js';
 import {
   integrationIdOf,
-  LAMBDA_TEMPLATE_KEY,
-  MOCK_TEMPLATE_KEY,
   toWebSocketApiDetail,
-  toWebSocketIntegration,
   toWebSocketStage,
   TWO_WAY_RESPONSE_KEY,
+  type UpdateWebSocketRouteInput,
   type WebSocketApiDetail,
-  type WebSocketIntegrationInput,
   type WebSocketRoute,
   type WebSocketRouteInput,
   type WebSocketStage,
 } from './websocket-mappers.js';
-import { DEFAULT_MODEL_KEY } from './websocket-models-service.js';
+import { createWebSocketIntegrations, listAll, type OnFailure } from './websocket-integrations.js';
+import { toModelSelectionExpression } from './websocket-models-service.js';
 
 export interface CreateWebSocketApiInput {
   name: string;
@@ -51,11 +45,12 @@ export interface CreateWebSocketApiInput {
   stage: { name: string; autoDeploy: boolean } | null;
 }
 
+/** Only the settings that change. */
 export interface UpdateWebSocketApiInput {
-  name: string;
-  description: string;
-  routeSelectionExpression: string;
-  apiKeySelectionExpression: string;
+  name?: string;
+  description?: string;
+  routeSelectionExpression?: string;
+  apiKeySelectionExpression?: string;
 }
 
 export interface CreateWebSocketStageInput {
@@ -64,114 +59,42 @@ export interface CreateWebSocketStageInput {
   autoDeploy: boolean;
 }
 
-// Mock and non-proxy Lambda integrations pick their templates by this key, so every message
-// uses $default
-const DEFAULT_TEMPLATE_SELECTION = '\\$default';
-const MOCK_REQUEST_TEMPLATE = '{"statusCode": 200}';
-
-/** "$default" picks the $default model for every message, which Playground shows as no expression. */
-function toModelSelectionExpression(expression: string | undefined): string | null {
-  return !expression || expression === DEFAULT_MODEL_KEY ? null : expression;
+function isUsedElsewhere(
+  routes: Route[],
+  routeId: string | undefined,
+  target: string | undefined,
+): boolean {
+  return routes.some((route) => route.RouteId !== routeId && route.Target === target);
 }
 
 /** WebSocket APIs (API Gateway v2 with protocol WEBSOCKET): routes, integrations and stages. */
 export function createWebSocketApiService(context: ApigatewayContext) {
   const client = context.http;
+  const { createIntegration, describeIntegration, deleteIntegration, saveIntegration } =
+    createWebSocketIntegrations(context);
 
   async function getApi(apiId: string): Promise<WebSocketApiDetail> {
     return toWebSocketApiDetail(await client().send(new GetApiCommand({ ApiId: apiId })));
   }
 
-  async function createIntegration(
-    apiId: string,
-    input: WebSocketIntegrationInput,
-  ): Promise<string> {
-    if (input.type === 'lambda') {
-      const { templates } = input;
-      const created = await client().send(
-        new CreateIntegrationCommand({
-          ApiId: apiId,
-          IntegrationType: templates ? 'AWS' : 'AWS_PROXY',
-          IntegrationMethod: 'POST',
-          IntegrationUri: toLambdaIntegrationUri(input.functionArn),
-          RequestTemplates: templates ? { [LAMBDA_TEMPLATE_KEY]: templates.request } : undefined,
-          TemplateSelectionExpression: templates ? DEFAULT_TEMPLATE_SELECTION : undefined,
-        }),
-      );
-      const integrationId = created.IntegrationId ?? '';
-      // A non-proxy integration returns nothing to the route without an integration response
-      if (templates) {
-        const hasResponseTemplate = templates.response.trim() !== '';
-        await client().send(
-          new CreateIntegrationResponseCommand({
-            ApiId: apiId,
-            IntegrationId: integrationId,
-            IntegrationResponseKey: LAMBDA_TEMPLATE_KEY,
-            ResponseTemplates: hasResponseTemplate
-              ? { [LAMBDA_TEMPLATE_KEY]: templates.response }
-              : undefined,
-            TemplateSelectionExpression: hasResponseTemplate
-              ? DEFAULT_TEMPLATE_SELECTION
-              : undefined,
-          }),
-        );
-      }
-      if (input.grantPermission) {
-        await grantApiInvokePermission(context.lambda(), input.functionArn, apiId);
-      }
-      return integrationId;
-    }
-    if (input.type === 'http') {
-      const created = await client().send(
-        new CreateIntegrationCommand({
-          ApiId: apiId,
-          IntegrationType: 'HTTP_PROXY',
-          IntegrationMethod: input.method,
-          IntegrationUri: input.url,
-        }),
-      );
-      return created.IntegrationId ?? '';
-    }
-    const created = await client().send(
-      new CreateIntegrationCommand({
-        ApiId: apiId,
-        IntegrationType: 'MOCK',
-        RequestTemplates: { [MOCK_TEMPLATE_KEY]: MOCK_REQUEST_TEMPLATE },
-        TemplateSelectionExpression: DEFAULT_TEMPLATE_SELECTION,
-      }),
-    );
-    const integrationId = created.IntegrationId ?? '';
-    await client().send(
-      new CreateIntegrationResponseCommand({
-        ApiId: apiId,
-        IntegrationId: integrationId,
-        IntegrationResponseKey: MOCK_TEMPLATE_KEY,
-        ResponseTemplates: { [MOCK_TEMPLATE_KEY]: input.responseBody },
-        TemplateSelectionExpression: DEFAULT_TEMPLATE_SELECTION,
-      }),
-    );
-    return integrationId;
-  }
-
+  /** A failed step deletes what the earlier ones made. */
   async function addRoute(apiId: string, input: WebSocketRouteInput): Promise<void> {
-    const integrationId = await createIntegration(apiId, input.integration);
-    const route = await client().send(
-      new CreateRouteCommand({
-        ApiId: apiId,
-        RouteKey: input.routeKey,
-        Target: `integrations/${integrationId}`,
-        RouteResponseSelectionExpression: input.twoWay ? TWO_WAY_RESPONSE_KEY : undefined,
-      }),
-    );
-    if (input.twoWay) {
-      await client().send(
-        new CreateRouteResponseCommand({
+    await withRollback(async (onFailure) => {
+      const integrationId = await createIntegration(apiId, input.integration);
+      onFailure(() => deleteIntegration(apiId, integrationId));
+      const route = await client().send(
+        new CreateRouteCommand({
           ApiId: apiId,
-          RouteId: route.RouteId,
-          RouteResponseKey: TWO_WAY_RESPONSE_KEY,
+          RouteKey: input.routeKey,
+          Target: `integrations/${integrationId}`,
+          RouteResponseSelectionExpression: input.twoWay ? TWO_WAY_RESPONSE_KEY : undefined,
         }),
       );
-    }
+      onFailure(() =>
+        client().send(new DeleteRouteCommand({ ApiId: apiId, RouteId: route.RouteId })),
+      );
+      if (input.twoWay) await createRouteResponse(apiId, route.RouteId ?? '');
+    });
   }
 
   /** A failed step deletes the half-made API, so a failed create leaves nothing behind. */
@@ -229,50 +152,51 @@ export function createWebSocketApiService(context: ApigatewayContext) {
     );
   }
 
-  async function listAll<Item>(
-    load: (nextToken: string | undefined) => Promise<{ Items?: Item[]; NextToken?: string }>,
-  ): Promise<Item[]> {
-    const items: Item[] = [];
-    let nextToken: string | undefined;
-    do {
-      const page = await load(nextToken);
-      items.push(...(page.Items ?? []));
-      nextToken = page.NextToken;
-    } while (nextToken);
-    return items;
+  async function listRouteResponses(apiId: string, routeId: string) {
+    const responses = await client().send(
+      new GetRouteResponsesCommand({ ApiId: apiId, RouteId: routeId }),
+    );
+    return responses.Items ?? [];
   }
 
-  /** The $default response template of a mock or a non-proxy Lambda integration. */
-  async function responseTemplateOf(
-    apiId: string,
-    integration: Integration,
-  ): Promise<string | null> {
-    if (integration.IntegrationType !== 'MOCK' && integration.IntegrationType !== 'AWS') {
-      return null;
-    }
-    const responses = await client().send(
-      new GetIntegrationResponsesCommand({
+  async function createRouteResponse(apiId: string, routeId: string): Promise<string> {
+    const created = await client().send(
+      new CreateRouteResponseCommand({
         ApiId: apiId,
-        IntegrationId: integration.IntegrationId,
+        RouteId: routeId,
+        RouteResponseKey: TWO_WAY_RESPONSE_KEY,
       }),
     );
-    const response = (responses.Items ?? []).find(
-      (item) => item.IntegrationResponseKey === MOCK_TEMPLATE_KEY,
+    return created.RouteResponseId ?? '';
+  }
+
+  async function deleteRouteResponse(
+    apiId: string,
+    routeId: string,
+    routeResponseId: string | undefined,
+  ): Promise<void> {
+    await client().send(
+      new DeleteRouteResponseCommand({
+        ApiId: apiId,
+        RouteId: routeId,
+        RouteResponseId: routeResponseId,
+      }),
     );
-    return response?.ResponseTemplates?.[MOCK_TEMPLATE_KEY] ?? null;
   }
 
   async function isTwoWay(apiId: string, route: Route): Promise<boolean> {
     if (!route.RouteResponseSelectionExpression) return false;
-    const responses = await client().send(
-      new GetRouteResponsesCommand({ ApiId: apiId, RouteId: route.RouteId }),
-    );
-    return (responses.Items ?? []).some((item) => item.RouteResponseKey === TWO_WAY_RESPONSE_KEY);
+    const responses = await listRouteResponses(apiId, route.RouteId ?? '');
+    return responses.some((item) => item.RouteResponseKey === TWO_WAY_RESPONSE_KEY);
+  }
+
+  function listRawRoutes(apiId: string): Promise<Route[]> {
+    return listAll((NextToken) => client().send(new GetRoutesCommand({ ApiId: apiId, NextToken })));
   }
 
   async function listRoutes(apiId: string): Promise<WebSocketRoute[]> {
     const [routes, integrations] = await Promise.all([
-      listAll((NextToken) => client().send(new GetRoutesCommand({ ApiId: apiId, NextToken }))),
+      listRawRoutes(apiId),
       listAll((NextToken) =>
         client().send(new GetIntegrationsCommand({ ApiId: apiId, NextToken })),
       ),
@@ -283,7 +207,7 @@ export function createWebSocketApiService(context: ApigatewayContext) {
           async (integration) =>
             [
               integration.IntegrationId ?? '',
-              toWebSocketIntegration(integration, await responseTemplateOf(apiId, integration)),
+              await describeIntegration(apiId, integration),
             ] as const,
         ),
       ),
@@ -307,69 +231,86 @@ export function createWebSocketApiService(context: ApigatewayContext) {
     return result.sort((left, right) => left.routeKey.localeCompare(right.routeKey));
   }
 
-  async function findRoute(apiId: string, routeId: string): Promise<WebSocketRoute | undefined> {
-    return (await listRoutes(apiId)).find((route) => route.id === routeId);
-  }
-
-  async function deleteIntegration(apiId: string, integrationId: string): Promise<void> {
-    await client().send(
-      new DeleteIntegrationCommand({ ApiId: apiId, IntegrationId: integrationId }),
-    );
-  }
-
   async function createRoute(apiId: string, input: WebSocketRouteInput): Promise<WebSocketRoute[]> {
     await addRoute(apiId, input);
     return listRoutes(apiId);
   }
 
-  /** Replaces the route's integration and route response; the route key stays. */
+  async function setTwoWay(
+    apiId: string,
+    routeId: string,
+    twoWay: boolean,
+    onFailure: OnFailure,
+  ): Promise<void> {
+    const response = (await listRouteResponses(apiId, routeId)).find(
+      (item) => item.RouteResponseKey === TWO_WAY_RESPONSE_KEY,
+    );
+    if (twoWay && !response) {
+      const responseId = await createRouteResponse(apiId, routeId);
+      onFailure(() => deleteRouteResponse(apiId, routeId, responseId));
+    }
+    if (!twoWay && response) await deleteRouteResponse(apiId, routeId, response.RouteResponseId);
+  }
+
+  /** Changes only what the input names. A failed step undoes the earlier ones. */
   async function updateRoute(
     apiId: string,
     routeId: string,
-    input: Omit<WebSocketRouteInput, 'routeKey'>,
+    input: UpdateWebSocketRouteInput,
   ): Promise<WebSocketRoute[]> {
-    const current = await findRoute(apiId, routeId);
-    const integrationId = await createIntegration(apiId, input.integration);
-    await client().send(
-      new UpdateRouteCommand({
-        ApiId: apiId,
-        RouteId: routeId,
-        Target: `integrations/${integrationId}`,
-        RouteResponseSelectionExpression: input.twoWay ? TWO_WAY_RESPONSE_KEY : '',
-      }),
-    );
-    if (input.twoWay && !current?.twoWay) {
-      await client().send(
-        new CreateRouteResponseCommand({
-          ApiId: apiId,
-          RouteId: routeId,
-          RouteResponseKey: TWO_WAY_RESPONSE_KEY,
-        }),
-      );
-    }
-    if (!input.twoWay && current?.twoWay) {
-      const responses = await client().send(
-        new GetRouteResponsesCommand({ ApiId: apiId, RouteId: routeId }),
-      );
-      for (const response of responses.Items ?? []) {
-        await client().send(
-          new DeleteRouteResponseCommand({
-            ApiId: apiId,
-            RouteId: routeId,
-            RouteResponseId: response.RouteResponseId,
+    const { integration, twoWay, loaded } = input;
+    const ids = { ApiId: apiId, RouteId: routeId };
+    const route = await client().send(new GetRouteCommand(ids));
+    const isShared =
+      integration !== undefined &&
+      isUsedElsewhere(await listRawRoutes(apiId), routeId, route.Target);
+    const replacedId = await withReportedRollback(
+      `Check the integration and the response of route ${route.RouteKey}.`,
+      async (onFailure) => {
+        const saved =
+          integration &&
+          (await saveIntegration(apiId, { route, isShared, loaded }, integration, onFailure));
+        const target = saved && `integrations/${saved.integrationId}`;
+        const changes = {
+          ...(target && target !== route.Target && { Target: target }),
+          ...(twoWay !== undefined && {
+            RouteResponseSelectionExpression: twoWay ? TWO_WAY_RESPONSE_KEY : '',
           }),
-        );
-      }
+        };
+        if (Object.keys(changes).length > 0) {
+          await client().send(new UpdateRouteCommand({ ...ids, ...changes }));
+          onFailure(() =>
+            client().send(
+              new UpdateRouteCommand({
+                ...ids,
+                Target: route.Target ?? '',
+                RouteResponseSelectionExpression: route.RouteResponseSelectionExpression ?? '',
+              }),
+            ),
+          );
+        }
+        if (twoWay !== undefined) await setTwoWay(apiId, routeId, twoWay, onFailure);
+        return saved?.replacedId ?? null;
+      },
+    );
+    if (replacedId) {
+      await afterFinalStep(
+        `Route ${route.RouteKey} was saved, but its former integration ${replacedId} was not deleted.`,
+        () => deleteIntegration(apiId, replacedId),
+      );
     }
-    if (current?.integration) await deleteIntegration(apiId, current.integration.id);
     return listRoutes(apiId);
   }
 
-  /** Deletes the route and its integration, which Playground makes for one route only. */
+  /** Deletes the route and its integration, unless another route uses that too. */
   async function deleteRoute(apiId: string, routeId: string): Promise<void> {
-    const current = await findRoute(apiId, routeId);
+    const routes = await listRawRoutes(apiId);
     await client().send(new DeleteRouteCommand({ ApiId: apiId, RouteId: routeId }));
-    if (current?.integration) await deleteIntegration(apiId, current.integration.id);
+    const deleted = routes.find((route) => route.RouteId === routeId);
+    const integrationId = deleted ? integrationIdOf(deleted) : null;
+    if (integrationId && !isUsedElsewhere(routes, routeId, deleted?.Target)) {
+      await deleteIntegration(apiId, integrationId);
+    }
   }
 
   async function listStages(apiId: string): Promise<WebSocketStage[]> {

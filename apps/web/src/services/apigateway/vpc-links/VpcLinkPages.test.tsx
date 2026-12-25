@@ -63,7 +63,7 @@ describe('VPC links page', () => {
     expect(screen.getByText('subnet-0a1b2c')).toBeInTheDocument();
   });
 
-  it('should rename a REST VPC link and change its description', async () => {
+  it('should send only the new name of a REST VPC link', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockVpcLinkApi();
@@ -80,7 +80,7 @@ describe('VPC links page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated VPC link pets-private.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', `${LINKS_API}/rest/vl0001`)).toEqual([
-      { name: 'pets-private', description: 'Reaches the pets service' },
+      { name: 'pets-private' },
     ]);
   });
 

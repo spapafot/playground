@@ -98,7 +98,9 @@ export function DurableExecutionsTab({ functionName }: { functionName: string })
       },
       selection: { trackBy: 'arn' },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const selectedArn = collectionProps.selectedItems?.[0]?.arn;
+  // From the list: the selection keeps the row as it was when it was clicked
+  const selected = data?.find((execution) => execution.arn === selectedArn);
 
   return (
     <SpaceBetween size="m">

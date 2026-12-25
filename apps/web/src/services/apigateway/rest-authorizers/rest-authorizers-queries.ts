@@ -9,6 +9,7 @@ import {
 import type { ApiError } from '../../../api/client';
 import { restAuthorizersApi } from './rest-authorizers-api';
 import type {
+  AuthorizerChanges,
   AuthorizerInput,
   RestAuthorizer,
   TestAuthorizerInput,
@@ -26,19 +27,33 @@ export function useRestAuthorizers(apiId: string): UseQueryResult<RestAuthorizer
   });
 }
 
-/** Creates the authorizer, or saves the one whose ID is given. */
-export function useSaveAuthorizer(
+function useSaveAuthorizer<Variables>(
   apiId: string,
-  authorizerId: string | null,
-): UseMutationResult<RestAuthorizer, ApiError, AuthorizerInput> {
+  mutationFn: (variables: Variables) => Promise<RestAuthorizer>,
+): UseMutationResult<RestAuthorizer, ApiError, Variables> {
   const queryClient = useQueryClient();
-  return useMutation<RestAuthorizer, ApiError, AuthorizerInput>({
-    mutationFn: (input) =>
-      authorizerId === null
-        ? restAuthorizersApi.create(apiId, input)
-        : restAuthorizersApi.update(apiId, authorizerId, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: restAuthorizerKeys.list(apiId) }),
+  return useMutation<RestAuthorizer, ApiError, Variables>({
+    mutationFn,
+    // The form needs the stored authorizer after a refused save
+    onSettled: () => queryClient.invalidateQueries({ queryKey: restAuthorizerKeys.list(apiId) }),
   });
+}
+
+export function useCreateAuthorizer(apiId: string) {
+  return useSaveAuthorizer(apiId, (input: AuthorizerInput) =>
+    restAuthorizersApi.create(apiId, input),
+  );
+}
+
+export interface AuthorizerUpdate {
+  authorizerId: string;
+  changes: AuthorizerChanges;
+}
+
+export function useUpdateAuthorizer(apiId: string) {
+  return useSaveAuthorizer(apiId, ({ authorizerId, changes }: AuthorizerUpdate) =>
+    restAuthorizersApi.update(apiId, authorizerId, changes),
+  );
 }
 
 export function useDeleteAuthorizer(apiId: string): UseMutationResult<void, ApiError, string> {

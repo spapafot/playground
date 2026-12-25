@@ -7,12 +7,17 @@ export interface AccessLogInput {
   format: string;
 }
 
+export interface SaveAccessLogInput extends AccessLogInput {
+  /** What the dialog was opened with, null for access logging that was off. */
+  loaded: AccessLogInput | null;
+}
+
 function accessLogPath(apiId: string, stageName: string): string {
   return `${httpApiApiPath(apiId)}/stages/${encodeURIComponent(stageName)}/access-log`;
 }
 
 export const httpLoggingApi = {
-  update: async (apiId: string, stageName: string, input: AccessLogInput): Promise<HttpStage> =>
+  update: async (apiId: string, stageName: string, input: SaveAccessLogInput): Promise<HttpStage> =>
     (
       await request<{ stage: HttpStage }>(accessLogPath(apiId, stageName), {
         method: 'PUT',

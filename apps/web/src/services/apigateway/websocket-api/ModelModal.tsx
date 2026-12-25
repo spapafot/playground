@@ -1,13 +1,13 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { JsonEditor } from '../../../components/JsonEditor';
+import { changedFields } from '../../../utils/changed-fields';
 import {
   DEFAULT_MODEL_SCHEMA,
   formatSchema,
@@ -40,12 +40,13 @@ export function ModelModal({
   const flash = useFormFlash('apigateway-websocket-api-model-modal');
   const create = useCreateWebSocketModel(apiId);
   const update = useUpdateWebSocketModel(apiId);
-  const [values, setValues] = useState<ModelFormValues>(() => ({
+  const [opened] = useState<ModelFormValues>(() => ({
     name: model?.name ?? '',
     description: model?.description ?? '',
     contentType: model?.contentType ?? 'application/json',
     schema: model ? formatSchema(model.schema) : DEFAULT_MODEL_SCHEMA,
   }));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateModel(values, model ? [] : [...takenNames]);
   const shown: ModelFormErrors = hasSubmitted ? errors : {};
@@ -64,14 +65,12 @@ export function ModelModal({
         flash.reportSuccess(`Successfully ${isNew ? 'created' : 'updated'} model ${name}.`);
         onDismiss();
       },
-      onError: (error: Parameters<typeof flash.reportFailure>[0]) =>
-        flash.reportFailure(error, `Failed to ${isNew ? 'create' : 'update'} model ${name}`),
     };
     if (model) {
-      update.mutate(
-        { modelId: model.id, input: { description: values.description, schema: values.schema } },
-        options,
-      );
+      // The name and the content type have no control while editing
+      const changes = changedFields(opened, values);
+      if (Object.keys(changes).length === 0) onDismiss();
+      else update.mutate({ modelId: model.id, input: changes }, options);
       return;
     }
     create.mutate(
@@ -86,24 +85,17 @@ export function ModelModal({
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={model ? `Edit model ${model.name}` : 'Create model'}
-      closeAriaLabel="Close dialog"
+      saveLabel={isNew ? 'Create model' : undefined}
+      saving={create.isPending || update.isPending}
+      error={dialogFailure(
+        create.error ?? update.error,
+        `Failed to ${isNew ? 'create' : 'update'} model ${values.name.trim()}`,
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={create.isPending || update.isPending} onClick={save}>
-              {isNew ? 'Create model' : 'Save changes'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Name" constraintText="Letters and numbers only." errorText={shown.name}>
@@ -151,6 +143,6 @@ export function ModelModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

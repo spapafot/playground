@@ -1,12 +1,12 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
 import {
   API_KEY_SELECTION_EXPRESSIONS,
@@ -26,6 +26,12 @@ interface EditWebSocketApiModalProps {
 export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalProps) {
   const flash = useFormFlash('apigateway-websocket-api-edit-web-socket-api-modal');
   const updateApi = useUpdateWebSocketApi(api.id);
+  const [opened] = useState({
+    name: api.name,
+    description: api.description ?? '',
+    routeSelectionExpression: api.routeSelectionExpression,
+    apiKeySelectionExpression: api.apiKeySelectionExpression,
+  });
   const [name, setName] = useState(api.name);
   const [description, setDescription] = useState(api.description ?? '');
   const [expression, setExpression] = useState(api.routeSelectionExpression);
@@ -39,40 +45,31 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
   function submit(): void {
     setShowErrors(true);
     if (hasErrors(errors)) return;
-    updateApi.mutate(
-      {
-        name: name.trim(),
-        description: description.trim(),
-        routeSelectionExpression: expression.trim(),
-        apiKeySelectionExpression: apiKeyExpression,
+    const changes = changedFields(opened, {
+      name: name.trim(),
+      description: description.trim(),
+      routeSelectionExpression: expression.trim(),
+      apiKeySelectionExpression: apiKeyExpression,
+    });
+    if (Object.keys(changes).length === 0) {
+      onDismiss();
+      return;
+    }
+    updateApi.mutate(changes, {
+      onSuccess: (updated) => {
+        flash.reportSuccess(`Successfully updated API ${updated.name}.`);
+        onDismiss();
       },
-      {
-        onSuccess: (updated) => {
-          flash.reportSuccess(`Successfully updated API ${updated.name}.`);
-          onDismiss();
-        },
-        onError: (error) => flash.reportFailure(error, `Failed to update API ${api.name}`),
-      },
-    );
+    });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit API details"
+      saving={updateApi.isPending}
+      error={dialogFailure(updateApi.error, `Failed to update API ${api.name}`)}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateApi.isPending} onClick={submit}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="API name" errorText={showErrors ? errors.name : undefined}>
@@ -115,6 +112,6 @@ export function EditWebSocketApiModal({ api, onDismiss }: EditWebSocketApiModalP
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

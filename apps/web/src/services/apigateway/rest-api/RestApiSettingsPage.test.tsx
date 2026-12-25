@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createRestApiDetail } from '../apigateway-test-data';
 
 const restApi = createRestApiDetail({ description: 'Pet store' });
@@ -59,7 +65,7 @@ describe('RestApiSettingsPage', () => {
       await screen.findByText(`Successfully updated the tags of ${restApi.name}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/tags`)).toEqual([
-      { tags: { env: 'dev', team: 'core' } },
+      { tags: { env: 'dev', team: 'core' }, loaded: { env: 'dev' } },
     ]);
   });
 
@@ -80,9 +86,14 @@ describe('RestApiSettingsPage', () => {
     // Act
     await user.click(screen.getByRole('button', { name: 'Manage tags' }));
     const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    await user.type(within(dialog).getByPlaceholderText('Enter key'), 'team');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     // Assert
-    expect(await screen.findByText(/Invalid tag key/)).toBeInTheDocument();
+    await expectErrorInDialog('Manage tags', {
+      header: 'Failed to update tags',
+      message: 'Invalid tag key',
+    });
   });
 });

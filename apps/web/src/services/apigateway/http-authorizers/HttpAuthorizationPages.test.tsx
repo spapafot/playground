@@ -1,7 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createHttpApiDetail,
@@ -31,6 +32,7 @@ const jwtRoute = createHttpRoute({
 function mockAuthorizationApi(
   authorizers: HttpAuthorizer[] = [jwtAuthorizer, lambdaAuthorizer],
   routes: HttpRoute[] = [openRoute, jwtRoute],
+  overrides: Parameters<typeof mockApi>[0] = {},
 ) {
   return mockApi({
     [API_PATH]: { body: { api } },
@@ -47,6 +49,7 @@ function mockAuthorizationApi(
     '/api/cognito/user-pools': {
       body: { userPools: [{ id: 'us-east-1_pool01', name: 'customers' }] },
     },
+    ...overrides,
   });
 }
 
@@ -93,6 +96,68 @@ describe('Authorization page', () => {
           authorizationType: 'JWT',
           authorizerId: 'auth01',
           scopes: ['orders.read', 'orders.write'],
+          loaded: { authorizationType: 'NONE', authorizerId: null, scopes: [] },
+        },
+      ]);
+    });
+
+    it('should send nothing when the authorization stays the same', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockAuthorizationApi();
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('radio', { name: /GET \/profile/ }));
+      await user.click(screen.getByRole('button', { name: 'Edit authorization' }));
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(
+        getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/route02/authorization`),
+      ).toEqual([]);
+    });
+
+    it('should keep the choice when the route was protected elsewhere, and save it again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const routes = [openRoute, jwtRoute];
+      const fetchMock = mockAuthorizationApi(undefined, routes, {
+        ...changedElsewhere({
+          read: `${API_PATH}/routes`,
+          save: `PUT ${API_PATH}/routes/route01/authorization`,
+          before: { routes },
+          after: { routes: [{ ...openRoute, authorizationType: 'AWS_IAM' }, jwtRoute] },
+          saved: { body: { route: openRoute } },
+        }),
+      });
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('radio', { name: /GET \/orders/ }));
+      await user.click(screen.getByRole('button', { name: 'Edit authorization' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: /Authorization/ }));
+      await user.click(await dialog.findByRole('option', { name: /allow-header/ }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      expect(await dialog.findByText(/It is now IAM\./)).toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText('Successfully updated the authorization of GET /orders.');
+      const edited = { authorizationType: 'CUSTOM', authorizerId: 'auth02', scopes: [] };
+      expect(
+        getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/route01/authorization`),
+      ).toEqual([
+        {
+          ...edited,
+          loaded: { authorizationType: 'NONE', authorizerId: null, scopes: [] },
+        },
+        {
+          ...edited,
+          loaded: { authorizationType: 'AWS_IAM', authorizerId: null, scopes: [] },
         },
       ]);
     });
@@ -115,7 +180,14 @@ describe('Authorization page', () => {
       await screen.findByText('Successfully updated the authorization of GET /profile.');
       expect(
         getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/route02/authorization`),
-      ).toEqual([{ authorizationType: 'NONE', authorizerId: null, scopes: [] }]);
+      ).toEqual([
+        {
+          authorizationType: 'NONE',
+          authorizerId: null,
+          scopes: [],
+          loaded: { authorizationType: 'JWT', authorizerId: 'auth01', scopes: ['profile.read'] },
+        },
+      ]);
     });
   });
 
@@ -252,13 +324,140 @@ describe('HTTP authorizer form page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated authorizer allow-header.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([
-      expect.objectContaining({
-        payloadFormatVersion: '1.0',
-        simpleResponses: false,
-        grantPermission: false,
-        resultTtlInSeconds: 0,
+      { payloadFormatVersion: '1.0', simpleResponses: false, resultTtlInSeconds: 0 },
+    ]);
+  });
+
+  it('should send an added audience with the audiences that the form was opened with', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi();
+    renderApp(`${PAGE}/auth01/edit`);
+    const audience = await screen.findByRole('textbox', { name: 'Audience' });
+
+    // Act
+    fireEvent.change(audience, {
+      target: { value: [...jwtAuthorizer.audiences, 'client09'].join('\n') },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer cognito.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
+      {
+        audiences: [...jwtAuthorizer.audiences, 'client09'],
+        loaded: { audiences: jwtAuthorizer.audiences },
+      },
+    ]);
+  });
+
+  it('should say that audiences added elsewhere stay when the identity source changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockAuthorizationApi(undefined, undefined, {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [jwtAuthorizer] },
+        after: {
+          authorizers: [
+            {
+              ...jwtAuthorizer,
+              identitySources: ['$request.header.Elsewhere'],
+              audiences: [...jwtAuthorizer.audiences, 'elsewhere'],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByRole('textbox', { name: /Identity source/ });
+    fireEvent.change(source, { target: { value: '$request.header.Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/Audiences that were added or removed elsewhere stay that way\./),
+    ).toBeVisible();
+  });
+
+  it('should save the caching with its identity sources after they were removed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi(undefined, undefined, {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth02`,
+        before: { authorizers: [lambdaAuthorizer] },
+        after: {
+          authorizers: [{ ...lambdaAuthorizer, identitySources: [], resultTtlInSeconds: 0 }],
+        },
+        saved: { body: { authorizer: lambdaAuthorizer } },
+      }),
+    });
+    renderApp(`${PAGE}/auth02/edit`);
+    const ttl = await screen.findByRole('spinbutton', { name: 'TTL' });
+    fireEvent.change(ttl, { target: { value: '60' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/It has no identity sources now, without/)).toBeInTheDocument();
+    expect(ttl).toHaveValue(60);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer allow-header.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([
+      { resultTtlInSeconds: 60 },
+      {
+        resultTtlInSeconds: 60,
+        identitySources: lambdaAuthorizer.identitySources,
+        loaded: { identitySources: [] },
+      },
+    ]);
+  });
+
+  it('should send changed identity sources with the stored ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi();
+    renderApp(`${PAGE}/auth02/edit`);
+    const sources = await screen.findByRole('textbox', { name: /Identity sources/ });
+
+    // Act
+    fireEvent.change(sources, { target: { value: '$request.header.Mine' } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer allow-header.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([
+      {
+        identitySources: ['$request.header.Mine'],
+        loaded: { identitySources: lambdaAuthorizer.identitySources },
+      },
+    ]);
+  });
+
+  it('should close unchanged with a stored cache that has no identity source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi([
+      createLambdaAuthorizer({
+        identitySources: [],
+        functionArn: FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}'),
       }),
     ]);
+    renderApp(`${PAGE}/auth02/edit`);
+    await screen.findByRole('heading', { name: 'Edit authorizer allow-header' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Authorization' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([]);
   });
 
   it('should show a not-found state for an unknown authorizer', async () => {

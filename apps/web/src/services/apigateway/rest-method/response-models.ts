@@ -1,4 +1,6 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type { RestIntegrationResponse, RestMethodResponse } from '../apigateway-types';
+import { definedChanges, mapChanges } from '../map-changes';
 import {
   type ContentHandlingChoice,
   type MappingRow,
@@ -6,7 +8,12 @@ import {
   templateErrors,
 } from './integration-request-model';
 import type { ModelRow } from './method-request-model';
-import type { IntegrationResponseInput, MethodResponseInput } from './rest-method-types';
+import type {
+  IntegrationResponseInput,
+  MethodResponseInput,
+  UpdateIntegrationResponseInput,
+  UpdateMethodResponseInput,
+} from './rest-method-types';
 
 const STATUS_CODE_PATTERN = /^[1-5]\d\d$/;
 const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
@@ -114,6 +121,17 @@ export function buildMethodResponseInput(values: MethodResponseValues): MethodRe
   };
 }
 
+/** What the user changed since the form was opened, or null when that is nothing. */
+export function methodResponseChanges(
+  opened: MethodResponseInput,
+  edited: MethodResponseInput,
+): UpdateMethodResponseInput | null {
+  return definedChanges<UpdateMethodResponseInput>({
+    headers: mapChanges(opened.headers, edited.headers),
+    models: mapChanges(opened.models, edited.models),
+  });
+}
+
 export interface IntegrationResponseValues {
   statusCode: string;
   selectionPattern: string;
@@ -194,6 +212,22 @@ export function buildIntegrationResponseInput(
       values.templates.map((row) => [row.contentType.trim(), row.template]),
     ),
   };
+}
+
+/** What the user changed since the form was opened, or null when that is nothing. */
+export function integrationResponseChanges(
+  opened: IntegrationResponseInput,
+  edited: IntegrationResponseInput,
+): UpdateIntegrationResponseInput | null {
+  const settingsOf = ({ selectionPattern, contentHandling }: IntegrationResponseInput) => ({
+    selectionPattern,
+    contentHandling,
+  });
+  return definedChanges<UpdateIntegrationResponseInput>({
+    ...changedFields(settingsOf(opened), settingsOf(edited)),
+    headerMappings: mapChanges(opened.headerMappings, edited.headerMappings),
+    templates: mapChanges(opened.templates, edited.templates),
+  });
 }
 
 /** The console names the pattern after what it matches: a Lambda error or an HTTP status. */

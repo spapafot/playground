@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import type {
   ApiKey,
@@ -29,8 +30,8 @@ export const apiKeysApi = {
   remove: (keyId: string): Promise<void> => request<void>(apiKeyPath(keyId), { method: 'DELETE' }),
   importKeys: (input: ImportApiKeysInput): Promise<ImportApiKeysResult> =>
     request<ImportApiKeysResult>(`${API_KEYS_PATH}/import`, { method: 'POST', body: input }),
-  setTags: (keyId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${apiKeyPath(keyId)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (keyId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${apiKeyPath(keyId)}/tags`, { method: 'PUT', body: input }),
   listUsagePlans: async (keyId: string): Promise<UsagePlan[]> =>
     (await request<{ usagePlans: UsagePlan[] }>(`${apiKeyPath(keyId)}/usage-plans`)).usagePlans,
 };

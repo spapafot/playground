@@ -6,6 +6,11 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import {
+  CreateMicrovmImageCommand,
+  LambdaMicrovmsClient,
+  ListMicrovmImageVersionsCommand,
+} from '@aws-sdk/client-lambda-microvms';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
@@ -25,6 +30,7 @@ const s3 = live.client(
   'microvms-s3',
   (config) => new S3Client({ ...config, forcePathStyle: true }),
 );
+const microvms = live.client('microvms', (config) => new LambdaMicrovmsClient(config));
 const connection = new EmulatorConnection(loadConfig());
 const bucket = live.uniqueName();
 const CODE_KEY = 'server.zip';
@@ -93,6 +99,7 @@ describeLive('Lambda MicroVMs (live)', () => {
 
       const imageName = live.uniqueName();
       const imagePath = `/lambda/microvm-images/${imageName}`;
+      live.onCleanUp(() => live.deleteRolesOf(imageName));
       await live.expectOk('/lambda/microvm-images', 'POST', {
         name: imageName,
         description: 'Greeting server',
@@ -200,11 +207,23 @@ describeLive('Lambda MicroVMs (live)', () => {
         codeUri: `s3://${bucket}/${CODE_KEY}`,
         environment: {},
       };
-      await live.expectOk('/lambda/microvm-images', 'POST', {
-        ...settings,
-        name: imageName,
-        buildRole: { type: 'existing', roleArn: await live.createRole('lambda.amazonaws.com') },
-      });
+      // With the settings that the console's form does not have
+      const kept = {
+        logging: { cloudWatch: { logGroup: `/${imageName}/custom` } },
+        hooks: {
+          port: SERVER_PORT,
+          microvmHooks: { terminate: 'ENABLED' as const, terminateTimeoutInSeconds: 5 },
+        },
+      };
+      await microvms.send(
+        new CreateMicrovmImageCommand({
+          ...kept,
+          name: imageName,
+          baseImageArn: settings.baseImageArn,
+          codeArtifact: { uri: settings.codeUri },
+          buildRoleArn: await live.createRole('lambda.amazonaws.com'),
+        }),
+      );
       live.onCleanUp(() => live.send(imagePath, 'DELETE'));
       const built = await live.waitFor('the image to build', async () => {
         const { image } = await live.expectOk<{ image: MicrovmImageDetail }>(imagePath);
@@ -217,6 +236,7 @@ describeLive('Lambda MicroVMs (live)', () => {
         description: 'Second',
         allOsCapabilities: true,
         buildRoleArn: built.versions[0]?.buildRoleArn,
+        loaded: { latestVersion: firstVersion },
       });
       const updated = await live.waitFor('the second version', async () => {
         const { image } = await live.expectOk<{ image: MicrovmImageDetail }>(imagePath);
@@ -226,6 +246,26 @@ describeLive('Lambda MicroVMs (live)', () => {
       });
       expect(updated.versions[0]).toMatchObject({ description: 'Second', allOsCapabilities: true });
       expect(updated.versions[1]?.version).toBe(firstVersion);
+      const { items = [] } = await microvms.send(
+        new ListMicrovmImageVersionsCommand({ imageIdentifier: imageName }),
+      );
+      const [first, second] = [firstVersion, updated.versions[0]?.version].map((version) =>
+        items.find((item) => item.imageVersion === version),
+      );
+      expect(first).toMatchObject(kept);
+      expect(second?.logging).toEqual(first?.logging);
+      expect(second?.hooks).toEqual(first?.hooks);
+      expect(second?.cpuConfigurations).toEqual(first?.cpuConfigurations);
+
+      const outdated = await live.send(imagePath, 'PUT', {
+        ...settings,
+        buildRoleArn: built.versions[0]?.buildRoleArn,
+        loaded: { latestVersion: firstVersion },
+      });
+      expect(outdated).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
 
       await live.expectOk(`${imagePath}/versions/${firstVersion}`, 'PUT', { status: 'INACTIVE' });
       const { version } = await live.expectOk<{ version: MicrovmImageVersionDetail }>(

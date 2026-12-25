@@ -51,10 +51,20 @@ export interface CreateNetworkConnectorInput extends VpcEgressSettings {
   operatorRole: ExecutionRoleInput;
 }
 
+/** What is left out stays as it is. */
+export interface UpdateNetworkConnectorInput extends Partial<VpcEgressSettings> {
+  /** The settings that the page was opened with. */
+  loaded: VpcEgressSettings;
+}
+
 const CONNECTORS_PATH = '/lambda/network-connectors';
 export const CONNECTORS_KEY = [...lambdaQueryKeys.all, 'network-connectors'];
 const PENDING_REFETCH_MS = 2000;
 const TRANSITIONAL_STATES = new Set(['PENDING', 'DELETING']);
+
+export function connectorKey(name: string): string[] {
+  return [...CONNECTORS_KEY, name];
+}
 
 function connectorPath(name: string): string {
   return `${CONNECTORS_PATH}/${encodeURIComponent(name)}`;
@@ -84,7 +94,7 @@ export function useNetworkConnector(
   name: string,
 ): UseQueryResult<NetworkConnectorDetail, ApiError> {
   return useQuery<NetworkConnectorDetail, ApiError>({
-    queryKey: [...CONNECTORS_KEY, name],
+    queryKey: connectorKey(name),
     queryFn: async () =>
       (await request<{ networkConnector: NetworkConnectorDetail }>(connectorPath(name)))
         .networkConnector,
@@ -114,16 +124,16 @@ export function useCreateNetworkConnector(): UseMutationResult<
 
 export function useUpdateNetworkConnector(
   name: string,
-): UseMutationResult<void, ApiError, VpcEgressSettings> {
-  return useConnectorMutation((settings: VpcEgressSettings) =>
-    request<void>(connectorPath(name), { method: 'PUT', body: settings }),
+): UseMutationResult<void, ApiError, UpdateNetworkConnectorInput> {
+  return useConnectorMutation((input: UpdateNetworkConnectorInput) =>
+    request<void>(connectorPath(name), { method: 'PUT', body: input }),
   );
 }
 
 export function useDeleteNetworkConnector(): UseMutationResult<void, ApiError, string> {
   return useDeleteMutation<string>({
     mutationFn: (name) => request<void>(connectorPath(name), { method: 'DELETE' }),
-    detailKey: (name) => [...CONNECTORS_KEY, name],
+    detailKey: connectorKey,
     refreshes: [CONNECTORS_KEY],
   });
 }

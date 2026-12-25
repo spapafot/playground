@@ -3,6 +3,7 @@ import {
   GetResourcePolicyCommand,
   PutResourcePolicyCommand,
 } from '@aws-sdk/client-lambda-web';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 
 const HTTP_NOT_FOUND = 404;
@@ -33,7 +34,16 @@ export async function putWebResourcePolicy(
   context: LambdaContext,
   functionArn: string,
   policy: string,
+  /** The policy as the editor opened with it, null for none. */
+  loaded?: string | null,
 ): Promise<void> {
+  if (loaded !== undefined) {
+    assertLoadedPolicy(
+      'The resource-based policy',
+      loaded,
+      await getWebResourcePolicy(context, functionArn),
+    );
+  }
   await context
     .lambdaWeb()
     .send(new PutResourcePolicyCommand({ resourceArn: functionArn, policy }));

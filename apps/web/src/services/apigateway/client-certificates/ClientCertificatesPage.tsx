@@ -96,7 +96,6 @@ export function ClientCertificatesPage() {
         <CertificateDescriptionModal
           header="Generate certificate"
           submitLabel="Generate certificate"
-          initialDescription=""
           mutation={generate}
           successMessage={(certificate) =>
             `Successfully generated client certificate ${certificate.id}.`

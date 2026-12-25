@@ -4,7 +4,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FunctionPageState } from '../components/FunctionPageState';
 import { lambdaPaths } from '../lambda-paths';
 import { useCreateAlias, useFunction } from '../lambda-queries';
-import { AliasForm } from './AliasForm';
+import { AliasForm, toAliasInput } from './AliasForm';
 
 export function CreateAliasPage() {
   const { name: functionName = '' } = useParams();
@@ -21,7 +21,8 @@ export function CreateAliasPage() {
           functionName={functionName}
           isSubmitting={createAlias.isPending}
           onCancel={() => navigate(lambdaPaths.function(functionName, 'aliases'))}
-          onSubmit={(input) =>
+          onSubmit={(values) => {
+            const input = { name: values.name, ...toAliasInput(values) };
             createAlias.mutate(input, {
               onSuccess: (alias) => {
                 notify({
@@ -31,8 +32,8 @@ export function CreateAliasPage() {
                 navigate(lambdaPaths.alias(functionName, alias.name));
               },
               onError: (error) => reportError(error, `Failed to create alias ${input.name}`),
-            })
-          }
+            });
+          }}
         />
       )}
     </FunctionPageState>

@@ -3,6 +3,7 @@ import { httpApiApiPath } from '../apigateway-api';
 import type { HttpRoute } from '../apigateway-types';
 import type {
   HttpAuthorizer,
+  HttpAuthorizerChanges,
   HttpAuthorizerInput,
   RouteAuthorizationInput,
 } from './http-authorizers-types';
@@ -28,7 +29,7 @@ export const httpAuthorizersApi = {
   update: async (
     apiId: string,
     authorizerId: string,
-    input: HttpAuthorizerInput,
+    input: HttpAuthorizerChanges,
   ): Promise<HttpAuthorizer> =>
     (
       await request<{ authorizer: HttpAuthorizer }>(authorizerPath(apiId, authorizerId), {

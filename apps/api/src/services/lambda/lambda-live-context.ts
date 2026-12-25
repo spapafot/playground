@@ -7,6 +7,7 @@ import {
   IAMClient,
   ListAttachedRolePoliciesCommand,
   ListRolePoliciesCommand,
+  paginateListRoles,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import https from 'node:https';
@@ -129,6 +130,15 @@ export function createLambdaLiveContext() {
     await iam().send(new DeleteRoleCommand({ RoleName: roleName }));
   }
 
+  /** Removes the roles that the API made for a resource of this name with "Create a new role". */
+  async function deleteRolesOf(resourceName: string): Promise<void> {
+    for await (const { Roles: roles = [] } of paginateListRoles({ client: iam() }, {})) {
+      for (const { RoleName: roleName = '', Arn: roleArn = '' } of roles) {
+        if (roleName.startsWith(`${resourceName}-role-`)) await deleteCreatedRole(roleArn);
+      }
+    }
+  }
+
   function functionRole(): Promise<string> {
     rolePromise ??= createRole('lambda.amazonaws.com');
     return rolePromise;
@@ -206,6 +216,7 @@ export function createLambdaLiveContext() {
     send,
     expectOk,
     createRole,
+    deleteRolesOf,
     createFunction,
     waitFor,
     callUrl,

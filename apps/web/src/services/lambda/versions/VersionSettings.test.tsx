@@ -131,15 +131,17 @@ describe('the settings of a published version', () => {
       [`PUT ${SETTINGS_URL}${QUALIFIER}`]: { body: { asyncInvocation: versionSettings } },
     });
     renderApp(`${BASE_PATH}/edit/asynchronous-invocation${QUALIFIER}`);
-    await screen.findByRole('spinbutton', { name: 'Maximum age of event, hours' });
+    const hours = await screen.findByRole('spinbutton', { name: 'Maximum age of event, hours' });
 
     // Act
+    await user.clear(hours);
+    await user.type(hours, '1');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
     await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}:1.`);
     expect(getRequestBodies(fetchMock, 'PUT', `${SETTINGS_URL}${QUALIFIER}`)).toEqual([
-      { maximumEventAgeInSeconds: 21_600, maximumRetryAttempts: 2, deadLetterArn: FAILED_ARN },
+      { maximumEventAgeInSeconds: 3600 },
     ]);
   });
 

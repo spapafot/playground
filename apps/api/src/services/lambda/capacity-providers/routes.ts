@@ -25,6 +25,11 @@ const scalingSchema = z.object({
   maxVCpuCount: z.number().int().min(MIN_VCPUS).max(MAX_VCPUS).optional(),
   targetCpuUtilization: z.number().min(1).max(MAX_PERCENT).nullable().default(null),
 });
+/** What is left out stays as it is. */
+const updateSchema = z.object({
+  maxVCpuCount: z.number().int().min(MIN_VCPUS).max(MAX_VCPUS).nullable().optional(),
+  targetCpuUtilization: z.number().min(1).max(MAX_PERCENT).nullable().optional(),
+});
 const createSchema = scalingSchema
   .extend({
     name: z.string().regex(NAME_PATTERN, 'Names use letters, numbers, hyphens and underscores'),
@@ -58,7 +63,7 @@ export function createCapacityProvidersRoutes(context: LambdaContext): Hono {
     c.json({ capacityProvider: await getCapacityProvider(context, c.req.param('name')) }),
   );
 
-  routes.patch('/capacity-providers/:name', validate('json', scalingSchema), async (c) =>
+  routes.patch('/capacity-providers/:name', validate('json', updateSchema), async (c) =>
     c.json({
       capacityProvider: await updateCapacityProvider(
         context,

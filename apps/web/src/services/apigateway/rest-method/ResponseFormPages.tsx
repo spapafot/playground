@@ -17,15 +17,22 @@ import {
   buildIntegrationResponseInput,
   buildMethodResponseInput,
   hasResponseErrors,
+  integrationResponseChanges,
   type IntegrationResponseValues,
   integrationResponseValuesFrom,
+  methodResponseChanges,
   type MethodResponseValues,
   methodResponseValuesFrom,
   selectionPatternLabel,
   validateIntegrationResponse,
   validateMethodResponse,
 } from './response-models';
-import { useSaveIntegrationResponse, useSaveMethodResponse } from './rest-method-queries';
+import {
+  useCreateIntegrationResponse,
+  useCreateMethodResponse,
+  useUpdateIntegrationResponse,
+  useUpdateMethodResponse,
+} from './rest-method-queries';
 import {
   MappingRowsEditor,
   ModelRowsEditor,
@@ -41,10 +48,10 @@ function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
     statusCode === undefined
       ? null
       : (method.methodResponses.find((response) => response.statusCode === statusCode) ?? null);
-  const save = useSaveMethodResponse(methodKey, statusCode ?? null);
-  const [values, setValues] = useState<MethodResponseValues>(() =>
-    methodResponseValuesFrom(existing),
-  );
+  const createResponse = useCreateMethodResponse(methodKey);
+  const updateResponse = useUpdateMethodResponse(methodKey);
+  const [opened] = useState<MethodResponseValues>(() => methodResponseValuesFrom(existing));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const returnHref = methodTabHref(methodKey, 'method-response');
 
@@ -72,24 +79,33 @@ function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
     setHasSubmitted(true);
     if (hasResponseErrors(errors)) return;
     const code = values.statusCode.trim();
-    save.mutate(
-      { statusCode: code, input: buildMethodResponseInput(values) },
+    const input = buildMethodResponseInput(values);
+    if (!existing) {
+      createResponse.mutate(
+        { statusCode: code, input },
+        {
+          onSuccess: () => {
+            flash.reportSuccess(`Successfully created method response ${code}.`);
+            navigate(returnHref);
+          },
+          onError: (error) => flash.reportFailure(error, 'Failed to create the method response'),
+        },
+      );
+      return;
+    }
+    const changes = methodResponseChanges(buildMethodResponseInput(opened), input);
+    if (!changes) {
+      navigate(returnHref);
+      return;
+    }
+    updateResponse.mutate(
+      { statusCode: code, input: changes },
       {
         onSuccess: () => {
-          flash.reportSuccess(
-            existing
-              ? `Successfully updated method response ${code}.`
-              : `Successfully created method response ${code}.`,
-          );
+          flash.reportSuccess(`Successfully updated method response ${code}.`);
           navigate(returnHref);
         },
-        onError: (error) =>
-          flash.reportFailure(
-            error,
-            existing
-              ? 'Failed to update the method response'
-              : 'Failed to create the method response',
-          ),
+        onError: (error) => flash.reportFailure(error, 'Failed to update the method response'),
       },
     );
   }
@@ -105,7 +121,7 @@ function MethodResponseForm({ methodKey, method, path }: LoadedMethod) {
         actions={
           <FormActions
             submitLabel={existing ? 'Save' : 'Create response'}
-            isSubmitting={save.isPending}
+            isSubmitting={createResponse.isPending || updateResponse.isPending}
             onCancel={() => navigate(returnHref)}
           />
         }
@@ -159,10 +175,12 @@ function IntegrationResponseForm({ methodKey, method, path }: LoadedMethod) {
       ? null
       : (method.integrationResponses.find((response) => response.statusCode === statusCode) ??
         null);
-  const save = useSaveIntegrationResponse(methodKey, statusCode ?? null);
-  const [values, setValues] = useState<IntegrationResponseValues>(() =>
+  const createResponse = useCreateIntegrationResponse(methodKey);
+  const updateResponse = useUpdateIntegrationResponse(methodKey);
+  const [opened] = useState<IntegrationResponseValues>(() =>
     integrationResponseValuesFrom(existing),
   );
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const returnHref = methodTabHref(methodKey, 'integration-response');
 
@@ -197,24 +215,35 @@ function IntegrationResponseForm({ methodKey, method, path }: LoadedMethod) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasResponseErrors(errors)) return;
-    save.mutate(
-      { statusCode: values.statusCode, input: buildIntegrationResponseInput(values) },
+    const code = values.statusCode;
+    const input = buildIntegrationResponseInput(values);
+    if (!existing) {
+      createResponse.mutate(
+        { statusCode: code, input },
+        {
+          onSuccess: () => {
+            flash.reportSuccess(`Successfully created integration response ${code}.`);
+            navigate(returnHref);
+          },
+          onError: (error) =>
+            flash.reportFailure(error, 'Failed to create the integration response'),
+        },
+      );
+      return;
+    }
+    const changes = integrationResponseChanges(buildIntegrationResponseInput(opened), input);
+    if (!changes) {
+      navigate(returnHref);
+      return;
+    }
+    updateResponse.mutate(
+      { statusCode: code, input: changes },
       {
         onSuccess: () => {
-          flash.reportSuccess(
-            existing
-              ? `Successfully updated integration response ${values.statusCode}.`
-              : `Successfully created integration response ${values.statusCode}.`,
-          );
+          flash.reportSuccess(`Successfully updated integration response ${code}.`);
           navigate(returnHref);
         },
-        onError: (error) =>
-          flash.reportFailure(
-            error,
-            existing
-              ? 'Failed to update the integration response'
-              : 'Failed to create the integration response',
-          ),
+        onError: (error) => flash.reportFailure(error, 'Failed to update the integration response'),
       },
     );
   }
@@ -232,7 +261,7 @@ function IntegrationResponseForm({ methodKey, method, path }: LoadedMethod) {
         actions={
           <FormActions
             submitLabel={existing ? 'Save' : 'Create response'}
-            isSubmitting={save.isPending}
+            isSubmitting={createResponse.isPending || updateResponse.isPending}
             onCancel={() => navigate(returnHref)}
           />
         }

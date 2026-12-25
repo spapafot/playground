@@ -47,6 +47,17 @@ export interface CorsInput {
   allowCredentials: boolean;
 }
 
+type CorsLists = Pick<
+  CorsInput,
+  'allowOrigins' | 'allowHeaders' | 'allowMethods' | 'exposeHeaders'
+>;
+
+/** Only the settings that change. */
+export type CorsChanges = Partial<CorsInput> & {
+  /** The lists that the form was opened with: what changed elsewhere since then stays. */
+  loaded?: CorsLists;
+};
+
 export interface ReimportInput {
   body: string;
   failOnWarnings: boolean;
@@ -73,9 +84,11 @@ export interface ThrottlingLimits {
 }
 
 export interface RouteSettingsInput {
-  /** New limits, null to remove them, or left out to keep the current ones. */
-  throttling?: ThrottlingLimits | null;
+  /** The limits to change, or null to turn throttling off. What is left out stays. */
+  throttling?: Partial<ThrottlingLimits> | null;
   detailedMetricsEnabled?: boolean;
+  /** Whether throttling was on; the API refuses new limits when it is the other way by now. */
+  loaded?: { throttling: boolean };
 }
 
 export interface AccountSettings {
@@ -148,6 +161,7 @@ export interface CreateRouteInput {
   integrationId?: string;
 }
 
+/** Only what changes. */
 export interface UpdateRouteInput {
   method?: string;
   path?: string;
@@ -317,3 +331,9 @@ export interface Deployment {
 
 /** The two kinds of API that Playground tags; their tag routes differ only in the path. */
 export type TaggableApiKind = 'http' | 'rest';
+
+export interface SaveTagsInput {
+  tags: Record<string, string>;
+  /** The tags that the page was opened with. */
+  loaded: Record<string, string>;
+}

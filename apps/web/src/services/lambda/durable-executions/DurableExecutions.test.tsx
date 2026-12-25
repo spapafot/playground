@@ -1,8 +1,14 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createFunctionDetail,
   functionApiUrl,
@@ -104,6 +110,52 @@ describe('Durable executions', () => {
       await screen.findByText('The durable execution order-2 was stopped.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', executionUrl(RUNNING_ARN, '/stop'))).toHaveLength(1);
+  });
+
+  it('should show why a running execution was not stopped in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...functionPageRoutes(detail),
+      [EXECUTIONS_URL]: { body: { executions: EXECUTIONS } },
+      [`POST ${executionUrl(RUNNING_ARN, '/stop')}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterValueException', 'The execution has ended.'),
+      },
+    });
+    renderApp(TAB_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Select order-2' }));
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop durable execution' });
+    await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
+
+    // Assert
+    await expectErrorInDialog('Stop durable execution', {
+      header: 'Failed to stop the durable execution order-2',
+      message: 'The execution has ended.',
+    });
+  });
+
+  it('should stop offering Stop when the refreshed list says that the execution ended', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let status = 'RUNNING';
+    mockApi({
+      ...functionPageRoutes(detail),
+      [EXECUTIONS_URL]: () => ({ body: { executions: [{ ...EXECUTIONS[1], status }] } }),
+    });
+    renderApp(TAB_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select order-2' }));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+
+    // Act
+    status = 'SUCCEEDED';
+    await user.click(screen.getByRole('button', { name: 'Refresh durable executions' }));
+
+    // Assert
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled());
   });
 
   it('should show an execution with its input, output and event history', async () => {

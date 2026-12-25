@@ -1,8 +1,12 @@
 import {
   type Architecture,
   GetFunctionCommand,
+  type Runtime,
   UpdateFunctionCodeCommand,
+  UpdateFunctionConfigurationCommand,
 } from '@aws-sdk/client-lambda';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { FunctionDetail } from '../functions/function-mappers.js';
 import { getFunction } from '../functions/functions-service.js';
 import { apiError, waitUntilReady } from '../lambda-common.js';
@@ -29,19 +33,26 @@ export interface FunctionCode {
   unavailableReason: string | null;
   /** The customer managed key that encrypts the package; null for the AWS managed key. */
   sourceKmsKeyArn: string | null;
+  /** Changes with every deployment of other code. */
+  codeSha256: string;
 }
 
 interface FunctionPackage {
   archive: Uint8Array;
   /** Encrypts the package. Lambda drops it when a deployment does not name it again. */
   sourceKmsKeyArn: string | undefined;
+  codeSha256: string;
 }
 
 async function getCodeLocation(context: LambdaContext, functionName: string, qualifier?: string) {
-  const { Code: code } = await context
+  const { Code: code, Configuration: configuration } = await context
     .lambda()
     .send(new GetFunctionCommand({ FunctionName: functionName, Qualifier: qualifier }));
-  return code;
+  return {
+    location: code?.Location,
+    sourceKmsKeyArn: code?.SourceKMSKeyArn,
+    codeSha256: configuration?.CodeSha256 ?? '',
+  };
 }
 
 async function downloadPackage(
@@ -50,8 +61,7 @@ async function downloadPackage(
   qualifier?: string,
   maxBytes?: number,
 ): Promise<FunctionPackage> {
-  const code = await getCodeLocation(context, functionName, qualifier);
-  const location = code?.Location;
+  const { location, ...code } = await getCodeLocation(context, functionName, qualifier);
   if (!location) {
     throw apiError(
       'CodeLocationUnavailable',
@@ -59,10 +69,7 @@ async function downloadPackage(
       'The emulator did not return a location for the function code.',
     );
   }
-  return {
-    archive: await context.downloadArchive(location, maxBytes),
-    sourceKmsKeyArn: code?.SourceKMSKeyArn,
-  };
+  return { archive: await context.downloadArchive(location, maxBytes), ...code };
 }
 
 export async function downloadFunctionArchive(
@@ -81,12 +88,17 @@ export async function getFunctionCode(
   qualifier?: string,
 ): Promise<FunctionCode> {
   try {
-    const { archive, sourceKmsKeyArn } = await downloadPackage(context, functionName, qualifier);
+    const { archive, sourceKmsKeyArn, codeSha256 } = await downloadPackage(
+      context,
+      functionName,
+      qualifier,
+    );
     return {
       ...readArchive(archive),
       editable: true,
       unavailableReason: null,
       sourceKmsKeyArn: sourceKmsKeyArn ?? null,
+      codeSha256,
     };
   } catch (error) {
     if (!(error instanceof ArchiveTooLargeError)) throw error;
@@ -96,18 +108,29 @@ export async function getFunctionCode(
       omittedFiles: [],
       editable: false,
       unavailableReason: error.message,
-      sourceKmsKeyArn: code?.SourceKMSKeyArn ?? null,
+      sourceKmsKeyArn: code.sourceKmsKeyArn ?? null,
+      codeSha256: code.codeSha256,
     };
   }
 }
 
+export interface DeployCodeInput extends CodeChanges {
+  /** The package that the editor was opened with. */
+  loaded?: { codeSha256: string };
+}
+
+/**
+ * Writes the changed files into the package that is deployed now. An edited file goes in whole, so
+ * other code deployed since the editor was opened could lose its changes.
+ */
 export async function deployFunctionCode(
   context: LambdaContext,
   functionName: string,
-  changes: CodeChanges,
+  { loaded, ...changes }: DeployCodeInput,
 ): Promise<FunctionDetail> {
   await waitUntilReady(context, functionName);
-  const { archive, sourceKmsKeyArn } = await downloadPackage(context, functionName);
+  const { archive, sourceKmsKeyArn, codeSha256 } = await downloadPackage(context, functionName);
+  assertLoadedState(`The code of ${functionName}`, loaded?.codeSha256, codeSha256);
   await context.lambda().send(
     new UpdateFunctionCodeCommand({
       FunctionName: functionName,
@@ -131,7 +154,7 @@ export async function updateFunctionPackage(
     new UpdateFunctionCodeCommand({
       FunctionName: functionName,
       ...toPackageParameters(source),
-      SourceKMSKeyArn: code?.SourceKMSKeyArn,
+      SourceKMSKeyArn: code.sourceKmsKeyArn,
     }),
   );
   await waitUntilReady(context, functionName);
@@ -139,12 +162,11 @@ export async function updateFunctionPackage(
 }
 
 /** Lambda only changes the architecture together with the code, so the same package goes back. */
-export async function updateArchitecture(
+async function deployForArchitecture(
   context: LambdaContext,
   functionName: string,
   architecture: Architecture,
-): Promise<FunctionDetail> {
-  await waitUntilReady(context, functionName);
+): Promise<void> {
   const { archive, sourceKmsKeyArn } = await downloadPackage(
     context,
     functionName,
@@ -158,6 +180,42 @@ export async function updateArchitecture(
       SourceKMSKeyArn: sourceKmsKeyArn,
       Architectures: [architecture],
     }),
+  );
+}
+
+export interface ArchitectureInput {
+  architecture: Architecture;
+  runtime?: Runtime;
+  handler?: string;
+}
+
+/** Changes the architecture, with the runtime and the handler when they were edited too. */
+export async function updateArchitecture(
+  context: LambdaContext,
+  functionName: string,
+  { architecture, runtime, handler }: ArchitectureInput,
+): Promise<FunctionDetail> {
+  const before = await waitUntilReady(context, functionName);
+  const setRuntime = async (settings: { Runtime?: Runtime; Handler?: string }) => {
+    await context
+      .lambda()
+      .send(new UpdateFunctionConfigurationCommand({ FunctionName: functionName, ...settings }));
+    await waitUntilReady(context, functionName);
+  };
+  await withReportedRollback(
+    `The runtime settings of ${functionName} are only partly saved.`,
+    async (onFailure) => {
+      if (runtime !== undefined || handler !== undefined) {
+        await setRuntime({ Runtime: runtime, Handler: handler });
+        onFailure(() =>
+          setRuntime({
+            Runtime: runtime === undefined ? undefined : before.Runtime,
+            Handler: handler === undefined ? undefined : before.Handler,
+          }),
+        );
+      }
+      await deployForArchitecture(context, functionName, architecture);
+    },
   );
   await waitUntilReady(context, functionName);
   return getFunction(context, functionName);

@@ -1,11 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useDomainNames } from '../domain-names/domain-names-queries';
 import { useFormFlash } from '../use-form-flash';
 import { useCreateAccessAssociation, useExecuteApiEndpoints } from './access-associations-queries';
@@ -52,29 +51,18 @@ export function CreateAccessAssociationModal({ onDismiss }: { onDismiss: () => v
           flash.reportSuccess(`Successfully associated VPC endpoint ${vpcEndpointId}.`);
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to create the access association'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Create domain name access association"
-      closeAriaLabel="Close dialog"
+      saveLabel="Create association"
+      saving={create.isPending}
+      error={dialogFailure(create.error, 'Failed to create the access association')}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={create.isPending} onClick={submit}>
-              Create association
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField
@@ -115,6 +103,6 @@ export function CreateAccessAssociationModal({ onDismiss }: { onDismiss: () => v
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

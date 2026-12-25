@@ -20,7 +20,6 @@ import {
   GetStagesCommand,
   GetTagsCommand,
   ReimportApiCommand,
-  type Route,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateApiCommand,
@@ -56,9 +55,14 @@ import {
   toHttpRoute,
   toHttpStage,
   toRouteKey,
+  splitRouteKey,
   toTarget,
   type UpdateRouteInput,
+  withCorsChanges,
 } from './http-api-mappers.js';
+
+/** What the pages show for the method of $default, which has none. */
+const ANY_METHOD = 'ANY';
 
 export function createHttpApiService(context: ApigatewayContext) {
   const { executeApiBaseUrl, region } = context;
@@ -98,35 +102,33 @@ export function createHttpApiService(context: ApigatewayContext) {
     return response.Tags ?? {};
   }
 
-  /** Replaces the API's tags with the given set, as the console's Manage tags dialog saves. */
-  async function setTags(apiId: string, tags: Record<string, string>): Promise<void> {
+  /** Saves what the user changed between `loaded`, the tags the page was opened with, and `tags`. */
+  async function setTags(
+    apiId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
     const resourceArn = httpApiArn(region, apiId);
-    const { removedKeys, changedTags } = diffTags(await getTags(apiId), tags);
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }),
-      );
-    }
+    const { removedKeys, changedTags } = diffTags(await getTags(apiId), tags, loaded);
+    // A refused tag stops the save before any other tag is gone
     if (Object.keys(changedTags).length > 0) {
       await getClient().send(
         new TagResourceCommand({ ResourceArn: resourceArn, Tags: changedTags }),
       );
     }
+    if (removedKeys.length > 0) {
+      await getClient().send(
+        new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }),
+      );
+    }
   }
 
-  /** UpdateApi replaces the whole CORS configuration, so every field is sent. */
-  async function updateCors(apiId: string, cors: CorsInput): Promise<HttpApiDetail> {
+  async function updateCors(apiId: string, changes: CorsInput): Promise<HttpApiDetail> {
+    const current = await getClient().send(new GetApiCommand({ ApiId: apiId }));
     const updated = await getClient().send(
       new UpdateApiCommand({
         ApiId: apiId,
-        CorsConfiguration: {
-          AllowOrigins: cors.allowOrigins,
-          AllowHeaders: cors.allowHeaders,
-          AllowMethods: cors.allowMethods,
-          ExposeHeaders: cors.exposeHeaders,
-          MaxAge: cors.maxAge,
-          AllowCredentials: cors.allowCredentials,
-        },
+        CorsConfiguration: withCorsChanges(current.CorsConfiguration, changes),
       }),
     );
     return toHttpApiDetail(updated, executeApiBaseUrl);
@@ -262,44 +264,34 @@ export function createHttpApiService(context: ApigatewayContext) {
     return routes;
   }
 
-  /**
-   * The emulator refuses an empty Target, so a route loses its integration by being created
-   * again under the same key, with its authorization. The route gets a new ID.
-   */
-  async function recreateRouteWithoutTarget(
+  /** The stored route key with the changed method, path or both. */
+  async function changedRouteKey(
     apiId: string,
-    route: Partial<Route>,
-  ): Promise<HttpRoute> {
-    await getClient().send(new DeleteRouteCommand({ ApiId: apiId, RouteId: route.RouteId }));
-    const created = await getClient().send(
-      new CreateRouteCommand({
-        ApiId: apiId,
-        RouteKey: route.RouteKey,
-        AuthorizationType: route.AuthorizationType,
-        AuthorizerId: route.AuthorizerId,
-        AuthorizationScopes: route.AuthorizationScopes,
-      }),
-    );
-    return toHttpRoute(created);
+    routeId: string,
+    input: UpdateRouteInput,
+  ): Promise<string | undefined> {
+    if (input.method === undefined && input.path === undefined) return undefined;
+    const current = await getClient().send(new GetRouteCommand({ ApiId: apiId, RouteId: routeId }));
+    const { method, path } = splitRouteKey(current.RouteKey ?? '');
+    return toRouteKey({
+      method: input.method ?? method ?? ANY_METHOD,
+      path: input.path ?? path,
+    });
   }
 
+  /** UpdateRoute keeps what it is not given. An empty target takes the integration off. */
   async function updateRoute(
     apiId: string,
     routeId: string,
     input: UpdateRouteInput,
   ): Promise<HttpRoute> {
-    const current = await getClient().send(new GetRouteCommand({ ApiId: apiId, RouteId: routeId }));
-    const routeKey = input.route ? toRouteKey(input.route) : current.RouteKey;
-    const detaches = input.integrationId === null && current.Target !== undefined;
-    if (detaches) {
-      return recreateRouteWithoutTarget(apiId, { ...current, RouteKey: routeKey });
-    }
+    const { integrationId } = input;
     const updated = await getClient().send(
       new UpdateRouteCommand({
         ApiId: apiId,
         RouteId: routeId,
-        RouteKey: routeKey,
-        Target: input.integrationId ? toTarget(input.integrationId) : undefined,
+        RouteKey: await changedRouteKey(apiId, routeId, input),
+        Target: integrationId === null ? '' : integrationId && toTarget(integrationId),
       }),
     );
     return toHttpRoute(updated);
@@ -367,7 +359,11 @@ export function createHttpApiService(context: ApigatewayContext) {
       new UpdateStageCommand({
         ApiId: apiId,
         StageName: stageName,
-        DefaultRouteSettings: mergeRouteSettings(current.DefaultRouteSettings, input),
+        DefaultRouteSettings: mergeRouteSettings(
+          `The default route throttling of stage ${stageName}`,
+          current.DefaultRouteSettings,
+          input,
+        ),
       }),
     );
     return toHttpStage(updated, endpointOf(apiId));
@@ -390,7 +386,11 @@ export function createHttpApiService(context: ApigatewayContext) {
         StageName: stageName,
         RouteSettings: {
           ...routeSettings,
-          [routeKey]: mergeRouteSettings(routeSettings[routeKey], input),
+          [routeKey]: mergeRouteSettings(
+            `The throttling of route ${routeKey}`,
+            routeSettings[routeKey],
+            input,
+          ),
         },
       }),
     );

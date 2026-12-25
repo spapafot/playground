@@ -212,7 +212,49 @@ describe('Lambda network connector routes', () => {
     });
   });
 
+  it('should keep the settings that the save does not name', async () => {
+    const ElasticIpConfiguration = { AllocationIds: ['eipalloc-1'] } as never;
+    coreMock.on(GetNetworkConnectorCommand).resolves({
+      Configuration: {
+        VpcEgressConfiguration: {
+          ...AWS_CONFIGURATION.VpcEgressConfiguration,
+          ElasticIpConfiguration,
+        },
+      },
+    });
+    coreMock.on(UpdateNetworkConnectorCommand).resolves({});
+
+    const response = await callRoute(routes, `/network-connectors/${NAME}`, 'PUT', {
+      networkProtocol: 'DualStack',
+      loaded: SETTINGS,
+    });
+
+    expect(response.status).toBe(204);
+    const input = coreMock.commandCalls(UpdateNetworkConnectorCommand)[0]?.args[0].input;
+    expect(input?.Configuration?.VpcEgressConfiguration).toEqual({
+      ...AWS_CONFIGURATION.VpcEgressConfiguration,
+      NetworkProtocol: 'DualStack',
+      ElasticIpConfiguration,
+    });
+  });
+
+  it('should refuse a save that was built from older settings', async () => {
+    coreMock.on(GetNetworkConnectorCommand).resolves({ Configuration: AWS_CONFIGURATION });
+
+    const response = await callRoute(routes, `/network-connectors/${NAME}`, 'PUT', {
+      networkProtocol: 'DualStack',
+      loaded: { ...SETTINGS, subnetIds: ['subnet-2'] },
+    });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(coreMock.commandCalls(UpdateNetworkConnectorCommand)).toHaveLength(0);
+  });
+
   it('should leave out the resource type when the connector serves both', async () => {
+    coreMock.on(GetNetworkConnectorCommand).resolves({ Configuration: AWS_CONFIGURATION });
     coreMock.on(UpdateNetworkConnectorCommand).resolves({ Arn: ARN, Name: NAME, Id: 'nc-1' });
 
     const response = await callRoute(routes, `/network-connectors/${NAME}`, 'PUT', {

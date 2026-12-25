@@ -13,6 +13,7 @@ import type {
   CreateRestVpcLinkInput,
   HttpVpcLink,
   RestVpcLink,
+  VpcLinkChanges,
   VpcLinkKind,
   VpcLinkNetwork,
 } from './vpc-links-types';
@@ -86,13 +87,10 @@ export function useCreateHttpVpcLink(): UseMutationResult<
 
 export function useUpdateVpcLink(
   kind: VpcLinkKind,
-): UseMutationResult<unknown, ApiError, { id: string; name: string; description: string }> {
+): UseMutationResult<unknown, ApiError, { id: string; changes: VpcLinkChanges }> {
   const invalidate = useInvalidateLinks(kind);
-  return useMutation<unknown, ApiError, { id: string; name: string; description: string }>({
-    mutationFn: ({ id, name, description }) =>
-      kind === 'rest'
-        ? vpcLinksApi.updateRest(id, { name, description })
-        : vpcLinksApi.updateHttp(id, { name }),
+  return useMutation<unknown, ApiError, { id: string; changes: VpcLinkChanges }>({
+    mutationFn: ({ id, changes }) => vpcLinksApi.update(kind, id, changes),
     onSuccess: invalidate,
   });
 }

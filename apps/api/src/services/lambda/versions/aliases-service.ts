@@ -6,6 +6,7 @@ import {
   UpdateAliasCommand,
   paginateListAliases,
 } from '@aws-sdk/client-lambda';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 
 const PERCENT = 100;
@@ -31,6 +32,16 @@ export interface CreateAliasInput extends AliasInput {
   name: string;
 }
 
+/** What is left out stays as it is. */
+export interface UpdateAliasInput {
+  functionVersion?: string;
+  description?: string;
+  /** Null for an alias that points to one version only. */
+  additionalVersion?: AliasInput['additionalVersion'] | null;
+  /** The weights that the form was opened with, to refuse a save from older ones. */
+  loaded?: Pick<FunctionAlias, 'additionalVersionWeights'>;
+}
+
 export function toFunctionAlias(alias: AliasConfiguration): FunctionAlias {
   const weights = alias.RoutingConfig?.AdditionalVersionWeights ?? {};
   return {
@@ -45,7 +56,7 @@ export function toFunctionAlias(alias: AliasConfiguration): FunctionAlias {
   };
 }
 
-function routingConfig(additionalVersion: AliasInput['additionalVersion']) {
+function routingConfig(additionalVersion: UpdateAliasInput['additionalVersion']) {
   if (!additionalVersion) return { AdditionalVersionWeights: {} };
   return {
     AdditionalVersionWeights: { [additionalVersion.version]: additionalVersion.weight / PERCENT },
@@ -99,15 +110,25 @@ export async function updateAlias(
   context: LambdaContext,
   functionName: string,
   aliasName: string,
-  input: AliasInput,
+  input: UpdateAliasInput,
 ): Promise<FunctionAlias> {
+  // The version and its weight belong together, and Lambda replaces both
+  if (input.additionalVersion !== undefined && input.loaded) {
+    const { additionalVersionWeights } = await getAlias(context, functionName, aliasName);
+    assertLoadedState(
+      `The weighted version of the alias ${aliasName}`,
+      input.loaded.additionalVersionWeights,
+      additionalVersionWeights,
+    );
+  }
   const alias = await context.lambda().send(
     new UpdateAliasCommand({
       FunctionName: functionName,
       Name: aliasName,
       FunctionVersion: input.functionVersion,
-      Description: input.description ?? '',
-      RoutingConfig: routingConfig(input.additionalVersion),
+      Description: input.description,
+      RoutingConfig:
+        input.additionalVersion === undefined ? undefined : routingConfig(input.additionalVersion),
     }),
   );
   return toFunctionAlias(alias);

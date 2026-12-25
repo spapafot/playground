@@ -85,6 +85,8 @@ describeLive('VPC links against the emulator', () => {
       }),
       200,
     );
+    await readJson(await sendJson(`${VPC_LINKS_PATH}/rest/${vpcLink.id}`, 'PATCH', { name }), 200);
+    const nameOnly = (await listRest()).find((link) => link.id === vpcLink.id);
     const deleted = await app.request(`${VPC_LINKS_PATH}/rest/${vpcLink.id}`, { method: 'DELETE' });
 
     // Assert
@@ -93,6 +95,11 @@ describeLive('VPC links against the emulator', () => {
     expect(renamed.vpcLink).toMatchObject({
       name: `${name}-renamed`,
       description: 'Reaches the pets service',
+    });
+    expect(nameOnly).toMatchObject({
+      name,
+      description: 'Reaches the pets service',
+      targetArns: [loadBalancerArn],
     });
     expect(deleted.status).toBe(204);
   });

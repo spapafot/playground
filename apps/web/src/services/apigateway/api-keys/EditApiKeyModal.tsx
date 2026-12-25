@@ -1,13 +1,13 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
 import { validateApiKeyDescription, validateApiKeyName } from './api-key-form-model';
 import { useUpdateApiKey } from './api-keys-queries';
@@ -17,9 +17,15 @@ import type { ApiKey } from './api-keys-types';
 export function EditApiKeyModal({ apiKey, onDismiss }: { apiKey: ApiKey; onDismiss: () => void }) {
   const flash = useFormFlash('apigateway-api-keys-edit-api-key-modal');
   const update = useUpdateApiKey(apiKey.id);
-  const [name, setName] = useState(apiKey.name);
-  const [description, setDescription] = useState(apiKey.description ?? '');
-  const [enabled, setEnabled] = useState(apiKey.enabled);
+  // The API key can be read again while the dialog is open
+  const [opened] = useState(() => ({
+    name: apiKey.name,
+    description: apiKey.description ?? '',
+    enabled: apiKey.enabled,
+  }));
+  const [name, setName] = useState(opened.name);
+  const [description, setDescription] = useState(opened.description);
+  const [enabled, setEnabled] = useState(opened.enabled);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const nameError = validateApiKeyName(name);
   const descriptionError = validateApiKeyDescription(description);
@@ -27,36 +33,26 @@ export function EditApiKeyModal({ apiKey, onDismiss }: { apiKey: ApiKey; onDismi
   function save(): void {
     setHasSubmitted(true);
     if (nameError || descriptionError) return;
-    update.mutate(
-      { name: name.trim(), description, enabled },
-      {
-        onSuccess: () => {
-          flash.reportSuccess(`Successfully updated API key ${name.trim()}.`);
-          onDismiss();
-        },
-        onError: (error) => flash.reportFailure(error, `Failed to update API key ${apiKey.name}`),
+    const changes = changedFields(opened, { name: name.trim(), description, enabled });
+    if (Object.keys(changes).length === 0) {
+      onDismiss();
+      return;
+    }
+    update.mutate(changes, {
+      onSuccess: () => {
+        flash.reportSuccess(`Successfully updated API key ${name.trim()}.`);
+        onDismiss();
       },
-    );
+    });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit API key"
-      closeAriaLabel="Close dialog"
+      saving={update.isPending}
+      error={dialogFailure(update.error, `Failed to update API key ${opened.name}`)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={update.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Name" errorText={hasSubmitted ? nameError : undefined}>
@@ -85,6 +81,6 @@ export function EditApiKeyModal({ apiKey, onDismiss }: { apiKey: ApiKey; onDismi
           </Toggle>
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

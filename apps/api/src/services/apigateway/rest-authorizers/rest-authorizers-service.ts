@@ -8,12 +8,15 @@ import {
   TestInvokeAuthorizerCommand,
   UpdateAuthorizerCommand,
 } from '@aws-sdk/client-api-gateway';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { assertCacheKey } from '../authorizer-caching.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
 import {
   functionArnFromIntegrationUri,
   toLambdaIntegrationUri,
 } from '../rest-apis/rest-api-mappers.js';
+import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 
 export type RestAuthorizerType = 'TOKEN' | 'REQUEST' | 'COGNITO_USER_POOLS';
 
@@ -44,6 +47,15 @@ export interface AuthorizerInput {
   resultTtlInSeconds: number;
   providerArns: string[];
 }
+
+/** Only the settings that change. */
+export type UpdateAuthorizerInput = Partial<AuthorizerInput> & {
+  /**
+   * What the page showed. A user pool added elsewhere since then stays. The identity sources belong
+   * together, so a save from older ones is refused.
+   */
+  loaded?: { providerArns?: string[]; identitySource?: string | null };
+};
 
 export interface TestAuthorizerInput {
   headers: Record<string, string>;
@@ -78,47 +90,58 @@ export function toRestAuthorizer(authorizer: Authorizer): RestAuthorizer {
   };
 }
 
-function isLambdaAuthorizer(type: string): boolean {
+function isLambdaAuthorizer(type: string | undefined): boolean {
   return type === 'TOKEN' || type === 'REQUEST';
 }
 
-function authorizerUri(input: AuthorizerInput): string {
-  return isLambdaAuthorizer(input.type) && input.functionArn
-    ? toLambdaIntegrationUri(input.functionArn)
-    : '';
+function authorizerUri(functionArn: string | null | undefined): string | undefined {
+  return functionArn ? toLambdaIntegrationUri(functionArn) : undefined;
 }
 
-function replaceWhenChanged(
-  path: string,
-  current: string | undefined,
-  wanted: string,
+function wantedUserPools(
+  current: string[],
+  { providerArns, loaded }: UpdateAuthorizerInput,
+): string[] {
+  return providerArns
+    ? applyListEdit(current, loaded?.providerArns ?? current, providerArns)
+    : current;
+}
+
+/** The UpdateAuthorizer operations that save the changes of the Edit authorizer form. */
+export function authorizerPatches(
+  current: Authorizer,
+  wanted: UpdateAuthorizerInput,
 ): PatchOperation[] {
-  return (current ?? '') === wanted ? [] : [{ op: 'replace', path, value: wanted }];
-}
-
-/** The UpdateAuthorizer operations that save the Edit authorizer form. */
-export function authorizerPatches(current: Authorizer, wanted: AuthorizerInput): PatchOperation[] {
+  const type = wanted.type ?? current.type;
+  const isLambda = isLambdaAuthorizer(type);
+  // A new type has no use for some settings of the old one, so they go. Without one all stay.
+  const cleared = wanted.type && '';
+  const credentials = wanted.credentials === null ? '' : wanted.credentials;
   const currentProviders = current.providerARNs ?? [];
-  const wantedProviders = wanted.type === 'COGNITO_USER_POOLS' ? wanted.providerArns : [];
+  const wantedProviders = wanted.type && isLambda ? [] : wantedUserPools(currentProviders, wanted);
   return [
-    ...replaceWhenChanged('/name', current.name, wanted.name),
-    ...replaceWhenChanged('/type', current.type, wanted.type),
-    ...replaceWhenChanged('/authorizerUri', current.authorizerUri, authorizerUri(wanted)),
+    ...replaceWhenChanged('/name', current.name ?? '', wanted.name),
+    ...replaceWhenChanged('/type', current.type ?? '', wanted.type),
+    ...replaceWhenChanged(
+      '/authorizerUri',
+      current.authorizerUri ?? '',
+      isLambda ? authorizerUri(wanted.functionArn) : cleared,
+    ),
     ...replaceWhenChanged(
       '/authorizerCredentials',
-      current.authorizerCredentials,
-      isLambdaAuthorizer(wanted.type) ? (wanted.credentials ?? '') : '',
+      current.authorizerCredentials ?? '',
+      isLambda ? credentials : cleared,
     ),
-    ...replaceWhenChanged('/identitySource', current.identitySource, wanted.identitySource),
+    ...replaceWhenChanged('/identitySource', current.identitySource ?? '', wanted.identitySource),
     ...replaceWhenChanged(
       '/identityValidationExpression',
-      current.identityValidationExpression,
-      wanted.type === 'REQUEST' ? '' : wanted.identityValidationExpression,
+      current.identityValidationExpression ?? '',
+      type === 'REQUEST' ? cleared : wanted.identityValidationExpression,
     ),
     ...replaceWhenChanged(
       '/authorizerResultTtlInSeconds',
       String(current.authorizerResultTtlInSeconds ?? ''),
-      String(wanted.resultTtlInSeconds),
+      wanted.resultTtlInSeconds?.toString(),
     ),
     ...wantedProviders
       .filter((arn) => !currentProviders.includes(arn))
@@ -129,12 +152,38 @@ export function authorizerPatches(current: Authorizer, wanted: AuthorizerInput):
   ];
 }
 
+/** Refuses a save that would undo a change of the identity sources or leave a cache without one. */
+function assertIdentity(stored: RestAuthorizer, input: UpdateAuthorizerInput): void {
+  if (input.identitySource !== undefined) {
+    assertLoadedState(
+      'The identity sources of the authorizer',
+      input.loaded?.identitySource,
+      stored.identitySource,
+    );
+  }
+  if ((input.type ?? stored.type) !== 'REQUEST') return;
+  assertCacheKey(
+    {
+      resultTtlInSeconds: stored.resultTtlInSeconds ?? 0,
+      hasIdentitySource: stored.identitySource !== null,
+    },
+    {
+      resultTtlInSeconds: input.resultTtlInSeconds,
+      hasIdentitySource:
+        input.identitySource === undefined ? undefined : input.identitySource !== '',
+    },
+  );
+}
+
 export function createRestAuthorizersService(context: ApigatewayContext) {
   const getClient = context.rest;
 
-  async function grantPermission(restApiId: string, input: AuthorizerInput): Promise<void> {
-    if (isLambdaAuthorizer(input.type) && input.functionArn && input.grantPermission) {
-      await grantApiInvokePermission(context.lambda(), input.functionArn, restApiId);
+  async function grantWhenAsked(
+    restApiId: string,
+    { type, functionArn, grantPermission }: UpdateAuthorizerInput,
+  ): Promise<void> {
+    if (isLambdaAuthorizer(type) && functionArn && grantPermission) {
+      await grantApiInvokePermission(context.lambda(), functionArn, restApiId);
     }
   }
 
@@ -156,14 +205,14 @@ export function createRestAuthorizersService(context: ApigatewayContext) {
     restApiId: string,
     input: AuthorizerInput,
   ): Promise<RestAuthorizer> {
-    await grantPermission(restApiId, input);
+    await grantWhenAsked(restApiId, input);
     const lambda = isLambdaAuthorizer(input.type);
     const created = await getClient().send(
       new CreateAuthorizerCommand({
         restApiId,
         name: input.name,
         type: input.type,
-        authorizerUri: lambda ? authorizerUri(input) : undefined,
+        authorizerUri: lambda ? authorizerUri(input.functionArn) : undefined,
         authorizerCredentials: lambda ? input.credentials || undefined : undefined,
         identitySource: input.identitySource || undefined,
         identityValidationExpression:
@@ -178,12 +227,18 @@ export function createRestAuthorizersService(context: ApigatewayContext) {
   async function updateAuthorizer(
     restApiId: string,
     authorizerId: string,
-    input: AuthorizerInput,
+    input: UpdateAuthorizerInput,
   ): Promise<RestAuthorizer> {
     const current = await getClient().send(new GetAuthorizerCommand({ restApiId, authorizerId }));
-    await grantPermission(restApiId, input);
+    const stored = toRestAuthorizer(current);
+    assertIdentity(stored, input);
+    await grantWhenAsked(restApiId, {
+      ...input,
+      type: input.type ?? (stored.type as RestAuthorizerType),
+      functionArn: input.functionArn ?? stored.functionArn,
+    });
     const patchOperations = authorizerPatches(current, input);
-    if (patchOperations.length === 0) return toRestAuthorizer(current);
+    if (patchOperations.length === 0) return stored;
     return toRestAuthorizer(
       await getClient().send(
         new UpdateAuthorizerCommand({ restApiId, authorizerId, patchOperations }),

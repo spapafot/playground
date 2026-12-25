@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createRestApiDetail, FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
 import type { RestAuthorizer, TestAuthorizerResult } from './rest-authorizers-types';
@@ -33,7 +34,10 @@ const testResult: TestAuthorizerResult = {
   claims: {},
 };
 
-function mockAuthorizerApi(authorizers: RestAuthorizer[] = [tokenAuthorizer]) {
+function mockAuthorizerApi(
+  authorizers: RestAuthorizer[] = [tokenAuthorizer],
+  overrides: Parameters<typeof mockApi>[0] = {},
+) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
     [AUTHORIZERS_API_PATH]: { body: { authorizers } },
@@ -45,6 +49,7 @@ function mockAuthorizerApi(authorizers: RestAuthorizer[] = [tokenAuthorizer]) {
     '/api/cognito/user-pools': {
       body: { userPools: [{ id: 'us-east-1_pool01', name: 'customers' }] },
     },
+    ...overrides,
   });
 }
 
@@ -205,8 +210,124 @@ describe('Authorizer form page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated authorizer token-check.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
-      expect.objectContaining({ type: 'TOKEN', resultTtlInSeconds: 0 }),
+      { resultTtlInSeconds: 0 },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizerApi();
+    renderApp(`${PAGE}/auth01/edit`);
+    await screen.findByRole('heading', { name: 'Edit authorizer token-check' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create authorizer' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([]);
+  });
+
+  it('should open with the state that is stored now, not with the one of the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = tokenAuthorizer;
+    const fetchMock = mockAuthorizerApi([tokenAuthorizer], {
+      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: /token-check/ }));
+    stored = { ...tokenAuthorizer, identityValidationExpression: '^Bearer', resultTtlInSeconds: 0 };
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const name = await screen.findByRole('textbox', { name: 'Authorizer name' });
+    expect(screen.getByRole('textbox', { name: 'Token validation' })).toHaveValue('^Bearer');
+    await user.type(name, '-2');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token-check-2.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
+      { name: 'token-check-2' },
+    ]);
+  });
+
+  it('should keep the typed identity source when another one was added, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const opened: RestAuthorizer = {
+      ...tokenAuthorizer,
+      type: 'REQUEST',
+      functionArn: FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}'),
+      identitySource: 'method.request.header.A',
+    };
+    const added = 'method.request.header.A, method.request.header.B';
+    const fetchMock = mockAuthorizerApi([], {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [opened] },
+        after: { authorizers: [{ ...opened, identitySource: added }] },
+        saved: { body: { authorizer: opened } },
+      }),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByDisplayValue('A');
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(new RegExp(`${added} now, with a TTL`))).toBeInTheDocument();
+    expect(source).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token-check.')).toBeVisible();
+    const identitySource = 'method.request.header.Mine';
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
+      { identitySource, loaded: { identitySource: opened.identitySource } },
+      { identitySource, loaded: { identitySource: added } },
+    ]);
+  });
+
+  it('should say that user pools added elsewhere stay when the token source changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const cognitoAuthorizer: RestAuthorizer = {
+      ...tokenAuthorizer,
+      type: 'COGNITO_USER_POOLS',
+      functionArn: null,
+      providerArns: [POOL_ARN],
+    };
+    mockAuthorizerApi([], {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [cognitoAuthorizer] },
+        after: {
+          authorizers: [
+            {
+              ...cognitoAuthorizer,
+              identitySource: 'method.request.header.Elsewhere',
+              providerArns: [POOL_ARN, `${POOL_ARN}2`],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByRole('textbox', { name: 'Token source' });
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/User pools that were added or removed elsewhere stay that way\./),
+    ).toBeVisible();
   });
 
   it('should show a not-found state for an unknown authorizer', async () => {

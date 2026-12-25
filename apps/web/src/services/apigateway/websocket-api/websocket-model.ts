@@ -40,7 +40,8 @@ const MAX_ROUTE_KEY_LENGTH = 128;
 const MAX_MOCK_RESPONSE_LENGTH = 10_240;
 const MAX_TEMPLATE_LENGTH = 32_768;
 
-export type IntegrationType = WebSocketIntegrationInput['type'];
+/** "other" is a stored integration that the form cannot show, which stays until another is chosen. */
+export type IntegrationType = WebSocketIntegrationInput['type'] | 'other';
 
 export interface IntegrationDraft {
   type: IntegrationType;
@@ -169,6 +170,7 @@ export function validateIntegration(
   integration: IntegrationDraft,
   routeKey: string,
 ): IntegrationErrors {
+  if (integration.type === 'other') return { type: 'Choose an integration type.' };
   if (integration.type === 'mock' && !allowsMock(routeKey)) {
     return { type: 'Choose a Lambda or HTTP integration for $connect.' };
   }
@@ -301,5 +303,6 @@ export function toRouteDraft(route: WebSocketRoute): RouteDraft {
       responseBody: integration.responseBody ?? '',
     };
   }
+  if (integration?.type === 'other') draft.integration = { ...draft.integration, type: 'other' };
   return { ...draft, twoWay: route.twoWay };
 }

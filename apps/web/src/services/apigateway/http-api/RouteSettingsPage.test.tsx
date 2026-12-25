@@ -1,8 +1,15 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
 
 const api = createHttpApiDetail();
@@ -31,7 +38,7 @@ const devStage = createHttpStage({
   },
 });
 
-function mockSettingsApi() {
+function mockSettingsApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   let isDeleted = false;
   return mockApi({
     [API_PATH]: { body: { api } },
@@ -49,6 +56,7 @@ function mockSettingsApi() {
       isDeleted = true;
       return { status: 204 };
     },
+    ...overrides,
   });
 }
 
@@ -94,7 +102,183 @@ describe('HttpThrottlingPage', () => {
     ).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
-    ).toEqual([{ throttling: { burstLimit: 2000, rateLimit: 1000.5 } }]);
+    ).toEqual([
+      { throttling: { burstLimit: 2000, rateLimit: 1000.5 }, loaded: { throttling: false } },
+    ]);
+  });
+
+  it('should send only the limit of a route that was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const rate = dialog.getByRole('spinbutton', { name: 'Rate limit' });
+    await user.clear(rate);
+    await user.type(rate, '900');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the throttling of route ${ORDERS_ROUTE}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
+      { routeKey: ORDERS_ROUTE, throttling: { rateLimit: 900 }, loaded: { throttling: true } },
+    ]);
+  });
+
+  it('should turn the throttling of a route off in one step', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable throttling/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the throttling of route ${ORDERS_ROUTE}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
+      { routeKey: ORDERS_ROUTE, throttling: null },
+    ]);
+  });
+
+  it('should send nothing and close without a change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`),
+    ).toHaveLength(0);
+  });
+
+  it('should keep the typed limit when the route lost its settings, and save both limits then', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi({
+      ...changedElsewhere({
+        read: STAGES_API_PATH,
+        save: `PUT ${DEFAULT_STAGE_API_PATH}/route-settings`,
+        before: { stages: [defaultStage] },
+        after: { stages: [{ ...defaultStage, routeSettings: [] }] },
+        saved: { body: { stage: defaultStage } },
+      }),
+    });
+    renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const burst = dialog.getByRole('spinbutton', { name: 'Burst limit' });
+
+    // Act
+    await user.clear(burst);
+    await user.type(burst, '50');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(
+      await dialog.findByText(
+        `The throttling of route ${ORDERS_ROUTE} changed since you opened this page`,
+      ),
+    ).toBeInTheDocument();
+    expect(burst).toHaveValue(50);
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the throttling of route ${ORDERS_ROUTE}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
+      { routeKey: ORDERS_ROUTE, throttling: { burstLimit: 50 }, loaded: { throttling: true } },
+      {
+        routeKey: ORDERS_ROUTE,
+        throttling: { burstLimit: 50, rateLimit: 1500 },
+        loaded: { throttling: false },
+      },
+    ]);
+  });
+
+  it('should say that throttling was turned on elsewhere, then replace its limits', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const throttledStage = {
+      ...defaultStage,
+      defaultRouteSettings: {
+        ...defaultStage.defaultRouteSettings,
+        throttlingBurstLimit: 7,
+        throttlingRateLimit: 3,
+      },
+    };
+    const fetchMock = mockSettingsApi({
+      ...changedElsewhere({
+        read: STAGES_API_PATH,
+        save: `PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`,
+        before: { stages: [defaultStage] },
+        after: { stages: [throttledStage] },
+        saved: { body: { stage: defaultStage } },
+      }),
+    });
+    renderApp(THROTTLING_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit default route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /Enable throttling/ }));
+    await user.type(dialog.getByRole('spinbutton', { name: 'Burst limit' }), '7');
+    await user.type(dialog.getByRole('spinbutton', { name: 'Rate limit' }), '50');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(
+      await dialog.findByText(/It is on now, with a burst limit of 7 and a rate limit of 3\./),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully updated the default route throttling of stage $default.');
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
+    ).toEqual([
+      { throttling: { burstLimit: 7, rateLimit: 50 }, loaded: { throttling: false } },
+      { throttling: { rateLimit: 50 }, loaded: { throttling: true } },
+    ]);
+  });
+
+  it('should show in the dialog why API Gateway refused one limit alone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Both throttling limits are required';
+    mockSettingsApi({
+      [`PUT ${DEFAULT_STAGE_API_PATH}/route-settings`]: {
+        status: 400,
+        body: errorBody('BadRequestException', message),
+      },
+    });
+    renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('spinbutton', { name: 'Rate limit' }), '0');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Edit selected route throttling', {
+      header: `Failed to update the throttling of route ${ORDERS_ROUTE}`,
+      message,
+    });
   });
 
   it('should refuse a burst limit that is not a whole number', async () => {
