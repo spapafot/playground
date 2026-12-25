@@ -282,6 +282,10 @@ describeLive('RDS connections routes (live)', () => {
   it('should modify, rename and delete the proxy', async () => {
     // The second secret was added after the form was opened with the first one
     await call(`/proxies/${proxyName}`, 'PATCH', { auth: { secretArns } });
+    const refused = await call(`/proxies/${proxyName}`, 'PATCH', {
+      connectionPool: { maxIdleConnectionsPercent: 20 },
+      loaded: { poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 } },
+    });
     const modified = await call<{ proxy: ProxyDto }>(`/proxies/${proxyName}`, 'PATCH', {
       newName: renamedProxyName,
       idleClientTimeout: 900,
@@ -301,6 +305,8 @@ describeLive('RDS connections routes (live)', () => {
       (response) => response.status === 404,
     );
 
+    // The pool has 90 percent since the create
+    expect(refused.status).toBe(409);
     expect(pools.body.targetGroups[0]?.maxConnectionsPercent).toBe(60);
     expect(proxy.auth.map((entry) => [entry.secretArn, entry.iamAuth])).toEqual(
       secretArns.map((secretArn) => [secretArn, 'REQUIRED']),

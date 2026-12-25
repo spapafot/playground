@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   API,
@@ -216,12 +217,56 @@ describe('Proxies', () => {
         {
           requireTls: false,
           connectionPool: { maxConnectionsPercent: 80 },
-          loaded: { secretArns: [SECRET.arn], securityGroupIds: [] },
+          loaded: {
+            secretArns: [SECRET.arn],
+            securityGroupIds: [],
+            poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 },
+          },
         },
       ]);
       await waitFor(() =>
         expect(screen.getByRole('heading', { name: 'lc-proxy', level: 1 })).toBeInTheDocument(),
       );
+    });
+
+    it('should name the stored shares before a second save replaces both', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const shares = { maxConnectionsPercent: 60, maxIdleConnectionsPercent: 10 };
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy: createProxy('lc-proxy') } },
+        ...changedElsewhere({
+          read: `${PROXY_API}/target-groups`,
+          save: `PATCH ${PROXY_API}`,
+          before: { targetGroups: [createTargetGroup()] },
+          after: { targetGroups: [{ ...createTargetGroup(), ...shares }] },
+          saved: { body: { proxy: createProxy('lc-proxy') } },
+        }),
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      const maxConnections = await screen.findByRole('spinbutton', {
+        name: /Connection pool maximum connections/,
+      });
+      await user.clear(maxConnections);
+      await user.type(maxConnections, '80');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+      const alert = await screen.findByText(
+        /replaces these: Connection pool maximum connections: 60%; Maximum idle connections: 10%\./,
+      );
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(alert).toBeInTheDocument();
+      expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)[1]).toEqual({
+        connectionPool: { maxConnectionsPercent: 80, maxIdleConnectionsPercent: 50 },
+        loaded: expect.objectContaining({ poolShares: shares }),
+      });
     });
 
     it('should modify a proxy that has no role and no secret', async () => {
@@ -247,7 +292,10 @@ describe('Proxies', () => {
       // Assert
       expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([
-        { requireTls: false, loaded: { secretArns: [], securityGroupIds: [] } },
+        {
+          requireTls: false,
+          loaded: expect.objectContaining({ secretArns: [], securityGroupIds: [] }),
+        },
       ]);
     });
   });

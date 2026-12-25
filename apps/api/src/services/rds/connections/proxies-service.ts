@@ -25,6 +25,7 @@ import {
   type UserAuthConfig,
   type UserAuthConfigInfo,
 } from '@aws-sdk/client-rds';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { RdsContext } from '../rds-context.js';
 import { type EndpointDto, parseHostPort, toEndpointDto } from '../shared/endpoint.js';
@@ -389,6 +390,20 @@ async function createProxySteps(
   return toProxyDto(created.DBProxy ?? { DBProxyName: input.name }, context.emulatorHost);
 }
 
+/** The shares of the connections. The idle ones cannot be more than all of them. */
+export interface PoolShares {
+  maxConnectionsPercent: number | null;
+  maxIdleConnectionsPercent: number | null;
+}
+
+interface LoadedProxy {
+  /** The lists that RDS replaces as a whole: the difference is applied to the current ones. */
+  secretArns?: string[];
+  securityGroupIds?: string[];
+  /** Compared with the current shares, as a save of one of them is a decision on both. */
+  poolShares?: PoolShares;
+}
+
 export interface ModifyProxyInput {
   newName?: string;
   idleClientTimeout?: number;
@@ -400,8 +415,8 @@ export interface ModifyProxyInput {
   auth?: Partial<ProxyAuthInput>;
   /** The changed settings of the target group's connection pool. */
   connectionPool?: ConnectionPoolInput;
-  /** What the form was opened with, for the lists that RDS replaces as a whole. */
-  loaded?: { secretArns: string[]; securityGroupIds: string[] };
+  /** What the form was opened with. */
+  loaded?: LoadedProxy;
 }
 
 /**
@@ -453,7 +468,7 @@ export async function modifyProxy(
     `The new connection pool settings of ${name} stay.`,
     async (onFailure) => {
       if (connectionPool && hasPoolSettings(connectionPool)) {
-        await editConnectionPool(context, name, connectionPool, onFailure);
+        await editConnectionPool(context, name, connectionPool, loaded?.poolShares, onFailure);
       }
       if (!hasProxyChanges) return toProxyDto(current, context.emulatorHost);
       const result = await context.rds().send(
@@ -483,11 +498,18 @@ async function editConnectionPool(
   context: RdsContext,
   proxyName: string,
   pool: ConnectionPoolInput,
+  loadedShares: PoolShares | undefined,
   onFailure: OnFailure,
 ): Promise<void> {
   const groups = await listTargetGroups(context, proxyName);
   const group = groups.find(({ isDefault }) => isDefault) ?? groups[0];
   const groupName = group?.name ?? DEFAULT_TARGET_GROUP;
+  if (pool.maxConnectionsPercent !== undefined || pool.maxIdleConnectionsPercent !== undefined) {
+    assertLoadedState(`The connection pool of proxy ${proxyName}`, loadedShares, {
+      maxConnectionsPercent: group?.maxConnectionsPercent ?? null,
+      maxIdleConnectionsPercent: group?.maxIdleConnectionsPercent ?? null,
+    });
+  }
   const stored: ConnectionPoolInput = {
     maxConnectionsPercent: group?.maxConnectionsPercent ?? undefined,
     maxIdleConnectionsPercent: group?.maxIdleConnectionsPercent ?? undefined,

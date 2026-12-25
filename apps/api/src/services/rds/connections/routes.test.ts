@@ -457,6 +457,29 @@ describe('RDS connections routes', () => {
       );
     });
 
+    it('should refuse new maximum connections when somebody changed the idle ones', async () => {
+      rdsMock.on(DescribeDBProxiesCommand).resolves({ DBProxies: [PROXY] });
+      rdsMock.on(DescribeDBProxyTargetGroupsCommand).resolves({
+        TargetGroups: [
+          {
+            TargetGroupName: 'default',
+            IsDefault: true,
+            ConnectionPoolConfig: { MaxConnectionsPercent: 100, MaxIdleConnectionsPercent: 10 },
+          },
+        ],
+      });
+
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
+        requireTls: false,
+        connectionPool: { maxConnectionsPercent: 80 },
+        loaded: { poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 } },
+      });
+
+      expect(response.status).toBe(409);
+      expect(rdsMock.commandCalls(ModifyDBProxyTargetGroupCommand)).toHaveLength(0);
+      expect(rdsMock.commandCalls(ModifyDBProxyCommand)).toHaveLength(0);
+    });
+
     it('should keep the secrets, groups and descriptions that the form does not know', async () => {
       const otherArn = `${SECRET_ARN}-other`;
       const newArn = `${SECRET_ARN}-new`;

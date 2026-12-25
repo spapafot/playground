@@ -18,6 +18,7 @@ import type {
   Secret,
   TopDimensionGroup,
 } from './connections-types';
+import type { OpenedProxy } from './proxies/proxy-changes';
 
 const HEALTHY_TARGET_STATE = 'AVAILABLE';
 // Proxies and integrations have their own settled states ('active', 'incompatible-network'...),
@@ -40,6 +41,8 @@ export const connectionsKeys = {
   queryEditorSecrets: [...rdsKeys.area('query-editor'), 'secrets'] as const,
   proxies: rdsKeys.area('proxies'),
   proxy: (name: string) => rdsKeys.resource('proxies', name),
+  /** The proxy with its target group, as Modify proxy edits them. */
+  proxyToModify: (name: string) => [...rdsKeys.resource('proxies', name), 'modify'] as const,
   proxySecrets: [...rdsKeys.area('proxies'), 'options', 'secrets'] as const,
   targetGroups: (name: string) => [...rdsKeys.resource('proxies', name), 'target-groups'] as const,
   targets: (name: string) => [...rdsKeys.resource('proxies', name), 'targets'] as const,
@@ -103,6 +106,19 @@ export function useProxy(name: string): UseQueryResult<Proxy, ApiError> {
     queryKey: connectionsKeys.proxy(name),
     queryFn: () => connectionsApi.getProxy(name),
     refetchInterval: (query) => pollWhileChanging(query.state.data?.status),
+  });
+}
+
+export function useProxyToModify(name: string): UseQueryResult<OpenedProxy, ApiError> {
+  return useQuery<OpenedProxy, ApiError>({
+    queryKey: connectionsKeys.proxyToModify(name),
+    queryFn: async () => {
+      const [proxy, groups] = await Promise.all([
+        connectionsApi.getProxy(name),
+        connectionsApi.listTargetGroups(name),
+      ]);
+      return { proxy, targetGroup: groups.find((group) => group.isDefault) ?? groups[0] };
+    },
   });
 }
 

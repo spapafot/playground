@@ -131,8 +131,14 @@ export interface ModifyProxyInput {
   auth?: Partial<ProxyAuthInput>;
   /** The changed settings of the default target group. */
   connectionPool?: ConnectionPoolInput;
-  /** What the form was opened with: the API applies the difference of the two lists. */
-  loaded?: { secretArns: string[]; securityGroupIds: string[] };
+  /** What the form was opened with. */
+  loaded?: {
+    /** The API applies the difference of the two lists. */
+    secretArns: string[];
+    securityGroupIds: string[];
+    /** The API compares them when a save changes one of the two. */
+    poolShares: Pick<ProxyTargetGroup, 'maxConnectionsPercent' | 'maxIdleConnectionsPercent'>;
+  };
 }
 
 export interface MetricSeries {

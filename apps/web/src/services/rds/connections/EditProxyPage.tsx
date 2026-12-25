@@ -6,6 +6,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -14,22 +16,15 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { errorsOfChanges } from '../../../utils/edited-form';
 import { rdsPaths } from '../rds-paths';
 import { identifierError } from './connections-format';
-import { useModifyProxy, useProxy, useTargetGroups } from './connections-queries';
-import type {
-  ModifyProxyInput,
-  Proxy,
-  ProxyAuthInput,
-  ProxyTargetGroup,
-} from './connections-types';
+import { connectionsKeys, useModifyProxy, useProxyToModify } from './connections-queries';
 import {
-  changedPool,
-  editValues,
-  idleSeconds,
-  idleTimeoutError,
-  poolErrors,
-  PROXY_NAME_MAX,
-  type ProxyFormValues,
-} from './proxies/proxy-form';
+  type OpenedProxy,
+  openedValues,
+  proxyChanges,
+  reapplyProxy,
+  replacedSettings,
+} from './proxies/proxy-changes';
+import { idleTimeoutError, poolErrors, PROXY_NAME_MAX } from './proxies/proxy-form';
 import {
   AdvancedSection,
   AuthenticationSection,
@@ -37,41 +32,6 @@ import {
   ProxyConfigurationSection,
   TargetGroupSection,
 } from './proxies/ProxyFormSections';
-
-function sameList(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((item) => right.includes(item));
-}
-
-/** Only what changed, with the opened lists; null when nothing did. */
-function proxyChanges(
-  proxy: Proxy,
-  targetGroup: ProxyTargetGroup | undefined,
-  initial: ProxyFormValues,
-  values: ProxyFormValues,
-): ModifyProxyInput | null {
-  const changes: ModifyProxyInput = {};
-  if (values.name !== proxy.name) changes.newName = values.name;
-  if (idleSeconds(values) !== idleSeconds(initial)) changes.idleClientTimeout = idleSeconds(values);
-  if (values.requireTls !== proxy.requireTls) changes.requireTls = values.requireTls;
-  if (values.debugLogging !== proxy.debugLogging) changes.debugLogging = values.debugLogging;
-  const roleArn = values.role.mode === 'existing' ? values.role.roleArn : null;
-  if (roleArn && roleArn !== proxy.roleArn) changes.roleArn = roleArn;
-  if (!sameList(values.securityGroupIds, proxy.securityGroupIds)) {
-    changes.securityGroupIds = values.securityGroupIds;
-  }
-  const auth: Partial<ProxyAuthInput> = {};
-  if (!sameList(values.secretArns, initial.secretArns)) auth.secretArns = values.secretArns;
-  if (values.clientPasswordAuthType !== initial.clientPasswordAuthType) {
-    auth.clientPasswordAuthType = values.clientPasswordAuthType;
-  }
-  if (values.iamAuth !== initial.iamAuth) auth.iamAuth = values.iamAuth;
-  if (Object.keys(auth).length > 0) changes.auth = auth;
-  const pool = changedPool(values, targetGroup);
-  if (pool) changes.connectionPool = pool;
-  if (Object.keys(changes).length === 0) return null;
-  const { secretArns, securityGroupIds } = initial;
-  return { ...changes, loaded: { secretArns, securityGroupIds } };
-}
 
 const NO_PROXY_ERRORS = {
   name: null,
@@ -83,11 +43,6 @@ const NO_PROXY_ERRORS = {
   secrets: null,
 };
 
-interface OpenedProxy {
-  proxy: Proxy;
-  targetGroup: ProxyTargetGroup | undefined;
-}
-
 interface ModifyProxyFormProps {
   openedWith: OpenedProxy;
 }
@@ -97,10 +52,15 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const modifyProxy = useModifyProxy();
-  // The proxy is read again meanwhile, and a secret added elsewhere is not one to remove
-  const [{ proxy, targetGroup }] = useState(openedWith);
-  const [initial] = useState(() => editValues(proxy, targetGroup));
-  const [values, setValues] = useState(initial);
+  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+    connectionsKeys.proxyToModify(openedWith.proxy.name),
+    openedWith,
+    openedValues,
+    reapplyProxy,
+  );
+  const { proxy } = state;
+  const changes = proxyChanges(state, opened, values);
+  const replaced = replacedSettings(state, changes);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   // A proxy made elsewhere can lack a secret or a role: only a changed setting is checked
   const errors = {
@@ -114,7 +74,7 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
         secrets: values.secretArns.length > 0 ? null : 'Choose at least one secret.',
       },
       values,
-      initial,
+      opened,
       {
         idleTimeout: ['idleHours', 'idleMinutes'],
         maxIdleConnectionsPercent: ['maxIdleConnectionsPercent', 'maxConnectionsPercent'],
@@ -124,15 +84,10 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
   };
   const shownErrors = hasSubmitted ? errors : null;
 
-  function change(changes: Partial<ProxyFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== null)) return;
-    const changes = proxyChanges(proxy, targetGroup, initial, values);
     if (!changes) {
       navigate(rdsPaths.proxy(proxy.name));
       return;
@@ -144,7 +99,9 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
           notify({ type: 'success', content: `Successfully modified proxy ${name}.` });
           navigate(rdsPaths.proxy(name));
         },
-        onError: (error) => reportError(error, `Failed to modify proxy ${proxy.name}`),
+        onError: (error) => {
+          if (!reloadAfter(error)) reportError(error, `Failed to modify proxy ${proxy.name}`);
+        },
       },
     );
   }
@@ -178,6 +135,12 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
             vpcId={proxy.vpcId}
           />
           <AdvancedSection values={values} change={change} />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The connection pool">
+              The settings that you left alone now show the new values.
+              {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
@@ -187,10 +150,10 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
 /** Modify proxy (built without a capture). */
 export function EditProxyPage() {
   const { name = '' } = useParams();
-  const proxy = useProxy(name);
-  const targetGroups = useTargetGroups(name);
+  const query = useProxyToModify(name);
+  const openedWith = freshData(query);
 
-  if (isNotFound(proxy.error)) {
+  if (isNotFound(query.error)) {
     return (
       <NotFoundState
         title="Proxy not found"
@@ -200,22 +163,15 @@ export function EditProxyPage() {
       />
     );
   }
-  const error = proxy.error ?? targetGroups.error;
-  if (error) {
+  if (query.error && !openedWith) {
     return (
       <ResourceErrorAlert
-        error={error}
+        error={query.error}
         resourceLabel="proxy"
-        onRetry={() => {
-          void proxy.refetch();
-          void targetGroups.refetch();
-        }}
+        onRetry={() => void query.refetch()}
       />
     );
   }
-  const freshProxy = freshData(proxy);
-  const freshGroups = freshData(targetGroups);
-  if (!freshProxy || !freshGroups) return <LoadingState text="Loading proxy" />;
-  const defaultGroup = freshGroups.find((group) => group.isDefault) ?? freshGroups[0];
-  return <ModifyProxyForm openedWith={{ proxy: freshProxy, targetGroup: defaultGroup }} />;
+  if (!openedWith) return <LoadingState text="Loading proxy" />;
+  return <ModifyProxyForm openedWith={openedWith} />;
 }

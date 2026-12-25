@@ -23,6 +23,17 @@ describe('reapplyDatabaseForm', () => {
     expect(form).toMatchObject({ deletionProtection: true, allocatedStorage: '500' });
   });
 
+  it('should keep a security group that somebody else added next to the one of the user', () => {
+    const [group = ''] = opened.securityGroupIds;
+
+    const form = reapply(
+      { securityGroupIds: [group, 'sg-mine'] },
+      { securityGroupIds: [group, 'sg-elsewhere'] },
+    );
+
+    expect(form.securityGroupIds).toEqual([group, 'sg-elsewhere', 'sg-mine']);
+  });
+
   it('should keep the backups on for a new window when somebody turned them off', () => {
     const backupWindow = { ...opened.backupWindow, startHour: '03' };
 

@@ -134,7 +134,16 @@ const modifyProxySchema = z.object({
   auth: z.object(authFields).partial().optional(),
   connectionPool: connectionPoolSchema.optional(),
   loaded: z
-    .object({ secretArns: z.array(z.string()), securityGroupIds: z.array(z.string()) })
+    .object({
+      secretArns: z.array(z.string()).optional(),
+      securityGroupIds: z.array(z.string()).optional(),
+      poolShares: z
+        .object({
+          maxConnectionsPercent: z.number().nullable(),
+          maxIdleConnectionsPercent: z.number().nullable(),
+        })
+        .optional(),
+    })
     .optional(),
 });
 

@@ -6,6 +6,7 @@ import { useLoadedState } from '../../../api/use-loaded-state';
 import { isSameValue } from '../../../utils/changed-fields';
 import { reapplyFields } from '../../../utils/edited-form';
 import type { DbCluster, DbInstance } from '../rds-types';
+import { reapplyIds } from '../reapply-ids';
 import type { LoadedCluster, LoadedDatabase, LoadedInstance } from './create-types';
 import type { DatabaseForm } from './database-form';
 import { type DatabaseFormState, useDatabaseForm } from './use-database-form';
@@ -87,6 +88,9 @@ export function reapplyDatabaseForm(
   reopened: DatabaseForm,
 ): DatabaseForm {
   const values = reapplyFields(opened, current, reopened, UNITS);
+  for (const list of ['securityGroupIds', 'logExports'] as const) {
+    values[list] = reapplyIds(opened[list], current[list], reopened[list]);
+  }
   // A new window means nothing without backups, so it takes the backups of the form along
   if (!reopened.backupEnabled && !isSameValue(opened.backupWindow, current.backupWindow)) {
     values.backupEnabled = current.backupEnabled;
