@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -44,6 +44,27 @@ describe('Zero-ETL integrations', () => {
         expect(screen.getByRole('columnheader', { name: new RegExp(header) })).toBeInTheDocument();
       }
       expect(screen.getByPlaceholderText('Filter integrations')).toBeInTheDocument();
+    });
+
+    it('should turn Delete on when the selected integration becomes active', async () => {
+      // Arrange: the row is selected while the integration is being created
+      const user = userEvent.setup();
+      let status = 'creating';
+      mockApi({
+        [API.integrations]: () => ({
+          body: { integrations: [createIntegration('lc-new', { status })] },
+        }),
+      });
+      renderApp('/rds/zero-etl');
+      await user.click(await screen.findByRole('radio', { name: /lc-new/ }));
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+
+      // Act
+      status = 'active';
+      await user.click(screen.getByRole('button', { name: /^Refresh/ }));
+
+      // Assert
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
     });
 
     it('should count the integrations and keep Delete off while one is creating', async () => {

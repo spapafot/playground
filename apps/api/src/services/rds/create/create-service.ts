@@ -13,6 +13,7 @@ import {
   RestoreDBInstanceFromDBSnapshotCommand,
   RestoreDBInstanceToPointInTimeCommand,
 } from '@aws-sdk/client-rds';
+import { afterFinalStep, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { RdsContext } from '../rds-context.js';
 import {
   type DbClusterDto,
@@ -20,6 +21,7 @@ import {
   toDbClusterDto,
   toDbInstanceDto,
 } from '../shared/rds-dtos.js';
+import { editIdList, getDbCluster, getDbInstance } from '../shared/shared-service.js';
 import {
   type ClusterInstanceInput,
   type CreateClusterInput,
@@ -112,7 +114,8 @@ function replicaZone(cluster: DbClusterDto, writer: DbInstanceDto): string | und
 
 /**
  * Adds the writer, and the replica when asked, to a cluster that was just created or restored.
- * A cluster without a writer is of no use, so a failed writer deletes the cluster again.
+ * A cluster without a writer is of no use, so a failed writer deletes the cluster again. One
+ * without its replica works, so then only the error says what is missing.
  */
 async function addClusterInstances(
   context: RdsContext,
@@ -121,36 +124,41 @@ async function addClusterInstances(
   options: { createReplica: boolean; monitoring?: CreateClusterInput['monitoring'] },
 ): Promise<ClusterWithInstancesDto> {
   const target = { id: cluster.id, engine: cluster.engine };
-  let writerInstance: DbInstanceDto;
-  try {
-    writerInstance = await createClusterInstance(
-      context,
-      target,
-      writerInstanceId(cluster.id),
-      writer,
-      options.monitoring,
-    );
-  } catch (error) {
-    await context
-      .rds()
-      .send(
-        new DeleteDBClusterCommand({ DBClusterIdentifier: cluster.id, SkipFinalSnapshot: true }),
-      )
-      .catch(() => undefined);
-    throw error;
-  }
+  const writerInstance = await withReportedRollback(
+    `The DB cluster ${cluster.id} stays without a DB instance.`,
+    (onFailure) => {
+      onFailure(() =>
+        context.rds().send(
+          new DeleteDBClusterCommand({
+            DBClusterIdentifier: cluster.id,
+            SkipFinalSnapshot: true,
+          }),
+        ),
+      );
+      return createClusterInstance(
+        context,
+        target,
+        writerInstanceId(cluster.id),
+        writer,
+        options.monitoring,
+      );
+    },
+  );
   const instances = [writerInstance];
   const zone = options.createReplica ? replicaZone(cluster, writerInstance) : undefined;
   if (zone) {
-    instances.push(
-      await createClusterInstance(
-        context,
-        target,
-        replicaInstanceId(cluster.id, zone),
-        { ...writer, availabilityZone: zone },
-        options.monitoring,
-      ),
+    const replica = await afterFinalStep(
+      `The DB cluster ${cluster.id} was created with its writer, but without the reader.`,
+      () =>
+        createClusterInstance(
+          context,
+          target,
+          replicaInstanceId(cluster.id, zone),
+          { ...writer, availabilityZone: zone },
+          options.monitoring,
+        ),
     );
+    instances.push(replica);
   }
   return { cluster: await describeCluster(context, cluster.id), instances };
 }
@@ -197,14 +205,31 @@ export async function createDbCluster(
   );
 }
 
+/** The edit without `loaded`, and with the security groups as they are to be saved. */
+async function withMergedGroups<Input extends ModifyInstanceInput | ModifyClusterInput>(
+  { loaded, ...input }: Input,
+  readCurrent: () => Promise<DbInstanceDto | DbClusterDto>,
+): Promise<Omit<Input, 'loaded'>> {
+  const { vpcSecurityGroupIds } = input;
+  if (!vpcSecurityGroupIds || !loaded) return input;
+  const current = (await readCurrent()).securityGroups
+    .filter((group) => group.status !== 'removing')
+    .map((group) => group.id);
+  return {
+    ...input,
+    vpcSecurityGroupIds: editIdList(current, loaded.vpcSecurityGroupIds, vpcSecurityGroupIds),
+  };
+}
+
 export async function modifyDbInstance(
   context: RdsContext,
   id: string,
   input: ModifyInstanceInput,
 ): Promise<DbInstanceDto> {
+  const edit = await withMergedGroups(input, () => getDbInstance(context, id));
   const result = await context
     .rds()
-    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, input)));
+    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, edit)));
   return toInstance(context, result.DBInstance);
 }
 
@@ -213,9 +238,10 @@ export async function modifyDbCluster(
   id: string,
   input: ModifyClusterInput,
 ): Promise<DbClusterDto> {
+  const edit = await withMergedGroups(input, () => getDbCluster(context, id));
   const result = await context
     .rds()
-    .send(new ModifyDBClusterCommand(modifyClusterParams(id, input)));
+    .send(new ModifyDBClusterCommand(modifyClusterParams(id, edit)));
   if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');
   return toDbClusterDto(result.DBCluster, context.emulatorHost);
 }

@@ -16,6 +16,7 @@ import type {
   DbInstance,
   EngineVersion,
   OrderableInstanceClass,
+  SaveTagsInput,
   ServedEngine,
   Tag,
 } from './rds-types';
@@ -215,14 +216,11 @@ export function useRdsTags(resourceArn: string): UseQueryResult<Tag[], ApiError>
   });
 }
 
-/** Replaces a resource's tags; refreshes its tags and the instance and cluster lists. */
-export function useReplaceRdsTags(): UseMutationResult<
-  void,
-  ApiError,
-  { resourceArn: string; tags: Tag[] }
-> {
-  return useRdsMutation(
-    ({ resourceArn, tags }) => rdsSharedApi.replaceTags(resourceArn, tags),
-    ({ resourceArn }) => [rdsKeys.tags(resourceArn), rdsKeys.dbInstances, rdsKeys.dbClusters],
-  );
+/** Saves a resource's tags; refreshes its tags and the instance and cluster lists. */
+export function useSaveRdsTags(): UseMutationResult<void, ApiError, SaveTagsInput> {
+  return useRdsMutation(rdsSharedApi.saveTags, ({ resourceArn }) => [
+    rdsKeys.tags(resourceArn),
+    rdsKeys.dbInstances,
+    rdsKeys.dbClusters,
+  ]);
 }

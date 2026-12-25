@@ -310,8 +310,9 @@ export function AuthenticationSection({
             filteringType="auto"
             empty="No secrets"
             options={secretOptions}
-            selectedOptions={secretOptions.filter((option) =>
-              values.secretArns.includes(option.value ?? ''),
+            // A secret that is gone stays visible: hidden, it would get lost with the next choice
+            selectedOptions={values.secretArns.map(
+              (arn) => secretOptions.find((option) => option.value === arn) ?? { value: arn },
             )}
             onChange={({ detail }) =>
               change({

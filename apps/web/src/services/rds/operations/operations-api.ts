@@ -5,7 +5,7 @@ import type {
   CertificateAuthority,
   DashboardSummary,
   EventSubscription,
-  EventSubscriptionInput,
+  ModifyEventSubscriptionInput,
   NewEventSubscriptionInput,
   OperationsEvent,
   SnsTopic,
@@ -42,7 +42,7 @@ export const operationsApi = {
 
   modifyEventSubscription: async (
     name: string,
-    input: EventSubscriptionInput,
+    input: ModifyEventSubscriptionInput,
   ): Promise<EventSubscription> =>
     (
       await request<{ subscription: EventSubscription }>(`${SUBSCRIPTIONS_PATH}/${encode(name)}`, {

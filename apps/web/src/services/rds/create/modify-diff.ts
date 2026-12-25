@@ -111,6 +111,18 @@ function monitoringChanged(initial: DatabaseForm, form: DatabaseForm): boolean {
   );
 }
 
+/** Only the changed settings, except that another mode decides the others as well. */
+function monitoringChange(initial: DatabaseForm, form: DatabaseForm): MonitoringRequest {
+  const request = monitoringRequest(form);
+  if (form.monitoringMode !== initial.monitoringMode) return request;
+  if (form.performanceInsights === initial.performanceInsights) {
+    return {
+      performanceInsightsRetentionPeriod: request.performanceInsightsRetentionPeriod,
+    };
+  }
+  return { ...request, databaseInsightsMode: undefined };
+}
+
 function logExportsChange(initial: DatabaseForm, form: DatabaseForm): LogExportsChange | null {
   const enable = form.logExports.filter((logType) => !initial.logExports.includes(logType));
   const disable = initial.logExports.filter((logType) => !form.logExports.includes(logType));
@@ -155,6 +167,7 @@ function commonChanges<Request extends ModifyInstanceRequest | ModifyClusterRequ
       'vpcSecurityGroupIds',
       form.securityGroupIds as Request['vpcSecurityGroupIds'],
     );
+    diff.request.loaded = { vpcSecurityGroupIds: initial.securityGroupIds } as Request['loaded'];
   }
   if (form.port !== initial.port) {
     diff.add(
@@ -180,7 +193,7 @@ function commonChanges<Request extends ModifyInstanceRequest | ModifyClusterRequ
       monitoringText(initial),
       monitoringText(form),
       'monitoring',
-      monitoringRequest(form) as MonitoringRequest as Request['monitoring'],
+      monitoringChange(initial, form) as Request['monitoring'],
     );
   }
   const retention = form.backupEnabled ? form.backupRetention : 0;
@@ -384,8 +397,12 @@ export function diffCluster(
   }
   if (form.scalability === 'serverless' && capacityText(form) !== capacityText(initial)) {
     diff.add('Capacity range', capacityText(initial), capacityText(form), 'serverlessV2Scaling', {
-      minCapacity: Number(form.minCapacity),
-      maxCapacity: Number(form.maxCapacity),
+      ...(form.minCapacity === initial.minCapacity
+        ? {}
+        : { minCapacity: Number(form.minCapacity) }),
+      ...(form.maxCapacity === initial.maxCapacity
+        ? {}
+        : { maxCapacity: Number(form.maxCapacity) }),
     });
   }
   if (form.enableDataApi !== initial.enableDataApi) {

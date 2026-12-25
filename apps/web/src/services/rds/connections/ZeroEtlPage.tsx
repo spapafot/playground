@@ -218,7 +218,10 @@ export function ZeroEtlPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  // The selection keeps the row it had when it was clicked; act on the integration as it is now
+  const selected = integrations?.find(
+    ({ name }) => name === collectionProps.selectedItems?.[0]?.name,
+  );
   // ModifyIntegration and DeleteIntegration need an active integration
   const isSelectedBusy = selected ? isChangingStatus(selected.status) : true;
 

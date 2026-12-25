@@ -1,5 +1,7 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
   paginateListRoles,
   PutRolePolicyCommand,
   type Role,
@@ -21,10 +23,13 @@ import {
   paginateDescribeDBProxyTargets,
   RegisterDBProxyTargetsCommand,
   type UserAuthConfig,
+  type UserAuthConfigInfo,
 } from '@aws-sdk/client-rds';
+import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { RdsContext } from '../rds-context.js';
 import { type EndpointDto, parseHostPort, toEndpointDto } from '../shared/endpoint.js';
 import { type TagDto, toIsoString } from '../shared/rds-dtos.js';
+import { editIdList } from '../shared/shared-service.js';
 
 export const RDS_SERVICE_PRINCIPAL = 'rds.amazonaws.com';
 export const DEFAULT_TARGET_GROUP = 'default';
@@ -280,6 +285,7 @@ async function createProxyRole(
   context: RdsContext,
   roleName: string,
   secretArns: readonly string[],
+  onFailure: OnFailure,
 ): Promise<string> {
   const created = await context.iam().send(
     new CreateRoleCommand({
@@ -297,13 +303,15 @@ async function createProxyRole(
       }),
     }),
   );
-  await context.iam().send(
-    new PutRolePolicyCommand({
-      RoleName: roleName,
-      PolicyName: PROXY_POLICY_NAME,
-      PolicyDocument: proxySecretsPolicy(secretArns),
-    }),
+  onFailure(
+    () => context.iam().send(new DeleteRoleCommand({ RoleName: roleName })),
+    `The IAM role ${roleName} stays.`,
   );
+  const policy = { RoleName: roleName, PolicyName: PROXY_POLICY_NAME };
+  await context
+    .iam()
+    .send(new PutRolePolicyCommand({ ...policy, PolicyDocument: proxySecretsPolicy(secretArns) }));
+  onFailure(() => context.iam().send(new DeleteRolePolicyCommand(policy)));
   return created.Role?.Arn ?? '';
 }
 
@@ -335,11 +343,22 @@ function hasPoolSettings(pool: ConnectionPoolInput): boolean {
 /**
  * CreateDBProxy, then the target group's pool settings, then RegisterDBProxyTargets, as the
  * console's Create proxy does. A new role is created first, with access to the chosen secrets.
+ * When a step fails, what the earlier ones made is deleted again.
  */
-export async function createProxy(context: RdsContext, input: CreateProxyInput): Promise<ProxyDto> {
+export function createProxy(context: RdsContext, input: CreateProxyInput): Promise<ProxyDto> {
+  return withReportedRollback('Delete it before you try again.', (onFailure) =>
+    createProxySteps(context, input, onFailure),
+  );
+}
+
+async function createProxySteps(
+  context: RdsContext,
+  input: CreateProxyInput,
+  onFailure: OnFailure,
+): Promise<ProxyDto> {
   const roleArn =
     input.role.mode === 'new'
-      ? await createProxyRole(context, input.role.roleName, input.secretArns)
+      ? await createProxyRole(context, input.role.roleName, input.secretArns, onFailure)
       : input.role.roleArn;
   const created = await context.rds().send(
     new CreateDBProxyCommand({
@@ -355,6 +374,7 @@ export async function createProxy(context: RdsContext, input: CreateProxyInput):
       Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
     }),
   );
+  onFailure(() => deleteProxy(context, input.name), `The proxy ${input.name} stays.`);
   if (hasPoolSettings(input.connectionPool)) {
     await modifyTargetGroup(context, input.name, DEFAULT_TARGET_GROUP, input.connectionPool);
   }
@@ -376,36 +396,111 @@ export interface ModifyProxyInput {
   debugLogging?: boolean;
   roleArn?: string;
   securityGroupIds?: string[];
-  auth?: ProxyAuthInput;
+  /** Only the authentication settings that the user changed. */
+  auth?: Partial<ProxyAuthInput>;
+  /** The changed settings of the target group's connection pool. */
+  connectionPool?: ConnectionPoolInput;
+  /** What the form was opened with, for the lists that RDS replaces as a whole. */
+  loaded?: { secretArns: string[]; securityGroupIds: string[] };
 }
 
+/**
+ * RDS replaces the authentication entries as a whole. An entry that stays keeps what the form does
+ * not know, such as its description, and its own settings unless the user changed them.
+ */
+function editAuthConfigs(
+  current: UserAuthConfigInfo[],
+  auth: Partial<ProxyAuthInput>,
+  loaded: ModifyProxyInput['loaded'],
+): UserAuthConfig[] {
+  const settings = {
+    ...(auth.iamAuth ? { IAMAuth: auth.iamAuth } : {}),
+    ...(auth.clientPasswordAuthType ? { ClientPasswordAuthType: auth.clientPasswordAuthType } : {}),
+  };
+  const currentArns = current.flatMap((entry) => entry.SecretArn ?? []);
+  const secretArns = auth.secretArns
+    ? editIdList(currentArns, loaded?.secretArns, auth.secretArns)
+    : currentArns;
+  const kept = current.filter((entry) => !entry.SecretArn || secretArns.includes(entry.SecretArn));
+  const added = secretArns.filter((secretArn) => !currentArns.includes(secretArn));
+  const [first] = current;
+  return [
+    ...kept.map((entry) => ({ ...entry, ...settings })),
+    ...added.map((secretArn) => ({
+      AuthScheme: 'SECRETS' as const,
+      SecretArn: secretArn,
+      IAMAuth: first?.IAMAuth,
+      ClientPasswordAuthType: first?.ClientPasswordAuthType,
+      ...settings,
+    })),
+  ];
+}
+
+/** Saves the pool first, under the current name, then the proxy, which may get a new one. */
 export async function modifyProxy(
   context: RdsContext,
   name: string,
-  input: ModifyProxyInput,
+  { connectionPool, loaded, ...input }: ModifyProxyInput,
 ): Promise<ProxyDto> {
-  const result = await context.rds().send(
-    new ModifyDBProxyCommand({
-      DBProxyName: name,
-      NewDBProxyName: input.newName,
-      IdleClientTimeout: input.idleClientTimeout,
-      RequireTLS: input.requireTls,
-      DebugLogging: input.debugLogging,
-      RoleArn: input.roleArn,
-      SecurityGroups: input.securityGroupIds,
-      Auth: input.auth ? toUserAuthConfigs(input.auth) : undefined,
-    }),
+  const { DBProxies } = await context
+    .rds()
+    .send(new DescribeDBProxiesCommand({ DBProxyName: name }));
+  const current = DBProxies?.[0];
+  if (!current) throw proxyNotFound(name);
+  const hasProxyChanges = Object.values(input).some((value) => value !== undefined);
+
+  return withReportedRollback(
+    `The new connection pool settings of ${name} stay.`,
+    async (onFailure) => {
+      if (connectionPool && hasPoolSettings(connectionPool)) {
+        await editConnectionPool(context, name, connectionPool, onFailure);
+      }
+      if (!hasProxyChanges) return toProxyDto(current, context.emulatorHost);
+      const result = await context.rds().send(
+        new ModifyDBProxyCommand({
+          DBProxyName: name,
+          NewDBProxyName: input.newName,
+          IdleClientTimeout: input.idleClientTimeout,
+          RequireTLS: input.requireTls,
+          DebugLogging: input.debugLogging,
+          RoleArn: input.roleArn,
+          SecurityGroups:
+            input.securityGroupIds &&
+            editIdList(
+              current.VpcSecurityGroupIds ?? [],
+              loaded?.securityGroupIds,
+              input.securityGroupIds,
+            ),
+          Auth: input.auth && editAuthConfigs(current.Auth ?? [], input.auth, loaded),
+        }),
+      );
+      return toProxyDto(result.DBProxy ?? { DBProxyName: name }, context.emulatorHost);
+    },
   );
-  return toProxyDto(result.DBProxy ?? { DBProxyName: name }, context.emulatorHost);
 }
 
-export function modifyProxyTargetGroup(
+async function editConnectionPool(
   context: RdsContext,
-  name: string,
-  targetGroupName: string,
+  proxyName: string,
   pool: ConnectionPoolInput,
-): Promise<ProxyTargetGroupDto> {
-  return modifyTargetGroup(context, name, targetGroupName, pool);
+  onFailure: OnFailure,
+): Promise<void> {
+  const groups = await listTargetGroups(context, proxyName);
+  const group = groups.find(({ isDefault }) => isDefault) ?? groups[0];
+  const groupName = group?.name ?? DEFAULT_TARGET_GROUP;
+  const stored: ConnectionPoolInput = {
+    maxConnectionsPercent: group?.maxConnectionsPercent ?? undefined,
+    maxIdleConnectionsPercent: group?.maxIdleConnectionsPercent ?? undefined,
+    connectionBorrowTimeout: group?.connectionBorrowTimeout ?? undefined,
+    initQuery: group?.initQuery ?? '',
+  };
+  // The emulator checks the idle connections against the maximum that it is sent
+  const idle =
+    pool.maxConnectionsPercent === undefined
+      ? {}
+      : { maxIdleConnectionsPercent: stored.maxIdleConnectionsPercent };
+  await modifyTargetGroup(context, proxyName, groupName, { ...idle, ...pool });
+  onFailure(() => modifyTargetGroup(context, proxyName, groupName, stored));
 }
 
 export async function deleteProxy(context: RdsContext, name: string): Promise<void> {

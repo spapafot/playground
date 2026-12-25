@@ -25,6 +25,11 @@ export interface SubnetGroupInput {
   subnetIds: string[];
 }
 
+export interface ModifySubnetGroupInput extends SubnetGroupInput {
+  /** What the form was opened with: the API applies the difference. */
+  loaded: Omit<SubnetGroupInput, 'name'>;
+}
+
 export interface ParameterGroup {
   name: string;
   arn: string;

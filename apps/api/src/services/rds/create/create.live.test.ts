@@ -7,6 +7,7 @@ import {
   DescribeDBClustersCommand,
   DescribeDBInstancesCommand,
   RDSClient,
+  waitUntilDBClusterAvailable,
   waitUntilDBInstanceAvailable,
   waitUntilDBSnapshotAvailable,
 } from '@aws-sdk/client-rds';
@@ -186,6 +187,18 @@ describeLive('RDS create routes (live)', () => {
       `${clusterId}-instance-1`,
       expect.stringMatching(new RegExp(`^${clusterId}-instance-1-us-east-1[b-c]$`)),
     ]);
+
+    // Another maximum leaves the minimum alone
+    await waitUntilDBClusterAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBClusterIdentifier: clusterId },
+    );
+    await send('PATCH', `/db-clusters/${clusterId}`, {
+      applyImmediately: true,
+      serverlessV2Scaling: { maxCapacity: 4 },
+    });
+    const { body } = await send<{ cluster: DbClusterDto }>('GET', `/db-clusters/${clusterId}`);
+    expect(body.cluster.serverlessV2Scaling).toMatchObject({ minCapacity: 0.5, maxCapacity: 4 });
   });
 
   it('should keep a change pending until it is applied immediately', async () => {
@@ -209,6 +222,32 @@ describeLive('RDS create routes (live)', () => {
     const { body } = await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`);
     expect(body.instance.instanceClass).toBe('db.t4g.small');
     expect(body.instance.pendingModifiedValues).toEqual({});
+  });
+
+  it('should keep a security group that was added since the form was opened', async () => {
+    // Arrange: the default group stays in place, the other two are only names to the emulator
+    const read = async () =>
+      (await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`)).body.instance;
+    const opened = (await read()).securityGroups.map((group) => group.id);
+    const elsewhere = 'sg-00000000000000abc';
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: true,
+      vpcSecurityGroupIds: [...opened, elsewhere],
+    });
+    await waitForInstance(postgresId);
+
+    // Act
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: true,
+      vpcSecurityGroupIds: [...opened, 'sg-00000000000000def'],
+      loaded: { vpcSecurityGroupIds: opened },
+    });
+    await waitForInstance(postgresId);
+
+    // Assert
+    expect((await read()).securityGroups.map((group) => group.id).sort()).toEqual(
+      [...opened, elsewhere, 'sg-00000000000000def'].sort(),
+    );
   });
 
   it('should answer the valid storage modifications', async () => {

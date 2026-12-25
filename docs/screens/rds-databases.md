@@ -126,7 +126,7 @@ Container "Instance" in four columns (convention):
 
 ### Tags
 
-"Tags (`<n>`)" (`TagsTable`) with "Manage tags", which opens a modal with the tag editor and "Save" (convention).
+"Tags (`<n>`)" (`TagsTable`) with "Manage tags", which opens a modal with the tag editor and "Save" (convention). Only the changed tags are saved, tags that start with `aws:` are shown but cannot be edited, and a refused save stays in the modal with the reason.
 
 ## DB cluster details (built without a capture)
 

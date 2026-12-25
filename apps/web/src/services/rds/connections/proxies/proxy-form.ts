@@ -246,9 +246,5 @@ export function changedPool(
     changes.connectionBorrowTimeout = Number(values.connectionBorrowTimeout);
   }
   if (values.initQuery !== before.initQuery) changes.initQuery = values.initQuery;
-  // The emulator checks idle against the maximum it is sent, so a lower maximum carries both
-  if (changes.maxConnectionsPercent !== undefined) {
-    changes.maxIdleConnectionsPercent = Number(values.maxIdleConnectionsPercent);
-  }
   return Object.keys(changes).length > 0 ? changes : null;
 }

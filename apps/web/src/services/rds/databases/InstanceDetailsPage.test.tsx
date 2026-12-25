@@ -198,8 +198,38 @@ describe('InstanceDetailsPage', () => {
     // Assert
     expect(await screen.findByText('Successfully updated the tags of lc-pg.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', '/api/rds/tags')).toEqual([
-      { resourceArn: instance.arn, tags: [{ key: 'team', value: 'platform' }] },
+      {
+        resourceArn: instance.arn,
+        tags: [{ key: 'team', value: 'platform' }],
+        loaded: [{ key: 'team', value: 'data' }],
+      },
     ]);
+  });
+
+  it('should keep the Manage tags dialog open with the reason when the save fails', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const instance = createInstance(INSTANCE_ID);
+    mockInstance(instance, {
+      [`/api/rds/tags?resourceArn=${encodeURIComponent(instance.arn)}`]: {
+        body: { tags: [{ key: 'team', value: 'data' }] },
+      },
+      'PUT /api/rds/tags': {
+        status: 400,
+        body: { error: { code: 'InvalidParameterValue', message: 'Too many tags.' } },
+      },
+    });
+    renderApp(`${DETAILS_PATH}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    fireEvent.change(dialog.getByDisplayValue('data'), { target: { value: 'platform' } });
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await dialog.findByText('Too many tags.')).toBeInTheDocument();
+    expect(dialog.getByDisplayValue('platform')).toBeInTheDocument();
   });
 
   it('should delete with a final snapshot and return to the list', async () => {

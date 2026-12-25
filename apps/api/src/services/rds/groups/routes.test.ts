@@ -129,6 +129,32 @@ describe('RDS groups routes', () => {
       });
     });
 
+    it('should keep a subnet and a description that changed since the form was opened', async () => {
+      rdsMock.on(DescribeDBSubnetGroupsCommand).resolves({
+        DBSubnetGroups: [
+          {
+            DBSubnetGroupName: 'lc-rds-groups-a',
+            DBSubnetGroupDescription: 'Changed elsewhere',
+            Subnets: [{ SubnetIdentifier: SUBNET_A }, { SubnetIdentifier: 'subnet-elsewhere' }],
+          },
+        ],
+      });
+      rdsMock.on(ModifyDBSubnetGroupCommand).resolves({ DBSubnetGroup: {} });
+
+      const response = await callRoute(routes(), '/subnet-groups/lc-rds-groups-a', 'PATCH', {
+        description: 'Before',
+        subnetIds: [SUBNET_A, SUBNET_B],
+        loaded: { description: 'Before', subnetIds: [SUBNET_A] },
+      });
+
+      expect(response.status).toBe(200);
+      expect(rdsMock.commandCalls(ModifyDBSubnetGroupCommand)[0]?.args[0].input).toEqual({
+        DBSubnetGroupName: 'lc-rds-groups-a',
+        DBSubnetGroupDescription: 'Changed elsewhere',
+        SubnetIds: [SUBNET_A, 'subnet-elsewhere', SUBNET_B],
+      });
+    });
+
     it('should answer 409 with the message for a group in use', async () => {
       rdsMock
         .on(DeleteDBSubnetGroupCommand)
@@ -224,6 +250,32 @@ describe('RDS groups routes', () => {
         ParameterName: 'parameter_0',
         ParameterValue: '1',
         ApplyMethod: 'pending-reboot',
+      });
+    });
+
+    it('should say how many parameters were saved when a later batch fails', async () => {
+      rdsMock
+        .on(ModifyDBParameterGroupCommand)
+        .resolvesOnce({})
+        .rejects(rdsFault('InvalidParameterValue', 400, 'Invalid parameter value.'));
+      const parameters = Array.from({ length: PARAMETERS_PER_MODIFY + 1 }, (_, index) => ({
+        name: `parameter_${index}`,
+        value: '1',
+        applyMethod: 'immediate',
+      }));
+
+      const response = await callRoute(
+        routes(),
+        '/parameter-groups/lc-rds-groups-d/parameters',
+        'PATCH',
+        { parameters },
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({
+        message: expect.stringContaining(
+          `${PARAMETERS_PER_MODIFY} of the ${PARAMETERS_PER_MODIFY + 1} parameters were saved.`,
+        ),
       });
     });
 

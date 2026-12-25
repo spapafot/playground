@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { RdsAreaRoutes, RdsContext } from '../rds-context.js';
 import {
   copyOptionGroup,
@@ -75,7 +76,10 @@ const createSubnetGroupSchema = z.object({
   subnetIds,
 });
 
-const modifySubnetGroupSchema = z.object({ description, subnetIds });
+const modifySubnetGroupSchema = editBody(
+  { description, subnetIds },
+  z.object({ description: z.string(), subnetIds: z.array(z.string()) }),
+);
 
 const createParameterGroupSchema = z.object({
   name: groupIdentifier,

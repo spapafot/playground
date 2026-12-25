@@ -31,7 +31,7 @@ Built without a capture (from console conventions and the AWS documentation):
 | `/rds/proxies`                        | Proxies                      | `GET /proxies`, `DELETE /proxies/:name`                                                                                     |
 | `/rds/proxies/create`                 | Create proxy                 | `POST /proxies`, `GET /proxies/options/secrets`, `GET /proxies/options/service-roles`                                       |
 | `/rds/proxies/:name`                  | Proxy details                | `GET /proxies/:name`, `GET /proxies/:name/target-groups`, `GET /proxies/:name/targets`                                      |
-| `/rds/proxies/:name/edit`             | Modify proxy                 | `PATCH /proxies/:name`, `PATCH /proxies/:name/target-groups/default`                                                        |
+| `/rds/proxies/:name/edit`             | Modify proxy                 | `PATCH /proxies/:name`                                                                                                      |
 | `/rds/zero-etl`                       | Zero-ETL integrations        | `GET /integrations`, `DELETE /integrations/:name`                                                                           |
 | `/rds/zero-etl/create`                | Create zero-ETL integration  | `POST /integrations`                                                                                                        |
 | `/rds/zero-etl/:id`                   | Integration details          | `GET /integrations/:name`                                                                                                   |
@@ -110,7 +110,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
   - "Additional connectivity configuration" (expandable): "VPC security group", the EC2 `SecurityGroupMultiselect` of the VPC (optional; the emulator does not check the ids).
 - **Advanced configuration**: "Activate enhanced logging" checkbox, "Enhanced logging records the proxy's activity to help you debug connection issues." (`DebugLogging`).
 - **Tags** (shared `TagsEditor`).
-- Create sends CreateDBProxy (with the role, the secrets as `Auth` entries, subnets, groups, TLS, timeout, logging, tags), then ModifyDBProxyTargetGroup when the pool settings differ from the defaults, then RegisterDBProxyTargets with the database. A target that cannot be registered leaves the proxy in place; the error is shown.
+- Create sends CreateDBProxy (with the role, the secrets as `Auth` entries, subnets, groups, TLS, timeout, logging, tags), then ModifyDBProxyTargetGroup when the pool settings differ from the defaults, then RegisterDBProxyTargets with the database. When a step fails, the new proxy and the new role are deleted again and the error is shown; it also says what stays when a delete fails.
 
 ### Proxy details (built without a capture)
 
@@ -128,6 +128,8 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Proxy configuration": "Proxy identifier" (ModifyDBProxy `NewDBProxyName`), "Idle client connection timeout".
 - "Target group configuration": the pool fields of Create (ModifyDBProxyTargetGroup).
 - "Authentication": "IAM role" (an existing role), "Secrets Manager secrets", "Client authentication type", "IAM authentication". The role must allow every chosen secret, or the targets turn `AUTH_FAILURE`: Playground does not change role policies on modify.
+- It sends only the changed settings. RDS replaces the secrets and the security groups as whole lists, so the API adds and removes only what the user added and removed; a secret that stays keeps its description and its own authentication settings. The pool is saved first, under the current name, and is put back when the proxy cannot be modified.
+- A secret, role or group that is not in the lists stays visible. A proxy without a role or a secret can still be modified.
 - "Connectivity": "Require Transport Layer Security", "VPC security group".
 - "Advanced configuration": "Activate enhanced logging".
 - Only changed values are sent.
@@ -182,7 +184,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 
 ### Modify zero-ETL integration (built without a capture)
 
-ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page.
+ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page. Only the changed settings are sent.
 
 ### Delete (convention)
 

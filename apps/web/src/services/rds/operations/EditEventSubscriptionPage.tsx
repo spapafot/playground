@@ -1,14 +1,92 @@
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
-import { formFromSubscription, toSubscriptionInput } from './event-subscription-form';
+import {
+  editErrors,
+  formFromSubscription,
+  reapplySubscription,
+  replacedSettings,
+  subscriptionChanges,
+} from './event-subscription-form';
 import { EventSubscriptionFormPage } from './EventSubscriptionFormPage';
-import { useEventSubscription, useModifyEventSubscription } from './operations-queries';
+import {
+  operationsKeys,
+  useEventSubscription,
+  useModifyEventSubscription,
+} from './operations-queries';
+import type { EventSubscription } from './operations-types';
+
+function EditForm({ openedWith }: { openedWith: EventSubscription }) {
+  const { name } = openedWith;
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const modifySubscription = useModifyEventSubscription();
+  const {
+    state: stored,
+    opened,
+    values,
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(
+    operationsKeys.subscription(name),
+    openedWith,
+    formFromSubscription,
+    reapplySubscription,
+  );
+  const replaced = replacedSettings(values, stored);
+
+  function submit(): void {
+    const input = subscriptionChanges(values, stored);
+    if (!input) {
+      navigate(rdsPaths.eventSubscriptions);
+      return;
+    }
+    modifySubscription.mutate(
+      { name, input },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully modified event subscription ${name}.` });
+          navigate(rdsPaths.eventSubscriptions);
+        },
+        onError: (error) => {
+          if (!reloadAfter(error)) reportError(error, 'Failed to modify event subscription');
+        },
+      },
+    );
+  }
+
+  return (
+    <EventSubscriptionFormPage
+      title="Edit event subscription"
+      state={values}
+      onChange={change}
+      errors={editErrors(values, opened)}
+      alert={
+        hasChanged && (
+          <ChangedElsewhereAlert setting="The event subscription">
+            The settings that you left alone now show the new values.
+            {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
+          </ChangedElsewhereAlert>
+        )
+      }
+      submitLabel="Edit"
+      isSubmitting={modifySubscription.isPending}
+      isEdit
+      onCancel={() => navigate(rdsPaths.eventSubscriptions)}
+      onSubmit={submit}
+    />
+  );
+}
 
 /**
  * Built without a capture: the create form with the name fixed. The AWS documentation names
@@ -16,13 +94,9 @@ import { useEventSubscription, useModifyEventSubscription } from './operations-q
  */
 export function EditEventSubscriptionPage() {
   const name = useParams().name ?? '';
-  const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const subscription = useEventSubscription(name);
-  const modifySubscription = useModifyEventSubscription();
+  const openedWith = freshData(subscription);
 
-  if (subscription.isPending) return <LoadingState text="Loading event subscription" />;
   if (isNotFound(subscription.error)) {
     return (
       <NotFoundState
@@ -33,7 +107,7 @@ export function EditEventSubscriptionPage() {
       />
     );
   }
-  if (subscription.error) {
+  if (subscription.error && !openedWith) {
     return (
       <ResourceErrorAlert
         error={subscription.error}
@@ -43,29 +117,6 @@ export function EditEventSubscriptionPage() {
     );
   }
 
-  return (
-    <EventSubscriptionFormPage
-      title="Edit event subscription"
-      initialState={formFromSubscription(subscription.data)}
-      submitLabel="Edit"
-      isSubmitting={modifySubscription.isPending}
-      isEdit
-      onCancel={() => navigate(rdsPaths.eventSubscriptions)}
-      onSubmit={(state) =>
-        modifySubscription.mutate(
-          { name, input: toSubscriptionInput(state) },
-          {
-            onSuccess: () => {
-              notify({
-                type: 'success',
-                content: `Successfully modified event subscription ${name}.`,
-              });
-              navigate(rdsPaths.eventSubscriptions);
-            },
-            onError: (error) => reportError(error, 'Failed to modify event subscription'),
-          },
-        )
-      }
-    />
-  );
+  if (!openedWith) return <LoadingState text="Loading event subscription" />;
+  return <EditForm openedWith={openedWith} />;
 }

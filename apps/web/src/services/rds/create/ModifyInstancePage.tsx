@@ -12,7 +12,7 @@ import { rdsPaths } from '../rds-paths';
 import { useDbInstance } from '../rds-queries';
 import type { DbInstance } from '../rds-types';
 import { useModifyDbInstance } from './create-queries';
-import { formFromInstance, hasErrors, validateDatabaseForm } from './database-form';
+import { formFromInstance, hasErrors, modifyErrors } from './database-form';
 import {
   BackupFields,
   DeletionProtectionField,
@@ -57,7 +57,7 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
 
   function next(event: FormEvent) {
     event.preventDefault();
-    const validation = validateDatabaseForm(form, {
+    const validation = modifyErrors(initial, form, {
       kind: 'instance',
       credentials: 'modify',
       storage: true,

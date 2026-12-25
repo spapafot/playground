@@ -184,6 +184,21 @@ describeLive('RDS operations routes (live)', () => {
     });
     expect(subscription.createdTime).toMatch(/Z$/);
 
+    // An edit that was opened before keeps them, and one that contradicts them is refused
+    const loaded = { sourceType: 'db-instance', sourceIds: [], eventCategories: [] };
+    const enabled = await send(`/event-subscriptions/${subscriptionName}`, 'PATCH', {
+      enabled: true,
+      loaded,
+    });
+    const refused = await send(`/event-subscriptions/${subscriptionName}`, 'PATCH', {
+      eventCategories: ['backup'],
+      loaded,
+    });
+    expect(((await enabled.json()) as { subscription: EventSubscriptionDto }).subscription).toEqual(
+      expect.objectContaining({ enabled: true, sourceIds: [instanceId] }),
+    );
+    expect(refused.status).toBe(409);
+
     // Delete
     const deleted = await send(`/event-subscriptions/${subscriptionName}`, 'DELETE');
     expect(deleted.status).toBe(204);

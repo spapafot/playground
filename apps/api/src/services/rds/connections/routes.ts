@@ -26,7 +26,6 @@ import {
   listTargetGroups,
   listTargets,
   modifyProxy,
-  modifyProxyTargetGroup,
   PROXY_ENGINE_FAMILIES,
 } from './proxies-service.js';
 import { createQueryEditorCredentials, runStatement } from './query-editor-service.js';
@@ -132,7 +131,11 @@ const modifyProxySchema = z.object({
   debugLogging: z.boolean().optional(),
   roleArn: arnField.optional(),
   securityGroupIds: z.array(z.string().startsWith('sg-')).optional(),
-  auth: z.object(authFields).optional(),
+  auth: z.object(authFields).partial().optional(),
+  connectionPool: connectionPoolSchema.optional(),
+  loaded: z
+    .object({ secretArns: z.array(z.string()), securityGroupIds: z.array(z.string()) })
+    .optional(),
 });
 
 const insightsParamSchema = z.object({ resourceId: z.string().regex(/^db-[A-Za-z0-9]+$/) });
@@ -219,20 +222,6 @@ export const createConnectionsRoutes: RdsAreaRoutes = (context) => {
 
   routes.get('/proxies/:name/target-groups', async (c) =>
     c.json({ targetGroups: await listTargetGroups(context, c.req.param('name')) }),
-  );
-
-  routes.patch(
-    '/proxies/:name/target-groups/:group',
-    validate('json', connectionPoolSchema),
-    async (c) =>
-      c.json({
-        targetGroup: await modifyProxyTargetGroup(
-          context,
-          c.req.param('name'),
-          c.req.param('group'),
-          c.req.valid('json'),
-        ),
-      }),
   );
 
   routes.get('/proxies/:name/targets', async (c) =>

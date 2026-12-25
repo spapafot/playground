@@ -7,13 +7,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
 import { useDbCluster, useDbInstances } from '../rds-queries';
 import type { DbCluster, DbInstance } from '../rds-types';
 import { useModifyDbCluster } from './create-queries';
-import { formFromCluster, hasErrors, validateDatabaseForm } from './database-form';
+import { formFromCluster, hasErrors, modifyErrors } from './database-form';
 import {
   BackupFields,
   ClusterParameterGroupField,
@@ -57,7 +58,7 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
 
   function next(event: FormEvent) {
     event.preventDefault();
-    const validation = validateDatabaseForm(form, {
+    const validation = modifyErrors(initial, form, {
       kind: 'cluster',
       credentials: 'modify',
       storage: false,
@@ -181,10 +182,11 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
 
 /** Waits for the instance list too: the writer's class says whether the cluster is serverless. */
 function ClusterWithWriter({ cluster }: { cluster: DbCluster }) {
-  const instances = useDbInstances();
-  if (instances.isPending) return null;
+  const query = useDbInstances();
+  const instances = freshData(query);
+  if (!instances && !query.isError) return null;
   const writerId = cluster.members.find((member) => member.isWriter)?.instanceId;
-  const writer = instances.data?.find((instance) => instance.id === writerId);
+  const writer = instances?.find((instance) => instance.id === writerId);
   return <ModifyClusterForm cluster={cluster} writer={writer} />;
 }
 

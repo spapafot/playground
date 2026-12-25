@@ -89,7 +89,7 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 
 ### Edit DB subnet group (built without a capture)
 
-- The create form with the name and VPC read-only ("Edit DB subnet group"); Description, Availability Zones and Subnets editable; "Cancel", "Save" (primary). It sends ModifyDBSubnetGroup with the description and the full subnet list.
+- The create form with the name and VPC read-only ("Edit DB subnet group"); Description, Availability Zones and Subnets editable; "Cancel", "Save" (primary). ModifyDBSubnetGroup replaces the description and the full subnet list, so the API applies only what the user changed to the current ones. A subnet that is gone from the VPC stays selected until the user removes it. "Save" without a change sends nothing.
 
 ## Parameter groups
 
@@ -127,7 +127,7 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 - The Parameters table with an input in "Values" for each modifiable parameter; non-modifiable ones stay plain text. Filter and pagination as on the details page; edited values survive paging.
 - An edited value is checked against "Allowed values" (a list such as `0,1` or a range such as `1-65535`): "Enter one of: `<values>`." / "Enter a value from `<min>` to `<max>`." (convention).
 - Values that break the rule are listed in a red alert "Some values are not allowed" above the table (they may sit on another page) and nothing is sent.
-- Footer "Cancel", "Save changes" (primary, disabled until a value changes). Only changed parameters are sent: dynamic ones with `immediate`, static ones with `pending-reboot`. Success returns to the details page with "Successfully modified `<name>`." (convention).
+- Footer "Cancel", "Save changes" (primary, disabled until a value changes). Only changed parameters are sent: dynamic ones with `immediate`, static ones with `pending-reboot`, in calls of 20. When a later call fails, the error says how many parameters were saved. Success returns to the details page with "Successfully modified `<name>`." (convention).
 
 ### Copy (convention)
 

@@ -155,6 +155,8 @@ describe('RDS shared routes', () => {
   describe('compareInstanceClasses', () => {
     it('should sort by family, then by size rather than by text', () => {
       const classes = [
+        'db.t3.metal',
+        'db.t3.12xlarge',
         'db.t3.2xlarge',
         'db.t3.large',
         'db.m5.large',
@@ -170,6 +172,8 @@ describe('RDS shared routes', () => {
         'db.t3.large',
         'db.t3.xlarge',
         'db.t3.2xlarge',
+        'db.t3.12xlarge',
+        'db.t3.metal',
       ]);
     });
   });
@@ -198,6 +202,34 @@ describe('RDS shared routes', () => {
         ResourceName: INSTANCE_ARN,
         Tags: [{ Key: 'keep', Value: 'changed' }],
       });
+    });
+
+    it('should save only what changed since the form was opened', async () => {
+      // Arrange: "elsewhere" was added after the form was opened
+      rdsMock.on(ListTagsForResourceCommand).resolves({
+        TagList: [
+          { Key: 'keep', Value: 'a' },
+          { Key: 'elsewhere', Value: 'b' },
+        ],
+      });
+      rdsMock.on(AddTagsToResourceCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes(), '/tags', 'PUT', {
+        resourceArn: INSTANCE_ARN,
+        tags: [
+          { key: 'keep', value: 'a' },
+          { key: 'mine', value: 'c' },
+        ],
+        loaded: [{ key: 'keep', value: 'a' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(rdsMock.commandCalls(RemoveTagsFromResourceCommand)).toHaveLength(0);
+      expect(rdsMock.commandCalls(AddTagsToResourceCommand)[0]?.args[0].input.Tags).toEqual([
+        { Key: 'mine', Value: 'c' },
+      ]);
     });
   });
 });

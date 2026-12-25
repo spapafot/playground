@@ -8,13 +8,13 @@ import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RdsTags } from '../components/RdsTags';
 import { rdsPaths } from '../rds-paths';
 import { useDbClusters, useDbInstance, useDbInstances } from '../rds-queries';
 import type { DbInstance } from '../rds-types';
 import { InstanceConfigurationTab } from './details/ConfigurationTab';
 import { DatabasePageHeader } from './details/DatabasePageHeader';
 import { InstanceSummary } from './details/DatabaseSummary';
-import { DatabaseTagsTab } from './details/DatabaseTagsTab';
 import {
   type DatabaseTabId,
   databaseTab,
@@ -69,7 +69,11 @@ function InstanceDetails({ instance }: { instance: DbInstance }) {
             databaseTab('maintenance', <InstanceMaintenanceBackupsTab instance={instance} />),
             databaseTab(
               'tags',
-              <DatabaseTagsTab resourceArn={instance.arn} databaseId={instance.id} />,
+              <RdsTags
+                resourceArn={instance.arn}
+                resourceName={instance.id}
+                emptyDescription="This database has no tags."
+              />,
             ),
           ]}
         />

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -20,11 +21,13 @@ import {
   IntegrationIdentitySection,
 } from './zero-etl/IntegrationFields';
 
-function ModifyIntegrationForm({ integration }: { integration: Integration }) {
+function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const modifyIntegration = useModifyIntegration();
+  // The integration is read again meanwhile, and a change made elsewhere is not one to undo
+  const [integration] = useState(openedWith);
   const [identity, setIdentity] = useState({
     name: integration.name,
     description: integration.description ?? '',
@@ -96,7 +99,6 @@ export function EditIntegrationPage() {
   const { id: name = '' } = useParams();
   const integration = useIntegration(name);
 
-  if (integration.isPending) return <LoadingState text="Loading integration" />;
   if (isNotFound(integration.error)) {
     return (
       <NotFoundState
@@ -107,7 +109,8 @@ export function EditIntegrationPage() {
       />
     );
   }
-  if (integration.error) {
+  const openedWith = freshData(integration);
+  if (integration.error && !openedWith) {
     return (
       <ResourceErrorAlert
         error={integration.error}
@@ -116,5 +119,6 @@ export function EditIntegrationPage() {
       />
     );
   }
-  return <ModifyIntegrationForm integration={integration.data} />;
+  if (!openedWith) return <LoadingState text="Loading integration" />;
+  return <ModifyIntegrationForm openedWith={openedWith} />;
 }

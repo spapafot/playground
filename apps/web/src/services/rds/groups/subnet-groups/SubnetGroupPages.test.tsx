@@ -184,10 +184,34 @@ describe('Subnet groups', () => {
       // Assert
       await waitFor(() =>
         expect(getRequestBodies(fetchMock, 'PATCH', `${LIST_API}/lc-edit`)).toEqual([
-          { description: 'Changed', subnetIds: [SUBNET_A, SUBNET_B, SUBNET_C] },
+          {
+            description: 'Changed',
+            subnetIds: [SUBNET_A, SUBNET_B, SUBNET_C],
+            loaded: { description: 'lc-edit description', subnetIds: [SUBNET_A, SUBNET_B] },
+          },
         ]),
       );
       expect(await screen.findByText('Successfully modified lc-edit.')).toBeInTheDocument();
+    });
+
+    it('should keep a subnet that is gone from the VPC, and save nothing without a change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const group = createSubnetGroup('lc-edit', [SUBNET_A, SUBNET_B, 'subnet-gone']);
+      const fetchMock = mockApi({
+        ...networkRoutes,
+        [`${LIST_API}/lc-edit`]: { body: { subnetGroup: group } },
+      });
+      renderApp('/rds/subnet-groups/lc-edit/edit');
+      expect(await screen.findByRole('cell', { name: 'subnet-gone' })).toBeInTheDocument();
+      await screen.findByRole('cell', { name: SUBNET_B });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { level: 1, name: 'lc-edit' })).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', `${LIST_API}/lc-edit`)).toEqual([]);
     });
 
     it('should say when the group does not exist', async () => {

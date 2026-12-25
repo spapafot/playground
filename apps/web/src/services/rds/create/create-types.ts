@@ -221,6 +221,8 @@ export interface LogExportsChange {
 }
 
 interface ModifyCommonRequest extends BackupRequest {
+  /** The security groups that the form was opened with: the API applies the difference. */
+  loaded?: { vpcSecurityGroupIds: string[] };
   applyImmediately: boolean;
   newId?: string;
   engineVersion?: string;
@@ -254,7 +256,8 @@ export interface ModifyInstanceRequest extends ModifyCommonRequest {
 
 export interface ModifyClusterRequest extends ModifyCommonRequest {
   storageType?: AuroraStorageType;
-  serverlessV2Scaling?: ServerlessV2Scaling;
+  /** Only the end of the range that was changed. */
+  serverlessV2Scaling?: Partial<ServerlessV2Scaling>;
   enableHttpEndpoint?: boolean;
   clusterParameterGroupName?: string;
 }

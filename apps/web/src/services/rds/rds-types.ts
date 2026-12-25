@@ -170,3 +170,10 @@ export interface OrderableInstanceClass {
   supportsIamDatabaseAuthentication: boolean;
   availabilityZones: string[];
 }
+
+export interface SaveTagsInput {
+  resourceArn: string;
+  tags: Tag[];
+  /** The tags that the form was opened with: the API saves the difference. */
+  loaded: Tag[];
+}

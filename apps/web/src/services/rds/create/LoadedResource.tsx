@@ -2,6 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { type ApiError, isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -13,12 +14,12 @@ interface LoadedResourceProps<Data> {
   id: string;
   backHref: string;
   backText: string;
-  children: (data: Data) => ReactNode;
+  children: (data: NonNullable<Data>) => ReactNode;
 }
 
 /**
  * The loading, not found and error states of a page that edits one resource; renders the form
- * once the resource is loaded, so the form starts from its values.
+ * once the resource was read again, so the form starts from its current values.
  */
 export function LoadedResource<Data>({
   query,
@@ -28,8 +29,8 @@ export function LoadedResource<Data>({
   backText,
   children,
 }: LoadedResourceProps<Data>) {
-  if (query.isPending) return <LoadingState text={`Loading ${noun}`} />;
-  if (query.error) {
+  const data = freshData(query);
+  if (query.error && !data) {
     if (isNotFound(query.error)) {
       return (
         <NotFoundState
@@ -48,5 +49,6 @@ export function LoadedResource<Data>({
       />
     );
   }
-  return <>{children(query.data)}</>;
+  if (!data) return <LoadingState text={`Loading ${noun}`} />;
+  return <>{children(data)}</>;
 }

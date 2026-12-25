@@ -77,6 +77,35 @@ describe('ModifyInstancePage', () => {
     ).toBeChecked();
   });
 
+  it('should send only the changed retention, and not the monitoring settings next to it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const instance = dbInstance({
+      databaseInsightsMode: 'standard',
+      performanceInsightsEnabled: true,
+      performanceInsightsRetentionPeriod: 7,
+    });
+    const fetchMock = mockApi({
+      ...instanceRoutes(),
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+      [`PATCH ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+    await user.click(await screen.findByRole('button', { name: /^Retention period/ }));
+    await user.click(await screen.findByRole('option', { name: /^1 month/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Modify DB instance' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
+        { applyImmediately: false, monitoring: { performanceInsightsRetentionPeriod: 31 } },
+      ]),
+    );
+  });
+
   it('should show the not found state for a missing instance', async () => {
     // Arrange
     mockApi({
@@ -120,6 +149,32 @@ describe('ModifyClusterPage', () => {
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-clusters/${CLUSTER_ID}`)).toEqual([
         { applyImmediately: false, enableHttpEndpoint: true },
+      ]),
+    );
+  });
+
+  it('should send only the end of the capacity range that changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...pickerRoutes(),
+      [`GET ${RDS}/db-clusters/${CLUSTER_ID}`]: { body: { cluster: dbCluster() } },
+      [`GET ${RDS}/db-instances`]: { body: { instances: [writerInstance()] } },
+      [`PATCH ${RDS}/db-clusters/${CLUSTER_ID}`]: { body: { cluster: dbCluster() } },
+    });
+    renderApp(`/rds/databases/clusters/${CLUSTER_ID}/modify`);
+    const maximum = await screen.findByRole('spinbutton', { name: /Maximum capacity \(ACUs\)/ });
+    await user.clear(maximum);
+    await user.type(maximum, '16');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Modify cluster' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-clusters/${CLUSTER_ID}`)).toEqual([
+        { applyImmediately: false, serverlessV2Scaling: { maxCapacity: 16 } },
       ]),
     );
   });

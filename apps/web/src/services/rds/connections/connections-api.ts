@@ -1,7 +1,6 @@
 import { request } from '../../../api/client';
 import { encode, RDS_API_PATH } from '../rds-api';
 import type {
-  ConnectionPoolInput,
   CreateIntegrationInput,
   CreateProxyInput,
   DimensionKey,
@@ -78,18 +77,6 @@ export const connectionsApi = {
 
   modifyProxy: async (name: string, input: ModifyProxyInput): Promise<Proxy> =>
     (await request<{ proxy: Proxy }>(proxyPath(name), { method: 'PATCH', body: input })).proxy,
-
-  modifyTargetGroup: async (
-    name: string,
-    targetGroupName: string,
-    pool: ConnectionPoolInput,
-  ): Promise<ProxyTargetGroup> =>
-    (
-      await request<{ targetGroup: ProxyTargetGroup }>(
-        proxyPath(name, `/target-groups/${encode(targetGroupName)}`),
-        { method: 'PATCH', body: pool },
-      )
-    ).targetGroup,
 
   deleteProxy: (name: string): Promise<void> =>
     request<void>(proxyPath(name), { method: 'DELETE' }),

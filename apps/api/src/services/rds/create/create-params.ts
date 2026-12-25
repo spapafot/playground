@@ -120,8 +120,14 @@ export interface LogExportsChange {
   disable: string[];
 }
 
+/** What Modify was opened with, for the lists that RDS replaces as a whole. */
+export interface LoadedDatabase {
+  vpcSecurityGroupIds: string[];
+}
+
 /** Only the members that change are sent; the web builds them from the summary step. */
 export interface ModifyInstanceInput extends MasterCredentialsInput, BackupInput {
+  loaded?: LoadedDatabase;
   applyImmediately: boolean;
   newId?: string;
   engineVersion?: string;
@@ -149,6 +155,7 @@ export interface ModifyInstanceInput extends MasterCredentialsInput, BackupInput
 }
 
 export interface ModifyClusterInput extends BackupInput {
+  loaded?: LoadedDatabase;
   applyImmediately: boolean;
   newId?: string;
   engineVersion?: string;
@@ -156,7 +163,8 @@ export interface ModifyClusterInput extends BackupInput {
   manageMasterPassword?: boolean;
   masterUserSecretKmsKeyId?: string;
   storageType?: 'aurora' | 'aurora-iopt1';
-  serverlessV2Scaling?: ServerlessV2ScalingInput;
+  /** RDS keeps the end of the range that is left out. */
+  serverlessV2Scaling?: Partial<ServerlessV2ScalingInput>;
   vpcSecurityGroupIds?: string[];
   port?: number;
   enableHttpEndpoint?: boolean;
@@ -211,15 +219,14 @@ function nonEmpty<Item>(items: Item[] | undefined): Item[] | undefined {
 /** The Performance Insights members CreateDBInstance, the replica and ModifyDB* share. */
 export function monitoringParams(monitoring: MonitoringInput | undefined) {
   if (!monitoring) return {};
+  const isOff = monitoring.performanceInsights === false;
   return {
     DatabaseInsightsMode: monitoring.databaseInsightsMode,
     EnablePerformanceInsights: monitoring.performanceInsights,
-    PerformanceInsightsRetentionPeriod: monitoring.performanceInsights
-      ? monitoring.performanceInsightsRetentionPeriod
-      : undefined,
-    PerformanceInsightsKMSKeyId: monitoring.performanceInsights
-      ? monitoring.performanceInsightsKmsKeyId
-      : undefined,
+    PerformanceInsightsRetentionPeriod: isOff
+      ? undefined
+      : monitoring.performanceInsightsRetentionPeriod,
+    PerformanceInsightsKMSKeyId: isOff ? undefined : monitoring.performanceInsightsKmsKeyId,
   };
 }
 
@@ -312,7 +319,7 @@ export function createInstanceParams(input: CreateInstanceInput): CreateDBInstan
   };
 }
 
-export function scalingParams(scaling: ServerlessV2ScalingInput | undefined) {
+export function scalingParams(scaling: Partial<ServerlessV2ScalingInput> | undefined) {
   return scaling
     ? { MinCapacity: scaling.minCapacity, MaxCapacity: scaling.maxCapacity }
     : undefined;

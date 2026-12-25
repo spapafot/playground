@@ -133,13 +133,15 @@ const createInstanceSchema = z.object({
   monitoring: monitoringSchema.optional(),
 });
 
+const CAPACITY_RANGE_MESSAGE = 'Minimum capacity must be less than or equal to maximum capacity';
+
 const scalingSchema = z
   .object({
     minCapacity: z.number().min(0).max(MAX_ACU),
     maxCapacity: z.number().min(1).max(MAX_ACU),
   })
   .refine((scaling) => scaling.minCapacity <= scaling.maxCapacity, {
-    message: 'Minimum capacity must be less than or equal to maximum capacity',
+    message: CAPACITY_RANGE_MESSAGE,
   });
 
 const clusterInstanceSchema = z.object({
@@ -192,7 +194,17 @@ const logExportsChangeSchema = z.object({
   disable: z.array(z.string().min(1)),
 });
 
+const modifyScalingSchema = z
+  .object({
+    minCapacity: z.number().min(0).max(MAX_ACU).optional(),
+    maxCapacity: z.number().min(1).max(MAX_ACU).optional(),
+  })
+  .refine(({ minCapacity = 0, maxCapacity = MAX_ACU }) => minCapacity <= maxCapacity, {
+    message: CAPACITY_RANGE_MESSAGE,
+  });
+
 const modifyCommonFields = {
+  loaded: z.object({ vpcSecurityGroupIds: z.array(z.string()) }).optional(),
   applyImmediately: z.boolean(),
   newId: identifier.optional(),
   engineVersion: z.string().min(1).optional(),
@@ -230,7 +242,7 @@ const modifyInstanceSchema = z.object({
 const modifyClusterSchema = z.object({
   ...modifyCommonFields,
   storageType: z.enum(AURORA_STORAGE_TYPES).optional(),
-  serverlessV2Scaling: scalingSchema.optional(),
+  serverlessV2Scaling: modifyScalingSchema.optional(),
   enableHttpEndpoint: z.boolean().optional(),
   clusterParameterGroupName: z.string().min(1).optional(),
 });

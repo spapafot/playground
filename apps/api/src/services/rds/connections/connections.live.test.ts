@@ -280,15 +280,20 @@ describeLive('RDS connections routes (live)', () => {
   });
 
   it('should modify, rename and delete the proxy', async () => {
-    const pool = await call(`/proxies/${proxyName}/target-groups/default`, 'PATCH', {
-      maxConnectionsPercent: 60,
-      maxIdleConnectionsPercent: 30,
-    });
+    // The second secret was added after the form was opened with the first one
+    await call(`/proxies/${proxyName}`, 'PATCH', { auth: { secretArns } });
     const modified = await call<{ proxy: ProxyDto }>(`/proxies/${proxyName}`, 'PATCH', {
       newName: renamedProxyName,
       idleClientTimeout: 900,
       debugLogging: true,
+      auth: { iamAuth: 'REQUIRED' },
+      connectionPool: { maxConnectionsPercent: 60 },
+      loaded: { secretArns: [secretArns[0]], securityGroupIds: [] },
     });
+    const { proxy } = (await call<{ proxy: ProxyDto }>(`/proxies/${renamedProxyName}`)).body;
+    const pools = await call<{ targetGroups: { maxConnectionsPercent: number }[] }>(
+      `/proxies/${renamedProxyName}/target-groups`,
+    );
     const deleted = await call(`/proxies/${renamedProxyName}`, 'DELETE');
     // The proxy is listed as deleting for a moment
     const gone = await poll(
@@ -296,7 +301,10 @@ describeLive('RDS connections routes (live)', () => {
       (response) => response.status === 404,
     );
 
-    expect(pool.status).toBe(200);
+    expect(pools.body.targetGroups[0]?.maxConnectionsPercent).toBe(60);
+    expect(proxy.auth.map((entry) => [entry.secretArn, entry.iamAuth])).toEqual(
+      secretArns.map((secretArn) => [secretArn, 'REQUIRED']),
+    );
     expect(modified.body.proxy).toMatchObject({
       name: renamedProxyName,
       idleClientTimeout: 900,

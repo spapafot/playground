@@ -4,7 +4,6 @@ import type { ApiError } from '../../../api/client';
 import { rdsKeys, TRANSITION_POLL_INTERVAL_MS, useRdsMutation } from '../rds-queries';
 import { connectionsApi } from './connections-api';
 import type {
-  ConnectionPoolInput,
   CreateIntegrationInput,
   CreateProxyInput,
   DimensionKey,
@@ -137,21 +136,13 @@ export function useCreateProxy(): UseMutationResult<Proxy, ApiError, CreateProxy
   return useRdsMutation(connectionsApi.createProxy, () => [connectionsKeys.proxies]);
 }
 
-export interface ModifyProxyVariables {
-  name: string;
-  proxy: ModifyProxyInput | null;
-  /** The default target group's pool settings, or null when unchanged. */
-  pool: ConnectionPoolInput | null;
-  targetGroupName: string;
-}
-
-/** The pool first, under the current name, then the proxy, which may rename it. */
-export function useModifyProxy(): UseMutationResult<Proxy | null, ApiError, ModifyProxyVariables> {
+export function useModifyProxy(): UseMutationResult<
+  Proxy,
+  ApiError,
+  { name: string; input: ModifyProxyInput }
+> {
   return useRdsMutation(
-    async ({ name, proxy, pool, targetGroupName }) => {
-      if (pool) await connectionsApi.modifyTargetGroup(name, targetGroupName, pool);
-      return proxy ? connectionsApi.modifyProxy(name, proxy) : null;
-    },
+    ({ name, input }) => connectionsApi.modifyProxy(name, input),
     ({ name }) => [connectionsKeys.proxies, connectionsKeys.proxy(name)],
   );
 }

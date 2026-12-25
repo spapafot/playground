@@ -10,6 +10,7 @@ import type {
   ParameterGroup,
   ParameterGroupInput,
   SubnetGroup,
+  ModifySubnetGroupInput,
   SubnetGroupInput,
 } from './groups-types';
 
@@ -36,7 +37,7 @@ export const groupsApi = {
     (await request<{ subnetGroup: SubnetGroup }>(SUBNET_GROUPS, { method: 'POST', body: input }))
       .subnetGroup,
 
-  modifySubnetGroup: async ({ name, ...body }: SubnetGroupInput): Promise<SubnetGroup> =>
+  modifySubnetGroup: async ({ name, ...body }: ModifySubnetGroupInput): Promise<SubnetGroup> =>
     (
       await request<{ subnetGroup: SubnetGroup }>(`${SUBNET_GROUPS}/${encode(name)}`, {
         method: 'PATCH',

@@ -11,6 +11,7 @@ import {
   DeleteDBClusterCommand,
   DescribeDBClusterSnapshotsCommand,
   DescribeDBClustersCommand,
+  DescribeDBInstancesCommand,
   DescribeDBParameterGroupsCommand,
   DescribeDBSnapshotsCommand,
   DescribeOptionGroupsCommand,
@@ -227,6 +228,56 @@ describe('RDS create routes', () => {
       });
     });
 
+    it('should say that the cluster stays when it cannot be deleted either', async () => {
+      rdsMock.on(CreateDBClusterCommand).resolves(clusterResponse());
+      rdsMock
+        .on(CreateDBInstanceCommand)
+        .rejects(rdsFault('InvalidParameterValue', 400, 'Invalid DB Instance class: db.x1'));
+      rdsMock
+        .on(DeleteDBClusterCommand)
+        .rejects(rdsFault('InvalidDBClusterStateFault', 400, 'The cluster is creating.'));
+
+      const response = await callRoute(routes(), '/db-clusters', 'POST', {
+        id: CLUSTER_ID,
+        engine: 'aurora-postgresql',
+        masterUsername: 'postgres',
+        masterPassword: 'LcCreate-Pass1',
+        writer: { instanceClass: 'db.x1' },
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({
+        message: expect.stringMatching(
+          /^Invalid DB Instance class: db\.x1.*The DB cluster lc-rds-create-apg stays/,
+        ),
+      });
+    });
+
+    it('should keep the cluster and its writer when the reader cannot be created', async () => {
+      rdsMock.on(CreateDBClusterCommand).resolves(clusterResponse());
+      rdsMock
+        .on(CreateDBInstanceCommand)
+        .resolvesOnce(
+          instanceResponse(`${CLUSTER_ID}-instance-1`, { AvailabilityZone: 'us-east-1a' }),
+        )
+        .rejects(rdsFault('InstanceQuotaExceeded', 400, 'Too many instances.'));
+
+      const response = await callRoute(routes(), '/db-clusters', 'POST', {
+        id: CLUSTER_ID,
+        engine: 'aurora-postgresql',
+        masterUsername: 'postgres',
+        masterPassword: 'LcCreate-Pass1',
+        writer: { instanceClass: 'db.serverless' },
+        createReplica: true,
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({
+        message: expect.stringContaining('was created with its writer, but without the reader'),
+      });
+      expect(rdsMock.commandCalls(DeleteDBClusterCommand)).toHaveLength(0);
+    });
+
     it('should refuse a minimum capacity above the maximum', async () => {
       const response = await callRoute(routes(), '/db-clusters', 'POST', {
         id: CLUSTER_ID,
@@ -263,6 +314,45 @@ describe('RDS create routes', () => {
         }),
       );
     });
+
+    it('should keep a security group that was added since the form was opened', async () => {
+      rdsMock.on(DescribeDBInstancesCommand).resolves({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'lc-rds-create-pg',
+            VpcSecurityGroups: [
+              { VpcSecurityGroupId: 'sg-old', Status: 'active' },
+              { VpcSecurityGroupId: 'sg-elsewhere', Status: 'active' },
+              { VpcSecurityGroupId: 'sg-leaving', Status: 'removing' },
+            ],
+          },
+        ],
+      });
+      rdsMock.on(ModifyDBInstanceCommand).resolves(instanceResponse('lc-rds-create-pg'));
+
+      await callRoute(routes(), '/db-instances/lc-rds-create-pg', 'PATCH', {
+        applyImmediately: true,
+        vpcSecurityGroupIds: ['sg-new'],
+        loaded: { vpcSecurityGroupIds: ['sg-old'] },
+      });
+
+      expect(
+        rdsMock.commandCalls(ModifyDBInstanceCommand)[0]?.args[0].input.VpcSecurityGroupIds,
+      ).toEqual(['sg-elsewhere', 'sg-new']);
+    });
+
+    it('should send a changed retention without the Performance Insights switch', async () => {
+      rdsMock.on(ModifyDBInstanceCommand).resolves(instanceResponse('lc-rds-create-pg'));
+
+      await callRoute(routes(), '/db-instances/lc-rds-create-pg', 'PATCH', {
+        applyImmediately: true,
+        monitoring: { performanceInsightsRetentionPeriod: 31 },
+      });
+
+      const input = rdsMock.commandCalls(ModifyDBInstanceCommand)[0]?.args[0].input;
+      expect(input?.PerformanceInsightsRetentionPeriod).toBe(31);
+      expect(input?.EnablePerformanceInsights).toBeUndefined();
+    });
   });
 
   describe('PATCH /db-clusters/:id', () => {
@@ -281,6 +371,21 @@ describe('RDS create routes', () => {
         EnableHttpEndpoint: true,
         ServerlessV2ScalingConfiguration: { MinCapacity: 1, MaxCapacity: 8 },
       });
+    });
+
+    it('should send only the end of the capacity range that changed', async () => {
+      rdsMock.on(ModifyDBClusterCommand).resolves(clusterResponse());
+
+      const response = await callRoute(routes(), `/db-clusters/${CLUSTER_ID}`, 'PATCH', {
+        applyImmediately: true,
+        serverlessV2Scaling: { maxCapacity: 8 },
+      });
+
+      expect(response.status).toBe(200);
+      expect(
+        rdsMock.commandCalls(ModifyDBClusterCommand)[0]?.args[0].input
+          .ServerlessV2ScalingConfiguration,
+      ).toEqual({ MaxCapacity: 8 });
     });
   });
 

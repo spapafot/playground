@@ -108,7 +108,7 @@ Playground (fields by convention):
 - **"Details"** in three columns:
   - DB snapshot: "Snapshot name", "Amazon Resource Name (ARN)" (copy), "Status", "Progress", "Snapshot type", "Snapshot creation time"; "DB instance" (link while it exists), "DB instance created time", "Engine", "Engine version", "License model", "Master username"; "Storage", "Storage type", "Storage throughput", "Port" (the port the instance was created with), "Availability Zone", "VPC", "Encryption" ("Enabled" / "Not enabled"), "AWS KMS key", "Option group", "IAM DB authentication".
   - DB cluster snapshot: the same, with "DB cluster", "DB cluster created time", "Engine mode", "Availability Zones" and "Source snapshot" (a copy's source) instead of storage, port, zone and option group.
-- **"Tags (`<n>`)"** (`TagsTable`) with "Manage tags", a modal with the tag editor and "Save".
+- **"Tags (`<n>`)"** (`TagsTable`) with "Manage tags", the modal of the database pages.
 - A missing snapshot shows "Snapshot not found" / "The snapshot `<id>` does not exist." with "View snapshots".
 
 ## Copy snapshot (built without a capture)

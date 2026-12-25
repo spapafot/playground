@@ -127,7 +127,12 @@ export interface ModifyProxyInput {
   debugLogging?: boolean;
   roleArn?: string;
   securityGroupIds?: string[];
-  auth?: ProxyAuthInput;
+  /** Only the changed authentication settings. */
+  auth?: Partial<ProxyAuthInput>;
+  /** The changed settings of the default target group. */
+  connectionPool?: ConnectionPoolInput;
+  /** What the form was opened with: the API applies the difference of the two lists. */
+  loaded?: { secretArns: string[]; securityGroupIds: string[] };
 }
 
 export interface MetricSeries {

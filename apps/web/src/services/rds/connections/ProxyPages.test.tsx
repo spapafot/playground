@@ -195,9 +195,6 @@ describe('Proxies', () => {
             ],
           },
         },
-        [`PATCH ${PROXY_API}/target-groups/default`]: {
-          body: { targetGroup: createTargetGroup() },
-        },
         [`PATCH ${PROXY_API}`]: { body: { proxy: createProxy('lc-proxy') } },
       });
       renderApp('/rds/proxies/lc-proxy/edit');
@@ -215,13 +212,43 @@ describe('Proxies', () => {
 
       // Assert
       expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([{ requireTls: false }]);
-      expect(getRequestBodies(fetchMock, 'PATCH', `${PROXY_API}/target-groups/default`)).toEqual([
-        { maxConnectionsPercent: 80, maxIdleConnectionsPercent: 50 },
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([
+        {
+          requireTls: false,
+          connectionPool: { maxConnectionsPercent: 80 },
+          loaded: { secretArns: [SECRET.arn], securityGroupIds: [] },
+        },
       ]);
       await waitFor(() =>
         expect(screen.getByRole('heading', { name: 'lc-proxy', level: 1 })).toBeInTheDocument(),
       );
+    });
+
+    it('should modify a proxy that has no role and no secret', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const proxy = createProxy('lc-proxy', { roleArn: null, auth: [] });
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy } },
+        [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+        [`PATCH ${PROXY_API}`]: { body: { proxy } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      await user.click(
+        await screen.findByRole('checkbox', { name: /Require Transport Layer Security/ }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([
+        { requireTls: false, loaded: { secretArns: [], securityGroupIds: [] } },
+      ]);
     });
   });
 });

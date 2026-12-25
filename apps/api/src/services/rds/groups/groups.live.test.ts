@@ -194,6 +194,35 @@ describeLive('RDS groups routes (live)', () => {
     expect(afterDelete.status).toBe(404);
   });
 
+  it('should keep a subnet that was added to a group since its form was opened', async () => {
+    // Arrange
+    const [first = '', second = '', third = ''] = await defaultSubnetIds();
+    const name = await createSubnetGroup([first, second]);
+    const loaded = { description: 'Before', subnetIds: [first, second] };
+    await send(path('subnet-groups', name), 'PATCH', {
+      description: 'Before',
+      subnetIds: [first, second, third],
+    });
+
+    // Act
+    const response = await send(path('subnet-groups', name), 'PATCH', {
+      ...loaded,
+      description: 'Changed',
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const { subnetGroup } = await readJson<{ subnetGroup: SubnetGroupDto }>(
+      path('subnet-groups', name),
+    );
+    expect(subnetGroup.description).toBe('Changed');
+    expect(subnetGroup.subnets.map((subnet) => subnet.id).sort()).toEqual(
+      [first, second, third].sort(),
+    );
+    await send(path('subnet-groups', name), 'DELETE');
+  });
+
   it('should refuse a subnet group that covers one Availability Zone', async () => {
     const [firstSubnet] = await defaultSubnetIds();
 

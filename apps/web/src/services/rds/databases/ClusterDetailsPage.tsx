@@ -8,6 +8,7 @@ import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RdsTags } from '../components/RdsTags';
 import { rdsPaths } from '../rds-paths';
 import { useDbCluster, useDbInstances } from '../rds-queries';
 import type { DbCluster, DbInstance } from '../rds-types';
@@ -15,7 +16,6 @@ import { ClusterConnectivityTab } from './details/ClusterConnectivityTab';
 import { ClusterConfigurationTab } from './details/ConfigurationTab';
 import { DatabasePageHeader } from './details/DatabasePageHeader';
 import { ClusterSummary } from './details/DatabaseSummary';
-import { DatabaseTagsTab } from './details/DatabaseTagsTab';
 import {
   type DatabaseTabId,
   databaseTab,
@@ -62,7 +62,11 @@ function ClusterDetails({ cluster }: { cluster: DbCluster }) {
             databaseTab('maintenance', <ClusterMaintenanceBackupsTab cluster={cluster} />),
             databaseTab(
               'tags',
-              <DatabaseTagsTab resourceArn={cluster.arn} databaseId={cluster.id} />,
+              <RdsTags
+                resourceArn={cluster.arn}
+                resourceName={cluster.id}
+                emptyDescription="This database has no tags."
+              />,
             ),
           ]}
         />
