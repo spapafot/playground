@@ -163,8 +163,6 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     const elsewhere: PutMetricAlarmCommandInput = {
       ...first,
       AlarmDescription: 'Changed elsewhere',
-      EvaluationPeriods: 3,
-      DatapointsToAlarm: 2,
       TreatMissingData: 'notBreaching',
       AlarmActions: [],
       OKActions: [topicArn],
@@ -178,10 +176,11 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
       loaded,
     });
     const afterThreshold = await describe();
+    const reopened = { ...loaded, threshold: 90 };
     const metricEdit = await sendJson(alarmPath(name), 'PUT', {
-      ...loaded,
+      ...reopened,
       metricName: 'NetworkIn',
-      loaded,
+      loaded: reopened,
     });
     const afterMetric = await describe();
 
@@ -543,14 +542,19 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     const [target, added] = [await createMetricAlarm(), await createMetricAlarm()];
     const name = uniqueName('lc-eve-mute');
     const rulePath = `/api/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
-    const loaded = { expression: 'cron(0 2 * * *)', duration: 'PT2H', timezone: 'UTC' };
+    const loaded = {
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'UTC',
+      expireDate: '2030-01-01T00:00:00.000Z',
+    };
     await getCloudWatchClient().send(
       new PutAlarmMuteRuleCommand({
         Name: name,
         Description: 'set meanwhile',
         Rule: { Schedule: { Expression: loaded.expression, Duration: 'PT2H', Timezone: 'UTC' } },
         MuteTargets: { AlarmNames: [target, added] },
-        ExpireDate: new Date('2030-01-01T00:00:00Z'),
+        ExpireDate: new Date(loaded.expireDate),
       }),
     );
     createdMuteRules.push(name);
