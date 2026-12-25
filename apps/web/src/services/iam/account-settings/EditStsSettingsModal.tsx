@@ -1,11 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import type { GlobalEndpointTokenVersion, StsSettings } from './account-settings-api';
 import { useSetStsSettings } from './account-settings-queries';
 
@@ -33,11 +31,15 @@ interface EditStsSettingsModalProps {
 
 export function EditStsSettingsModal({ settings, onDismiss }: EditStsSettingsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setStsSettings = useSetStsSettings();
-  const [version, setVersion] = useState(settings.globalEndpointTokenVersion);
+  const [openedVersion] = useState(settings.globalEndpointTokenVersion);
+  const [version, setVersion] = useState(openedVersion);
 
   function save(): void {
+    if (version === openedVersion) {
+      onDismiss();
+      return;
+    }
     setStsSettings.mutate(
       { globalEndpointTokenVersion: version },
       {
@@ -45,28 +47,17 @@ export function EditStsSettingsModal({ settings, onDismiss }: EditStsSettingsMod
           notify({ type: 'success', content: 'Global endpoint session tokens updated.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update the STS settings'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
-      onDismiss={onDismiss}
+    <FormModal
       header="Edit global endpoint session tokens"
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setStsSettings.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
+      saving={setStsSettings.isPending}
+      error={dialogFailure(setStsSettings.error, 'Failed to update the STS settings')}
+      onSave={save}
+      onDismiss={onDismiss}
     >
       <RadioGroup
         ariaLabel="Session tokens from the global endpoint"
@@ -74,6 +65,6 @@ export function EditStsSettingsModal({ settings, onDismiss }: EditStsSettingsMod
         onChange={({ detail }) => setVersion(detail.value as GlobalEndpointTokenVersion)}
         items={TOKEN_VERSION_OPTIONS}
       />
-    </Modal>
+    </FormModal>
   );
 }

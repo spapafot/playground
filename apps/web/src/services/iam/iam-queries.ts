@@ -29,11 +29,14 @@ import type {
   PolicyEntity,
   PolicySummary,
   PolicyVersionDetail,
+  PolicyVersionInput,
   PolicyVersionSummary,
   PrincipalKind,
   RoleDetail,
   RoleSummary,
-  UpdateRoleInput,
+  RoleSummaryEdit,
+  TagsChange,
+  TrustPolicyEdit,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -259,11 +262,11 @@ export function useCreateRole() {
 }
 
 export function useUpdateTrustPolicy(roleName: string) {
-  return useIamMutation<void, string>((document) => iamApi.updateTrustPolicy(roleName, document));
+  return useIamMutation<void, TrustPolicyEdit>((edit) => iamApi.updateTrustPolicy(roleName, edit));
 }
 
 export function useUpdateRole(roleName: string) {
-  return useIamMutation<void, UpdateRoleInput>((input) => iamApi.updateRole(roleName, input));
+  return useIamMutation<void, RoleSummaryEdit>((edit) => iamApi.updateRole(roleName, edit));
 }
 
 export function useRevokeRoleSessions(roleName: string) {
@@ -271,7 +274,7 @@ export function useRevokeRoleSessions(roleName: string) {
 }
 
 export function useSetRoleTags(roleName: string) {
-  return useIamMutation<void, Record<string, string>>((tags) => iamApi.setRoleTags(roleName, tags));
+  return useIamMutation<void, TagsChange>((change) => iamApi.setRoleTags(roleName, change));
 }
 
 export function useDeleteRoles() {
@@ -289,13 +292,13 @@ export function useAttachPolicies(kind: PrincipalKind, name: string) {
   );
 }
 
-/** "Remove" on a Permissions tab: detaches managed policies and deletes inline ones. */
-export function usePutInlinePolicy(kind: PrincipalKind, name: string) {
+export function useCreateInlinePolicy(kind: PrincipalKind, name: string) {
   return useIamMutation<void, { policyName: string; document: string }>(
-    ({ policyName, document }) => iamApi.putInlinePolicy(kind, name, policyName, document),
+    ({ policyName, document }) => iamApi.createInlinePolicy(kind, name, policyName, document),
   );
 }
 
+/** "Remove" on a Permissions tab: detaches managed policies and deletes inline ones. */
 export function useRemovePrincipalPolicies(kind: PrincipalKind, name: string) {
   return useIamMutation<BatchResult<AttachedPolicy>, AttachedPolicy[]>((policies) =>
     runEach(policies, (policy) =>
@@ -319,19 +322,12 @@ export function useDeletePolicy() {
 }
 
 export function useSetPolicyTags(policyArn: string) {
-  return useIamMutation<void, Record<string, string>>((tags) =>
-    iamApi.setPolicyTags(policyArn, tags),
-  );
-}
-
-export interface PolicyVersionInput {
-  document: string;
-  setAsDefault: boolean;
+  return useIamMutation<void, TagsChange>((change) => iamApi.setPolicyTags(policyArn, change));
 }
 
 export function useCreatePolicyVersion(policyArn: string) {
-  return useIamMutation<PolicyVersionSummary, PolicyVersionInput>(({ document, setAsDefault }) =>
-    iamApi.createPolicyVersion(policyArn, document, setAsDefault),
+  return useIamMutation<PolicyVersionSummary, PolicyVersionInput>((input) =>
+    iamApi.createPolicyVersion(policyArn, input),
   );
 }
 
@@ -380,7 +376,7 @@ export function useDeleteUsers() {
 }
 
 export function useSetUserTags(userName: string) {
-  return useIamMutation<void, Record<string, string>>((tags) => iamApi.setUserTags(userName, tags));
+  return useIamMutation<void, TagsChange>((change) => iamApi.setUserTags(userName, change));
 }
 
 export function useAddUserToGroups(userName: string) {

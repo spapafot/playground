@@ -102,6 +102,39 @@ describe('CreateImportJobPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', usersGroupsApiUrls.importJobs())).toHaveLength(0);
   });
 
+  it('should ask for the password_hash column and send the algorithm of the hashes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateJobApi();
+    const csvWithHashes = '"cognito:username","password_hash"\nana,$argon2id$x\n';
+    renderApp(CREATE_PATH);
+    await fillJob(user);
+    await user.click(screen.getByRole('checkbox', { name: /Import users with password hashes/ }));
+    expect(screen.getByText(/have to reset their password/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Password hashing algorithm/ }));
+    await user.click(await screen.findByRole('option', { name: 'Argon2id' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
+    expect(screen.getByText('The CSV file has no password_hash column.')).toBeVisible();
+    await user.upload(
+      screen.getByLabelText('CSV file'),
+      new File([csvWithHashes], 'hashes.csv', { type: 'text/csv' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
+
+    // Assert
+    expect(await screen.findByText(/Import job lc-cog-users-job created/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', usersGroupsApiUrls.importJobs())).toEqual([
+      {
+        jobName: 'lc-cog-users-job',
+        cloudWatchLogsRoleArn: NEW_ROLE_ARN,
+        csv: csvWithHashes,
+        passwordHashingAlgorithm: 'ARGON2ID',
+      },
+    ]);
+  });
+
   it('should show a role name that is taken under the field', async () => {
     const user = userEvent.setup();
     mockCreateJobApi({

@@ -29,9 +29,8 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
   const query = useSubscriptionFilters(logGroupName);
   const deletion = useDeleteSubscriptionFilter(logGroupName);
   const [creating, setCreating] = useState<SubscriptionDestinationKind | null>(null);
-  // Held by name and read from the current list, so a refetch never edits a stale filter
-  const [editingName, setEditingName] = useState<string | null>(null);
-  const editing = query.data?.find((filter) => filter.name === editingName);
+  // The filter as it was opened, so the dialog stays with its error when the filter is gone
+  const [editing, setEditing] = useState<SubscriptionFilter | null>(null);
   const editingKind = editing ? destinationKindOf(editing.destinationType) : null;
   const [deleting, setDeleting] = useState<string | null>(null);
   const createDropdown = (
@@ -86,7 +85,7 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
             </Button>
             <Button
               disabled={!selected || destinationKindOf(selected.destinationType) === null}
-              onClick={() => selected && setEditingName(selected.name)}
+              onClick={() => selected && setEditing(selected)}
             >
               Edit
             </Button>
@@ -107,7 +106,7 @@ export function SubscriptionFiltersTab({ logGroupName }: { logGroupName: string 
           logGroupName={logGroupName}
           kind={editingKind}
           filter={editing}
-          onDismiss={() => setEditingName(null)}
+          onDismiss={() => setEditing(null)}
         />
       )}
       {deleting && (

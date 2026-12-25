@@ -1,7 +1,7 @@
 import { request } from '../../../api/client';
 import type {
   ArchiveDetail,
-  ArchiveSettingsInput,
+  ArchiveEdit,
   ArchiveSummary,
   CreateArchiveInput,
   ReplayDetail,
@@ -30,8 +30,8 @@ export const archivesApi = {
   createArchive: (input: CreateArchiveInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(ARCHIVES_PATH, { method: 'POST', body: input }),
 
-  updateArchive: (name: string, settings: ArchiveSettingsInput): Promise<{ arn: string }> =>
-    request<{ arn: string }>(archivePath(name), { method: 'PUT', body: settings }),
+  updateArchive: (name: string, edit: ArchiveEdit): Promise<{ arn: string }> =>
+    request<{ arn: string }>(archivePath(name), { method: 'PUT', body: edit }),
 
   deleteArchive: (name: string): Promise<void> =>
     request<void>(archivePath(name), { method: 'DELETE' }),

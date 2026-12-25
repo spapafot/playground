@@ -136,15 +136,15 @@ export function createBrandingRoutes(context: CognitoContext): Hono {
     .put(
       uiCustomizationPath,
       pool,
-      validate('json', z.object({ css: z.string().max(MAX_CSS_LENGTH) })),
+      validate(
+        'json',
+        z.object({ css: z.string().max(MAX_CSS_LENGTH), loaded: z.string().optional() }),
+      ),
       async (c) => {
         const { poolId } = c.req.valid('param');
+        const { css, loaded } = c.req.valid('json');
         return c.json({
-          uiCustomization: await setUiCustomization(
-            context.cognito(),
-            poolId,
-            c.req.valid('json').css,
-          ),
+          uiCustomization: await setUiCustomization(context.cognito(), poolId, css, loaded),
         });
       },
     );

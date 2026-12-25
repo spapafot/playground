@@ -153,6 +153,7 @@ describe('ArchiveRuleFormPage', () => {
         {
           criteria: [{ key: 'principal.AWS', operator: 'neq', values: ['111122223333'] }],
           archiveActiveFindings: false,
+          loaded: { criteria: createArchiveRule().criteria },
         },
       ]),
     );

@@ -9,6 +9,7 @@ import {
   paginateListGroups,
   UpdateGroupCommand,
 } from '@aws-sdk/client-iam';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import type { UsersService } from '../users/users-service.js';
 import { expectEntity } from '../iam-common.js';
@@ -37,15 +38,11 @@ export function createGroupsService(getClient: () => IAMClient, dependencies: Gr
   async function summarizeGroup(group: Group): Promise<GroupSummary> {
     const groupName = group.GroupName ?? '';
     const operations = principalPolicies.group;
-    const [members, attachedPolicies, inlinePolicyNames] = await Promise.all([
-      collect(
-        paginateGetGroup({ client: getClient() }, { GroupName: groupName }),
-        (page) => page.Users,
-      ),
+    const [userNames, attachedPolicies, inlinePolicyNames] = await Promise.all([
+      listMemberNames(groupName),
       operations.listAttached(groupName),
       operations.listInline(groupName),
     ]);
-    const userNames = members.map((user) => user.UserName ?? '');
     return toGroupSummary(group, userNames, attachedPolicies, inlinePolicyNames);
   }
 
@@ -62,20 +59,40 @@ export function createGroupsService(getClient: () => IAMClient, dependencies: Gr
     return summarizeGroup(expectEntity(response.Group, 'Group'));
   }
 
-  async function addUsersToGroup(groupName: string, userNames: string[]): Promise<void> {
-    for (const userName of userNames) {
-      await getClient().send(
-        new AddUserToGroupCommand({ GroupName: groupName, UserName: userName }),
-      );
-    }
+  async function listMemberNames(groupName: string): Promise<string[]> {
+    const members = await collect(
+      paginateGetGroup({ client: getClient() }, { GroupName: groupName }),
+      (page) => page.Users,
+    );
+    return members.map((user) => user.UserName ?? '');
   }
 
+  /** All or none: the users that were added are taken out again when a later one is refused. */
+  async function addUsersToGroup(groupName: string, userNames: string[]): Promise<void> {
+    if (userNames.length === 0) return;
+    const members = await listMemberNames(groupName);
+    await withRollback(async (onFailure) => {
+      for (const userName of userNames.filter((name) => !members.includes(name))) {
+        await getClient().send(
+          new AddUserToGroupCommand({ GroupName: groupName, UserName: userName }),
+        );
+        onFailure(() => removeUserFromGroup(userName, groupName));
+      }
+    });
+  }
+
+  /** When a user or a policy is refused, the group is deleted again. */
   async function createGroup(input: CreateGroupInput): Promise<GroupSummary> {
     const response = await getClient().send(
       new CreateGroupCommand({ GroupName: input.groupName, Path: input.path || undefined }),
     );
-    await addUsersToGroup(input.groupName, input.userNames ?? []);
-    await attachPolicies('group', input.groupName, input.policyArns ?? []);
+    try {
+      await addUsersToGroup(input.groupName, input.userNames ?? []);
+      await attachPolicies('group', input.groupName, input.policyArns ?? []);
+    } catch (error) {
+      await deleteGroup(input.groupName).catch(() => undefined);
+      throw error;
+    }
     return toGroupSummary(expectEntity(response.Group, 'Group'), input.userNames ?? [], [], []);
   }
 

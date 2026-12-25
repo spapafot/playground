@@ -35,10 +35,34 @@ export interface CognitoUser {
 export interface UserDevice {
   deviceKey: string;
   deviceName: string | null;
+  isRemembered: boolean;
   createdDate: string | null;
   lastModifiedDate: string | null;
   lastAuthenticatedDate: string | null;
   attributes: UserAttribute[];
+}
+
+export type EventFeedback = 'Valid' | 'Invalid';
+
+export interface UserAuthEvent {
+  eventId: string;
+  eventType: string | null;
+  creationDate: string | null;
+  eventResponse: string | null;
+  riskDecision: string | null;
+  riskLevel: string | null;
+  compromisedCredentialsDetected: boolean;
+  challenges: { name: string; response: string }[];
+  ipAddress: string | null;
+  deviceName: string | null;
+  city: string | null;
+  country: string | null;
+  feedback: { value: string; provider: string; date: string | null } | null;
+}
+
+export interface UserAuthEventPage {
+  authEvents: UserAuthEvent[];
+  nextToken: string | null;
 }
 
 /** The attributes ListUsers can filter by; the API turns them into a Filter expression. */
@@ -73,6 +97,8 @@ export interface CreateUserInput {
 export interface UserAttributeChanges {
   attributes: UserAttribute[];
   removedAttributeNames: string[];
+  /** The email address and phone number that the form was opened with, with their verification. */
+  loaded: UserAttribute[];
 }
 
 export type UserAction = 'disable' | 'enable' | 'reset-password' | 'confirm' | 'global-sign-out';
@@ -95,7 +121,7 @@ export interface CreateGroupInput {
 
 /** The emulator keeps the role and precedence when they are left out; neither can be removed. */
 export interface UpdateGroupInput {
-  description: string;
+  description?: string;
   roleArn?: string;
   precedence?: number;
 }
@@ -109,6 +135,8 @@ export type ImportJobStatus =
   | 'Stopped'
   | 'Failed'
   | 'Succeeded';
+
+export type PasswordHashingAlgorithm = 'ARGON2ID' | 'BCRYPT' | 'PBKDF2_SHA256' | 'SCRYPT';
 
 export interface UserImportJob {
   jobId: string;
@@ -131,6 +159,8 @@ export interface CreateImportJobInput {
   cloudWatchLogsRoleArn: string;
   /** The CSV file's text. */
   csv: string;
+  /** Left out, the CSV holds no password hashes. */
+  passwordHashingAlgorithm?: PasswordHashingAlgorithm;
 }
 
 export interface IamRoleOption {

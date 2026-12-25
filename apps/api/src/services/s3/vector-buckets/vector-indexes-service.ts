@@ -8,7 +8,7 @@ import {
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import { collectPages, toIso, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import type { TagsChange } from '../shared/tags-change.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 import {
   toSdkTextSearchFields,
   toTextSearchFields,

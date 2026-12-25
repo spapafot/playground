@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { type ApiError, isNotFound } from '../../../api/client';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { s3Api } from '../s3-api';
-import { createWithServiceRole } from '../shared/new-service-role';
 import type { TagsChange } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { isFinished } from './batch-job-format';
@@ -64,13 +64,12 @@ export interface CreateBatchJobRequest extends Omit<CreateBatchJobInput, 'roleAr
 
 export function useCreateBatchJob() {
   return useInvalidatingMutation(
-    async ({ role, ...input }: CreateBatchJobRequest) =>
-      createWithServiceRole(
-        role,
-        BATCH_ROLE_SERVICE_ID,
-        (roleArn) => batchJobsApi.create({ ...input, roleArn }),
-        () => checkManifest(input.manifest),
-      ),
+    async ({ role, ...input }: CreateBatchJobRequest) => {
+      await checkManifest(input.manifest);
+      return saveWithServiceRole(role, BATCH_ROLE_SERVICE_ID, (roleArn) =>
+        batchJobsApi.create({ ...input, roleArn }),
+      );
+    },
     [batchJobKeys.list],
   );
 }

@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { createLogGroupSummary, LAMBDA_GROUP_NAME, logsApiUrls } from '../logs-test-data';
 import { DEFAULT_QUERY } from './insights-model';
@@ -186,8 +187,56 @@ describe('Lookup tables', () => {
     // Assert
     expect(await screen.findByText('Lookup table codes was updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', lookupTableUrl('codes'))).toEqual([
-      { description: '', tableBody: newBody },
+      {
+        description: '',
+        tableBody: newBody,
+        loaded: { description: codesTable.description, tableBody: codesTable.tableBody },
+      },
     ]);
+  });
+
+  it('should keep the typed content after a change elsewhere, and save it on the second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typedBody = 'code,label\nc3,three\n';
+    const changedTable = {
+      ...codesTable,
+      description: 'Changed elsewhere',
+      tableBody: 'code,label\nc9,nine\n',
+    };
+    const fetchMock = mockApi(
+      pageRoutes(
+        changedElsewhere({
+          read: `GET ${lookupTableUrl('codes')}`,
+          save: `PUT ${lookupTableUrl('codes')}`,
+          before: { lookupTable: codesTable },
+          after: { lookupTable: changedTable },
+          saved: { status: 200, body: { lookupTable: changedTable } },
+        }),
+      ),
+    );
+    renderApp(PAGE_PATH);
+    const list = await openLookupTables(user);
+    await user.click(await list.findByRole('radio', { name: 'codes' }));
+    await user.click(list.getByRole('button', { name: 'Edit' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Edit codes' }));
+    const content = await form.findByRole('textbox', { name: 'CSV content' });
+
+    // Act
+    fireEvent.change(content, { target: { value: typedBody } });
+    await user.click(form.getByRole('button', { name: 'Save changes' }));
+    await form.findByText('The lookup table changed since you opened this page');
+
+    // Assert
+    expect(content).toHaveValue(typedBody);
+    expect(form.getByRole('textbox', { name: /Description/ })).toHaveValue('Changed elsewhere');
+    await user.click(form.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Lookup table codes was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', lookupTableUrl('codes'))[1]).toEqual({
+      description: 'Changed elsewhere',
+      tableBody: typedBody,
+      loaded: { description: 'Changed elsewhere', tableBody: changedTable.tableBody },
+    });
   });
 
   it('should delete a table after the typed confirmation', async () => {

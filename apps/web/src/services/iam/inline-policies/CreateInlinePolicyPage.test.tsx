@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createGroupSummary, createInlinePolicy, iamApiUrls } from '../iam-test-data';
 import { openJsonPolicyEditor } from '../policy-form/policy-editor-test-utils';
 
@@ -41,7 +41,9 @@ describe('CreateInlinePolicyPage', () => {
 
     // Assert
     expect(await screen.findByText('Policy s3-read created.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', putPath)).toEqual([{ document: DOCUMENT }]);
+    expect(getRequestBodies(fetchMock, 'PUT', putPath)).toEqual([
+      { document: DOCUMENT, loaded: null },
+    ]);
   });
 
   it('should refuse a name the group already uses for an inline policy', async () => {
@@ -65,6 +67,31 @@ describe('CreateInlinePolicyPage', () => {
     expect(
       getRequestBodies(fetchMock, 'PUT', `${GROUP_API_PATH}/inline-policies/existing`),
     ).toEqual([]);
+  });
+
+  it('should show a name that was taken meanwhile on the name field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The group readers already has an inline policy s3-read. Nothing was saved.';
+    mockGroupApi({
+      [`PUT ${GROUP_API_PATH}/inline-policies/s3-read`]: {
+        status: 409,
+        body: errorBody('EntityAlreadyExists', message),
+      },
+    });
+    renderApp(`/iam/groups/${GROUP_NAME}/inline-policy`);
+    fireEvent.change(await openJsonPolicyEditor(), { target: { value: DOCUMENT } });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const nameField = await screen.findByLabelText('Policy name');
+    await user.type(nameField, 's3-read');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create policy' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeVisible();
+    await user.type(nameField, '-2');
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
   it('should keep the user on the editor while the JSON is invalid', async () => {

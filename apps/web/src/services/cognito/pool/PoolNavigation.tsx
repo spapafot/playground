@@ -13,9 +13,7 @@ type BreadcrumbsProps = RouteChromeProps<Breadcrumb>;
 const NEW_BADGE = <Badge color="blue">New</Badge>;
 
 export function PoolNavigation({ params, render }: NavigationProps) {
-  const poolId = params.poolId ?? '';
-  const { data: pool } = useUserPool(poolId);
-  return render(buildPoolNavItems(poolId, pool?.name, NEW_BADGE));
+  return render(buildPoolNavItems(params.poolId ?? '', NEW_BADGE));
 }
 
 export function PoolBreadcrumbs({ params, defaultItems, render }: BreadcrumbsProps) {

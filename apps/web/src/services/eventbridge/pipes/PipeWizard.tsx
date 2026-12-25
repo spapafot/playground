@@ -1,7 +1,8 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { type ApiError, isChangedSinceOpened } from '../../../api/client';
 import { useReportError } from '../../../shell/notifications';
 import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
@@ -17,7 +18,7 @@ import {
   validatePipeSettings,
 } from './pipe-form-model';
 import { validatePipeSource } from './pipe-source-model';
-import { validatePipeEnrichment, validatePipeTarget } from './pipe-target-model';
+import { validatePipeEnrichment, validatePipeTargetChanges } from './pipe-target-model';
 import type { PipeInput } from './pipe-types';
 import { PipeEnrichmentStep } from './PipeEnrichmentStep';
 import { PipeFilterStep } from './PipeFilterStep';
@@ -30,22 +31,37 @@ const NO_SETTINGS_ERRORS = { role: null, tags: [] };
 
 interface PipeWizardProps {
   mode: 'create' | 'edit';
-  initialValues: PipeFormValues;
-  /** Creates or updates the pipe. A rejection is shown as a flash message. */
-  onSave: (values: PipeFormValues, input: PipeInput) => Promise<void>;
+  values: PipeFormValues;
+  onChange: (changes: Partial<PipeFormValues>) => void;
+  /** The values of the pipe to edit as it is stored. */
+  opened?: PipeFormValues;
+  /** Shown below the review, above the buttons. */
+  notice?: ReactNode;
+  /**
+   * Creates or updates the pipe. A rejection is shown as a flash message, except for a change made
+   * elsewhere, which is for the notice.
+   */
+  onSave: (input: PipeInput) => Promise<void>;
   onCancel: () => void;
 }
 
 /** Built without a capture. */
-export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizardProps) {
+export function PipeWizard({
+  mode,
+  values,
+  onChange: change,
+  opened,
+  notice,
+  onSave,
+  onCancel,
+}: PipeWizardProps) {
   const reportError = useReportError();
-  const [values, setValues] = useState(initialValues);
   const [isSaving, setIsSaving] = useState(false);
   const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
   const nameError = rejectedNameError(rejectedName, values.name);
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
     (stepIndex) =>
-      isPipeStepValid(stepIndex, values) &&
+      isPipeStepValid(stepIndex, values, opened) &&
       !(stepIndex === PIPE_STEP.source && nameError !== undefined),
     PIPE_STEP.review,
   );
@@ -59,10 +75,6 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
     `Review and ${verb} pipe`,
   ];
   const { source, filters, enrichment, target } = values;
-
-  function change(changes: Partial<PipeFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   async function discardRole(roleName: string): Promise<void> {
     try {
@@ -83,14 +95,14 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
         pipeRoleUsage(source.arn.trim(), draft),
       );
       if (values.role.mode === 'new') createdRoleName = values.role.roleName;
-      await onSave(values, { ...draft, roleArn });
+      await onSave({ ...draft, roleArn });
     } catch (error) {
       // The role was made for these settings; the next try makes it again for its own
       if (createdRoleName !== null) await discardRole(createdRoleName);
       if (mode === 'create' && isConflict(error)) {
         setRejectedName({ name: values.name.trim(), message: error.message });
         setActiveStepIndex(PIPE_STEP.source);
-      } else {
+      } else if (!isChangedSinceOpened(error)) {
         reportError(error as ApiError, `Failed to ${verb} pipe`);
       }
     } finally {
@@ -137,7 +149,11 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
       content: (
         <PipeTargetStep
           target={target}
-          errors={showsErrors(PIPE_STEP.target) ? validatePipeTarget(target, source.batchSize) : {}}
+          errors={
+            showsErrors(PIPE_STEP.target)
+              ? validatePipeTargetChanges(target, opened?.target, source.batchSize)
+              : {}
+          }
           onChange={(changed) => change({ target: changed })}
         />
       ),
@@ -156,12 +172,15 @@ export function PipeWizard({ mode, initialValues, onSave, onCancel }: PipeWizard
     },
     {
       content: (
-        <PipeReviewStep
-          mode={mode}
-          values={values}
-          stepTitles={stepTitles}
-          onEdit={setActiveStepIndex}
-        />
+        <SpaceBetween size="l">
+          <PipeReviewStep
+            mode={mode}
+            values={values}
+            stepTitles={stepTitles}
+            onEdit={setActiveStepIndex}
+          />
+          {notice}
+        </SpaceBetween>
       ),
     },
   ];

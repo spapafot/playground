@@ -19,12 +19,17 @@ export interface ArchiveDetail extends ArchiveSummary {
   kmsKeyIdentifier: string | null;
 }
 
-/** The body of PUT /archives/:name. What is left out is cleared. */
+/** What an archive can change later. What an edit leaves out is cleared. */
 export interface ArchiveSettingsInput {
   description?: string;
   eventPattern?: string;
   retentionDays?: number;
   kmsKeyIdentifier?: string;
+}
+
+export interface ArchiveEdit extends ArchiveSettingsInput {
+  /** The settings that the form was opened with: only the difference is saved. */
+  loaded: ArchiveSettingsInput;
 }
 
 export interface CreateArchiveInput extends ArchiveSettingsInput {

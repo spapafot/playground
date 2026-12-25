@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
@@ -34,37 +34,37 @@ export interface RejectedBusName {
 
 interface EventBusFormProps {
   mode: 'create' | 'edit';
-  initialValues: EventBusFormValues;
+  values: EventBusFormValues;
+  onChange: (changes: Partial<EventBusFormValues>) => void;
   isSaving: boolean;
   rejectedName?: RejectedBusName | null;
-  /** Called with values that passed the validation. */
-  onSubmit: (values: EventBusFormValues) => void;
+  /** Shown above the buttons. */
+  notice?: ReactNode;
+  /** Called once the values passed the validation. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 export function EventBusForm({
   mode,
-  initialValues,
+  values,
+  onChange: change,
   isSaving,
   rejectedName = null,
+  notice,
   onSubmit,
   onCancel,
 }: EventBusFormProps) {
-  const [values, setValues] = useState(initialValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateEventBusForm(values, mode) : NO_ERRORS;
   const title = mode === 'create' ? 'Create event bus' : 'Edit event bus';
   const nameApiError = rejectedName?.name === values.name.trim() ? rejectedName.message : undefined;
 
-  function change(changes: Partial<EventBusFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!hasEventBusFormErrors(validateEventBusForm(values, mode))) onSubmit(values);
+    if (!hasEventBusFormErrors(validateEventBusForm(values, mode))) onSubmit();
   }
 
   return (
@@ -161,6 +161,7 @@ export function EventBusForm({
               />
             </Container>
           )}
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

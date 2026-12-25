@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
@@ -258,6 +259,11 @@ export function TargetsStep({ targets, errors, onChange }: TargetsStepProps) {
           onRemove={() => onChange(targets.filter((_target, targetIndex) => targetIndex !== index))}
         />
       ))}
+      {targets.length > MAX_TARGETS && (
+        <Alert type="error" header={`A rule can have up to ${MAX_TARGETS} targets`}>
+          Remove {targets.length - MAX_TARGETS} of these {targets.length} targets to save the rule.
+        </Alert>
+      )}
       <SpaceBetween size="xs">
         <Box>
           <Button

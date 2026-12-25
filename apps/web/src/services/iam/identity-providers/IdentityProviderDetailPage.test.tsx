@@ -182,7 +182,7 @@ describe('IdentityProviderDetailPage', () => {
 
       await waitFor(() =>
         expect(getRequestBodies(fetchMock, 'PUT', providerUrl(OIDC_ARN, '/thumbprints'))).toEqual([
-          { thumbprints: ['a'.repeat(40), 'b'.repeat(40)] },
+          { thumbprints: ['a'.repeat(40), 'b'.repeat(40)], loaded: ['a'.repeat(40)] },
         ]),
       );
     });

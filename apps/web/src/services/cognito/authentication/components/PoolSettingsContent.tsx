@@ -7,6 +7,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { cognitoPaths } from '../../cognito-paths';
 import { useUserPool } from '../../cognito-queries';
 import type { UserPoolDetail } from '../../cognito-types';
+import { EditFormLoader } from '../../EditFormLoader';
 import { useMfaConfig } from '../authentication-queries';
 import type { MfaConfigDetail } from '../authentication-types';
 
@@ -41,8 +42,27 @@ export function PoolSettingsContent({
   return <>{children(pool)}</>;
 }
 
-/** For the forms that also need the MFA and passkey configuration. */
-export function PoolAndMfaContent({
+/** For an edit form, see EditFormLoader. */
+export function OpenedPoolSettings({
+  poolId,
+  children,
+}: {
+  poolId: string;
+  children: (pool: UserPoolDetail) => ReactNode;
+}) {
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="user pool"
+      notFound={<PoolNotFound poolId={poolId} />}
+    >
+      {children}
+    </EditFormLoader>
+  );
+}
+
+/** For the edit forms that also need the MFA and passkey configuration. */
+export function OpenedPoolAndMfaSettings({
   poolId,
   children,
 }: {
@@ -52,20 +72,12 @@ export function PoolAndMfaContent({
   const mfaConfig = useMfaConfig(poolId);
 
   return (
-    <PoolSettingsContent poolId={poolId}>
-      {(pool) => {
-        if (mfaConfig.error) {
-          return (
-            <ResourceErrorAlert
-              error={mfaConfig.error}
-              resourceLabel="MFA configuration"
-              onRetry={() => void mfaConfig.refetch()}
-            />
-          );
-        }
-        if (!mfaConfig.data) return <LoadingState text="Loading MFA configuration" />;
-        return children(pool, mfaConfig.data);
-      }}
-    </PoolSettingsContent>
+    <OpenedPoolSettings poolId={poolId}>
+      {(pool) => (
+        <EditFormLoader query={mfaConfig} resourceLabel="MFA configuration">
+          {(openedMfaConfig) => children(pool, openedMfaConfig)}
+        </EditFormLoader>
+      )}
+    </OpenedPoolSettings>
   );
 }

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   lateRoute,
   mockApi,
@@ -79,6 +80,31 @@ describe('GroupDetailPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', memberUrl)).toHaveLength(1);
   });
 
+  it('should show in the dialog why a user could not be added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroupApi({
+      [`PUT ${usersGroupsApiUrls.member('admins', OTHER_SUB)}`]: {
+        status: 404,
+        body: errorBody('UserNotFoundException', 'User does not exist.'),
+      },
+    });
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Add user to group' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add user to group' });
+    await user.click(await within(dialog).findByRole('button', { name: /User/ }));
+    await user.click(await screen.findByRole('option', { name: /bob@example.com/ }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+
+    // Assert
+    await expectErrorInDialog('Add user to group', {
+      header: 'Failed to add the user to the group',
+      message: 'User does not exist.',
+    });
+  });
+
   it('should remove the selected member once confirmed', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -139,7 +165,7 @@ describe('GroupDetailPage', () => {
 });
 
 describe('EditGroupPage', () => {
-  it('should save the description and precedence and keep the role', async () => {
+  it('should save the changed description and precedence without the role', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockGroupApi({
@@ -161,8 +187,42 @@ describe('EditGroupPage', () => {
     // Assert
     expect(await screen.findByText('Group admins updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', usersGroupsApiUrls.group('admins'))).toEqual([
-      { description: 'Admins', roleArn: TEST_ROLE_ARN, precedence: 5 },
+      { description: 'Admins', precedence: 5 },
     ]);
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroupApi();
+    renderApp(EDIT_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('table', { name: 'Group members' });
+    expect(getRequestBodies(fetchMock, 'PUT', usersGroupsApiUrls.group('admins'))).toEqual([]);
+  });
+
+  it('should show a refused save above the buttons', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Role ARN format is not valid.';
+    mockGroupApi({
+      [`PUT ${usersGroupsApiUrls.group('admins')}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(EDIT_PATH);
+    await user.type(await screen.findByLabelText(/^Description/), ' 2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
   it('should not empty a precedence the emulator cannot remove', async () => {

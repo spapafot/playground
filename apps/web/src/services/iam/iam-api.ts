@@ -16,11 +16,14 @@ import type {
   PolicyEntity,
   PolicySummary,
   PolicyVersionDetail,
+  PolicyVersionInput,
   PolicyVersionSummary,
   PrincipalKind,
   RoleDetail,
   RoleSummary,
-  UpdateRoleInput,
+  RoleSummaryEdit,
+  TagsChange,
+  TrustPolicyEdit,
   UserDetail,
   UserSummary,
 } from './iam-types';
@@ -67,22 +70,19 @@ export const iamApi = {
   createRole: async (input: CreateRoleInput): Promise<RoleDetail> =>
     (await request<{ role: RoleDetail }>('/iam/roles', { method: 'POST', body: input })).role,
 
-  updateTrustPolicy: (roleName: string, document: string): Promise<void> =>
-    request<void>(`${roleApiPath(roleName)}/trust-policy`, {
-      method: 'PUT',
-      body: { document },
-    }),
+  updateTrustPolicy: (roleName: string, edit: TrustPolicyEdit): Promise<void> =>
+    request<void>(`${roleApiPath(roleName)}/trust-policy`, { method: 'PUT', body: edit }),
 
   /** An empty description clears it. */
-  updateRole: (roleName: string, input: UpdateRoleInput): Promise<void> =>
-    request<void>(roleApiPath(roleName), { method: 'PATCH', body: input }),
+  updateRole: (roleName: string, edit: RoleSummaryEdit): Promise<void> =>
+    request<void>(roleApiPath(roleName), { method: 'PATCH', body: edit }),
 
   /** Denies everything to the role's sessions issued before now, as the console does. */
   revokeRoleSessions: (roleName: string): Promise<void> =>
     request<void>(`${roleApiPath(roleName)}/revoke-sessions`, { method: 'POST' }),
 
-  setRoleTags: (roleName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${roleApiPath(roleName)}/tags`, { method: 'PUT', body: { tags } }),
+  setRoleTags: (roleName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${roleApiPath(roleName)}/tags`, { method: 'PUT', body: change }),
 
   /** Detaches the role's policies and deletes its inline policies first, like the console. */
   deleteRole: (roleName: string): Promise<void> =>
@@ -116,8 +116,8 @@ export const iamApi = {
       )
     ).policy,
 
-  /** Creates the inline policy, or replaces the one with the same name. */
-  putInlinePolicy: (
+  /** Is refused when the principal has an inline policy of that name. */
+  createInlinePolicy: (
     kind: PrincipalKind,
     name: string,
     policyName: string,
@@ -125,7 +125,7 @@ export const iamApi = {
   ): Promise<void> =>
     request<void>(
       `${principalApiPath(kind, name)}/inline-policies/${encodeURIComponent(policyName)}`,
-      { method: 'PUT', body: { document } },
+      { method: 'PUT', body: { document, loaded: null } },
     ),
 
   deleteInlinePolicy: (kind: PrincipalKind, name: string, policyName: string): Promise<void> =>
@@ -150,8 +150,8 @@ export const iamApi = {
   deletePolicy: (policyArn: string): Promise<void> =>
     request<void>(policyApiPath(policyArn), { method: 'DELETE' }),
 
-  setPolicyTags: (policyArn: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${policyApiPath(policyArn)}/tags`, { method: 'PUT', body: { tags } }),
+  setPolicyTags: (policyArn: string, change: TagsChange): Promise<void> =>
+    request<void>(`${policyApiPath(policyArn)}/tags`, { method: 'PUT', body: change }),
 
   listPolicyEntities: async (policyArn: string): Promise<PolicyEntity[]> =>
     (await request<{ entities: PolicyEntity[] }>(`${policyApiPath(policyArn)}/entities`)).entities,
@@ -169,13 +169,12 @@ export const iamApi = {
 
   createPolicyVersion: async (
     policyArn: string,
-    document: string,
-    setAsDefault: boolean,
+    input: PolicyVersionInput,
   ): Promise<PolicyVersionSummary> =>
     (
       await request<{ version: PolicyVersionSummary }>(`${policyApiPath(policyArn)}/versions`, {
         method: 'POST',
-        body: { document, setAsDefault },
+        body: input,
       })
     ).version,
 
@@ -205,8 +204,8 @@ export const iamApi = {
   deleteUser: (userName: string): Promise<void> =>
     request<void>(userApiPath(userName), { method: 'DELETE' }),
 
-  setUserTags: (userName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${userApiPath(userName)}/tags`, { method: 'PUT', body: { tags } }),
+  setUserTags: (userName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${userApiPath(userName)}/tags`, { method: 'PUT', body: change }),
 
   addUserToGroups: (userName: string, groupNames: string[]): Promise<void> =>
     request<void>(`${userApiPath(userName)}/groups`, { method: 'POST', body: { groupNames } }),

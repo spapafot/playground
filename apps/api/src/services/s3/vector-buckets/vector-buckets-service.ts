@@ -22,7 +22,7 @@ import {
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import type { ServerAccessLogging } from '../shared/server-access-logging.js';
-import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { getVectorBucketLogging } from './vector-bucket-logging.js';
 
 export interface VectorBucketSummary {
@@ -83,7 +83,7 @@ export async function setVectorTags(
   change: TagsChange,
 ): Promise<void> {
   const client = context.s3Vectors();
-  await saveTagsChange(await getVectorTags(context, arn), change, {
+  await saveTags(await getVectorTags(context, arn), change, {
     remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceArn: arn, tagKeys })),
     set: (tags) => client.send(new TagResourceCommand({ resourceArn: arn, tags })),
   });

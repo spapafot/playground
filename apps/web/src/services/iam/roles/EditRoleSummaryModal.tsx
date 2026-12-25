@@ -5,10 +5,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useUpdateRole } from '../iam-queries';
-import type { RoleDetail } from '../iam-types';
+import type { RoleDetail, RoleSummarySettings } from '../iam-types';
 import {
   CUSTOM_DURATION,
   MAX_ROLE_DESCRIPTION_LENGTH,
@@ -27,8 +29,12 @@ interface EditRoleSummaryModalProps {
 /** The Summary "Edit" of a role: description and maximum session duration (built without a capture). */
 export function EditRoleSummaryModal({ role, onDismiss }: EditRoleSummaryModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateRole = useUpdateRole(role.roleName);
+  // The role page reads the role again meanwhile; a change made elsewhere is not one of the user
+  const [loaded] = useState<RoleSummarySettings>(() => ({
+    description: role.description ?? '',
+    maxSessionDuration: role.maxSessionDuration,
+  }));
   const [values, setValues] = useState<RoleSummaryValues>(() =>
     initialRoleSummaryValues(role.description, role.maxSessionDuration),
   );
@@ -40,14 +46,21 @@ export function EditRoleSummaryModal({ role, onDismiss }: EditRoleSummaryModalPr
   function save(): void {
     setIsSubmitted(true);
     if (Object.keys(validateRoleSummary(values)).length > 0) return;
+    const edited: RoleSummarySettings = {
+      description: values.description,
+      maxSessionDuration: sessionSeconds(values),
+    };
+    if (isSameValue(edited, loaded)) {
+      onDismiss();
+      return;
+    }
     updateRole.mutate(
-      { description: values.description, maxSessionDuration: sessionSeconds(values) },
+      { ...edited, loaded },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Role ${role.roleName} updated.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update the role'),
       },
     );
   }
@@ -57,6 +70,7 @@ export function EditRoleSummaryModal({ role, onDismiss }: EditRoleSummaryModalPr
       title="Edit role summary"
       confirmLabel="Save changes"
       loading={updateRole.isPending}
+      error={dialogFailure(updateRole.error, 'Failed to update the role')}
       onConfirm={save}
       onDismiss={onDismiss}
     >

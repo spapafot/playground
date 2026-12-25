@@ -15,7 +15,7 @@ export function CreateSchemaPage() {
   const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [initialValues] = useState<SchemaFormValues>(() => ({
+  const [values, setValues] = useState<SchemaFormValues>(() => ({
     name: '',
     registryName: searchParams.get(REGISTRY_QUERY_PARAMETER) ?? '',
     description: '',
@@ -24,7 +24,7 @@ export function CreateSchemaPage() {
   }));
   const createSchema = useCreateSchema();
 
-  function create(values: SchemaFormValues): void {
+  function create(): void {
     const input = buildCreateSchemaInput(values);
     createSchema.mutate(
       { ...input, registryName: values.registryName },
@@ -41,10 +41,11 @@ export function CreateSchemaPage() {
   return (
     <SchemaForm
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       isSaving={createSchema.isPending}
       onSubmit={create}
-      onCancel={() => navigate(eventbridgePaths.schemas(initialValues.registryName))}
+      onCancel={() => navigate(eventbridgePaths.schemas(values.registryName))}
     />
   );
 }

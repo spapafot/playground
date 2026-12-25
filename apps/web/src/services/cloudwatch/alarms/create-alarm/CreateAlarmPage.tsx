@@ -1,13 +1,18 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { isSameValue } from '../../../../utils/changed-fields';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import type { MetricSummary } from '../../metrics/metrics-types';
 import { METRIC_NAME_SEARCH_PARAM, METRIC_NAMESPACE_SEARCH_PARAM } from '../alarm-paths';
 import {
+  alarmsQueryKeys,
   useAlarms,
   useCreateAlarm,
   useCreateLogAlarm,
@@ -16,7 +21,7 @@ import {
   useUpdateLogAlarm,
   useUpdateQueryAlarm,
 } from '../alarms-queries';
-import type { AlarmSummary } from '../alarms-types';
+import type { AlarmEdit, AlarmSummary } from '../alarms-types';
 import { ActionsStep } from './ActionsStep';
 import {
   STEP_INDEX,
@@ -25,12 +30,14 @@ import {
   isQueryAlarm,
   isStepValid,
   metricWatchesInstance,
+  reapplyAlarmEdits,
   toAlarmSettings,
   toCreateInput,
   toCreateLogAlarmInput,
   toCreateQueryAlarmInput,
   toLogAlarmSettings,
   toQueryAlarmSettings,
+  toWatchingSettings,
   validateActionsStep,
   validateDetailsStep,
   validateMetricStep,
@@ -38,6 +45,7 @@ import {
   type AlarmWizardValues,
   type NameCheck,
 } from './create-alarm-model';
+import { describeAlarm } from './describe-alarm';
 import { DetailsStep } from './DetailsStep';
 import { useMathPreviewError } from './math-preview';
 import { MetricStep } from './MetricStep';
@@ -83,10 +91,15 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   const createQueryAlarm = useCreateQueryAlarm();
   const updateQueryAlarm = useUpdateQueryAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
-  const [initialValues] = useState<AlarmWizardValues>(() =>
-    alarm ? valuesFromAlarm(alarm) : { ...createInitialValues(), metric: initialMetric ?? null },
+  const { values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
+    alarmsQueryKeys.alarm(alarm?.name ?? ''),
+    alarm,
+    (current): AlarmWizardValues =>
+      current
+        ? valuesFromAlarm(current)
+        : { ...createInitialValues(), metric: initialMetric ?? null },
+    { reapply: reapplyAlarmEdits, describe: describeAlarm },
   );
-  const [values, setValues] = useState(initialValues);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.metric);
   // A step shows its errors once the user has tried to leave it
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
@@ -101,15 +114,12 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         : new Set([...(alarms.data ?? []).map((existing) => existing.name), ...refusedNames]),
       refusedRoleNames,
       expressionError,
+      opened: isEdit ? opened : undefined,
     }),
-    [alarms.data, isEdit, refusedNames, refusedRoleNames, expressionError],
+    [alarms.data, isEdit, refusedNames, refusedRoleNames, expressionError, opened],
   );
   const isLogAlarm = values.dataSource === 'logs';
   const exitPath = alarm ? cloudwatchPaths.alarm(alarm.name) : cloudwatchPaths.alarms;
-
-  function change(changes: Partial<AlarmWizardValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   function findInvalidStep(targetStepIndex: number): number | undefined {
     for (let stepIndex = STEP_INDEX.metric; stepIndex < targetStepIndex; stepIndex += 1) {
@@ -155,20 +165,35 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         navigate(cloudwatchPaths.alarm(name));
       },
       onError: (error: ApiError) => {
-        if (showRoleNameTaken(error)) return;
+        if (showRoleNameTaken(error) || reloadAfter(error)) return;
         reportError(error, `Failed to update alarm ${name}`);
       },
     };
+    function save<Settings, Loaded>(
+      edit: AlarmEdit<Settings, Loaded>,
+      mutate: (edit: AlarmEdit<Settings, Loaded>, options: typeof handlers) => void,
+    ): void {
+      if (isSameValue(edit.settings, edit.loaded)) {
+        navigate(exitPath);
+        return;
+      }
+      mutate(edit, handlers);
+    }
     if (isLogAlarm) {
-      updateLogAlarm.mutate(toLogAlarmSettings(values), handlers);
+      save(
+        { settings: toLogAlarmSettings(values), loaded: toLogAlarmSettings(opened) },
+        updateLogAlarm.mutate,
+      );
     } else if (isQueryAlarm(values)) {
-      updateQueryAlarm.mutate(toQueryAlarmSettings(values), handlers);
+      save(
+        { settings: toQueryAlarmSettings(values), loaded: toWatchingSettings(opened) },
+        updateQueryAlarm.mutate,
+      );
     } else {
-      const loaded =
-        initialValues.metric && !isQueryAlarm(initialValues)
-          ? toAlarmSettings(initialValues)
-          : undefined;
-      updateAlarm.mutate({ settings: toAlarmSettings(values), loaded }, handlers);
+      save(
+        { settings: toAlarmSettings(values), loaded: toWatchingSettings(opened) },
+        updateAlarm.mutate,
+      );
     }
   }
 
@@ -231,7 +256,9 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         <ActionsStep
           actions={values.actions}
           keptActions={values.keptActions}
-          errors={showsErrors(STEP_INDEX.actions) ? validateActionsStep(values) : []}
+          errors={
+            showsErrors(STEP_INDEX.actions) ? validateActionsStep(values, nameCheck.opened) : []
+          }
           watchesInstance={metricWatchesInstance(values)}
           isLogAlarm={isLogAlarm}
           onChange={(actions) => change({ actions })}
@@ -251,7 +278,12 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
     },
     {
       title: STEP_TITLES[STEP_INDEX.review],
-      content: <ReviewStep values={values} isEdit={isEdit} onEdit={setActiveStepIndex} />,
+      content: (
+        <SpaceBetween size="l">
+          <ReviewStep values={values} isEdit={isEdit} onEdit={setActiveStepIndex} />
+          {hasChanged && <ChangedFieldsAlert setting="The alarm" replaced={replaced} />}
+        </SpaceBetween>
+      ),
     },
   ];
 

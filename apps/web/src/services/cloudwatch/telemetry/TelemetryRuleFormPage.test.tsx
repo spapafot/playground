@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { cloudwatchApiUrls } from '../cloudwatch-test-data';
 import { createRule, NO_DELIVERY_SETTINGS, telemetryApiUrls } from './telemetry-test-data';
@@ -285,12 +286,17 @@ describe('TelemetryRuleFormPage', () => {
     expect(await screen.findByRole('checkbox', { name: /^Query string/ })).toBeChecked();
 
     // Act
+    await choose(user, 'Retention', '1 month');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(await screen.findByText('Enablement rule waf-logs was updated.')).toBeVisible();
     const [body] = getRequestBodies(fetchMock, 'PUT', telemetryApiUrls.rule('waf-logs'));
-    expect(body).toMatchObject({ wafLogging });
+    expect(body).toMatchObject({
+      wafLogging,
+      destination: { retentionInDays: 30 },
+      loaded: { wafLogging, destination: { retentionInDays: null } },
+    });
   });
 
   it('should put a taken name on the name field', async () => {
@@ -340,7 +346,134 @@ describe('TelemetryRuleFormPage', () => {
       resourceType: 'AWS::EC2::VPC',
       sourceTypes: ['VPC_FLOW_LOGS'],
       destination: { retentionInDays: 30, logGroupPattern: '/aws/vpc/<resourceId>' },
+      loaded: createRule('vpc-logs').settings,
     });
+  });
+
+  it('should keep the typed values when the type was changed elsewhere and save again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = telemetryApiUrls.rule('vpc-logs');
+    const base = createRule('vpc-logs');
+    const changed: TelemetryRuleDetail = {
+      ...base,
+      settings: { ...base.settings, telemetryType: 'Metrics', sourceTypes: [], destination: null },
+    };
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { rule: base },
+        after: { rule: changed },
+        saved: { status: 200, body: { rule: changed } },
+      }),
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.rules]: { body: { rules: [base] } },
+    });
+    renderApp('/cloudwatch/ingestion/rules/vpc-logs/edit');
+    const criteria = await screen.findByRole('textbox', { name: /Selection criteria/ });
+    await user.type(criteria, "ResourceTags.env = 'prod'");
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The enablement rule changed since you opened this page'),
+    ).toBeVisible();
+    expect(criteria).toHaveValue("ResourceTags.env = 'prod'");
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Enablement rule vpc-logs was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toMatchObject({
+      telemetryType: 'Metrics',
+      selectionCriteria: "ResourceTags.env = 'prod'",
+      loaded: { telemetryType: 'Metrics', selectionCriteria: '' },
+    });
+  });
+
+  it('should save another type with the settings that the form shows for it', async () => {
+    // Arrange: the user makes it a rule for metrics, somebody else changes the flow logs
+    const user = userEvent.setup();
+    const url = telemetryApiUrls.rule('vpc-logs');
+    const base = createRule('vpc-logs');
+    const { destination } = base.settings;
+    const changed: TelemetryRuleDetail = {
+      ...base,
+      settings: {
+        ...base.settings,
+        selectionCriteria: "ResourceTags.env = 'prod'",
+        destination: destination && { ...destination, retentionInDays: 30 },
+      },
+    };
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { rule: base },
+        after: { rule: changed },
+        saved: { status: 200, body: { rule: changed } },
+      }),
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.rules]: { body: { rules: [base] } },
+    });
+    renderApp('/cloudwatch/ingestion/rules/vpc-logs/edit');
+    await screen.findByRole('textbox', { name: /Selection criteria/ });
+    await choose(user, 'Telemetry type', 'Metrics');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    expect(await screen.findByText('Retention: 1 month')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Enablement rule vpc-logs was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toMatchObject({
+      telemetryType: 'Metrics',
+      sourceTypes: [],
+      destination: null,
+      selectionCriteria: "ResourceTags.env = 'prod'",
+      loaded: changed.settings,
+    });
+  });
+
+  it('should save another setting next to a stored tag field without a key', async () => {
+    // Arrange: a rule made elsewhere can name a tag field and no key for it
+    const user = userEvent.setup();
+    const url = telemetryApiUrls.rule('vpc-logs');
+    const base = createRule('vpc-logs');
+    const { destination } = base.settings;
+    const settings: TelemetryRuleDetail['settings'] = {
+      ...base.settings,
+      destination: destination && {
+        ...destination,
+        vpcFlowLogs: {
+          trafficType: 'ALL',
+          maxAggregationInterval: 600,
+          logFormat: '${srcaddr} ${interface-tag}',
+          tagFields: [],
+        },
+      },
+    };
+    const fetchMock = mockApi({
+      [`GET ${url}`]: { body: { rule: { ...base, settings } } },
+      [`PUT ${url}`]: { body: { rule: base } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [telemetryApiUrls.rules]: { body: { rules: [base] } },
+    });
+    renderApp('/cloudwatch/ingestion/rules/vpc-logs/edit');
+
+    // Act
+    await user.type(
+      await screen.findByRole('textbox', { name: /Selection criteria/ }),
+      "ResourceTags.env = 'prod'",
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the rest goes back as it is stored
+    expect(await screen.findByText('Enablement rule vpc-logs was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { ...settings, selectionCriteria: "ResourceTags.env = 'prod'", loaded: settings },
+    ]);
   });
 
   it('should show a not-found state for a missing rule', async () => {

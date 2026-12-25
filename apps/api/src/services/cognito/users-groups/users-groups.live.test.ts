@@ -1,5 +1,8 @@
+import https from 'node:https';
 import {
+  AdminInitiateAuthCommand,
   CognitoIdentityProviderClient,
+  ConfirmDeviceCommand,
   CreateUserPoolClientCommand,
   CreateUserPoolCommand,
   DeleteUserPoolCommand,
@@ -13,10 +16,12 @@ import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { CognitoGroup } from './groups-service.js';
 import { IMPORT_ROLE_POLICY_NAME, type UserImportJob } from './import-jobs-service.js';
+import type { UserAuthEventPage } from './user-events-service.js';
 import type { CognitoUser, UserDevice } from './users-service.js';
 
 const PREFIX = 'lc-cog-users';
 const PASSWORD = 'Lc-cog-Passw0rd!';
+const CALLBACK_URL = 'https://localhost/callback';
 const IMPORT_POLL_MS = 500;
 const IMPORT_TIMEOUT_MS = 15_000;
 const FINISHED_IMPORT_STATUSES = new Set(['Succeeded', 'Failed', 'Stopped', 'Expired']);
@@ -31,6 +36,27 @@ function emulatorClients(): { cognito: CognitoIdentityProviderClient; iam: IAMCl
     requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
   };
   return { cognito: new CognitoIdentityProviderClient(base), iam: new IAMClient(base) };
+}
+
+/** Signs in on the page that the emulator serves, and answers where it redirects to. */
+function postSignIn(path: string, userName: string): Promise<string | undefined> {
+  const { httpsAgent } = new EmulatorConnection(loadConfig()).getSession();
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      new URL(path, loadConfig().emulatorEndpoint),
+      {
+        method: 'POST',
+        agent: httpsAgent,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+      (response) => {
+        response.resume();
+        resolve(response.headers.location);
+      },
+    );
+    request.on('error', reject);
+    request.end(new URLSearchParams({ username: userName, password: PASSWORD }).toString());
+  });
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -266,6 +292,133 @@ describeLive('Cognito users, groups and user import (live)', () => {
       expect(untracked.status).toBe(400);
     });
 
+    it('should remember and forget a device and take feedback about a sign-in', async () => {
+      // Arrange
+      const pool = await cognito.send(
+        new CreateUserPoolCommand({
+          PoolName: uniqueName(`${PREFIX}-plus`),
+          UserPoolTier: 'PLUS',
+          UserPoolAddOns: { AdvancedSecurityMode: 'AUDIT' },
+          DeviceConfiguration: { DeviceOnlyRememberedOnUserPrompt: true },
+        }),
+      );
+      const poolId = pool.UserPool?.Id ?? '';
+      poolIds.push(poolId);
+      const client = await cognito.send(
+        new CreateUserPoolClientCommand({
+          UserPoolId: poolId,
+          ClientName: `${PREFIX}-plus`,
+          ExplicitAuthFlows: ['ALLOW_ADMIN_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+        }),
+      );
+      const userName = uniqueName(PREFIX);
+      const userPath = `/${poolId}/users/${userName}`;
+      await call('POST', `/${poolId}/users`, { userName, invitation: 'NONE' });
+      await call('POST', `${userPath}/password`, { password: PASSWORD, permanent: true });
+      const { AuthenticationResult: tokens } = await cognito.send(
+        new AdminInitiateAuthCommand({
+          UserPoolId: poolId,
+          ClientId: client.UserPoolClient?.ClientId,
+          AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
+          AuthParameters: { USERNAME: userName, PASSWORD },
+        }),
+      );
+      const deviceKey = tokens?.NewDeviceMetadata?.DeviceKey ?? '';
+      await cognito.send(
+        new ConfirmDeviceCommand({
+          AccessToken: tokens?.AccessToken,
+          DeviceKey: deviceKey,
+          DeviceName: 'Laptop',
+          DeviceSecretVerifierConfig: {
+            PasswordVerifier: Buffer.alloc(384, 7).toString('base64'),
+            Salt: Buffer.alloc(16, 3).toString('base64'),
+          },
+        }),
+      );
+      const listDevices = async () =>
+        ((await call('GET', `${userPath}/devices`)).body as { devices: UserDevice[] }).devices;
+      const listEvents = async () =>
+        (await call('GET', `${userPath}/auth-events`)).body as UserAuthEventPage;
+
+      // Act
+      const before = await listDevices();
+      const devicePath = `${userPath}/devices/${deviceKey}`;
+      const remembered = await call('PUT', devicePath, { isRemembered: true });
+      const after = await listDevices();
+      const forgotten = await call('DELETE', devicePath);
+      const [event] = (await listEvents()).authEvents;
+      const feedback = await call('PUT', `${userPath}/auth-events/${event?.eventId}/feedback`, {
+        feedback: 'Invalid',
+      });
+
+      // Assert
+      expect(before).toMatchObject([{ deviceKey, deviceName: 'Laptop', isRemembered: false }]);
+      expect([remembered.status, forgotten.status, feedback.status]).toEqual([204, 204, 204]);
+      expect(after).toMatchObject([{ isRemembered: true }]);
+      expect(await listDevices()).toEqual([]);
+      expect(event).toMatchObject({ eventType: 'SignIn', eventResponse: 'Pass' });
+      expect((await listEvents()).authEvents[0]?.feedback).toMatchObject({ value: 'Invalid' });
+    });
+
+    // The user event history says this about the emulator
+    it('should log a sign-in with the API but none on the sign-in page of the emulator', async () => {
+      // Arrange
+      const pool = await cognito.send(
+        new CreateUserPoolCommand({
+          PoolName: uniqueName(`${PREFIX}-events`),
+          UserPoolTier: 'PLUS',
+          UserPoolAddOns: { AdvancedSecurityMode: 'ENFORCED' },
+        }),
+      );
+      const poolId = pool.UserPool?.Id ?? '';
+      poolIds.push(poolId);
+      const { UserPoolClient: client } = await cognito.send(
+        new CreateUserPoolClientCommand({
+          UserPoolId: poolId,
+          ClientName: `${PREFIX}-events`,
+          ExplicitAuthFlows: ['ALLOW_ADMIN_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+          SupportedIdentityProviders: ['COGNITO'],
+          CallbackURLs: [CALLBACK_URL],
+          AllowedOAuthFlows: ['code'],
+          AllowedOAuthScopes: ['openid'],
+          AllowedOAuthFlowsUserPoolClient: true,
+        }),
+      );
+      const domain = uniqueName(PREFIX);
+      await call('POST', `/${poolId}/domain`, { prefix: domain, managedLoginVersion: 1 });
+      const userName = uniqueName(PREFIX);
+      const userPath = `/${poolId}/users/${userName}`;
+      await call('POST', `/${poolId}/users`, { userName, invitation: 'NONE' });
+      await call('POST', `${userPath}/password`, { password: PASSWORD, permanent: true });
+      const countEvents = async () =>
+        ((await call('GET', `${userPath}/auth-events`)).body as UserAuthEventPage).authEvents
+          .length;
+
+      // Act
+      const query = new URLSearchParams({
+        client_id: client?.ClientId ?? '',
+        response_type: 'code',
+        scope: 'openid',
+        redirect_uri: CALLBACK_URL,
+      });
+      const redirect = await postSignIn(`/${domain}/login?${query.toString()}`, userName);
+      const afterPage = await countEvents();
+      await cognito.send(
+        new AdminInitiateAuthCommand({
+          UserPoolId: poolId,
+          ClientId: client?.ClientId,
+          AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
+          AuthParameters: { USERNAME: userName, PASSWORD },
+        }),
+      );
+      const afterApi = await countEvents();
+      await call('DELETE', `/${poolId}/domain`);
+
+      // Assert
+      expect(redirect).toMatch(/^https:\/\/localhost\/callback\?code=/);
+      expect([afterPage, afterApi]).toEqual([0, 1]);
+    });
+
     it('should answer 404 for a user that does not exist', async () => {
       const response = await call('GET', `/${emailPoolId}/users/nobody-${uniqueName(PREFIX)}`);
 
@@ -335,6 +488,7 @@ describeLive('Cognito users, groups and user import (live)', () => {
           .map(
             (column) =>
               ({
+                password_hash: '$2b$10$abcdefghijklmnopqrstuuJ9Q5mZ1xq0wq7o8y9z0A1B2C3D4E5F6',
                 'cognito:username': userName,
                 email: `${userName}@example.com`,
                 email_verified: 'true',
@@ -349,6 +503,7 @@ describeLive('Cognito users, groups and user import (live)', () => {
         jobName: uniqueName(`${PREFIX}-job`),
         cloudWatchLogsRoleArn: roleArn,
         csv,
+        passwordHashingAlgorithm: 'BCRYPT',
       });
       const job = (created.body as { importJob: UserImportJob }).importJob;
       const started = await call('POST', `/${namePoolId}/import-jobs/${job.jobId}/start`);
@@ -369,7 +524,12 @@ describeLive('Cognito users, groups and user import (live)', () => {
       expect(created.status).toBe(201);
       expect(job.status).toBe('Created');
       expect(started.status).toBe(200);
-      expect(current).toMatchObject({ status: 'Succeeded', importedUsers: 2, failedUsers: 0 });
+      expect(current).toMatchObject({
+        status: 'Succeeded',
+        importedUsers: 2,
+        failedUsers: 0,
+        passwordHashingAlgorithm: 'BCRYPT',
+      });
       expect(stop.status).toBe(400);
       expect(firstUser.userStatus).toBe('RESET_REQUIRED');
     });

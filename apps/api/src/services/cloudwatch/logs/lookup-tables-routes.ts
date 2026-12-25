@@ -20,7 +20,10 @@ const createSchema = z.object({
   name: z.string().regex(NAME_PATTERN, 'Names use up to 256 letters, numbers and underscores'),
   ...tableSettings,
 });
-const updateSchema = z.object(tableSettings);
+const updateSchema = z.object({
+  ...tableSettings,
+  loaded: z.object({ description: z.string(), tableBody: z.string() }).optional(),
+});
 
 /** Lookup tables for Logs Insights queries, mounted under /logs. */
 export function createLookupTableRoutes(service: LookupTablesService) {
@@ -37,9 +40,11 @@ export function createLookupTableRoutes(service: LookupTablesService) {
       return context.json({ lookupTable }, 201);
     })
     .put('/lookup-tables/:name', validate('json', updateSchema), async (context) => {
+      const { loaded, ...edited } = context.req.valid('json');
       const lookupTable = await service.updateLookupTable(
         context.req.param('name'),
-        context.req.valid('json'),
+        edited,
+        loaded,
       );
       return context.json({ lookupTable });
     })

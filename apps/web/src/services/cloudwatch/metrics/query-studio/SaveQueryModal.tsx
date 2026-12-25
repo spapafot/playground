@@ -1,11 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
+import { FormModal } from '../../../../components/FormModal';
+import type { FailureMessage } from '../../../../shell/notifications';
 import { validateQueryPath } from './query-path';
 
 interface SaveQueryModalProps {
@@ -15,6 +13,8 @@ interface SaveQueryModalProps {
   /** Names of the other saved queries, and names the API refused. */
   takenPaths: readonly string[];
   isSubmitting: boolean;
+  /** Why the last submit failed, when it was not a taken name. */
+  failure?: FailureMessage;
   onSubmit: (path: string) => void;
   onDismiss: () => void;
 }
@@ -26,6 +26,7 @@ export function SaveQueryModal({
   initialPath,
   takenPaths,
   isSubmitting,
+  failure,
   onSubmit,
   onDismiss,
 }: SaveQueryModalProps) {
@@ -41,23 +42,13 @@ export function SaveQueryModal({
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={title}
-      closeAriaLabel="Close modal"
+      saveLabel={submitLabel}
+      saving={isSubmitting}
+      error={failure}
+      onSave={() => submit()}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSubmitting} onClick={() => submit()}>
-              {submitLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit} noValidate>
         <FormField
@@ -72,6 +63,6 @@ export function SaveQueryModal({
           />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

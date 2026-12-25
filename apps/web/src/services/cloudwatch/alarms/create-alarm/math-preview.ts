@@ -7,6 +7,8 @@ import { isQueryAlarm, toGraphedMetric, type AlarmWizardValues } from './create-
 /** The window the Metric container's preview opens with. */
 export const PREVIEW_RANGE = relativeRange('3h');
 const HTTP_BAD_REQUEST = 400;
+/** Playground's own check, which refuses more than the expression, such as a statistic. */
+const OWN_CHECK_CODE = 'VALIDATION_ERROR';
 const NO_QUERIES: MetricDataQuery[] = [];
 
 /** The queries that graph a math alarm's expression, or undefined without math or a metric. */
@@ -36,5 +38,5 @@ export function useMathPreviewError(values: AlarmWizardValues): string | null {
   const queries = mathPreviewQueries(values) ?? NO_QUERIES;
   const preview = useMetricQueries(PREVIEW_RANGE, queries);
   if (queries.length === 0 || preview.error?.status !== HTTP_BAD_REQUEST) return null;
-  return preview.error.message;
+  return preview.error.code === OWN_CHECK_CODE ? null : preview.error.message;
 }

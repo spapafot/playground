@@ -6,7 +6,8 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useRevokeRoleSessions } from '../iam-queries';
 
@@ -23,22 +24,25 @@ export function RevokeSessionsTab({
   lockedReason?: string;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const revokeSessions = useRevokeRoleSessions(roleName);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
 
-  function closeModal(): void {
-    setIsModalOpen(false);
+  function openModal(): void {
+    // Without the error and the acknowledgement of an earlier try
+    revokeSessions.reset();
     setIsAcknowledged(false);
+    setIsModalOpen(true);
   }
+
+  const closeModal = () => setIsModalOpen(false);
 
   function revoke(): void {
     revokeSessions.mutate(undefined, {
-      onSuccess: () =>
-        notify({ type: 'success', content: `Active sessions of ${roleName} revoked.` }),
-      onError: (error) => reportError(error, 'Failed to revoke active sessions'),
-      onSettled: closeModal,
+      onSuccess: () => {
+        notify({ type: 'success', content: `Active sessions of ${roleName} revoked.` });
+        closeModal();
+      },
     });
   }
 
@@ -51,7 +55,7 @@ export function RevokeSessionsTab({
             <Button
               disabled={lockedReason !== undefined}
               disabledReason={lockedReason}
-              onClick={() => setIsModalOpen(true)}
+              onClick={openModal}
             >
               Revoke active sessions
             </Button>
@@ -78,6 +82,7 @@ export function RevokeSessionsTab({
           confirmLabel="Revoke active sessions"
           loading={revokeSessions.isPending}
           disabled={!isAcknowledged}
+          error={dialogFailure(revokeSessions.error, 'Failed to revoke active sessions')}
           onConfirm={revoke}
           onDismiss={closeModal}
         >

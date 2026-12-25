@@ -2,15 +2,18 @@ import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../api/client';
+import { isChangedSinceOpened, isNotFound } from '../../../api/client';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameJson } from '../../../utils/json';
 import { cloudwatchPaths } from '../cloudwatch-paths';
 import { recordRecentDashboard } from '../navigation/recent-dashboards';
 import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';
@@ -22,7 +25,8 @@ import {
 } from './dashboard-body';
 import { duplicateWidget, placeWidget, removeWidget } from './dashboard-edits';
 import { DashboardGrid, type WidgetAction } from './DashboardGrid';
-import { useDashboard, useSaveDashboard } from './dashboards-queries';
+import type { DashboardDetail } from './dashboards-api';
+import { dashboardsQueryKeys, useDashboard, useSaveDashboard } from './dashboards-queries';
 import type { JsonObject } from './json-values';
 import { DashboardActionModals } from './page/DashboardActionModals';
 import { DashboardHeader, type DashboardAction } from './page/DashboardHeader';
@@ -38,6 +42,10 @@ const DEFAULT_RANGE = relativeRange('3h');
 interface DashboardDraft {
   rawWidgets: unknown[];
   otherFields: JsonObject;
+  /** The stored body that the edits started from. The page reads it again meanwhile. */
+  loadedBody: string;
+  /** True once a save was refused because the dashboard was changed elsewhere. */
+  isChangedElsewhere: boolean;
 }
 
 /** One custom dashboard (built without a capture): load it, then show it for editing. */
@@ -47,6 +55,11 @@ export function DashboardPage() {
   const body = dashboardQuery.data?.body;
   const stored = useMemo(() => (body === undefined ? null : parseDashboardBody(body)), [body]);
 
+  // Before the errors: a refresh that fails keeps the page, with its unsaved changes
+  if (body !== undefined && stored?.ok) {
+    // A new name starts a new editor, so a draft never moves to another dashboard
+    return <DashboardEditor key={name} name={name} storedBody={body} stored={stored.dashboard} />;
+  }
   if (dashboardQuery.isPending) {
     return <LoadingState text="Loading dashboard" />;
   }
@@ -66,19 +79,16 @@ export function DashboardPage() {
       />
     );
   }
-  if (!stored?.ok) {
-    return (
-      <Alert type="error" header="The dashboard cannot be shown">
-        {stored?.error ?? 'The dashboard body is missing.'}
-      </Alert>
-    );
-  }
-  // A new name starts a new editor, so a draft never moves to another dashboard
-  return <DashboardEditor key={name} name={name} stored={stored.dashboard} />;
+  return (
+    <Alert type="error" header="The dashboard cannot be shown">
+      {stored?.ok === false ? stored.error : 'The dashboard body is missing.'}
+    </Alert>
+  );
 }
 
 interface DashboardEditorProps {
   name: string;
+  storedBody: string;
   stored: ParsedDashboard;
 }
 
@@ -86,7 +96,8 @@ interface DashboardEditorProps {
  * The widgets on the 24-column grid. Every edit (add, edit, move, resize, duplicate, delete,
  * source) changes a draft of the stored widgets; Save writes it back.
  */
-function DashboardEditor({ name, stored }: DashboardEditorProps) {
+function DashboardEditor({ name, storedBody, stored }: DashboardEditorProps) {
+  const queryClient = useQueryClient();
   const saveDashboard = useSaveDashboard(name);
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -110,13 +121,17 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
   const currentBody = serializeDashboardBody(current.otherFields, current.rawWidgets);
   const hasChanges = draft !== null;
 
-  const editWidgets = (rawWidgets: unknown[]) =>
-    setDraft({ rawWidgets, otherFields: current.otherFields });
-  const editVariables = (nextVariables: unknown[]) =>
+  const editDashboard = (changes: Partial<Pick<DashboardDraft, 'rawWidgets' | 'otherFields'>>) =>
     setDraft({
       rawWidgets: current.rawWidgets,
-      otherFields: withVariables(current.otherFields, nextVariables),
+      otherFields: current.otherFields,
+      loadedBody: draft?.loadedBody ?? storedBody,
+      isChangedElsewhere: draft?.isChangedElsewhere ?? false,
+      ...changes,
     });
+  const editWidgets = (rawWidgets: unknown[]) => editDashboard({ rawWidgets });
+  const editVariables = (nextVariables: unknown[]) =>
+    editDashboard({ otherFields: withVariables(current.otherFields, nextVariables) });
 
   function onAction(dashboardAction: DashboardAction): void {
     if (dashboardAction === 'create-variable') setVariableModal({ kind: 'create' });
@@ -141,23 +156,47 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
     }
   }
 
+  /** The next save replaces the body that is stored now, which the refused save had not seen. */
+  function keepDraftOverNewBody(): void {
+    const reloaded = queryClient.getQueryData<DashboardDetail>(dashboardsQueryKeys.dashboard(name));
+    setDraft(
+      (edited) =>
+        edited && {
+          ...edited,
+          loadedBody: reloaded?.body ?? edited.loadedBody,
+          isChangedElsewhere: true,
+        },
+    );
+  }
+
   function save(): void {
-    saveDashboard.mutate(currentBody, {
-      onSuccess: (validationMessages) => {
-        setDraft(null);
-        notify({ type: 'success', content: `Dashboard ${name} saved.` });
-        for (const validation of validationMessages) {
-          notify({
-            type: 'warning',
-            header: 'CloudWatch returned a validation message',
-            content: validation.dataPath
-              ? `${validation.dataPath}: ${validation.message}`
-              : validation.message,
-          });
-        }
+    if (!draft) return;
+    if (isSameJson(currentBody, draft.loadedBody)) {
+      setDraft(null);
+      return;
+    }
+    saveDashboard.mutate(
+      { body: currentBody, loaded: draft.loadedBody },
+      {
+        onSuccess: (validationMessages) => {
+          setDraft(null);
+          notify({ type: 'success', content: `Dashboard ${name} saved.` });
+          for (const validation of validationMessages) {
+            notify({
+              type: 'warning',
+              header: 'CloudWatch returned a validation message',
+              content: validation.dataPath
+                ? `${validation.dataPath}: ${validation.message}`
+                : validation.message,
+            });
+          }
+        },
+        onError: (error) => {
+          if (isChangedSinceOpened(error)) keepDraftOverNewBody();
+          else reportError(error, `Failed to save dashboard ${name}`);
+        },
       },
-      onError: (error) => reportError(error, `Failed to save dashboard ${name}`),
-    });
+    );
   }
 
   const addWidget = () => setWidgetModal({ kind: 'choose-type' });
@@ -178,6 +217,12 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
         onAddWidget={addWidget}
         onAction={onAction}
       />
+      {draft?.isChangedElsewhere && (
+        <ChangedElsewhereAlert setting="The dashboard">
+          Saving again replaces the new dashboard with yours. To see the new one, discard your
+          changes.
+        </ChangedElsewhereAlert>
+      )}
       {hasChanges && (
         <Alert type="info" action={<Button onClick={() => setDraft(null)}>Discard changes</Button>}>
           The dashboard has unsaved changes. Choose Save to keep them.
@@ -228,8 +273,8 @@ function DashboardEditor({ name, stored }: DashboardEditorProps) {
           action={action}
           name={name}
           currentBody={currentBody}
-          onApplySource={(dashboard) =>
-            setDraft({ rawWidgets: dashboard.rawWidgets, otherFields: dashboard.otherFields })
+          onApplySource={({ rawWidgets, otherFields }) =>
+            editDashboard({ rawWidgets, otherFields })
           }
           onDismiss={() => setAction(null)}
         />

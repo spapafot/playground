@@ -124,6 +124,21 @@ describe('relyingPartyDomain', () => {
     });
   });
 
+  it.each([
+    ['its relying party ID', { domain: 'lc-cog-auth' }, 'auth.example.com'],
+    ['the only domain of the pool', { domain: null }, null],
+  ])('should tell the custom domain as %s', (_case, domains, relyingPartyId) => {
+    const pool = createUserPoolDetail({ ...domains, customDomain: 'auth.example.com' });
+    const mfaConfig = createMfaConfig({
+      webAuthn: { relyingPartyId, userVerification: 'preferred' },
+    });
+
+    expect(relyingPartyDomain(pool, mfaConfig)).toEqual({
+      kind: 'custom',
+      host: 'auth.example.com',
+    });
+  });
+
   it('should report no relying party without a domain or an ID', () => {
     expect(relyingPartyDomain(createUserPoolDetail(), createMfaConfig())).toBeNull();
   });

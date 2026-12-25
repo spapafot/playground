@@ -1,4 +1,10 @@
-import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
+import {
+  errorsOfChanges,
+  type FieldTexts,
+  reapplyEntries,
+  reapplyFields,
+} from '../../../utils/edited-form';
+import { editableTags, fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import { prettyPrintJson } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
@@ -19,14 +25,18 @@ import {
   rateError,
   type RateUnit,
 } from '../schedule-expression/schedule-expression';
-import type { CreateRuleInput, RuleDetail, RuleInput } from '../eventbridge-types';
+import type { CreateRuleInput, RuleDetail, RuleInput, RuleTargetInput } from '../eventbridge-types';
+import { keepStoredTarget } from '../targets/keep-stored-target';
 import {
   buildTargetInput,
   createEmptyTarget,
+  reapplyTargetEdits,
   type RuleTargetDraft,
+  type RuleTargetErrors,
+  storedTargetInput,
   targetToDraft,
   type ApiDestinationEndpoints,
-  validateTarget,
+  validateTargetChanges,
 } from './rule-target-model';
 
 export const MAX_TARGETS = 5;
@@ -148,7 +158,52 @@ export function valuesFromRule(
       ? parseScheduleExpression(rule.scheduleExpression)
       : {}),
     targets: rule.targets.length > 0 ? rule.targets.map(targetToDraft) : [createEmptyTarget()],
-    tags: fromTagMap(rule.tags),
+    tags: fromTagMap(editableTags(rule.tags)),
+  };
+}
+
+/** What starts the rule. A change of one field makes sense only with the others. */
+const TRIGGER_FIELDS = [
+  'ruleKind',
+  'eventPattern',
+  'scheduleMode',
+  'rateValue',
+  'rateUnit',
+  'cron',
+] as const;
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyRuleEdits(
+  opened: RuleWizardValues,
+  current: RuleWizardValues,
+  reopened: RuleWizardValues,
+): RuleWizardValues {
+  const targets = reapplyEntries(
+    opened.targets,
+    current.targets,
+    // The blank target that a rule without targets opens with is no target added elsewhere
+    reopened.targets.filter(({ id }) => id !== undefined),
+    ({ id, key }) => id ?? key,
+    reapplyTargetEdits,
+  );
+  return {
+    ...reapplyFields(opened, current, reopened, [TRIGGER_FIELDS]),
+    targets: targets.length > 0 ? targets : [createEmptyTarget()],
+    tags: reapplyEntries(opened.tags, current.tags, reopened.tags, ({ key }) => key.trim()),
+  };
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeRule(values: RuleWizardValues): FieldTexts {
+  const isPattern = values.ruleKind === 'pattern';
+  return {
+    Description: values.description,
+    Status: values.enabled ? 'Enabled' : 'Disabled',
+    'Event pattern': isPattern ? values.eventPattern : '',
+    'Schedule expression': isPattern ? '' : buildScheduleExpression(values),
+    ...Object.fromEntries(
+      values.tags.map(({ key, value }) => [`Tag ${key.trim()}`, value || 'no value']),
+    ),
   };
 }
 
@@ -222,6 +277,32 @@ export function validateSchedule(values: RuleWizardValues): ScheduleErrors {
     : { cron: cronError(values.cron) };
 }
 
+/** Without the errors of the pattern or schedule that the rule was opened with. */
+export function validateTriggerChanges(
+  values: RuleWizardValues,
+  opened: RuleWizardValues | undefined,
+): PatternErrors & ScheduleErrors {
+  const errors = values.ruleKind === 'pattern' ? validatePattern(values) : validateSchedule(values);
+  return errorsOfChanges<PatternErrors & ScheduleErrors, RuleWizardValues>(errors, values, opened, {
+    eventPattern: TRIGGER_FIELDS,
+    rateValue: TRIGGER_FIELDS,
+    cron: TRIGGER_FIELDS,
+    patternSource: ['creationMethod', 'patternSource'],
+    schemaForPattern: ['creationMethod', 'schemaForPattern'],
+  });
+}
+
+/** One entry per target. A rule can be stored without targets, which leaves an empty first row. */
+export function validateTargets(
+  values: RuleWizardValues,
+  opened: RuleWizardValues | undefined,
+  endpoints?: ApiDestinationEndpoints,
+): RuleTargetErrors[] {
+  return values.targets.map((target) =>
+    validateTargetChanges(target, opened?.targets, values.eventBusName, endpoints),
+  );
+}
+
 export function hasErrors(errors: object): boolean {
   return Object.values(errors).some((error) => error !== undefined);
 }
@@ -234,25 +315,26 @@ export const STEP_INDEX = {
   review: 4,
 } as const;
 
-/** Whether the values of one wizard step pass validation, so "Next" may leave it. */
+/**
+ * Whether the values of one wizard step pass validation, so "Next" may leave it. What a rule
+ * holds since it was `opened` always passes.
+ */
 export function isStepValid(
   stepIndex: number,
   values: RuleWizardValues,
+  opened?: RuleWizardValues,
   endpoints?: ApiDestinationEndpoints,
 ): boolean {
   switch (stepIndex) {
     case STEP_INDEX.ruleDetail:
       return !hasErrors(validateRuleDetail(values));
     case STEP_INDEX.trigger:
-      return values.ruleKind === 'pattern'
-        ? !hasErrors(validatePattern(values))
-        : !hasErrors(validateSchedule(values));
+      return !hasErrors(validateTriggerChanges(values, opened));
     case STEP_INDEX.targets:
       return (
         values.targets.length > 0 &&
-        values.targets.every(
-          (target) => !hasErrors(validateTarget(target, values.eventBusName, endpoints)),
-        )
+        values.targets.length <= MAX_TARGETS &&
+        !validateTargets(values, opened, endpoints).some(hasErrors)
       );
     case STEP_INDEX.tags:
       return !hasTagErrors(validateEventBridgeTags(values.tags));
@@ -261,12 +343,15 @@ export function isStepValid(
   }
 }
 
-/** The request body of PUT /rules/:rule; tags are the complete new set. */
+/**
+ * The rule's settings as the wizard shows them; tags are the complete set. The empty row that a
+ * rule without targets starts with is not a target.
+ */
 export function buildRuleInput(values: RuleWizardValues): RuleInput {
   const description = values.description.trim();
   const input: RuleInput = {
     state: values.enabled ? 'ENABLED' : 'DISABLED',
-    targets: values.targets.map(buildTargetInput),
+    targets: values.targets.filter(({ kind }) => kind !== null).map(buildTargetInput),
     tags: toTagMap(values.tags),
   };
   if (description) input.description = description;
@@ -276,6 +361,35 @@ export function buildRuleInput(values: RuleWizardValues): RuleInput {
     input.scheduleExpression = buildScheduleExpression(values);
   }
   return input;
+}
+
+/**
+ * The edit to save. `opened` are the values that `rule` filled the wizard with. What the user left
+ * alone goes as it is stored, as the wizard writes some settings of a target in its own way.
+ */
+export function buildRuleEdit(
+  values: RuleWizardValues,
+  opened: RuleWizardValues,
+  rule: RuleDetail,
+): { input: RuleInput; loaded: RuleInput } {
+  const input = buildRuleInput(values);
+  const openedInput = buildRuleInput(opened);
+  const storedTargets = rule.targets.map(storedTargetInput);
+  const withId = (targets: RuleTargetInput[], id: string | undefined) =>
+    targets.find((target) => target.id !== undefined && target.id === id);
+  return {
+    input: {
+      ...input,
+      targets: input.targets.map((target) =>
+        keepStoredTarget(
+          withId(storedTargets, target.id),
+          withId(openedInput.targets, target.id),
+          target,
+        ),
+      ),
+    },
+    loaded: { ...openedInput, targets: storedTargets },
+  };
 }
 
 /** The request body of POST /rules; empty tags are left out. */

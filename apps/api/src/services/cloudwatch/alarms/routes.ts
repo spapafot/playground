@@ -1,21 +1,21 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { metricDimensions, metricStatistic } from '../metrics/routes.js';
+import { MAX_ACTIONS, MAX_LOG_GROUPS } from './alarm-edit.js';
+import { MATH_EXPRESSION_ID } from './alarm-queries.js';
 import {
   ALARM_STATES,
   type AlarmsService,
   ANOMALY_COMPARISON_OPERATORS,
   STATIC_COMPARISON_OPERATORS,
   isAnomalyOperator,
-  MATH_EXPRESSION_ID,
   TREAT_MISSING_DATA_VALUES,
 } from './alarms-service.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
-/** PutMetricAlarm and PutCompositeAlarm take at most five actions per state. */
-const MAX_ACTIONS = 5;
 const MAX_ALARM_RULE_LENGTH = 10_240;
 /** The longest suppressor wait or extension period CloudWatch takes, in seconds. */
 const MAX_SUPPRESSOR_PERIOD_SECONDS = 86_400;
@@ -43,11 +43,10 @@ const alarmPeriod = z
 
 const actionArns = z.array(z.string().startsWith('arn:')).max(MAX_ACTIONS);
 
-const alarmTags = z
-  .record(z.string().min(1), z.string())
-  .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
-    message: `An alarm can have at most ${MAX_TAG_COUNT} tags`,
-  });
+const tagMap = z.record(z.string().min(1), z.string());
+const alarmTags = tagMap.refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
+  message: `An alarm can have at most ${MAX_TAG_COUNT} tags`,
+});
 
 /** IDs in metric math start with a lower-case letter; e1 names the alarm's expression. */
 const MATH_METRIC_ID_PATTERN = /^[a-z][a-zA-Z0-9_]{0,254}$/;
@@ -147,34 +146,32 @@ const MAX_INSIGHTS_QUERY_LENGTH = 2048;
 // A Metrics Insights query is one SELECT statement
 const INSIGHTS_QUERY_PATTERN = /^\s*SELECT\s/i;
 
-const queryAlarmSettings = z
-  .object({
-    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-    query: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_INSIGHTS_QUERY_LENGTH)
-      .regex(INSIGHTS_QUERY_PATTERN, 'A Metrics Insights query starts with SELECT'),
-    label: z.string().max(MAX_NAME_LENGTH).optional(),
-    period: alarmPeriod,
-    evaluationPeriods: z.number().int().min(1),
-    datapointsToAlarm: z.number().int().min(1),
-    threshold: z.number(),
-    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
-    wallClockWindow: metricAlarmSettings.shape.wallClockWindow,
-    warmUp: metricAlarmSettings.shape.warmUp,
-    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
-    actionsEnabled: z.boolean().optional(),
-    alarmActions: actionArns,
-    okActions: actionArns,
-    insufficientDataActions: actionArns,
-  })
-  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
+const queryAlarmSettings = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_INSIGHTS_QUERY_LENGTH)
+    .regex(INSIGHTS_QUERY_PATTERN, 'A Metrics Insights query starts with SELECT'),
+  label: z.string().max(MAX_NAME_LENGTH).optional(),
+  period: alarmPeriod,
+  evaluationPeriods: z.number().int().min(1),
+  datapointsToAlarm: z.number().int().min(1),
+  threshold: z.number(),
+  comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+  wallClockWindow: metricAlarmSettings.shape.wallClockWindow,
+  warmUp: metricAlarmSettings.shape.warmUp,
+  treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+  actionsEnabled: z.boolean().optional(),
+  alarmActions: actionArns,
+  okActions: actionArns,
+  insufficientDataActions: actionArns,
+});
 
-const createQueryAlarmSchema = queryAlarmSettings.and(
-  z.object({ name: alarmName, tags: alarmTags.optional() }),
-);
+const createQueryAlarmSchema = queryAlarmSettings
+  .extend({ name: alarmName, tags: alarmTags.optional() })
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
 
 const createAlarmSchema = metricAlarmSettings
   .extend({ name: alarmName, tags: alarmTags.optional() })
@@ -182,9 +179,35 @@ const createAlarmSchema = metricAlarmSettings
   .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
 
-const updateAlarmSchema = metricAlarmSettings
-  // The settings that the page was filled from: the save then changes only what differs from them
-  .extend({ loaded: metricAlarmSettings.optional() })
+/** An alarm made elsewhere can hold another statistic, such as tm99, and any math. */
+const loadedMath = z.object({
+  expression: z.string(),
+  label: z.string().optional(),
+  metrics: z.array(
+    z.object({
+      id: z.string(),
+      namespace: z.string(),
+      metricName: z.string(),
+      dimensions: metricDimensions,
+      statistic: z.string(),
+    }),
+  ),
+});
+/**
+ * The settings that the page was filled from: the save then changes only what differs from them.
+ * An edit can turn an alarm on a metric into one on a query, so both routes take both kinds.
+ */
+const loadedAlarmSettings = z.union([
+  metricAlarmSettings.extend({ statistic: z.string(), math: loadedMath.optional() }),
+  queryAlarmSettings.extend({ query: z.string() }),
+]);
+
+const updateQueryAlarmSchema = editBody(queryAlarmSettings.shape, loadedAlarmSettings).refine(
+  datapointsWithinPeriods.check,
+  datapointsWithinPeriods.options,
+);
+
+const updateAlarmSchema = editBody(metricAlarmSettings.shape, loadedAlarmSettings)
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
   .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
@@ -214,13 +237,16 @@ const compositeAlarmSettings = z
     },
   );
 
+const updateCompositeAlarmSchema = compositeAlarmSettings.and(
+  z.object({ loaded: compositeAlarmSettings.optional() }),
+);
+
 const createCompositeAlarmSchema = compositeAlarmSettings.and(
   z.object({ name: alarmName, tags: alarmTags.optional() }),
 );
 
 const MAX_QUERY_LENGTH = 10_000;
 const MAX_AGGREGATION_LENGTH = 2048;
-const MAX_LOG_GROUPS = 50;
 const MAX_LOG_GROUP_NAME_LENGTH = 512;
 const MAX_QUERY_RESULTS = 100;
 /** 30 days, the longest offset a scheduled query takes. */
@@ -244,55 +270,75 @@ const logAlarmRole = z.union([
 
 const queryResults = z.number().int().min(1).max(MAX_QUERY_RESULTS);
 
-const logAlarmSettings = z
-  .object({
-    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-    queryString: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_QUERY_LENGTH)
-      .refine((query) => !STATS_COMMAND_PATTERN.test(query), {
-        message: 'Leave out the stats command: the alarm aggregates the results itself',
-      }),
-    logGroupNames: z
-      .array(z.string().min(1).max(MAX_LOG_GROUP_NAME_LENGTH))
-      .min(1)
-      .max(MAX_LOG_GROUPS),
-    role: logAlarmRole,
-    scheduleExpression: z.string().trim().regex(SCHEDULE_PATTERN, {
-      message:
-        'The schedule must be rate(<number> minutes|hours|days) or cron() with 5 or 6 fields',
+const logAlarmFields = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  queryString: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_QUERY_LENGTH)
+    .refine((query) => !STATS_COMMAND_PATTERN.test(query), {
+      message: 'Leave out the stats command: the alarm aggregates the results itself',
     }),
-    startTimeOffset: z.number().int().min(1).max(MAX_TIME_OFFSET_SECONDS),
-    endTimeOffset: z.number().int().min(0).max(MAX_TIME_OFFSET_SECONDS),
-    aggregationExpression: z.string().trim().min(1).max(MAX_AGGREGATION_LENGTH),
-    queryResultsToEvaluate: queryResults,
-    queryResultsToAlarm: queryResults,
-    threshold: z.number(),
-    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
-    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
-    actionsEnabled: z.boolean().optional(),
-    alarmActions: actionArns,
-    okActions: actionArns,
-    insufficientDataActions: actionArns,
-  })
-  .refine((input) => input.queryResultsToAlarm <= input.queryResultsToEvaluate, {
+  logGroupNames: z
+    .array(z.string().min(1).max(MAX_LOG_GROUP_NAME_LENGTH))
+    .min(1)
+    .max(MAX_LOG_GROUPS),
+  role: logAlarmRole,
+  scheduleExpression: z.string().trim().regex(SCHEDULE_PATTERN, {
+    message: 'The schedule must be rate(<number> minutes|hours|days) or cron() with 5 or 6 fields',
+  }),
+  startTimeOffset: z.number().int().min(1).max(MAX_TIME_OFFSET_SECONDS),
+  endTimeOffset: z.number().int().min(0).max(MAX_TIME_OFFSET_SECONDS),
+  aggregationExpression: z.string().trim().min(1).max(MAX_AGGREGATION_LENGTH),
+  queryResultsToEvaluate: queryResults,
+  queryResultsToAlarm: queryResults,
+  threshold: z.number(),
+  comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+  treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+  actionsEnabled: z.boolean().optional(),
+  alarmActions: actionArns,
+  okActions: actionArns,
+  insufficientDataActions: actionArns,
+});
+
+const resultsWithinEvaluated = {
+  check: (input: { queryResultsToAlarm: number; queryResultsToEvaluate: number }) =>
+    input.queryResultsToAlarm <= input.queryResultsToEvaluate,
+  options: {
     message: 'Query results to alarm must be less than or equal to the results evaluated',
     path: ['queryResultsToAlarm'],
-  })
-  .refine((input) => input.endTimeOffset < input.startTimeOffset, {
-    message: 'The query time range must end after it starts',
-    path: ['endTimeOffset'],
-  });
+  },
+};
 
-const createLogAlarmSchema = logAlarmSettings.and(
-  z.object({ name: alarmName, tags: alarmTags.optional() }),
-);
+const rangeEndsAfterStart = {
+  check: (input: { startTimeOffset: number; endTimeOffset: number }) =>
+    input.endTimeOffset < input.startTimeOffset,
+  options: { message: 'The query time range must end after it starts', path: ['endTimeOffset'] },
+};
+
+/** Only the types: an alarm made elsewhere can hold a query that Playground does not take. */
+const loadedLogAlarmSettings = logAlarmFields.extend({
+  queryString: z.string(),
+  role: z.object({ roleArn: z.string() }),
+  scheduleExpression: z.string(),
+  startTimeOffset: z.number(),
+  endTimeOffset: z.number(),
+  aggregationExpression: z.string(),
+});
+
+const updateLogAlarmSchema = editBody(logAlarmFields.shape, loadedLogAlarmSettings)
+  .refine(resultsWithinEvaluated.check, resultsWithinEvaluated.options)
+  .refine(rangeEndsAfterStart.check, rangeEndsAfterStart.options);
+
+const createLogAlarmSchema = logAlarmFields
+  .extend({ name: alarmName, tags: alarmTags.optional() })
+  .refine(resultsWithinEvaluated.check, resultsWithinEvaluated.options)
+  .refine(rangeEndsAfterStart.check, rangeEndsAfterStart.options);
 
 const listAlarmsQuery = z.object({ state: z.enum(ALARM_STATES).optional() });
 const actionsEnabledSchema = z.object({ enabled: z.boolean() });
-const tagsSchema = z.object({ tags: alarmTags });
+const tagsSchema = z.object({ tags: alarmTags, loaded: tagMap.optional() });
 
 export function createAlarmsRoutes(service: AlarmsService) {
   return new Hono()
@@ -305,29 +351,33 @@ export function createAlarmsRoutes(service: AlarmsService) {
     .post('/query-alarms', validate('json', createQueryAlarmSchema), async (context) =>
       context.json({ alarm: await service.createQueryAlarm(context.req.valid('json')) }, 201),
     )
-    .put('/query-alarms/:name', validate('json', queryAlarmSettings), async (context) =>
-      context.json({
-        alarm: await service.updateQueryAlarm(context.req.param('name'), context.req.valid('json')),
-      }),
-    )
+    .put('/query-alarms/:name', validate('json', updateQueryAlarmSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({
+        alarm: await service.updateQueryAlarm(context.req.param('name'), settings, loaded),
+      });
+    })
     .post('/composite-alarms', validate('json', createCompositeAlarmSchema), async (context) =>
       context.json({ alarm: await service.createCompositeAlarm(context.req.valid('json')) }, 201),
     )
     .post('/log-alarms', validate('json', createLogAlarmSchema), async (context) =>
       context.json({ alarm: await service.createLogAlarm(context.req.valid('json')) }, 201),
     )
-    .put('/log-alarms/:name', validate('json', logAlarmSettings), async (context) =>
-      context.json({
-        alarm: await service.updateLogAlarm(context.req.param('name'), context.req.valid('json')),
-      }),
-    )
-    .put('/composite-alarms/:name', validate('json', compositeAlarmSettings), async (context) =>
-      context.json({
-        alarm: await service.updateCompositeAlarm(
-          context.req.param('name'),
-          context.req.valid('json'),
-        ),
-      }),
+    .put('/log-alarms/:name', validate('json', updateLogAlarmSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({
+        alarm: await service.updateLogAlarm(context.req.param('name'), settings, loaded),
+      });
+    })
+    .put(
+      '/composite-alarms/:name',
+      validate('json', updateCompositeAlarmSchema),
+      async (context) => {
+        const { loaded, ...settings } = context.req.valid('json');
+        return context.json({
+          alarm: await service.updateCompositeAlarm(context.req.param('name'), settings, loaded),
+        });
+      },
     )
     .get('/alarms/:name', async (context) =>
       context.json({ alarm: await service.getAlarm(context.req.param('name')) }),
@@ -360,7 +410,7 @@ export function createAlarmsRoutes(service: AlarmsService) {
       context.json({ tags: await service.getTags(context.req.param('name')) }),
     )
     .put('/alarms/:name/tags', validate('json', tagsSchema), async (context) => {
-      await service.setTags(context.req.param('name'), context.req.valid('json').tags);
+      await service.setTags(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .get('/alarms/:name/children', async (context) =>

@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import type { AppConfig } from '../config.js';
+import { CA_FILE_NAME, CREDENTIALS_FILE_NAME } from './session-files.js';
 
-const CREDENTIALS_FILE_NAME = 'emulator_credentials';
-const CA_FILE_NAME = 'ca.pem';
 const HEALTH_PATH = '/__admin/health';
 const HEALTH_TIMEOUT_MS = 3000;
 

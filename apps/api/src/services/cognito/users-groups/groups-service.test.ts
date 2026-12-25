@@ -3,6 +3,7 @@ import {
   AdminListGroupsForUserCommand,
   CognitoIdentityProviderClient,
   CreateGroupCommand,
+  GetGroupCommand,
   ListGroupsCommand,
   ListUsersInGroupCommand,
   UpdateGroupCommand,
@@ -91,6 +92,26 @@ describe('createGroup', () => {
 });
 
 describe('updateGroup', () => {
+  beforeEach(() => {
+    cognitoMock.on(GetGroupCommand).resolves({
+      Group: { GroupName: 'admins', Description: 'Admins', RoleArn: ROLE_ARN, Precedence: 4 },
+    });
+  });
+
+  it('should keep the current values of what is not in the request', async () => {
+    cognitoMock.on(UpdateGroupCommand).resolves({ Group: { GroupName: 'admins' } });
+
+    await updateGroup(client, POOL_ID, 'admins', { precedence: 0 });
+
+    expect(cognitoMock.commandCalls(UpdateGroupCommand)[0]?.args[0].input).toEqual({
+      UserPoolId: POOL_ID,
+      GroupName: 'admins',
+      Description: 'Admins',
+      RoleArn: ROLE_ARN,
+      Precedence: 0,
+    });
+  });
+
   it('should send an empty description, which clears it', async () => {
     cognitoMock.on(UpdateGroupCommand).resolves({ Group: { GroupName: 'admins', Precedence: 1 } });
 
@@ -100,7 +121,7 @@ describe('updateGroup', () => {
       UserPoolId: POOL_ID,
       GroupName: 'admins',
       Description: '',
-      RoleArn: undefined,
+      RoleArn: ROLE_ARN,
       Precedence: 1,
     });
     expect(group.description).toBeNull();

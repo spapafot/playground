@@ -128,4 +128,33 @@ describeLive('Lookup tables against the emulator', () => {
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(missing.status).toBe(HTTP_NOT_FOUND);
   });
+
+  it('should keep content that changed elsewhere, and refuse to replace it', async () => {
+    // Arrange
+    const name = uniqueName('lc_eve_codes').replaceAll('-', '_');
+    const loaded = { description: 'Codes', tableBody: 'code\nc1\n' };
+    const changedBody = 'code\nadded elsewhere\n';
+    await call('/logs/lookup-tables', 'POST', { name, ...loaded });
+    createdTables.push(name);
+    await call(`/logs/lookup-tables/${name}`, 'PUT', { ...loaded, tableBody: changedBody });
+
+    // Act
+    const described = await call(`/logs/lookup-tables/${name}`, 'PUT', {
+      ...loaded,
+      description: 'Error codes',
+      loaded,
+    });
+    const refused = await call(`/logs/lookup-tables/${name}`, 'PUT', {
+      ...loaded,
+      tableBody: 'code\nmine\n',
+      loaded,
+    });
+
+    // Assert
+    expect(described.body.lookupTable).toMatchObject({
+      description: 'Error codes',
+      tableBody: changedBody,
+    });
+    expect(refused.status).toBe(HTTP_CONFLICT);
+  });
 });

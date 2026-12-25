@@ -13,7 +13,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft, toTagMap } from '../../../utils/tags';
 import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { hasTagErrors, toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
+import { hasTagErrors, toKeyErrors, validateScheduleGroupTags } from '../eventbridge-tags';
 import { useCreateScheduleGroup } from './scheduler-queries';
 
 const MAX_NAME_LENGTH = 64;
@@ -41,7 +41,7 @@ export function CreateScheduleGroupPage() {
   const groupName = name.trim();
   const nameError =
     formatNameError(groupName) ?? rejectedNameError(rejectedName, groupName) ?? null;
-  const tagErrors = validateEventBridgeTags(tags);
+  const tagErrors = validateScheduleGroupTags(tags);
 
   function submit(event: FormEvent): void {
     event.preventDefault();

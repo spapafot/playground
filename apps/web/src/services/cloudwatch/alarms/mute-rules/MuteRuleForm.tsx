@@ -8,7 +8,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useMemo, useState, type FormEvent } from 'react';
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from 'react';
 
 import { DateTimeField } from '../../../../components/DateTimeField';
 import { FormActions } from '../../../../components/FormActions';
@@ -18,37 +18,46 @@ import {
   DURATION_UNIT_OPTIONS,
   timeZoneNames,
   validateMuteRule,
+  validateMuteRuleEdit,
   type DurationUnit,
   type MuteRuleValues,
   type ScheduleType,
 } from './mute-rule-model';
 
 interface MuteRuleFormProps {
-  /** Edit keeps the name, which CloudWatch cannot change. */
-  mode: 'create' | 'edit';
-  initialValues: MuteRuleValues;
+  values: MuteRuleValues;
+  /** For an edit: the values of the stored rule. An edit keeps the name. */
+  opened?: MuteRuleValues;
+  onChange: (changes: Partial<MuteRuleValues>) => void;
   /** Rules whose names a new rule cannot take. */
   existingRules: readonly MuteRuleSummary[];
   isSubmitting: boolean;
-  onSubmit: (values: MuteRuleValues) => void;
+  /** Stands above the buttons. */
+  notice?: ReactNode;
+  /** Called with valid values only. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 /** The settings of a mute rule (built without a capture, from the PutAlarmMuteRule settings). */
 export function MuteRuleForm({
-  mode,
-  initialValues,
+  values,
+  opened,
+  onChange: change,
   existingRules,
   isSubmitting,
+  notice,
   onSubmit,
   onCancel,
 }: MuteRuleFormProps) {
   const alarms = useAlarms();
-  const [values, setValues] = useState<MuteRuleValues>(initialValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const isEdit = mode === 'edit';
-  const takenNames = isEdit ? [] : existingRules;
-  const errors = hasSubmitted ? validateMuteRule(values, takenNames) : {};
+  // A FormField gives its ID to every control in it
+  const durationUnitId = useId();
+  const isEdit = opened !== undefined;
+  const validate = () =>
+    opened ? validateMuteRuleEdit(values, opened) : validateMuteRule(values, existingRules);
+  const errors = hasSubmitted ? validate() : {};
   const zoneOptions = useMemo(
     () => timeZoneNames().map((zone) => ({ value: zone, label: zone })),
     [],
@@ -59,15 +68,11 @@ export function MuteRuleForm({
   }));
   const isRecurring = values.scheduleType === 'recurring';
 
-  function change(changes: Partial<MuteRuleValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (Object.keys(validateMuteRule(values, takenNames)).length > 0) return;
-    onSubmit(values);
+    if (Object.keys(validate()).length > 0) return;
+    onSubmit();
   }
 
   return (
@@ -78,7 +83,7 @@ export function MuteRuleForm({
             variant="h1"
             description="Hold back the actions of alarms on a schedule. The alarms still change state and keep their history."
           >
-            {isEdit ? `Edit ${initialValues.name}` : 'Create mute rule'}
+            {isEdit ? `Edit ${values.name}` : 'Create mute rule'}
           </Header>
         }
         actions={
@@ -181,9 +186,11 @@ export function MuteRuleForm({
                     type="number"
                     inputMode="numeric"
                     ariaLabel="Duration"
+                    ariaLabelledby=""
                     onChange={({ detail }) => change({ durationText: detail.value })}
                   />
                   <Select
+                    controlId={durationUnitId}
                     selectedOption={
                       DURATION_UNIT_OPTIONS.find(
                         (option) => option.value === values.durationUnit,
@@ -191,6 +198,7 @@ export function MuteRuleForm({
                     }
                     options={DURATION_UNIT_OPTIONS.map((option) => ({ ...option }))}
                     ariaLabel="Duration unit"
+                    ariaLabelledby=""
                     onChange={({ detail }) =>
                       change({ durationUnit: detail.selectedOption.value as DurationUnit })
                     }
@@ -255,6 +263,7 @@ export function MuteRuleForm({
               />
             </FormField>
           </Container>
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

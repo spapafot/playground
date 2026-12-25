@@ -35,6 +35,12 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 - Page header pattern: h1 + "Info" link on list and detail pages and most wizard steps. Lists: h1 with grey counter "(n)" and the description under it. Detail pages: h1 = resource name, actions on the right, no description.
 - Tables: text filter placeholder "Search", numbered pagination, preferences cog, refresh icon button left of the actions. Most tables are multi selection (checkboxes). Policy rows have an expand toggle (preview of the policy JSON) and, for AWS managed policies, an orange cube icon before the name (left out: not in the official AWS icon package).
 - Dates: details use `August 08, 2026, 16:53 (UTC+03:00)` (month name, 2-digit day, 24h, offset, no seconds); lists use relative times such as `3 months ago`, `96 days ago`.
+- Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of IAM:
+  - A trust policy and the criteria of an archive rule are replaced as a whole. When one changed since the form was opened, nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons, for a policy with "Stored policy" below it. A second save goes through.
+  - Edit policy compares the default version: a new default version is refused when another version became the default since.
+  - Edit role summary, the password policy and the thumbprints save only what the user changed. Password expiration, its days and the administrator reset count as one, and the warning names the stored values that the next save replaces. The last thumbprint is never removed, also when another one was removed elsewhere.
+  - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
+  - A save without a change sends nothing and goes back or closes the dialog.
 
 ### Playground routes
 
@@ -755,7 +761,7 @@ Checked against the running emulator with the SDK; Playground is built around th
 - `GetAccountSummary` counts SAML and OpenID Connect providers under `Providers`.
 - Root access management: `ListOrganizationsFeatures` fails OrganizationNotFoundException and `EnableOrganizationsRootCredentialsManagement` / `EnableOrganizationsRootSessions` are stubs (501), so the page is left out.
 - Temporary delegation requests: `CreateDelegationRequest` (RequestorWorkflowId of at least 5 characters), `GetDelegationRequest`, `AssociateDelegationRequest`, `AcceptDelegationRequest`, `RejectDelegationRequest` and `UpdateDelegationRequest` work, but a request never gets an owner, so `ListDelegationRequests` always answers an empty list. The page is left out.
-- Generate policy based on CloudTrail events: Access Analyzer `StartPolicyGeneration` needs an existing trail and the job stays IN_PROGRESS, so the action is left out.
+- Generate policy based on CloudTrail events: Access Analyzer `StartPolicyGeneration` needs an existing trail. The job ends as SUCCEEDED, but its policy has no statement, also for a role whose calls are in the trail, so the action is left out.
 - Organizations `ListPolicies` (service and resource control policies) is a stub (501).
 - Permissions boundaries: `PutRolePermissionsBoundary`, `PutUserPermissionsBoundary` and their deletes work, as does `PermissionsBoundary` on `CreateRole` and `CreateUser`; a missing policy fails NoSuchEntity 404. The emulator enforces them: a user with an allow-all inline policy and a boundary that allows only SQS is denied IAM calls. `ListEntitiesForPolicy` lists both kinds of use without `PolicyUsageFilter`; Playground asks for `PermissionsPolicy` or `PermissionsBoundary`. `DeletePolicy` refuses a policy still used as a boundary, so Playground removes the boundaries first.
 - `UpdateRole` changes the description (an empty one clears it) and the maximum session duration.

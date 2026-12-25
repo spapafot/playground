@@ -41,6 +41,7 @@ describe('EditPasswordPolicyPage', () => {
           hardExpiry: false,
           allowUsersToChangePassword: false,
           passwordReusePrevention: 5,
+          loaded: null,
         },
       ]),
     );

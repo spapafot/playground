@@ -1,25 +1,34 @@
+import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import FileUpload, { type FileUploadProps } from '@cloudscape-design/components/file-upload';
+import FileUpload from '@cloudscape-design/components/file-upload';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
+import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { ApiError } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { FILE_UPLOAD_STRINGS } from '../../file-upload-strings';
 import { RoleSelect } from '../components/RoleSelect';
 import { usersGroupsApi } from '../users-groups-api';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useCreateImportJob, useCreateImportRole } from '../users-groups-queries';
 import { downloadTextFile } from '../../../../utils/download-text-file';
+import type { PasswordHashingAlgorithm } from '../users-groups-types';
 import {
+  DEFAULT_HASHING_ALGORITHM,
   defaultRoleName,
+  HASHING_ALGORITHMS,
   hasImportJobErrors,
   type ImportJobErrors,
   type ImportJobForm,
@@ -31,16 +40,6 @@ const HTTP_CONFLICT = 409;
 const CSV_MIME_TYPE = 'text/csv';
 /** A failure in the browser itself has no HTTP status. */
 const NO_HTTP_STATUS = 0;
-
-const FILE_UPLOAD_STRINGS: FileUploadProps.I18nStrings = {
-  uploadButtonText: () => 'Choose file',
-  dropzoneText: () => 'Drop a file to upload',
-  removeFileAriaLabel: (_fileIndex, fileName) => `Remove file ${fileName}`,
-  limitShowFewer: 'Show fewer files',
-  limitShowMore: 'Show more files',
-  errorIconAriaLabel: 'Error',
-  warningIconAriaLabel: 'Warning',
-};
 
 const ROLE_ITEMS: { value: RoleChoice; label: string; description: string }[] = [
   {
@@ -61,6 +60,8 @@ function initialForm(): ImportJobForm {
     roleChoice: 'create',
     newRoleName: defaultRoleName(),
     existingRoleArn: '',
+    hasPasswordHashes: false,
+    hashingAlgorithm: DEFAULT_HASHING_ALGORITHM,
     file: null,
     csv: null,
   };
@@ -80,6 +81,10 @@ export function CreateImportJobPage() {
   const [isDownloading, setIsDownloading] = useState(false);
   const usersPath = usersGroupsPaths.users(poolId);
   const errors: ImportJobErrors = hasSubmitted ? validateImportJobForm(form) : {};
+  const roleError = createRole.error?.status === HTTP_CONFLICT ? null : createRole.error;
+  const failure =
+    dialogFailure(roleError, 'Failed to create the IAM role') ??
+    dialogFailure(createJob.error, 'Failed to create import job');
   const roleNameError =
     roleNameConflict?.name === form.newRoleName.trim()
       ? roleNameConflict.message
@@ -120,7 +125,12 @@ export function CreateImportJobPage() {
   function createImportJob(roleArn: string, csv: string): void {
     const jobName = form.jobName.trim();
     createJob.mutate(
-      { jobName, cloudWatchLogsRoleArn: roleArn, csv },
+      {
+        jobName,
+        cloudWatchLogsRoleArn: roleArn,
+        csv,
+        ...(form.hasPasswordHashes ? { passwordHashingAlgorithm: form.hashingAlgorithm } : {}),
+      },
       {
         onSuccess: () => {
           notify({
@@ -129,7 +139,6 @@ export function CreateImportJobPage() {
           });
           navigate(usersPath);
         },
-        onError: (error) => reportError(error, 'Failed to create import job'),
       },
     );
   }
@@ -153,9 +162,7 @@ export function CreateImportJobPage() {
       onError: (error) => {
         if (error.status === HTTP_CONFLICT) {
           setRoleNameConflict({ name: roleName, message: error.message });
-          return;
         }
-        reportError(error, 'Failed to create the IAM role');
       },
     });
   }
@@ -261,6 +268,53 @@ export function CreateImportJobPage() {
               />
             </FormField>
           </Container>
+          <Container
+            header={
+              <Header
+                variant="h2"
+                description="Import the passwords of your users as hashes, so that they can keep them."
+              >
+                Password hashes - optional
+              </Header>
+            }
+          >
+            <SpaceBetween size="l">
+              <Checkbox
+                checked={form.hasPasswordHashes}
+                description="The CSV file has the hash of each user's password in the password_hash column."
+                onChange={({ detail }) => update('hasPasswordHashes', detail.checked)}
+              >
+                Import users with password hashes
+              </Checkbox>
+              {form.hasPasswordHashes && (
+                <FormField
+                  label="Password hashing algorithm"
+                  description="The algorithm that made the hashes in the CSV file."
+                >
+                  <Select
+                    selectedOption={
+                      HASHING_ALGORITHMS.find(({ value }) => value === form.hashingAlgorithm) ??
+                      null
+                    }
+                    options={HASHING_ALGORITHMS}
+                    onChange={({ detail }) =>
+                      update(
+                        'hashingAlgorithm',
+                        detail.selectedOption.value as PasswordHashingAlgorithm,
+                      )
+                    }
+                  />
+                </FormField>
+              )}
+              {form.hasPasswordHashes && (
+                <Alert type="info">
+                  AWS Emulator does not keep the hashes. The imported users have to reset their
+                  password before they can sign in.
+                </Alert>
+              )}
+            </SpaceBetween>
+          </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>

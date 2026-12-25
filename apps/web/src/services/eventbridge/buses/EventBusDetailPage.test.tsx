@@ -123,7 +123,7 @@ describe('EventBusDetailPage', () => {
       await screen.findByText(`Tags for event bus ${BUS_NAME} were saved.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${BUS_API_PATH}/tags`)).toEqual([
-      { tags: { team: 'checkout', env: 'dev' } },
+      { tags: { team: 'checkout', env: 'dev' }, loaded: { team: 'checkout' } },
     ]);
   });
 

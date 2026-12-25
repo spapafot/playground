@@ -145,7 +145,7 @@ function AddCustomAttributesForm({ pool }: { pool: UserPoolDetail }) {
     maxRows > 0 ? [emptyCustomAttributeDraft()] : [],
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.addCustomAttributes, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.addCustomAttributes, {
     poolId: pool.id,
     returnPath,
     successMessage: `Custom attributes added to user pool ${pool.name}.`,
@@ -165,6 +165,7 @@ function AddCustomAttributesForm({ pool }: { pool: UserPoolDetail }) {
       description="Custom attribute names can't be changed after they are added, and custom attributes can't be removed."
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       {available <= 0 && (

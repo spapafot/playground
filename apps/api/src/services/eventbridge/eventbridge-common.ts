@@ -4,10 +4,12 @@ import {
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-eventbridge';
+import { saveTags, type TagsChange } from '../shared/save-tags.js';
 import type { EventBridgeContext } from './eventbridge-context.js';
 
 export const PAGE_SIZE = 100;
 const HTTP_BAD_REQUEST = 400;
+export const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 
 /**
  * An error the SDK would raise for invalid input. toApiError maps it by name and status, so a
@@ -19,6 +21,22 @@ export class EventBridgeRequestError extends Error {
   constructor(name: string, message: string) {
     super(message);
     this.name = name;
+  }
+}
+
+/**
+ * Reads a connection or an API destination. EventBridge begins the error about a missing one with
+ * its own operation, "Failed to describe the connection(s).", so Playground words it itself.
+ */
+export async function describeNamed<Output>(
+  resource: string,
+  describe: () => Promise<Output>,
+): Promise<Output> {
+  try {
+    return await describe();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== NOT_FOUND_ERROR) throw error;
+    throw new EventBridgeRequestError(NOT_FOUND_ERROR, `${resource} does not exist.`);
   }
 }
 
@@ -44,23 +62,20 @@ export async function getTags(
   return tagsToRecord(response.Tags);
 }
 
-/** Replaces the resource's tags with the given set. */
+/** Saves what the user changed in the resource's tags. */
 export async function setTags(
   context: EventBridgeContext,
   resourceArn: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
-  const currentTags = await getTags(context, resourceArn);
-  const removedKeys = Object.keys(currentTags).filter((key) => !(key in tags));
-
-  if (removedKeys.length > 0) {
-    await context
-      .eventbridge()
-      .send(new UntagResourceCommand({ ResourceARN: resourceArn, TagKeys: removedKeys }));
-  }
-  if (Object.keys(tags).length > 0) {
-    await context
-      .eventbridge()
-      .send(new TagResourceCommand({ ResourceARN: resourceArn, Tags: recordToTags(tags) }));
-  }
+  await saveTags(await getTags(context, resourceArn), change, {
+    remove: (keys) =>
+      context
+        .eventbridge()
+        .send(new UntagResourceCommand({ ResourceARN: resourceArn, TagKeys: keys })),
+    set: (tags) =>
+      context
+        .eventbridge()
+        .send(new TagResourceCommand({ ResourceARN: resourceArn, Tags: recordToTags(tags) })),
+  });
 }

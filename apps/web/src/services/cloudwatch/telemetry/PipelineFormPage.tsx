@@ -12,6 +12,9 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound, type ApiError } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { LoadingState } from '../../../components/LoadingState';
@@ -25,6 +28,7 @@ import { telemetryApi } from './telemetry-api';
 import { pipelineStatus } from './telemetry-labels';
 import { INGESTION_TABS, telemetryPaths } from './telemetry-paths';
 import {
+  telemetryQueryKeys,
   useCreateTelemetryPipeline,
   useTelemetryPipeline,
   useTelemetryPipelines,
@@ -96,6 +100,10 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
   const pipelines = useTelemetryPipelines();
   const createPipeline = useCreateTelemetryPipeline();
   const updatePipeline = useUpdateTelemetryPipeline(pipeline?.name ?? '');
+  const { state, hasChanged, reloadAfter } = useLoadedState(
+    telemetryQueryKeys.pipeline(pipeline?.name ?? ''),
+    pipeline,
+  );
   const [name, setName] = useState('');
   const [configuration, setConfiguration] = useState(
     pipeline?.configuration ?? DEFAULT_PIPELINE_CONFIGURATION,
@@ -145,6 +153,7 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
       setConfigurationError(error.message);
       return;
     }
+    if (reloadAfter(error)) return;
     reportError(error, `Failed to ${isCreate ? 'create' : 'update'} pipeline ${pipelineName}`);
   }
 
@@ -169,7 +178,12 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
       createPipeline.mutate({ name, configuration }, { onSuccess, onError: failed });
       return;
     }
-    updatePipeline.mutate(configuration, { onSuccess, onError: failed });
+    const loaded = state?.configuration ?? '';
+    if (configuration === loaded) {
+      navigate(PIPELINES_TAB_PATH);
+      return;
+    }
+    updatePipeline.mutate({ configuration, loaded }, { onSuccess, onError: failed });
   }
 
   const status = pipeline ? pipelineStatus(pipeline.status) : null;
@@ -251,6 +265,11 @@ function PipelineForm({ pipeline }: PipelineFormProps) {
             </SpaceBetween>
           </Container>
           <PipelineTestPanel configuration={configuration} />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The pipeline">
+              Saving again replaces the new configuration.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
@@ -266,7 +285,8 @@ export function CreatePipelinePage() {
 export function EditPipelinePage() {
   const name = useParams().pipeline ?? '';
   const pipeline = useTelemetryPipeline(name);
-  if (pipeline.isPending) return <LoadingState text="Loading pipeline" />;
+  const openedWith = freshData(pipeline);
+  if (openedWith) return <PipelineForm pipeline={openedWith} />;
   if (pipeline.error) {
     return isNotFound(pipeline.error) ? (
       <NotFoundState
@@ -283,5 +303,5 @@ export function EditPipelinePage() {
       />
     );
   }
-  return <PipelineForm pipeline={pipeline.data} />;
+  return <LoadingState text="Loading pipeline" />;
 }

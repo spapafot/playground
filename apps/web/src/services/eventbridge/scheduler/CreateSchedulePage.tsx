@@ -12,14 +12,15 @@ export function CreateSchedulePage() {
   const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
   const createSchedule = useCreateSchedule();
-  const [initialValues] = useState(() =>
+  const [values, setValues] = useState(() =>
     createScheduleFormValues(searchParams.get(GROUP_QUERY_PARAMETER) ?? undefined),
   );
 
   return (
     <ScheduleWizard
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       onCancel={() => navigate(eventbridgePaths.schedules)}
       onSave={async (schedule, input) => {
         await createSchedule.mutateAsync({ ...schedule, ...input });

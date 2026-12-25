@@ -55,6 +55,7 @@ export function createUserPoolDetail(overrides: Partial<UserPoolDetail> = {}): U
     },
     allowedFirstAuthFactors: ['PASSWORD'],
     deviceConfiguration: null,
+    threatProtection: { standardAuthMode: 'OFF', customAuthMode: 'OFF' },
     accountRecovery: [
       { name: 'verified_email', priority: 1 },
       { name: 'verified_phone_number', priority: 2 },

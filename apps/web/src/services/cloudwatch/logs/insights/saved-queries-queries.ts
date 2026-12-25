@@ -7,7 +7,12 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../../api/client';
-import { savedQueriesApi, type SavedQuery, type SaveQueryInput } from './saved-queries-api';
+import {
+  savedQueriesApi,
+  type OpenedSavedQuery,
+  type SavedQuery,
+  type SaveQueryInput,
+} from './saved-queries-api';
 
 export const savedQueryKeys = {
   all: ['cloudwatch', 'insights', 'saved-queries'] as const,
@@ -20,17 +25,20 @@ export function useSavedQueries(): UseQueryResult<SavedQuery[], ApiError> {
   });
 }
 
-/** Saves a new query, or replaces the one with `id`. Answers the saved query's ID. */
-export function useSaveQuery(): UseMutationResult<
-  string,
-  ApiError,
-  { id: string | null; input: SaveQueryInput }
-> {
+export interface SaveQueryVariables {
+  input: SaveQueryInput;
+  /** The saved query to change; a new one when null. */
+  opened: OpenedSavedQuery | null;
+}
+
+/** Saves a new query, or the changes of the opened one. Answers the saved query's ID. */
+export function useSaveQuery(): UseMutationResult<string, ApiError, SaveQueryVariables> {
   const queryClient = useQueryClient();
-  return useMutation<string, ApiError, { id: string | null; input: SaveQueryInput }>({
-    mutationFn: async ({ id, input }) => {
-      if (id === null) return (await savedQueriesApi.create(input)).id;
-      await savedQueriesApi.update(id, input);
+  return useMutation<string, ApiError, SaveQueryVariables>({
+    mutationFn: async ({ input, opened }) => {
+      if (!opened) return (await savedQueriesApi.create(input)).id;
+      const { id, ...loaded } = opened;
+      await savedQueriesApi.update(id, input, loaded);
       return id;
     },
     onSettled: async () => {

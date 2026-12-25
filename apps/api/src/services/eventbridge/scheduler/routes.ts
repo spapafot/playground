@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   MAX_ARN_LENGTH,
@@ -24,7 +25,7 @@ import {
   setScheduleState,
   updateSchedule,
 } from './schedule-service.js';
-import { scheduleTargetSchema } from './schedule-target.js';
+import { loadedScheduleTargetSchema, scheduleTargetSchema } from './schedule-target.js';
 
 const MAX_NAME_LENGTH = 64;
 const MAX_EXPRESSION_LENGTH = 256;
@@ -59,9 +60,29 @@ const createScheduleSchema = z.object({
   name: nameSchema,
   groupName: nameSchema,
 });
-const updateScheduleSchema = z.object(scheduleFields);
+const updateScheduleSchema = editBody(
+  scheduleFields,
+  z.object({
+    description: z.string().optional(),
+    scheduleExpression: z.string(),
+    timeZone: z.string(),
+    startAt: z.string().optional(),
+    endAt: z.string().optional(),
+    flexibleWindowMinutes: z.number().nullable(),
+    state: z.enum(['ENABLED', 'DISABLED']),
+    actionAfterCompletion: z.enum(['NONE', 'DELETE']),
+    kmsKeyArn: z.string().optional(),
+    target: loadedScheduleTargetSchema,
+  }),
+);
 const listSchedulesSchema = z.object({ group: nameSchema.optional() });
-const createGroupSchema = z.object({ name: nameSchema, tags: tagsSchema.default({}) });
+/** Unlike the other services, EventBridge Scheduler refuses a tag without a value. */
+const groupTagsSchema = tagsSchema.refine(
+  (tags) => Object.values(tags).every((value) => value !== ''),
+  'Every tag of a schedule group needs a value.',
+);
+const createGroupSchema = z.object({ name: nameSchema, tags: groupTagsSchema.default({}) });
+const replaceGroupTagsSchema = replaceTagsSchema.extend({ tags: groupTagsSchema });
 
 export const createSchedulerRoutes: EventBridgeAreaRoutes = (eventbridge) =>
   new Hono()
@@ -83,12 +104,9 @@ export const createSchedulerRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       }),
     )
     .put(SCHEDULE_PATH, validate('json', updateScheduleSchema), async (context) => {
-      const arn = await updateSchedule(
-        eventbridge,
-        context.req.param('group'),
-        context.req.param('name'),
-        context.req.valid('json'),
-      );
+      const { loaded, ...settings } = context.req.valid('json');
+      const { group, name } = context.req.param();
+      const arn = await updateSchedule(eventbridge, group, name, settings, loaded);
       return context.json({ arn });
     })
     .delete(SCHEDULE_PATH, async (context) => {
@@ -121,11 +139,15 @@ export const createSchedulerRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       await deleteScheduleGroup(eventbridge, context.req.param('name'));
       return context.body(null, 204);
     })
-    .put('/schedule-groups/:name/tags', validate('json', replaceTagsSchema), async (context) => {
-      await setScheduleGroupTags(
-        eventbridge,
-        context.req.param('name'),
-        context.req.valid('json').tags,
-      );
-      return context.body(null, 204);
-    });
+    .put(
+      '/schedule-groups/:name/tags',
+      validate('json', replaceGroupTagsSchema),
+      async (context) => {
+        await setScheduleGroupTags(
+          eventbridge,
+          context.req.param('name'),
+          context.req.valid('json'),
+        );
+        return context.body(null, 204);
+      },
+    );

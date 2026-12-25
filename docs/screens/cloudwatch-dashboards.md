@@ -104,6 +104,7 @@ Code: `apps/web/src/services/cloudwatch/dashboards/` and `apps/api/src/services/
 - "Rename dashboard": modal with "Dashboard name" and "Rename"; "Successfully renamed dashboard <old> to <new>.". CloudWatch has no rename, so Playground puts the body and tags under the new name and then deletes the old dashboard.
 - A taken name shows "A dashboard named <name> already exists." on the Name field in both.
 - "Delete dashboard": the list's delete dialog for this dashboard, then back to the list.
+- A save compares the body that the page was opened with. When the dashboard changed elsewhere, nothing is saved and a warning above the widgets says so; a second save replaces the new body.
 - "View/edit source": the whole body as JSON, "Update". Errors come from the body check ("The dashboard body is not valid JSON." and the others).
 
 ## Automatic dashboard page (built without a capture)

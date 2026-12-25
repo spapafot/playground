@@ -3,6 +3,7 @@ import {
   GetDataProtectionPolicyCommand,
   PutDataProtectionPolicyCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 import { type LogSettingsClients, describeLogGroup, toIsoTime } from './log-settings-clients.js';
 
 const MANAGED_IDENTIFIER_PREFIX = 'arn:aws:dataprotection::aws:data-identifier/';
@@ -40,6 +41,10 @@ interface PolicyStatement {
   };
 }
 
+interface PolicyDocument {
+  Statement?: PolicyStatement[];
+}
+
 function identifierName(identifier: string): string {
   return identifier.startsWith(MANAGED_IDENTIFIER_PREFIX)
     ? identifier.slice(MANAGED_IDENTIFIER_PREFIX.length)
@@ -71,12 +76,37 @@ export function buildPolicyDocument(input: DataProtectionPolicyInput): string {
   });
 }
 
+function isOfferedIdentifier(identifier: string): boolean {
+  return MANAGED_DATA_IDENTIFIERS.some((name) => identifier === MANAGED_IDENTIFIER_PREFIX + name);
+}
+
+/**
+ * The stored document with the identifiers that the form offers and the log group for findings as
+ * chosen. Other managed identifiers, custom ones, the other destinations and the texts stay.
+ */
+export function editPolicyDocument(document: string, input: DataProtectionPolicyInput): string {
+  const policy = JSON.parse(document) as PolicyDocument;
+  const chosen = input.dataIdentifiers.map((name) => `${MANAGED_IDENTIFIER_PREFIX}${name}`);
+  for (const statement of policy.Statement ?? []) {
+    const stored = statement.DataIdentifier ?? [];
+    const kept = stored.filter((name) => !isOfferedIdentifier(name) || chosen.includes(name));
+    statement.DataIdentifier = [...new Set([...kept, ...chosen])];
+    const audit = statement.Operation?.Audit;
+    if (!audit) continue;
+    const { CloudWatchLogs: logs, ...others } = audit.FindingsDestination ?? {};
+    audit.FindingsDestination = input.auditLogGroupName
+      ? { ...others, CloudWatchLogs: { ...logs, LogGroup: input.auditLogGroupName } }
+      : others;
+  }
+  return JSON.stringify(policy);
+}
+
 /** Reads the parts the form edits; a document it cannot read still shows as text. */
 export function readPolicyDocument(
   document: string,
 ): Pick<DataProtectionPolicy, 'dataIdentifiers' | 'auditLogGroupName'> {
   try {
-    const parsed = JSON.parse(document) as { Statement?: PolicyStatement[] };
+    const parsed = JSON.parse(document) as PolicyDocument;
     const statements = Array.isArray(parsed.Statement) ? parsed.Statement : [];
     const audit = statements.find((statement) => statement.Operation?.Audit);
     const identifiers = new Set(
@@ -115,17 +145,25 @@ export function createDataProtectionService(clients: LogSettingsClients) {
     };
   }
 
+  /**
+   * Creates the policy, or edits the stored one. `loaded` is the document that the form was opened
+   * with, null for none: a policy that changed since then is not overwritten.
+   */
   async function putPolicy(
     logGroupName: string,
     input: DataProtectionPolicyInput,
+    loaded?: string | null,
   ): Promise<DataProtectionPolicy> {
+    const current = (await getPolicy(logGroupName))?.document ?? null;
+    assertLoadedPolicy(`The data protection policy of ${logGroupName}`, loaded, current);
     if (input.auditLogGroupName) {
       await describeLogGroup(clients.logs(), input.auditLogGroupName);
     }
     await clients.logs().send(
       new PutDataProtectionPolicyCommand({
         logGroupIdentifier: logGroupName,
-        policyDocument: buildPolicyDocument(input),
+        policyDocument:
+          current === null ? buildPolicyDocument(input) : editPolicyDocument(current, input),
       }),
     );
     const policy = await getPolicy(logGroupName);

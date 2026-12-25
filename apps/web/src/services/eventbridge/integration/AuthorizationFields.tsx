@@ -4,7 +4,11 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
-import type { AuthorizationErrors, AuthorizationValues } from './connection-form-model';
+import {
+  AUTHORIZATION_TYPE_LABELS,
+  type AuthorizationErrors,
+  type AuthorizationValues,
+} from './connection-form-model';
 import { ConnectionParametersEditor } from './ConnectionParametersEditor';
 import {
   AUTHORIZATION_TYPES,
@@ -12,12 +16,6 @@ import {
   OAUTH_HTTP_METHODS,
   type OauthHttpMethod,
 } from './integration-types';
-
-export const AUTHORIZATION_TYPE_LABELS: Record<AuthorizationType, string> = {
-  BASIC: 'Basic (Username/Password)',
-  OAUTH_CLIENT_CREDENTIALS: 'OAuth Client Credentials',
-  API_KEY: 'API Key',
-};
 
 const AUTHORIZATION_TYPE_DESCRIPTIONS: Record<AuthorizationType, string> = {
   BASIC: 'Sends a username and a password in the Authorization header.',

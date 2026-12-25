@@ -2,10 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { TEST_POOL_ID } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
+  createMfaConfig,
   createSmsConfiguration,
   editPagePath,
   poolMocks,
@@ -13,6 +15,7 @@ import {
   sectionPath,
 } from '../authentication-test-data';
 
+const NO_MFA = { enforcement: 'OFF', authenticatorApps: false, email: false };
 const SIGN_IN_PATH = sectionPath('authentication/sign-in');
 
 function container(name: string): HTMLElement {
@@ -110,7 +113,7 @@ describe('EditChoiceBasedSignInPage', () => {
       await screen.findByText('Choice-based sign-in for user pool lc-cog-test-pool updated.'),
     ).toBeVisible();
     expect(savedBodies(fetchMock, 'sign-in-factors')).toEqual([
-      { allowedFirstAuthFactors: ['PASSWORD', 'EMAIL_OTP'] },
+      { allowedFirstAuthFactors: ['PASSWORD', 'EMAIL_OTP'], loaded: ['PASSWORD'] },
     ]);
   });
 
@@ -160,7 +163,7 @@ describe('EditMfaPage', () => {
       ),
     ).toBeVisible();
     expect(savedBodies(fetchMock, 'mfa')).toEqual([
-      { enforcement: 'OPTIONAL', authenticatorApps: true, email: true },
+      { enforcement: 'OPTIONAL', authenticatorApps: true, email: true, loaded: NO_MFA },
     ]);
   });
 
@@ -189,8 +192,65 @@ describe('EditMfaPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await screen.findByRole('heading', { level: 1, name: /Sign-in/ });
+    expect(savedBodies(fetchMock, 'mfa')).toEqual([{ enforcement: 'ON', loaded: NO_MFA }]);
+  });
+
+  it('should turn MFA off without touching its methods', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({}, { mfaConfiguration: 'ON', authenticatorAppsEnabled: true }),
+      ...saveMock('mfa'),
+    });
+    renderApp(editPagePath('mfa'));
+    await user.click(await screen.findByRole('checkbox', { name: /Authenticator apps/ }));
+    await user.click(screen.getByRole('radio', { name: /No MFA/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Sign-in/ });
     expect(savedBodies(fetchMock, 'mfa')).toEqual([
-      { enforcement: 'ON', authenticatorApps: false, email: false },
+      { enforcement: 'OFF', loaded: { enforcement: 'ON', authenticatorApps: true, email: false } },
+    ]);
+  });
+
+  it('should save the enforcement with its methods after they were changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const before = createMfaConfig({
+      mfaConfiguration: 'OPTIONAL',
+      authenticatorAppsEnabled: true,
+    });
+    const after = { ...before, authenticatorAppsEnabled: false, emailEnabled: true };
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...changedElsewhere({
+        read: authenticationApiUrls.mfaConfig(),
+        save: `PUT ${authenticationApiUrls.setting('mfa')}`,
+        before: { mfaConfig: before },
+        after: { mfaConfig: after },
+      }),
+    });
+    renderApp(editPagePath('mfa'));
+    await user.click(await screen.findByRole('radio', { name: /Require MFA/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/Multi-factor authentication changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Sign-in/ });
+    expect(savedBodies(fetchMock, 'mfa')).toEqual([
+      {
+        enforcement: 'ON',
+        loaded: { enforcement: 'OPTIONAL', authenticatorApps: true, email: false },
+      },
+      {
+        enforcement: 'ON',
+        authenticatorApps: true,
+        email: false,
+        loaded: { enforcement: 'OPTIONAL', authenticatorApps: false, email: true },
+      },
     ]);
   });
 
@@ -217,9 +277,7 @@ describe('EditDeviceTrackingPage', () => {
     expect(
       await screen.findByText('Device tracking for user pool lc-cog-test-pool updated.'),
     ).toBeVisible();
-    expect(savedBodies(fetchMock, 'device-tracking')).toEqual([
-      { mode: 'opt-in', challengeRequiredOnNewDevice: false },
-    ]);
+    expect(savedBodies(fetchMock, 'device-tracking')).toEqual([{ mode: 'opt-in' }]);
   });
 });
 
@@ -266,6 +324,21 @@ describe('EditAcrPage', () => {
     expect(savedBodies(fetchMock, 'acr-configuration')).toEqual([
       { levels: { '2': 'urn:example:loa:2' } },
     ]);
+  });
+
+  it('should put a level back to its default value', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({ acrConfiguration: { '1': 'urn:example:one', '3': 'urn:example:three' } }),
+      ...saveMock('acr-configuration'),
+    });
+    renderApp(editPagePath('acr'));
+
+    await user.clear(await screen.findByRole('textbox', { name: 'Level 3' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('ACR configuration for user pool lc-cog-test-pool updated.');
+    expect(savedBodies(fetchMock, 'acr-configuration')).toEqual([{ levels: { '3': null } }]);
   });
 
   it('should refuse a value with a space', async () => {

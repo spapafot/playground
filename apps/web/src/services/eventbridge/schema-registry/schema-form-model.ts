@@ -4,6 +4,8 @@ import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
 import type {
   CreateRegistryInput,
   CreateSchemaInput,
+  RegistrySettings,
+  SchemaDetail,
   SchemaType,
   UpdateSchemaInput,
 } from './schema-types';
@@ -50,12 +52,12 @@ export function validateRegistryForm(
   return errors;
 }
 
+export function buildRegistrySettings(values: RegistryFormValues): RegistrySettings {
+  return { description: values.description.trim() || undefined, tags: toTagMap(values.tags) };
+}
+
 export function buildCreateRegistryInput(values: RegistryFormValues): CreateRegistryInput {
-  return {
-    name: values.name.trim(),
-    description: values.description.trim() || undefined,
-    tags: toTagMap(values.tags),
-  };
+  return { name: values.name.trim(), ...buildRegistrySettings(values) };
 }
 
 export type ContentSource = 'template' | 'discover';
@@ -114,12 +116,22 @@ export function buildCreateSchemaInput(values: SchemaFormValues): CreateSchemaIn
   };
 }
 
-/** Changed content makes a new version; otherwise only the description is sent. */
+/**
+ * Changed content makes a new version; otherwise only the description is sent. `opened` are the
+ * values that the form got from `schema`.
+ */
 export function buildUpdateSchemaInput(
   values: SchemaFormValues,
-  initial: SchemaFormValues,
+  opened: SchemaFormValues,
+  schema: SchemaDetail,
 ): UpdateSchemaInput {
   const description = values.description.trim() || undefined;
-  if (values.content === initial.content && values.type === initial.type) return { description };
-  return { description, type: values.type, content: values.content };
+  const loaded = {
+    version: schema.version,
+    description: opened.description.trim() || undefined,
+  };
+  if (values.content === opened.content && values.type === opened.type) {
+    return { description, loaded };
+  }
+  return { description, type: values.type, content: values.content, loaded };
 }

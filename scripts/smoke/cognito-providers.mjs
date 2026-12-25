@@ -65,6 +65,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let poolId = '';
 let createdFunction = null;
+let kmsKey = null;
 
 function log(message) {
   console.log(`[cognito-providers smoke] ${message}`);
@@ -209,6 +210,23 @@ async function createLambdaFunction() {
   log(`Created Lambda function ${lambdaFunction.functionName}`);
 }
 
+/** The key of the custom email sender, with the policy that KMS gives a key by default. */
+async function createKmsKey() {
+  const policy = JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { AWS: 'arn:aws:iam::000000000000:root' },
+        Action: 'kms:*',
+        Resource: '*',
+      },
+    ],
+  });
+  ({ key: kmsKey } = await api('POST', '/kms/keys', { alias: `${prefix}-key`, policy }));
+  log(`Created KMS key ${kmsKey.keyId}`);
+}
+
 async function addMapping(page, row, userPoolAttribute, providerAttributeLabel, value) {
   await page.getByRole('button', { name: 'Add another attribute' }).click();
   await page.getByRole('button', { name: new RegExp(`User pool attribute ${row}`) }).click();
@@ -298,6 +316,7 @@ async function editProviders(page) {
     page.getByRole('heading', { level: 1, name: 'Edit identity provider' }),
   );
   await page.getByLabel('Client ID', { exact: true }).fill('oidc-client-2');
+  await page.getByLabel('Client secret', { exact: true }).fill('oidc-secret-2');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Identity provider ${names.oidc} updated.`);
   await page.getByText('oidc-client-2').waitFor();
@@ -373,8 +392,19 @@ async function lambdaTriggers(page) {
   await expectFlash(page, 'Pre token generation Lambda trigger updated.');
   await page.getByText('Basic features', { exact: true }).waitFor();
 
-  log('Delete both triggers');
-  for (const label of ['Pre sign-up', 'Pre token generation']) {
+  log('Add a custom email sender with a KMS key');
+  await page.getByRole('button', { name: 'Add Lambda trigger' }).last().click();
+  await page.getByRole('radio', { name: /^Messaging/ }).click();
+  await page.getByRole('radio', { name: /Custom email sender trigger/ }).click();
+  await chooseFunction(page);
+  await page.getByRole('combobox', { name: 'AWS KMS key' }).fill(kmsKey.arn);
+  await page.keyboard.press('Escape');
+  await screenshot(page, 'add-custom-email-sender');
+  await page.getByRole('button', { name: 'Add Lambda trigger', exact: true }).click();
+  await expectFlash(page, 'Custom email sender Lambda trigger added.');
+
+  log('Delete the triggers');
+  for (const label of ['Pre sign-up', 'Pre token generation', 'Custom email sender']) {
     await page.getByRole('radio', { name: `Select ${label}` }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await confirmDelete(page, 'Delete Lambda trigger?');
@@ -393,6 +423,11 @@ async function cleanUp() {
       .then(() => log(`Deleted user pool ${poolId}`))
       .catch((error) => failures.push(`user pool: ${error.message}`));
   }
+  if (kmsKey) {
+    await api('POST', `/kms/keys/${kmsKey.keyId}/deletion`, { pendingWindowInDays: 7 })
+      .then(() => log(`Scheduled the deletion of KMS key ${kmsKey.keyId}`))
+      .catch((error) => failures.push(`KMS key: ${error.message}`));
+  }
   if (createdFunction) {
     await api('DELETE', `/lambda/functions/${encodeURIComponent(createdFunction.functionName)}`)
       .then(() => log(`Deleted Lambda function ${createdFunction.functionName}`))
@@ -410,6 +445,7 @@ async function run() {
   if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
   await createPool();
   await createLambdaFunction();
+  await createKmsKey();
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);

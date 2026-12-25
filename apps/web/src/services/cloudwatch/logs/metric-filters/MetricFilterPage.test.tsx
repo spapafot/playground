@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   createMetricFilter,
@@ -135,6 +136,45 @@ describe('MetricFilterPage', () => {
         logSettingsApiUrls.metricFilter(LAMBDA_GROUP_NAME, 'errors'),
       ),
     ).toEqual([expect.objectContaining({ filterPattern: 'WARN', defaultValue: 0 })]);
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange: a dimension names a field of the pattern, and there is no default value with one
+    const user = userEvent.setup();
+    const filterUrl = logSettingsApiUrls.metricFilter(LAMBDA_GROUP_NAME, 'errors');
+    const stored = createMetricFilter('errors', { defaultValue: null });
+    const changed = { ...stored, filterPattern: 'WARN', dimensions: { Level: '$.level' } };
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${filterUrl}`,
+        save: `PUT ${filterUrl}`,
+        before: { metricFilter: stored },
+        after: { metricFilter: changed },
+        saved: { status: 200, body: { metricFilter: changed } },
+      }),
+    );
+    renderApp(EDIT_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.type(screen.getByRole('textbox', { name: /^Default value/ }), '0');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The metric filter changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByText('Filter pattern: WARN')).toBeVisible();
+    expect(screen.getByText('Dimensions: Level = $.level')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Metric filter errors was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', filterUrl)[1]).toMatchObject({
+      filterPattern: stored.filterPattern,
+      defaultValue: 0,
+      dimensions: {},
+      loaded: { filterPattern: 'WARN', defaultValue: null, dimensions: { Level: '$.level' } },
+    });
   });
 
   it('should say when the edited filter does not exist', async () => {

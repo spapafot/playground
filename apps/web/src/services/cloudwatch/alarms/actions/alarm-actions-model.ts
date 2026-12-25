@@ -1,5 +1,5 @@
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../../config';
-import { ALARM_STATES } from '../alarm-format';
+import { ALARM_STATE_DISPLAY, ALARM_STATES } from '../alarm-format';
 import type { AlarmState, AlarmSummary } from '../alarms-types';
 
 /** PutMetricAlarm and PutCompositeAlarm take at most five actions for each alarm state. */
@@ -284,6 +284,19 @@ export function toActionArns(
     okActions: arnsFor('OK'),
     insufficientDataActions: arnsFor('INSUFFICIENT_DATA'),
   };
+}
+
+/** Every action in one text, to name the stored ones that a save replaces. */
+export function describeActions(
+  drafts: readonly AlarmActionDraft[],
+  keptActions: readonly KeptAction[],
+): string {
+  return actionsByState(toActionArns(drafts, keptActions))
+    .map(({ state, arn }) => {
+      const { triggerLabel } = ALARM_STATE_DISPLAY[state];
+      return `${triggerLabel} - ${actionTypeLabel(arn)}: ${describeActionTarget(arn)}`;
+    })
+    .join(', ');
 }
 
 function lastArnPart(arn: string, separator: string): string {

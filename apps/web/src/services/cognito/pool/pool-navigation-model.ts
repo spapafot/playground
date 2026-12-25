@@ -1,22 +1,27 @@
 import type { SideNavigationProps } from '@cloudscape-design/components/side-navigation';
 import type { ReactNode } from 'react';
+import { matchPath } from 'react-router-dom';
 
 import type { Breadcrumb } from '../../types';
 import { cognitoPaths, type PoolSection } from '../cognito-paths';
+import { isUserPoolId } from '../cognito-queries';
 
 /** Pool routes' breadcrumbs start with "User pools", then the pool itself. */
 const POOL_CRUMB_INDEX = 1;
+/** A plain string: the router reads parameter names from a literal type and misses this one. */
+const POOL_PAGE_PATTERN: string = `${cognitoPaths.poolPattern}/*`;
+
+/** The pool of a pool page; null on the lists and on /user-pools/provisioned-limits. */
+export function findPoolIdInPath(pathname: string): string | null {
+  const poolId = matchPath(POOL_PAGE_PATTERN, pathname)?.params.poolId;
+  return poolId !== undefined && isUserPoolId(poolId) ? poolId : null;
+}
 
 /**
- * The console's pool side navigation, with only the items Playground builds. Left out: MCP
- * auth (no emulator API), the whole Security section (AWS WAF, threat protection, log
- * streaming), Multi-Region replication, Point-in-time recovery and Identity pools.
+ * The console's pool side navigation below the pool switcher, with only the items Playground builds. Left out, as the
+ * emulator does not support them: MCP auth and Point-in-time recovery.
  */
-export function buildPoolNavItems(
-  poolId: string,
-  poolName: string | undefined,
-  newBadge: ReactNode,
-): SideNavigationProps.Item[] {
+export function buildPoolNavItems(poolId: string, newBadge: ReactNode): SideNavigationProps.Item[] {
   const link = (
     text: string,
     section: PoolSection,
@@ -28,15 +33,6 @@ export function buildPoolNavItems(
     ...(info ? { info } : {}),
   });
   return [
-    {
-      type: 'section-group',
-      title: 'Current user pool',
-      items: [
-        { type: 'link', text: 'View all', href: cognitoPaths.userPools },
-        // Its own path (a redirect to the overview), so it is never the highlighted link
-        { type: 'link', text: poolName ?? poolId, href: cognitoPaths.pool(poolId) },
-      ],
-    },
     { type: 'divider' },
     link('Overview', 'overview'),
     {
@@ -62,6 +58,15 @@ export function buildPoolNavItems(
     },
     {
       type: 'section',
+      text: 'Security',
+      items: [
+        link('AWS WAF', 'awsWaf'),
+        link('Threat protection', 'threatProtection'),
+        link('Log streaming', 'logStreaming'),
+      ],
+    },
+    {
+      type: 'section',
       text: 'Branding',
       items: [
         link('Domain', 'domain'),
@@ -74,10 +79,12 @@ export function buildPoolNavItems(
       text: 'Settings',
       items: [
         link('Feature plan', 'featurePlan'),
+        link('Multi-Region replication', 'multiRegionReplication', newBadge),
         link('Tags', 'tags'),
         link('User pool security', 'userPoolSecurity'),
       ],
     },
+    { type: 'link', text: 'Identity pools', href: cognitoPaths.identityPools },
   ];
 }
 

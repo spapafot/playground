@@ -7,21 +7,25 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { DialogError } from '../../../components/DialogError';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { fromTagMap, toTagMap } from '../../../utils/tags';
+import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
+import { editableTags, fromTagMap } from '../../../utils/tags';
 import { toKeyErrors } from '../eventbridge-tags';
 import { OptionalLabel } from '../components/OptionalLabel';
 import {
   buildCreateRegistryInput,
+  buildRegistrySettings,
   hasFormErrors,
   REGISTRY_NAME_CONSTRAINT,
   type RegistryFormValues,
   validateRegistryForm,
 } from './schema-form-model';
 import type { RegistryDetail } from './schema-types';
-import { useCreateRegistry, useSetRegistryTags, useUpdateRegistry } from './schemas-queries';
+import { useCreateRegistry, useUpdateRegistry } from './schemas-queries';
 
 const DESCRIPTION_ROWS = 3;
 const FORM_ID = 'schema-registry-form';
@@ -37,21 +41,23 @@ interface RegistryModalProps {
 /** Built without a capture. "Create registry" and "Edit registry". Mount it only while open. */
 export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const isCreate = registry === undefined;
   const registryName = registry?.name ?? '';
   const creation = useCreateRegistry();
   const update = useUpdateRegistry(registryName);
-  const tagging = useSetRegistryTags(registryName);
-  const [values, setValues] = useState<RegistryFormValues>(() => ({
+  // The page reads the registry again meanwhile: a save sends the difference from these values
+  const [opened] = useState<RegistryFormValues>(() => ({
     name: registryName,
     description: registry?.description ?? '',
-    tags: fromTagMap(registry?.tags ?? {}),
+    tags: fromTagMap(editableTags(registry?.tags ?? {})),
   }));
+  const [values, setValues] = useState(opened);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateRegistryForm(values, isCreate) : {};
-  const isSaving = creation.isPending || update.isPending || tagging.isPending;
+  const failure = isCreate
+    ? dialogFailure(creation.error, 'Failed to create registry')
+    : dialogFailure(update.error, 'Failed to save registry');
 
   function change(changes: Partial<RegistryFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -63,15 +69,12 @@ export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalPro
   }
 
   function saveEdit(): void {
-    const onError = (error: ApiError) => reportError(error, 'Failed to save registry');
-    update.mutate(values.description.trim() || undefined, {
-      onSuccess: () =>
-        tagging.mutate(toTagMap(values.tags), {
-          onSuccess: () => finish(registryName, 'saved'),
-          onError,
-        }),
-      onError,
-    });
+    const edit = {
+      settings: buildRegistrySettings(values),
+      loaded: buildRegistrySettings(opened),
+    };
+    if (isSameValue(edit.settings, edit.loaded)) onDismiss();
+    else update.mutate(edit, { onSuccess: () => finish(registryName, 'saved') });
   }
 
   function submit(event: FormEvent): void {
@@ -83,10 +86,7 @@ export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalPro
       return;
     }
     const input = buildCreateRegistryInput(values);
-    creation.mutate(input, {
-      onSuccess: () => finish(input.name, 'created'),
-      onError: (error) => reportError(error, 'Failed to create registry'),
-    });
+    creation.mutate(input, { onSuccess: () => finish(input.name, 'created') });
   }
 
   return (
@@ -102,7 +102,12 @@ export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalPro
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" form={FORM_ID} formAction="submit" loading={isSaving}>
+            <Button
+              variant="primary"
+              form={FORM_ID}
+              formAction="submit"
+              loading={creation.isPending || update.isPending}
+            >
               {isCreate ? 'Create' : 'Save changes'}
             </Button>
           </SpaceBetween>
@@ -134,6 +139,7 @@ export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalPro
               onChange={({ detail }) => change({ description: detail.value })}
             />
           </FormField>
+          <ReservedTags tags={registry?.tags ?? {}} />
           <FormField label={<OptionalLabel>Tags</OptionalLabel>} stretch>
             <TagsEditor
               tags={values.tags}
@@ -142,6 +148,7 @@ export function RegistryModal({ registry, onSaved, onDismiss }: RegistryModalPro
               onChange={(tags) => change({ tags })}
             />
           </FormField>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </form>
     </Modal>

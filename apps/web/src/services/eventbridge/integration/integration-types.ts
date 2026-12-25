@@ -40,10 +40,9 @@ export interface ConnectionSummary {
   lastAuthorizedAt: string | null;
 }
 
-export interface ConnectionDetail extends ConnectionSummary {
-  description: string | null;
-  secretArn: string | null;
-  kmsKeyIdentifier: string | null;
+/** What EventBridge answers about the authorization: everything but the secret values. */
+export interface StoredAuthorization {
+  authorizationType: AuthorizationType | null;
   apiKeyName: string | null;
   username: string | null;
   oauth: {
@@ -53,6 +52,13 @@ export interface ConnectionDetail extends ConnectionSummary {
     parameters: ConnectionParameters;
   } | null;
   invocationParameters: ConnectionParameters;
+}
+
+export interface ConnectionDetail extends ConnectionSummary, StoredAuthorization {
+  authorizationType: AuthorizationType | null;
+  description: string | null;
+  secretArn: string | null;
+  kmsKeyIdentifier: string | null;
 }
 
 interface ParameterInput {
@@ -95,6 +101,15 @@ export interface UpdateConnectionInput {
   authorization?: ConnectionAuthorizationInput;
 }
 
+export interface ConnectionEdit extends UpdateConnectionInput {
+  /** The connection that the form was opened with. EventBridge answers no secret value. */
+  loaded: {
+    description?: string;
+    kmsKeyIdentifier?: string;
+    authorization: StoredAuthorization;
+  };
+}
+
 export interface CreateConnectionInput extends UpdateConnectionInput {
   name: string;
   authorization: ConnectionAuthorizationInput;
@@ -123,6 +138,11 @@ export interface ApiDestinationSettingsInput {
   endpoint: string;
   httpMethod: ApiDestinationHttpMethod;
   rateLimitPerSecond?: number;
+}
+
+export interface ApiDestinationEdit extends ApiDestinationSettingsInput {
+  /** The settings that the form was opened with: only the difference is saved. */
+  loaded: ApiDestinationSettingsInput;
 }
 
 export interface CreateApiDestinationInput extends ApiDestinationSettingsInput {

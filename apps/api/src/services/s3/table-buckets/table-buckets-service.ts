@@ -28,7 +28,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 
 const FILE_REMOVAL = 'icebergUnreferencedFileRemoval';
 const DEFAULT_STORAGE_CLASS = 'STANDARD';
@@ -122,7 +122,7 @@ export async function setTableTags(
   change: TagsChange,
 ): Promise<void> {
   const client = context.s3Tables();
-  await saveTagsChange(await getTableTags(context, arn), change, {
+  await saveTags(await getTableTags(context, arn), change, {
     remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceArn: arn, tagKeys })),
     set: (tags) => client.send(new TagResourceCommand({ resourceArn: arn, tags })),
   });

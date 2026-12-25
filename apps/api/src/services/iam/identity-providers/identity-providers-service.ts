@@ -17,13 +17,17 @@ import {
   UpdateSAMLProviderCommand,
   type AssertionEncryptionModeType,
 } from '@aws-sdk/client-iam';
+import { mergeList } from '../../shared/merge-edit.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { hasTags } from '../iam-common.js';
 import type { IamContext } from '../iam-context.js';
-import { diffTags, toTagList, toTagMap } from '../iam-mappers.js';
+import { toTagList, toTagMap } from '../iam-mappers.js';
 
 const SAML_ARN_PART = ':saml-provider/';
 const OIDC_ARN_PART = ':oidc-provider/';
 const HTTPS_PREFIX = 'https://';
+/** The thumbprints that one provider can have. */
+export const MAX_THUMBPRINTS = 5;
 
 export type IdentityProviderType = 'SAML' | 'OIDC';
 
@@ -244,15 +248,24 @@ export async function removeAudience(
   );
 }
 
+/** IAM takes only the whole list, so what changed since `loaded` goes on top of the current one. */
 export async function setThumbprints(
   context: IamContext,
   arn: string,
   thumbprints: string[],
+  loaded?: string[],
 ): Promise<void> {
+  const ThumbprintList = loaded
+    ? mergeList(
+        'The thumbprints',
+        { current: (await getOidcProvider(context, arn)).thumbprints, edited: thumbprints, loaded },
+        { fewest: 1, most: MAX_THUMBPRINTS },
+      )
+    : thumbprints;
   await context.iam().send(
     new UpdateOpenIDConnectProviderThumbprintCommand({
       OpenIDConnectProviderArn: arn,
-      ThumbprintList: thumbprints,
+      ThumbprintList,
     }),
   );
 }
@@ -260,40 +273,26 @@ export async function setThumbprints(
 export async function setIdentityProviderTags(
   context: IamContext,
   arn: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
-  const current = await getIdentityProvider(context, arn);
-  const { removedKeys, changedTags } = diffTags(current.tags, tags);
+  const { type, tags: current } = await getIdentityProvider(context, arn);
   const client = context.iam();
-  if (current.type === 'SAML') {
-    if (removedKeys.length > 0) {
-      await client.send(
-        new UntagSAMLProviderCommand({ SAMLProviderArn: arn, TagKeys: removedKeys }),
-      );
-    }
-    if (hasTags(changedTags)) {
-      await client.send(
-        new TagSAMLProviderCommand({ SAMLProviderArn: arn, Tags: toTagList(changedTags) }),
-      );
-    }
+  if (type === 'SAML') {
+    await saveTags(current, change, {
+      remove: (keys) =>
+        client.send(new UntagSAMLProviderCommand({ SAMLProviderArn: arn, TagKeys: keys })),
+      set: (tags) =>
+        client.send(new TagSAMLProviderCommand({ SAMLProviderArn: arn, Tags: toTagList(tags) })),
+    });
     return;
   }
-  if (removedKeys.length > 0) {
-    await client.send(
-      new UntagOpenIDConnectProviderCommand({
-        OpenIDConnectProviderArn: arn,
-        TagKeys: removedKeys,
-      }),
-    );
-  }
-  if (hasTags(changedTags)) {
-    await client.send(
-      new TagOpenIDConnectProviderCommand({
-        OpenIDConnectProviderArn: arn,
-        Tags: toTagList(changedTags),
-      }),
-    );
-  }
+  const provider = { OpenIDConnectProviderArn: arn };
+  await saveTags(current, change, {
+    remove: (keys) =>
+      client.send(new UntagOpenIDConnectProviderCommand({ ...provider, TagKeys: keys })),
+    set: (tags) =>
+      client.send(new TagOpenIDConnectProviderCommand({ ...provider, Tags: toTagList(tags) })),
+  });
 }
 
 export async function deleteIdentityProvider(context: IamContext, arn: string): Promise<void> {

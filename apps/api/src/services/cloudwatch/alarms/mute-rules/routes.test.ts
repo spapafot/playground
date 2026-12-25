@@ -13,6 +13,9 @@ const ruleSettings = {
   startDate: '2026-12-20T00:00:00Z',
 };
 
+/** The start date as the service writes the one of a stored rule. */
+const STORED_DATE = '2026-12-20T00:00:00.000Z';
+
 const createBody = { name: RULE_NAME, ...ruleSettings };
 
 function createApp() {
@@ -51,7 +54,7 @@ describe('CloudWatch alarm mute rule routes', () => {
     const response = await call(routes, '/alarm-mute-rules', 'POST', createBody);
 
     expect(response).toEqual({ status: 201, body: { muteRule: { name: RULE_NAME } } });
-    expect(service.createMuteRule).toHaveBeenCalledWith(createBody);
+    expect(service.createMuteRule).toHaveBeenCalledWith({ ...createBody, startDate: STORED_DATE });
   });
 
   it.each([
@@ -96,9 +99,10 @@ describe('CloudWatch alarm mute rule routes', () => {
     // Arrange
     const { routes, service } = createApp();
     const settings = ruleSettings;
+    const asStored = { ...settings, startDate: STORED_DATE };
 
     // Act
-    const response = await call(routes, rulePath, 'PUT', settings);
+    const response = await call(routes, rulePath, 'PUT', { ...settings, loaded: settings });
     const withDates = await call(routes, rulePath, 'PUT', {
       ...settings,
       expression: 'at(2026-12-24T18:00)',
@@ -106,7 +110,7 @@ describe('CloudWatch alarm mute rule routes', () => {
 
     // Assert
     expect(response).toEqual({ status: 200, body: { muteRule: { name: RULE_NAME } } });
-    expect(service.updateMuteRule).toHaveBeenCalledWith(RULE_NAME, settings);
+    expect(service.updateMuteRule).toHaveBeenCalledWith(RULE_NAME, asStored, asStored);
     expect(withDates.status).toBe(400);
   });
 });

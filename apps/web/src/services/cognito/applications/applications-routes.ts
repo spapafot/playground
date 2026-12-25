@@ -14,9 +14,16 @@ const CreateAppClientPage = lazy(async () => ({
 const AppClientDetailPage = lazy(async () => ({
   default: (await import('./app-clients/AppClientDetailPage')).AppClientDetailPage,
 }));
+const QuickSetupGuidePage = lazy(async () => ({
+  default: (await import('./quick-setup/QuickSetupGuidePage')).QuickSetupGuidePage,
+}));
 const EditAppClientInformationPage = lazy(async () => ({
   default: (await import('./app-clients/EditAppClientInformationPage'))
     .EditAppClientInformationPage,
+}));
+const EditAttributePermissionsPage = lazy(async () => ({
+  default: (await import('./app-clients/EditAttributePermissionsPage'))
+    .EditAttributePermissionsPage,
 }));
 const EditLoginPagesPage = lazy(async () => ({
   default: (await import('./app-clients/EditLoginPagesPage')).EditLoginPagesPage,
@@ -39,6 +46,12 @@ const CreateDomainPage = lazy(async () => ({
 const EditDomainPage = lazy(async () => ({
   default: (await import('./domain/DomainFormPages')).EditDomainPage,
 }));
+const CreateCustomDomainPage = lazy(async () => ({
+  default: (await import('./domain/CustomDomainFormPages')).CreateCustomDomainPage,
+}));
+const EditCustomDomainPage = lazy(async () => ({
+  default: (await import('./domain/CustomDomainFormPages')).EditCustomDomainPage,
+}));
 const EditIssuerPage = lazy(async () => ({
   default: (await import('./domain/DomainFormPages')).EditIssuerPage,
 }));
@@ -47,6 +60,9 @@ const ManagedLoginPage = lazy(async () => ({
 }));
 const CreateStylePage = lazy(async () => ({
   default: (await import('./managed-login/ManagedLoginFormPages')).CreateStylePage,
+}));
+const StyleEditorPage = lazy(async () => ({
+  default: (await import('./managed-login/style-editor/StyleEditorPage')).StyleEditorPage,
 }));
 const CreateTermsPage = lazy(async () => ({
   default: (await import('./managed-login/ManagedLoginFormPages')).CreateTermsPage,
@@ -110,6 +126,21 @@ export const applicationsRoutes: ServiceRoute[] = [
     breadcrumbGroup: AppClientBreadcrumbs,
   }),
   poolSubRoute({
+    path: applicationsPaths.quickSetupGuidePattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: QuickSetupGuidePage,
+    pageTitle: () => 'Quick setup guide',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Quick setup guide',
+        href: applicationsPaths.quickSetupGuide(routePoolId(params), clientIdOf(params)),
+      },
+    ],
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
     path: applicationsPaths.editAppClientInformationPattern,
     section: 'appClients',
     sectionText: APP_CLIENTS_TEXT,
@@ -136,6 +167,22 @@ export const applicationsRoutes: ServiceRoute[] = [
       {
         text: 'Edit login pages',
         href: applicationsPaths.editLoginPages(routePoolId(params), clientIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editAttributePermissionsPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: EditAttributePermissionsPage,
+    pageTitle: () => 'Edit attribute permissions',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Edit attribute permissions',
+        href: applicationsPaths.editAttributePermissions(routePoolId(params), clientIdOf(params)),
       },
     ],
     closesNavigation: true,
@@ -182,6 +229,22 @@ export const applicationsRoutes: ServiceRoute[] = [
     href: applicationsPaths.editDomain,
   }),
   formRoute({
+    path: applicationsPaths.createCustomDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: CreateCustomDomainPage,
+    title: 'Create custom domain',
+    href: applicationsPaths.createCustomDomain,
+  }),
+  formRoute({
+    path: applicationsPaths.editCustomDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: EditCustomDomainPage,
+    title: 'Edit custom domain',
+    href: applicationsPaths.editCustomDomain,
+  }),
+  formRoute({
     path: applicationsPaths.editIssuerPattern,
     section: 'domain',
     sectionText: DOMAIN_TEXT,
@@ -197,6 +260,20 @@ export const applicationsRoutes: ServiceRoute[] = [
     component: CreateStylePage,
     title: 'Create a style',
     href: applicationsPaths.createStyle,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.stylePattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
+    component: StyleEditorPage,
+    pageTitle: () => 'Branding editor',
+    crumbs: (params) => [
+      {
+        text: params.styleId ?? '',
+        href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
+      },
+    ],
+    closesNavigation: true,
   }),
   formRoute({
     path: applicationsPaths.createTermsPattern,

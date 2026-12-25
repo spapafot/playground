@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   Action,
   AdvancedEventSelector,
@@ -204,6 +205,8 @@ function toWafLoggingParameters(
   current: WAFLoggingParameters | undefined,
 ): WAFLoggingParameters | undefined {
   if (!settings) return undefined;
+  // Unchanged settings go back as they are stored, with conditions that Playground can't show
+  if (isDeepStrictEqual(settings, toWafLoggingSettings(current))) return current;
   const redactedFields = toRedactedFields(settings.redactedFields);
   const filter = settings.loggingFilter;
   return {
@@ -252,10 +255,14 @@ export function toDestinationConfiguration(
       current?.VPCFlowLogParameters,
     ),
     CloudtrailParameters: settings.cloudTrailEventSelectors
-      ? { AdvancedEventSelectors: settings.cloudTrailEventSelectors }
+      ? {
+          ...current?.CloudtrailParameters,
+          AdvancedEventSelectors: settings.cloudTrailEventSelectors,
+        }
       : undefined,
     ELBLoadBalancerLoggingParameters: loadBalancer
       ? {
+          ...current?.ELBLoadBalancerLoggingParameters,
           OutputFormat: loadBalancer.outputFormat ?? undefined,
           FieldDelimiter: loadBalancer.fieldDelimiter || undefined,
         }

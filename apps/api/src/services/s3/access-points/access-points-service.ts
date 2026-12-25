@@ -35,7 +35,7 @@ import {
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import { getAccountPublicAccessBlock } from '../account-settings/account-settings-service.js';
-import type { TagsChange } from '../shared/tags-change.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 
 const NO_POLICY_ERROR = 'NoSuchAccessPointPolicy';
 const ACCESS_DENIED_ERROR = 'AccessDenied';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { migrateLegacyStorageKeys } from './legacy-storage';
 
@@ -58,15 +58,32 @@ describe('migrateLegacyStorageKeys', () => {
     expect(window.localStorage.length).toBe(1);
   });
 
-  it('should do nothing when the storage throws', () => {
-    // Arrange
-    const brokenStorage = {
-      get length(): number {
-        throw new Error('The storage is disabled');
+  it.each([
+    {
+      // With blocked site data, reading window.localStorage throws already
+      state: 'is blocked by the browser',
+      readStorage: (): Storage => {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
       },
-    } as unknown as Storage;
+    },
+    {
+      state: 'throws when it is used',
+      readStorage: () =>
+        ({
+          get length(): number {
+            throw new Error('The storage is disabled');
+          },
+        }) as unknown as Storage,
+    },
+  ])('should do nothing when the storage $state', ({ readStorage }) => {
+    // Arrange
+    const storage = vi.spyOn(window, 'localStorage', 'get').mockImplementation(readStorage);
 
     // Act and assert
-    expect(() => migrateLegacyStorageKeys(brokenStorage)).not.toThrow();
+    try {
+      expect(() => migrateLegacyStorageKeys()).not.toThrow();
+    } finally {
+      storage.mockRestore();
+    }
   });
 });

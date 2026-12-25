@@ -69,6 +69,12 @@ export interface ScheduleInput {
   target: ScheduleTargetInput;
 }
 
+export interface ScheduleEdit {
+  input: ScheduleInput;
+  /** The settings that the form was opened with: only the difference is saved. */
+  loaded: ScheduleInput;
+}
+
 /** Names are unique inside a group, so every action needs both. */
 export interface ScheduleRef {
   groupName: string;

@@ -177,7 +177,7 @@ describe('CreateResourceServerPage', () => {
 });
 
 describe('EditResourceServerPage', () => {
-  it('should keep the identifier read-only and replace the name and scopes', async () => {
+  it('should keep the identifier read-only and save the changed name and scopes', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockPool({
@@ -197,8 +197,47 @@ describe('EditResourceServerPage', () => {
     // Assert
     expect(await screen.findByText('Resource server lc-cog-apps-api-2 updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.resourceServer())).toEqual([
-      { name: 'lc-cog-apps-api-2', scopes: [{ scopeName: 'read', scopeDescription: 'Read' }] },
+      {
+        name: 'lc-cog-apps-api-2',
+        scopes: [{ scopeName: 'read', scopeDescription: 'Read' }],
+        loadedScopes: server.scopes,
+      },
     ]);
+  });
+
+  it('should leave out the scopes when only the name changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({
+      [applicationsApiUrls.resourceServer()]: { body: { resourceServer: server } },
+    });
+    renderApp(EDIT_PAGE);
+    await user.type(await screen.findByLabelText('Resource server name'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Resource server lc-cog-apps-api-2 updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.resourceServer())).toEqual([
+      { name: 'lc-cog-apps-api-2' },
+    ]);
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({
+      [applicationsApiUrls.resourceServer()]: { body: { resourceServer: server } },
+    });
+    renderApp(EDIT_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: /^Resource servers/, level: 1 });
+    expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.resourceServer())).toEqual([]);
   });
 
   it('should say when the resource server does not exist', async () => {

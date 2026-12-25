@@ -10,11 +10,15 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound, type ApiError } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { RETENTION_OPTIONS, retentionToOptionValue } from '../logs/logs-format';
 import {
   RESOURCE_TYPE_LABELS,
@@ -41,6 +45,7 @@ import {
 } from './RuleDeliveryFields';
 import { INGESTION_TABS, telemetryPaths } from './telemetry-paths';
 import {
+  telemetryQueryKeys,
   useCreateTelemetryRule,
   useTelemetryRule,
   useTelemetryRules,
@@ -48,13 +53,17 @@ import {
 } from './telemetry-queries';
 import {
   availableSourceTypes,
+  buildRuleEdit,
+  describeTelemetryRule,
   EMPTY_RULE_VALUES,
+  reapplyRuleEdits,
   toRuleFormValues,
   toRuleSettings,
   validateRuleForm,
   type TelemetryRuleFormErrors,
   type TelemetryRuleFormValues,
 } from './telemetry-rule-form';
+import type { TelemetryRuleDetail } from './telemetry-types';
 import { WafLoggingContainer } from './WafLoggingFields';
 
 const HTTP_CONFLICT = 409;
@@ -229,26 +238,32 @@ function RuleFields({ values, errors, onChange, isCreate }: RuleFieldsProps) {
 }
 
 interface RuleFormProps {
-  initialValues: TelemetryRuleFormValues;
-  isCreate: boolean;
+  /** The rule to edit; without one the form creates a rule. */
+  rule?: TelemetryRuleDetail;
 }
 
-function RuleForm({ initialValues, isCreate }: RuleFormProps) {
+function RuleForm({ rule }: RuleFormProps) {
+  const isCreate = rule === undefined;
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const rules = useTelemetryRules();
   const createRule = useCreateTelemetryRule();
-  const updateRule = useUpdateTelemetryRule(initialValues.name);
-  const [values, setValues] = useState(initialValues);
+  const updateRule = useUpdateTelemetryRule(rule?.name ?? '');
+  const { state, values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
+    telemetryQueryKeys.rule(rule?.name ?? ''),
+    rule,
+    (current) => (current ? toRuleFormValues(current.name, current.settings) : EMPTY_RULE_VALUES),
+    { reapply: reapplyRuleEdits, describe: describeTelemetryRule },
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<string[]>([]);
   const validationOptions = {
-    isCreate,
+    opened: isCreate ? undefined : opened,
     takenNames: [...(rules.data ?? []).map((rule) => rule.name), ...refusedNames],
   };
   const errors = hasSubmitted ? validateRuleForm(values, validationOptions) : {};
-  const title = isCreate ? 'Create enablement rule' : `Edit ${initialValues.name}`;
+  const title = isCreate ? 'Create enablement rule' : `Edit ${rule.name}`;
 
   function done(message: string): void {
     notify({ type: 'success', content: message });
@@ -260,6 +275,7 @@ function RuleForm({ initialValues, isCreate }: RuleFormProps) {
       setRefusedNames((current) => [...current, values.name]);
       return;
     }
+    if (reloadAfter(error)) return;
     const verb = isCreate ? 'create' : 'update';
     reportError(error, `Failed to ${verb} enablement rule ${values.name}`);
   }
@@ -268,15 +284,19 @@ function RuleForm({ initialValues, isCreate }: RuleFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(validateRuleForm(values, validationOptions)).length > 0) return;
-    const settings = toRuleSettings(values);
-    if (isCreate) {
+    if (!state) {
       createRule.mutate(
-        { ...settings, name: values.name },
+        { ...toRuleSettings(values), name: values.name },
         { onSuccess: () => done(`Enablement rule ${values.name} was created.`), onError: failed },
       );
       return;
     }
-    updateRule.mutate(settings, {
+    const edit = buildRuleEdit(values, opened, state.settings);
+    if (isSameValue(edit.settings, edit.loaded)) {
+      navigate(RULES_TAB_PATH);
+      return;
+    }
+    updateRule.mutate(edit, {
       onSuccess: () => done(`Enablement rule ${values.name} was updated.`),
       onError: failed,
     });
@@ -301,12 +321,10 @@ function RuleForm({ initialValues, isCreate }: RuleFormProps) {
           />
         }
       >
-        <RuleFields
-          values={values}
-          errors={errors}
-          isCreate={isCreate}
-          onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
-        />
+        <SpaceBetween size="l">
+          <RuleFields values={values} errors={errors} isCreate={isCreate} onChange={change} />
+          {hasChanged && <ChangedFieldsAlert setting="The enablement rule" replaced={replaced} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -314,14 +332,15 @@ function RuleForm({ initialValues, isCreate }: RuleFormProps) {
 
 /** Create enablement rule (built without a capture). */
 export function CreateTelemetryRulePage() {
-  return <RuleForm initialValues={EMPTY_RULE_VALUES} isCreate />;
+  return <RuleForm />;
 }
 
 /** Edit enablement rule (built without a capture): the name stays. */
 export function EditTelemetryRulePage() {
   const name = useParams().rule ?? '';
   const rule = useTelemetryRule(name);
-  if (rule.isPending) return <LoadingState text="Loading enablement rule" />;
+  const openedWith = freshData(rule);
+  if (openedWith) return <RuleForm rule={openedWith} />;
   if (rule.error) {
     return isNotFound(rule.error) ? (
       <NotFoundState
@@ -338,5 +357,5 @@ export function EditTelemetryRulePage() {
       />
     );
   }
-  return <RuleForm initialValues={toRuleFormValues(name, rule.data.settings)} isCreate={false} />;
+  return <LoadingState text="Loading enablement rule" />;
 }

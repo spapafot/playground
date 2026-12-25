@@ -19,18 +19,26 @@ import {
   createImportRole,
   getCsvHeader,
   listImportJobs,
+  PASSWORD_HASHING_ALGORITHMS,
   startImportJob,
   stopImportJob,
 } from './import-jobs-service.js';
+import {
+  EVENT_FEEDBACK_VALUES,
+  listUserAuthEvents,
+  setAuthEventFeedback,
+} from './user-events-service.js';
 import { USER_FILTER_PROPERTIES } from './user-filter.js';
 import {
   confirmUser,
   createUser,
   deleteUser,
+  forgetDevice,
   getUser,
   listUserDevices,
   listUsers,
   resetUserPassword,
+  setDeviceRemembered,
   setUserEnabled,
   setUserPassword,
   signOutUser,
@@ -47,6 +55,8 @@ const MAX_DESCRIPTION_LENGTH = 2048;
 const MIN_ARN_LENGTH = 20;
 const MAX_ARN_LENGTH = 2048;
 const MAX_ROLE_NAME_LENGTH = 64;
+const MAX_DEVICE_KEY_LENGTH = 55;
+const MAX_EVENT_ID_LENGTH = 50;
 /** The web reads the file into the JSON body, so the API keeps it well below AWS's own limit. */
 export const MAX_IMPORT_CSV_BYTES = 5 * 1024 * 1024;
 
@@ -61,6 +71,8 @@ const IMPORT_JOB_PATH = `${IMPORT_JOBS_PATH}/:jobId`;
 const COGNITO_NAME_PATTERN = /^[\p{L}\p{M}\p{S}\p{N}\p{P}]+$/u;
 const JOB_NAME_PATTERN = /^[\w\s+=,.@-]+$/;
 const JOB_ID_PATTERN = /^import-[0-9a-zA-Z-]+$/;
+const DEVICE_KEY_PATTERN = /^[\w-]+_[0-9a-f-]+$/;
+const EVENT_ID_PATTERN = /^[\w+-]+$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]+$/;
 const ARN_PATTERN = /^arn:[\w+=/,.@-]+:[\w+=/,.@-]+:[\w+=/,.@-]*:[0-9]+:[\w+=/,.@-]+$/;
 /** The attribute every user keeps and nobody can change. */
@@ -85,6 +97,19 @@ const jobParamSchema = z.object({
   poolId: userPoolIdSchema,
   jobId: z.string().regex(JOB_ID_PATTERN, 'Expected an import job ID such as import-AbC123'),
 });
+
+const deviceParamSchema = userParamSchema.extend({
+  deviceKey: z
+    .string()
+    .max(MAX_DEVICE_KEY_LENGTH)
+    .regex(DEVICE_KEY_PATTERN, 'Expected a device key such as us-east-1_<id>'),
+});
+const deviceStatusSchema = z.object({ isRemembered: z.boolean() });
+const authEventParamSchema = userParamSchema.extend({
+  eventId: z.string().max(MAX_EVENT_ID_LENGTH).regex(EVENT_ID_PATTERN, 'Expected an event ID'),
+});
+const authEventsQuerySchema = z.object({ nextToken: z.string().min(1).optional() });
+const eventFeedbackSchema = z.object({ feedback: z.enum(EVENT_FEEDBACK_VALUES) });
 
 const listUsersQuerySchema = z.object({
   property: z.enum(USER_FILTER_PROPERTIES).optional(),
@@ -117,6 +142,8 @@ const updateAttributesSchema = z.object({
     z.object({ name: attributeNameSchema, value: z.string().max(MAX_ATTRIBUTE_VALUE_LENGTH) }),
   ),
   removedAttributeNames: z.array(attributeNameSchema),
+  // The email address and phone number that the form was opened with, with their verification
+  loaded: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 
 const setPasswordSchema = z.object({
@@ -134,7 +161,7 @@ const createGroupSchema = z.object({
 });
 
 const updateGroupSchema = z.object({
-  description: z.string().max(MAX_DESCRIPTION_LENGTH),
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   roleArn: roleArnSchema.optional(),
   precedence: precedenceSchema.optional(),
 });
@@ -142,6 +169,7 @@ const updateGroupSchema = z.object({
 const createImportJobSchema = z.object({
   jobName: z.string().trim().min(1).max(MAX_NAME_LENGTH).regex(JOB_NAME_PATTERN),
   cloudWatchLogsRoleArn: roleArnSchema,
+  passwordHashingAlgorithm: z.enum(PASSWORD_HASHING_ALGORITHMS).optional(),
   csv: z
     .string()
     .min(1)
@@ -201,7 +229,8 @@ function userRoutes(context: CognitoContext): Hono {
     validate('json', updateAttributesSchema),
     async (c) => {
       const { poolId, userName } = c.req.valid('param');
-      await updateUserAttributes(context.cognito(), poolId, userName, c.req.valid('json'));
+      const { loaded, ...changes } = c.req.valid('json');
+      await updateUserAttributes(context.cognito(), poolId, userName, changes, loaded);
       return c.body(null, 204);
     },
   );
@@ -245,6 +274,51 @@ function userRoutes(context: CognitoContext): Hono {
     const { poolId, userName } = c.req.valid('param');
     return c.json({ devices: await listUserDevices(context.cognito(), poolId, userName) });
   });
+
+  routes.put(
+    `${USER_PATH}/devices/:deviceKey`,
+    validate('param', deviceParamSchema),
+    validate('json', deviceStatusSchema),
+    async (c) => {
+      const { poolId, userName, deviceKey } = c.req.valid('param');
+      const { isRemembered } = c.req.valid('json');
+      await setDeviceRemembered(context.cognito(), poolId, userName, deviceKey, isRemembered);
+      return c.body(null, 204);
+    },
+  );
+
+  routes.delete(
+    `${USER_PATH}/devices/:deviceKey`,
+    validate('param', deviceParamSchema),
+    async (c) => {
+      const { poolId, userName, deviceKey } = c.req.valid('param');
+      await forgetDevice(context.cognito(), poolId, userName, deviceKey);
+      return c.body(null, 204);
+    },
+  );
+
+  routes.get(
+    `${USER_PATH}/auth-events`,
+    validate('param', userParamSchema),
+    validate('query', authEventsQuerySchema),
+    async (c) => {
+      const { poolId, userName } = c.req.valid('param');
+      const { nextToken } = c.req.valid('query');
+      return c.json(await listUserAuthEvents(context.cognito(), poolId, userName, nextToken));
+    },
+  );
+
+  routes.put(
+    `${USER_PATH}/auth-events/:eventId/feedback`,
+    validate('param', authEventParamSchema),
+    validate('json', eventFeedbackSchema),
+    async (c) => {
+      const { poolId, userName, eventId } = c.req.valid('param');
+      const { feedback } = c.req.valid('json');
+      await setAuthEventFeedback(context.cognito(), poolId, userName, eventId, feedback);
+      return c.body(null, 204);
+    },
+  );
 
   return routes;
 }

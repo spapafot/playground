@@ -19,6 +19,7 @@ import { applicationsPaths } from '../applications-paths';
 import { useDeleteTerms, useTerms } from '../applications-queries';
 import type { TermsDocument } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { findSelectedRow } from '../../selected-row';
 import { termsTitle } from './terms-options';
 import { matchCountText } from '../../../../utils/match-count';
 
@@ -86,6 +87,7 @@ export function TermsTable({ poolId }: { poolId: string }) {
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [deletingTerms, setDeletingTerms] = useState<TermsRow | null>(null);
   const createPath = applicationsPaths.createTerms(poolId);
+  const rows = (terms ?? []).map(toRow);
 
   const columnDefinitions: TableProps.ColumnDefinition<TermsRow>[] = [
     {
@@ -112,7 +114,7 @@ export function TermsTable({ poolId }: { poolId: string }) {
   ];
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
-    useCollection((terms ?? []).map(toRow), {
+    useCollection(rows, {
       filtering: {
         filteringFunction: (row, text) =>
           row.termsId.toLowerCase().includes(text.trim().toLowerCase()),
@@ -135,7 +137,7 @@ export function TermsTable({ poolId }: { poolId: string }) {
       sorting: { defaultState: { sortingColumn: { sortingField: 'assignedClient' } } },
       selection: { trackBy: 'termsId' },
     });
-  const [selectedTerms] = collectionProps.selectedItems ?? [];
+  const selectedTerms = findSelectedRow(rows, collectionProps.selectedItems, 'termsId');
 
   return (
     <SpaceBetween size="m">

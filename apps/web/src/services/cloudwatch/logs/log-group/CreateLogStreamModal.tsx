@@ -1,13 +1,11 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
-import { isUnsupported } from '../../../../api/client';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type ApiError, isUnsupported } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import { useNotifications } from '../../../../shell/notifications';
 import { useCreateLogStream } from '../logs-queries';
 
 const MAX_NAME_LENGTH = 512;
@@ -25,6 +23,11 @@ function validateStreamName(name: string): string | undefined {
   return undefined;
 }
 
+function isNameError(error: ApiError | null): boolean {
+  if (error === null || isUnsupported(error)) return false;
+  return error.status === HTTP_CONFLICT || error.status === HTTP_BAD_REQUEST;
+}
+
 interface CreateLogStreamModalProps {
   logGroupName: string;
   onDismiss: () => void;
@@ -33,7 +36,6 @@ interface CreateLogStreamModalProps {
 /** The console's "Create log stream" dialog. Mount it only while it is open. */
 export function CreateLogStreamModal({ logGroupName, onDismiss }: CreateLogStreamModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createLogStream = useCreateLogStream(logGroupName);
   const [name, setName] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -51,14 +53,7 @@ export function CreateLogStreamModal({ logGroupName, onDismiss }: CreateLogStrea
         onDismiss();
       },
       onError: (error) => {
-        const isNameError =
-          !isUnsupported(error) &&
-          (error.status === HTTP_CONFLICT || error.status === HTTP_BAD_REQUEST);
-        if (isNameError) {
-          setApiError(error.message);
-          return;
-        }
-        reportError(error, 'Failed to create log stream');
+        if (isNameError(error)) setApiError(error.message);
       },
     });
   }
@@ -70,21 +65,17 @@ export function CreateLogStreamModal({ logGroupName, onDismiss }: CreateLogStrea
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Create log stream"
-      closeAriaLabel="Close modal"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={createLogStream.isPending} onClick={create}>
-              Create
-            </Button>
-          </SpaceBetween>
-        </Box>
+      saveLabel="Create"
+      saving={createLogStream.isPending}
+      error={
+        isNameError(createLogStream.error)
+          ? undefined
+          : dialogFailure(createLogStream.error, 'Failed to create log stream')
       }
+      onSave={create}
+      onDismiss={onDismiss}
     >
       <form onSubmit={submit} noValidate>
         <FormField label="Log stream name" errorText={errorText}>
@@ -98,6 +89,6 @@ export function CreateLogStreamModal({ logGroupName, onDismiss }: CreateLogStrea
           />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

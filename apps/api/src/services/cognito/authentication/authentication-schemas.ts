@@ -16,9 +16,14 @@ import {
 const EMAIL_ADDRESS_PATTERN = /^[\p{L}\p{M}\p{S}\p{N}\p{P}]+@[\p{L}\p{M}\p{S}\p{N}\p{P}]+$/u;
 const MAX_SENDER_NAME_LENGTH = 256;
 const CONFIGURATION_SET_PATTERN = /^[\w-]{1,64}$/;
+const SES_IDENTITY_ARN_PATTERN = /^arn:aws[\w-]*:ses:[\w-]+:\d{12}:identity\/\S+$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
 const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 const EXTERNAL_ID_PATTERN = /^[\w+=,.@:/-]{2,1224}$/;
+// The limits of AWS End User Messaging SMS, which the emulator does not check
+const ORIGINATION_IDENTITY_PATTERN = /^[\w:/+-]{1,256}$/;
+const SMS_CONFIGURATION_SET_PATTERN = /^[\w:/-]{1,256}$/;
+const INDIA_ID_PATTERN = /^[!-~]{1,50}$/;
 const REGION_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_PASSWORD_LENGTH = 99;
@@ -45,13 +50,15 @@ const emailAddressSchema = z
   .string()
   .regex(EMAIL_ADDRESS_PATTERN, 'Enter an email address such as name@example.com');
 
-const emailSchema = z.discriminatedUnion('sendingAccount', [
-  z.object({
-    sendingAccount: z.literal('COGNITO_DEFAULT'),
-    replyToEmailAddress: emailAddressSchema.nullable(),
-  }),
-  z.object({
-    sendingAccount: z.literal('DEVELOPER'),
+// Every form sends only the settings that the user changed: one that is left out stays as it is
+
+/** What the form was opened with, as the pool detail answers it. It is only compared. */
+const loadedSettingsSchema = z.record(z.string(), z.string().nullable());
+
+const emailSchema = z
+  .object({
+    sendingAccount: z.enum(['COGNITO_DEFAULT', 'DEVELOPER']),
+    sourceArn: z.string().regex(SES_IDENTITY_ARN_PATTERN),
     fromEmailAddress: emailAddressSchema,
     fromSenderName: z
       .string()
@@ -64,43 +71,69 @@ const emailSchema = z.discriminatedUnion('sendingAccount', [
       .string()
       .regex(CONFIGURATION_SET_PATTERN, 'Up to 64 letters, numbers, hyphens and underscores')
       .nullable(),
-  }),
-]);
+    loaded: loadedSettingsSchema,
+  })
+  .partial();
 
-const smsSchema = z.object({
-  role: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('existing'), arn: z.string().regex(ROLE_ARN_PATTERN) }),
-    z.object({
-      type: z.literal('new'),
-      name: z
-        .string()
-        .regex(ROLE_NAME_PATTERN, 'Up to 64 letters, numbers and the characters + = , . @ - _'),
-    }),
-  ]),
-  externalId: z
-    .string()
-    .regex(EXTERNAL_ID_PATTERN, '2 to 1224 letters, numbers and the characters + = , . @ : / - _'),
-  snsRegion: z.string().regex(REGION_PATTERN),
-});
+const smsSendingServiceSchema = z.enum(['SNS', 'EUMS_SMS']);
+const indiaIdSchema = z.string().regex(INDIA_ID_PATTERN, 'Up to 50 characters without spaces');
 
-const passwordPolicySchema = z.object({
-  minimumLength: z.number().int().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
-  requireNumbers: z.boolean(),
-  requireSymbols: z.boolean(),
-  requireUppercase: z.boolean(),
-  requireLowercase: z.boolean(),
-  temporaryPasswordValidityDays: z.number().int().min(0).max(MAX_TEMPORARY_PASSWORD_DAYS),
-  passwordHistorySize: z.number().int().min(1).max(MAX_PASSWORD_HISTORY).nullable(),
-});
+const smsSchema = z
+  .object({
+    role: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('existing'), arn: z.string().regex(ROLE_ARN_PATTERN) }),
+      z.object({
+        type: z.literal('new'),
+        name: z
+          .string()
+          .regex(ROLE_NAME_PATTERN, 'Up to 64 letters, numbers and the characters + = , . @ - _'),
+      }),
+    ]),
+    externalId: z
+      .string()
+      .regex(
+        EXTERNAL_ID_PATTERN,
+        '2 to 1224 letters, numbers and the characters + = , . @ : / - _',
+      ),
+    sendingService: smsSendingServiceSchema,
+    snsRegion: z.string().regex(REGION_PATTERN),
+    originationIdentity: z
+      .string()
+      .regex(ORIGINATION_IDENTITY_PATTERN, 'Expected a phone number or an ARN')
+      .nullable(),
+    configurationSet: z
+      .string()
+      .regex(SMS_CONFIGURATION_SET_PATTERN, 'Expected the name of a configuration set')
+      .nullable(),
+    indiaEntityId: indiaIdSchema.nullable(),
+    indiaTemplateId: indiaIdSchema.nullable(),
+    // Null for a pool without an SMS configuration
+    loaded: loadedSettingsSchema.nullable(),
+  })
+  .partial();
 
-const passkeySchema = z.object({
-  userVerification: z.enum(['preferred', 'required']),
-  relyingPartyId: z
-    .string()
-    .min(1)
-    .max(MAX_RELYING_PARTY_ID_LENGTH)
-    .regex(/^\S+$/, 'The relying party ID cannot contain spaces'),
-});
+const passwordPolicySchema = z
+  .object({
+    minimumLength: z.number().int().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
+    requireNumbers: z.boolean(),
+    requireSymbols: z.boolean(),
+    requireUppercase: z.boolean(),
+    requireLowercase: z.boolean(),
+    temporaryPasswordValidityDays: z.number().int().min(0).max(MAX_TEMPORARY_PASSWORD_DAYS),
+    passwordHistorySize: z.number().int().min(1).max(MAX_PASSWORD_HISTORY).nullable(),
+  })
+  .partial();
+
+const passkeySchema = z
+  .object({
+    userVerification: z.enum(['preferred', 'required']),
+    relyingPartyId: z
+      .string()
+      .min(1)
+      .max(MAX_RELYING_PARTY_ID_LENGTH)
+      .regex(/^\S+$/, 'The relying party ID cannot contain spaces'),
+  })
+  .partial();
 
 function isUnique(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
@@ -112,17 +145,26 @@ const signInFactorsSchema = z.object({
     .refine(isUnique, 'Each factor can be listed once')
     // The console keeps password sign-in; the emulator would accept a pool without it
     .refine((factors) => factors.includes('PASSWORD'), 'Password sign-in cannot be removed'),
+  // The factors that the form was opened with
+  loaded: z.array(z.string()).optional(),
 });
 
-const mfaSchema = z.object({
-  enforcement: z.enum(MFA_ENFORCEMENTS),
-  authenticatorApps: z.boolean(),
-  email: z.boolean(),
+const mfaSettingsSchema = z
+  .object({
+    enforcement: z.enum(MFA_ENFORCEMENTS),
+    authenticatorApps: z.boolean(),
+    email: z.boolean(),
+  })
+  .partial();
+
+const mfaSchema = mfaSettingsSchema.extend({
+  // The settings that the form was opened with
+  loaded: mfaSettingsSchema.optional(),
 });
 
 const deviceTrackingSchema = z.object({
   mode: z.enum(DEVICE_TRACKING_MODES),
-  challengeRequiredOnNewDevice: z.boolean(),
+  challengeRequiredOnNewDevice: z.boolean().optional(),
 });
 
 const accountRecoverySchema = z.discriminatedUnion('enabled', [
@@ -136,13 +178,15 @@ const acrValueSchema = z
   .regex(ACR_VALUE_PATTERN, 'Printable characters without spaces, quotes or backslashes');
 
 const acrSchema = z.object({
-  // A level left out keeps its default value
-  levels: z.strictObject({
-    '1': acrValueSchema.optional(),
-    '2': acrValueSchema.optional(),
-    '3': acrValueSchema.optional(),
-    '4': acrValueSchema.optional(),
-  }),
+  // Null puts a level back to its default value
+  levels: z
+    .strictObject({
+      '1': acrValueSchema.nullable(),
+      '2': acrValueSchema.nullable(),
+      '3': acrValueSchema.nullable(),
+      '4': acrValueSchema.nullable(),
+    })
+    .partial(),
 });
 
 const attributeVerificationSchema = z
@@ -151,11 +195,21 @@ const attributeVerificationSchema = z
     attributesRequireVerificationBeforeUpdate: z
       .array(z.enum(VERIFIABLE_ATTRIBUTES))
       .refine(isUnique),
+    // The lists that the form was opened with
+    loaded: z
+      .object({
+        attributesToVerify: z.array(z.string()),
+        attributesRequireVerificationBeforeUpdate: z.array(z.string()),
+      })
+      .partial(),
   })
+  .partial()
   .refine(
-    (settings) =>
-      settings.attributesRequireVerificationBeforeUpdate.every((attribute) =>
-        settings.attributesToVerify.includes(attribute),
+    ({ attributesToVerify, attributesRequireVerificationBeforeUpdate }) =>
+      attributesToVerify === undefined ||
+      attributesRequireVerificationBeforeUpdate === undefined ||
+      attributesRequireVerificationBeforeUpdate.every((attribute) =>
+        attributesToVerify.includes(attribute),
       ),
     {
       path: ['attributesRequireVerificationBeforeUpdate'],
@@ -235,30 +289,22 @@ const withUsernameAndCode = (schema: z.ZodString) =>
 const verificationMessageSchema = z
   .object({
     defaultEmailOption: z.enum(VERIFICATION_TYPES),
-    emailSubject: subjectSchema.nullable(),
-    emailMessage: withCode(emailMessageSchema).nullable(),
-    emailSubjectByLink: subjectSchema.nullable(),
-    emailMessageByLink: withLink(emailMessageSchema).nullable(),
+    emailSubject: subjectSchema,
+    emailMessage: withCode(emailMessageSchema),
+    emailSubjectByLink: subjectSchema,
+    emailMessageByLink: withLink(emailMessageSchema),
     smsMessage: withCode(smsMessageSchema),
   })
-  .superRefine((settings, context) => {
-    const required: (keyof typeof settings)[] =
-      settings.defaultEmailOption === 'CONFIRM_WITH_CODE'
-        ? ['emailSubject', 'emailMessage']
-        : ['emailSubjectByLink', 'emailMessageByLink'];
-    for (const field of required) {
-      if (settings[field] === null) {
-        context.addIssue({ code: 'custom', path: [field], message: 'Required for this type' });
-      }
-    }
-  });
+  .partial();
 
 /** Cognito's own rule; the emulator does not check the invitation placeholders (probed). */
-const invitationMessageSchema = z.object({
-  emailSubject: subjectSchema,
-  emailMessage: withUsernameAndCode(emailMessageSchema),
-  smsMessage: withUsernameAndCode(smsMessageSchema),
-});
+const invitationMessageSchema = z
+  .object({
+    emailSubject: subjectSchema,
+    emailMessage: withUsernameAndCode(emailMessageSchema),
+    smsMessage: withUsernameAndCode(smsMessageSchema),
+  })
+  .partial();
 
 const mfaMessageSchema = z.object({ smsMessage: withCode(smsMessageSchema) });
 

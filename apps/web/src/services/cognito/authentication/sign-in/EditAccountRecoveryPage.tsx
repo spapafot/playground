@@ -12,7 +12,7 @@ import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { RECOVERY_DELIVERY_LABELS, recoveryDeliveryMethod } from '../authentication-format';
 import type { RecoveryDeliveryMethod } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 
@@ -31,19 +31,26 @@ function AccountRecoveryForm({ pool }: { pool: UserPoolDetail }) {
   const [deliveryMethod, setDeliveryMethod] = useState<RecoveryDeliveryMethod>(
     currentMethod ?? DEFAULT_DELIVERY_METHOD,
   );
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setAccountRecovery, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setAccountRecovery, {
     poolId: pool.id,
     returnPath,
     successMessage: `User account recovery for user pool ${pool.name} updated.`,
     failureHeader: 'Failed to update user account recovery',
   });
 
+  function onSubmit(): void {
+    const method = enabled ? deliveryMethod : null;
+    if (method === currentMethod) submit(undefined);
+    else submit(method ? { enabled: true, deliveryMethod: method } : { enabled: false });
+  }
+
   return (
     <SettingsForm
       title="Edit user account recovery"
       cancelPath={returnPath}
       isSubmitting={isSaving}
-      onSubmit={() => submit(enabled ? { enabled: true, deliveryMethod } : { enabled: false })}
+      failure={failure}
+      onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">User account recovery</Header>}>
         <SpaceBetween size="l">
@@ -81,8 +88,8 @@ function AccountRecoveryForm({ pool }: { pool: UserPoolDetail }) {
 export function EditAccountRecoveryPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <AccountRecoveryForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

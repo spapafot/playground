@@ -63,7 +63,8 @@ export interface PipeDetail extends PipeSummary {
 export interface PipeInput {
   description?: string;
   source: {
-    batchSize: number;
+    /** Left out for a pipe that uses the batch size of its source. */
+    batchSize?: number;
     batchingWindowInSeconds: number;
     stream?: Omit<PipeStreamSettings, 'startingAt' | 'deadLetterQueueArn'> & {
       startingAt?: string;
@@ -82,8 +83,15 @@ export interface PipeInput {
     event?: { source?: string; detailType?: string };
   };
   roleArn: string;
-  logging?: { level: LogLevel; includesExecutionData: boolean; logGroupName: string };
+  /** Without a log group, the records keep going where they go now. */
+  logging?: { level: LogLevel; includesExecutionData: boolean; logGroupName?: string };
   kmsKeyArn?: string;
+}
+
+export interface PipeEdit {
+  input: PipeInput;
+  /** The settings that the form was opened with: only the difference is saved. */
+  loaded: PipeInput;
 }
 
 export interface CreatePipeInput extends PipeInput {

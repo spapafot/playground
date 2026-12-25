@@ -30,6 +30,12 @@ beforeEach(() => {
       Name: 'lc-cog-auth-pool',
       MfaConfiguration: 'OFF',
       AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+      VerificationMessageTemplate: {
+        DefaultEmailOption: 'CONFIRM_WITH_CODE',
+        EmailSubject: 'Stored subject',
+        EmailMessage: 'Stored code {####}',
+        EmailMessageByLink: 'Stored link {##Verify##}',
+      },
       SmsAuthenticationMessage: 'Old {####}',
     },
   });
@@ -57,19 +63,16 @@ describe('setVerificationMessage', () => {
     });
   });
 
-  it('should leave out the variant that was never set', async () => {
-    await setVerificationMessage(client, POOL_ID, {
-      defaultEmailOption: 'CONFIRM_WITH_CODE',
-      emailSubject: 'Your code',
-      emailMessage: 'Code {####}',
-      emailSubjectByLink: null,
-      emailMessageByLink: null,
-      smsMessage: 'Code {####}',
-    });
+  it('should keep every text that the request leaves out', async () => {
+    await setVerificationMessage(client, POOL_ID, { smsMessage: 'Text {####}' });
 
-    const template = sentUpdate()?.VerificationMessageTemplate;
-    expect(template?.EmailSubjectByLink).toBeUndefined();
-    expect(template?.EmailMessageByLink).toBeUndefined();
+    expect(sentUpdate()?.VerificationMessageTemplate).toEqual({
+      DefaultEmailOption: 'CONFIRM_WITH_CODE',
+      EmailSubject: 'Stored subject',
+      EmailMessage: 'Stored code {####}',
+      EmailMessageByLink: 'Stored link {##Verify##}',
+      SmsMessage: 'Text {####}',
+    });
   });
 });
 
@@ -88,6 +91,29 @@ describe('setInvitationMessage', () => {
         EmailMessage: 'User {username} code {####}',
         SMSMessage: 'User {username} code {####}',
       },
+    });
+  });
+});
+
+describe('setInvitationMessage with one text', () => {
+  it('should keep the texts of the other channels', async () => {
+    cognitoMock.on(DescribeUserPoolCommand).resolves({
+      UserPool: {
+        Id: POOL_ID,
+        Name: 'lc-cog-auth-pool',
+        MfaConfiguration: 'OFF',
+        AdminCreateUserConfig: {
+          AllowAdminCreateUserOnly: true,
+          InviteMessageTemplate: { EmailSubject: 'Stored', SMSMessage: 'Stored' },
+        },
+      },
+    });
+
+    await setInvitationMessage(client, POOL_ID, { emailSubject: 'Hello' });
+
+    expect(sentUpdate()?.AdminCreateUserConfig).toEqual({
+      AllowAdminCreateUserOnly: true,
+      InviteMessageTemplate: { EmailSubject: 'Hello', SMSMessage: 'Stored' },
     });
   });
 });

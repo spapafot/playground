@@ -197,7 +197,9 @@ function PipeTabs({ pipe }: { pipe: PipeDetail }) {
         {
           id: 'tags',
           label: 'Tags',
-          content: <ManagedTags resourceLabel="pipe" tags={pipe.tags} saving={setTags} />,
+          content: (
+            <ManagedTags resourceLabel={`pipe ${pipe.name}`} tags={pipe.tags} saving={setTags} />
+          ),
         },
       ]}
     />

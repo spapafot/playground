@@ -54,13 +54,15 @@ export const dashboardsApi = {
     return body.dashboard;
   },
 
+  /** With `loaded`, the save is refused when the stored body is no longer that one. */
   saveDashboard: async (
     name: string,
     dashboardBody: string,
+    loaded?: string,
   ): Promise<DashboardValidationMessage[]> => {
     const body = await request<{ validationMessages: DashboardValidationMessage[] }>(
       dashboardApiPath(name),
-      { method: 'PUT', body: { body: dashboardBody } },
+      { method: 'PUT', body: { body: dashboardBody, loaded } },
     );
     return body.validationMessages;
   },

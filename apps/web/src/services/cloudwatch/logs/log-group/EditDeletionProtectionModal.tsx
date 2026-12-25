@@ -1,11 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import { useNotifications } from '../../../../shell/notifications';
 import { useSetDeletionProtection } from '../logs-queries';
 
 interface EditDeletionProtectionModalProps {
@@ -24,11 +22,15 @@ export function EditDeletionProtectionModal({
   onDismiss,
 }: EditDeletionProtectionModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setDeletionProtection = useSetDeletionProtection(logGroupName);
+  const [wasEnabled] = useState(isEnabled);
   const [checked, setChecked] = useState(isEnabled);
 
   function save(): void {
+    if (checked === wasEnabled) {
+      onDismiss();
+      return;
+    }
     setDeletionProtection.mutate(checked, {
       onSuccess: () => {
         const state = checked ? 'turned on' : 'turned off';
@@ -36,28 +38,19 @@ export function EditDeletionProtectionModal({
           type: 'success',
           content: `Deletion protection ${state} for log group ${logGroupName}.`,
         });
+        onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update deletion protection'),
-      onSettled: onDismiss,
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Deletion protection"
-      closeAriaLabel="Close modal"
+      saveLabel="Save"
+      saving={setDeletionProtection.isPending}
+      error={dialogFailure(setDeletionProtection.error, 'Failed to update deletion protection')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={setDeletionProtection.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <Checkbox
         checked={checked}
@@ -69,6 +62,6 @@ export function EditDeletionProtectionModal({
       >
         Deletion protection
       </Checkbox>
-    </Modal>
+    </FormModal>
   );
 }

@@ -26,7 +26,8 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { readBack } from '../../shared/read-back.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import {
   createFileSystemAccessPoint,
   deleteFileSystemAccessPoint,
@@ -215,7 +216,10 @@ export async function createFileSystem(
       ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
       : [],
   );
-  return { fileSystem: await getFileSystem(context, fileSystemId), warnings };
+  const fileSystem = await readBack('The file system was created', () =>
+    getFileSystem(context, fileSystemId),
+  );
+  return { fileSystem, warnings };
 }
 
 async function waitUntilNoMountTargets(
@@ -296,7 +300,7 @@ export async function setFileSystemTags(
   change: TagsChange,
 ): Promise<void> {
   const client = context.s3Files();
-  await saveTagsChange(await getTags(context, resourceId), change, {
+  await saveTags(await getTags(context, resourceId), change, {
     remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceId, tagKeys })),
     set: (tags) =>
       client.send(new TagResourceCommand({ resourceId, tags: toFileSystemTags(tags) })),

@@ -28,7 +28,13 @@ export const tagsSchema = z.record(
   z.string().max(MAX_TAG_VALUE_LENGTH),
 );
 
-export const replaceTagsSchema = z.object({ tags: tagsSchema });
+/** The tags that a page was opened with. They can include those of AWS, which no form edits. */
+export const loadedTagsSchema = z.record(z.string(), z.string());
+
+export const replaceTagsSchema = z.object({
+  tags: tagsSchema,
+  loaded: loadedTagsSchema.optional(),
+});
 
 export function validationError(message: string) {
   return { error: { code: 'ValidationException', message } };

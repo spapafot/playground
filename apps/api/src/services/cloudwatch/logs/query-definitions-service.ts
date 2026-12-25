@@ -5,11 +5,14 @@ import {
   PutQueryDefinitionCommand,
   type QueryDefinition,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 
 /** The most saved queries one list answers; DescribeQueryDefinitions pages hold up to 1000. */
 export const MAX_LISTED_QUERY_DEFINITIONS = 1000;
 const DESCRIBE_PAGE_SIZE = 1000;
+/** The log groups that one query can search. */
+export const MAX_QUERY_LOG_GROUPS = 50;
 // The emulator refuses a second query of one name with an InvalidParameterException
 const NAME_TAKEN_MESSAGE = /already exists/i;
 
@@ -54,8 +57,8 @@ function byName(first: SavedQuery, second: SavedQuery): number {
 }
 
 export function createQueryDefinitionsService(getClient: () => CloudWatchLogsClient) {
-  async function listSavedQueries(): Promise<SavedQuery[]> {
-    const savedQueries: SavedQuery[] = [];
+  async function listDefinitions(maxCount = Infinity): Promise<QueryDefinition[]> {
+    const definitions: QueryDefinition[] = [];
     let nextToken: string | undefined;
     let sentToken: string | undefined;
     do {
@@ -63,19 +66,27 @@ export function createQueryDefinitionsService(getClient: () => CloudWatchLogsCli
       const response = await getClient().send(
         new DescribeQueryDefinitionsCommand({ maxResults: DESCRIBE_PAGE_SIZE, nextToken }),
       );
-      savedQueries.push(...(response.queryDefinitions ?? []).map(toSavedQuery));
+      definitions.push(...(response.queryDefinitions ?? []));
       nextToken = response.nextToken;
       // A server that answers the token it was sent would otherwise loop forever
-    } while (
-      nextToken &&
-      nextToken !== sentToken &&
-      savedQueries.length < MAX_LISTED_QUERY_DEFINITIONS
-    );
-    return savedQueries.slice(0, MAX_LISTED_QUERY_DEFINITIONS).sort(byName);
+    } while (nextToken && nextToken !== sentToken && definitions.length < maxCount);
+    return definitions;
   }
 
-  /** PutQueryDefinition creates without an ID and replaces every field of the ID it is given. */
-  async function putQueryDefinition(input: SaveQueryInput, id?: string): Promise<string> {
+  async function listSavedQueries(): Promise<SavedQuery[]> {
+    const definitions = await listDefinitions(MAX_LISTED_QUERY_DEFINITIONS);
+    return definitions.slice(0, MAX_LISTED_QUERY_DEFINITIONS).map(toSavedQuery).sort(byName);
+  }
+
+  /**
+   * PutQueryDefinition creates without an ID and replaces every field of the ID it is given, so
+   * an update passes the `stored` definition: its language and parameters are not in the console.
+   */
+  async function putQueryDefinition(
+    input: SaveQueryInput,
+    stored?: QueryDefinition,
+  ): Promise<string> {
+    const id = stored?.queryDefinitionId;
     try {
       const response = await getClient().send(
         new PutQueryDefinitionCommand({
@@ -83,6 +94,8 @@ export function createQueryDefinitionsService(getClient: () => CloudWatchLogsCli
           name: input.name,
           queryString: input.queryString,
           logGroupNames: input.logGroupNames,
+          queryLanguage: stored?.queryLanguage,
+          parameters: stored?.parameters,
         }),
       );
       return response.queryDefinitionId ?? id ?? '';
@@ -102,8 +115,24 @@ export function createQueryDefinitionsService(getClient: () => CloudWatchLogsCli
     return { id, ...input, lastModified: new Date().toISOString() };
   }
 
-  async function updateSavedQuery(id: string, input: SaveQueryInput): Promise<void> {
-    await putQueryDefinition(input, id);
+  /** Saves what changed since `loaded`, the query as it was opened, on top of the stored one. */
+  async function updateSavedQuery(
+    id: string,
+    edited: SaveQueryInput,
+    loaded?: SaveQueryInput,
+  ): Promise<void> {
+    const stored = (await listDefinitions()).find(
+      (definition) => definition.queryDefinitionId === id,
+    );
+    if (!stored) throw notFoundError(`The saved query ${id} does not exist.`);
+    const { name, queryString, logGroupNames } = toSavedQuery(stored);
+    const current = { name, queryString, logGroupNames };
+    const input = mergeEdit(
+      `The query ${name}`,
+      { current, edited, loaded },
+      { units: ['queryString'], lists: { logGroupNames: { most: MAX_QUERY_LOG_GROUPS } } },
+    );
+    await putQueryDefinition(input, stored);
   }
 
   async function deleteSavedQuery(id: string): Promise<void> {

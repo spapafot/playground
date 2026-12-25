@@ -12,7 +12,11 @@ import {
   StopTelemetryEnrichmentCommand,
 } from '@aws-sdk/client-observabilityadmin';
 
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
+
 const HTTP_NOT_FOUND = 404;
+const RUNNING_STATUS = 'Running';
 
 /** Resource tags for telemetry: Running, Stopped or Impaired. */
 export interface TelemetryEnrichment {
@@ -41,6 +45,11 @@ export interface OTelEnrichmentSettings {
   enableTagEnrichment: boolean;
   includeFilters: MetricSelector[];
   excludeFilters: MetricSelector[];
+}
+
+/** What the dialog was opened with. */
+export interface LoadedOTelEnrichment extends OTelEnrichmentSettings {
+  status: string;
 }
 
 function toSelectors(selectors: OTelEnrichmentMetricSelector[] | undefined): MetricSelector[] {
@@ -96,6 +105,16 @@ export function createTelemetrySetupService(
     };
   }
 
+  async function sendStart(settings: OTelEnrichmentSettings): Promise<void> {
+    await getCloudWatch().send(
+      new StartOTelEnrichmentCommand({
+        EnableTagEnrichment: settings.enableTagEnrichment,
+        IncludeFilters: toSdkSelectors(settings.includeFilters),
+        ExcludeFilters: toSdkSelectors(settings.excludeFilters),
+      }),
+    );
+  }
+
   return {
     getTelemetryEnrichment,
     getOTelEnrichment,
@@ -108,21 +127,29 @@ export function createTelemetrySetupService(
     },
 
     /**
-     * Starts enrichment with these settings. A start while it runs keeps the old settings, so a
-     * change to running enrichment stops it first.
+     * Starts enrichment with these settings, unless it was changed since the dialog read `loaded`.
+     * A start while it runs keeps the old settings, so a change to running enrichment stops it
+     * first. When the start is then refused, it runs again with the old settings.
      */
-    async startOTelEnrichment(settings: OTelEnrichmentSettings): Promise<OTelEnrichment> {
-      const current = await getCloudWatch().send(new GetOTelEnrichmentCommand({}));
-      if (current.Status === 'Running') {
-        await getCloudWatch().send(new StopOTelEnrichmentCommand({}));
-      }
-      await getCloudWatch().send(
-        new StartOTelEnrichmentCommand({
-          EnableTagEnrichment: settings.enableTagEnrichment,
-          IncludeFilters: toSdkSelectors(settings.includeFilters),
-          ExcludeFilters: toSdkSelectors(settings.excludeFilters),
-        }),
-      );
+    async startOTelEnrichment(
+      settings: OTelEnrichmentSettings,
+      loaded?: LoadedOTelEnrichment,
+    ): Promise<OTelEnrichment> {
+      const current = await getOTelEnrichment();
+      const { status, enableTagEnrichment, includeFilters, excludeFilters } = current;
+      assertLoadedState('OTel enrichment', loaded, {
+        status,
+        enableTagEnrichment,
+        includeFilters,
+        excludeFilters,
+      });
+      await withReportedRollback('OTel enrichment is now off.', async (onFailure) => {
+        if (status === RUNNING_STATUS) {
+          await getCloudWatch().send(new StopOTelEnrichmentCommand({}));
+          onFailure(() => sendStart(current));
+        }
+        await sendStart(settings);
+      });
       return getOTelEnrichment();
     },
 

@@ -168,7 +168,7 @@ describe('AlarmDetailPage', () => {
       await screen.findByText(`Tags for alarm ${ALARM_NAME} updated successfully.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
-      { tags: { team: 'orders', tier: '' } },
+      { tags: { team: 'orders', tier: '' }, loaded: { team: 'orders' } },
     ]);
   });
 

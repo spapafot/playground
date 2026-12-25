@@ -50,6 +50,13 @@ const serverSettingsSchema = z.object({
 
 const createServerSchema = serverSettingsSchema.extend({ identifier: identifierSchema });
 
+const updateServerSchema = serverSettingsSchema.partial().extend({
+  // The scopes that the form was opened with
+  loadedScopes: z
+    .array(z.object({ scopeName: z.string(), scopeDescription: z.string() }))
+    .optional(),
+});
+
 /** Resource servers. Identifiers are often URLs, so the web encodes them in the path. */
 export function createResourceServerRoutes(context: CognitoContext): Hono {
   const serversPath = '/user-pools/:poolId/resource-servers';
@@ -82,7 +89,7 @@ export function createResourceServerRoutes(context: CognitoContext): Hono {
     .put(
       serverPath,
       validate('param', serverParamSchema),
-      validate('json', serverSettingsSchema),
+      validate('json', updateServerSchema),
       async (c) => {
         const { poolId, identifier } = c.req.valid('param');
         const resourceServer = await updateResourceServer(

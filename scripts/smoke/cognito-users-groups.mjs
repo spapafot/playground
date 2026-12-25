@@ -1,17 +1,22 @@
 // Browser smoke test for the Cognito users, groups and user import pages. Needs the API, the web
 // dev server and the emulator running. It creates an email-sign-in user pool with the SDK, then
 // in the browser creates a user and a group, adds the user to the group, disables, enables and
-// resets the user, imports two users from a CSV file (with a new IAM role), deletes the group
-// and the user, and finally deletes the pool and the role.
+// resets the user, remembers and forgets a device, gives feedback about a sign-in event, imports
+// two users from a CSV file (with a new IAM role and password hashes) and reads the job's log,
+// deletes the group and the user, and finally deletes the pool and the role.
 // Usage: node scripts/smoke/cognito-users-groups.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
+import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  AdminInitiateAuthCommand,
   CognitoIdentityProviderClient,
+  ConfirmDeviceCommand,
+  CreateUserPoolClientCommand,
   CreateUserPoolCommand,
   DeleteUserPoolCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -32,6 +37,10 @@ const STEP_TIMEOUT_MS = 20_000;
 const IMPORT_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1500;
 const PASSWORD = 'Lc-cog-Passw0rd!';
+const DEVICE_NAME = 'Smoke laptop';
+const SRP_VERIFIER_BYTES = 384;
+const SRP_SALT_BYTES = 16;
+const BCRYPT_HASH = '$2b$10$abcdefghijklmnopqrstuuJ9Q5mZ1xq0wq7o8y9z0A1B2C3D4E5F6';
 /** The inline policy Playground puts on a new import role; it goes before the role. */
 const IMPORT_ROLE_POLICY_NAME = 'CognitoUserImportCloudWatchLogs';
 const TRANSIENT_DEV_SERVER_ERROR =
@@ -123,11 +132,45 @@ async function createPool() {
       PoolName: names.pool,
       UsernameAttributes: ['email'],
       AutoVerifiedAttributes: ['email'],
+      // Threat protection keeps the event history of a user
+      UserPoolTier: 'PLUS',
+      UserPoolAddOns: { AdvancedSecurityMode: 'AUDIT' },
+      DeviceConfiguration: { DeviceOnlyRememberedOnUserPrompt: true },
     }),
   );
   created.poolId = UserPool?.Id ?? '';
   if (!created.poolId) throw new Error('CreateUserPool returned no pool ID.');
   log(`Created user pool ${created.poolId}`);
+}
+
+/** Signs the user in as an app would, on a device that Cognito then tracks. */
+async function signInOnDevice() {
+  const { UserPoolClient } = await cognito.send(
+    new CreateUserPoolClientCommand({
+      UserPoolId: created.poolId,
+      ClientName: `${prefix}-client`,
+      ExplicitAuthFlows: ['ALLOW_ADMIN_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+    }),
+  );
+  const { AuthenticationResult } = await cognito.send(
+    new AdminInitiateAuthCommand({
+      UserPoolId: created.poolId,
+      ClientId: UserPoolClient.ClientId,
+      AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
+      AuthParameters: { USERNAME: names.email, PASSWORD: `${PASSWORD}2` },
+    }),
+  );
+  await cognito.send(
+    new ConfirmDeviceCommand({
+      AccessToken: AuthenticationResult.AccessToken,
+      DeviceKey: AuthenticationResult.NewDeviceMetadata.DeviceKey,
+      DeviceName: DEVICE_NAME,
+      DeviceSecretVerifierConfig: {
+        PasswordVerifier: Buffer.alloc(SRP_VERIFIER_BYTES, 7).toString('base64'),
+        Salt: Buffer.alloc(SRP_SALT_BYTES, 3).toString('base64'),
+      },
+    }),
+  );
 }
 
 async function screenshot(page, label) {
@@ -258,6 +301,30 @@ async function createGroupAndAddUser(page) {
   await screenshot(page, 'group-detail');
 }
 
+async function deviceAndEvents(page) {
+  log('Remember and forget a device');
+  await page.getByText('No devices', { exact: true }).waitFor();
+  await page.getByText('No events', { exact: true }).waitFor();
+  await signInOnDevice();
+  await page.reload();
+  await page.getByRole('radio', { name: `Select ${DEVICE_NAME}` }).click();
+  await page.getByRole('button', { name: 'Remember', exact: true }).click();
+  await expectFlash(page, `Device ${DEVICE_NAME} is now remembered.`);
+  await page.getByRole('button', { name: 'Do not remember', exact: true }).waitFor();
+
+  log('Feedback about a sign-in event');
+  await page.getByRole('radio', { name: /^Select Sign-in of/ }).click();
+  await page.getByRole('button', { name: 'Mark as invalid' }).click();
+  await expectFlash(page, 'Event marked as invalid.');
+  await page.getByRole('cell', { name: 'Invalid', exact: true }).waitFor();
+  await screenshot(page, 'device-and-events');
+
+  await page.getByRole('button', { name: 'Forget', exact: true }).click();
+  await confirmDialog(page, 'Forget device?', 'Forget');
+  await expectFlash(page, `Device ${DEVICE_NAME} forgotten.`);
+  await page.getByText('No devices', { exact: true }).waitFor();
+}
+
 async function userActions(page) {
   log('User details');
   await page.getByRole('link', { name: created.userName, exact: true }).click();
@@ -286,6 +353,8 @@ async function userActions(page) {
   await expectFlash(page, `Password for user ${names.email} set.`);
   await page.getByText('Confirmed', { exact: true }).first().waitFor();
 
+  await deviceAndEvents(page);
+
   log('Reset password');
   await chooseAction(page, 'Reset password');
   await confirmDialog(page, 'Reset password?', 'Reset password');
@@ -305,6 +374,7 @@ async function writeImportCsv() {
             email,
             email_verified: 'true',
             'cognito:mfa_enabled': 'false',
+            password_hash: BCRYPT_HASH,
           })[column] ?? '',
       )
       .join(','),
@@ -324,6 +394,8 @@ async function importUsers(page) {
   await page.getByLabel('IAM role name').fill(names.role);
   await page.locator('input[type="file"]').setInputFiles(csvPath);
   await page.getByText(path.basename(csvPath)).waitFor();
+  await page.getByRole('checkbox', { name: /Import users with password hashes/ }).check();
+  await page.getByText('AWS Emulator does not keep the hashes.', { exact: false }).waitFor();
   await screenshot(page, 'create-import-job');
   await page.getByRole('button', { name: 'Create job' }).click();
   await expectFlash(page, `Import job ${names.job} created.`);
@@ -340,6 +412,14 @@ async function importUsers(page) {
     await usersTable.getByText(email, { exact: true }).waitFor();
   }
   await screenshot(page, 'import-succeeded');
+
+  log('Read the log of the import job');
+  await importTable.getByRole('link', { name: 'View logs' }).click();
+  await page
+    .getByText(/Line Number 2/)
+    .first()
+    .waitFor();
+  await screenshot(page, 'import-log');
 }
 
 async function deleteThroughUi(page) {

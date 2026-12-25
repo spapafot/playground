@@ -1,6 +1,7 @@
 import {
   DescribeRuleCommand,
   EventBridgeClient,
+  ListTargetsByRuleCommand,
   PutRuleCommand,
   PutTargetsCommand,
 } from '@aws-sdk/client-eventbridge';
@@ -22,11 +23,15 @@ function notFoundError(): Error {
   return error;
 }
 
-function postJson(path: string, body: unknown): [string, RequestInit] {
+function sendJson(method: string, path: string, body: unknown): [string, RequestInit] {
   return [
     path,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
   ];
+}
+
+function postJson(path: string, body: unknown): [string, RequestInit] {
+  return sendJson('POST', path, body);
 }
 
 const validRule = {
@@ -108,6 +113,45 @@ describe('EventBridge routes', () => {
     // Assert
     expect(response.status).toBe(400);
     expect(eventBridgeMock.calls()).toHaveLength(0);
+  });
+
+  it.each([
+    ['no targets', []],
+    [
+      'a target without the role it needs',
+      [{ Id: 'one', Arn: 'arn:aws:kinesis:us-east-1:000000000000:stream/orders' }],
+    ],
+    ['a FIFO queue without a message group', [{ Id: 'one', Arn: `${QUEUE_ARN}.fifo` }]],
+  ])('should save another setting of a stored rule with %s', async (_case, targets) => {
+    // Arrange
+    eventBridgeMock.on(DescribeRuleCommand).resolves({
+      Arn: RULE_ARN,
+      State: 'ENABLED',
+      EventPattern: validRule.eventPattern,
+    });
+    eventBridgeMock.on(ListTargetsByRuleCommand).resolves({ Targets: targets });
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    const loaded = {
+      state: 'ENABLED',
+      eventPattern: validRule.eventPattern,
+      targets: targets.map(({ Id, Arn }) => ({ id: Id, arn: Arn })),
+    };
+
+    // Act
+    const response = await routes.request(
+      ...sendJson('PUT', '/buses/orders-bus/rules/order-created', {
+        ...loaded,
+        description: 'New',
+        loaded,
+      }),
+    );
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(eventBridgeMock.commandCalls(PutRuleCommand)[0]?.args[0].input).toMatchObject({
+      Description: 'New',
+    });
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand)).toHaveLength(0);
   });
 
   it('should reject a schedule rule on a custom bus before calling the emulator', async () => {

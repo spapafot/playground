@@ -8,10 +8,12 @@ import {
   AdminEnableUserCommand,
   AdminGetUserCommand,
   type AdminGetUserCommandOutput,
+  AdminForgetDeviceCommand,
   AdminListDevicesCommand,
   AdminResetUserPasswordCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
+  AdminUpdateDeviceStatusCommand,
   AdminUserGlobalSignOutCommand,
   type AttributeType,
   type CognitoIdentityProviderClient,
@@ -19,12 +21,19 @@ import {
   paginateListUsers,
   type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { buildUserFilter, type UserFilterProperty } from './user-filter.js';
 
 /** ListUsers and AdminListDevices take at most 60 per page. */
 const PAGE_SIZE = 60;
 const TRUE_VALUE = 'true';
 const DEVICE_NAME_ATTRIBUTE = 'device_name';
+const DEVICE_REMEMBERED_ATTRIBUTE = 'dev:device_remembered_status';
+const REMEMBERED = 'remembered';
+const NOT_REMEMBERED = 'not_remembered';
+/** email_verified and phone_number_verified, which Cognito resets when the value changes. */
+const VERIFIED_SUFFIX = '_verified';
 
 export interface UserAttribute {
   name: string;
@@ -52,6 +61,8 @@ export interface CognitoUser {
 export interface UserDevice {
   deviceKey: string;
   deviceName: string | null;
+  /** A device that is only tracked still has to answer MFA. */
+  isRemembered: boolean;
   createdDate: string | null;
   lastModifiedDate: string | null;
   lastAuthenticatedDate: string | null;
@@ -149,6 +160,7 @@ export function toDeviceDto(device: DeviceType): UserDevice {
   return {
     deviceKey: device.DeviceKey ?? '',
     deviceName: attributeValue(attributes, DEVICE_NAME_ATTRIBUTE),
+    isRemembered: attributeValue(attributes, DEVICE_REMEMBERED_ATTRIBUTE) === REMEMBERED,
     createdDate: isoDate(device.DeviceCreateDate),
     lastModifiedDate: isoDate(device.DeviceLastModifiedDate),
     lastAuthenticatedDate: isoDate(device.DeviceLastAuthenticatedDate),
@@ -235,31 +247,99 @@ export async function deleteUser(
   await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: userName }));
 }
 
-/** Writes the changed attributes, then removes the deleted ones; either list may be empty. */
+async function writeUserAttributes(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  attributes: UserAttribute[],
+): Promise<void> {
+  if (attributes.length === 0) return;
+  await client.send(
+    new AdminUpdateUserAttributesCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      UserAttributes: attributes.map(({ name, value }) => ({ Name: name, Value: value })),
+    }),
+  );
+}
+
+async function deleteUserAttributes(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  names: string[],
+): Promise<void> {
+  if (names.length === 0) return;
+  await client.send(
+    new AdminDeleteUserAttributesCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      UserAttributeNames: names,
+    }),
+  );
+}
+
+/** Whether a contact is verified says something only about the value that it was said of. */
+const CONTACT_ATTRIBUTES = ['email', 'phone_number'];
+
+function assertLoadedContacts(
+  changedNames: string[],
+  loaded: UserAttribute[],
+  current: UserAttribute[],
+): void {
+  for (const name of CONTACT_ATTRIBUTES) {
+    const pair = [name, `${name}${VERIFIED_SUFFIX}`];
+    if (!pair.some((part) => changedNames.includes(part))) continue;
+    const valuesIn = (attributes: UserAttribute[]) =>
+      pair.map((part) => attributes.find((attribute) => attribute.name === part)?.value ?? null);
+    assertLoadedState(`The ${name} attribute`, valuesIn(loaded), valuesIn(current));
+  }
+}
+
+/** The values that these attributes had, and whether an email or phone number was verified. */
+function previousAttributes(before: UserAttribute[], changedNames: string[]): UserAttribute[] {
+  const names = new Set(changedNames.flatMap((name) => [name, `${name}${VERIFIED_SUFFIX}`]));
+  return before.filter(({ name }) => names.has(name));
+}
+
+/**
+ * Writes the changed attributes, then removes the deleted ones; either list may be empty. When the
+ * removal fails, the changed ones get their old values back, so a failed save changes nothing.
+ * `loaded` are the contacts that the form was opened with. An email address or phone number that
+ * changed elsewhere since then is refused, so it does not become verified by mistake.
+ */
 export async function updateUserAttributes(
   client: CognitoIdentityProviderClient,
   poolId: string,
   userName: string,
   changes: { attributes: UserAttribute[]; removedAttributeNames: string[] },
+  loaded?: UserAttribute[],
 ): Promise<void> {
-  if (changes.attributes.length > 0) {
-    await client.send(
-      new AdminUpdateUserAttributesCommand({
-        UserPoolId: poolId,
-        Username: userName,
-        UserAttributes: changes.attributes.map(({ name, value }) => ({ Name: name, Value: value })),
-      }),
-    );
+  const { attributes, removedAttributeNames } = changes;
+  const changedNames = attributes.map(({ name }) => name);
+  if (loaded) {
+    const { attributes: current } = await getUser(client, poolId, userName);
+    assertLoadedContacts([...changedNames, ...removedAttributeNames], loaded, current);
   }
-  if (changes.removedAttributeNames.length > 0) {
-    await client.send(
-      new AdminDeleteUserAttributesCommand({
-        UserPoolId: poolId,
-        Username: userName,
-        UserAttributeNames: changes.removedAttributeNames,
-      }),
-    );
+  if (attributes.length === 0 || removedAttributeNames.length === 0) {
+    await writeUserAttributes(client, poolId, userName, attributes);
+    await deleteUserAttributes(client, poolId, userName, removedAttributeNames);
+    return;
   }
+  const before = (await getUser(client, poolId, userName)).attributes;
+  await withReportedRollback(
+    `These attributes keep their new values: ${changedNames.join(', ')}.`,
+    async (onFailure) => {
+      await writeUserAttributes(client, poolId, userName, attributes);
+      onFailure(async () => {
+        const previous = previousAttributes(before, changedNames);
+        const addedNames = changedNames.filter((name) => !before.some((old) => old.name === name));
+        await writeUserAttributes(client, poolId, userName, previous);
+        await deleteUserAttributes(client, poolId, userName, addedNames);
+      });
+      await deleteUserAttributes(client, poolId, userName, removedAttributeNames);
+    },
+  );
 }
 
 export async function setUserEnabled(
@@ -335,4 +415,33 @@ export async function listUserDevices(
     paginationToken = page.PaginationToken;
   } while (paginationToken);
   return devices;
+}
+
+export async function setDeviceRemembered(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  deviceKey: string,
+  isRemembered: boolean,
+): Promise<void> {
+  await client.send(
+    new AdminUpdateDeviceStatusCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      DeviceKey: deviceKey,
+      DeviceRememberedStatus: isRemembered ? REMEMBERED : NOT_REMEMBERED,
+    }),
+  );
+}
+
+/** Succeeds for a device that is already forgotten. */
+export async function forgetDevice(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  deviceKey: string,
+): Promise<void> {
+  await client.send(
+    new AdminForgetDeviceCommand({ UserPoolId: poolId, Username: userName, DeviceKey: deviceKey }),
+  );
 }

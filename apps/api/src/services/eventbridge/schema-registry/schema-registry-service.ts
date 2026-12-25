@@ -21,6 +21,9 @@ import {
   UpdateRegistryCommand,
   UpdateSchemaCommand,
 } from '@aws-sdk/client-schemas';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
+import { saveTags, type TagMap, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
@@ -149,14 +152,33 @@ export async function createRegistry(
   return response.RegistryArn ?? '';
 }
 
+export interface RegistrySettings {
+  description?: string;
+  tags?: TagMap;
+}
+
+/** Saves what changed since `loaded`, in two calls. When the tags fail, the description goes back. */
 export async function updateRegistry(
   context: EventBridgeContext,
   name: string,
-  description: string | undefined,
+  edited: RegistrySettings,
+  loaded?: RegistrySettings,
 ): Promise<void> {
-  await context
-    .schemas()
-    .send(new UpdateRegistryCommand({ RegistryName: name, Description: description ?? '' }));
+  const registry = await getRegistry(context, name);
+  const setDescription = (description = '') =>
+    context
+      .schemas()
+      .send(new UpdateRegistryCommand({ RegistryName: name, Description: description }));
+
+  await withReportedRollback('The new description is saved.', async (onFailure) => {
+    if (!loaded || edited.description !== loaded.description) {
+      await setDescription(edited.description);
+      onFailure(() => setDescription(registry.description ?? ''));
+    }
+    if (edited.tags) {
+      await setSchemaTags(context, registry.arn, { tags: edited.tags, loaded: loaded?.tags });
+    }
+  });
 }
 
 /** EventBridge refuses a registry that still holds schemas. */
@@ -301,18 +323,36 @@ export async function createSchema(
   return response.SchemaVersion ?? '';
 }
 
-/** Returns the version the schema has now. */
+/** What an edit of a schema started from. The content of a version never changes. */
+export interface LoadedSchema {
+  version: string;
+  description?: string;
+}
+
+/**
+ * Returns the version the schema has now. New content is refused when somebody else added a
+ * version since `loaded`: it would become the newest one without their changes.
+ */
 export async function updateSchema(
   context: EventBridgeContext,
   registryName: string,
   schemaName: string,
   input: UpdateSchemaInput,
+  loaded?: LoadedSchema,
 ): Promise<string> {
+  if (loaded && input.content !== undefined) {
+    const { SchemaVersion } = await context
+      .schemas()
+      .send(new DescribeSchemaCommand({ RegistryName: registryName, SchemaName: schemaName }));
+    assertLoadedState(`The schema ${schemaName}`, loaded.version, SchemaVersion);
+  }
+  // UpdateSchema keeps a description that is left out
+  const isDescriptionChanged = !loaded || input.description !== loaded.description;
   const response = await context.schemas().send(
     new UpdateSchemaCommand({
       RegistryName: registryName,
       SchemaName: schemaName,
-      Description: input.description ?? '',
+      Description: isDescriptionChanged ? (input.description ?? '') : undefined,
       Type: input.content === undefined ? undefined : input.type,
       Content: input.content,
     }),
@@ -346,24 +386,21 @@ export async function deleteSchemaVersion(
   );
 }
 
-/** Replaces the tags of a schema or a registry with the given set. */
+/** Saves what the user changed in the tags of a schema or a registry. */
 export async function setSchemaTags(
   context: EventBridgeContext,
   resourceArn: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
-  const current = await context
+  const { Tags: currentTags = {} } = await context
     .schemas()
     .send(new ListTagsForResourceCommand({ ResourceArn: resourceArn }));
-  const removedKeys = Object.keys(current.Tags ?? {}).filter((key) => !(key in tags));
-  if (removedKeys.length > 0) {
-    await context
-      .schemas()
-      .send(new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }));
-  }
-  if (Object.keys(tags).length > 0) {
-    await context.schemas().send(new TagResourceCommand({ ResourceArn: resourceArn, Tags: tags }));
-  }
+  await saveTags(currentTags, change, {
+    remove: (keys) =>
+      context.schemas().send(new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: keys })),
+    set: (tags) =>
+      context.schemas().send(new TagResourceCommand({ ResourceArn: resourceArn, Tags: tags })),
+  });
 }
 
 /** A schema of the given type that describes the event, without saving it. */
