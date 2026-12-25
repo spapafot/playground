@@ -1,3 +1,10 @@
+import {
+  BedrockAgentCoreControlClient,
+  ListTagsForResourceCommand,
+  TagResourceCommand,
+  UntagResourceCommand,
+  ValidationException,
+} from '@aws-sdk/client-bedrock-agentcore-control';
 import { DescribeImagesCommand, DescribeRepositoriesCommand, ECRClient } from '@aws-sdk/client-ecr';
 import {
   CreateRoleCommand,
@@ -13,11 +20,14 @@ import { createSharedRoutes } from './routes.js';
 
 const ecrMock = mockClient(ECRClient);
 const iamMock = mockClient(IAMClient);
+const controlMock = mockClient(BedrockAgentCoreControlClient);
+const GATEWAY_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/orders-abcdefghij';
 const routes = withApiErrors(createSharedRoutes(createTestAgentCoreContext()));
 
 beforeEach(() => {
   ecrMock.reset();
   iamMock.reset();
+  controlMock.reset();
 });
 
 describe('AgentCore shared routes', () => {
@@ -119,14 +129,12 @@ describe('AgentCore shared routes', () => {
     it('should delete the new role again when its policy is refused', async () => {
       // Arrange
       iamMock.on(CreateRoleCommand).resolves({});
-      iamMock
-        .on(PutRolePolicyCommand)
-        .rejects(
-          new MalformedPolicyDocumentException({
-            message: 'Bad',
-            $metadata: { httpStatusCode: 400 },
-          }),
-        );
+      iamMock.on(PutRolePolicyCommand).rejects(
+        new MalformedPolicyDocumentException({
+          message: 'Bad',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
       iamMock.on(DeleteRoleCommand).resolves({});
 
       // Act
@@ -190,6 +198,83 @@ describe('AgentCore shared routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('/tags', () => {
+    it('should answer the tags of a resource', async () => {
+      // Arrange
+      controlMock
+        .on(ListTagsForResourceCommand, { resourceArn: GATEWAY_ARN })
+        .resolves({ tags: { team: 'orders' } });
+
+      // Act
+      const response = await callRoute(routes, `/tags?arn=${encodeURIComponent(GATEWAY_ARN)}`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { tags: { team: 'orders' } } });
+    });
+
+    it('should save only what the user changed and keep a tag that was added elsewhere', async () => {
+      // Arrange
+      controlMock
+        .on(ListTagsForResourceCommand)
+        .resolves({ tags: { team: 'orders', stage: 'dev', elsewhere: 'yes' } });
+      controlMock.on(TagResourceCommand).resolves({});
+      controlMock.on(UntagResourceCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/tags', 'PUT', {
+        arn: GATEWAY_ARN,
+        tags: { team: 'sales' },
+        loaded: { team: 'orders', stage: 'dev' },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(controlMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceArn: GATEWAY_ARN,
+        tagKeys: ['stage'],
+      });
+      expect(controlMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceArn: GATEWAY_ARN,
+        tags: { team: 'sales' },
+      });
+    });
+
+    it('should put a removed tag back when the new tags are refused', async () => {
+      // Arrange
+      controlMock.on(ListTagsForResourceCommand).resolves({ tags: { stage: 'dev' } });
+      controlMock.on(UntagResourceCommand).resolves({});
+      controlMock
+        .on(TagResourceCommand)
+        .rejectsOnce(
+          new ValidationException({
+            message: 'Too many tags',
+            reason: 'CannotParse',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        )
+        .resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/tags', 'PUT', {
+        arn: GATEWAY_ARN,
+        tags: { team: 'sales' },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(controlMock.commandCalls(TagResourceCommand)[1]?.args[0].input).toEqual({
+        resourceArn: GATEWAY_ARN,
+        tags: { stage: 'dev' },
+      });
+    });
+
+    it('should refuse the ARN of another service', async () => {
+      const arn = 'arn:aws:sqs:us-east-1:000000000000:orders';
+      const response = await callRoute(routes, `/tags?arn=${encodeURIComponent(arn)}`);
+      expect(response.status).toBe(400);
     });
   });
 });

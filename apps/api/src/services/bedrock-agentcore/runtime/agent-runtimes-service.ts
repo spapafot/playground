@@ -29,6 +29,7 @@ import {
   toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
+import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
 
 /** The protocols the SDK offers; the emulator accepts each of them. */
@@ -131,6 +132,7 @@ export interface AgentRuntimeConfigurationInput {
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
+  tags?: Record<string, string>;
 }
 
 /** What the user changed in the environment variables; every other variable stays. */
@@ -439,6 +441,7 @@ export async function createAgentRuntime(
   const response = await context.control().send(
     new CreateAgentRuntimeCommand({
       agentRuntimeName: input.name,
+      tags: tagsOrNone(input.tags),
       ...toConfigurationMembers(input),
     }),
   );

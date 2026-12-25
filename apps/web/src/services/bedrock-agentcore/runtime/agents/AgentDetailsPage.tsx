@@ -20,6 +20,7 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDurationWithUnit } from '../../../../utils/duration';
 import { formatDateTime } from '../../../../utils/format';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { ResourceTags } from '../../components/ResourceTags';
 import { formatList } from '../../components/value-lists';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { RuntimeStatus } from '../components/RuntimeStatus';
@@ -253,6 +254,7 @@ export function AgentDetailsPage() {
         )}
         {renderVersion()}
         <EndpointsTable agentRuntimeId={runtime.id} latestVersion={latestVersion} />
+        <ResourceTags arn={runtime.arn} resourceType="agent" />
       </SpaceBetween>
     );
   }

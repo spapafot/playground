@@ -27,6 +27,7 @@ import {
   toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
+import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
 import { toIsoString } from './tools-format.js';
 
@@ -38,6 +39,7 @@ export interface CreateGatewayInput {
   description?: string;
   roleArn: string;
   authorizer: AuthorizerInput;
+  tags?: Record<string, string>;
 }
 
 /** Only what the user changed; the gateway keeps everything else. */
@@ -351,6 +353,7 @@ export async function createGateway(
       protocolType: GATEWAY_PROTOCOL,
       authorizerType: input.authorizer.type,
       authorizerConfiguration: toAuthorizerConfiguration(input.authorizer),
+      tags: tagsOrNone(input.tags),
     }),
   );
   return getGateway(context, response.gatewayId ?? '');

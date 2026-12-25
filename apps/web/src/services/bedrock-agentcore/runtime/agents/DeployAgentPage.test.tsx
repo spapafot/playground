@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   environmentVariables: {},
   idleSessionTimeoutSeconds: 900,
   maxLifetimeSeconds: 28800,
+  tags: {},
 };
 
 function mockDeployApi() {
@@ -116,6 +117,9 @@ describe('DeployAgentPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add environment variable' }));
     fireEvent.change(screen.getByPlaceholderText('Enter key'), { target: { value: 'MODEL' } });
     await user.type(screen.getByPlaceholderText('Enter value'), 'haiku');
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    const [, tagKey] = screen.getAllByPlaceholderText('Enter key');
+    fireEvent.change(tagKey as HTMLElement, { target: { value: 'team' } });
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Deploy agent' }));
@@ -134,6 +138,7 @@ describe('DeployAgentPage', () => {
         roleArn: NEW_ROLE_ARN,
         serverProtocol: 'MCP',
         environmentVariables: { MODEL: 'haiku' },
+        tags: { team: '' },
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RUNTIME_NAME })).toBeVisible();

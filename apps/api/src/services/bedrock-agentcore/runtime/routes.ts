@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import { tagsSchema } from '../shared/tags-service.js';
 import {
   createAgentRuntime,
   createAgentRuntimeEndpoint,
@@ -100,7 +101,10 @@ const configurationSchema = z.object({
   maxLifetimeSeconds: lifecycleSecondsSchema,
 });
 
-const createRuntimeSchema = configurationSchema.extend({ name: nameSchema });
+const createRuntimeSchema = configurationSchema.extend({
+  name: nameSchema,
+  tags: tagsSchema.optional(),
+});
 
 const loadedSettingSchema = z.record(z.string(), z.unknown());
 

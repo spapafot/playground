@@ -164,6 +164,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 - **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences", "Allowed clients" and "Allowed scopes" (comma-separated; at least one of the three, as AWS asks). Claims that a gateway already asks for are named in an info alert and kept: "A token must also have these claims: <name> equals <value>. This form cannot change them, and saving keeps them." A gateway with another type ("No authorization", "Authentication only") shows it as a third option.
 - **Saving an edit** sends only what the user changed, so a setting that the form does not have (policy engine, interceptors, KMS key, protocol configuration) and a change made elsewhere stay. Without a change nothing is sent. The inbound authorization is saved as a whole: when it was changed since the page opened, nothing is saved, the form takes over the new values, keeps what the user typed on top and shows "The inbound authorization changed since you opened this page". A second save goes through.
 - **Permissions:** "Service role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreGatewayRole_<suffix>`).
+- Create only: container "Tags - optional", the shared tag editor.
 - Footer "Cancel", "Create gateway" / "Save changes". Success: "Gateway <name> created." / "Gateway <name> updated." and the gateway's details page.
 
 ### Gateway details (built without a capture)
@@ -171,6 +172,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 - Header: the gateway name; actions "Delete", "Edit" (primary). Both are disabled while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
 - **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes", "Required claims"; "Status reasons" when the emulator gives any.
 - **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
+- **Tags (n)** table: "Key", "Value", with "Manage tags" (the dialog of the agent details, `agentcore-runtime.md`).
 - **Delete gateway:** the modal loads the targets first; while any exist it says "Delete the targets of this gateway first. A gateway with targets can't be deleted." and offers only "Cancel" (convention).
 
 ### Add target (built without a capture)

@@ -8,7 +8,7 @@ import { createToolsRoutes } from './tools/routes.js';
 /**
  * Each area owns one folder and defines its full paths under its own prefixes, all mounted at
  * the module root. The prefixes do not overlap:
- * - shared: /service-roles, /s3-buckets, /container-images
+ * - shared: /service-roles, /s3-buckets, /container-images, /tags
  * - runtime: /agent-runtimes
  * - tools: /browsers, /browser-profiles, /code-interpreters, /gateways, /configuration-bundles
  * - identity-memory: /oauth2-credential-providers, /workload-identities, /token-vault,

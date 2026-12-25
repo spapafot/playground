@@ -1,12 +1,15 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
 import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import { TagsContainer } from '../../components/TagsContainer';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useCreateGateway } from '../tools-queries';
@@ -30,6 +33,7 @@ export function CreateGatewayPage() {
   const [values, setValues] = useState<GatewayFormValues>(() =>
     newGatewayFormValues(defaultRoleName),
   );
+  const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isResolvingRole, setIsResolvingRole] = useState(false);
   const errors = validateGatewayForm(values);
@@ -37,7 +41,7 @@ export function CreateGatewayPage() {
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasErrors(errors)) return;
+    if (hasErrors(errors) || validateTags(tags).some(Boolean)) return;
     let roleArn: string;
     setIsResolvingRole(true);
     try {
@@ -62,6 +66,7 @@ export function CreateGatewayPage() {
         description: values.description || undefined,
         roleArn,
         authorizer: toAuthorizer(values),
+        tags: toTagMap(tags),
       },
       {
         onSuccess: (gateway) => {
@@ -85,12 +90,15 @@ export function CreateGatewayPage() {
           />
         }
       >
-        <GatewayFormFields
-          values={values}
-          onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
-          errors={hasSubmitted ? errors : null}
-          defaultRoleName={defaultRoleName}
-        />
+        <SpaceBetween size="l">
+          <GatewayFormFields
+            values={values}
+            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            errors={hasSubmitted ? errors : null}
+            defaultRoleName={defaultRoleName}
+          />
+          <TagsContainer tags={tags} onChange={setTags} hasSubmitted={hasSubmitted} />
+        </SpaceBetween>
       </Form>
     </form>
   );

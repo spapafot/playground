@@ -85,6 +85,7 @@ export interface CreateGatewayInput {
   description?: string;
   roleArn: string;
   authorizer: AuthorizerInput;
+  tags: Record<string, string>;
 }
 
 /** Only what the user changed; the gateway keeps everything else. */

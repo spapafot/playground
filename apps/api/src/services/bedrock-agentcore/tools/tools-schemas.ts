@@ -1,6 +1,7 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import { tagsSchema } from '../shared/tags-service.js';
 
 // The emulator's (and AWS's) rules, from its validation messages
 const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
@@ -64,6 +65,7 @@ export const createGatewaySchema = z.object({
   description: gatewayDescriptionSchema,
   roleArn: roleArnSchema,
   authorizer: newAuthorizerSchema,
+  tags: tagsSchema.optional(),
 });
 
 /** Only what the user changed. No name: the emulator refuses a new one. */

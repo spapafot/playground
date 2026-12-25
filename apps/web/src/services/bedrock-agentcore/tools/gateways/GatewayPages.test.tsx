@@ -194,6 +194,7 @@ describe('Gateway pages', () => {
             allowedClients: ['a', 'b'],
             allowedScopes: [],
           },
+          tags: {},
         },
       ]);
       expect(await screen.findByText('JSON Web Tokens (JWT)')).toBeVisible();

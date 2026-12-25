@@ -89,6 +89,7 @@ export interface AgentRuntimeConfigurationInput {
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
+  tags: Record<string, string>;
 }
 
 /** What the user changed in the environment variables; every other variable stays. */

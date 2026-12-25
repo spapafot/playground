@@ -68,7 +68,7 @@ describeLive('AgentCore agent settings (live)', () => {
   });
 
   it(
-    'should keep the code, VPC, authorizer and times, and refuse an outdated network',
+    'should keep the code, VPC, authorizer, times and tags, and refuse an outdated network',
     async () => {
       // Arrange
       const { subnetId, securityGroupId } = await findNetwork();
@@ -81,9 +81,11 @@ describeLive('AgentCore agent settings (live)', () => {
         authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] },
         idleSessionTimeoutSeconds: 300,
         maxLifetimeSeconds: 3600,
+        tags: { team: 'support', stage: 'dev' },
       });
       expect(created.status, JSON.stringify(created.body)).toBe(201);
-      const { id } = created.body?.agentRuntime as AgentRuntimeDto;
+      const { id, arn } = created.body?.agentRuntime as AgentRuntimeDto;
+      const tagsPath = `/tags?arn=${encodeURIComponent(arn)}`;
       const path = `/agent-runtimes/${id}`;
       try {
         const first = await readReady(id);
@@ -106,7 +108,17 @@ describeLive('AgentCore agent settings (live)', () => {
         });
         const third = await readReady(id);
 
+        const loadedTags = (await sendLive(tagsPath)).body?.tags;
+        const tagged = await sendLive('/tags', 'PUT', {
+          arn,
+          tags: { team: 'sales' },
+          loaded: loadedTags,
+        });
+
         // Assert
+        expect(loadedTags).toEqual({ team: 'support', stage: 'dev' });
+        expect(tagged.status, JSON.stringify(tagged.body)).toBe(204);
+        expect((await sendLive(tagsPath)).body).toEqual({ tags: { team: 'sales' } });
         const jwt = { discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] };
         expect(first).toMatchObject({
           code,

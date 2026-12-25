@@ -18,6 +18,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../components/StatusCell';
 import { isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
@@ -86,6 +87,7 @@ export function GatewayDetailsPage() {
           <KeyValuePairs columns={3} items={gatewayItems(gateway)} />
         </Container>
         <TargetsTable gatewayId={gateway.id} disabled={busy} />
+        <ResourceTags arn={gateway.arn} resourceType="gateway" />
       </SpaceBetween>
     );
   }
