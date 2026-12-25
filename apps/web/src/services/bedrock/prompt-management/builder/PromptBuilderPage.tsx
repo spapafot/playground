@@ -28,13 +28,34 @@ import {
 import { roleLabel } from '../prompt-format';
 import { promptPaths } from '../prompt-paths';
 import { promptKeys, usePrompt, useUpdatePrompt } from '../prompt-queries';
-import type { Prompt, PromptChanges, PromptParts } from '../prompt-types';
+import type { Prompt, PromptChanges, PromptParts, PromptSettings } from '../prompt-types';
 import { PromptConfigurationsPane } from './PromptConfigurationsPane';
 import { PromptMessagesPane } from './PromptMessagesPane';
 import { PromptTestPanel } from './PromptTestPanel';
 import { usePromptTest, type PromptTest } from './use-prompt-test';
 
 const PANES_GRID = [{ colspan: { default: 12, m: 7 } }, { colspan: { default: 12, m: 5 } }];
+
+/** The stored settings that the next save replaces, one per line. */
+function replacedSettingsText(stored: PromptSettings, desired: PromptSettings): string {
+  const labels: Record<keyof PromptSettings, string> = {
+    modelId: 'Model',
+    agentArn: 'Agent',
+    temperature: 'Temperature',
+    topP: 'Top P',
+    maxTokens: 'Maximum length',
+    stopSequences: 'Stop sequences',
+    additionalModelRequestFields: 'Additional model request fields',
+  };
+  return (Object.keys(labels) as (keyof PromptSettings)[])
+    .filter((setting) => !isSamePart(stored[setting], desired[setting]))
+    .map((setting) => {
+      const value = stored[setting];
+      const text = typeof value === 'object' && value !== null ? JSON.stringify(value) : value;
+      return `${labels[setting]}: ${text ?? 'None'}`;
+    })
+    .join('\n');
+}
 
 function isSamePart(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
@@ -58,9 +79,8 @@ interface ChangedPromptAlertProps {
 function ChangedPromptAlert({ opened, stored, changes }: ChangedPromptAlertProps) {
   const replacesTemplate =
     changes.template !== undefined && !isSamePart(opened.template, stored.template);
-  const replacesFields =
-    changes.additionalModelRequestFields !== undefined &&
-    !isSamePart(opened.additionalModelRequestFields, stored.additionalModelRequestFields);
+  const replacesSettings =
+    changes.settings !== undefined && !isSamePart(opened.settings, stored.settings);
   return (
     <ChangedElsewhereAlert setting="The prompt">
       Saving again replaces the following with what this form holds. Stored now:
@@ -68,10 +88,10 @@ function ChangedPromptAlert({ opened, stored, changes }: ChangedPromptAlertProps
         {replacesTemplate && (
           <JsonBlock text={storedMessagesText(stored)} label="Stored messages" />
         )}
-        {replacesFields && (
+        {changes.settings && replacesSettings && (
           <JsonBlock
-            text={JSON.stringify(stored.additionalModelRequestFields ?? {}, null, 2)}
-            label="Stored additional model request fields"
+            text={replacedSettingsText(stored.settings, changes.settings)}
+            label="Stored configurations"
           />
         )}
       </SpaceBetween>
@@ -92,15 +112,14 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
   // Kept from the start: a background refetch must not make a change from elsewhere look like the
   // user's own
   const [opened] = useState(prompt);
-  const [openedValues] = useState(() => valuesFromPrompt(prompt));
   const loadedPrompt = useLoadedState(promptKeys.draft(prompt.id), prompt);
-  const [values, setValues] = useState(openedValues);
+  const [values, setValues] = useState(() => valuesFromPrompt(prompt));
   // Errors stay hidden until the first save or run, then follow every edit
   const [isChecked, setIsChecked] = useState(false);
   const [isCreatingVersion, setIsCreatingVersion] = useState(false);
   const errors = validatePromptForm(values, opened);
   const shownErrors = isChecked ? errors : null;
-  const changes = changedPromptFields(openedValues, values);
+  const changes = changedPromptFields(opened, values);
   const hasChanges = Object.keys(changes).length > 0;
   const failure = saveFailure(updatePrompt.error, 'Failed to save the draft');
 
@@ -171,6 +190,7 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
                 values={values}
                 errors={shownErrors}
                 isReadOnly={opened.template?.hasOtherContent ?? false}
+                hasCachePoint={opened.template?.hasCachePoint ?? false}
                 onChange={change}
               />
               <PromptTestPanel

@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   errorBody,
@@ -137,6 +137,7 @@ describe('Prompt Management pages', () => {
 
   it('should show the draft, the versions and the tags of a prompt', async () => {
     // Arrange
+    const logError = vi.spyOn(console, 'error');
     mockDetails();
 
     // Act
@@ -150,6 +151,7 @@ describe('Prompt Management pages', () => {
       `${PROMPT_PATH}/versions/1`,
     );
     expect(await screen.findByText('team')).toBeInTheDocument();
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it('should send only the description when only that was edited', async () => {

@@ -76,7 +76,7 @@ export function ManagedPromptFields({ node, errorOf, onChange }: NodeFieldsProps
           }}
         />
       </FormField>
-      {promptId && (
+      {promptId !== '' && (
         <FormField label="Prompt version">
           <Select
             selectedOption={{ value: version, label: versionLabel(version) }}

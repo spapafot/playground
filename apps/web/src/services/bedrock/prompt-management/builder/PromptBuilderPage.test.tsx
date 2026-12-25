@@ -17,6 +17,15 @@ import type { Prompt } from '../prompt-types';
 const CONVERSE_API = '/api/bedrock/runtime/converse';
 const READ = `GET ${PROMPT_API}`;
 const SAVE = `PATCH ${PROMPT_API}`;
+const SETTINGS = {
+  modelId: MODEL_ID,
+  agentArn: null,
+  temperature: 0.5,
+  topP: null,
+  maxTokens: 300,
+  stopSequences: [],
+  additionalModelRequestFields: null,
+};
 const REPLY = {
   text: 'No language model runs in this emulator.',
   stopReason: 'end_turn',
@@ -62,11 +71,8 @@ describe('PromptBuilderPage', () => {
     expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([
       {
-        temperature: 0.9,
-        loaded: {
-          template: textTemplate('Summarize {{topic}}'),
-          additionalModelRequestFields: null,
-        },
+        settings: { ...SETTINGS, temperature: 0.9 },
+        loaded: { template: textTemplate('Summarize {{topic}}'), settings: SETTINGS },
       },
     ]);
     expect(isBlockedBefore).toBe('true');
@@ -143,6 +149,52 @@ describe('PromptBuilderPage', () => {
     });
   });
 
+  it('should name the stored settings that the second save replaces with those of the form', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = { modelId: 'other.model-v1:0', stopSequences: ['THEIRS'] };
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: READ,
+        save: SAVE,
+        before: { prompt: prompt() },
+        after: { prompt: prompt(elsewhere) },
+        saved: { status: 200, body: { prompt: prompt({ temperature: 1 }) } },
+      }),
+    );
+    renderApp(BUILDER_PATH);
+
+    // Act
+    fireEvent.change(await screen.findByRole('spinbutton', { name: 'Temperature' }), {
+      target: { value: '1' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    const stored = await screen.findByLabelText('Stored configurations');
+    expect(stored).toHaveTextContent(
+      'Model: other.model-v1:0 Temperature: 0.5 Stop sequences: ["THEIRS"]',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)[1]).toMatchObject({
+      settings: { ...SETTINGS, temperature: 1 },
+      loaded: { settings: { ...SETTINGS, ...elsewhere } },
+    });
+  });
+
+  it('should say when a cache point limits the prompt to one message', async () => {
+    // Arrange
+    const stored = prompt();
+    mockPrompt({ ...stored, template: { ...stored.template!, hasCachePoint: true } });
+
+    // Act
+    renderApp(BUILDER_PATH);
+
+    // Assert
+    expect(await screen.findByText(/This prompt has a cache point/)).toBeInTheDocument();
+  });
+
   it('should show why a save was refused and keep what was typed', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -184,6 +236,21 @@ describe('PromptBuilderPage', () => {
         inferenceConfig: { temperature: 0.5, maxTokens: 300, stopSequences: [] },
       },
     ]);
+  });
+
+  it('should ask for the test value of a variable that is named like a part of JavaScript', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(withText('Use {{constructor}}'));
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Run' }));
+
+    // Assert
+    expect(screen.getByRole('textbox', { name: 'constructor' })).toHaveValue('');
+    expect(screen.getByText('Enter a test value.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toEqual([]);
   });
 
   it('should ask for a model before a run', async () => {

@@ -34,6 +34,7 @@ export function prompt(overrides: Partial<Prompt> = {}): Prompt {
       messages: [{ role: 'user', text: 'Summarize {{topic}}' }],
       variables: ['topic'],
       hasOtherContent: false,
+      hasCachePoint: false,
     },
     temperature: 0.5,
     topP: null,

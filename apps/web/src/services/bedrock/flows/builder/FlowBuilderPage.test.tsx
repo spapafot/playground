@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
@@ -319,6 +319,7 @@ describe('FlowBuilderPage', () => {
   it('should take the variables of a prompt from Prompt Management as inputs', async () => {
     // Arrange
     const user = userEvent.setup();
+    const logError = vi.spyOn(console, 'error');
     const prompt = {
       id: 'PROMPT1234',
       arn: 'arn:aws:bedrock:us-east-1:000000000000:prompt/PROMPT1234',
@@ -355,5 +356,6 @@ describe('FlowBuilderPage', () => {
       },
       inputs: [{ name: 'title', type: 'String', expression: '$.data' }],
     });
+    expect(logError).not.toHaveBeenCalled();
   });
 });

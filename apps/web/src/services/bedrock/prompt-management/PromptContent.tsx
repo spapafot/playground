@@ -23,7 +23,7 @@ export function PromptContent({ prompt }: { prompt: Prompt }) {
   return (
     <SpaceBetween size="l">
       {template.hasOtherContent && <Alert type="info">{OTHER_CONTENT_TEXT}</Alert>}
-      {template.system && (
+      {template.system !== '' && (
         <div>
           <Box variant="awsui-key-label">System prompt</Box>
           <JsonBlock text={template.system} label="System prompt" />

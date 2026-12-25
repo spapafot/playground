@@ -22,7 +22,7 @@ import {
 } from '../shared/bedrock-tags.js';
 import type {
   CreatePromptInput,
-  PromptTemplateInput,
+  PromptSettingsInput,
   UpdatePromptInput,
 } from './prompt-schemas.js';
 import {
@@ -38,16 +38,10 @@ const DEFAULT_VARIANT_NAME = 'variantOne';
 /** Bedrock keeps single precision numbers: 0.9 comes back as 0.8999999761581421. */
 const SIGNIFICANT_DIGITS = 6;
 const PROMPT_SUBJECT = 'The prompt';
-const VARIANT_SETTINGS = [
-  'modelId',
-  'temperature',
-  'topP',
-  'maxTokens',
-  'stopSequences',
-  'additionalModelRequestFields',
-] as const;
 
 type JsonObject = Record<string, unknown>;
+/** What is chosen together with the model that runs the prompt, or with the agent. */
+type PromptSettings = Pick<PromptDto, keyof PromptSettingsInput>;
 
 export interface PromptSummaryDto {
   id: string;
@@ -177,52 +171,70 @@ function withoutUndefined<Fields extends object>(fields: Fields): Fields | undef
   return Object.values(fields).some((value) => value !== undefined) ? fields : undefined;
 }
 
-/** Undefined keeps the stored setting, null removes it. */
-function pick<Value>(edited: Value | null | undefined, stored: Value | undefined) {
-  return edited === undefined ? stored : (edited ?? undefined);
+function toPromptSettings(prompt: PromptDto): PromptSettings {
+  return {
+    modelId: prompt.modelId,
+    agentArn: prompt.agentArn,
+    temperature: prompt.temperature,
+    topP: prompt.topP,
+    maxTokens: prompt.maxTokens,
+    stopSequences: prompt.stopSequences,
+    additionalModelRequestFields: prompt.additionalModelRequestFields,
+  };
 }
 
-function editedInference(
-  input: UpdatePromptInput,
-  stored: PromptModelInferenceConfiguration | undefined,
-): PromptModelInferenceConfiguration | undefined {
-  const stopSequences = pick(input.stopSequences, stored?.stopSequences);
-  return withoutUndefined({
-    ...stored,
-    temperature: pick(input.temperature, stored?.temperature),
-    topP: pick(input.topP, stored?.topP),
-    maxTokens: pick(input.maxTokens, stored?.maxTokens),
+/** The variant with the settings of a request. A setting that says the same as the stored one stays. */
+function withSettings(
+  stored: PromptVariant | undefined,
+  settings: PromptSettings,
+  current: PromptSettings,
+): Partial<PromptVariant> {
+  const inference = stored?.inferenceConfiguration?.text;
+  function pick<Value>(setting: keyof PromptSettings, storedValue: Value): Value {
+    return isDeepStrictEqual(settings[setting], current[setting])
+      ? storedValue
+      : ((settings[setting] ?? undefined) as Value);
+  }
+  const stopSequences = pick('stopSequences', inference?.stopSequences);
+  const text = withoutUndefined<PromptModelInferenceConfiguration>({
+    ...inference,
+    temperature: pick('temperature', inference?.temperature),
+    topP: pick('topP', inference?.topP),
+    maxTokens: pick('maxTokens', inference?.maxTokens),
     stopSequences: stopSequences?.length ? stopSequences : undefined,
   });
+  return {
+    modelId: pick('modelId', stored?.modelId),
+    genAiResource:
+      settings.agentArn === current.agentArn
+        ? stored?.genAiResource
+        : settings.agentArn === null
+          ? undefined
+          : { agent: { agentIdentifier: settings.agentArn } },
+    inferenceConfiguration: text && { text },
+    additionalModelRequestFields: pick(
+      'additionalModelRequestFields',
+      stored?.additionalModelRequestFields,
+    ),
+  };
 }
 
 function editedVariant(
   input: UpdatePromptInput,
   stored: PromptVariant | undefined,
+  current: PromptSettings,
 ): PromptVariant | undefined {
   const templateConfiguration = input.template
     ? editedTemplate(input.template, stored?.templateConfiguration)
     : stored?.templateConfiguration;
   if (!templateConfiguration) return undefined;
-  const inference = editedInference(input, stored?.inferenceConfiguration?.text);
   return {
     ...stored,
+    ...(input.settings && withSettings(stored, input.settings, current)),
     name: stored?.name ?? DEFAULT_VARIANT_NAME,
     templateType: templateConfiguration.chat ? 'CHAT' : 'TEXT',
     templateConfiguration,
-    modelId: input.modelId ?? stored?.modelId,
-    // A prompt runs on a model or on an agent
-    genAiResource: input.modelId ? undefined : stored?.genAiResource,
-    inferenceConfiguration: inference && { text: inference },
-    additionalModelRequestFields:
-      input.additionalModelRequestFields === undefined
-        ? stored?.additionalModelRequestFields
-        : (input.additionalModelRequestFields ?? undefined),
   };
-}
-
-function hasVariantSettings(input: UpdatePromptInput): boolean {
-  return VARIANT_SETTINGS.some((setting) => input[setting] !== undefined);
 }
 
 function toTemplateInput(template: PromptTemplateDto | null) {
@@ -238,7 +250,8 @@ function assertNotChangedElsewhere(desired: unknown, loaded: unknown, current: u
 
 /**
  * UpdatePrompt replaces the draft and drops what a request leaves out, so the draft is read first
- * and goes back with the changes. The messages and the additional fields are one value each.
+ * and goes back with the changes. The messages are one value, and the settings are one with the
+ * model that they were chosen for.
  */
 export async function updatePrompt(
   context: BedrockContext,
@@ -247,16 +260,16 @@ export async function updatePrompt(
 ): Promise<PromptDto> {
   const stored = await context.agent().send(new GetPromptCommand({ promptIdentifier: id }));
   const current = toPromptDto(stored);
-  const template: PromptTemplateInput | undefined = input.template;
-  assertNotChangedElsewhere(template, input.loaded?.template, toTemplateInput(current.template));
+  const settings = toPromptSettings(current);
   assertNotChangedElsewhere(
-    input.additionalModelRequestFields,
-    input.loaded?.additionalModelRequestFields,
-    current.additionalModelRequestFields,
+    input.template,
+    input.loaded?.template,
+    toTemplateInput(current.template),
   );
+  assertNotChangedElsewhere(input.settings, input.loaded?.settings, settings);
   const [storedVariant, ...otherVariants] = stored.variants ?? [];
-  const variant = editedVariant(input, storedVariant);
-  if (!variant && hasVariantSettings(input)) {
+  const variant = editedVariant(input, storedVariant, settings);
+  if (!variant && input.settings) {
     throw promptValidationError('Enter a user message. A prompt without one keeps no settings.');
   }
   return toPromptDto(

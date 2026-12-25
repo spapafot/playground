@@ -3,7 +3,7 @@ import { tagsSchema } from '../shared/bedrock-tags.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 
 const MAX_DESCRIPTION_LENGTH = 200;
-const MAX_MODEL_ID_LENGTH = 2048;
+const MAX_IDENTIFIER_LENGTH = 2048;
 const MAX_TEXT_LENGTH = 200_000;
 const MAX_MESSAGES = 200;
 const MAX_STOP_SEQUENCES = 4;
@@ -41,18 +41,27 @@ export const createPromptSchema = z.object({
   tags: tagsSchema.optional(),
 });
 
-/** A field that is left out stays as it is. Null removes an inference setting. */
+/**
+ * The model or agent that runs the prompt, with its inference settings. The settings are chosen for
+ * the model, so all of them are saved together. Null means not set.
+ */
+const settingsSchema = z.object({
+  modelId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).nullable(),
+  agentArn: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH).nullable(),
+  temperature: probabilitySchema,
+  topP: probabilitySchema,
+  maxTokens: z.number().int().min(1).nullable(),
+  stopSequences: z.array(z.string().min(1)).max(MAX_STOP_SEQUENCES),
+  additionalModelRequestFields: z.record(z.string(), z.json()).nullable(),
+});
+
+/** A field that is left out stays as it is. */
 export const updatePromptSchema = z
   .object({
     name: nameSchema,
     description: descriptionSchema,
-    modelId: z.string().trim().min(1).max(MAX_MODEL_ID_LENGTH),
     template: templateSchema,
-    temperature: probabilitySchema,
-    topP: probabilitySchema,
-    maxTokens: z.number().int().min(1).nullable(),
-    stopSequences: z.array(z.string().min(1)).max(MAX_STOP_SEQUENCES),
-    additionalModelRequestFields: z.record(z.string(), z.json()).nullable(),
+    settings: settingsSchema,
   })
   .partial()
   .extend({
@@ -60,7 +69,7 @@ export const updatePromptSchema = z
     loaded: z
       .object({
         template: templateSchema.extend({ messages: z.array(z.unknown()) }).nullable(),
-        additionalModelRequestFields: z.record(z.string(), z.json()).nullable(),
+        settings: z.record(z.string(), z.unknown()),
       })
       .partial()
       .optional(),
@@ -70,4 +79,5 @@ export const createPromptVersionSchema = z.object({ description: descriptionSche
 
 export type PromptTemplateInput = z.infer<typeof templateSchema>;
 export type CreatePromptInput = z.infer<typeof createPromptSchema>;
+export type PromptSettingsInput = z.infer<typeof settingsSchema>;
 export type UpdatePromptInput = z.infer<typeof updatePromptSchema>;

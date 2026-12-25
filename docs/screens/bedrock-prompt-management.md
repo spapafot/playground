@@ -53,7 +53,8 @@ A dialog:
 ### Saving
 
 - A save sends only what changed. `UpdatePrompt` replaces the whole draft, so the API reads it first and sends the rest back: the KMS key, the variant name, metadata, tools, a cache point and, unless a model is chosen, the agent.
-- The messages (with the system prompt) and the additional fields are one value each. When one of them was changed both here and elsewhere, the save is refused, the builder shows what is stored, and the next save replaces it.
+- The messages (with the system prompt) are one value. The model or agent, the inference parameters, the stop sequences and the additional fields are one value too, because they are chosen for the model. When one of the two was changed both here and elsewhere, the save is refused, the builder names what is stored, and the next save replaces it with what the builder shows.
+- A cache point of a prompt with a single user message stays, and the builder says so. A system prompt or a second message is refused for such a prompt, because the cache point would be lost.
 - A prompt with one user message and no system prompt is saved as `TEXT`, unless it is a chat prompt already. Any other is saved as `CHAT`.
 - Messages that hold content other than text (images, documents, tool calls, cache points) are read-only. The configurations can still be changed.
 

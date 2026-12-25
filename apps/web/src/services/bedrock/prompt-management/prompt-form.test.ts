@@ -34,18 +34,16 @@ describe('prompt form', () => {
 
   describe('changedPromptFields', () => {
     it('should be empty when nothing changed', () => {
-      const values = valuesFromPrompt(prompt());
-
-      expect(changedPromptFields(values, { ...values })).toEqual({});
+      expect(changedPromptFields(prompt(), valuesFromPrompt(prompt()))).toEqual({});
     });
 
-    it('should hold only what changed, with null for a setting that was cleared', () => {
+    it('should hold every setting when one changed, with null for one that was cleared', () => {
       // Arrange
-      const opened = valuesFromPrompt(prompt({ additionalModelRequestFields: { topK: 1 } }));
+      const opened = prompt({ additionalModelRequestFields: { topK: 1 }, stopSequences: ['END'] });
 
       // Act
       const changes = changedPromptFields(opened, {
-        ...opened,
+        ...valuesFromPrompt(opened),
         temperature: '',
         topP: '0.8',
         additionalFields: ' ',
@@ -53,20 +51,25 @@ describe('prompt form', () => {
 
       // Assert
       expect(changes).toEqual({
-        temperature: null,
-        topP: 0.8,
-        additionalModelRequestFields: null,
+        settings: {
+          modelId: MODEL_ID,
+          agentArn: null,
+          temperature: null,
+          topP: 0.8,
+          maxTokens: 300,
+          stopSequences: ['END'],
+          additionalModelRequestFields: null,
+        },
       });
     });
 
     it('should ignore another layout of the same additional fields', () => {
       // Arrange
-      const opened = valuesFromPrompt(prompt({ additionalModelRequestFields: { topK: 1 } }));
+      const opened = prompt({ additionalModelRequestFields: { topK: 1 } });
+      const values = { ...valuesFromPrompt(opened), additionalFields: '{"topK":1}' };
 
       // Assert
-      expect(changedPromptFields(opened, { ...opened, additionalFields: '{"topK":1}' })).toEqual(
-        {},
-      );
+      expect(changedPromptFields(opened, values)).toEqual({});
     });
   });
 
@@ -111,6 +114,7 @@ describe('prompt form', () => {
           messages: [{ role: 'user', text: '' }],
           variables: [],
           hasOtherContent: true,
+          hasCachePoint: false,
         },
         maxTokens: 0,
         stopSequences: ['END', 'END'],
@@ -126,7 +130,13 @@ describe('prompt form', () => {
     const values = { ...valuesFromPrompt(prompt()), system: 'Answer in {{language}}' };
 
     // Act
-    const request = toTestRequest(values, { topic: 'cost is $& high', language: 'Greek' });
+    const request = toTestRequest(
+      values,
+      new Map([
+        ['topic', 'cost is $& high'],
+        ['language', 'Greek'],
+      ]),
+    );
 
     // Assert
     expect(request).toEqual({

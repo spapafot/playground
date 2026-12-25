@@ -1,6 +1,13 @@
 import { isSameJson } from '../../../utils/json';
 import type { ConverseRequest } from '../catalog/catalog-types';
-import type { JsonObject, Prompt, PromptChanges, PromptMessage, PromptParts } from './prompt-types';
+import type {
+  JsonObject,
+  Prompt,
+  PromptChanges,
+  PromptMessage,
+  PromptParts,
+  PromptSettings,
+} from './prompt-types';
 
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_NAME_LENGTH = 50;
@@ -159,47 +166,76 @@ function toNumber(text: string): number | null {
   return text.trim() ? Number(text) : null;
 }
 
-/** Only what the user changed; call it on a form without errors. */
-export function changedPromptFields(
-  opened: PromptFormValues,
-  values: PromptFormValues,
-): PromptChanges {
+function areSameSettings(first: PromptFormValues, second: PromptFormValues): boolean {
+  const settingsOf = (values: PromptFormValues) =>
+    JSON.stringify([
+      values.modelId,
+      values.temperature,
+      values.topP,
+      values.maxTokens,
+      values.stopSequences,
+    ]);
+  return (
+    settingsOf(first) === settingsOf(second) &&
+    isSameJson(first.additionalFields.trim(), second.additionalFields.trim())
+  );
+}
+
+/** The settings as the form shows them. A prompt runs on its agent until a model is chosen. */
+export function promptSettings(values: PromptFormValues, prompt: Prompt): PromptSettings {
+  return {
+    modelId: values.modelId || null,
+    agentArn: values.modelId ? null : prompt.agentArn,
+    temperature: toNumber(values.temperature),
+    topP: toNumber(values.topP),
+    maxTokens: toNumber(values.maxTokens),
+    stopSequences: values.stopSequences,
+    additionalModelRequestFields: parseJsonObject(values.additionalFields) ?? null,
+  };
+}
+
+/**
+ * Only what the user changed since `prompt` was opened; call it on a form without errors. The
+ * settings go together, because they are chosen for the model.
+ */
+export function changedPromptFields(prompt: Prompt, values: PromptFormValues): PromptChanges {
+  const opened = valuesFromPrompt(prompt);
   const changes: PromptChanges = {};
   if (!isSameTemplate(opened, values)) {
     changes.template = { system: values.system, messages: values.messages };
   }
-  if (values.modelId !== opened.modelId) changes.modelId = values.modelId;
-  for (const field of ['temperature', 'topP', 'maxTokens'] as const) {
-    if (values[field] !== opened[field]) changes[field] = toNumber(values[field]);
-  }
-  if (JSON.stringify(values.stopSequences) !== JSON.stringify(opened.stopSequences)) {
-    changes.stopSequences = values.stopSequences;
-  }
-  if (!isSameJson(values.additionalFields.trim(), opened.additionalFields)) {
-    changes.additionalModelRequestFields = parseJsonObject(values.additionalFields) ?? null;
-  }
+  if (!areSameSettings(opened, values)) changes.settings = promptSettings(values, prompt);
   return changes;
 }
 
-export function promptParts({ template, additionalModelRequestFields }: Prompt): PromptParts {
+export function promptParts(prompt: Prompt): PromptParts {
+  const { template } = prompt;
   return {
     template: template && { system: template.system, messages: template.messages },
-    additionalModelRequestFields,
+    settings: {
+      modelId: prompt.modelId,
+      agentArn: prompt.agentArn,
+      temperature: prompt.temperature,
+      topP: prompt.topP,
+      maxTokens: prompt.maxTokens,
+      stopSequences: prompt.stopSequences,
+      additionalModelRequestFields: prompt.additionalModelRequestFields,
+    },
   };
 }
 
-function withTestValues(text: string, testValues: Record<string, string>): string {
+/** By the name of the variable. A Map, because "constructor" is a valid name too. */
+export type TestValues = ReadonlyMap<string, string>;
+
+function withTestValues(text: string, testValues: TestValues): string {
   return text.replace(
     VARIABLE_PATTERN,
-    (placeholder, name: string) => testValues[name] ?? placeholder,
+    (placeholder, name: string) => testValues.get(name) ?? placeholder,
   );
 }
 
 /** The Converse call that runs the prompt with its variables filled in. */
-export function toTestRequest(
-  values: PromptFormValues,
-  testValues: Record<string, string>,
-): ConverseRequest {
+export function toTestRequest(values: PromptFormValues, testValues: TestValues): ConverseRequest {
   return {
     modelId: values.modelId,
     system: withTestValues(values.system, testValues) || undefined,

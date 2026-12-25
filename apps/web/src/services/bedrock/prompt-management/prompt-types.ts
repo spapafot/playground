@@ -23,6 +23,8 @@ export interface PromptTemplate {
   variables: string[];
   /** Content other than text, such as images, which the builder cannot change. */
   hasOtherContent: boolean;
+  /** Only a TEXT prompt; it is lost when the prompt gets a system prompt or more messages. */
+  hasCachePoint: boolean;
 }
 
 export type JsonObject = Record<string, unknown>;
@@ -48,23 +50,30 @@ export interface CreatePromptInput {
   tags?: Record<string, string>;
 }
 
+/** The model or agent of a prompt with the settings that are chosen for it. */
+export type PromptSettings = Pick<
+  Prompt,
+  | 'modelId'
+  | 'agentArn'
+  | 'temperature'
+  | 'topP'
+  | 'maxTokens'
+  | 'stopSequences'
+  | 'additionalModelRequestFields'
+>;
+
 /** The parts of a prompt that a save replaces as a whole. */
 export interface PromptParts {
   template: Pick<PromptTemplate, 'system' | 'messages'> | null;
-  additionalModelRequestFields: JsonObject | null;
+  settings: PromptSettings;
 }
 
-/** A field that is left out stays as it is. Null removes an inference setting. */
+/** A field that is left out stays as it is. */
 export interface PromptChanges {
   name?: string;
   description?: string;
-  modelId?: string;
   template?: Pick<PromptTemplate, 'system' | 'messages'>;
-  temperature?: number | null;
-  topP?: number | null;
-  maxTokens?: number | null;
-  stopSequences?: string[];
-  additionalModelRequestFields?: JsonObject | null;
+  settings?: PromptSettings;
 }
 
 export interface UpdatePromptInput extends PromptChanges {

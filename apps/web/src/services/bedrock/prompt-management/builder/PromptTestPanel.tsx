@@ -54,7 +54,8 @@ export function PromptTestPanel({ values, agentArn, test, checkPrompt }: PromptT
   function runPrompt(): void {
     setHasTried(true);
     const isPromptValid = checkPrompt?.() ?? true;
-    if (!isPromptValid || !values.modelId || variables.some((name) => !testValues[name])) return;
+    if (!isPromptValid || !values.modelId || variables.some((name) => !testValues.get(name)))
+      return;
     run.mutate(toTestRequest(values, testValues));
   }
 
@@ -67,10 +68,10 @@ export function PromptTestPanel({ values, agentArn, test, checkPrompt }: PromptT
               <FormField
                 key={name}
                 label={name}
-                errorText={hasTried && !testValues[name] ? 'Enter a test value.' : undefined}
+                errorText={hasTried && !testValues.get(name) ? 'Enter a test value.' : undefined}
               >
                 <Textarea
-                  value={testValues[name] ?? ''}
+                  value={testValues.get(name) ?? ''}
                   rows={TEST_VALUE_ROWS}
                   placeholder="Enter a test value"
                   onChange={({ detail }) => setTestValue(name, detail.value)}

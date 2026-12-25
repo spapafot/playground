@@ -57,6 +57,17 @@ function prompt(variant: PromptVariant | null = TEXT_VARIANT): GetPromptResponse
   };
 }
 
+/** The settings of TEXT_VARIANT as the GET route answers them. */
+const SETTINGS = {
+  modelId: 'amazon.nova-pro-v1:0',
+  agentArn: null,
+  temperature: 0.5,
+  topP: 0.9,
+  maxTokens: 300,
+  stopSequences: [],
+  additionalModelRequestFields: { top_k: 3 },
+};
+
 /** Saves over the stored prompt and answers what UpdatePrompt got. */
 async function patchPrompt(body: unknown, stored = prompt()) {
   agentMock.on(GetPromptCommand).resolves(stored);
@@ -197,8 +208,17 @@ describe('prompt management routes', () => {
     });
 
     it('should turn a text prompt into a chat prompt when it gets a system prompt', async () => {
+      // Arrange
+      const variant = {
+        ...TEXT_VARIANT,
+        templateConfiguration: { text: { text: 'Summarize {{topic}}' } },
+      };
+
       // Act
-      const { sent } = await patchPrompt({ template: { ...TEXT_TEMPLATE, system: 'Be brief' } });
+      const { sent } = await patchPrompt(
+        { template: { ...TEXT_TEMPLATE, system: 'Be brief' } },
+        prompt(variant),
+      );
 
       // Assert
       expect(sent?.variants?.[0]).toMatchObject({
@@ -212,9 +232,25 @@ describe('prompt management routes', () => {
       });
     });
 
+    it('should refuse a system prompt that would cost the prompt its cache point', async () => {
+      // Act
+      const { response, sent } = await patchPrompt({
+        template: { ...TEXT_TEMPLATE, system: 'Be brief' },
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 400,
+        body: { error: { message: expect.stringContaining('This prompt has a cache point.') } },
+      });
+      expect(sent).toBeUndefined();
+    });
+
     it('should change one inference setting and remove another', async () => {
       // Act
-      const { sent } = await patchPrompt({ temperature: 1, maxTokens: null });
+      const { sent } = await patchPrompt({
+        settings: { ...SETTINGS, temperature: 1, maxTokens: null },
+      });
 
       // Assert
       expect(sent?.variants?.[0]?.inferenceConfiguration).toEqual({
@@ -240,7 +276,7 @@ describe('prompt management routes', () => {
 
     it('should refuse settings for a prompt without a message', async () => {
       // Act
-      const { response, sent } = await patchPrompt({ temperature: 1 }, prompt(null));
+      const { response, sent } = await patchPrompt({ settings: SETTINGS }, prompt(null));
 
       // Assert
       expect(response.status).toBe(400);
@@ -258,12 +294,51 @@ describe('prompt management routes', () => {
       };
 
       // Act
-      const { sent } = await patchPrompt({ modelId: 'amazon.nova-lite-v1:0' }, prompt(variant));
+      const { sent } = await patchPrompt(
+        { settings: { ...SETTINGS, modelId: 'amazon.nova-lite-v1:0' } },
+        prompt(variant),
+      );
 
       // Assert
       expect(sent?.variants?.[0]).toMatchObject({
         modelId: 'amazon.nova-lite-v1:0',
         genAiResource: undefined,
+      });
+    });
+
+    it.each([
+      ['the model', { ...SETTINGS, modelId: 'amazon.nova-lite-v1:0' }],
+      ['the stop sequences', { ...SETTINGS, stopSequences: ['END'] }],
+      ['the additional fields', { ...SETTINGS, additionalModelRequestFields: { top_k: 5 } }],
+    ])('should refuse settings when %s changed elsewhere meanwhile', async (_label, loaded) => {
+      // Act
+      const { response, sent } = await patchPrompt({
+        settings: { ...loaded, maxTokens: 10 },
+        loaded: { settings: loaded },
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(sent).toBeUndefined();
+    });
+
+    it('should put the agent back when the form still shows it', async () => {
+      // Arrange
+      const agentArn = 'arn:aws:bedrock:us-east-1:000000000000:agent-alias/AGENT12345/ALIAS12345';
+
+      // Act
+      const { sent } = await patchPrompt({
+        settings: { ...SETTINGS, modelId: null, agentArn },
+        loaded: { settings: SETTINGS },
+      });
+
+      // Assert
+      expect(sent?.variants?.[0]).toMatchObject({
+        modelId: undefined,
+        genAiResource: { agent: { agentIdentifier: agentArn } },
       });
     });
 
@@ -285,7 +360,7 @@ describe('prompt management routes', () => {
     it('should save another setting when only the messages were changed elsewhere', async () => {
       // Act
       const { response } = await patchPrompt({
-        temperature: 1,
+        settings: { ...SETTINGS, temperature: 1 },
         loaded: { template: { system: '', messages: [{ role: 'user', text: 'Older' }] } },
       });
 

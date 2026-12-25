@@ -23,6 +23,8 @@ export interface PromptTemplateDto {
   variables: string[];
   /** Images, documents, tool calls or cache points between the texts, which the form can't show. */
   hasOtherContent: boolean;
+  /** Only for a TEXT prompt: its text is cached up to this point. */
+  hasCachePoint: boolean;
 }
 
 /** The variables of the texts, each name once, in the order they appear. */
@@ -59,6 +61,7 @@ export function toPromptTemplateDto(
       messages: [{ role: 'user', text }],
       variables: inputVariables.map((variable) => variable.name ?? ''),
       hasOtherContent: false,
+      hasCachePoint: configuration.text.cachePoint !== undefined,
     };
   }
   if (configuration?.chat) {
@@ -74,6 +77,7 @@ export function toPromptTemplateDto(
       hasOtherContent:
         messages.some((message) => !isOneText(message.content ?? [])) ||
         (system.length > 0 && !isOneText(system)),
+      hasCachePoint: false,
     };
   }
   return null;
@@ -104,6 +108,11 @@ export function editedTemplate(
   const isSingleText = template.messages.length === 1 && first?.role === 'user' && !template.system;
   if (isSingleText && !stored?.chat) {
     return { text: { ...stored?.text, text: first.text, inputVariables } };
+  }
+  if (stored?.text?.cachePoint) {
+    throw promptValidationError(
+      'This prompt has a cache point. Playground can keep it only while the prompt is a single user message without a system prompt.',
+    );
   }
   const messages: Message[] = template.messages.map(({ role, text }) => ({
     role,
