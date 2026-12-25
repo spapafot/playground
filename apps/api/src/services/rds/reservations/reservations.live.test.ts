@@ -1,10 +1,14 @@
 import { afterAll, expect, it } from 'vitest';
+import { z } from 'zod';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { CapacityReservationDto } from './capacity-reservations-service.js';
 import type { ReservedInstanceDto, ReservedOfferingDto } from './reserved-instances-service.js';
 
 const NAME_PREFIX = 'lc-rds-reservations';
 const PRODUCT = 'postgresql';
+const PURCHASED_PRODUCT = 'mysql';
+// One name for every run: a reserved instance cannot be deleted, and the account may hold 40
+const PURCHASED_ID = `${NAME_PREFIX}-${PURCHASED_PRODUCT}`;
 const DAY_MS = 86_400_000;
 const POLL_ATTEMPTS = 20;
 const POLL_INTERVAL_MS = 250;
@@ -50,7 +54,6 @@ describeLive('RDS reservations', () => {
     if (capacityId) await send(`/capacity-reservations/${capacityId}/cancel`, 'POST');
   });
 
-  // No purchase here: a reserved instance cannot be deleted, and the account may hold 40
   it('should list the offerings of exactly one product', async () => {
     const { products } = await getJson<{ products: string[] }>('/reserved-offerings/products');
     const { offerings } = await getJson<{ offerings: ReservedOfferingDto[] }>(
@@ -66,6 +69,34 @@ describeLive('RDS reservations', () => {
       new Set([PRODUCT]),
     );
     expect(Array.isArray(reservedInstances)).toBe(true);
+  });
+
+  it('should purchase an offering whose ID is not a real UUID', async () => {
+    const { offerings } = await getJson<{ offerings: ReservedOfferingDto[] }>(
+      `/reserved-offerings?product=${PURCHASED_PRODUCT}`,
+    );
+    const offering = offerings.find(({ offeringId }) => !z.uuid().safeParse(offeringId).success);
+
+    const purchase = await send('/reserved-instances', 'POST', {
+      offeringId: offering?.offeringId,
+      reservedInstanceId: PURCHASED_ID,
+      instanceCount: 1,
+    });
+    const unknown = await send('/reserved-instances', 'POST', {
+      offeringId: '13ef5953-2eb8-7d90-276e-000000000000',
+      instanceCount: 1,
+    });
+
+    // 409 from the second run on: the emulator knew the offering and refused the taken name
+    expect([201, 409]).toContain(purchase.status);
+    const { reservedInstance } = await getJson<{ reservedInstance: ReservedInstanceDto }>(
+      `/reserved-instances/${PURCHASED_ID}`,
+    );
+    expect(reservedInstance).toMatchObject({
+      productDescription: PURCHASED_PRODUCT,
+      offeringId: offering?.offeringId,
+    });
+    expect(unknown.status).toBe(404);
   });
 
   it('should create, modify and cancel a capacity reservation', async () => {

@@ -25,6 +25,7 @@ const MAX_TAG_KEY_LENGTH = 128;
 const MAX_TAG_VALUE_LENGTH = 256;
 const MAX_IDENTIFIER_LENGTH = 63;
 const MAX_PRODUCT_LENGTH = 100;
+const MAX_OFFERING_ID_LENGTH = 255;
 const MAX_ZONES = 10;
 
 const RESERVED_INSTANCE_ID = /^[A-Za-z](?:-?[A-Za-z0-9])*$/;
@@ -47,7 +48,8 @@ const tags = z
 const offeringsQuerySchema = z.object({ product: z.string().min(1).max(MAX_PRODUCT_LENGTH) });
 
 const purchaseSchema = z.object({
-  offeringId: z.uuid(),
+  // Shaped like a UUID, but most of them are not valid ones
+  offeringId: z.string().min(1).max(MAX_OFFERING_ID_LENGTH),
   reservedInstanceId: z
     .string()
     .max(MAX_IDENTIFIER_LENGTH)

@@ -17,7 +17,8 @@ import { createReservationsRoutes } from './routes.js';
 
 const rdsMock = mockClient(RDSClient);
 const ACCOUNT = '000000000000';
-const OFFERING_ID = '5bd7a896-52cb-4227-8d8d-e7f9a6e8030f';
+// An offering ID only looks like a UUID: "276e" starts with a digit that no UUID has there
+const OFFERING_ID = '13ef5953-2eb8-7d90-276e-5ef3dda85c5c';
 const CAPACITY_ID = 'dbcr-764cd49dda9aec368cc87490';
 const CAPACITY_PATH = `/capacity-reservations/${CAPACITY_ID}`;
 
@@ -194,6 +195,7 @@ describe('RDS reservations routes', () => {
         { offeringId: OFFERING_ID, instanceCount: 1, reservedInstanceId: 'a_b' },
       ],
       ['no offering', { instanceCount: 1 }],
+      ['an empty offering ID', { offeringId: '', instanceCount: 1 }],
     ])('should refuse %s', async (_case, input) => {
       const { status } = await callRoute(routes(), '/reserved-instances', 'POST', input);
 

@@ -86,6 +86,7 @@ Left out: a start date in the future with a commitment, because the emulator acc
 Probed on release 1.0.1341 (2026-12-25).
 
 - The emulator sells 2688 offerings: 8 classes, 28 products, terms of 1 and 3 years. `ProductDescription` matches a part of the name, so `postgresql` also answers `aurora-postgresql`.
+- An offering ID is shaped like a UUID, but about nine of ten are not valid ones (`13ef5953-2eb8-7d90-276e-5ef3dda85c5c`), so the API passes any text on. An unknown ID answers 404, another shape 400.
 - A purchase is `payment-pending` for about a second and then `active`. It counts against a quota of 40 DB instances. No operation deletes it, and it changes nothing for a DB instance.
 - A capacity reservation is `active` at once, `pending` for less than a second after a change, and `cancelled` afterwards. Modify and cancel answer `InvalidDBCapacityReservationStateFault` in every other state than `active`.
 - The name of a cancelled reservation stays taken. The capacity counts against a quota of 40 DB instances.
