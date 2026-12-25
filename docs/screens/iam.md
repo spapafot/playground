@@ -35,6 +35,12 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 - Page header pattern: h1 + "Info" link on list and detail pages and most wizard steps. Lists: h1 with grey counter "(n)" and the description under it. Detail pages: h1 = resource name, actions on the right, no description.
 - Tables: text filter placeholder "Search", numbered pagination, preferences cog, refresh icon button left of the actions. Most tables are multi selection (checkboxes). Policy rows have an expand toggle (preview of the policy JSON) and, for AWS managed policies, an orange cube icon before the name (left out: not in the official AWS icon package).
 - Dates: details use `August 08, 2026, 16:53 (UTC+03:00)` (month name, 2-digit day, 24h, offset, no seconds); lists use relative times such as `3 months ago`, `96 days ago`.
+- Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of IAM:
+  - A trust policy and the criteria of an archive rule are replaced as a whole. When one changed since the form was opened, nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons, for a policy with "Stored policy" below it. A second save goes through.
+  - Edit policy compares the default version: a new default version is refused when another version became the default since.
+  - Edit role summary, the password policy and the thumbprints save only what the user changed. Password expiration, its days and the administrator reset count as one.
+  - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
+  - A save without a change sends nothing and goes back or closes the dialog.
 
 ### Playground routes
 

@@ -36,13 +36,14 @@ Tabs in the console's order: Log streams, Tags, Data protection, Anomaly detecti
 - Without a policy: empty state "No data protection policy" with "Create data protection policy".
 - With one: Data identifiers, Audit destination (link to the log group), Last updated, and the policy document with a copy button. Actions "Delete" and "Edit".
 - Dialog "Create data protection policy" / "Edit data protection policy": multiselect "Managed data identifiers" (Email address, IP address, Credit card number), select "Audit destination - optional" ("No audit destination" or a log group). Primary button "Activate data protection" (create) or "Save".
+- An edit keeps what the dialog has no field for: custom identifiers, other managed identifiers ("The policy also covers <names>. A save keeps that."), and audit destinations in S3 or Firehose.
 - Delete asks "Delete the data protection policy of <log group>?".
 
 ### Anomaly detection
 
 - Table "Anomaly detectors": Detector name | Status | Evaluation frequency | Filter pattern | Anomaly visibility time | Creation time. Actions "Delete", "Edit", "Create anomaly detector". The description links to Log Anomalies.
 - Dialog "Create anomaly detector": "Detector name", "Evaluation frequency" (1 min, 5 min, 10 min, 15 min, 30 min, 1 hour; default 5 min), "Filter pattern - optional", "Anomaly visibility time" (7 to 90 days, default 7).
-- Dialog "Edit anomaly detector <name>": an "Active" toggle and the same fields without the name.
+- Dialog "Edit anomaly detector <name>": an "Active" toggle and the same fields without the name. Only the changed fields are sent.
 
 ### Metric filters
 
@@ -57,7 +58,7 @@ A three-step wizard at `/cloudwatch/log-groups/<log group>/metric-filters/create
 2. "Assign metric": container "Create filter name" with "Filter name"; container "Metric details" with "Metric namespace", "Metric name", "Metric value", "Default value - optional", "Unit - optional", "Dimensions - optional" (up to 3, "Add dimension").
 3. "Review and create" (or "Review and save"): "Step 1: Define pattern" and "Step 2: Assign metric" with "Edit" buttons. Submit "Create metric filter" or "Save changes".
 
-A taken filter name is shown on the Filter name field. Dimensions and a default value can't be used together.
+A taken filter name is shown on the Filter name field. Dimensions and a default value can't be used together. An edit keeps the settings that the wizard has no field for, such as a filter that reads transformed log events.
 
 ### Subscription filters
 
@@ -72,7 +73,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 
 - Table "Contributor Insights rules": Rule name | State | Keys | Aggregate on | Filters | Log format. Actions "View contributors", "Enable" / "Disable", "Edit", "Delete", "Create rule".
 - Dialog "Create rule": "Rule name", "Log groups" (up to 20, starting with this log group), "Log format" (JSON, Common Log Format (CLF)), "Keys" (up to 4), "Aggregate on" (Count, Sum with "Value field"), "Filters - optional" (Match, Condition, Values; up to 4), checkbox "Create rule in enabled state".
-- "Edit" opens "Edit rule <name>" with the stored values: the name can't be changed, the state stays as it is (no checkbox), and the primary button is "Save changes".
+- "Edit" opens "Edit rule <name>" with the stored values: the name can't be changed, the state stays as it is (no checkbox), and the primary button is "Save changes". The dialog reads the rule again when it opens.
 - "View contributors" opens "Top contributors of <rule>": a graph with one line per contributor over the last hour in five-minute periods, then the contributors with one column per key and their value. Without contributors the graph shows "No data available." with "The rule found no contributors in the last hour."
 
 ### Field indexes
@@ -98,7 +99,7 @@ A taken filter name is shown on the Filter name field. Dimensions and a default 
 
 - Subscription filters: more than two per log group are accepted. A Lambda destination needs a resource policy statement for `logs.amazonaws.com` first. A missing Kinesis or Firehose stream is refused ("Could not deliver test message to specified Kinesis stream"). A put with an existing name replaces the filter and keeps its creation time; delivery follows the new pattern at once. A log group is refused as a destination.
 - Data protection: the policy has exactly two statements, Audit and Deidentify, over the same data identifiers. Only EmailAddress, IpAddress and CreditCardNumber are detected; other managed identifiers and custom identifiers are stored but never match. Findings reach the audit log group as JSON, and the AWS/Logs LogEventsWithFindings metric counts them. After a delete, DescribeLogGroups reports the data protection status DELETED.
-- Field indexes: the policy needs at least one field. Deleting a missing policy answers not found.
+- Field indexes: the policy needs at least one field. Deleting a missing policy answers not found. A policy can hold `Fields`, `FieldsV2` (fields with a type) or both, but no field in both; a save changes only `Fields`.
 - Transformer: the first processor must be a parser. Deleting a missing transformer answers not found; reading one returns an empty list. Every processor of the form works. Move keys needs a target key that already exists and moves the source under it (a missing target is refused with "No corresponding field"). An unknown timezone is ignored. Empty entry lists, key lists, match patterns and grok matches are refused.
 - Anomaly detection: detectors stay in training and ListAnomalies is always empty. Visibility time defaults to 7 days.
 - Contributor Insights: rules work end to end and report real contributors. A put with an existing name replaces the rule, and rules over several log groups work. The report gives each contributor's value per period only for periods with data.
