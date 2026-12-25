@@ -73,6 +73,16 @@ function googleProvider(clientId = 'client-1') {
   };
 }
 
+function storedStrategy(strategyId: string) {
+  return {
+    strategyId,
+    name: strategyId.split('-')[0],
+    type: 'SEMANTIC' as const,
+    namespaces: [SEMANTIC_NAMESPACE],
+    status: 'ACTIVE' as const,
+  };
+}
+
 function memory(overrides: Record<string, unknown> = {}) {
   return {
     id: MEMORY_ID,
@@ -642,6 +652,27 @@ describe('AgentCore identity and memory routes', () => {
       });
     });
 
+    it('should answer 409 when the key was changed since the dialog opened', async () => {
+      // Arrange
+      controlMock.on(GetTokenVaultCommand).resolves({
+        tokenVaultId: 'default',
+        kmsConfiguration: { keyType: 'CustomerManagedKey', kmsKeyArn: `${KMS_KEY_ARN}-other` },
+        lastModifiedDate: UPDATED_AT,
+      });
+
+      // Act
+      const response = await callRoute(routes, '/token-vault', 'PUT', {
+        keyType: 'CustomerManagedKey',
+        kmsKeyArn: KMS_KEY_ARN,
+        loaded: { keyType: 'ServiceManagedKey', kmsKeyArn: null },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(SetTokenVaultCMKCommand)).toHaveLength(0);
+    });
+
     it('should drop the key ARN when switching back to the AWS managed key', async () => {
       // Arrange
       controlMock.on(SetTokenVaultCMKCommand).resolves({
@@ -828,6 +859,11 @@ describe('AgentCore identity and memory routes', () => {
 
     it('should add, modify and delete strategies in one update', async () => {
       // Arrange
+      controlMock.on(GetMemoryCommand).resolves({
+        memory: memory({
+          strategies: ['Semantic-bghfccas0a', 'UserPref-nm8w4odqoi'].map(storedStrategy),
+        }),
+      });
       controlMock.on(UpdateMemoryCommand).resolves({ memory: memory({ status: 'UPDATING' }) });
 
       // Act
@@ -867,6 +903,43 @@ describe('AgentCore identity and memory routes', () => {
           deleteMemoryStrategies: [{ memoryStrategyId: 'UserPref-nm8w4odqoi' }],
         },
       });
+    });
+
+    it('should leave out a removed strategy that is already gone', async () => {
+      // Arrange
+      controlMock.on(GetMemoryCommand).resolves({
+        memory: memory({ strategies: [storedStrategy('Semantic-bghfccas0a')] }),
+      });
+      controlMock.on(UpdateMemoryCommand).resolves({ memory: memory() });
+
+      // Act
+      await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        eventExpiryDays: 7,
+        deleteStrategyIds: ['UserPref-nm8w4odqoi'],
+      });
+
+      // Assert
+      expect(controlMock.commandCalls(UpdateMemoryCommand)[0]?.args[0].input).toEqual({
+        memoryId: MEMORY_ID,
+        description: undefined,
+        eventExpiryDuration: 7,
+        memoryStrategies: undefined,
+      });
+    });
+
+    it('should answer 409 when a changed strategy was deleted elsewhere', async () => {
+      // Arrange
+      controlMock.on(GetMemoryCommand).resolves({ memory: memory({ strategies: [] }) });
+
+      // Act
+      const response = await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        modifyStrategies: [{ id: 'Semantic-bghfccas0a', description: 'Facts' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(UpdateMemoryCommand)).toHaveLength(0);
     });
 
     it('should leave the strategies alone when only the expiry changes', async () => {

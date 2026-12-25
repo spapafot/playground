@@ -4,6 +4,7 @@ import {
   type CreateAgentRuntimeRequest,
   CreateGatewayCommand,
   type CreateGatewayRequest,
+  CreateMemoryCommand,
   CreateOauth2CredentialProviderCommand,
   type CustomClaimValidationType,
   type CustomOauth2ProviderConfigInput,
@@ -25,6 +26,7 @@ import {
   underscoreName,
   waitFor,
 } from './agentcore-live-helpers.js';
+import type { MemoryDto } from './identity-memory/memories-service.js';
 import type { OAuthClientDto } from './identity-memory/outbound-auth-service.js';
 import type { GatewayDto } from './tools/gateways-service.js';
 
@@ -303,6 +305,50 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
         expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
       } finally {
         await control.send(new DeleteOauth2CredentialProviderCommand({ name }));
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep what a memory update does not name and refuse a strategy that is gone',
+    async () => {
+      // Arrange
+      // An expiry under the documented 7 days, which the form cannot enter
+      const created = await liveControlClient().send(
+        new CreateMemoryCommand({
+          name: underscoreName('lc_ac_saves'),
+          description: 'First',
+          eventExpiryDuration: 3,
+          memoryStrategies: [{ semanticMemoryStrategy: { name: 'Facts' } }],
+        }),
+      );
+      const id = created.memory?.id ?? '';
+      const path = `/memories/${id}`;
+      const readMemory = async () => (await sendLive(path)).body?.memory as MemoryDto;
+      try {
+        const active = await waitFor(readMemory, (memory) => memory.status === 'ACTIVE');
+        const strategyId = active.strategies[0]?.id ?? '';
+
+        // Act
+        const saved = await sendLive(path, 'PATCH', { description: 'Second' });
+        const afterSave = await waitFor(readMemory, (memory) => memory.status === 'ACTIVE');
+        await sendLive(path, 'PATCH', { deleteStrategyIds: [strategyId] });
+        const refused = await sendLive(path, 'PATCH', {
+          modifyStrategies: [{ id: strategyId, description: 'Changed' }],
+        });
+
+        // Assert
+        expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+        expect(afterSave).toMatchObject({
+          description: 'Second',
+          eventExpiryDays: 3,
+          strategies: [{ id: strategyId, name: 'Facts' }],
+        });
+        expect(refused.status).toBe(HTTP_CONFLICT);
+        expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      } finally {
+        await sendLive(path, 'DELETE');
       }
     },
     TEST_TIMEOUT_MS,

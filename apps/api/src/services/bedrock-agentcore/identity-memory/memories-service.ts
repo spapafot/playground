@@ -10,6 +10,7 @@ import {
   ResourceNotFoundException,
   UpdateMemoryCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, nonEmpty, toIsoString } from './identity-memory-format.js';
 
@@ -190,12 +191,40 @@ export async function createMemory(
   return toMemoryDto(response.memory);
 }
 
-function hasStrategyChanges(input: UpdateMemoryInput): boolean {
+type StrategyChanges = Pick<
+  UpdateMemoryInput,
+  'addStrategies' | 'modifyStrategies' | 'deleteStrategyIds'
+>;
+
+function hasStrategyChanges(input: StrategyChanges): boolean {
   return Boolean(
     input.addStrategies?.length ||
     input.modifyStrategies?.length ||
     input.deleteStrategyIds?.length,
   );
+}
+
+/**
+ * The emulator refuses an update that names a strategy that is gone, as if the memory was missing.
+ * A strategy that the user removed and that is already gone needs nothing more.
+ */
+async function withoutGoneStrategies(
+  context: AgentCoreContext,
+  memoryId: string,
+  input: UpdateMemoryInput,
+): Promise<StrategyChanges> {
+  if (!input.modifyStrategies?.length && !input.deleteStrategyIds?.length) return input;
+  const { name, strategies } = await getMemory(context, memoryId);
+  const currentIds = new Set(
+    strategies.filter((strategy) => strategy.status !== 'DELETING').map((strategy) => strategy.id),
+  );
+  if (input.modifyStrategies?.some((strategy) => !currentIds.has(strategy.id))) {
+    throw changedSinceOpenedError(`The strategies of memory ${name}`);
+  }
+  return {
+    ...input,
+    deleteStrategyIds: input.deleteStrategyIds?.filter((id) => currentIds.has(id)),
+  };
 }
 
 /** One UpdateMemory call; the memory is UPDATING until the strategy changes are applied. */
@@ -204,18 +233,19 @@ export async function updateMemory(
   memoryId: string,
   input: UpdateMemoryInput,
 ): Promise<MemoryDto> {
-  const memoryStrategies = hasStrategyChanges(input)
+  const changes = await withoutGoneStrategies(context, memoryId, input);
+  const memoryStrategies = hasStrategyChanges(changes)
     ? {
-        addMemoryStrategies: nonEmpty(input.addStrategies?.map(toMemoryStrategyInput)),
+        addMemoryStrategies: nonEmpty(changes.addStrategies?.map(toMemoryStrategyInput)),
         modifyMemoryStrategies: nonEmpty(
-          input.modifyStrategies?.map((strategy) => ({
+          changes.modifyStrategies?.map((strategy) => ({
             memoryStrategyId: strategy.id,
             description: strategy.description || undefined,
             namespaces: nonEmpty(strategy.namespaces),
           })),
         ),
         deleteMemoryStrategies: nonEmpty(
-          input.deleteStrategyIds?.map((memoryStrategyId) => ({ memoryStrategyId })),
+          changes.deleteStrategyIds?.map((memoryStrategyId) => ({ memoryStrategyId })),
         ),
       }
     : undefined;

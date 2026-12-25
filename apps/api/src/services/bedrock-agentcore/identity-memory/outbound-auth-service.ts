@@ -120,6 +120,8 @@ export interface TokenVaultDto {
 export interface SetTokenVaultKeyInput {
   keyType: TokenVaultKeyType;
   kmsKeyArn?: string;
+  /** The key that the dialog was opened with. */
+  loaded?: Pick<TokenVaultDto, 'keyType' | 'kmsKeyArn'>;
 }
 
 type ConfigOutputMember = Partial<CustomOauth2ProviderConfigOutput>;
@@ -391,6 +393,10 @@ export async function setTokenVaultKey(
   context: AgentCoreContext,
   input: SetTokenVaultKeyInput,
 ): Promise<TokenVaultDto> {
+  if (input.loaded) {
+    const { keyType, kmsKeyArn } = await getTokenVault(context);
+    assertLoadedState('The KMS key of the token vault', input.loaded, { keyType, kmsKeyArn });
+  }
   const kmsKeyArn = input.keyType === 'CustomerManagedKey' ? input.kmsKeyArn : undefined;
   const response = await context
     .control()

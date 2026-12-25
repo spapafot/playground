@@ -1,3 +1,4 @@
+import { rebaseValues } from '../../components/rebase-values';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
 import { STRATEGY_TYPE_LABELS } from '../identity-memory-format';
 import {
@@ -21,7 +22,8 @@ export const NAME_CONSTRAINT =
   'Start with a letter. Up to 48 letters, numbers and underscores (_).';
 export const EXPIRY_CONSTRAINT = `Between ${MIN_EVENT_EXPIRY_DAYS} and ${MAX_EVENT_EXPIRY_DAYS} days.`;
 export const NAMESPACE_CONSTRAINT =
-  'Letters, numbers, - _ / and the variables {actorId}, {sessionId} and {memoryStrategyId}. Separate several namespaces with commas.';
+  'Letters, numbers, - _ / and the variables {actorId}, {sessionId} and {memoryStrategyId}.';
+export const KEEP_NAMESPACE_ERROR = 'A namespace can be changed but not removed.';
 export const KEEP_DESCRIPTION_ERROR = 'A description can be changed but not removed.';
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreMemoryExecutionRole';
 
@@ -50,7 +52,7 @@ export interface StrategyRow {
   existingId: string | null;
   type: MemoryStrategyType;
   name: string;
-  namespaces: string;
+  namespace: string;
   description: string;
 }
 
@@ -65,7 +67,7 @@ export interface MemoryFormValues {
 
 export interface StrategyRowErrors {
   name?: string;
-  namespaces?: string;
+  namespace?: string;
   description?: string;
 }
 
@@ -102,7 +104,7 @@ export function newStrategyRow(
     existingId: null,
     type,
     name,
-    namespaces: DEFAULT_NAMESPACES[type],
+    namespace: DEFAULT_NAMESPACES[type],
     description: '',
   };
 }
@@ -123,7 +125,7 @@ export function changeRowType(
     ...row,
     type,
     name: hasDefaultName ? fresh.name : row.name,
-    namespaces: row.namespaces === DEFAULT_NAMESPACES[row.type] ? fresh.namespaces : row.namespaces,
+    namespace: row.namespace === DEFAULT_NAMESPACES[row.type] ? fresh.namespace : row.namespace,
   };
 }
 
@@ -138,46 +140,82 @@ export function initialCreateValues(roleName: string): MemoryFormValues {
   };
 }
 
+type MemoryStrategy = Memory['strategies'][number];
+
+function isEditable(strategy: MemoryStrategy): boolean {
+  return isStrategyType(strategy.type) && strategy.status !== 'DELETING';
+}
+
+function storedStrategyRow(strategy: MemoryStrategy): StrategyRow {
+  return {
+    key: strategy.id,
+    existingId: strategy.id,
+    type: strategy.type as MemoryStrategyType,
+    name: strategy.name,
+    namespace: strategy.namespaces[0] ?? '',
+    description: strategy.description ?? '',
+  };
+}
+
 /** The edit form starts from the memory; custom and episodic strategies cannot be edited. */
 export function valuesFromMemory(memory: Memory): MemoryFormValues {
   return {
     name: memory.name,
     description: memory.description ?? '',
     eventExpiryDays: memory.eventExpiryDays === null ? '' : String(memory.eventExpiryDays),
-    strategies: memory.strategies
-      .filter((strategy) => isStrategyType(strategy.type) && strategy.status !== 'DELETING')
-      .map((strategy) => ({
-        key: rowKey(),
-        existingId: strategy.id,
-        type: strategy.type as MemoryStrategyType,
-        name: strategy.name,
-        namespaces: strategy.namespaces.join(', '),
-        description: strategy.description ?? '',
-      })),
+    strategies: memory.strategies.filter(isEditable).map(storedStrategyRow),
     useExecutionRole: false,
     serviceRole: { mode: 'existing', roleArn: memory.executionRoleArn },
   };
 }
 
-export function parseNamespaces(text: string): string[] {
-  return text
-    .split(',')
-    .map((namespace) => namespace.trim())
-    .filter((namespace) => namespace.length > 0);
+/** The strategies of the memory that have no row, because the form cannot change them. */
+export function uneditableStrategyNames(memory: Memory): string[] {
+  return memory.strategies
+    .filter((strategy) => !isStrategyType(strategy.type) && strategy.status !== 'DELETING')
+    .map((strategy) => strategy.name);
 }
 
-function validateRow(
-  row: StrategyRow,
-  original: Memory['strategies'][number] | undefined,
-): StrategyRowErrors {
+/**
+ * The user's changes on top of a memory whose strategies were changed elsewhere: a strategy that
+ * is gone loses its row, one that the user removed stays away.
+ */
+export function rebaseMemoryValues(
+  opened: Memory,
+  edited: MemoryFormValues,
+  stored: Memory,
+): MemoryFormValues {
+  const openedValues = valuesFromMemory(opened);
+  const storedValues = valuesFromMemory(stored);
+  const openedRows = new Map(openedValues.strategies.map((row) => [row.key, row]));
+  const editedRows = new Map(edited.strategies.map((row) => [row.key, row]));
+  const strategies = storedValues.strategies.flatMap((row) => {
+    const openedRow = openedRows.get(row.key);
+    const editedRow = editedRows.get(row.key);
+    if (!openedRow) return [row];
+    return editedRow ? [rebaseValues(openedRow, editedRow, row)] : [];
+  });
+  return {
+    ...rebaseValues(openedValues, edited, storedValues),
+    strategies: [...strategies, ...edited.strategies.filter((row) => !row.existingId)],
+  };
+}
+
+function namespaceError(row: StrategyRow, original?: MemoryStrategy): string | undefined {
+  const namespace = row.namespace.trim();
+  const stored = original?.namespaces[0] ?? '';
+  if (namespace === stored) return undefined;
+  if (!namespace && original) return KEEP_NAMESPACE_ERROR;
+  return NAMESPACE_PATTERN.test(namespace) ? undefined : NAMESPACE_CONSTRAINT;
+}
+
+function validateRow(row: StrategyRow, original: MemoryStrategy | undefined): StrategyRowErrors {
   const errors: StrategyRowErrors = {};
   if (!row.existingId) {
     if (!row.name) errors.name = 'Enter a strategy name.';
     else if (!NAME_PATTERN.test(row.name)) errors.name = NAME_CONSTRAINT;
   }
-  if (parseNamespaces(row.namespaces).some((namespace) => !NAMESPACE_PATTERN.test(namespace))) {
-    errors.namespaces = NAMESPACE_CONSTRAINT;
-  }
+  errors.namespace = namespaceError(row, original);
   if (row.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Use at most ${MAX_DESCRIPTION_LENGTH} characters.`;
   } else if (original?.description && !row.description) {
@@ -208,7 +246,9 @@ export function validateMemoryForm(values: MemoryFormValues, memory?: Memory): M
   } else if (memory?.description && !values.description) {
     errors.description = KEEP_DESCRIPTION_ERROR;
   }
-  errors.eventExpiryDays = expiryError(values.eventExpiryDays);
+  if (!memory || values.eventExpiryDays !== valuesFromMemory(memory).eventExpiryDays) {
+    errors.eventExpiryDays = expiryError(values.eventExpiryDays);
+  }
   for (const row of values.strategies) {
     const original = memory?.strategies.find((strategy) => strategy.id === row.existingId);
     const rowErrors = validateRow(row, original);
@@ -225,12 +265,12 @@ export function hasMemoryFormErrors(errors: MemoryFormErrors): boolean {
 }
 
 function toStrategyInput(row: StrategyRow): MemoryStrategyInput {
-  const namespaces = parseNamespaces(row.namespaces);
+  const namespace = row.namespace.trim();
   return {
     type: row.type,
     name: row.name,
     ...(row.description ? { description: row.description } : {}),
-    ...(namespaces.length > 0 ? { namespaces } : {}),
+    ...(namespace ? { namespaces: [namespace] } : {}),
   };
 }
 
@@ -247,42 +287,34 @@ export function toCreateMemoryInput(
   };
 }
 
-function sameList(first: readonly string[], second: readonly string[]): boolean {
-  return first.length === second.length && first.every((value, index) => value === second[index]);
-}
-
 /** The changes against the memory: new rows are added, removed rows deleted, edited rows modified. */
 export function toUpdateMemoryInput(values: MemoryFormValues, memory: Memory): UpdateMemoryInput {
   const input: UpdateMemoryInput = {};
   if (values.description && values.description !== (memory.description ?? '')) {
     input.description = values.description;
   }
-  const days = Number(values.eventExpiryDays);
-  if (days !== memory.eventExpiryDays) input.eventExpiryDays = days;
+  if (values.eventExpiryDays !== valuesFromMemory(memory).eventExpiryDays) {
+    input.eventExpiryDays = Number(values.eventExpiryDays);
+  }
   const added = values.strategies.filter((row) => !row.existingId).map(toStrategyInput);
   const modified = values.strategies.flatMap((row) => {
     const original = memory.strategies.find((strategy) => strategy.id === row.existingId);
     if (!original) return [];
-    const namespaces = parseNamespaces(row.namespaces);
+    const namespace = row.namespace.trim();
     const descriptionChanged = row.description !== (original.description ?? '');
-    const namespacesChanged = !sameList(namespaces, original.namespaces);
-    if (!descriptionChanged && !namespacesChanged) return [];
+    const namespaceChanged = namespace !== (original.namespaces[0] ?? '');
+    if (!descriptionChanged && !namespaceChanged) return [];
     return [
       {
         id: original.id,
         ...(descriptionChanged ? { description: row.description } : {}),
-        ...(namespacesChanged && namespaces.length > 0 ? { namespaces } : {}),
+        ...(namespaceChanged ? { namespaces: [namespace] } : {}),
       },
     ];
   });
   const keptIds = new Set(values.strategies.map((row) => row.existingId));
   const deleted = memory.strategies
-    .filter(
-      (strategy) =>
-        isStrategyType(strategy.type) &&
-        strategy.status !== 'DELETING' &&
-        !keptIds.has(strategy.id),
-    )
+    .filter((strategy) => isEditable(strategy) && !keptIds.has(strategy.id))
     .map((strategy) => strategy.id);
   if (added.length > 0) input.addStrategies = added;
   if (modified.length > 0) input.modifyStrategies = modified;

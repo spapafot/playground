@@ -145,8 +145,50 @@ describe('Outbound Auth', () => {
       // Assert
       expect(await screen.findByText('Token vault KMS key updated.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PUT', API.tokenVault)).toEqual([
-        { keyType: 'CustomerManagedKey', kmsKeyArn: KMS_KEY_ARN },
+        {
+          keyType: 'CustomerManagedKey',
+          kmsKeyArn: KMS_KEY_ARN,
+          loaded: { keyType: 'ServiceManagedKey', kmsKeyArn: null },
+        },
       ]);
+    });
+
+    it('should show the new key in the dialog when it was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const otherKeyArn = `${KMS_KEY_ARN}-other`;
+      const after = { ...TOKEN_VAULT, keyType: 'CustomerManagedKey', kmsKeyArn: otherKeyArn };
+      const fetchMock = mockApi({
+        [API.oauthClients]: { body: { credentialProviders: [] } },
+        ...changedElsewhere({
+          read: `GET ${API.tokenVault}`,
+          save: `PUT ${API.tokenVault}`,
+          before: { tokenVault: TOKEN_VAULT },
+          after: { tokenVault: after },
+          saved: { status: 200, body: { tokenVault: after } },
+        }),
+      });
+      renderApp(PAGE);
+      await screen.findByText('AWS managed key');
+      const [, editKey] = screen.getAllByRole('button', { name: 'Edit' });
+      await user.click(editKey as HTMLElement);
+      const dialog = await screen.findByRole('dialog', { name: 'Edit KMS key (Token vault)' });
+      await user.click(within(dialog).getByRole('radio', { name: /Use a customer managed key/ }));
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: KMS_KEY_ARN } });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      expect(await within(dialog).findByText(/now uses the key .*-other/)).toBeVisible();
+      expect(within(dialog).getByRole('textbox')).toHaveValue(KMS_KEY_ARN);
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Token vault KMS key updated.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', API.tokenVault).at(-1)).toEqual({
+        keyType: 'CustomerManagedKey',
+        kmsKeyArn: KMS_KEY_ARN,
+        loaded: { keyType: 'CustomerManagedKey', kmsKeyArn: otherKeyArn },
+      });
     });
   });
 

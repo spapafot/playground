@@ -93,6 +93,8 @@ export interface TokenVault {
 export interface SetTokenVaultKeyInput {
   keyType: TokenVaultKeyType;
   kmsKeyArn?: string;
+  /** The key that the dialog was opened with. */
+  loaded: Pick<TokenVault, 'keyType' | 'kmsKeyArn'>;
 }
 
 export const MEMORY_STRATEGY_TYPES = ['SEMANTIC', 'SUMMARIZATION', 'USER_PREFERENCE'] as const;

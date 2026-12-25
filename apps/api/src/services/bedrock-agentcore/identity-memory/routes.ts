@@ -119,15 +119,19 @@ const tokenVaultKeySchema = z
   .object({
     keyType: z.enum(TOKEN_VAULT_KEY_TYPES),
     kmsKeyArn: z.string().max(MAX_ARN_LENGTH).regex(KMS_KEY_ARN_PATTERN).optional(),
+    loaded: z
+      .object({ keyType: z.string().nullable(), kmsKeyArn: z.string().nullable() })
+      .optional(),
   })
   .refine((input) => input.keyType !== 'CustomerManagedKey' || input.kmsKeyArn !== undefined, {
     message: 'A customer managed key needs its ARN',
     path: ['kmsKeyArn'],
   });
 
-const namespacesSchema = z.array(
-  z.string().min(1).max(MAX_LIST_ENTRY_LENGTH).regex(NAMESPACE_PATTERN),
-);
+/** A list by its shape, but a strategy takes one namespace. */
+const namespacesSchema = z
+  .array(z.string().min(1).max(MAX_LIST_ENTRY_LENGTH).regex(NAMESPACE_PATTERN))
+  .max(1);
 
 const strategySchema = z.object({
   type: z.enum(MEMORY_STRATEGY_TYPES),

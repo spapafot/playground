@@ -6,7 +6,7 @@ import {
   hasMemoryFormErrors,
   initialCreateValues,
   newStrategyRow,
-  parseNamespaces,
+  rebaseMemoryValues,
   toCreateMemoryInput,
   toUpdateMemoryInput,
   validateMemoryForm,
@@ -25,7 +25,7 @@ describe('memory-form', () => {
       // Assert
       expect(first.name).toBe('SemanticMemory');
       expect(second.name).toBe('SemanticMemory2');
-      expect(second.namespaces).toBe(SEMANTIC_NAMESPACE);
+      expect(second.namespace).toBe(SEMANTIC_NAMESPACE);
     });
   });
 
@@ -33,7 +33,7 @@ describe('memory-form', () => {
     it('should give an untouched row the new type defaults and keep edited values', () => {
       // Arrange
       const untouched = newStrategyRow('SEMANTIC', []);
-      const edited = { ...newStrategyRow('SEMANTIC', []), name: 'Facts', namespaces: '/facts' };
+      const edited = { ...newStrategyRow('SEMANTIC', []), name: 'Facts', namespace: '/facts' };
 
       // Act
       const changed = changeRowType(untouched, 'SUMMARIZATION', [untouched]);
@@ -43,9 +43,9 @@ describe('memory-form', () => {
       expect(changed).toMatchObject({
         type: 'SUMMARIZATION',
         name: 'SummaryMemory',
-        namespaces: `${SEMANTIC_NAMESPACE}/sessions/{sessionId}`,
+        namespace: `${SEMANTIC_NAMESPACE}/sessions/{sessionId}`,
       });
-      expect(kept).toMatchObject({ type: 'SUMMARIZATION', name: 'Facts', namespaces: '/facts' });
+      expect(kept).toMatchObject({ type: 'SUMMARIZATION', name: 'Facts', namespace: '/facts' });
     });
 
     it('should rename a numbered default name too', () => {
@@ -61,12 +61,6 @@ describe('memory-form', () => {
     });
   });
 
-  describe('parseNamespaces', () => {
-    it('should split on commas and drop empty entries', () => {
-      expect(parseNamespaces(' /a/{actorId}, ,/b ')).toEqual(['/a/{actorId}', '/b']);
-    });
-  });
-
   describe('validateMemoryForm', () => {
     it('should flag a name with a hyphen, a namespace with a space and a missing role name', () => {
       // Arrange
@@ -74,7 +68,7 @@ describe('memory-form', () => {
         ...initialCreateValues(''),
         name: 'lc-memory',
         useExecutionRole: true,
-        strategies: [{ ...newStrategyRow('SEMANTIC', []), namespaces: '/a b' }],
+        strategies: [{ ...newStrategyRow('SEMANTIC', []), namespace: '/a b, /c' }],
       };
 
       // Act
@@ -83,7 +77,7 @@ describe('memory-form', () => {
       // Assert
       expect(errors.name).toContain('Start with a letter');
       expect(errors.serviceRole).toBe('Enter a role name.');
-      expect(Object.values(errors.strategies)[0]?.namespaces).toContain('Letters, numbers');
+      expect(Object.values(errors.strategies)[0]?.namespace).toContain('Letters, numbers');
       expect(hasMemoryFormErrors(errors)).toBe(true);
     });
 
@@ -96,13 +90,75 @@ describe('memory-form', () => {
     });
   });
 
+  describe('validateMemoryForm of a stored memory', () => {
+    it('should accept every stored value that was not touched', () => {
+      // Arrange
+      const memory = createMemory({
+        eventExpiryDays: 1,
+        strategies: [{ ...createMemory().strategies[0]!, namespaces: ['/a b'] }],
+      });
+
+      // Act
+      const errors = validateMemoryForm(valuesFromMemory(memory), memory);
+
+      // Assert
+      expect(hasMemoryFormErrors(errors)).toBe(false);
+    });
+
+    it('should refuse to clear a namespace, which the service would keep', () => {
+      // Arrange
+      const memory = createMemory();
+      const values = valuesFromMemory(memory);
+      const strategies = values.strategies.map((row) => ({ ...row, namespace: '' }));
+
+      // Act
+      const errors = validateMemoryForm({ ...values, strategies }, memory);
+
+      // Assert
+      expect(errors.strategies['Semantic-bghfccas0a']?.namespace).toBe(
+        'A namespace can be changed but not removed.',
+      );
+    });
+  });
+
+  describe('rebaseMemoryValues', () => {
+    it('should put the changes of the user on top of the strategies as they are now', () => {
+      // Arrange
+      const opened = createMemory();
+      const [semantic, preference] = opened.strategies;
+      const added = newStrategyRow('SUMMARIZATION', []);
+      const values = valuesFromMemory(opened);
+      const edited = {
+        ...values,
+        description: 'Mine',
+        strategies: [{ ...values.strategies[0]!, description: 'Facts' }, added],
+      };
+      const elsewhere = { ...semantic!, id: 'Other-aaaaaaaaaa', name: 'Other' };
+      const stored = createMemory({
+        eventExpiryDays: 90,
+        strategies: [{ ...semantic!, namespaces: ['/moved'] }, preference!, elsewhere],
+      });
+
+      // Act
+      const rebased = rebaseMemoryValues(opened, edited, stored);
+
+      // Assert
+      expect(rebased).toMatchObject({ description: 'Mine', eventExpiryDays: '90' });
+      expect(rebased.strategies).toMatchObject([
+        { existingId: semantic!.id, description: 'Facts', namespace: '/moved' },
+        { existingId: 'Other-aaaaaaaaaa' },
+        { existingId: null, name: 'SummaryMemory' },
+      ]);
+    });
+  });
+
   describe('toCreateMemoryInput', () => {
     it('should leave out an empty description and an unused role', () => {
       // Arrange
       const values = {
         ...initialCreateValues('role'),
         name: 'lc_memory',
-        strategies: [{ ...newStrategyRow('USER_PREFERENCE', []), namespaces: '' }],
+        strategies: [{ ...newStrategyRow('USER_PREFERENCE', []), namespace: '' }],
       };
 
       // Act
