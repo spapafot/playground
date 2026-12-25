@@ -188,12 +188,12 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 
 ## Left out
 
-| Item                                                      | Why                                                                                                                                             |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Add option", "Modify option" (option groups)             | They need the option catalog (DescribeOptionGroupOptions), a stub (501): there is no list of options, ports, versions or settings to offer.     |
-| Copy, edit, reset and delete of a default parameter group | The emulator refuses copy ("you can't copy a default DB parameter group" / "DB cluster parameter group"), modify and reset; AWS refuses delete. |
-| Default groups of docdb, neptune, Oracle, SQL Server, Db2 | Not RDS engines Playground offers (`rds.md` Scope).                                                                                             |
-| Option groups for Aurora engines                          | The emulator refuses `aurora-mysql` and `aurora-postgresql` as option group engines.                                                            |
+| Item                                                      | Why                                                                                                                                                           |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Add option", "Modify option" (option groups)             | Not built yet. DescribeOptionGroupOptions answers the options of MySQL and MariaDB with their settings, and ModifyOptionGroup adds, changes and removes them. |
+| Copy, edit, reset and delete of a default parameter group | The emulator refuses copy ("you can't copy a default DB parameter group" / "DB cluster parameter group"), modify and reset; AWS refuses delete.               |
+| Default groups of docdb, neptune, Oracle, SQL Server, Db2 | Not RDS engines Playground offers (`rds.md` Scope).                                                                                                           |
+| Option groups for Aurora engines                          | The emulator refuses `aurora-mysql` and `aurora-postgresql` as option group engines.                                                                          |
 
 ## Emulator behaviour
 

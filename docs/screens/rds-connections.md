@@ -208,7 +208,8 @@ ModifyIntegration works from 1.0.553: "Integration name", "Integration descripti
 | Database Insights: Fleet Health, alarm filter and states, sort by alarms, cross-account mode, time zone, refresh rate | Not captured (Fleet Health) or no backing: no CloudWatch alarms or AWS/RDS metrics, one account. |
 | DB load sliced by waits, SQL, hosts or users                                                                          | GetResourceMetrics `GroupBy` and `Filter` answer 501.                                            |
 | "Go to Redshift console"                                                                                              | Playground has no Redshift.                                                                      |
-| Zero-ETL target picker, encryption step                                                                               | No Redshift; the KMS key choice was left out for this wave (the default AWS owned key is used).  |
+| Zero-ETL target picker                                                                                                | Playground has no Redshift console, so the ARN of the target is typed.                           |
+| Zero-ETL encryption step                                                                                              | Not built yet: CreateIntegration takes `KMSKeyId` and refuses a key that does not exist.         |
 
 ## Emulator behaviour
 

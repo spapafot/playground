@@ -311,7 +311,7 @@ CreateDisk takes 8 to 16,384 GB ("sizeInGb must be between 8 and 16384 GB, got 3
 - The emulator accepts upper-case service names (AWS refuses them); Playground validates lower-case DNS names in the form.
 - `url` is `https://127.0.0.1:9297/lightsail-container-service/us-east-1/<name>/<id>`; it answers 501 "This container service's public endpoint is not implemented: the emulator runs no container runtime, so the deployed image's response cannot be served." Playground shows the URL with that note.
 - UpdateContainerService changes power and scale, and disables / enables the service (DISABLED).
-- GetContainerLog answers no events; GetContainerImages is empty and RegisterContainerImage needs an image pushed to the emulator's registry (`lightsail-container-image-registry`, not probed): Logs and Images tabs left out.
+- GetContainerLog answers no events; GetContainerImages is empty and RegisterContainerImage needs an image pushed to the emulator's registry, which refuses the login of CreateContainerServiceRegistryLogin (401): Logs and Images tabs left out.
 - GetContainerServiceMetricData answers no data: Metrics tab left out.
 
 ### Buckets

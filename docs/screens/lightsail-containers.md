@@ -78,7 +78,7 @@ Built from the capture (`lightsail.md`): the location block without a button, th
 ## Left out
 
 - **Logs** tab: GetContainerLog answers no events (the emulator runs no containers).
-- **Images** tab and images from the service's own registry (`:<service>.<label>.<version>`): GetContainerImages is empty, and RegisterContainerImage needs an image pushed to the emulator's `lightsail-container-image-registry` first, which Playground cannot do.
+- **Images** tab and images from the service's own registry (`:<service>.<label>.<version>`): GetContainerImages is empty, and RegisterContainerImage needs an image pushed to the emulator's registry first, which refuses the login of CreateContainerServiceRegistryLogin (401).
 - **Metrics** tab: GetContainerServiceMetricData answers no data.
 - **Custom domains**: they need validated certificates from the certificates area; the API answers `publicDomainNames` read-only, and nothing edits them.
 - Private registry access (the ECR image puller role) and the console's "featured images" picker.
