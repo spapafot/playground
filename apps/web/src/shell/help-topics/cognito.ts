@@ -266,5 +266,146 @@ export const help: ServiceHelp = {
       User pools API works with the users of a pool. Identity pools API gives users credentials for
       AWS resources.
     `,
+    'Attribute read and write permissions': `
+      Which user attributes this application may read and which it may change. It gets only the
+      readable ones in tokens and answers, and a change of any other attribute than the writable
+      ones is refused. The required attributes of the user pool are always writable.
+    `,
+    'Custom domain': `
+      Your own address for the sign-in pages, such as auth.example.com, instead of an address of
+      Amazon Cognito. It needs a certificate from AWS Certificate Manager in US East (N. Virginia),
+      in whatever Region the user pool is.
+
+      The parent domain, here example.com, needs a DNS A record. After you create the domain, add an
+      alias record that points to the alias target shown here.
+    `,
+    'Quick setup guide': `
+      Example code that lets users sign in to your application with this app client. Choose the
+      language or framework of your application, and check the settings of the app client that the
+      example needs.
+    `,
+    'AWS WAF': `
+      AWS WAF is a web application firewall. The rules of a web ACL decide which requests reach your
+      user pool, for example by IP address or by the number of requests from one address.
+    `,
+    'WAF settings': `
+      The web ACL that checks the requests to this user pool: those to the sign-in pages and to the
+      API operations that need no AWS credentials. A user pool can have one web ACL.
+    `,
+    'Threat protection': `
+      Looks for passwords that have leaked and for sign-ins that are unusual for the user, and can
+      react to them. It needs the Plus feature plan.
+
+      An app client can have risk responses of its own, instead of those of the user pool.
+    `,
+    'Enforcement mode': `
+      Audit only records the risks and lets users sign in. Full function also reacts with your risk
+      responses. No enforcement turns threat protection off.
+
+      Custom authentication, which runs on your Lambda triggers, has a setting of its own.
+    `,
+    'Risk responses': `
+      What happens at a risk. A leaked password can be blocked. For an unusual sign-in, choose for
+      each risk level whether to allow it, to ask for a second factor or to block it, and whether to
+      send the user a message.
+
+      The IP address exceptions are always allowed or always blocked, whatever the risk is.
+    `,
+    'Log streaming': `
+      Sends the activity of users, with the risks that were found, to a place where you can keep and
+      search it. It needs the Plus feature plan, and threat protection in the mode Audit only or
+      Full function.
+    `,
+    'Export user activity logs': `
+      Choose one destination: a CloudWatch log group, an Amazon Data Firehose stream or an S3
+      bucket. Logs are made only while threat protection is in the mode Audit only or Full function.
+    `,
+    'User event history': `
+      The sign-ins of this user with the time, the place, the device and the risk that was found.
+      You can tell Amazon Cognito whether an event was really this user. Events are kept for two
+      years.
+    `,
+    'Multi-Region replication': `
+      Keeps a copy of the user pool in another AWS Region, so that users can still sign in when a
+      Region has a problem. It is an add-on to the Essentials and Plus plans, with a price of its
+      own.
+
+      The user pool first needs a multi-Region customer managed key for its encryption at rest.
+    `,
+    Replicas: `
+      The copies of this user pool, one in each Region. The primary replica is the user pool that you
+      set up. A secondary replica takes over several of its settings, and lets users sign in while it
+      is active. Deactivate it before you delete it.
+    `,
+    'Identity pools': `
+      An identity pool gives the users of your application temporary AWS credentials, so that the
+      application can use AWS services directly, for example to upload a file to Amazon S3.
+
+      A user pool says who the user is. An identity pool says what the user may do in AWS.
+    `,
+    'Identity providers': `
+      The services that check who a user is, for example a user pool, Google or the SAML provider of
+      a company. Users sign in there, and Amazon Cognito trusts the answer.
+    `,
+    'User access': `
+      Who can get AWS credentials from this identity pool: users who signed in with an identity
+      provider, guests without a sign-in, or both. Each of the two has an IAM role of its own.
+    `,
+    'Authenticated access': `
+      Users who signed in with one of the identity providers get the credentials of the
+      authenticated role, unless the role settings of their provider choose another one.
+    `,
+    'Guest access': `
+      Everyone who knows the ID of the identity pool can get the credentials of the guest role,
+      without a sign-in. Allow this role only what everybody on the internet may do.
+    `,
+    'Authenticated identity sources': `
+      The services where your users sign in. Choose all that your application uses. You set up each
+      one in a later step.
+    `,
+    'Authenticated role': `
+      The IAM role of users who signed in. Its policies decide what these users may do in your AWS
+      account, so allow only what the application needs. Its trust policy has to let this identity
+      pool use the role.
+    `,
+    'Guest role': `
+      The IAM role of users who did not sign in. Anybody can get its credentials, so allow only what
+      everybody may do. Its trust policy has to let this identity pool use the role.
+    `,
+    'Basic (classic) authentication': `
+      In the enhanced flow, which always works, the identity pool chooses the role and returns the
+      credentials. In the basic flow, your application chooses the role itself and asks AWS STS for
+      the credentials.
+
+      The basic flow gives the application more control and is less safe. Leave it off unless you
+      need it.
+    `,
+    'User pool details': `
+      The user pool and the app client whose users get credentials. The identity pool accepts only
+      tokens that were made for this app client.
+    `,
+    'Developer provider details': `
+      For users who sign in with your own system. Your backend checks the user, and then asks Amazon
+      Cognito with its AWS credentials for a token for this user. The name stands for your system in
+      these requests. You can't change or delete the provider later.
+    `,
+    'Role settings': `
+      Which IAM role users of this provider get. Default role gives everyone the authenticated role.
+      Rules choose a role by a claim in the token, such as the department: the first rule that
+      matches wins. A user pool can also name the role in its token.
+
+      Role resolution says what happens when no rule matches: the user gets the default role, or no
+      credentials.
+    `,
+    'Attributes for access control': `
+      Turns claims from the token of a user, such as the department, into tags of the session. IAM
+      policies can then compare these tags, so that one role gives different users different access.
+
+      The trust policy of the role has to permit sts:TagSession.
+    `,
+    Identities: `
+      An identity is one user or one guest of this identity pool, with an ID that AWS services can
+      use to tell the users apart. It shows the providers that the user has signed in with.
+    `,
   },
 };
