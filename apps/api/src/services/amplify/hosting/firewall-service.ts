@@ -29,7 +29,6 @@ import type { AmplifyContext } from '../amplify-context.js';
 import {
   editFirewallRules,
   FIREWALL_SWITCHES,
-  hasOtherRules,
   isCountOnly,
   isPlaygroundRule,
   parseFirewallRules,
@@ -359,7 +358,7 @@ async function deleteIpSets(client: WAFV2Client, ipSets: IPSetSummary[]): Promis
 
 /**
  * Deletes the app's own web ACL and IP sets, unless another app still uses the web ACL or
- * somebody added rules to it.
+ * somebody added a rule to it or changed one in it.
  */
 async function deleteOwnWebAcl(
   client: WAFV2Client,
@@ -373,7 +372,7 @@ async function deleteOwnWebAcl(
   const { WebACL: stored, LockToken } = await client.send(
     new GetWebACLCommand({ Name: webAcl.Name, Id: webAcl.Id, Scope: SCOPE }),
   );
-  if (hasOtherRules(stored?.Rules ?? [])) return;
+  if (!(stored?.Rules ?? []).every(isPlaygroundRule)) return;
   await client.send(
     new DeleteWebACLCommand({ Name: webAcl.Name, Id: webAcl.Id, Scope: SCOPE, LockToken }),
   );

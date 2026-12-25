@@ -1,4 +1,4 @@
-import type { FirewallRule, FirewallSettings } from './hosting-types';
+import type { Firewall, FirewallRule, FirewallSettings } from './hosting-types';
 
 export type Protection = keyof FirewallSettings;
 
@@ -25,6 +25,37 @@ function describeChangedRules(rules: readonly FirewallRule[]): string {
       return `${name} (${change})`;
     })
     .join(', ');
+}
+
+/** Whether the rule is exactly as Playground writes it for a protection. */
+function isPlaygroundRule(rule: FirewallRule): boolean {
+  return rule.protection !== null && !rule.isChanged;
+}
+
+/**
+ * Whether the web ACL is one that the protections describe: Playground manages it, or a rule of
+ * Playground is in it. About any other web ACL "Not enabled" would say that it protects nothing.
+ */
+export function hasProtections({ webAcl, rules }: Firewall): boolean {
+  return webAcl?.managedByPlayground === true || rules.some(isPlaygroundRule);
+}
+
+/** The rules of a web ACL without protections, where Playground's names mean nothing. */
+export function withoutProtections(rules: readonly FirewallRule[]): FirewallRule[] {
+  return rules.map((rule) => ({ ...rule, protection: null, isChanged: false }));
+}
+
+/** What "Remove firewall" does with the web ACL. */
+export function describeRemoval({ webAcl, rules }: Firewall): string {
+  if (!webAcl?.managedByPlayground) {
+    return 'The app stops using the web ACL, which stays in AWS WAF.';
+  }
+  const others = rules.filter((rule) => !isPlaygroundRule(rule));
+  return others.length === 0
+    ? 'The app stops using the web ACL that Playground created for it. The web ACL is deleted ' +
+        'with its IP sets, unless another app uses it.'
+    : 'The app stops using its web ACL. The web ACL and its IP sets stay in AWS WAF, because ' +
+        `somebody added or changed these rules there: ${listNames(others)}.`;
 }
 
 /** The rules that somebody added in AWS WAF, in the order that WAF evaluates them. */
@@ -58,7 +89,7 @@ function lastBlockingPriority(
         const own = rules.filter((rule) => rule.protection === protection);
         return own.length < RULE_COUNTS[protection] ? [Infinity] : own.map((rule) => rule.priority);
       })
-    : rules.filter((rule) => rule.protection && !rule.isChanged).map((rule) => rule.priority);
+    : rules.filter(isPlaygroundRule).map((rule) => rule.priority);
   return Math.max(-1, ...priorities);
 }
 

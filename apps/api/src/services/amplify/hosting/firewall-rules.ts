@@ -138,11 +138,6 @@ export function switchOfRule(rule: Rule): FirewallSwitch | null {
   return FIREWALL_SWITCHES.find((name) => OWN_RULE_NAMES[name].includes(rule.Name ?? '')) ?? null;
 }
 
-/** Whether somebody added rules to the web ACL that no switch of the form stands for. */
-export function hasOtherRules(rules: Rule[]): boolean {
-  return rules.some((rule) => switchOfRule(rule) === null);
-}
-
 /** The statement inside a NotStatement, or the statement itself. */
 function matchOf(rule: Rule): Statement | undefined {
   return rule.Statement?.NotStatement?.Statement ?? rule.Statement;

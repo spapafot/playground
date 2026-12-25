@@ -644,11 +644,19 @@ describe('Amplify firewall routes', () => {
   });
 
   describe('DELETE /apps/:appId/firewall', () => {
-    it('should keep the web ACL Playground made when it has rules of somebody else', async () => {
+    it.each([
+      { content: 'a rule that somebody added', rules: [countryRule('Block'), RATE_RULE] },
+      { content: 'its own rule with another action', rules: [countryRule('Count')] },
+      {
+        content: 'its own rule with another statement',
+        rules: [{ ...countryRule('Block'), Statement: RATE_RULE.Statement }],
+      },
+    ])('should keep the web ACL and the IP sets when it holds $content', async ({ rules }) => {
       // Arrange
       givenApp(OWN_ACL.ARN);
       givenWebAcls([OWN_ACL]);
-      givenOwnWebAcl([RATE_RULE]);
+      givenOwnWebAcl(rules);
+      givenIpSets([IPV4_SET]);
       wafMock.on(DisassociateWebACLCommand).resolves({});
 
       // Act
@@ -656,16 +664,32 @@ describe('Amplify firewall routes', () => {
 
       // Assert
       expect(status).toBe(204);
-      expect(wafMock.commandCalls(DisassociateWebACLCommand)).toHaveLength(1);
+      expect(wafInputs(DisassociateWebACLCommand)).toEqual([{ ResourceArn: APP_ARN }]);
       expect(wafMock.commandCalls(DeleteWebACLCommand)).toHaveLength(0);
+      expect(wafMock.commandCalls(DeleteIPSetCommand)).toHaveLength(0);
     });
 
-    it('should disassociate the web ACL and delete the one Playground made', async () => {
+    it.each([
+      { content: 'no rule', rules: [] },
+      { content: 'only its own rules', rules: [countryRule('Block')] },
+      {
+        content: 'its own rule with a custom response',
+        rules: [
+          {
+            ...countryRule('Block'),
+            Action: { Block: { CustomResponse: { ResponseCode: 451 } } },
+          },
+        ],
+      },
+    ])('should delete the web ACL and the IP sets when it holds $content', async ({ rules }) => {
       // Arrange
       givenApp(OWN_ACL.ARN);
       givenWebAcls([OWN_ACL]);
+      givenOwnWebAcl(rules);
+      givenIpSets([IPV4_SET]);
       wafMock.on(DisassociateWebACLCommand).resolves({});
       wafMock.on(DeleteWebACLCommand).resolves({});
+      wafMock.on(DeleteIPSetCommand).resolves({});
 
       // Act
       const { status } = await call('/firewall', 'DELETE');
@@ -674,6 +698,7 @@ describe('Amplify firewall routes', () => {
       expect(status).toBe(204);
       expect(wafInputs(DisassociateWebACLCommand)).toEqual([{ ResourceArn: APP_ARN }]);
       expect(wafMock.commandCalls(DeleteWebACLCommand)).toHaveLength(1);
+      expect(wafMock.commandCalls(DeleteIPSetCommand)).toHaveLength(1);
     });
 
     it('should keep the web ACL Playground made while another app uses it', async () => {

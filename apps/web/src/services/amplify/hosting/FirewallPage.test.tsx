@@ -179,6 +179,118 @@ describe('FirewallPage', () => {
     expect(screen.queryByText('Other rules of the web ACL')).toBeNull();
   });
 
+  describe('when the web ACL is one that Playground does not manage', () => {
+    const webAcl = { ...ENABLED_FIREWALL.webAcl!, name: 'shared', managedByPlayground: false };
+    const PROTECTION_LABELS = [
+      'Amplify-recommended Firewall protection',
+      'Restrict access to amplifyapp.com',
+      'IP address protection',
+      'Country protection',
+    ];
+
+    async function openFirewall(rules: FirewallRule[], settings = NO_SETTINGS): Promise<void> {
+      const firewall: Firewall = { ...ENABLED_FIREWALL, webAcl, settings, rules };
+      mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+      renderApp(`/amplify/apps/${APP_ID}/firewall`);
+      await screen.findByText(/^shared/);
+    }
+
+    it('should show its rules and no protection as "Not enabled"', async () => {
+      // Act
+      await openFirewall([
+        createRule({ name: 'block-bots', priority: 1 }),
+        createRule({
+          name: 'CountryProtection',
+          priority: 0,
+          action: 'Count',
+          protection: 'countryProtection',
+          isChanged: true,
+        }),
+      ]);
+
+      // Assert
+      expect(screen.getByText('Rules of the web ACL')).toBeInTheDocument();
+      expect(screen.getByText('CountryProtection (Count), block-bots (Block)')).toBeInTheDocument();
+      for (const label of PROTECTION_LABELS) expect(screen.queryByText(label)).toBeNull();
+      expect(screen.queryByText('Not enabled')).toBeNull();
+      expect(screen.queryByText(/so their protections are not enabled/)).toBeNull();
+      expect(
+        screen.getByText('These rules only count requests and block nothing: CountryProtection.'),
+      ).toBeInTheDocument();
+    });
+
+    it('should say that it has no rules', async () => {
+      // Act
+      await openFirewall([]);
+
+      // Assert
+      expect(screen.getByText('Rules of the web ACL')).toBeInTheDocument();
+      expect(screen.getByText('None')).toBeInTheDocument();
+    });
+
+    it('should show the protections when one of the rules is as Playground writes it', async () => {
+      // Act
+      await openFirewall(
+        [
+          createRule({ name: 'CountryProtection', protection: 'countryProtection' }),
+          createRule({ name: 'block-bots', priority: 1 }),
+        ],
+        BLOCKED_GERMANY,
+      );
+
+      // Assert
+      for (const label of PROTECTION_LABELS) expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.getByText('Enabled - Block Germany')).toBeInTheDocument();
+      expect(screen.getByText('Other rules of the web ACL')).toBeInTheDocument();
+      expect(screen.getByText('block-bots (Block)')).toBeInTheDocument();
+    });
+  });
+
+  const OWN_RULE = createRule({ name: 'CountryProtection', protection: 'countryProtection' });
+  it.each([
+    {
+      rule: 'only rules of Playground',
+      isManaged: true,
+      rules: [OWN_RULE],
+      text: /The web ACL is deleted with its IP sets, unless another app uses it\.$/,
+    },
+    {
+      rule: 'a changed rule of Playground',
+      isManaged: true,
+      rules: [{ ...OWN_RULE, isChanged: true }],
+      text: /stay in AWS WAF, because somebody added or changed these rules there: CountryProtection\.$/,
+    },
+    {
+      rule: 'a rule of somebody else',
+      isManaged: true,
+      rules: [OWN_RULE, createRule({ name: 'rate' })],
+      text: /stay in AWS WAF, because somebody added or changed these rules there: rate\.$/,
+    },
+    {
+      rule: 'rules that Playground does not manage',
+      isManaged: false,
+      rules: [createRule({ name: 'rate' })],
+      text: 'The app stops using the web ACL, which stays in AWS WAF.',
+    },
+  ])(
+    'should say before the removal what happens to a web ACL with $rule',
+    async ({ isManaged, rules, text }) => {
+      // Arrange
+      const webAcl = { ...ENABLED_FIREWALL.webAcl!, managedByPlayground: isManaged };
+      const firewall: Firewall = { ...ENABLED_FIREWALL, webAcl, rules };
+      mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+      const user = userEvent.setup();
+      renderApp(`/amplify/apps/${APP_ID}/firewall`);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Remove firewall' }));
+
+      // Assert
+      const dialog = await screen.findByRole('dialog', { name: 'Remove firewall?' });
+      expect(within(dialog).getByText(text)).toBeInTheDocument();
+    },
+  );
+
   it('should remove the firewall after confirming', async () => {
     // Arrange
     const fetchMock = mockApi({

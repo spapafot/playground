@@ -7,8 +7,11 @@ import {
   SubscribeCommand,
 } from '@aws-sdk/client-sns';
 import {
+  DeleteIPSetCommand,
   DeleteWebACLCommand,
+  GetIPSetCommand,
   GetWebACLCommand,
+  ListIPSetsCommand,
   UpdateWebACLCommand,
   WAFV2Client,
   type Rule,
@@ -567,6 +570,27 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     };
   }
 
+  /** The IP sets that Playground made for the app. */
+  async function listAppIpSets() {
+    const { IPSets } = await waf().send(new ListIPSetsCommand({ Scope: 'CLOUDFRONT', Limit: 100 }));
+    return (IPSets ?? []).filter(({ Name }) => Name?.startsWith(`amplify-${appId}-`));
+  }
+
+  /** Deletes a web ACL that "Remove firewall" kept, and the IP sets that stayed with it. */
+  async function deleteKeptWebAcl(webAclKey: {
+    Name: string | undefined;
+    Id: string | undefined;
+    Scope: 'CLOUDFRONT';
+  }) {
+    const { LockToken } = await waf().send(new GetWebACLCommand(webAclKey));
+    await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken }));
+    for (const { Name, Id } of await listAppIpSets()) {
+      const ipSetKey = { Name, Id, Scope: 'CLOUDFRONT' as const };
+      const ipSet = await waf().send(new GetIPSetCommand(ipSetKey));
+      await waf().send(new DeleteIPSetCommand({ ...ipSetKey, LockToken: ipSet.LockToken }));
+    }
+  }
+
   /** The app's firewall with these protections, and rules that somebody added in WAF. */
   async function openFirewallWith(settings: object, foreignRules: Rule[]) {
     const path = `/apps/${appId}/firewall`;
@@ -606,8 +630,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
         }),
       cleanUp: async () => {
         await send(path, 'DELETE');
-        const { LockToken: lastToken } = await readAcl();
-        await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken: lastToken }));
+        await deleteKeptWebAcl(webAclKey);
       },
     };
   }
@@ -657,6 +680,37 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     ]);
     expect([off.status, off.body.firewall.settings.amplifyRecommended]).toEqual([200, false]);
     expect(rulesOff).toEqual(foreignRules);
+  });
+
+  it('should keep the web ACL and its IP sets when one of its rules was changed in WAF', async () => {
+    // Arrange: somebody lets Playground's rule only count
+    const changedRule: Rule = {
+      Name: 'CountryProtection',
+      Priority: 0,
+      Action: { Count: {} },
+      Statement: { GeoMatchStatement: { CountryCodes: ['DE'] } },
+      VisibilityConfig: FIREWALL_METRICS,
+    };
+    const firewall = await openFirewallWith(
+      { ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24'] } },
+      [changedRule],
+    );
+    const rulesBefore = await firewall.readRules();
+
+    // Act
+    const removed = await send(`/apps/${appId}/firewall`, 'DELETE');
+    const afterRemove = await firewall.read();
+    const rulesAfter = await firewall.readRules();
+    const ipSetNames = (await listAppIpSets()).map(({ Name }) => Name);
+    await firewall.cleanUp();
+
+    // Assert
+    expect(removed.status).toBe(204);
+    expect(afterRemove.webAcl).toBeNull();
+    expect(rulesBefore).toHaveLength(2);
+    expect(rulesAfter).toEqual(rulesBefore);
+    expect(ipSetNames).toEqual([`amplify-${appId}-ipv4`]);
+    expect(await listAppIpSets()).toEqual([]);
   });
 
   it('should answer the Allow rules that WAF evaluates before a protection', async () => {
@@ -799,10 +853,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
       });
       const rulesAfterSwitchedOff = await readRules();
       await send(`/apps/${appId}/firewall`, 'DELETE');
-      if (!isOwnRule) {
-        const { LockToken } = await waf().send(new GetWebACLCommand(webAclKey));
-        await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken }));
-      }
+      if (!isOwnRule) await deleteKeptWebAcl(webAclKey);
 
       // Assert
       expect(opened.body.firewall.settings.countryProtection).toBeNull();
@@ -880,8 +931,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     });
     const after = await waf().send(new GetWebACLCommand(webAclKey));
     const removed = await send(`/apps/${appId}/firewall`, 'DELETE');
-    const kept = await waf().send(new GetWebACLCommand(webAclKey));
-    await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken: kept.LockToken }));
+    await deleteKeptWebAcl(webAclKey);
 
     // Assert
     expect(edited.status).toBe(200);
