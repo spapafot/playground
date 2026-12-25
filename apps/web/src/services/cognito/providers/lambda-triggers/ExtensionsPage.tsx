@@ -18,6 +18,7 @@ import { PoolNotFoundState } from '../../components/PoolNotFoundState';
 import { lambdaPagePaths, providersPaths } from '../providers-paths';
 import { useRemoveLambdaTrigger } from '../providers-queries';
 import { LAMBDA_TRIGGERS } from '../providers-types';
+import { KeptPermissionNote } from './KeptPermissionNote';
 import {
   formatTriggerVersion,
   functionNameFromArn,
@@ -76,8 +77,13 @@ function DeleteTriggerModal({
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      Remove the <b>{row.label}</b> trigger from this user pool? The Lambda function{' '}
-      <b>{functionNameFromArn(row.lambdaArn)}</b> is not deleted.
+      <SpaceBetween size="s">
+        <span>
+          Remove the <b>{row.label}</b> trigger from this user pool? The Lambda function{' '}
+          <b>{functionNameFromArn(row.lambdaArn)}</b> is not deleted.
+        </span>
+        <KeptPermissionNote poolId={poolId} lambdaArn={row.lambdaArn} />
+      </SpaceBetween>
     </DeleteConfirmationModal>
   );
 }

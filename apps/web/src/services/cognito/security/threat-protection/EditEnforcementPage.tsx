@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -22,6 +23,20 @@ const MODE_DESCRIPTIONS: Record<ThreatProtectionMode, string> = {
   AUDIT: 'Cognito logs the risks of each sign-in and takes no action.',
   ENFORCED: 'Cognito logs the risks of each sign-in and responds to them.',
 };
+
+const CUSTOM_MODE_OF_COGNITO: ThreatProtectionMode = 'AUDIT';
+
+function customOffDisabledReason(
+  opened: ThreatProtectionMode,
+  standardAuthMode: ThreatProtectionMode,
+): string | undefined {
+  if (opened !== 'OFF') {
+    return "Threat protection for custom authentication can't be turned off again.";
+  }
+  return standardAuthMode === 'OFF'
+    ? undefined
+    : 'Threat protection for standard authentication includes custom authentication.';
+}
 
 interface ModeFieldProps {
   label: string;
@@ -56,7 +71,10 @@ function ModeField({ label, description, value, offDisabledReason, onChange }: M
 function EnforcementForm({ pool }: { pool: UserPoolDetail }) {
   const opened: ThreatProtectionModes = pool.threatProtection;
   const [standardAuthMode, setStandardAuthMode] = useState(opened.standardAuthMode);
-  const [customAuthMode, setCustomAuthMode] = useState(opened.customAuthMode);
+  const [chosenCustomMode, setChosenCustomMode] = useState(opened.customAuthMode);
+  // Cognito stores this when a request turns on the standard mode and names no custom one
+  const isCustomTurnedOn = chosenCustomMode === 'OFF' && standardAuthMode !== 'OFF';
+  const customAuthMode = isCustomTurnedOn ? CUSTOM_MODE_OF_COGNITO : chosenCustomMode;
   const returnPath = cognitoPaths.section(pool.id, 'threatProtection');
   const { submit, isSaving, failure } = useSettingsSave(securityApi.setModes, {
     poolId: pool.id,
@@ -70,7 +88,9 @@ function EnforcementForm({ pool }: { pool: UserPoolDetail }) {
       cancelPath={returnPath}
       isSubmitting={isSaving}
       failure={failure}
-      onSubmit={() => submit(changesSince(opened, { standardAuthMode, customAuthMode }))}
+      onSubmit={() =>
+        submit(changesSince(opened, { standardAuthMode, customAuthMode: chosenCustomMode }))
+      }
     >
       <Container header={<Header variant="h2">Enforcement mode</Header>}>
         <SpaceBetween size="l">
@@ -84,13 +104,20 @@ function EnforcementForm({ pool }: { pool: UserPoolDetail }) {
             label="Custom authentication"
             description="Sign-in with the custom authentication Lambda triggers."
             value={customAuthMode}
-            offDisabledReason={
-              opened.customAuthMode === 'OFF'
-                ? undefined
-                : "Threat protection for custom authentication can't be turned off again."
-            }
-            onChange={setCustomAuthMode}
+            offDisabledReason={customOffDisabledReason(opened.customAuthMode, standardAuthMode)}
+            onChange={setChosenCustomMode}
           />
+          {opened.customAuthMode === 'OFF' && customAuthMode !== 'OFF' && (
+            <Alert
+              type="warning"
+              header="Threat protection for custom authentication can't be turned off again"
+            >
+              {isCustomTurnedOn &&
+                'Threat protection for standard authentication turns it on for custom authentication too. '}
+              This save sets custom authentication to {ENFORCEMENT_LABELS[customAuthMode]}. You can
+              change the mode later, but not back to {ENFORCEMENT_LABELS.OFF}.
+            </Alert>
+          )}
         </SpaceBetween>
       </Container>
     </SettingsForm>

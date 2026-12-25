@@ -23,6 +23,7 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
 const name = `lc-cog-sec-${uniqueSuffix()}`;
 const logGroup = `/aws/vendedlogs/${name}`;
+const NARROW_WIDTH = 1024;
 const REPLICA_SELECT = /^Select an AWS Region to create replica user pool/;
 const ids = { pool: '', client: '', webAcl: '', key: '' };
 
@@ -199,10 +200,17 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await screenshot('user-pool-security');
 
   log('Create, activate, deactivate and delete a replica');
+  const defaultViewport = page.viewportSize();
   await openPage(`/cognito/user-pools/${ids.pool}/settings/multi-region-replication`);
   await expectText(/AWS needs a multi-Region key/);
+  await page.setViewportSize({ ...defaultViewport, width: NARROW_WIDTH });
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  const { width, height } = await create.boundingBox();
+  if (height > width) throw new Error('The text of the button "Create" breaks.');
+  await screenshot('replication-narrow');
+  await page.setViewportSize(defaultViewport);
   await chooseOption(REPLICA_SELECT, /Europe \(Ireland\)/);
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await create.click();
   const row = page.getByRole('row', { name: /eu-west-1/ });
   await row.getByText('Inactive', { exact: true }).waitFor();
   await row.getByRole('radio').check();

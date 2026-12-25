@@ -38,6 +38,7 @@ import { matchCountText } from '../../../../utils/match-count';
 const RESOURCE_LABEL = 'import jobs';
 /** StopUserImportJob refuses a job that is not running. */
 const STOPPABLE_STATUSES: ReadonlySet<ImportJobStatus> = new Set(['Pending', 'InProgress']);
+const NAME_COLUMN_MIN_WIDTH = 200;
 const STATUS_COLUMN_MIN_WIDTH = 140;
 const IMPORT_DESCRIPTION =
   'View and create user CSV import jobs. Amazon Cognito can import users into this user pool ' +
@@ -58,7 +59,14 @@ function columnDefinitions(
   pool: UserPoolDetail | undefined,
 ): TableProps.ColumnDefinition<UserImportJob>[] {
   return [
-    { id: 'jobName', header: 'Job name', cell: (job) => job.jobName, isRowHeader: true },
+    {
+      id: 'jobName',
+      header: 'Job name',
+      cell: (job) => job.jobName,
+      isRowHeader: true,
+      // A narrow column breaks a name at each of its hyphens
+      minWidth: NAME_COLUMN_MIN_WIDTH,
+    },
     {
       id: 'status',
       header: 'Status',

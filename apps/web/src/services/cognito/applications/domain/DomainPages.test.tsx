@@ -199,6 +199,19 @@ describe('CreateCustomDomainPage', () => {
     ]);
   });
 
+  it('should offer only the classic hosted UI on the Lite plan', async () => {
+    // Arrange
+    mockPool({ [CERTIFICATES_URL]: { body: { certificates } } }, { ...pool, tier: 'LITE' });
+
+    // Act
+    renderApp(createPage);
+
+    // Assert
+    expect(await screen.findByText(/Available on the Essentials and Plus plans/)).toBeVisible();
+    expect(screen.getByRole('radio', { name: /^Managed login/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^Hosted UI \(classic\)/ })).toBeChecked();
+  });
+
   it('should not send a name without a dot or a form without a certificate', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -387,6 +400,19 @@ describe('EditDomainPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.domain)).toEqual([
       { managedLoginVersion: 1 },
     ]);
+  });
+
+  it('should not offer managed login on the Lite plan', async () => {
+    // Arrange
+    const domain = createPoolDomain({ managedLoginVersion: 1 });
+    mockPool({ [applicationsApiUrls.domain]: { body: { domain } } }, { ...pool, tier: 'LITE' });
+
+    // Act
+    renderApp(`${DOMAIN_PAGE}/cognito/edit/branding`);
+
+    // Assert
+    expect(await screen.findByText(/Available on the Essentials and Plus plans/)).toBeVisible();
+    expect(screen.getByRole('radio', { name: /^Managed login/ })).toBeDisabled();
   });
 
   it('should send nothing when the branding version did not change', async () => {

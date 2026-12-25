@@ -29,6 +29,7 @@ import { EditFormLoader } from '../../EditFormLoader';
 import { lambdaPagePaths, providersPaths } from '../providers-paths';
 import { useSetLambdaTrigger } from '../providers-queries';
 import type { LambdaTriggerName, TriggerEventVersion } from '../providers-types';
+import { KeptPermissionNote } from './KeptPermissionNote';
 import { LambdaFunctionSelect } from './LambdaFunctionSelect';
 import {
   DEFAULT_TRIGGER_VERSION,
@@ -267,6 +268,11 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
                   onChange={(lambdaArn) => setState((current) => ({ ...current, lambdaArn }))}
                 />
               </FormField>
+              {isEdit && state.lambdaArn !== initialState.lambdaArn && (
+                <Alert type="info">
+                  <KeptPermissionNote poolId={pool.id} lambdaArn={initialState.lambdaArn} />
+                </Alert>
+              )}
               {state.trigger === TOKEN_TRIGGER && (
                 <VersionField
                   value={state.lambdaVersion}

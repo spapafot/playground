@@ -108,6 +108,7 @@ export function StyleImages({
     <>
       <Table
         variant="embedded"
+        wrapLines
         items={items}
         columnDefinitions={COLUMNS}
         trackBy={assetKey}

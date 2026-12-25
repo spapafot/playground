@@ -46,6 +46,12 @@ async function createResources() {
   ids.certificate = await importCertificate(domain);
 }
 
+/** Everything in it can be seen at the width of the window. */
+async function expectNoSidewaysScroll(locator) {
+  const hidden = await locator.evaluate((element) => element.scrollWidth - element.clientWidth);
+  if (hidden > 1) throw new Error(`${hidden} px of ${await locator.innerText()} are cut off.`);
+}
+
 async function walk({ page, log, openPage, screenshot, expectText, chooseOption }) {
   const branding = `/cognito/user-pools/${ids.pool}/branding`;
   const editor = `${branding}/managed-login/styles/${ids.style}`;
@@ -112,6 +118,8 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
   await expectText('Form logo uploaded.');
   await expectText('Uploaded (SVG)');
+  await expectNoSidewaysScroll(page.getByRole('tablist'));
+  await expectNoSidewaysScroll(page.getByRole('table', { name: 'Images' }).locator('..'));
 
   log('Branding editor: settings and preview');
   await page.getByRole('tab', { name: 'JSON' }).click();

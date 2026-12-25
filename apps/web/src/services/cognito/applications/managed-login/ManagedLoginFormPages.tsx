@@ -19,6 +19,8 @@ import { JsonEditor } from '../../../../components/JsonEditor';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications } from '../../../../shell/notifications';
+import { useUserPool } from '../../cognito-queries';
+import { EssentialsPlanNote } from '../../components/EssentialsPlanNote';
 import { EditFormLoader } from '../../EditFormLoader';
 import { applicationsPaths, MANAGED_LOGIN_TABS } from '../applications-paths';
 import {
@@ -88,6 +90,7 @@ export function CreateStylePage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const managedLoginPath = applicationsPaths.managedLogin(poolId);
   const failure = dialogFailure(createStyle.error, 'Failed to create style');
+  const isLite = useUserPool(poolId).data?.tier === 'LITE';
   const styledClientIds = new Set((styles.data ?? []).map((style) => style.clientId));
   const availableClients = (clients.data ?? []).filter(
     (appClient) => !styledClientIds.has(appClient.clientId),
@@ -116,7 +119,7 @@ export function CreateStylePage() {
           <FormActions
             submitLabel="Create style"
             isSubmitting={createStyle.isPending}
-            isSubmitDisabled={isLoading || availableClients.length === 0}
+            isSubmitDisabled={isLoading || isLite || availableClients.length === 0}
             onCancel={() => navigate(managedLoginPath)}
           />
         }
@@ -138,6 +141,11 @@ export function CreateStylePage() {
               <RouterLink href={applicationsPaths.createAppClient(poolId)}>
                 Create app client
               </RouterLink>
+            </Alert>
+          )}
+          {isLite && (
+            <Alert type="info" header="This user pool is on the Lite plan">
+              <EssentialsPlanNote poolId={poolId} />
             </Alert>
           )}
           <Container header={<Header variant="h2">Style</Header>}>

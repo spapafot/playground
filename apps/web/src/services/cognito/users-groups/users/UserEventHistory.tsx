@@ -118,7 +118,7 @@ export function UserEventHistory({ poolId, userName }: { poolId: string; userNam
       empty={
         <EmptyState
           title="No events"
-          description="Events show here after the user signs in, signs up or resets a password."
+          description="Events show here after the user signs in, signs up or resets a password with the Cognito API or an AWS SDK."
         />
       }
       header={
@@ -126,7 +126,7 @@ export function UserEventHistory({ poolId, userName }: { poolId: string; userNam
           variant="h2"
           counter={`(${events.length}${query.hasNextPage ? '+' : ''})`}
           info={<InfoLink topic="User event history" />}
-          description="The activity that threat protection evaluated. Your feedback marks an event as expected or as a risk."
+          description="The activity that threat protection evaluated. Your feedback marks an event as expected or as a risk. The emulator does not log sign-ins on its own sign-in pages."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
               <Button

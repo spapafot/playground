@@ -100,6 +100,40 @@ describe('EditEnforcementPage', () => {
       { standardAuthMode: 'ENFORCED' },
     ]);
   });
+
+  it('should show that standard authentication turns on custom authentication for good', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...plusPoolMock({ threatProtection: { standardAuthMode: 'OFF', customAuthMode: 'OFF' } }),
+      [securityApiUrls.riskSettings]: { body: { riskSettings: null } },
+      [`PUT ${securityApiUrls.threatProtection}`]: { status: 204 },
+    });
+    await openForm(user, PAGE_PATH, 'Edit enforcement mode');
+    const standard = within(screen.getByRole('radiogroup', { name: 'Standard authentication' }));
+    const custom = within(screen.getByRole('radiogroup', { name: 'Custom authentication' }));
+    expect(screen.queryByText(/can't be turned off again/)).not.toBeInTheDocument();
+
+    // Act
+    await user.click(standard.getByRole('radio', { name: /Full function/ }));
+
+    // Assert
+    expect(custom.getByRole('radio', { name: /Audit only/ })).toBeChecked();
+    expect(custom.getByRole('radio', { name: /No enforcement/ })).toBeDisabled();
+    expect(screen.getByText(/can't be turned off again/)).toBeVisible();
+    expect(screen.getByText(/This save sets custom authentication to Audit only/)).toBeVisible();
+
+    await user.click(standard.getByRole('radio', { name: /No enforcement/ }));
+    expect(custom.getByRole('radio', { name: /No enforcement/ })).toBeChecked();
+    expect(screen.queryByText(/can't be turned off again/)).not.toBeInTheDocument();
+
+    await user.click(standard.getByRole('radio', { name: /Audit only/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/Enforcement mode for user pool .* updated/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', securityApiUrls.threatProtection)).toEqual([
+      { standardAuthMode: 'AUDIT' },
+    ]);
+  });
 });
 
 describe('EditRiskResponsesPage', () => {
@@ -261,6 +295,38 @@ describe('threat protection of an app client', () => {
         blockedIpRanges: ['203.0.113.0/24'],
         loaded: createRiskSettings(),
       },
+    ]);
+  });
+
+  it('should keep the SES identity of its pool', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const notification = {
+      sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+      from: 'no-reply@example.com',
+      replyTo: null,
+      blockEmail: null,
+      mfaEmail: null,
+      noActionEmail: null,
+    };
+    const poolSettings = createRiskSettings({
+      highRisk: { action: 'BLOCK', notify: true },
+      notification,
+    });
+    const fetchMock = mockApi({
+      ...clientMocks(null),
+      [securityApiUrls.riskSettings]: { body: { riskSettings: poolSettings } },
+    });
+    await openForm(user, CLIENT_PATH, 'Edit threat protection');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Use settings for this app client' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Threat protection of lc-cog-apps-web updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', securityApiUrls.clientRiskSettings)).toEqual([
+      expect.objectContaining({ notification }),
     ]);
   });
 

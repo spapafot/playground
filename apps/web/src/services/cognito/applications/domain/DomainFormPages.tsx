@@ -29,9 +29,9 @@ import {
 import type { IssuerType, ManagedLoginVersion, PoolDomain } from '../applications-types';
 import { BrandingVersionField } from './BrandingVersionField';
 import {
+  defaultVersion,
   DOMAIN_PREFIX_CONSTRAINT,
   ISSUER_TYPE_OPTIONS,
-  MANAGED_LOGIN_VERSION,
   validateDomainPrefix,
 } from './domain-options';
 
@@ -45,9 +45,10 @@ export function CreateDomainPage() {
   const { notify } = useNotifications();
   const createDomain = useCreateDomain(poolId);
   const [prefix, setPrefix] = useState('');
-  const [version, setVersion] = useState<ManagedLoginVersion>(MANAGED_LOGIN_VERSION);
+  const [chosenVersion, setChosenVersion] = useState<ManagedLoginVersion>();
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { data: pool } = useUserPool(poolId);
+  const version = chosenVersion ?? defaultVersion(pool?.tier);
   const domainPath = applicationsPaths.domain(poolId);
   const trimmed = prefix.trim();
   // A taken prefix or a reserved word: the emulator's message belongs under the field
@@ -125,7 +126,12 @@ export function CreateDomainPage() {
                   onChange={({ detail }) => setPrefix(detail.value)}
                 />
               </FormField>
-              <BrandingVersionField value={version} onChange={setVersion} />
+              <BrandingVersionField
+                poolId={poolId}
+                tier={pool?.tier}
+                value={version}
+                onChange={setChosenVersion}
+              />
             </SpaceBetween>
           </Container>
           {failure && <DialogError error={failure} />}
@@ -139,6 +145,7 @@ function EditDomainForm({ poolId, domain }: { poolId: string; domain: PoolDomain
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateDomain = useUpdateDomain(poolId);
+  const { data: pool } = useUserPool(poolId);
   const [version, setVersion] = useState(domain.managedLoginVersion);
   const domainPath = applicationsPaths.domain(poolId);
   const failure = dialogFailure(updateDomain.error, 'Failed to update the Cognito domain');
@@ -175,7 +182,12 @@ function EditDomainForm({ poolId, domain }: { poolId: string; domain: PoolDomain
               <FormField label="Domain">
                 <Box>{cognitoDomainUrl(domain.prefix)}</Box>
               </FormField>
-              <BrandingVersionField value={version} onChange={setVersion} />
+              <BrandingVersionField
+                poolId={poolId}
+                tier={pool?.tier}
+                value={version}
+                onChange={setVersion}
+              />
             </SpaceBetween>
           </Container>
           {failure && <DialogError error={failure} />}

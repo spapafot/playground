@@ -192,6 +192,7 @@ describe('UserDetailPage', () => {
       await user.click(screen.getByRole('button', { name: 'Mark as invalid' }));
 
       // Assert
+      expect(screen.getByText(/does not log sign-ins on its own sign-in pages/)).toBeVisible();
       expect(blockedRow).toHaveTextContent('Blocked, high level');
       expect(await screen.findByText('Event marked as invalid.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PUT', feedbackUrl)).toEqual([{ feedback: 'Invalid' }]);

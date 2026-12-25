@@ -26,11 +26,7 @@ import {
 } from '../applications-queries';
 import type { CustomDomain, ManagedLoginVersion } from '../applications-types';
 import { BrandingVersionField } from './BrandingVersionField';
-import {
-  DOMAIN_NAME_CONSTRAINT,
-  MANAGED_LOGIN_VERSION,
-  validateDomainName,
-} from './domain-options';
+import { defaultVersion, DOMAIN_NAME_CONSTRAINT, validateDomainName } from './domain-options';
 
 const HTTP_BAD_REQUEST = 400;
 
@@ -71,8 +67,9 @@ export function CreateCustomDomainPage() {
   const { data: pool } = useUserPool(poolId);
   const [name, setName] = useState('');
   const [certificateArn, setCertificateArn] = useState<string | null>(null);
-  const [version, setVersion] = useState<ManagedLoginVersion>(MANAGED_LOGIN_VERSION);
+  const [chosenVersion, setChosenVersion] = useState<ManagedLoginVersion>();
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const version = chosenVersion ?? defaultVersion(pool?.tier);
   const domainPath = applicationsPaths.domain(poolId);
   const trimmed = name.trim();
   // A name that another user pool has: Cognito's message belongs under the field
@@ -151,7 +148,12 @@ export function CreateCustomDomainPage() {
             errorText={hasSubmitted && !certificateArn ? 'Choose a certificate.' : undefined}
             onChange={setCertificateArn}
           />
-          <BrandingVersionField value={version} onChange={setVersion} />
+          <BrandingVersionField
+            poolId={poolId}
+            tier={pool?.tier}
+            value={version}
+            onChange={setChosenVersion}
+          />
         </SpaceBetween>
       </Container>
     </SettingsForm>
@@ -162,6 +164,7 @@ function EditCustomDomainForm({ poolId, opened }: { poolId: string; opened: Cust
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateDomain = useUpdateCustomDomain(poolId);
+  const { data: pool } = useUserPool(poolId);
   const [certificateArn, setCertificateArn] = useState(opened.certificateArn);
   const [version, setVersion] = useState(opened.managedLoginVersion);
   const domainPath = applicationsPaths.domain(poolId);
@@ -200,7 +203,12 @@ function EditCustomDomainForm({ poolId, opened }: { poolId: string; opened: Cust
             <Box>{opened.domain}</Box>
           </FormField>
           <CertificateField certificateArn={certificateArn} onChange={setCertificateArn} />
-          <BrandingVersionField value={version} onChange={setVersion} />
+          <BrandingVersionField
+            poolId={poolId}
+            tier={pool?.tier}
+            value={version}
+            onChange={setVersion}
+          />
         </SpaceBetween>
       </Container>
     </SettingsForm>

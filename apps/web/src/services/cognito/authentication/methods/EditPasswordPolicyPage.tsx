@@ -7,10 +7,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { RouterLink } from '../../../../components/RouterLink';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
+import { EssentialsPlanNote } from '../../components/EssentialsPlanNote';
 import { authenticationApi } from '../authentication-api';
 import type { PasswordPolicySettings } from '../authentication-types';
 import { parseWholeNumber, validateWholeNumberInRange } from '../authentication-validation';
@@ -56,17 +56,7 @@ function PasswordHistoryField({
     <SpaceBetween size="s">
       <FormField
         label="Password history"
-        constraintText={
-          isLite ? (
-            <>
-              Available on the Essentials and Plus plans. Change the plan on the{' '}
-              <RouterLink href={cognitoPaths.section(pool.id, 'featurePlan')}>
-                Feature plan
-              </RouterLink>{' '}
-              page.
-            </>
-          ) : undefined
-        }
+        constraintText={isLite ? <EssentialsPlanNote poolId={pool.id} /> : undefined}
       >
         <Checkbox
           checked={preventReuse}

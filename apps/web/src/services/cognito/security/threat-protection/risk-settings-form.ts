@@ -117,19 +117,19 @@ function sesIdentityArn(poolArn: string, address: string): string {
 
 function toNotification(
   fields: NotificationFields,
-  opened: RiskNotification | null,
+  shown: RiskNotification | null,
   poolArn: string,
 ): RiskNotification | null {
-  if (isSame(fields, toNotificationFields(opened))) return opened;
-  const before = parseFromAddress(opened?.from ?? null, opened?.sourceArn ?? null);
+  if (isSame(fields, toNotificationFields(shown))) return shown;
+  const before = parseFromAddress(shown?.from ?? null, shown?.sourceArn ?? null);
   const fromAddress = fields.fromAddress.trim();
   const senderName = optionalText(fields.senderName);
   // The identity can be a whole domain, so an address that did not change keeps the one it has
-  const hasSameAddress = opened !== null && before.address === fromAddress;
+  const hasSameAddress = shown !== null && before.address === fromAddress;
   const hasSameFrom = hasSameAddress && before.senderName === senderName;
   return {
-    sourceArn: hasSameAddress ? opened.sourceArn : sesIdentityArn(poolArn, fromAddress),
-    from: hasSameFrom ? opened.from : senderName ? `${senderName} <${fromAddress}>` : fromAddress,
+    sourceArn: hasSameAddress ? shown.sourceArn : sesIdentityArn(poolArn, fromAddress),
+    from: hasSameFrom ? shown.from : senderName ? `${senderName} <${fromAddress}>` : fromAddress,
     replyTo: optionalText(fields.replyTo),
     noActionEmail: fields.noActionEmail,
     mfaEmail: fields.mfaEmail,
@@ -137,11 +137,15 @@ function toNotification(
   };
 }
 
-/** The settings to save. Fields that the form does not show keep what it was opened with. */
+/**
+ * The settings to save. Fields that the form does not show keep what it was opened with. `shown`
+ * is the notification that the fields were filled from: an app client starts with its pool's.
+ */
 export function toRiskSettings(
   value: RiskSettingsFormValue,
   opened: RiskSettings,
   poolArn: string,
+  shown: RiskNotification | null = opened.notification,
 ): RiskSettings {
   const settings: RiskSettings = {
     ...value,
@@ -156,7 +160,7 @@ export function toRiskSettings(
   if (!notifiesUsers(value)) return settings;
   return {
     ...settings,
-    notification: toNotification(value.notification, opened.notification, poolArn),
+    notification: toNotification(value.notification, shown, poolArn),
   };
 }
 

@@ -40,8 +40,7 @@ const JSON_TAB = 'json';
 const JSON_INDENT = 2;
 const MODES: readonly StyleMode[] = ['light', 'dark'];
 const FULL_WIDTH = 12;
-const SETTINGS_WIDTH = 5;
-const PREVIEW_WIDTH = 7;
+const HALF_WIDTH = 6;
 
 interface SettingsView {
   tab: string;
@@ -253,8 +252,9 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
         <SpaceBetween size="l">
           <Grid
             gridDefinition={[
-              { colspan: { default: FULL_WIDTH, m: SETTINGS_WIDTH } },
-              { colspan: { default: FULL_WIDTH, m: PREVIEW_WIDTH } },
+              // Side by side only where the row of tabs fits into its half
+              { colspan: { default: FULL_WIDTH, l: HALF_WIDTH } },
+              { colspan: { default: FULL_WIDTH, l: HALF_WIDTH } },
             ]}
           >
             <Container>

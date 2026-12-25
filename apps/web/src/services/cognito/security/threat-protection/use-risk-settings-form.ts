@@ -47,8 +47,10 @@ export function useRiskSettingsForm({
 }: RiskSettingsFormOptions): RiskSettingsForm {
   const loaded = useLoadedState<RiskSettings | null>(queryKey, opened);
   const stored = loaded.state ?? DEFAULT_RISK_SETTINGS;
-  const [value, setValue] = useState(() => toFormValue(startWith ?? stored));
-  const settings = toRiskSettings(value, stored, poolArn);
+  // The fields hold only the sender's address, so its SES identity comes from these
+  const [filledFrom, setFilledFrom] = useState(startWith ?? stored);
+  const [value, setValue] = useState(() => toFormValue(filledFrom));
+  const settings = toRiskSettings(value, stored, poolArn, filledFrom.notification);
 
   return {
     value,
@@ -61,6 +63,7 @@ export function useRiskSettingsForm({
     reloadAfter: (error) => {
       loaded.reloadAfter(error, (current) => {
         const moved = moveRiskChanges(stored, settings, current ?? DEFAULT_RISK_SETTINGS);
+        setFilledFrom(moved);
         setValue(toFormValue(moved));
       });
     },

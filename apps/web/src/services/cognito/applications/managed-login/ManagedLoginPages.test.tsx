@@ -184,6 +184,33 @@ describe('ManagedLoginPage', () => {
   });
 });
 
+describe('a user pool on the Lite plan', () => {
+  const lite: Routes = {
+    [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail({ tier: 'LITE' }) } },
+    [applicationsApiUrls.styles]: { body: { styles: [] } },
+  };
+
+  it('should not offer to create a style', async () => {
+    mockPool(lite);
+
+    renderApp(PAGE);
+
+    await screen.findByText('No styles to display.');
+    for (const button of screen.getAllByRole('button', { name: 'Create a style' })) {
+      await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'));
+    }
+  });
+
+  it('should say on the page why a style cannot be created', async () => {
+    mockPool(lite);
+
+    renderApp(`${PAGE}/styles/create`);
+
+    expect(await screen.findByText(/Available on the Essentials and Plus plans/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create style' })).toBeDisabled();
+  });
+});
+
 describe('CreateStylePage', () => {
   it('should offer only the app clients without a style', async () => {
     // Arrange

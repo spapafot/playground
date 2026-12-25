@@ -85,6 +85,16 @@ describe('ReplicationPage', () => {
     ]);
   });
 
+  it('should not offer a replica on the Lite plan', async () => {
+    mockReplication({ tier: 'LITE', keyConfiguration: MULTI_REGION_KEY }, [PRIMARY]);
+
+    renderApp(PAGE_PATH);
+
+    expect(await screen.findByText(/Available on the Essentials and Plus plans/)).toBeVisible();
+    expect(screen.getByRole('button', { name: REGION_SELECT })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  });
+
   it('should say that AWS needs a multi-Region key', async () => {
     const kmsKeyArn = 'arn:aws:kms:us-east-1:000000000000:key/0123456789';
     mockReplication({ keyConfiguration: { keyType: 'CUSTOMER_MANAGED_KEY', kmsKeyArn } }, [

@@ -3,7 +3,6 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
-import Grid, { type GridProps } from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -15,12 +14,12 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { REPLICA_REGION_OPTIONS } from '../../secretsmanager/replica-regions';
 import { applicationsPaths } from '../applications/applications-paths';
 import type { UserPoolDetail } from '../cognito-types';
+import { EssentialsPlanNote } from '../components/EssentialsPlanNote';
 import { poolsPaths } from '../pools/pools-paths';
 import { useCreateReplica } from './replicas-queries';
 import type { UserPoolReplica } from './replicas-types';
 
 const MULTI_REGION_KEY_ARN = /:key\/mrk-/;
-const CREATE_COLUMNS: GridProps.ElementDefinition[] = [{ colspan: 9 }, { colspan: 3 }];
 const REGION_LABEL = 'Select an AWS Region to create replica user pool';
 
 function Step({
@@ -77,7 +76,7 @@ function CreateReplica({
   }
 
   return (
-    <Grid gridDefinition={CREATE_COLUMNS}>
+    <SpaceBetween size="xs">
       <Select
         ariaLabel={REGION_LABEL}
         placeholder="Choose Region"
@@ -95,7 +94,7 @@ function CreateReplica({
       >
         Create
       </Button>
-    </Grid>
+    </SpaceBetween>
   );
 }
 
@@ -110,6 +109,7 @@ export function ReplicationSteps({
   const navigate = useNavigate();
   const { keyType, kmsKeyArn } = pool.keyConfiguration;
   const hasOwnKey = keyType === 'CUSTOMER_MANAGED_KEY';
+  const isLite = pool.tier === 'LITE';
   return (
     <Container header={<Header variant="h2">Get started</Header>}>
       <ColumnLayout columns={2} variant="text-grid">
@@ -150,7 +150,8 @@ export function ReplicationSteps({
         </Step>
         <Step title="Step 3" isDone={replicas.some(({ role }) => role === 'SECONDARY')}>
           <Box>{REGION_LABEL}</Box>
-          <CreateReplica poolId={pool.id} replicas={replicas} disabled={!hasOwnKey} />
+          {isLite && <EssentialsPlanNote poolId={pool.id} />}
+          <CreateReplica poolId={pool.id} replicas={replicas} disabled={!hasOwnKey || isLite} />
         </Step>
       </ColumnLayout>
     </Container>

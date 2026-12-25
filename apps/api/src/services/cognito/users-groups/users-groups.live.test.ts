@@ -1,3 +1,4 @@
+import https from 'node:https';
 import {
   AdminInitiateAuthCommand,
   CognitoIdentityProviderClient,
@@ -20,6 +21,7 @@ import type { CognitoUser, UserDevice } from './users-service.js';
 
 const PREFIX = 'lc-cog-users';
 const PASSWORD = 'Lc-cog-Passw0rd!';
+const CALLBACK_URL = 'https://localhost/callback';
 const IMPORT_POLL_MS = 500;
 const IMPORT_TIMEOUT_MS = 15_000;
 const FINISHED_IMPORT_STATUSES = new Set(['Succeeded', 'Failed', 'Stopped', 'Expired']);
@@ -34,6 +36,27 @@ function emulatorClients(): { cognito: CognitoIdentityProviderClient; iam: IAMCl
     requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
   };
   return { cognito: new CognitoIdentityProviderClient(base), iam: new IAMClient(base) };
+}
+
+/** Signs in on the page that the emulator serves, and answers where it redirects to. */
+function postSignIn(path: string, userName: string): Promise<string | undefined> {
+  const { httpsAgent } = new EmulatorConnection(loadConfig()).getSession();
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      new URL(path, loadConfig().emulatorEndpoint),
+      {
+        method: 'POST',
+        agent: httpsAgent,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+      (response) => {
+        response.resume();
+        resolve(response.headers.location);
+      },
+    );
+    request.on('error', reject);
+    request.end(new URLSearchParams({ username: userName, password: PASSWORD }).toString());
+  });
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -335,6 +358,65 @@ describeLive('Cognito users, groups and user import (live)', () => {
       expect(await listDevices()).toEqual([]);
       expect(event).toMatchObject({ eventType: 'SignIn', eventResponse: 'Pass' });
       expect((await listEvents()).authEvents[0]?.feedback).toMatchObject({ value: 'Invalid' });
+    });
+
+    // The user event history says this about the emulator
+    it('should log a sign-in with the API but none on the sign-in page of the emulator', async () => {
+      // Arrange
+      const pool = await cognito.send(
+        new CreateUserPoolCommand({
+          PoolName: uniqueName(`${PREFIX}-events`),
+          UserPoolTier: 'PLUS',
+          UserPoolAddOns: { AdvancedSecurityMode: 'ENFORCED' },
+        }),
+      );
+      const poolId = pool.UserPool?.Id ?? '';
+      poolIds.push(poolId);
+      const { UserPoolClient: client } = await cognito.send(
+        new CreateUserPoolClientCommand({
+          UserPoolId: poolId,
+          ClientName: `${PREFIX}-events`,
+          ExplicitAuthFlows: ['ALLOW_ADMIN_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+          SupportedIdentityProviders: ['COGNITO'],
+          CallbackURLs: [CALLBACK_URL],
+          AllowedOAuthFlows: ['code'],
+          AllowedOAuthScopes: ['openid'],
+          AllowedOAuthFlowsUserPoolClient: true,
+        }),
+      );
+      const domain = uniqueName(PREFIX);
+      await call('POST', `/${poolId}/domain`, { prefix: domain, managedLoginVersion: 1 });
+      const userName = uniqueName(PREFIX);
+      const userPath = `/${poolId}/users/${userName}`;
+      await call('POST', `/${poolId}/users`, { userName, invitation: 'NONE' });
+      await call('POST', `${userPath}/password`, { password: PASSWORD, permanent: true });
+      const countEvents = async () =>
+        ((await call('GET', `${userPath}/auth-events`)).body as UserAuthEventPage).authEvents
+          .length;
+
+      // Act
+      const query = new URLSearchParams({
+        client_id: client?.ClientId ?? '',
+        response_type: 'code',
+        scope: 'openid',
+        redirect_uri: CALLBACK_URL,
+      });
+      const redirect = await postSignIn(`/${domain}/login?${query.toString()}`, userName);
+      const afterPage = await countEvents();
+      await cognito.send(
+        new AdminInitiateAuthCommand({
+          UserPoolId: poolId,
+          ClientId: client?.ClientId,
+          AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
+          AuthParameters: { USERNAME: userName, PASSWORD },
+        }),
+      );
+      const afterApi = await countEvents();
+      await call('DELETE', `/${poolId}/domain`);
+
+      // Assert
+      expect(redirect).toMatch(/^https:\/\/localhost\/callback\?code=/);
+      expect([afterPage, afterApi]).toEqual([0, 1]);
     });
 
     it('should answer 404 for a user that does not exist', async () => {

@@ -10,6 +10,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { MfaConfiguration, UserPoolDetail } from '../../cognito-types';
+import { ESSENTIALS_PLAN_TEXT } from '../../plan-options';
 import { authenticationApi } from '../authentication-api';
 import { MFA_ENFORCEMENT_LABELS } from '../authentication-format';
 import type { MfaConfigDetail, MfaSettings } from '../authentication-types';
@@ -125,9 +126,7 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
                   description="Users receive a code in an email message."
                   checked={email}
                   isAvailable={pool.tier !== 'LITE'}
-                  hint={
-                    pool.tier === 'LITE' ? 'Available on the Essentials and Plus plans.' : undefined
-                  }
+                  hint={pool.tier === 'LITE' ? ESSENTIALS_PLAN_TEXT : undefined}
                   onChange={setEmail}
                 />
               </SpaceBetween>

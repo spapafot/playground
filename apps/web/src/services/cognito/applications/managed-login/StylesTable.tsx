@@ -14,10 +14,12 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useUserPool } from '../../cognito-queries';
 import { applicationsPaths } from '../applications-paths';
 import { useDeleteStyle, useStyles } from '../applications-queries';
 import type { ManagedLoginStyle } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { ESSENTIALS_PLAN_TEXT } from '../../plan-options';
 import { findSelectedRow } from '../../selected-row';
 import { matchCountText } from '../../../../utils/match-count';
 
@@ -79,7 +81,13 @@ export function StylesTable({ poolId }: { poolId: string }) {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [deletingStyle, setDeletingStyle] = useState<ManagedLoginStyle | null>(null);
+  const isLite = useUserPool(poolId).data?.tier === 'LITE';
   const createPath = applicationsPaths.createStyle(poolId);
+  const createButtonProps = {
+    disabled: isLite,
+    disabledReason: isLite ? ESSENTIALS_PLAN_TEXT : undefined,
+    onClick: () => navigate(createPath),
+  };
 
   const columnDefinitions: TableProps.ColumnDefinition<ManagedLoginStyle>[] = [
     {
@@ -111,7 +119,7 @@ export function StylesTable({ poolId }: { poolId: string }) {
           <EmptyState
             title="No styles"
             description="No styles to display."
-            action={<Button onClick={() => navigate(createPath)}>Create a style</Button>}
+            action={<Button {...createButtonProps}>Create a style</Button>}
           />
         ),
         noMatch: (
@@ -174,7 +182,7 @@ export function StylesTable({ poolId }: { poolId: string }) {
                 >
                   Delete
                 </Button>
-                <Button variant="primary" onClick={() => navigate(createPath)}>
+                <Button variant="primary" {...createButtonProps}>
                   Create a style
                 </Button>
               </SpaceBetween>

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import type { LambdaTrigger, UserPoolDetail } from '../../cognito-types';
 import {
   createLambdaFunctions,
@@ -109,6 +109,7 @@ describe('ExtensionsPage', () => {
     await user.click(await screen.findByRole('radio', { name: 'Select Pre token generation' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Lambda trigger?' });
+    expect(dialog).toHaveTextContent(`the statement playground-cognito-${TEST_POOL_ID} of the`);
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -237,6 +238,23 @@ describe('custom senders', () => {
       { ...attachment, loadedKmsKeyArn: KMS_KEY_ARN },
       { ...attachment, loadedKmsKeyArn: `${KMS_KEY_ARN}-2` },
     ]);
+  });
+});
+
+describe('EditLambdaTriggerPage', () => {
+  it('should say that a replaced function keeps its permission', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPool({ lambdaTriggers: [PRE_SIGN_UP] });
+    renderApp(providersPages.editTrigger('PreSignUp'));
+    await screen.findByRole('button', { name: 'Save changes' });
+    expect(screen.queryByText(/keeps the permission/)).not.toBeInTheDocument();
+
+    // Act
+    await chooseFunction(user, 'lc-cog-prov-other');
+
+    // Assert
+    expect(screen.getByText(/keeps the permission/)).toHaveTextContent(/^lc-cog-prov-fn keeps/);
   });
 });
 

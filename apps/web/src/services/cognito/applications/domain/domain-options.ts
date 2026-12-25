@@ -1,3 +1,4 @@
+import type { UserPoolTier } from '../../cognito-types';
 import type { IssuerType, ManagedLoginVersion } from '../applications-types';
 
 export const MANAGED_LOGIN_VERSION: ManagedLoginVersion = 2;
@@ -22,6 +23,21 @@ export const BRANDING_VERSION_OPTIONS: readonly VersionOption[] = [
     description: 'The classic sign-up and sign-in pages, styled with CSS.',
   },
 ];
+
+/** Cognito refuses managed login on the Lite plan. */
+export function isVersionAvailable(
+  version: ManagedLoginVersion,
+  tier: UserPoolTier | undefined,
+): boolean {
+  return version !== MANAGED_LOGIN_VERSION || tier !== 'LITE';
+}
+
+/** What a new domain serves unless the user chooses. */
+export function defaultVersion(tier: UserPoolTier | undefined): ManagedLoginVersion {
+  return isVersionAvailable(MANAGED_LOGIN_VERSION, tier)
+    ? MANAGED_LOGIN_VERSION
+    : HOSTED_UI_VERSION;
+}
 
 export function brandingVersionLabel(version: ManagedLoginVersion): string {
   return BRANDING_VERSION_OPTIONS.find((option) => option.value === version)?.label ?? '-';
