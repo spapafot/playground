@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { describeLive, uniqueName } from '../../../test/live-emulator.js';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import {
   deleteLiveRole,
   liveS3Client,
@@ -18,6 +18,8 @@ import {
 import type { AgentRuntimeDto } from './agent-runtimes-service.js';
 
 const TEST_TIMEOUT_MS = 60_000;
+/** Long enough for the call to reach the agent, and far shorter than the agent may run. */
+const CANCEL_AFTER_MS = 500;
 const CODE_KEY = 'agent.zip';
 const AGENT_CODE = `from bedrock_agentcore.runtime import BedrockAgentCoreApp
 
@@ -25,6 +27,8 @@ app = BedrockAgentCoreApp()
 
 @app.entrypoint
 def invoke(payload):
+    while payload.get("endless"):
+        pass
     return {"result": "Hi " + payload["prompt"]}
 
 if __name__ == "__main__":
@@ -99,6 +103,26 @@ describeLive('AgentCore agent invocations (live)', () => {
       expect(failed.status).toBe(400);
       expect(JSON.stringify(failed.body)).toContain('RuntimeClientError');
       expect(ended.status).toBe(204);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should stop waiting for an agent when the request is canceled',
+    async () => {
+      const path = `/api/bedrock-agentcore/agent-runtimes/${agentId}/invocations`;
+      const response = await liveApp().request(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: 'DEFAULT',
+          sessionId: randomUUID(),
+          payload: '{"endless":true}',
+        }),
+        signal: AbortSignal.timeout(CANCEL_AFTER_MS),
+      });
+      // An answer or an error of the agent would have a body
+      expect(response.status).toBe(204);
     },
     TEST_TIMEOUT_MS,
   );

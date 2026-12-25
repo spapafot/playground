@@ -121,10 +121,15 @@ export function deleteAgentRuntimeEndpoint(id: string, endpointName: string): Pr
   return request<void>(endpointApiPath(id, endpointName), { method: 'DELETE' });
 }
 
-export async function invokeAgent(id: string, input: InvokeAgentInput): Promise<AgentAnswer> {
+export async function invokeAgent(
+  id: string,
+  input: InvokeAgentInput,
+  signal: AbortSignal,
+): Promise<AgentAnswer> {
   const body = await request<{ answer: AgentAnswer }>(`${runtimeApiPath(id)}/invocations`, {
     method: 'POST',
     body: input,
+    signal,
   });
   return body.answer;
 }

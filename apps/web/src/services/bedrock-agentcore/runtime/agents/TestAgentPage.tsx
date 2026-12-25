@@ -10,7 +10,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
@@ -91,21 +91,41 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
   const [sessionId, setSessionId] = useState(newSessionId);
   const [payload, setPayload] = useState(EXAMPLE_PAYLOAD);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const [isCanceled, setIsCanceled] = useState(false);
+  // The last request that the agent answered, also with an error: its session can be ended
+  const [answered, setAnswered] = useState<InvokeAgentInput | null>(null);
   const invocation = useMutation<AgentAnswer, ApiError, InvokeAgentInput>({
-    mutationFn: (input) => invokeAgent(runtime.id, input),
+    mutationFn: async (input) => {
+      const abortController = new AbortController();
+      abortControllerRef.current = abortController;
+      try {
+        return await invokeAgent(runtime.id, input, abortController.signal);
+      } finally {
+        if (!abortController.signal.aborted) setAnswered(input);
+      }
+    },
   });
   const ending = useMutation<void, ApiError, InvokeAgentInput>({
     mutationFn: (sent) => endAgentSession(runtime.id, sent.sessionId, sent.endpoint),
   });
   const errors = { sessionId: sessionIdError(sessionId), payload: payloadError(payload) };
-  // A session exists once a request was sent with it
-  const openSession = invocation.variables?.sessionId === sessionId ? invocation.variables : null;
+  const openSession = answered?.sessionId === sessionId ? answered : null;
   const failure = invocation.error && describeFailure(invocation.error, 'The agent did not answer');
+
+  // Nobody waits for the answer once the page is closed
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   function send(): void {
     setHasSubmitted(true);
     if (errors.sessionId || errors.payload) return;
+    setIsCanceled(false);
     invocation.mutate({ endpoint, sessionId, payload });
+  }
+
+  function cancel(): void {
+    abortControllerRef.current?.abort();
+    setIsCanceled(true);
   }
 
   function endSession(session: InvokeAgentInput): void {
@@ -118,6 +138,30 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
     });
   }
 
+  function renderAnswer() {
+    if (isCanceled) {
+      return (
+        <Alert type="info" header="You canceled the request">
+          Playground no longer waits for the answer. Code that the agent has already started runs to
+          its end.
+        </Alert>
+      );
+    }
+    if (failure) {
+      return (
+        <Alert type={failure.type} header={failure.header}>
+          {failure.content}
+        </Alert>
+      );
+    }
+    if (invocation.data) return <Answer answer={invocation.data} />;
+    return (
+      <Box color="text-body-secondary">
+        {invocation.isPending ? 'Waiting for the answer.' : 'Send a request to see the answer.'}
+      </Box>
+    );
+  }
+
   return (
     <SpaceBetween size="l">
       <EmulatorNote runtime={runtime} />
@@ -127,6 +171,9 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
           <SpaceBetween direction="horizontal" size="xs">
             <Button variant="primary" loading={invocation.isPending} onClick={send}>
               Send
+            </Button>
+            <Button disabled={!invocation.isPending} onClick={cancel}>
+              Cancel
             </Button>
             <Button
               disabled={!openSession || invocation.isPending}
@@ -189,17 +236,7 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
           </Header>
         }
       >
-        {failure ? (
-          <Alert type={failure.type} header={failure.header}>
-            {failure.content}
-          </Alert>
-        ) : invocation.data ? (
-          <Answer answer={invocation.data} />
-        ) : (
-          <Box color="text-body-secondary">
-            {invocation.isPending ? 'Waiting for the answer.' : 'Send a request to see the answer.'}
-          </Box>
-        )}
+        {renderAnswer()}
       </Container>
     </SpaceBetween>
   );

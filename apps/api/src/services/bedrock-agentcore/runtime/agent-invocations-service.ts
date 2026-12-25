@@ -23,11 +23,15 @@ export interface AgentAnswerDto {
   text: string | null;
 }
 
-/** The whole answer at once: a stream that the agent sends is read to its end first. */
+/**
+ * The whole answer at once: a stream that the agent sends is read to its end first. `signal` ends
+ * the call to the emulator when nobody waits for the answer any more.
+ */
 export async function invokeAgent(
   context: AgentCoreContext,
   id: string,
   input: InvokeAgentInput,
+  signal?: AbortSignal,
 ): Promise<AgentAnswerDto> {
   const { arn } = await getAgentRuntime(context, id);
   const answer = await context.data().send(
@@ -38,6 +42,7 @@ export async function invokeAgent(
       contentType: JSON_MEDIA_TYPE,
       payload: new TextEncoder().encode(input.payload),
     }),
+    { abortSignal: signal },
   );
   const bytes = (await answer.response?.transformToByteArray()) ?? new Uint8Array();
   const isText = !answer.contentType || TEXT_MEDIA_TYPE.test(answer.contentType);

@@ -91,6 +91,35 @@ describe('TestAgentPage', () => {
     expect(screen.getByText('this emulator starts no container')).toBeVisible();
   });
 
+  it('should stop waiting for the answer of a request that the user cancels', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetchMock = mockAgent();
+    const answerOthers = fetchMock.getMockImplementation() as typeof fetch;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (!url.endsWith('/invocations')) return answerOthers(url, init);
+      signals.push(init?.signal);
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    await renderTester();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toBeDisabled();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await user.click(cancel);
+
+    // Assert
+    expect(await screen.findByText('You canceled the request')).toBeVisible();
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    expect(screen.queryByText('The agent did not answer')).toBeNull();
+    expect(screen.getByRole('button', { name: 'End session' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+
   it('should send nothing while the payload is not JSON or the session ID is too short', async () => {
     // Arrange
     const user = userEvent.setup();

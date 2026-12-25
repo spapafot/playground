@@ -236,9 +236,17 @@ export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
     return c.body(null, HTTP_NO_CONTENT);
   });
 
-  routes.post('/agent-runtimes/:id/invocations', validate('json', invocationSchema), async (c) =>
-    c.json({ answer: await invokeAgent(context, c.req.param('id'), c.req.valid('json')) }),
-  );
+  routes.post('/agent-runtimes/:id/invocations', validate('json', invocationSchema), async (c) => {
+    const { signal } = c.req.raw;
+    try {
+      const answer = await invokeAgent(context, c.req.param('id'), c.req.valid('json'), signal);
+      return c.json({ answer });
+    } catch (error) {
+      // The user canceled the request, so nobody reads this answer
+      if (signal.aborted) return c.body(null, HTTP_NO_CONTENT);
+      throw error;
+    }
+  });
   routes.delete(
     '/agent-runtimes/:id/sessions/:sessionId',
     validate('param', sessionParamsSchema),

@@ -113,6 +113,29 @@ describe('AgentCore agent invocations', () => {
     });
   });
 
+  it('should end the call to the emulator when the user cancels the request', async () => {
+    // Arrange
+    const abortController = new AbortController();
+    dataMock.on(InvokeAgentRuntimeCommand).callsFake(() => {
+      abortController.abort();
+      throw new Error('Request aborted');
+    });
+
+    // Act
+    const response = await routes.request(`/agent-runtimes/${RUNTIME_ID}/invocations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(REQUEST),
+      signal: abortController.signal,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    const args: readonly unknown[] =
+      dataMock.commandCalls(InvokeAgentRuntimeCommand)[0]?.args ?? [];
+    expect((args[1] as { abortSignal: AbortSignal }).abortSignal.aborted).toBe(true);
+  });
+
   it('should end a session of an endpoint', async () => {
     dataMock.on(StopRuntimeSessionCommand).resolves({});
     const response = await callRoute(
