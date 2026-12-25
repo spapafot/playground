@@ -5,7 +5,7 @@ import type {
   ContainerServiceDetail,
   ContainerServiceSummary,
   CreateContainerServiceInput,
-  DeploymentInput,
+  CreateDeploymentInput,
   UpdateContainerServiceInput,
 } from './containers-types';
 
@@ -53,7 +53,7 @@ export const containersApi = {
     deployment,
   }: {
     name: string;
-    deployment: DeploymentInput;
+    deployment: CreateDeploymentInput;
   }): Promise<ContainerServiceDetail> =>
     (
       await request<{ containerService: ContainerServiceDetail }>(

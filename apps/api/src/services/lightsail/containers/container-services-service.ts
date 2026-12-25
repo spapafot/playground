@@ -12,6 +12,7 @@ import {
   GetContainerServicesCommand,
   UpdateContainerServiceCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -23,6 +24,7 @@ import {
 } from '../lightsail-mappers.js';
 import type {
   CreateContainerServiceInput,
+  CreateDeploymentInput,
   DeploymentInput,
   UpdateContainerServiceInput,
 } from './containers-schemas.js';
@@ -319,8 +321,13 @@ export async function listDeployments(
 export async function createDeployment(
   context: LightsailContext,
   serviceName: string,
-  deployment: DeploymentInput,
+  { loadedVersion, ...deployment }: CreateDeploymentInput,
 ): Promise<ContainerServiceDetail> {
+  if (loadedVersion !== undefined) {
+    const { nextDeployment, currentDeployment } = await getContainerService(context, serviceName);
+    const version = nextDeployment?.version ?? currentDeployment?.version ?? null;
+    assertLoadedState(`The deployment of ${serviceName}`, loadedVersion, version);
+  }
   const output = await context
     .lightsail()
     .send(

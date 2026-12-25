@@ -169,6 +169,12 @@ describeLive('Lightsail container services against the emulator', () => {
     const deployed = await send(`/container-services/${serviceName}/deployments`, 'POST', {
       containers: { web: { image: 'nginx:1.27', ports: { '8080': 'HTTP' } } },
       publicEndpoint: { containerName: 'web', containerPort: 8080 },
+      loadedVersion: 1,
+    });
+    // A form that was opened before that deployment
+    const stale = await send(`/container-services/${serviceName}/deployments`, 'POST', {
+      containers: { web: { image: 'nginx:1.26' } },
+      loadedVersion: 1,
     });
     const redeployed = await waitForState(serviceName, 'RUNNING');
     const deploymentsResponse = await send(`/container-services/${serviceName}/deployments`);
@@ -178,6 +184,7 @@ describeLive('Lightsail container services against the emulator', () => {
 
     // Assert
     expect(deployed.status).toBe(201);
+    expect(stale.status).toBe(409);
     expect(redeployed.currentDeploymentVersion).toBe(2);
     expect(redeployed.currentDeployment?.publicEndpoint?.healthCheck).toMatchObject({
       path: '/',

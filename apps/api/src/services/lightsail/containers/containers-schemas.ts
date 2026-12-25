@@ -121,40 +121,52 @@ const publicEndpointInputSchema = z.object({
   healthCheck: healthCheckInputSchema.optional(),
 });
 
+const deploymentFieldsSchema = z.object({
+  containers: z.record(containerNameSchema, containerInputSchema),
+  publicEndpoint: publicEndpointInputSchema.optional(),
+});
+
+function checkDeployment(
+  deployment: z.infer<typeof deploymentFieldsSchema>,
+  issues: z.RefinementCtx,
+): void {
+  const containerCount = Object.keys(deployment.containers).length;
+  if (containerCount === 0 || containerCount > MAX_CONTAINERS_PER_DEPLOYMENT) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['containers'],
+      message: `Describe 1 to ${MAX_CONTAINERS_PER_DEPLOYMENT} containers`,
+    });
+  }
+  const endpoint = deployment.publicEndpoint;
+  if (!endpoint) return;
+  const container = deployment.containers[endpoint.containerName];
+  if (!container) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['publicEndpoint', 'containerName'],
+      message: 'Name a container of this deployment',
+    });
+    return;
+  }
+  if (!(String(endpoint.containerPort) in container.ports)) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['publicEndpoint', 'containerPort'],
+      message: `Port ${endpoint.containerPort} is not open on the container ${endpoint.containerName}`,
+    });
+  }
+}
+
 /** A deployment: containers by name, and the container and port that serve the public URL. */
-export const deploymentInputSchema = z
-  .object({
-    containers: z.record(containerNameSchema, containerInputSchema),
-    publicEndpoint: publicEndpointInputSchema.optional(),
+export const deploymentInputSchema = deploymentFieldsSchema.superRefine(checkDeployment);
+
+export const createDeploymentSchema = deploymentFieldsSchema
+  .extend({
+    /** The version that the form started from, null for the first deployment. */
+    loadedVersion: z.number().int().nullable().optional(),
   })
-  .superRefine((deployment, issues) => {
-    const containerCount = Object.keys(deployment.containers).length;
-    if (containerCount === 0 || containerCount > MAX_CONTAINERS_PER_DEPLOYMENT) {
-      issues.addIssue({
-        code: 'custom',
-        path: ['containers'],
-        message: `Describe 1 to ${MAX_CONTAINERS_PER_DEPLOYMENT} containers`,
-      });
-    }
-    const endpoint = deployment.publicEndpoint;
-    if (!endpoint) return;
-    const container = deployment.containers[endpoint.containerName];
-    if (!container) {
-      issues.addIssue({
-        code: 'custom',
-        path: ['publicEndpoint', 'containerName'],
-        message: 'Name a container of this deployment',
-      });
-      return;
-    }
-    if (!(String(endpoint.containerPort) in container.ports)) {
-      issues.addIssue({
-        code: 'custom',
-        path: ['publicEndpoint', 'containerPort'],
-        message: `Port ${endpoint.containerPort} is not open on the container ${endpoint.containerName}`,
-      });
-    }
-  });
+  .superRefine(checkDeployment);
 
 export const createContainerServiceSchema = z.object({
   serviceName: serviceNameSchema,
@@ -177,5 +189,6 @@ export const updateContainerServiceSchema = z
   );
 
 export type DeploymentInput = z.infer<typeof deploymentInputSchema>;
+export type CreateDeploymentInput = z.infer<typeof createDeploymentSchema>;
 export type CreateContainerServiceInput = z.infer<typeof createContainerServiceSchema>;
 export type UpdateContainerServiceInput = z.infer<typeof updateContainerServiceSchema>;

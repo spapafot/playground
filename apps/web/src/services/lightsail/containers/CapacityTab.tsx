@@ -4,27 +4,16 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useStoredForm } from '../components/use-stored-form';
 import { useContainerPowers } from '../lightsail-queries';
 import { CapacityFields } from './CapacityFields';
-import {
-  DEFAULT_POWER,
-  formatMonthlyCost,
-  formatNodes,
-  formatPowerName,
-  isPowerName,
-} from './containers-format';
+import { DEFAULT_POWER, formatMonthlyCost, isPowerName } from './containers-format';
 import { isContainerServiceTransitional, useUpdateContainerService } from './containers-queries';
-import type { ContainerPowerName, ContainerServiceDetail } from './containers-types';
-
-interface CapacityDraft {
-  power: ContainerPowerName;
-  scale: number;
-}
+import type { ContainerServiceDetail } from './containers-types';
 
 /** The Capacity tab (built without a capture): "Change capacity" with the create form's fields. */
 export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
@@ -32,32 +21,21 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
   const updateService = useUpdateContainerService();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  // Null until the user changes something, so a refetch after the save shows the stored values
-  const [draft, setDraft] = useState<CapacityDraft | null>(null);
-
-  const current: CapacityDraft = {
+  const form = useStoredForm({
     power: isPowerName(service.power) ? service.power : DEFAULT_POWER,
     scale: service.scale,
-  };
-  const shown = draft ?? current;
-  const isChanged = shown.power !== current.power || shown.scale !== current.scale;
+  });
+  const { values: shown, change, isChanged } = form;
   const selectedPower = powers.data?.find((power) => power.name === shown.power);
   const isBusy = isContainerServiceTransitional(service.state);
 
   function save(): void {
-    const update = {
-      ...(shown.power === current.power ? {} : { power: shown.power }),
-      ...(shown.scale === current.scale ? {} : { scale: shown.scale }),
-    };
     updateService.mutate(
-      { name: service.name, update },
+      { name: service.name, update: form.changes },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Changing the capacity of ${service.name} to ${formatPowerName(shown.power)} ${formatNodes(shown.scale)}.`,
-          });
-          setDraft(null);
+          notify({ type: 'success', content: `Changing the capacity of ${service.name}.` });
+          form.markSaved(shown);
         },
         onError: (error) => reportError(error, `Failed to change the capacity of ${service.name}`),
       },
@@ -83,7 +61,7 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
           description="The power specifies the memory, vCPUs, and base cost of each node in your container service. The scale specifies the number of compute nodes in your container service."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!isChanged} onClick={() => setDraft(null)}>
+              <Button disabled={!isChanged} onClick={() => change(form.opened)}>
                 Reset
               </Button>
               <Button
@@ -110,9 +88,9 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
         <CapacityFields
           powers={powers.data}
           power={shown.power}
-          onPowerChange={(power) => setDraft({ ...shown, power })}
+          onPowerChange={(power) => change({ power })}
           scale={shown.scale}
-          onScaleChange={(scale) => setDraft({ ...shown, scale })}
+          onScaleChange={(scale) => change({ scale })}
         />
         {selectedPower && (
           <Box variant="p">
