@@ -5,9 +5,11 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
@@ -18,7 +20,7 @@ import { changedFields } from '../../../utils/changed-fields';
 import { isMissingResource } from '../bedrock-errors';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
-  resolveServiceRoleArn,
+  saveWithServiceRole,
   serviceRoleError,
   suggestRoleName,
   type ServiceRoleChoice,
@@ -32,7 +34,6 @@ import {
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBase, useUpdateKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
-import { asApiError } from './submit-error';
 
 function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
   const navigate = useNavigate();
@@ -52,8 +53,6 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
     roleArn: opened.roleArn,
   });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [saveError, setSaveError] = useState<string>();
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isSameRole = role.mode === 'existing' && role.roleArn === opened.roleArn;
   // A stored value that the form would refuse must not block the other changes
@@ -65,42 +64,42 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
   const shown = hasSubmitted ? errors : null;
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBase.id);
 
-  async function save(): Promise<void> {
-    const roleArn = isSameRole ? opened.roleArn : await resolveServiceRoleArn(role);
-    if (role.mode === 'new') setRole({ mode: 'existing', roleArn });
-    const input = changedFields(opened, { name, description, roleArn });
-    if (Object.keys(input).length === 0) {
-      navigate(detailsPath);
-      return;
-    }
-    const updated = await updateKnowledgeBase.mutateAsync({
-      knowledgeBaseId: knowledgeBase.id,
-      input,
-    });
-    notify({ type: 'success', content: `Knowledge Base ${updated.name} updated.` });
-    navigate(detailsPath);
-  }
+  const saving = useMutation<KnowledgeBase, ApiError>({
+    mutationFn: () => {
+      const save = (roleArn: string) =>
+        updateKnowledgeBase.mutateAsync({
+          knowledgeBaseId: knowledgeBase.id,
+          input: changedFields(opened, { name, description, roleArn }),
+        });
+      return isSameRole ? save(opened.roleArn) : saveWithServiceRole(role, save);
+    },
+  });
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some((message) => message !== null)) return;
-    setSaveError(undefined);
-    setIsSubmitting(true);
-    save()
-      .catch((error: unknown) => setSaveError(asApiError(error).message))
-      .finally(() => setIsSubmitting(false));
+    if (isSameRole && name === opened.name && description === opened.description) {
+      navigate(detailsPath);
+      return;
+    }
+    saving.mutate(undefined, {
+      onSuccess: (updated) => {
+        notify({ type: 'success', content: `Knowledge Base ${updated.name} updated.` });
+        navigate(detailsPath);
+      },
+    });
   }
 
   return (
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit Knowledge Base</Header>}
-        errorText={saveError}
+        errorText={saving.error?.message}
         actions={
           <FormActions
             submitLabel="Save changes"
-            isSubmitting={isSubmitting}
+            isSubmitting={saving.isPending}
             onCancel={() => navigate(detailsPath)}
           />
         }

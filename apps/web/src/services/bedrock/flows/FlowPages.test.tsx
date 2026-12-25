@@ -10,6 +10,11 @@ import {
   renderApp,
 } from '../../../test/test-utils';
 import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../components/bedrock-component-test-utils';
+import {
   flow,
   FLOW_API,
   FLOW_PATH,
@@ -90,15 +95,17 @@ describe('flow list', () => {
     ]);
   });
 
-  it('should show in the dialog why a create failed, and not create the role twice', async () => {
+  it('should show in the dialog why a create failed, and delete the new role again', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockList({
       [`POST ${ROLES_API}`]: { status: 201, body: { role: { arn: ROLE_ARN } } },
       [`POST ${FLOWS_API}`]: { status: 409, body: errorBody('ConflictException', 'Name in use.') },
+      ...DELETE_NEW_ROLE_ROUTE,
     });
     renderApp(FLOWS_PATH);
     const dialog = await openDialog(user, 'Create flow', 'Create flow');
+    await nameNewRole(user);
 
     // Act
     await user.click(dialog.getByRole('button', { name: 'Create flow' }));
@@ -110,7 +117,7 @@ describe('flow list', () => {
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', FLOWS_API)).toHaveLength(2));
-    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
   });
 
   it('should duplicate the selected flow under a new name', async () => {
@@ -214,6 +221,33 @@ describe('flow details', () => {
     // Assert
     expect(await screen.findByText('Flow lc-flow updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', FLOW_API)).toEqual([{ description: '' }]);
+  });
+
+  it('should keep the new role of a flow that was saved but not prepared', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let roleArn = ROLE_ARN;
+    const fetchMock = mockDetails({
+      [`GET ${FLOW_API}`]: () => ({ body: { flow: flow({ roleArn }) } }),
+      [`POST ${ROLES_API}`]: { status: 201, body: { role: { arn: `${ROLE_ARN}-new` } } },
+      [`PATCH ${FLOW_API}`]: ({ body }) => {
+        roleArn = (body as { roleArn: string }).roleArn;
+        const message = 'The flow was saved, but it could not be prepared. Try again.';
+        return { status: 400, body: errorBody('ValidationException', message) };
+      },
+      ...DELETE_NEW_ROLE_ROUTE,
+    });
+    renderApp(FLOW_PATH);
+
+    // Act
+    const dialog = await openDialog(user, 'Edit flow details', 'Edit flow');
+    await user.click(dialog.getByRole('radio', { name: /Create and use a new service role/ }));
+    await nameNewRole(user);
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await dialog.findByText(/The flow was saved/)).toBeInTheDocument();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 0 });
   });
 
   it('should publish a version', async () => {

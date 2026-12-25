@@ -2,14 +2,19 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { openInferenceSelect } from '../../components/bedrock-component-test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+  openInferenceSelect,
+} from '../../components/bedrock-component-test-utils';
 import { API, createJob, JOB_ID, MODEL_OPTIONS, NOVA_PRO_ID } from '../inference-test-data';
 
 const PAGE = '/bedrock/batch-inference/create';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-batch-role';
 
-function mockCreateApi() {
+function mockCreateApi(routes: Parameters<typeof mockApi>[0] = {}) {
   const job = createJob({ status: 'Submitted', records: null });
   return mockApi({
     [API.modelOptions]: { body: MODEL_OPTIONS },
@@ -27,6 +32,7 @@ function mockCreateApi() {
     },
     [`POST ${API.jobs}`]: { status: 201, body: { job } },
     [API.job(JOB_ID)]: { body: { job: createJob() } },
+    ...routes,
   });
 }
 
@@ -66,6 +72,37 @@ describe('CreateBatchInferenceJobPage', () => {
     expect(screen.getByText('Select a model.')).toBeInTheDocument();
     expect(screen.getByText('Enter the S3 location for the output data.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(0);
+  });
+
+  it('should show a refused job above the buttons and delete the new role again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const refusal = 'A job with this name already exists.';
+    const fetchMock = mockCreateApi({
+      [`POST ${API.jobs}`]: { status: 409, body: errorBody('ConflictException', refusal) },
+      ...DELETE_NEW_ROLE_ROUTE,
+    });
+    renderApp(PAGE);
+    await user.type(await screen.findByPlaceholderText('Enter a job name'), 'lc-batch-job');
+    await chooseNovaPro(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Input data S3 location' }),
+      's3://lc-bucket/in/records.jsonl',
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: 'Output data S3 location' }),
+      's3://lc-bucket/out/',
+    );
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create batch inference job' }));
+
+    // Assert
+    // The form's error text and the live region that reads it out
+    expect((await screen.findAllByText(refusal))[0]).toBeVisible();
+    expect(screen.queryByText(/^Failed to create/)).not.toBeInTheDocument();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
   });
 
   it('should create the service role, then the job, and open the job', async () => {

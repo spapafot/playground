@@ -1,9 +1,9 @@
-import type { UseMutationResult } from '@tanstack/react-query';
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { hasErrors } from './form-errors';
-import { resolveServiceRoleArn, type ServiceRoleChoice } from './service-role';
+import { saveWithServiceRole, type ServiceRoleChoice } from './service-role';
 
 interface JobFormOptions<Values, Errors, Input, Job> {
   initialValues: () => Values;
@@ -11,6 +11,8 @@ interface JobFormOptions<Values, Errors, Input, Job> {
   toInput: (values: Values, roleArn: string) => Input;
   createJob: UseMutationResult<Job, ApiError, Input>;
   onCreated: (job: Job) => void;
+  /** For a save that can fail after it stored the role, see saveWithServiceRole. */
+  isRoleInUse?: (roleArn: string) => Promise<boolean>;
 }
 
 /** The state of a form that creates a job. `create` makes the role when it is new, then the job. */
@@ -20,46 +22,28 @@ export function useJobForm<Values extends { serviceRole: ServiceRoleChoice }, Er
   toInput,
   createJob,
   onCreated,
+  isRoleInUse,
 }: JobFormOptions<Values, Errors, Input, Job>) {
   const [values, setValues] = useState(initialValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const [roleError, setRoleError] = useState<string>();
   const errors = validate(values);
+  const submission = useMutation<Job, ApiError, Values>({
+    mutationFn: (submitted) =>
+      saveWithServiceRole(
+        submitted.serviceRole,
+        (roleArn) => createJob.mutateAsync(toInput(submitted, roleArn)),
+        isRoleInUse,
+      ),
+  });
 
   function change(changes: Partial<Values>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  /** Null when the role could not be created. */
-  async function resolveRoleArn(): Promise<string | null> {
-    const { serviceRole } = values;
-    setIsCreatingRole(true);
-    try {
-      // The emulator refuses a role that does not exist, so a new role is created first
-      const roleArn = await resolveServiceRoleArn(serviceRole);
-      if (serviceRole.mode === 'new') {
-        // A retry after a failed create reuses the role instead of creating it again
-        setValues((current) => ({ ...current, serviceRole: { mode: 'existing', roleArn } }));
-      }
-      return roleArn;
-    } catch (error) {
-      setRoleError(`Failed to create the service role: ${(error as ApiError).message}`);
-      return null;
-    } finally {
-      setIsCreatingRole(false);
-    }
-  }
-
-  async function create(): Promise<void> {
+  function create(): void {
     setHasSubmitted(true);
-    if (hasErrors(errors)) return;
-    setRoleError(undefined);
-    createJob.reset();
-    const roleArn = await resolveRoleArn();
-    if (roleArn === null) return;
-    createJob.mutate(toInput(values, roleArn), { onSuccess: onCreated });
+    if (!hasErrors(errors)) submission.mutate(values, { onSuccess: onCreated });
   }
 
   return {
@@ -67,8 +51,8 @@ export function useJobForm<Values extends { serviceRole: ServiceRoleChoice }, Er
     /** Null until the first submit. */
     errors: hasSubmitted ? errors : null,
     change,
-    create: () => void create(),
-    isSubmitting: isCreatingRole || createJob.isPending,
-    errorText: roleError ?? createJob.error?.message,
+    create,
+    isSubmitting: submission.isPending,
+    errorText: submission.error?.message,
   };
 }

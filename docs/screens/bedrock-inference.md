@@ -171,7 +171,7 @@ The console's form was not opened. Playground builds it from the API and console
 - Expandable section "Tags - optional" (collapsed): "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs."
 - Footer: "Cancel", "Create batch inference job" (primary).
 - Playground:
-  - The service role is the shared field ("Create and use a new service role" / "Use an existing service role", convention), with the suggested name `AmazonBedrockExecutionRoleForBatchInference_<suffix>`. A new role is created in IAM before the job (the emulator checks that the role exists).
+  - The service role is the shared field ("Create and use a new service role" / "Use an existing service role", convention), with the suggested name `AmazonBedrockExecutionRoleForBatchInference_<suffix>`. A new role is created in IAM before the job (the emulator checks that the role exists) and deleted again when the job is refused. The refusal shows above the buttons.
   - "Browse S3" picks a bucket; "View" is left out (it opens the S3 console).
   - The input constraint adds (convention): "Enter the S3 URI of a .jsonl file." (see "Emulator behaviour").
   - "Timeout - optional" (convention, not in the capture) sits in the "Job details" container: "The number of hours after which the job times out, from 24 to 168. Leave empty for the default."

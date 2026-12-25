@@ -96,7 +96,7 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 5. Container "Evaluation results" with "Info": "Specify the S3 location", description "This is the folder in the S3 bucket where the results of the model evaluation job are stored.", "S3 URI" (placeholder `s3://output-dataset-bucket/optional-prefix`), "View" (left out), "Browse S3".
 6. Container "KMS key - _Optional_": "By default your evaluation job data is encrypted with an AWS owned KMS key. If you want to use your own KMS key, choose the checkbox below. Then provide the AWS KMS key or ARN you would like to use." Checkbox "Customize encryption settings (advanced)", description "To use the default key, clear this option." Checked: the shared KMS key field.
 7. Container "Amazon Bedrock IAM role - Permissions" with "Info": "IAM permissions", "To access other AWS services and resources your evaluation job needs an IAM role. Choose a role with the right permissions for your evaluation job." The console has the tiles "Create default role" and "Use another role" with "Role name" (`Amazon-Bedrock-IAM-Role-<timestamp>`); Playground keeps its shared service role field with that suggested name.
-8. Footer "Cancel", "Create". A new role is created first; when the job then fails, a retry uses the role that exists. Success (convention): "Evaluation job <name> created." and the job details page.
+8. Footer "Cancel", "Create". A new role is created first and deleted again when the job is refused. Success (convention): "Evaluation job <name> created." and the job details page.
 
 ## Create automatic evaluation using LLM as a judge
 

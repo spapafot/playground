@@ -5,6 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../../components/bedrock-component-test-utils';
+import {
   API,
   createLoggingConfig,
   LOG_GROUP_NAME,
@@ -159,6 +164,61 @@ describe('SettingsPage', () => {
         loaded: null,
       },
     ]);
+  });
+
+  it('should name the new role that stayed when a save over newer settings is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi(null, {
+      ...changedElsewhere({
+        read: `GET ${API.logging}`,
+        save: `PUT ${API.logging}`,
+        before: { loggingConfig: null },
+        after: { loggingConfig: createLoggingConfig({ s3Uri: 's3://lc-other/logs' }) },
+      }),
+      'DELETE /api/bedrock/service-roles/lc-new-role': {
+        status: 409,
+        body: errorBody('DeleteConflict', 'It is attached.'),
+      },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.click(screen.getByRole('radio', { name: 'CloudWatch Logs only' }));
+    await user.click(screen.getByRole('button', { name: /Log group name/ }));
+    await user.click(await screen.findByRole('option', { name: LOG_GROUP_NAME }));
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('S3 location: s3://lc-other/logs')).toBeInTheDocument();
+    const leftover = 'The new service role lc-new-role could not be deleted again: It is attached.';
+    expect((await screen.findAllByText(leftover))[0]).toBeVisible();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
+  it('should delete the new role again when a save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const refusal = 'The log group policy refuses the logs.';
+    const fetchMock = mockSettingsApi(null, {
+      [`PUT ${API.logging}`]: { status: 400, body: errorBody('ValidationException', refusal) },
+      ...DELETE_NEW_ROLE_ROUTE,
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.click(screen.getByRole('radio', { name: 'CloudWatch Logs only' }));
+    await user.click(screen.getByRole('button', { name: /Log group name/ }));
+    await user.click(await screen.findByRole('option', { name: LOG_GROUP_NAME }));
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect((await screen.findAllByText(refusal))[0]).toBeVisible();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
   });
 
   it('should show the saved configuration and turn logging off', async () => {

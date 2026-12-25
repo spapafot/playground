@@ -1,5 +1,7 @@
+import { CreateRoleCommand } from '@aws-sdk/client-iam';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveBedrockContext } from '../bedrock-live-context.js';
 import type { BatchInferenceJobDto } from './batch-inference-service.js';
 import type { InferenceProfileDto } from './inference-profiles-service.js';
 import type { PromptRouterDto } from './prompt-routers-service.js';
@@ -94,6 +96,35 @@ describeLive('Bedrock inference (live)', () => {
     await send(`/s3/buckets/${bucketName}/empty`, 'POST');
     await send(`/s3/buckets/${bucketName}`, 'DELETE');
     await send(`/iam/roles/${roleName}`, 'DELETE');
+  });
+
+  it('should delete a role that it made, and no other', async () => {
+    // Arrange
+    const ownRole = `${roleName}-own`;
+    const otherRole = `${roleName}-other`;
+    const trustPolicy = { Version: '2012-10-17', Statement: [] };
+    await send('/bedrock/service-roles', 'POST', { roleName: ownRole });
+    await createLiveBedrockContext()
+      .iam()
+      .send(
+        new CreateRoleCommand({
+          RoleName: otherRole,
+          AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
+        }),
+      );
+
+    // Act
+    const own = await send(`/bedrock/service-roles/${ownRole}`, 'DELETE');
+    const other = await send(`/bedrock/service-roles/${otherRole}`, 'DELETE');
+    const rolesLeft = await send('/bedrock/service-roles');
+    await send(`/iam/roles/${otherRole}`, 'DELETE');
+
+    // Assert
+    expect(own.status).toBe(HTTP_NO_CONTENT);
+    expect(other.status).toBe(HTTP_BAD_REQUEST);
+    const { roles } = rolesLeft.body as { roles: { name: string }[] };
+    expect(roles.map(({ name }) => name)).not.toContain(ownRole);
+    expect(roles.map(({ name }) => name)).toContain(otherRole);
   });
 
   it('should list the system profiles with their Regions', async () => {

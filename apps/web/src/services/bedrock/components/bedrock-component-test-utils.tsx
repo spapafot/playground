@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, type RenderResult, within } from '@testing-library/react';
+import { render, type RenderResult, screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
+import type { Mock } from 'vitest';
 
 import { NotificationsProvider } from '../../../shell/notifications';
+import { getRequestBodies } from '../../../test/test-utils';
 
 /**
  * Renders one Bedrock component with the providers it needs, for tests that do not need the
@@ -35,4 +37,27 @@ export async function chooseInference(
 ): Promise<void> {
   await openInferenceSelect(user, dialog);
   await user.click(await within(dialog).findByRole('option', { name }));
+}
+
+const ROLES_API = '/api/bedrock/service-roles';
+const NEW_ROLE_NAME = 'lc-new-role';
+
+/** Lets a form delete the role again that nameNewRole named. */
+export const DELETE_NEW_ROLE_ROUTE = {
+  [`DELETE ${ROLES_API}/${NEW_ROLE_NAME}`]: { status: 204 },
+};
+
+/** Replaces the random name of the new service role, so that a test knows which one is deleted. */
+export async function nameNewRole(user: UserEvent): Promise<void> {
+  const roleName = screen.getByRole('textbox', { name: /Service role name/ });
+  await user.clear(roleName);
+  await user.type(roleName, NEW_ROLE_NAME);
+}
+
+/** How often the role that nameNewRole named was made and deleted again. */
+export function countNewRoles(fetchMock: Mock): { made: number; deleted: number } {
+  return {
+    made: getRequestBodies(fetchMock, 'POST', ROLES_API).length,
+    deleted: getRequestBodies(fetchMock, 'DELETE', `${ROLES_API}/${NEW_ROLE_NAME}`).length,
+  };
 }

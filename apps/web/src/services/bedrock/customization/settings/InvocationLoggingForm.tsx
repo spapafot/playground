@@ -17,7 +17,11 @@ import { useNotifications } from '../../../../shell/notifications';
 import { bedrockPaths } from '../../bedrock-paths';
 import { S3LocationField } from '../../components/S3LocationField';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import {
+  RoleLeftBehindError,
+  saveWithServiceRole,
+  suggestRoleName,
+} from '../../components/service-role';
 import {
   customizationKeys,
   useDeleteInvocationLogging,
@@ -118,7 +122,7 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
   const [savedValues] = useState(() => toFormValues(config, defaultRoleName));
   const [values, setValues] = useState<InvocationLoggingFormValues>(savedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const errors = validateLoggingForm(values, savedValues);
   const shownErrors = hasSubmitted ? errors : null;
   const isChanged = !isSameForm(values, savedValues);
@@ -127,26 +131,20 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function resolveRoleArn(): Promise<string | null> {
-    if (!usesCloudWatch(values.destination)) return null;
-    const roleArn = await resolveServiceRoleArn(values.serviceRole);
-    // A failed save must not create the same role again on the next try
-    change({ serviceRole: { mode: 'existing', roleArn } });
-    return roleArn;
-  }
-
   async function save(): Promise<void> {
     if (!values.enabled) {
       await deleteLogging.mutateAsync(undefined);
       notify({ type: 'success', content: 'Model invocation logging turned off.' });
       return;
     }
-    setIsCreatingRole(true);
-    const roleArn = await resolveRoleArn().finally(() => setIsCreatingRole(false));
-    await saveLogging.mutateAsync({
-      ...toInvocationLogging(values, roleArn),
-      loaded: loadedLogging.state,
-    });
+    const saveSettings = (roleArn: string | null) =>
+      saveLogging.mutateAsync({
+        ...toInvocationLogging(values, roleArn),
+        loaded: loadedLogging.state,
+      });
+    await (usesCloudWatch(values.destination)
+      ? saveWithServiceRole(values.serviceRole, saveSettings)
+      : saveSettings(null));
     notify({ type: 'success', content: 'Model invocation logging settings saved.' });
   }
 
@@ -155,12 +153,16 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
     setHasSubmitted(true);
     setSaveError(undefined);
     if (hasLoggingFormErrors(errors)) return;
+    setIsSaving(true);
     try {
       await save();
       onSaved();
     } catch (error) {
       const apiError = error as ApiError;
       if (!loadedLogging.reloadAfter(apiError)) setSaveError(apiError.message);
+      else if (error instanceof RoleLeftBehindError) setSaveError(error.leftover);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -169,11 +171,7 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
       <Form
         errorText={saveError}
         actions={
-          <Button
-            variant="primary"
-            disabled={!isChanged}
-            loading={isCreatingRole || saveLogging.isPending || deleteLogging.isPending}
-          >
+          <Button variant="primary" disabled={!isChanged} loading={isSaving}>
             Save settings
           </Button>
         }

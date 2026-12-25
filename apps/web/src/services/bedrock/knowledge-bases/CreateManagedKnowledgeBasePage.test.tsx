@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../components/bedrock-component-test-utils';
+import {
   DATA_SOURCES_API,
   KB_API,
   KB_DETAIL_API,
@@ -160,7 +165,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
     ).toBeInTheDocument();
   });
 
-  it('should keep the new role for a second submit after the Knowledge Base failed', async () => {
+  it('should delete the new role again when the Knowledge Base is refused', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -168,11 +173,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
         status: 201,
         body: { role: { name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null } },
       },
-      [`GET ${ROLES_API}`]: {
-        body: {
-          roles: [{ name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null }],
-        },
-      },
+      ...DELETE_NEW_ROLE_ROUTE,
       [`POST ${KB_API}`]: {
         status: 409,
         body: errorBody('ConflictException', 'A knowledge base with the name already exists.'),
@@ -180,6 +181,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
     });
     renderApp(CREATE_PATH);
     await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
+    await nameNewRole(user);
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
     const refusal = 'A knowledge base with the name already exists.';
     expect((await screen.findAllByText(refusal)).length).toBeGreaterThan(0);
@@ -189,6 +191,6 @@ describe('CreateManagedKnowledgeBasePage', () => {
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2));
-    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
   });
 });

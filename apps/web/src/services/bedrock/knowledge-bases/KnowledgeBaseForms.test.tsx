@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../components/bedrock-component-test-utils';
 import {
   DATA_SOURCE_API,
   DATA_SOURCES_API,
@@ -42,6 +47,31 @@ function knowledgeBaseRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
 }
 
 describe('EditKnowledgeBasePage', () => {
+  it('should delete the new role again when the save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const refusal = 'A Knowledge Base cannot change its role now.';
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        'POST /api/bedrock/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+        [`PATCH ${KB_DETAIL_API}`]: { status: 409, body: errorBody('ConflictException', refusal) },
+        ...DELETE_NEW_ROLE_ROUTE,
+      }),
+    );
+    renderApp(`${KB_PATH}/edit`);
+    await user.click(
+      await screen.findByRole('radio', { name: /Create and use a new service role/ }),
+    );
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect((await screen.findAllByText(refusal))[0]).toBeInTheDocument();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
   it('should save the name and clear the description, keeping the role', async () => {
     // Arrange
     const user = userEvent.setup();

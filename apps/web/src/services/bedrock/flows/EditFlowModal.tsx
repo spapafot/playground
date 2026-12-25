@@ -12,6 +12,7 @@ import {
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useJobForm } from '../components/use-job-form';
 import { ROLE_NAME_PREFIX, validateFlowDescription, validateFlowName } from './flow-form';
+import { flowApi } from './flow-api';
 import { useUpdateFlow } from './flow-queries';
 import type { Flow } from './flow-types';
 import { FlowNameFields } from './FlowNameFields';
@@ -47,6 +48,8 @@ export function EditFlowModal({ flow, onDismiss }: EditFlowModalProps) {
     toInput: ({ name, description }, roleArn) =>
       changedFields(opened, { name, description, roleArn }),
     createJob: useUpdateFlow(flow.id),
+    // A flow that was saved but could not be prepared answers an error too
+    isRoleInUse: async (roleArn) => (await flowApi.get(flow.id)).roleArn === roleArn,
     onCreated: ({ name }) => {
       notify({ type: 'success', content: `Flow ${name} updated.` });
       onDismiss();

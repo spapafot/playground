@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../../test/test-utils';
 import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../../../components/bedrock-component-test-utils';
+import {
   API,
   createEvaluationRoutes,
   NOVA_PRO_ID,
@@ -79,18 +84,20 @@ describe('CreateProgrammaticEvaluationPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(0);
   });
 
-  it('should show why a create failed and reuse the new role on a retry', async () => {
+  it('should show why a create failed and delete the new role again', async () => {
     // Arrange
     const user = userEvent.setup();
     const message = 'an evaluation job named lc-eval already exists';
     const fetchMock = mockApi({
       ...createEvaluationRoutes(),
       [`POST ${API.jobs}`]: { status: 409, body: errorBody('ConflictException', message) },
+      ...DELETE_NEW_ROLE_ROUTE,
     });
     renderApp(CREATE_PATH);
     await screen.findByRole('textbox', { name: 'Evaluation name' });
     await selectNovaPro(user, 'Select model');
     fill(OUTPUT_FIELD, 's3://lc-bucket/results/');
+    await nameNewRole(user);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create' }));
@@ -99,7 +106,7 @@ describe('CreateProgrammaticEvaluationPage', () => {
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(2));
-    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(1);
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
   });
 });
 

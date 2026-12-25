@@ -1,8 +1,13 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../../components/bedrock-component-test-utils';
 import { API, NOVA_MICRO_ID, ROLE_ARN } from '../customization-test-data';
 import { chooseVpc, createJobRoutes, fill, selectModel } from '../form/customization-test-steps';
 
@@ -123,17 +128,19 @@ describe('CreateFineTuningJobPage', () => {
     expect(screen.getByText('Choose at least one subnet.')).toBeInTheDocument();
   });
 
-  it('should not create the role again when a retry follows a failed create', async () => {
+  it('should delete the new role again when the job is refused', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockApi(
-      createJobRoutes({
+    const fetchMock = mockApi({
+      ...createJobRoutes({
         status: 409,
         body: errorBody('ConflictException', 'a job named lc-job already exists'),
       }),
-    );
+      ...DELETE_NEW_ROLE_ROUTE,
+    });
     await openForm();
     await fillRequiredFields(user);
+    await nameNewRole(user);
     await user.click(screen.getByRole('button', { name: 'Create job' }));
     // The form's error text and the live region that reads it out
     expect((await screen.findAllByText(/already exists/))[0]).toBeVisible();
@@ -142,8 +149,8 @@ describe('CreateFineTuningJobPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create job' }));
 
     // Assert
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(2);
-    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(1);
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)[1]).toMatchObject({ roleArn: ROLE_ARN });
   });
 });

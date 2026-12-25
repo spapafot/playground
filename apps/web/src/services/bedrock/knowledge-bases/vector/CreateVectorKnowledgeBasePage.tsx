@@ -34,7 +34,7 @@ export function CreateVectorKnowledgeBasePage() {
   const [activeStep, setActiveStep] = useState<number>(VECTOR_KB_STEP.details);
   // A step shows its errors once the user has tried to leave it
   const [checkedSteps, setCheckedSteps] = useState<ReadonlySet<number>>(new Set());
-  const creation = useKnowledgeBaseCreation((role) => change({ role }));
+  const creation = useKnowledgeBaseCreation();
   const errors = validateVectorKnowledgeBase(values);
 
   function change(changes: Partial<VectorKnowledgeBaseValues>): void {

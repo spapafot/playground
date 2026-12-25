@@ -1,7 +1,7 @@
 import { isS3Uri } from '../../components/s3-location';
 import type { ModelSelection } from '../../components/model-selection';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
-import type { ModelInvocationType } from '../inference-types';
+import type { CreateBatchInferenceJobInput, ModelInvocationType } from '../inference-types';
 
 export const MAX_JOB_NAME_LENGTH = 63;
 export const MIN_TIMEOUT_HOURS = 24;
@@ -80,11 +80,23 @@ export function validateBatchJobForm(values: BatchJobFormValues): BatchJobFormEr
   };
 }
 
-export function hasBatchJobFormErrors(errors: BatchJobFormErrors): boolean {
-  return Object.values(errors).some((error) => error !== null);
-}
-
 export function parseTimeout(timeoutHours: string): number | undefined {
   const text = timeoutHours.trim();
   return text ? Number(text) : undefined;
+}
+
+/** Call it on a form without errors. */
+export function toBatchJobInput(
+  values: BatchJobFormValues,
+  roleArn: string,
+): CreateBatchInferenceJobInput {
+  return {
+    jobName: values.jobName,
+    modelId: values.model?.invocationId ?? '',
+    invocationType: values.invocationType,
+    inputS3Uri: values.inputS3Uri,
+    outputS3Uri: values.outputS3Uri,
+    roleArn,
+    timeoutHours: parseTimeout(values.timeoutHours),
+  };
 }

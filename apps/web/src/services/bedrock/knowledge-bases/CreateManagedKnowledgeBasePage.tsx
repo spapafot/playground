@@ -11,7 +11,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import { toTagMap, type TagDraft } from '../../../utils/tags';
+import { validateBedrockTags } from '../components/bedrock-tags';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
   serviceRoleError,
@@ -55,7 +56,7 @@ function createDefaultValues(roleName: string): FormValues {
 /** Create Managed Knowledge Base (KB), from 26-create-managed-knowledge-base.html. */
 export function CreateManagedKnowledgeBasePage() {
   const navigate = useNavigate();
-  const creation = useKnowledgeBaseCreation((role) => change({ role }));
+  const creation = useKnowledgeBaseCreation();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [values, setValues] = useState<FormValues>(() => createDefaultValues(defaultRoleName));
   const [isAdditionalExpanded, setIsAdditionalExpanded] = useState(false);
@@ -67,7 +68,7 @@ export function CreateManagedKnowledgeBasePage() {
     name: validateResourceName(values.name),
     description: validateDescription(values.description),
     role: serviceRoleError(values.role),
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
     dataSourceName: validateResourceName(dataSourceName),
     s3Uri: validateS3Uri(values.s3Uri),
   };

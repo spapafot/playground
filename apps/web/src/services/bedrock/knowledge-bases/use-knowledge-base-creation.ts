@@ -1,14 +1,16 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { bedrockKeys } from '../bedrock-queries';
-import { resolveServiceRoleArn, type ServiceRoleChoice } from '../components/service-role';
+import { saveWithServiceRole, type ServiceRoleChoice } from '../components/service-role';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useCreateKnowledgeBase } from './knowledge-bases-queries';
-import type { CreateDataSourceInput, CreateKnowledgeBaseInput } from './knowledge-bases-types';
-import { asApiError } from './submit-error';
+import type {
+  CreateDataSourceInput,
+  CreateKnowledgeBaseInput,
+  KnowledgeBase,
+} from './knowledge-bases-types';
 
 interface NewKnowledgeBase {
   role: ServiceRoleChoice;
@@ -18,43 +20,40 @@ interface NewKnowledgeBase {
 
 /**
  * Creates the role when it is new, then the Knowledge Base and its first data source, and opens
- * the Knowledge Base. `onRoleCreated` gets the role as an existing one: a second submit after a
- * later failure must not create it again.
+ * the Knowledge Base. Nothing stays when the Knowledge Base is refused.
  */
-export function useKnowledgeBaseCreation(onRoleCreated: (role: ServiceRoleChoice) => void) {
+export function useKnowledgeBaseCreation() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createKnowledgeBase = useCreateKnowledgeBase();
   const createDataSource = useCreateDataSource();
-  const [isCreating, setIsCreating] = useState(false);
-  const [errorText, setErrorText] = useState<string>();
-
-  async function createAll({ role, toKnowledgeBase, dataSource }: NewKnowledgeBase) {
-    const roleArn = await resolveServiceRoleArn(role);
-    if (role.mode === 'new') {
-      onRoleCreated({ mode: 'existing', roleArn });
-      void queryClient.invalidateQueries({ queryKey: bedrockKeys.serviceRoles });
-    }
-    const knowledgeBase = await createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn));
-    try {
-      await createDataSource.mutateAsync({ knowledgeBaseId: knowledgeBase.id, input: dataSource });
-    } catch (error) {
-      // The Knowledge Base exists and its page can add the data source, so the form is done
-      reportError(asApiError(error), 'Failed to create the data source');
-    }
-    notify({ type: 'success', content: `Knowledge Base ${knowledgeBase.name} created.` });
-    navigate(knowledgeBasesPaths.knowledgeBase(knowledgeBase.id));
-  }
+  const creation = useMutation<KnowledgeBase, ApiError, NewKnowledgeBase>({
+    mutationFn: async ({ role, toKnowledgeBase, dataSource }) => {
+      const knowledgeBase = await saveWithServiceRole(role, (roleArn) =>
+        createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn)),
+      );
+      try {
+        await createDataSource.mutateAsync({
+          knowledgeBaseId: knowledgeBase.id,
+          input: dataSource,
+        });
+      } catch (error) {
+        // The Knowledge Base exists and its page can add the data source, so the form is done
+        reportError(error as ApiError, 'Failed to create the data source');
+      }
+      return knowledgeBase;
+    },
+  });
 
   function create(knowledgeBase: NewKnowledgeBase): void {
-    setErrorText(undefined);
-    setIsCreating(true);
-    createAll(knowledgeBase)
-      .catch((error: unknown) => setErrorText(asApiError(error).message))
-      .finally(() => setIsCreating(false));
+    creation.mutate(knowledgeBase, {
+      onSuccess: ({ id, name }) => {
+        notify({ type: 'success', content: `Knowledge Base ${name} created.` });
+        navigate(knowledgeBasesPaths.knowledgeBase(id));
+      },
+    });
   }
 
-  return { create, isCreating, errorText };
+  return { create, isCreating: creation.isPending, errorText: creation.error?.message };
 }

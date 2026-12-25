@@ -10,6 +10,11 @@ import {
   renderApp,
 } from '../../../../test/test-utils';
 import {
+  countNewRoles,
+  DELETE_NEW_ROLE_ROUTE,
+  nameNewRole,
+} from '../../components/bedrock-component-test-utils';
+import {
   dataSource,
   DATA_SOURCES_API,
   dataSourceWithSync,
@@ -54,10 +59,14 @@ async function next(user: UserEvent): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Next' }));
 }
 
-async function openStorageStep(user: UserEvent): Promise<void> {
+async function openStorageStep(
+  user: UserEvent,
+  fillRole?: (user: UserEvent) => Promise<void>,
+): Promise<void> {
   renderApp(CREATE_PATH);
   await screen.findByRole('textbox', { name: 'KB name' });
   fill('KB name', 'hr-docs');
+  await fillRole?.(user);
   await next(user);
   await screen.findByRole('textbox', { name: 'S3 URI' });
   fill('S3 URI', 's3://lc-docs/');
@@ -166,15 +175,16 @@ describe('CreateVectorKnowledgeBasePage', () => {
     expect(screen.queryByRole('button', { name: 'Select model' })).not.toBeInTheDocument();
   });
 
-  it('should show a refused save on the last step and reuse the new role', async () => {
+  it('should show a refused save on the last step and delete the new role again', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(
       routes({
         [`POST ${KB_API}`]: { status: 409, body: errorBody('ConflictException', REFUSAL) },
+        ...DELETE_NEW_ROLE_ROUTE,
       }),
     );
-    await openStorageStep(user);
+    await openStorageStep(user, nameNewRole);
     await selectEmbeddingModel(user, TITAN_V2.modelName);
     await next(user);
     await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
@@ -185,7 +195,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2));
-    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toHaveLength(0);
   });
 
