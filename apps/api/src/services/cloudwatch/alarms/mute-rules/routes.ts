@@ -15,13 +15,19 @@ const MUTE_RULE_NAME_PATTERN = /^[^\p{Cc}]+$/u;
 /** cron() with five fields, or at() to the minute; the emulator checks the fields themselves. */
 const SCHEDULE_EXPRESSION_PATTERN = /^(cron\(\S+( \S+){4}\)|at\(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\))$/;
 
+/** As the dates of a stored rule are written, which an edit is compared with. */
+function toIsoInstant(text: string): string {
+  return new Date(text).toISOString();
+}
+
 /** CloudWatch takes mute rule dates to the minute and refuses seconds. */
 const wholeMinuteDate = z.iso
   .datetime({ offset: true })
   .refine(
     (text) => new Date(text).getTime() % (SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND) === 0,
     { message: 'Mute rule dates take whole minutes, without seconds' },
-  );
+  )
+  .transform(toIsoInstant);
 
 const muteRuleSettings = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
@@ -59,8 +65,8 @@ const loadedMuteRule = z.object({
   duration: z.string(),
   timezone: z.string().optional(),
   alarmNames: z.array(z.string()),
-  startDate: z.string().optional(),
-  expireDate: z.string().optional(),
+  startDate: z.iso.datetime({ offset: true }).transform(toIsoInstant).optional(),
+  expireDate: z.iso.datetime({ offset: true }).transform(toIsoInstant).optional(),
 });
 
 const updateMuteRuleSchema = muteRuleSettings

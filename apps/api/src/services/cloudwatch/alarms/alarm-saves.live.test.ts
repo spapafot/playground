@@ -180,6 +180,48 @@ describeLive('Alarm saves keep what the form does not show, against the emulator
     expect(await readAlarm(name)).toEqual({ ...before, Threshold: 20 });
   });
 
+  it('should save an alarm with a statistic that Playground does not offer', async () => {
+    // Arrange
+    const name = uniqueName(PREFIX);
+    await getCloudWatch().send(
+      new PutMetricAlarmCommand({
+        AlarmName: name,
+        Namespace: NAMESPACE,
+        MetricName: 'Load',
+        ExtendedStatistic: 'tm99',
+        Period: 60,
+        EvaluationPeriods: 1,
+        DatapointsToAlarm: 1,
+        Threshold: 10,
+        ComparisonOperator: 'GreaterThanThreshold',
+        TreatMissingData: 'missing',
+      }),
+    );
+    createdAlarms.push(name);
+    const before = await readAlarm(name);
+    const loaded = {
+      namespace: NAMESPACE,
+      metricName: 'Load',
+      dimensions: [],
+      statistic: 'tm99',
+      period: 60,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      threshold: 10,
+      comparisonOperator: 'GreaterThanThreshold',
+      treatMissingData: 'missing',
+      ...NO_ACTIONS,
+    };
+
+    // Act
+    const saved = await save(`alarms/${name}`, { ...loaded, threshold: 20, loaded });
+    const refused = await save(`alarms/${name}`, { ...loaded, statistic: 'tm98', loaded });
+
+    // Assert
+    expect([saved, refused]).toEqual([200, 400]);
+    expect(await readAlarm(name)).toEqual({ ...before, Threshold: 20 });
+  });
+
   it('should keep the rule that a composite alarm was given meanwhile', async () => {
     // Arrange
     const child = uniqueName(PREFIX);

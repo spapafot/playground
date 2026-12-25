@@ -221,4 +221,40 @@ describe('log settings routes', () => {
     expect(response.status).toBe(200);
     expect(service.updateRule).toHaveBeenCalledWith('top', settings, undefined);
   });
+
+  it('should read one rule and save it with a stored log group pattern', async () => {
+    // Arrange
+    const service = {
+      getRule: vi.fn().mockResolvedValue({ name: 'top' }),
+      updateRule: vi.fn().mockResolvedValue({ name: 'top' }),
+    };
+    const routes = createContributorInsightsRoutes(
+      service as unknown as ContributorInsightsService,
+    );
+    const loaded = {
+      logGroupNames: ['API-Gateway-*'],
+      logFormat: 'JSON',
+      keys: ['$.user'],
+      aggregateOn: 'Count',
+      filters: [],
+      enabled: true,
+    };
+    const edited = { ...loaded, keys: ['$.level'] };
+    const rulePath = '/contributor-insights-rules/top';
+
+    // Act
+    const read = await call(routes, rulePath, 'GET');
+    const saved = await call(routes, rulePath, 'PUT', { ...edited, loaded });
+    const typed = await call(routes, rulePath, 'PUT', {
+      ...edited,
+      logGroupNames: ['Orders-*'],
+      loaded,
+    });
+
+    // Assert
+    expect(read.body).toEqual({ rule: { name: 'top' } });
+    expect(saved.status).toBe(200);
+    expect(service.updateRule).toHaveBeenCalledWith('top', edited, loaded);
+    expect(typed.status).toBe(400);
+  });
 });

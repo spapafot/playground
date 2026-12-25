@@ -511,6 +511,33 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     expect((await app.request(`${rulePath}-missing`)).status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should turn a recurring mute rule with a start date into a one-time rule', async () => {
+    // Arrange: the dates as the form writes them, without milliseconds
+    const target = await createMetricAlarm();
+    const name = uniqueName('lc-eve-mute');
+    const rulePath = `/api/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
+    const shared = { duration: 'PT2H', timezone: 'UTC', alarmNames: [target] };
+    const loaded = {
+      ...shared,
+      expression: 'cron(0 2 * * *)',
+      startDate: '2030-01-01T00:00:00Z',
+    };
+    await sendJson('/api/cloudwatch/alarm-mute-rules', 'POST', { name, ...loaded });
+    createdMuteRules.push(name);
+
+    // Act
+    const edited = await sendJson(rulePath, 'PUT', {
+      ...shared,
+      expression: 'at(2030-06-01T18:30)',
+      loaded,
+    });
+
+    // Assert
+    expect(edited.status).toBe(200);
+    const { muteRule } = await readJson<{ muteRule: MuteRuleDetail }>(rulePath);
+    expect(muteRule).toMatchObject({ expression: 'at(2030-06-01T18:30)', startDate: null });
+  });
+
   it('should change only the edited fields of a mute rule that changed meanwhile', async () => {
     // Arrange
     const [target, added] = [await createMetricAlarm(), await createMetricAlarm()];

@@ -147,34 +147,32 @@ const MAX_INSIGHTS_QUERY_LENGTH = 2048;
 // A Metrics Insights query is one SELECT statement
 const INSIGHTS_QUERY_PATTERN = /^\s*SELECT\s/i;
 
-const queryAlarmSettings = z
-  .object({
-    description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-    query: z
-      .string()
-      .trim()
-      .min(1)
-      .max(MAX_INSIGHTS_QUERY_LENGTH)
-      .regex(INSIGHTS_QUERY_PATTERN, 'A Metrics Insights query starts with SELECT'),
-    label: z.string().max(MAX_NAME_LENGTH).optional(),
-    period: alarmPeriod,
-    evaluationPeriods: z.number().int().min(1),
-    datapointsToAlarm: z.number().int().min(1),
-    threshold: z.number(),
-    comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
-    wallClockWindow: metricAlarmSettings.shape.wallClockWindow,
-    warmUp: metricAlarmSettings.shape.warmUp,
-    treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
-    actionsEnabled: z.boolean().optional(),
-    alarmActions: actionArns,
-    okActions: actionArns,
-    insufficientDataActions: actionArns,
-  })
-  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
+const queryAlarmSettings = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_INSIGHTS_QUERY_LENGTH)
+    .regex(INSIGHTS_QUERY_PATTERN, 'A Metrics Insights query starts with SELECT'),
+  label: z.string().max(MAX_NAME_LENGTH).optional(),
+  period: alarmPeriod,
+  evaluationPeriods: z.number().int().min(1),
+  datapointsToAlarm: z.number().int().min(1),
+  threshold: z.number(),
+  comparisonOperator: z.enum(STATIC_COMPARISON_OPERATORS),
+  wallClockWindow: metricAlarmSettings.shape.wallClockWindow,
+  warmUp: metricAlarmSettings.shape.warmUp,
+  treatMissingData: z.enum(TREAT_MISSING_DATA_VALUES),
+  actionsEnabled: z.boolean().optional(),
+  alarmActions: actionArns,
+  okActions: actionArns,
+  insufficientDataActions: actionArns,
+});
 
-const createQueryAlarmSchema = queryAlarmSettings.and(
-  z.object({ name: alarmName, tags: alarmTags.optional() }),
-);
+const createQueryAlarmSchema = queryAlarmSettings
+  .extend({ name: alarmName, tags: alarmTags.optional() })
+  .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options);
 
 const createAlarmSchema = metricAlarmSettings
   .extend({ name: alarmName, tags: alarmTags.optional() })
@@ -182,18 +180,35 @@ const createAlarmSchema = metricAlarmSettings
   .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
 
+/** An alarm made elsewhere can hold another statistic, such as tm99, and any math. */
+const loadedMath = z.object({
+  expression: z.string(),
+  label: z.string().optional(),
+  metrics: z.array(
+    z.object({
+      id: z.string(),
+      namespace: z.string(),
+      metricName: z.string(),
+      dimensions: metricDimensions,
+      statistic: z.string(),
+    }),
+  ),
+});
 /**
  * The settings that the page was filled from: the save then changes only what differs from them.
  * An edit can turn an alarm on a metric into one on a query, so both routes take both kinds.
  */
-const loadedAlarmSettings = z.object({
-  loaded: z.union([metricAlarmSettings, queryAlarmSettings]).optional(),
-});
+const loadedAlarmSettings = z.union([
+  metricAlarmSettings.extend({ statistic: z.string(), math: loadedMath.optional() }),
+  queryAlarmSettings.extend({ query: z.string() }),
+]);
 
-const updateQueryAlarmSchema = queryAlarmSettings.and(loadedAlarmSettings);
+const updateQueryAlarmSchema = editBody(queryAlarmSettings.shape, loadedAlarmSettings).refine(
+  datapointsWithinPeriods.check,
+  datapointsWithinPeriods.options,
+);
 
-const updateAlarmSchema = metricAlarmSettings
-  .extend(loadedAlarmSettings.shape)
+const updateAlarmSchema = editBody(metricAlarmSettings.shape, loadedAlarmSettings)
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
   .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { logGroupName } from '../logs/routes.js';
 import {
   type ContributorInsightsService,
@@ -62,10 +63,11 @@ const loadedRule = ruleSettings.extend({
     }),
   ),
 });
-const updateRuleSchema = ruleSettings
-  // What the form was opened with: only what differs from it is saved
-  .extend({ loaded: loadedRule.optional() })
-  .refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
+/** `loaded` is what the form was opened with: only what differs from it is saved. */
+const updateRuleSchema = editBody(ruleSettings.shape, loadedRule).refine(
+  sumNeedsValueField,
+  VALUE_FIELD_ISSUE,
+);
 
 const ruleStateSchema = z.object({ enabled: z.boolean() });
 
@@ -92,6 +94,9 @@ export function createContributorInsightsRoutes(service: ContributorInsightsServ
       const rule = await service.createRule(context.req.valid('json'));
       return context.json({ rule }, 201);
     })
+    .get('/contributor-insights-rules/:rule', async (context) =>
+      context.json({ rule: await service.getRule(context.req.param('rule')) }),
+    )
     .put(
       '/contributor-insights-rules/:rule',
       validate('json', updateRuleSchema),

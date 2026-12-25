@@ -324,6 +324,7 @@ export function createContributorInsightsService(clients: LogSettingsClients) {
   return {
     listRules,
     listRulesOfLogGroup,
+    getRule,
     createRule,
     updateRule,
     setRuleEnabled,

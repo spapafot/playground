@@ -42,6 +42,7 @@ const cloudwatch = clients.provider('log-setting-saves-cw', (base) => new CloudW
 const group = `/lc-eve/${uniqueName('saves')}`;
 const groupPath = `/log-groups/${encodeURIComponent(group)}`;
 const ruleName = uniqueName('lc-eve-rule');
+const ruleNames = [ruleName];
 
 async function call(path: string, method = 'GET', body?: unknown) {
   const response = await app.request(`/api/cloudwatch${path}`, {
@@ -70,7 +71,7 @@ describeLive('Log setting saves against the emulator', () => {
     if (detectorArn) {
       await logs().send(new DeleteLogAnomalyDetectorCommand({ anomalyDetectorArn: detectorArn }));
     }
-    await cloudwatch().send(new DeleteInsightRulesCommand({ RuleNames: [ruleName] }));
+    await cloudwatch().send(new DeleteInsightRulesCommand({ RuleNames: ruleNames }));
     await logs().send(new DeleteLogGroupCommand({ logGroupName: group }));
     if (functionName) await lambda.deleteLoggingFunction(functionName);
   }, LAMBDA_LIVE_TEST_TIMEOUT_MS);
@@ -287,6 +288,37 @@ describeLive('Log setting saves against the emulator', () => {
         ...definition,
         Contribution: { ...definition.Contribution, Keys: ['Ip', 'Bytes'] },
       },
+    });
+  });
+
+  it('should refuse another sum when it changed elsewhere, and save it over the new one', async () => {
+    // Arrange
+    const name = uniqueName('lc-eve-sum');
+    ruleNames.push(name);
+    const path = `/contributor-insights-rules/${name}`;
+    const rule = {
+      logGroupNames: [group],
+      logFormat: 'JSON',
+      keys: ['$.user'],
+      aggregateOn: 'Sum',
+      filters: [],
+      enabled: true,
+    };
+    const loaded = { ...rule, valueField: '$.bytes' };
+    await call('/contributor-insights-rules', 'POST', { ...loaded, name });
+    await saved(path, { ...loaded, valueField: '$.elsewhere', loaded });
+    const edited = { ...rule, aggregateOn: 'Count' };
+
+    // Act
+    const refused = await call(path, 'PUT', { ...edited, loaded });
+    const { rule: stored } = (await call(path)).body as { rule: Record<string, unknown> };
+    await saved(path, { ...edited, loaded: { ...loaded, valueField: stored.valueField } });
+
+    // Assert
+    expect(refused.status).toBe(HTTP_CONFLICT);
+    expect(stored).toMatchObject({ aggregateOn: 'Sum', valueField: '$.elsewhere' });
+    expect((await call(path)).body).toMatchObject({
+      rule: { aggregateOn: 'Count', valueField: null },
     });
   });
 

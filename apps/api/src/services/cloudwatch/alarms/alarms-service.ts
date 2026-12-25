@@ -24,7 +24,7 @@ import {
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
-import { isPercentile } from '../metrics/metric-statistics.js';
+import { isBasicStatistic, isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
 import {
   alarmSubject,
@@ -270,14 +270,16 @@ function alarmMetricFields(
       Threshold: settings.threshold,
     };
   }
-  const percentile = isPercentile(settings.statistic);
+  const { statistic } = settings;
+  const isBasic = isBasicStatistic(statistic);
   return {
     Namespace: settings.namespace,
     MetricName: settings.metricName,
     Dimensions: toSdkDimensions(settings.dimensions),
-    Statistic: percentile ? undefined : (settings.statistic as MetricAlarm['Statistic']),
-    ExtendedStatistic: percentile ? settings.statistic : undefined,
-    EvaluateLowSampleCountPercentile: percentile
+    Statistic: isBasic ? (statistic as MetricAlarm['Statistic']) : undefined,
+    // A percentile, or another one that the alarm was made with elsewhere, such as tm99
+    ExtendedStatistic: isBasic ? undefined : statistic,
+    EvaluateLowSampleCountPercentile: isPercentile(statistic)
       ? current?.EvaluateLowSampleCountPercentile
       : undefined,
     Period: settings.period,

@@ -97,6 +97,25 @@ describe('saves of an alarm', () => {
       });
     });
 
+    it('should keep a statistic that Playground does not offer', async () => {
+      // Arrange
+      storeMetricAlarm({
+        ...EVALUATION,
+        Namespace: 'Orders',
+        MetricName: 'Latency',
+        ExtendedStatistic: 'tm99',
+        Period: 60,
+      });
+      const loaded = { ...settings, statistic: 'tm99' };
+
+      // Act
+      await service.updateAlarm(ALARM_NAME, { ...loaded, threshold: 20 }, loaded);
+
+      // Assert
+      expect(savedMetricAlarm()).toMatchObject({ ExtendedStatistic: 'tm99', Threshold: 20 });
+      expect(savedMetricAlarm()?.Statistic).toBeUndefined();
+    });
+
     it('should drop the setting for percentiles together with the percentile', async () => {
       // Arrange
       storeMetricAlarm({
