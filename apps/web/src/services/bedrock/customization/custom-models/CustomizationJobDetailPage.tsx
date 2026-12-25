@@ -14,7 +14,11 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { DataContainer, HyperparametersContainer } from '../components/CustomizationDetails';
+import {
+  DataContainer,
+  HyperparametersContainer,
+  VpcContainer,
+} from '../components/CustomizationDetails';
 import { OutputModelLink } from '../components/OutputModelLink';
 import { StatusCell } from '../../components/StatusCell';
 import { useBaseModels } from '../components/use-base-models';
@@ -50,6 +54,7 @@ function JobContent({ job }: { job: CustomizationJob }) {
             { label: 'Source model', value: baseModels.name(job.baseModelId) },
             { label: 'Custom model name', value: <OutputModelLink job={job} /> },
             { label: 'Service role', value: job.roleArn ?? EMPTY_VALUE },
+            { label: 'KMS key', value: job.kmsKeyArn ?? 'AWS owned key' },
             { label: 'Creation time', value: formatDateTime(job.creationTime) },
             { label: 'Last modified time', value: formatDateTime(job.lastModifiedTime) },
             { label: 'End time', value: formatDateTime(job.endTime) },
@@ -62,6 +67,7 @@ function JobContent({ job }: { job: CustomizationJob }) {
         outputDataS3Uri={job.outputDataS3Uri}
       />
       <HyperparametersContainer hyperParameters={job.hyperParameters} />
+      {job.vpc && <VpcContainer vpc={job.vpc} />}
     </SpaceBetween>
   );
 }

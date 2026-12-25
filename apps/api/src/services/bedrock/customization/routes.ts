@@ -33,6 +33,10 @@ const MODEL_NAME_PATTERN = /^([0-9a-zA-Z][_-]?)+$/;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const HYPERPARAMETER_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9]*$/;
+const SUBNET_ID_PATTERN = /^subnet-[0-9a-zA-Z]+$/;
+const SECURITY_GROUP_ID_PATTERN = /^sg-[0-9a-zA-Z]+$/;
+const MAX_SUBNETS = 16;
+const MAX_SECURITY_GROUPS = 5;
 // CloudWatch Logs' pattern for log group names
 const LOG_GROUP_NAME_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 
@@ -52,6 +56,15 @@ const copyModelSchema = z.object({
   kmsKeyArn: kmsKeyArnSchema.optional(),
 });
 
+/** Bedrock's limits: up to 16 subnets and 5 security groups, both needed. */
+const jobVpcSchema = z.object({
+  subnetIds: z.array(z.string().regex(SUBNET_ID_PATTERN)).min(1).max(MAX_SUBNETS),
+  securityGroupIds: z
+    .array(z.string().regex(SECURITY_GROUP_ID_PATTERN))
+    .min(1)
+    .max(MAX_SECURITY_GROUPS),
+});
+
 const createFineTuningJobSchema = z.object({
   jobName: z
     .string()
@@ -69,6 +82,8 @@ const createFineTuningJobSchema = z.object({
       z.string().min(1).max(MAX_HYPERPARAMETER_LENGTH),
     )
     .default({}),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
+  vpc: jobVpcSchema.optional(),
 });
 
 /** The settings as GET /invocation-logging answers them; null while logging is off. */

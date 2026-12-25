@@ -57,6 +57,11 @@ export interface CustomizationJobSummary {
   endTime: string | null;
 }
 
+export interface JobVpc {
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
 export interface CustomizationJob extends CustomizationJobSummary {
   roleArn: string | null;
   failureMessage: string | null;
@@ -64,16 +69,24 @@ export interface CustomizationJob extends CustomizationJobSummary {
   trainingDataS3Uri: string | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
+  kmsKeyArn: string | null;
+  vpc: JobVpc | null;
 }
 
-export interface CreateFineTuningJobInput {
+/** What the jobs of every customization type take. */
+export interface CommonJobInput {
   jobName: string;
   customModelName: string;
-  baseModelIdentifier: string;
   roleArn: string;
+  outputDataS3Uri: string;
+  kmsKeyArn?: string;
+  vpc?: JobVpc;
+}
+
+export interface CreateFineTuningJobInput extends CommonJobInput {
+  baseModelIdentifier: string;
   trainingDataS3Uri: string;
   validationDataS3Uri?: string;
-  outputDataS3Uri: string;
   hyperParameters: Record<string, string>;
 }
 

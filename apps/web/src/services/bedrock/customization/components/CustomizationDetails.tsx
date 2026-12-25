@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatHyperparameterName, sortHyperparameters } from '../customization-format';
+import type { JobVpc } from '../customization-types';
 
 function S3Value({ uri, label }: { uri: string | null; label: string }) {
   return uri ? <CopyableValue label={label} value={uri} /> : <>{EMPTY_VALUE}</>;
@@ -73,6 +74,21 @@ export function HyperparametersContainer({
           }))}
         />
       )}
+    </Container>
+  );
+}
+
+/** Built without a capture: the network of a job that reaches S3 from a VPC. */
+export function VpcContainer({ vpc }: { vpc: JobVpc }) {
+  return (
+    <Container header={<Header variant="h2">VPC settings</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Subnets', value: vpc.subnetIds.join(', ') || EMPTY_VALUE },
+          { label: 'Security groups', value: vpc.securityGroupIds.join(', ') || EMPTY_VALUE },
+        ]}
+      />
     </Container>
   );
 }

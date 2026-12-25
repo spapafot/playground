@@ -1,129 +1,81 @@
 import { describe, expect, it } from 'vitest';
 
+import { hasErrors } from '../../components/form-errors';
 import { toModelSelection } from '../../components/model-selection';
-import { MODEL_OPTIONS, NOVA_MICRO_ID } from '../customization-test-data';
+import { MODEL_OPTIONS, NOVA_MICRO_ID, ROLE_ARN } from '../customization-test-data';
+import { defaultHyperparameters } from '../form/hyperparameters';
 import {
   type FineTuningFormValues,
-  hasFineTuningFormErrors,
+  initialFineTuningValues,
   supportsFineTuning,
   toCreateFineTuningJobInput,
-  toHyperParameters,
-  validateCustomModelName,
   validateFineTuningForm,
-  validateJobName,
 } from './fine-tuning-form';
 
-const [NOVA_MICRO, HAIKU] = MODEL_OPTIONS.models;
+const [NOVA_MICRO] = MODEL_OPTIONS.models;
 
 function validValues(overrides: Partial<FineTuningFormValues> = {}): FineTuningFormValues {
   return {
-    model: NOVA_MICRO ? toModelSelection(NOVA_MICRO, null) : null,
-    customModelName: 'lc-model',
+    ...initialFineTuningValues(),
     jobName: 'lc-job',
+    customModelName: 'lc-model',
+    model: NOVA_MICRO ? toModelSelection(NOVA_MICRO, null) : null,
+    hyperParameters: defaultHyperparameters(NOVA_MICRO_ID),
     trainingDataS3Uri: 's3://lc-bucket/train.jsonl',
-    validationDataS3Uri: '',
-    epochCount: '',
-    batchSize: '',
-    learningRate: '',
     outputDataS3Uri: 's3://lc-bucket/output/',
-    serviceRole: { mode: 'existing', roleArn: 'arn:aws:iam::000000000000:role/lc' },
     ...overrides,
   };
 }
 
 describe('fine-tuning-form', () => {
   it('should offer only models whose catalog entry lists fine-tuning', () => {
-    // Act
-    const offered = MODEL_OPTIONS.models.filter(supportsFineTuning);
-
-    // Assert
-    expect(offered).toEqual([NOVA_MICRO]);
-    expect(HAIKU && supportsFineTuning(HAIKU)).toBe(false);
+    expect(MODEL_OPTIONS.models.filter(supportsFineTuning)).toEqual([NOVA_MICRO]);
   });
 
-  it.each([
-    ['lc-job.v1+2', true],
-    ['a', true],
-    ['', false],
-    ['-job', false],
-    ['lc_job', false],
-    ['j'.repeat(64), false],
-  ])('should check the job name %j (valid: %s)', (jobName, isValid) => {
-    // Act
-    const error = validateJobName(jobName);
-
-    // Assert
-    expect(error === null).toBe(isValid);
+  it('should accept a complete form without validation data', () => {
+    expect(hasErrors(validateFineTuningForm(validValues()))).toBe(false);
   });
 
-  it.each([
-    ['lc-model_1', true],
-    ['model-', true],
-    ['lc--model', false],
-    ['lc.model', false],
-    ['_model', false],
-    ['m'.repeat(64), false],
-  ])('should check the model name %j (valid: %s)', (name, isValid) => {
-    // Act
-    const error = validateCustomModelName(name);
+  it('should ask for a model and the training data', () => {
+    const errors = validateFineTuningForm(initialFineTuningValues());
 
-    // Assert
-    expect(error === null).toBe(isValid);
+    expect(errors.model).toBe('Select a source model.');
+    expect(errors.trainingDataS3Uri).toBe('Enter the S3 location of the training data.');
+    expect(errors.hyperParameters).toEqual({});
   });
 
-  it('should accept a complete form with empty hyperparameters and no validation data', () => {
-    // Act
-    const errors = validateFineTuningForm(validValues());
+  it('should report a hyperparameter outside the range of the model', () => {
+    const hyperParameters = { ...defaultHyperparameters(NOVA_MICRO_ID), epochCount: '51' };
 
-    // Assert
-    expect(hasFineTuningFormErrors(errors)).toBe(false);
+    const errors = validateFineTuningForm(validValues({ hyperParameters }));
+
+    expect(errors.hyperParameters).toMatchObject({
+      epochCount: 'Enter an integer between 1 and 50.',
+      learningRate: undefined,
+    });
   });
 
-  it.each<[Partial<FineTuningFormValues>, keyof FineTuningFormValues]>([
-    [{ epochCount: '1.5' }, 'epochCount'],
-    [{ batchSize: '0' }, 'batchSize'],
-    [{ learningRate: '-0.1' }, 'learningRate'],
-    [{ learningRate: '0' }, 'learningRate'],
-    [{ validationDataS3Uri: 'bucket/validation.jsonl' }, 'validationDataS3Uri'],
-    [{ model: null }, 'model'],
-  ])('should report %j on %s', (changes, field) => {
-    // Act
-    const errors = validateFineTuningForm(validValues(changes));
+  it('should build the request with trimmed hyperparameters and without empty validation data', () => {
+    const hyperParameters = { ...defaultHyperparameters(NOVA_MICRO_ID), epochCount: ' 3 ' };
 
-    // Assert
-    expect(errors[field]).not.toBeNull();
-  });
+    const input = toCreateFineTuningJobInput(validValues({ hyperParameters }), ROLE_ARN);
 
-  it('should send only the filled hyperparameters, trimmed, and accept scientific notation', () => {
-    // Act
-    const hyperParameters = toHyperParameters(
-      validValues({ epochCount: ' 3 ', batchSize: '', learningRate: '1e-5' }),
-    );
-
-    // Assert
-    expect(hyperParameters).toEqual({ epochCount: '3', learningRate: '1e-5' });
-    expect(validateFineTuningForm(validValues({ learningRate: '1e-5' })).learningRate).toBeNull();
-  });
-
-  it('should build the request with the base model id and leave out empty validation data', () => {
-    // Arrange
-    const values = validValues();
-
-    // Act
-    const input = values.model
-      ? toCreateFineTuningJobInput(values, values.model, 'arn:aws:iam::000000000000:role/lc')
-      : null;
-
-    // Assert
     expect(input).toEqual({
       jobName: 'lc-job',
       customModelName: 'lc-model',
       baseModelIdentifier: NOVA_MICRO_ID,
-      roleArn: 'arn:aws:iam::000000000000:role/lc',
+      roleArn: ROLE_ARN,
       trainingDataS3Uri: 's3://lc-bucket/train.jsonl',
       validationDataS3Uri: undefined,
       outputDataS3Uri: 's3://lc-bucket/output/',
-      hyperParameters: {},
+      kmsKeyArn: undefined,
+      vpc: undefined,
+      hyperParameters: {
+        epochCount: '3',
+        batchSize: '1',
+        learningRate: '0.00001',
+        learningRateWarmupSteps: '10',
+      },
     });
   });
 });

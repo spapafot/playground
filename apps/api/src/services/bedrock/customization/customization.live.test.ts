@@ -4,7 +4,11 @@ import {
 } from '@aws-sdk/client-bedrock';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
-import { createLiveBedrockContext } from '../bedrock-live-context.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   CustomizationJobDto,
   CustomizationJobSummaryDto,
@@ -185,6 +189,49 @@ describeLive('Bedrock customization (live)', () => {
       createdModelArns.splice(createdModelArns.indexOf(modelArn), 1);
       expect((await send(modelPath(modelArn))).status).toBe(HTTP_NOT_FOUND);
       expect((await send(jobPath(job.arn))).status).toBe(200);
+    },
+    JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it(
+    'should keep the key and the network of a job, and the key on its model',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName('lc-br-customization'));
+      try {
+        const { vpcs } = (await send('/ec2/network/vpcs')).body as { vpcs: { vpcId: string }[] };
+        const { subnets } = (await send('/ec2/network/subnets')).body as {
+          subnets: { subnetId: string; vpcId: string }[];
+        };
+        const { securityGroups } = (await send('/ec2/network/security-groups')).body as {
+          securityGroups: { groupId: string; vpcId: string }[];
+        };
+        const vpcId = vpcs[0]?.vpcId;
+        const vpc = {
+          subnetIds: subnets.filter((subnet) => subnet.vpcId === vpcId).map((s) => s.subnetId),
+          securityGroupIds: securityGroups
+            .filter((group) => group.vpcId === vpcId)
+            .slice(0, 1)
+            .map((group) => group.groupId),
+        };
+        const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+
+        // Act
+        const created = await createJob({ kmsKeyArn, vpc });
+        expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+        const { job } = created.body as { job: CustomizationJobDto };
+        const modelArn = (await waitForJob(job.arn)).customModelArn ?? '';
+        createdModelArns.push(modelArn);
+
+        // Assert
+        expect(job).toMatchObject({ kmsKeyArn, vpc });
+        const model = await send(modelPath(modelArn));
+        expect((model.body as { customModel: CustomModelDto }).customModel.kmsKeyArn).toBe(
+          kmsKeyArn,
+        );
+      } finally {
+        await deleteLiveKmsKey(app, keyId);
+      }
     },
     JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
   );

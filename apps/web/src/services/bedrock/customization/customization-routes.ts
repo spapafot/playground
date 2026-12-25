@@ -27,7 +27,7 @@ const SettingsPage = lazy(async () => ({
 }));
 
 const CUSTOM_MODELS_TITLE = 'Custom models';
-const CREATE_JOB_TITLE = 'Create fine-tuning job';
+const CREATE_JOB_TITLE = 'Create Fine-tuning job';
 const MODELS_CRUMB: Breadcrumb = { text: CUSTOM_MODELS_TITLE, href: bedrockPaths.customModels };
 
 function modelArn(params: RouteParams): string {

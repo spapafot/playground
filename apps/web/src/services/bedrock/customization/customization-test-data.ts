@@ -103,6 +103,8 @@ export function createJob(overrides: Partial<CustomizationJob> = {}): Customizat
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
     validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
     outputDataS3Uri: 's3://lc-bucket/output/',
+    kmsKeyArn: null,
+    vpc: null,
     ...overrides,
   };
 }

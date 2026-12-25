@@ -8,7 +8,7 @@ import type { ModelKeyDraft } from './model-key';
 interface ModelKeyFieldProps {
   value: ModelKeyDraft;
   onChange: (value: ModelKeyDraft) => void;
-  errorText?: string | null;
+  errorText?: string;
 }
 
 /** The console's "KMS key selection": which key encrypts the custom model. */
@@ -29,7 +29,7 @@ export function ModelKeyField({ value, onChange, errorText }: ModelKeyFieldProps
           label="Choose an AWS KMS key"
           description="This key will be used for model encryption instead of the default key."
           value={value.kmsKeyArn}
-          errorText={errorText ?? undefined}
+          errorText={errorText}
           onChange={(kmsKeyArn) => onChange({ ...value, kmsKeyArn })}
         />
       )}

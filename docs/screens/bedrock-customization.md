@@ -21,7 +21,7 @@ Custom model and job ARNs hold `:` and `/`, so each is one URL-encoded path segm
 | Route                                           | Page                                                | Document title segment |
 | ----------------------------------------------- | --------------------------------------------------- | ---------------------- |
 | `/bedrock/custom-models`                        | Custom models                                       | Custom models          |
-| `/bedrock/custom-models/create-fine-tuning-job` | Create fine-tuning job (built without a capture)    | Create fine-tuning job |
+| `/bedrock/custom-models/create-fine-tuning-job` | Create Fine-tuning job                              | Create Fine-tuning job |
 | `/bedrock/custom-models/models/:modelArn`       | Custom model details (built without a capture)      | `<model id>`           |
 | `/bedrock/custom-models/jobs/:jobArn`           | Customization job details (built without a capture) | `<job id>`             |
 | `/bedrock/settings`                             | Settings                                            | Settings               |
@@ -51,7 +51,7 @@ All Bedrock calls use the area's `context.bedrock()` client, which rewrites the 
 ## Shared chrome
 
 - **Document titles:** "Custom models | Amazon Bedrock | <region>", "Settings | Amazon Bedrock | <region>". Playground names the form and detail pages (convention).
-- **Breadcrumbs:** "Amazon Bedrock" > "Custom models"; "Amazon Bedrock" > "Settings". Detail pages: "Custom models" > `<model name>` or `<job name>`. The form: "Custom models" > "Create fine-tuning job" (convention).
+- **Breadcrumbs:** "Amazon Bedrock" > "Custom models"; "Amazon Bedrock" > "Settings". Detail pages: "Custom models" > `<model name>` or `<job name>`. The form: "Custom models" > "Create Fine-tuning job".
 - **Side nav:** "Custom models" under **Tune**, "Settings" under **Configure and learn** (see `bedrock.md`).
 
 ## Custom models
@@ -95,17 +95,41 @@ Playground (conventions, the captured table is empty):
 
 Built without a capture, from the AWS user guide: a dialog "Copy model" with "Model name" (constraint "Up to 63 letters, numbers, hyphens and underscores. Start with a letter or number; use one hyphen or underscore at a time."), the checkbox "KMS key selection" that shows "Choose an AWS KMS key" ("This key will be used for model encryption instead of the default key.", texts of the fine-tuning form), and "Copy model". On success: flash "Copying `<name>` to `<new name>`.". The guide's "Destination Region" and tags are left out: Playground has one Region, and the emulator answers no tags for custom models. The guide names the running status "Copying".
 
-## Create fine-tuning job
+## Create Fine-tuning job
 
-Built without a capture (the console's fine-tune form was not opened). Header "Create fine-tuning job", description "Customize a model with your own labeled data to improve its performance on specific tasks." (convention). Containers:
+From a saved console page of 2026-12-24, before and after a model (Nova Micro) was chosen. h1 "Create Fine-tuning job" with "Info", description "Select the model you wish to fine-tune and submit your data location." Containers in this order:
 
-- **Model details:** "Source model" (the shared "Select model" modal, listing only models whose catalog entry lists `FINE_TUNING`, on-demand only); "Fine-tuned model name" (placeholder "Enter a model name"; constraint "Up to 63 letters, numbers, hyphens and underscores. Start with a letter or number; use one hyphen or underscore at a time.").
-- **Job configuration:** "Job name" (placeholder "Enter a job name"; constraint "Up to 63 letters, numbers, hyphens, plus signs and periods. Start with a letter or number.").
-- **Input data:** "Training data" (S3 URI, placeholder `s3://bucket/path-to-training-data.jsonl`); "Validation data - optional".
-- **Hyperparameters:** description "Leave a field empty to use the model's default."; in three columns "Epochs - optional", "Batch size - optional" (whole numbers from 1), "Learning rate - optional" (a positive number such as 0.00001 or 1e-5). Sent as `epochCount`, `batchSize`, `learningRate`: the hyperparameters the emulator's fine-tunable models (Nova, Llama 3.1 8B, Titan, Cohere Command) share. `learningRateMultiplier` is a Claude 3 Haiku hyperparameter and that model cannot be fine-tuned in the emulator catalog.
-- **Output data:** "S3 location".
-- **Service access:** the shared service role field ("Create and use a new service role", suggested name `AmazonBedrockExecutionRoleForCustomization_<suffix>`, or "Use an existing service role").
-- Footer: "Cancel", "Create fine-tuning job". On success: flash "Fine-tuning job `<name>` created." and the job's page. A new service role is created before the job; when the job is then refused (a duplicate name, say), the form switches to that role as an existing one, so a retry does not create it again.
+- **Job configuration:** "Job name", "Enter a name to identify the training job necessary to pre-train and create a new model.", placeholder "Enter a name here", filled in with `fine-tuning-job-<8 hex digits>`. Constraint "Maximum of 63 alphanumeric characters. Cannot include hyphens (-) and spaces. Must be unique within your account in AWS Region.": the console contradicts it with the hyphens of its own name, so Playground shows Bedrock's rule: "Up to 63 letters, numbers, hyphens, plus signs and periods. Start with a letter or number." "Tags - optional" is left out.
+- **Model details:**
+  - "Source model", "Choose from a list of models that you wish to customize with using your own data." The shared "Select model" dialog without "3. Inference", listing only models whose catalog entry lists `FINE_TUNING`.
+  - "Fine-tuned model name", "Enter a name to identify the new fine-tuned model.", filled in with `fine-tuned-model-<8 hex digits>`; the same wrong constraint in the console, Playground: "Up to 63 letters, numbers, hyphens and underscores. Start with a letter or number; use one hyphen or underscore at a time."
+  - Checkbox "KMS key selection" with "Info". Checked, it shows "Choose an AWS KMS key", "This key will be used for model encryption instead of the default key."
+  - "Tags - optional" is left out.
+- **Hyperparameters** with "Info": "Select a source model to display hyperparameters" before a model is chosen, then its fields (below).
+- **Input data** with "Info": "Choose a file in the S3 location. The files you choose must be in the dataset format that the model needs for training. You can check the data format for your specified model for any potential errors using simple python script. You can also use Sagemaker Ground Truth to create and label training datasets. Learn more". Playground shows the first two sentences. Fields "S3 location" and, with a model, "Validation dataset S3 location (optional)"; placeholder `s3://bucket/path-to-your-data/`.
+- **Output data** with "Info": "Choose S3 location to store validation results, metrics, logs, and training data." "S3 location", placeholder `s3://bucket/prefix/object`, constraint "Browse S3 to select the S3 bucket prefix where the output will be stored."
+- **VPC settings - optional**, closed at first: "Choose a VPC configuration to access Amazon S3 data source located in your virtual private cloud (VPC). You can create and manage VPC, subnets and security groups in Amazon VPC". "VPC", "Choose the VPC that defines the virtual networking environment for this job.", "No VPC", refresh. With a VPC: "Subnets" and "Security groups" (convention, not captured), both needed, up to 16 and 5. The section opens by itself when one of them is missing on submit.
+- **Service access** with "Info": "To run batch inference, you must use a service role with permissions to access and write to S3 on your behalf." Playground writes "To run the job" and shows the shared service role field ("Create and use a new service role", suggested name `AmazonBedrockExecutionRoleForCustomization_<suffix>`, or "Use an existing service role").
+- An info box "Set up inference for your fine-tuned model" is left out with "Setup inference".
+- Footer: "Cancel", "Create job". On success: flash "Fine-tuning job `<name>` created." and the job's page (convention). A new service role is created before the job; when the job is then refused, the form switches to that role as an existing one, so a retry does not create it again.
+
+Hyperparameters:
+
+| Label                        | Description                                                                                            | Nova Micro (console)                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| "Epochs"                     | "The maximum number of iterations through the entire training dataset."                                | 2, "Enter an integer between 1 and 50."                    |
+| "Batch size"                 | "The number of samples processed before updating model parameters."                                    | 1, disabled                                                |
+| "Learning rate"              | "Multiplier that influences the learning rate at which model parameters are updated after each batch." | 0.00001, "Enter a float value between 0.000001 and 0.0001" |
+| "Learning rate warmup steps" | "Number of iterations over which learning rate is gradually increased to the initial rate specified."  | 10, "Enter an integer between 0 and 20."                   |
+
+Nova Lite and Nova Pro use the same values (convention). The others come from the AWS user guide, with the same labels:
+
+| Model                       | Epochs               | Batch size       | Learning rate            |
+| --------------------------- | -------------------- | ---------------- | ------------------------ |
+| Titan Multimodal Embeddings | 1 to 100, no default | 256 to 9216, 576 | 0.00000005 to 1, 0.00005 |
+| Llama 3.1 8B Instruct       | 1 to 10, 5           | 1, disabled      | 0.000005 to 0.1, 0.0001  |
+
+A model that is in neither table shows "Playground doesn't know the hyperparameters of this model. The job uses the model's defaults."
 
 ## Custom model details
 
@@ -121,8 +145,9 @@ Built without a capture. h1 the model name; actions "Copy" (for an "Active" mode
 
 Built without a capture. h1 the job name; action "Stop job" while the job is "In progress" (a plain confirmation "Stop job `<name>`?" / "The job stops training. You can't restart a stopped job." / "Stop job"; flash "Stopping customization job `<name>`."). The page refreshes by itself while the job runs. A failed job shows its failure message in a red alert "The job failed". Containers (convention):
 
-- **Job details:** "Job name", "Job ARN" (copy), "Status", "Job type", "Source model", "Custom model name" (link once completed), "Service role", "Creation time", "Last modified time", "End time".
+- **Job details:** "Job name", "Job ARN" (copy), "Status", "Job type", "Source model", "Custom model name" (link once completed), "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time", "End time".
 - **Data** and **Hyperparameters:** as on the model page.
+- **VPC settings** (only with a VPC): "Subnets", "Security groups".
 
 ## Settings
 
@@ -153,7 +178,7 @@ With the toggle on (built without a capture, from the console's documented field
 
 ## Built without a capture
 
-The list with models, the fine-tuning job form, both detail pages, the copy, delete and stop dialogs, the Settings fields behind the logging toggle, and the refresh buttons.
+The list with models, the fields of a chosen VPC, both detail pages, the copy, delete and stop dialogs, the Settings fields behind the logging toggle, and the refresh buttons.
 
 ## Left out
 
@@ -165,7 +190,6 @@ The list with models, the fine-tuning job form, both detail pages, the copy, del
 | Import a model (`CreateCustomModel`), Imported models               | `CreateCustomModel` from S3 answers "S3 URI not supported"; `ListImportedModels` is a stub.                                                                                               |
 | Tags on custom models and jobs                                      | `jobTags` and `customModelTags` are accepted, but `ListTagsForResource` answers 404 for custom models and customization jobs, so tags could never be shown.                               |
 | Training and validation metrics                                     | The emulator returns none.                                                                                                                                                                |
-| KMS encryption and VPC settings of the fine-tuning form             | Not modelled by the emulator.                                                                                                                                                             |
 | "Learn more" on the continued pre-training banner                   | Its target is not in the capture.                                                                                                                                                         |
 | Data retention (`PutAccountDataRetention`)                          | Works, but is not in the console's Settings capture.                                                                                                                                      |
 | "Open in playground" for a custom model                             | Converse refuses custom model ARNs (404).                                                                                                                                                 |
@@ -174,9 +198,9 @@ The list with models, the fine-tuning job form, both detail pages, the copy, del
 
 From the write probe (`bedrock.md` "Write probe") and while building:
 
-- Fine-tuning works on the base models whose catalog entry lists `FINE_TUNING` (Nova Micro, Lite and Pro, Titan Multimodal Embeddings, Cohere Command and Command Light, Llama 3.1 8B Instruct). Others answer 400 "The provided model identifier is invalid".
+- Fine-tuning works on the base models whose catalog entry lists `FINE_TUNING` (Nova Micro, Lite and Pro, Titan Multimodal Embeddings, Llama 3.1 8B Instruct). Others answer 400 "The provided model identifier is invalid".
 - A job is "InProgress" for about half a second, then "Completed", and its custom model appears "Active". `GetModelCustomizationJob` already returns `outputModelArn` while the job runs, before the model exists; Playground links to the model only once the job has completed.
-- The training data object is not read or checked; hyperparameters are not validated (any key and value is accepted).
+- The training data object is not read or checked; hyperparameters are not validated (any key and value is accepted). The KMS key and the VPC are kept: the job answers both, the model its key.
 - Stopping a job that has finished answers 400 `ValidationException` "model customization job `<job arn>` is Completed and is no longer active".
 - Get and Delete take the ARN or the name; deleting a custom model leaves its job listed, still pointing at the deleted model.
 - A copy job takes about three seconds. It names its target model from the start, but the model is listed, and Get finds it, only once the job has completed. A name in use answers 400 "targetModelName `<name>` is already used by a custom model in this account".

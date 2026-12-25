@@ -95,14 +95,11 @@ export function arnLastSegment(arn: string): string {
 export interface BaseModelLookup {
   /** The catalog name of a base model id, or the id when the catalog lacks it. */
   name: (modelId: string | null) => string;
-  provider: (modelId: string | null) => string;
 }
 
 export function buildBaseModelLookup(options: ModelOptions | undefined): BaseModelLookup {
   const models = new Map((options?.models ?? []).map((model) => [model.modelId, model]));
   return {
     name: (modelId) => (modelId ? (models.get(modelId)?.modelName ?? modelId) : EMPTY_VALUE),
-    provider: (modelId) =>
-      modelId ? (models.get(modelId)?.providerName ?? EMPTY_VALUE) : EMPTY_VALUE,
   };
 }

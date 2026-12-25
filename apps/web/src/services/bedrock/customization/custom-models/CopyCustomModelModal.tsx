@@ -9,7 +9,7 @@ import { useNotifications } from '../../../../shell/notifications';
 import { DEFAULT_MODEL_KEY, toKmsKeyArn, validateModelKey } from '../components/model-key';
 import { ModelKeyField } from '../components/ModelKeyField';
 import { useCopyCustomModel } from '../customization-queries';
-import { MODEL_NAME_CONSTRAINT, validateCustomModelName } from './fine-tuning-form';
+import { MODEL_NAME_CONSTRAINT, validateCustomModelName } from '../form/common-job-form';
 
 interface CopyCustomModelModalProps {
   model: { arn: string; name: string };
@@ -56,7 +56,7 @@ export function CopyCustomModelModal({ model, onDismiss, onCopied }: CopyCustomM
           label="Model name"
           description={`Enter a name for the copy of ${model.name}.`}
           constraintText={MODEL_NAME_CONSTRAINT}
-          errorText={hasSubmitted ? nameError : null}
+          errorText={hasSubmitted && nameError}
         >
           <Input
             value={targetModelName}
@@ -67,7 +67,7 @@ export function CopyCustomModelModal({ model, onDismiss, onCopied }: CopyCustomM
         <ModelKeyField
           value={modelKey}
           onChange={setModelKey}
-          errorText={hasSubmitted ? keyError : null}
+          errorText={hasSubmitted ? keyError : undefined}
         />
       </SpaceBetween>
     </FormModal>

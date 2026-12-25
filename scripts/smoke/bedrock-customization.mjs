@@ -177,12 +177,32 @@ async function listPage(page) {
   await screenshot(page, 'list');
 }
 
+/** The default VPC with its first subnet and its default security group. */
+async function chooseDefaultVpc(page) {
+  await page.getByRole('button', { name: /VPC settings/ }).click();
+  await page.getByRole('button', { name: /^VPC No VPC/ }).click();
+  await page.getByRole('option', { name: /default/ }).click();
+  await page.getByRole('button', { name: /^Subnets/ }).click();
+  await page
+    .getByRole('option', { name: /^subnet-/ })
+    .first()
+    .click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Security groups/ }).click();
+  await page
+    .getByRole('option', { name: /default/ })
+    .first()
+    .click();
+  await page.keyboard.press('Escape');
+}
+
 async function createFineTuningJob(page) {
   log('Create fine-tuning job');
   await page.getByRole('button', { name: 'Create', exact: true }).first().click();
   await page.getByRole('menuitem', { name: 'Supervised fine-tuning job' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Create fine-tuning job' }).waitFor();
-  await expectTitle(page, 'Create fine-tuning job | Amazon Bedrock');
+  await page.getByRole('heading', { level: 1, name: 'Create Fine-tuning job' }).waitFor();
+  await expectTitle(page, 'Create Fine-tuning job | Amazon Bedrock');
+  await screenshot(page, 'create-form-empty');
   await page.getByRole('button', { name: 'Select model' }).click();
   const dialog = page.getByRole('dialog', { name: 'Select model' });
   await dialog.getByRole('option', { name: 'Amazon', exact: true }).click();
@@ -190,21 +210,22 @@ async function createFineTuningJob(page) {
     .getByRole('listbox', { name: '2. Models' })
     .getByRole('option', { name: 'Nova Micro', exact: true })
     .click();
+  await screenshot(page, 'select-model');
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await page.getByText('Nova Micro', { exact: true }).waitFor();
-  await page.getByPlaceholder('Enter a model name').fill(modelName);
-  await page.getByPlaceholder('Enter a job name').fill(jobName);
+  await page.getByRole('textbox', { name: 'Fine-tuned model name' }).fill(modelName);
+  await page.getByRole('textbox', { name: 'Job name' }).fill(jobName);
   await page
     .getByRole('textbox', { name: 'Training data S3 location' })
     .fill(`s3://${bucketName}/${TRAINING_KEY}`);
-  await page.getByRole('textbox', { name: 'Epochs' }).fill('2');
-  await page.getByRole('textbox', { name: 'Learning rate' }).fill('0.00001');
+  await page.getByRole('textbox', { name: 'Epochs' }).fill('3');
   await page
     .getByRole('textbox', { name: 'Output data S3 location' })
     .fill(`s3://${bucketName}/output/`);
+  await chooseDefaultVpc(page);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
   await screenshot(page, 'create-form');
-  await page.getByRole('button', { name: 'Create fine-tuning job', exact: true }).click();
+  await page.getByRole('button', { name: 'Create job', exact: true }).click();
 
   await page.waitForURL(JOB_ARN_IN_URL);
   await expectFlash(page, `Fine-tuning job ${jobName} created.`);
@@ -219,7 +240,10 @@ async function createFineTuningJob(page) {
   const { job } = await api(`/bedrock/customization-jobs/${encodeURIComponent(jobArn)}`);
   if (!job.roleArn.endsWith(`:role/${roleName}`))
     throw new Error(`Unexpected role: ${job.roleArn}`);
-  if (job.hyperParameters.epochCount !== '2') {
+  if (job.vpc?.subnetIds.length !== 1 || job.vpc.securityGroupIds.length !== 1) {
+    throw new Error(`Unexpected VPC: ${JSON.stringify(job.vpc)}`);
+  }
+  if (job.hyperParameters.epochCount !== '3') {
     throw new Error(`Unexpected hyperparameters: ${JSON.stringify(job.hyperParameters)}`);
   }
   await screenshot(page, 'job');

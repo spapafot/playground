@@ -58,6 +58,12 @@ export interface CustomizationJobSummaryDto {
   endTime: string | null;
 }
 
+/** Where a job reaches S3 from, when it runs inside a VPC. */
+export interface JobVpcDto {
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
 export interface CustomizationJobDto extends CustomizationJobSummaryDto {
   roleArn: string | null;
   failureMessage: string | null;
@@ -65,6 +71,8 @@ export interface CustomizationJobDto extends CustomizationJobSummaryDto {
   trainingDataS3Uri: string | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
+  kmsKeyArn: string | null;
+  vpc: JobVpcDto | null;
 }
 
 export interface CreateFineTuningJobInput {
@@ -77,6 +85,9 @@ export interface CreateFineTuningJobInput {
   validationDataS3Uri?: string;
   outputDataS3Uri: string;
   hyperParameters: Record<string, string>;
+  /** The key of the custom model; without one an AWS owned key encrypts it. */
+  kmsKeyArn?: string;
+  vpc?: JobVpcDto;
 }
 
 export function toIsoString(date: Date | undefined): string | null {
@@ -176,6 +187,13 @@ export function toCustomizationJobDto(job: GetModelCustomizationJobResponse): Cu
     trainingDataS3Uri: job.trainingDataConfig?.s3Uri ?? null,
     validationDataS3Uris: validationUris(job.validationDataConfig),
     outputDataS3Uri: job.outputDataConfig?.s3Uri ?? null,
+    kmsKeyArn: job.outputModelKmsKeyArn ?? null,
+    vpc: job.vpcConfig
+      ? {
+          subnetIds: job.vpcConfig.subnetIds ?? [],
+          securityGroupIds: job.vpcConfig.securityGroupIds ?? [],
+        }
+      : null,
   };
 }
 
@@ -267,6 +285,8 @@ export async function createFineTuningJob(
         : undefined,
       outputDataConfig: { s3Uri: input.outputDataS3Uri },
       hyperParameters: input.hyperParameters,
+      customModelKmsKeyId: input.kmsKeyArn,
+      vpcConfig: input.vpc,
     }),
   );
   return getCustomizationJob(context, response.jobArn ?? input.jobName);

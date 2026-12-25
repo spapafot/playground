@@ -1,129 +1,83 @@
-import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  type MockApiResponse,
-  renderApp,
-} from '../../../../test/test-utils';
-import {
-  API,
-  createJob,
-  JOB_ARN,
-  MODEL_OPTIONS,
-  NOVA_MICRO_ID,
-  ROLE_ARN,
-} from '../customization-test-data';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { API, NOVA_MICRO_ID, ROLE_ARN } from '../customization-test-data';
+import { chooseVpc, createJobRoutes, fill, selectModel } from '../form/customization-test-steps';
 
 const PAGE = '/bedrock/custom-models/create-fine-tuning-job';
+const TITLE = 'Create Fine-tuning job';
+const NOVA_MICRO = { button: 'Select model', provider: 'Amazon', model: /Nova Micro/ };
 
-type User = ReturnType<typeof userEvent.setup>;
-
-function mockCreateApi(
-  createAnswer: MockApiResponse = {
-    status: 201,
-    body: { job: createJob({ status: 'InProgress' }) },
-  },
-) {
-  return mockApi({
-    [API.modelOptions]: { body: MODEL_OPTIONS },
-    [API.buckets]: { body: { buckets: [{ name: 'lc-bucket', createdAt: null }] } },
-    [`POST ${API.serviceRoles}`]: {
-      status: 201,
-      body: {
-        role: {
-          name: 'lc-customization-role',
-          arn: ROLE_ARN,
-          servicePrincipals: ['bedrock.amazonaws.com'],
-          createdAt: null,
-        },
-      },
-    },
-    [API.serviceRoles]: { body: { roles: [] } },
-    [`POST ${API.jobs}`]: createAnswer,
-    [API.job(JOB_ARN)]: { body: { job: createJob() } },
-  });
+async function openForm(): Promise<void> {
+  renderApp(PAGE);
+  await screen.findByRole('heading', { level: 1, name: TITLE });
 }
 
-async function chooseNovaMicro(user: User): Promise<void> {
-  await user.click(screen.getByRole('button', { name: 'Select model' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Select model' });
-  // Claude 3 Haiku cannot be fine-tuned, so Anthropic is not offered
-  expect(within(dialog).queryByRole('option', { name: 'Anthropic' })).toBeNull();
-  await user.click(await within(dialog).findByRole('option', { name: 'Amazon' }));
-  await user.click(within(dialog).getByRole('option', { name: /Nova Micro/ }));
-  await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-}
-
-async function fillRequiredFields(user: User): Promise<void> {
-  await chooseNovaMicro(user);
-  await user.type(screen.getByPlaceholderText('Enter a model name'), 'lc-model');
-  await user.type(screen.getByPlaceholderText('Enter a job name'), 'lc-job');
-  await user.type(
-    screen.getByRole('textbox', { name: 'Training data S3 location' }),
-    's3://lc-bucket/train/data.jsonl',
-  );
-  await user.type(
-    screen.getByRole('textbox', { name: 'Output data S3 location' }),
-    's3://lc-bucket/output/',
-  );
-  const roleName = screen.getByRole('textbox', { name: 'Service role name' });
-  await user.clear(roleName);
-  await user.type(roleName, 'lc-customization-role');
+async function fillRequiredFields(user: UserEvent): Promise<void> {
+  await selectModel(user, NOVA_MICRO);
+  fill('Job name', 'lc-job');
+  fill('Fine-tuned model name', 'lc-model');
+  fill('Training data S3 location', 's3://lc-bucket/train/data.jsonl');
+  fill('Output data S3 location', 's3://lc-bucket/output/');
+  fill('Service role name', 'lc-customization-role');
 }
 
 describe('CreateFineTuningJobPage', () => {
-  it('should refuse bad names, a bad S3 location and bad hyperparameters', async () => {
+  it('should suggest names and show the hyperparameters of the chosen model', async () => {
+    const user = userEvent.setup();
+    mockApi(createJobRoutes());
+    await openForm();
+
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Job name' }).value).toMatch(
+      /^fine-tuning-job-/,
+    );
+    expect(screen.getByText('Select a source model to display hyperparameters')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Validation dataset S3 location' })).toBeNull();
+
+    await selectModel(user, NOVA_MICRO);
+
+    expect(screen.getByRole('textbox', { name: 'Epochs' })).toHaveValue('2');
+    expect(screen.getByRole('textbox', { name: 'Batch size' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Learning rate warmup steps' })).toHaveValue('10');
+    expect(screen.getByRole('textbox', { name: 'Validation dataset S3 location' })).toBeVisible();
+  });
+
+  it('should name what is wrong and send nothing', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockCreateApi();
-    renderApp(PAGE);
-    await user.type(await screen.findByPlaceholderText('Enter a model name'), 'lc--model');
-    await user.type(screen.getByPlaceholderText('Enter a job name'), 'lc_job');
-    await user.type(
-      screen.getByRole('textbox', { name: 'Training data S3 location' }),
-      'lc-bucket/train.jsonl',
-    );
-    await user.type(screen.getByRole('textbox', { name: 'Epochs' }), '0');
-    await user.type(screen.getByRole('textbox', { name: 'Learning rate' }), 'fast');
+    const fetchMock = mockApi(createJobRoutes());
+    await openForm();
+    fill('Job name', 'lc_job');
+    fill('Fine-tuned model name', 'lc--model');
+    fill('Training data S3 location', 'lc-bucket/train.jsonl');
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create fine-tuning job' }));
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
 
     // Assert
     expect(screen.getByText('Select a source model.')).toBeInTheDocument();
-    expect(
-      screen.getByText(/starting with a letter or number, one separator at a time/),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/plus signs and periods, starting with a letter or number/),
-    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Job name' })).toBeInvalid();
+    expect(screen.getByRole('textbox', { name: 'Fine-tuned model name' })).toBeInvalid();
     expect(screen.getByText('Enter an S3 URI such as s3://bucket/path/.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a whole number from 1.')).toBeInTheDocument();
-    expect(screen.getByText('Enter a positive number such as 0.00001.')).toBeInTheDocument();
     expect(screen.getByText('Enter the S3 location for the output data.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(0);
   });
 
-  it('should create the service role, then the job with the filled hyperparameters, and open the job', async () => {
+  it('should create the role, then the job with all it was given, and open the job', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockCreateApi();
-    renderApp(PAGE);
-    await screen.findByRole('heading', { level: 1, name: 'Create fine-tuning job' });
+    const fetchMock = mockApi(createJobRoutes());
+    await openForm();
     await fillRequiredFields(user);
-    await user.type(
-      screen.getByRole('textbox', { name: 'Validation data S3 location' }),
-      's3://lc-bucket/validation/data.jsonl',
-    );
-    await user.type(screen.getByRole('textbox', { name: 'Epochs' }), '2');
-    await user.type(screen.getByRole('textbox', { name: 'Learning rate' }), '0.00001');
+    fill('Validation dataset S3 location', 's3://lc-bucket/validation/data.jsonl');
+    fill('Epochs', '3');
+    await chooseVpc(user);
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create fine-tuning job' }));
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
 
     // Assert
     expect(await screen.findByText('Fine-tuning job lc-job created.')).toBeVisible();
@@ -139,33 +93,56 @@ describe('CreateFineTuningJobPage', () => {
         trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
         validationDataS3Uri: 's3://lc-bucket/validation/data.jsonl',
         outputDataS3Uri: 's3://lc-bucket/output/',
-        hyperParameters: { epochCount: '2', learningRate: '0.00001' },
+        hyperParameters: {
+          epochCount: '3',
+          batchSize: '1',
+          learningRate: '0.00001',
+          learningRateWarmupSteps: '10',
+        },
+        vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-job' })).toBeVisible();
   });
 
+  it('should open the closed VPC section when its subnets are missing', async () => {
+    const user = userEvent.setup();
+    mockApi(createJobRoutes());
+    await openForm();
+    const section = screen.getByRole('button', { name: /VPC settings/ });
+    await user.click(section);
+    await user.click(screen.getByRole('button', { name: /^VPC No VPC/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-vpc/ }));
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
+
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Choose at least one subnet.')).toBeInTheDocument();
+  });
+
   it('should not create the role again when a retry follows a failed create', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockCreateApi({
-      status: 409,
-      body: errorBody('ConflictException', 'a model customization job named lc-job already exists'),
-    });
-    renderApp(PAGE);
-    await screen.findByRole('heading', { level: 1, name: 'Create fine-tuning job' });
+    const fetchMock = mockApi(
+      createJobRoutes({
+        status: 409,
+        body: errorBody('ConflictException', 'a job named lc-job already exists'),
+      }),
+    );
+    await openForm();
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Create fine-tuning job' }));
-    expect(await screen.findByText(/already exists/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
+    // The form's error text and the live region that reads it out
+    expect((await screen.findAllByText(/already exists/))[0]).toBeVisible();
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create fine-tuning job' }));
+    await user.click(screen.getByRole('button', { name: 'Create job' }));
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(2);
     expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(1);
-    expect((getRequestBodies(fetchMock, 'POST', API.jobs)[1] as { roleArn: string }).roleArn).toBe(
-      ROLE_ARN,
-    );
+    expect(getRequestBodies(fetchMock, 'POST', API.jobs)[1]).toMatchObject({ roleArn: ROLE_ARN });
   });
 });

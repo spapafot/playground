@@ -7,8 +7,8 @@ export interface ModelKeyDraft {
 
 export const DEFAULT_MODEL_KEY: ModelKeyDraft = { usesCustomKey: false, kmsKeyArn: '' };
 
-export function validateModelKey({ usesCustomKey, kmsKeyArn }: ModelKeyDraft): string | null {
-  if (!usesCustomKey || isKmsKeyArn(kmsKeyArn)) return null;
+export function validateModelKey({ usesCustomKey, kmsKeyArn }: ModelKeyDraft): string | undefined {
+  if (!usesCustomKey || isKmsKeyArn(kmsKeyArn)) return undefined;
   return 'Choose a key or enter its ARN.';
 }
 

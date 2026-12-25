@@ -67,4 +67,25 @@ describe('CustomizationJobDetailPage', () => {
     expect(await screen.findByText('The job failed')).toBeVisible();
     expect(screen.getByText(failureMessage)).toBeVisible();
   });
+
+  it('should show the key of the model and the network of the job', async () => {
+    const kmsKeyArn = 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: {
+        body: {
+          job: createJob({
+            kmsKeyArn,
+            vpc: { subnetIds: ['subnet-1', 'subnet-2'], securityGroupIds: ['sg-1'] },
+          }),
+        },
+      },
+    });
+
+    renderApp(PAGE);
+
+    expect(await screen.findByText(kmsKeyArn)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'VPC settings' })).toBeVisible();
+    expect(screen.getByText('subnet-1, subnet-2')).toBeVisible();
+  });
 });

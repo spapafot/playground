@@ -367,6 +367,8 @@ describe('Bedrock customization routes', () => {
           trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
           validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
           outputDataS3Uri: 's3://lc-bucket/output/',
+          kmsKeyArn: null,
+          vpc: null,
         },
       });
       expect(bedrockMock.commandCalls(GetModelCustomizationJobCommand)[0]?.args[0].input).toEqual({
@@ -406,6 +408,37 @@ describe('Bedrock customization routes', () => {
       expect(bedrockMock.commandCalls(GetModelCustomizationJobCommand)[0]?.args[0].input).toEqual({
         jobIdentifier: JOB_ARN,
       });
+    });
+
+    it('should send the key of the model and the network of the job, and answer both', async () => {
+      const kmsKeyArn =
+        'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
+      const vpc = { subnetIds: ['subnet-0a1'], securityGroupIds: ['sg-0a1'] };
+      bedrockMock.on(CreateModelCustomizationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock
+        .on(GetModelCustomizationJobCommand)
+        .resolves({ ...COMPLETED_JOB, outputModelKmsKeyArn: kmsKeyArn, vpcConfig: vpc });
+
+      const response = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        kmsKeyArn,
+        vpc,
+      });
+
+      expect(response.body).toMatchObject({ job: { kmsKeyArn, vpc } });
+      expect(
+        bedrockMock.commandCalls(CreateModelCustomizationJobCommand)[0]?.args[0].input,
+      ).toMatchObject({ customModelKmsKeyId: kmsKeyArn, vpcConfig: vpc });
+    });
+
+    it('should refuse a network without security groups', async () => {
+      const { status } = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        vpc: { subnetIds: ['subnet-0a1'], securityGroupIds: [] },
+      });
+
+      expect(status).toBe(400);
+      expect(bedrockMock.commandCalls(CreateModelCustomizationJobCommand)).toHaveLength(0);
     });
 
     it('should send the validation data as one validator', async () => {
