@@ -295,6 +295,15 @@ describe('saves of an alarm', () => {
       expect(savedMetricAlarm()?.Metrics).toBeUndefined();
     });
 
+    it('should refuse another threshold when the condition was changed elsewhere', async () => {
+      storeMetricAlarm({ ...stored, ComparisonOperator: 'LessThanThreshold' });
+
+      const save = service.updateQueryAlarm(ALARM_NAME, { ...settings, threshold: 20 }, settings);
+
+      await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
+      expect(savedMetricAlarm()).toBeUndefined();
+    });
+
     it('should save nothing when the alarm watches a metric by now', async () => {
       // Arrange
       storeMetricAlarm({
@@ -467,6 +476,31 @@ describe('saves of an alarm', () => {
         },
       });
     });
+
+    it.each([
+      {
+        name: 'threshold',
+        elsewhere: { ComparisonOperator: 'LessThanThreshold' as const },
+        edit: { threshold: 9 },
+      },
+      {
+        name: 'number of results',
+        elsewhere: { QueryResultsToEvaluate: 5 },
+        edit: { queryResultsToAlarm: 1 },
+      },
+    ])(
+      'should refuse another $name when its other half was changed elsewhere',
+      async ({ elsewhere, edit }) => {
+        cloudwatchMock
+          .on(DescribeAlarmsCommand)
+          .resolves({ LogAlarms: [{ ...stored, ...elsewhere }] });
+
+        const save = service.updateLogAlarm(ALARM_NAME, { ...settings, ...edit }, settings);
+
+        await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
+        expect(cloudwatchMock.commandCalls(PutLogAlarmCommand)).toHaveLength(0);
+      },
+    );
 
     it('should save nothing when the changed results no longer fit together', async () => {
       // Arrange

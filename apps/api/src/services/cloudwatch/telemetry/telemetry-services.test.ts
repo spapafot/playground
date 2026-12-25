@@ -189,6 +189,64 @@ describe('telemetry rules service', () => {
     });
   });
 
+  it('should refuse other flow log fields when they were changed elsewhere', async () => {
+    // Arrange
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
+      TelemetryRule: {
+        ResourceType: 'AWS::EC2::VPC',
+        TelemetryType: 'Logs',
+        TelemetrySourceTypes: ['VPC_FLOW_LOGS'],
+        DestinationConfiguration: {
+          DestinationType: 'cloud-watch-logs',
+          VPCFlowLogParameters: { LogFormat: '${version} ${srcaddr}', TrafficType: 'ALL' },
+        },
+      },
+    });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+    const { destination } = vpcSettings;
+    const vpcFlowLogs = destination?.vpcFlowLogs ?? null;
+
+    // Act
+    const save = service.updateRule(
+      'vpc-logs',
+      {
+        ...vpcSettings,
+        destination: destination && {
+          ...destination,
+          vpcFlowLogs: vpcFlowLogs && { ...vpcFlowLogs, trafficType: 'ACCEPT' },
+        },
+      },
+      vpcSettings,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand)).toHaveLength(0);
+  });
+
+  it('should refuse other selection criteria when they were changed elsewhere', async () => {
+    // Arrange
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
+      TelemetryRule: {
+        ResourceType: 'AWS::WAFv2::WebACL',
+        TelemetryType: 'Logs',
+        SelectionCriteria: "ResourceTags.env = 'prod'",
+      },
+    });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+
+    // Act
+    const save = service.updateRule(
+      'waf-logs',
+      { ...wafSettings, selectionCriteria: "ResourceTags.env = 'test'" },
+      wafSettings,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand)).toHaveLength(0);
+  });
+
   it('should refuse a save when the resource type was changed elsewhere', async () => {
     // Arrange
     observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({

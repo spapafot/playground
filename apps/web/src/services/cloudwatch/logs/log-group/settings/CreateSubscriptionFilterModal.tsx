@@ -8,17 +8,21 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { useEditForm } from '../../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../../components/ChangedFieldsAlert';
 import { LambdaFunctionField } from '../../../../../components/LambdaFunctionField';
 import { ServiceRoleField } from '../../../../../components/ServiceRoleField';
 import { suggestRoleName } from '../../../../../components/service-role';
 import { useNotifications } from '../../../../../shell/notifications';
 import { isSameValue } from '../../../../../utils/changed-fields';
-import { useSaveSubscriptionFilter } from './log-settings-queries';
+import { errorsOfChanges } from '../../../../../utils/edited-form';
+import { logSettingsQueryKeys, useSaveSubscriptionFilter } from './log-settings-queries';
 import type { SubscriptionFilter } from './log-settings-types';
 import {
   ARN_PLACEHOLDERS,
   DESTINATION_LABELS,
   draftFromFilter,
+  reapplySubscriptionFilterEdits,
   type SubscriptionDestinationKind,
   type SubscriptionFilterDraft,
   type SubscriptionFilterErrors,
@@ -50,13 +54,15 @@ export function CreateSubscriptionFilterModal({
   onDismiss,
 }: CreateSubscriptionFilterModalProps) {
   const { notify } = useNotifications();
-  // A refetch while the dialog is open changes neither the fields nor what they are compared with
-  const [opened] = useState(filter);
-  const save = useSaveSubscriptionFilter(logGroupName, opened);
   const [defaultRoleName] = useState(() => suggestRoleName('CWLtoKinesisRole'));
-  const [initialDraft] = useState<SubscriptionFilterDraft>(() => {
+  // One that is gone stays the edited one, so saving says that it is gone and creates none
+  const findEdited = (filters: SubscriptionFilter[]) =>
+    filters.find(({ name }) => name === filter?.name) ?? filter;
+
+  function toDraft(filters: SubscriptionFilter[]): SubscriptionFilterDraft {
     const defaultRole = { mode: 'new' as const, roleName: defaultRoleName };
-    if (filter) return draftFromFilter(filter, defaultRole);
+    const edited = findEdited(filters);
+    if (edited) return draftFromFilter(edited, defaultRole);
     return {
       name: '',
       filterPattern: '',
@@ -64,22 +70,31 @@ export function CreateSubscriptionFilterModal({
       role: defaultRole,
       distribution: 'ByLogStream',
     };
-  });
-  const [draft, setDraft] = useState(initialDraft);
+  }
+
+  const form = useEditForm(
+    logSettingsQueryKeys.subscriptionFilters(logGroupName),
+    filter ? [filter] : [],
+    toDraft,
+    reapplySubscriptionFilterEdits,
+  );
+  const { values: draft, change } = form;
+  const opened = findEdited(form.state);
+  const save = useSaveSubscriptionFilter(logGroupName, opened);
   const [errors, setErrors] = useState<SubscriptionFilterErrors>({});
   const [formError, setFormError] = useState<string | undefined>();
   const label = DESTINATION_LABELS[kind];
 
-  function change(changes: Partial<SubscriptionFilterDraft>): void {
-    setDraft((current) => ({ ...current, ...changes }));
-  }
-
   function submit(): void {
-    const found = subscriptionFilterErrors(kind, draft);
+    const found = errorsOfChanges(
+      subscriptionFilterErrors(kind, draft),
+      draft,
+      opened && form.opened,
+    );
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
-    if (opened && isSameValue(draft, initialDraft)) {
+    if (opened && isSameValue(draft, form.opened)) {
       onDismiss();
       return;
     }
@@ -94,7 +109,7 @@ export function CreateSubscriptionFilterModal({
           setErrors({ name: 'A subscription filter with this name already exists.' });
         } else if (error.code === ROLE_NAME_TAKEN_CODE) {
           setErrors({ role: error.message });
-        } else {
+        } else if (!form.reloadAfter(error)) {
           setFormError(error.message);
         }
       },
@@ -181,6 +196,7 @@ export function CreateSubscriptionFilterModal({
               onChange={({ detail }) => change({ name: detail.value })}
             />
           </FormField>
+          {form.hasChanged && <ChangedFieldsAlert setting="The subscription filter" />}
         </SpaceBetween>
       </Form>
     </Modal>

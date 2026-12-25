@@ -1,6 +1,7 @@
 import type { ServiceRoleChoice } from '../../../../../components/service-role';
 import { serviceRoleError } from '../../../../../components/service-role';
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../../../config';
+import { reapplyFields } from '../../../../../utils/edited-form';
 import type {
   CreateSubscriptionFilterInput,
   DestinationType,
@@ -82,6 +83,16 @@ export function subscriptionFilterErrors(
     if (roleError) errors.role = roleError;
   }
   return errors;
+}
+
+/** The user's changes, put into the filter as somebody else saved it meanwhile. */
+export function reapplySubscriptionFilterEdits(
+  opened: SubscriptionFilterDraft,
+  current: SubscriptionFilterDraft,
+  reopened: SubscriptionFilterDraft,
+): SubscriptionFilterDraft {
+  // The role is the one that may write to the destination
+  return reapplyFields(opened, current, reopened, [['destinationArn', 'role']]);
 }
 
 export function toCreateSubscriptionFilterInput(

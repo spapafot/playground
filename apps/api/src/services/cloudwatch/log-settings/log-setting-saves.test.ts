@@ -222,6 +222,32 @@ describe('subscription filter edit', () => {
     const [put] = logsMock.commandCalls(PutSubscriptionFilterCommand);
     expect(put?.args[0].input).toEqual({ ...stored, filterPattern: 'WARN' });
   });
+
+  it('should refuse another role when the stream was changed elsewhere', async () => {
+    // Arrange
+    logsMock.on(DescribeSubscriptionFiltersCommand).resolves({
+      subscriptionFilters: [{ ...stored, roleArn: ROLE_ARN }],
+    });
+
+    // Act
+    const save = service.updateSubscriptionFilter(
+      GROUP_NAME,
+      'ship',
+      {
+        filterPattern: 'ERROR',
+        destination: {
+          type: 'kinesis',
+          streamArn: STREAM_ARN,
+          role: { roleArn: `${ROLE_ARN}-mine` },
+        },
+      },
+      loaded,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject(CHANGED);
+    expect(logsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(0);
+  });
 });
 
 describe('metric filter edit', () => {
@@ -271,6 +297,29 @@ describe('metric filter edit', () => {
     const [put] = logsMock.commandCalls(PutMetricFilterCommand);
     expect(put?.args[0].input).toEqual({ ...stored, filterPattern: 'WARN' });
   });
+
+  it.each([
+    {
+      field: 'metric name',
+      elsewhere: { metricNamespace: 'Shop' },
+      edit: { metricName: 'Failures' },
+    },
+    {
+      field: 'dimension',
+      elsewhere: { dimensions: { Service: '$.service' } },
+      edit: { dimensions: { Region: '$.region' } },
+    },
+  ])(
+    'should refuse a $field that would take back the change made elsewhere',
+    async ({ elsewhere, edit }) => {
+      storedFilter(elsewhere);
+
+      const save = service.updateMetricFilter(GROUP_NAME, 'errors', { ...opened, ...edit }, opened);
+
+      await expect(save).rejects.toMatchObject(CHANGED);
+      expect(logsMock.commandCalls(PutMetricFilterCommand)).toHaveLength(0);
+    },
+  );
 
   it('should refuse a default value when a dimension was added elsewhere', async () => {
     storedFilter({ dimensions: { Service: '$.service' } });

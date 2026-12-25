@@ -8,7 +8,7 @@ import {
   paginateDescribeMetricFilters,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { type LogSettingsClients, toIsoTime } from './log-settings-clients.js';
 
@@ -27,6 +27,9 @@ export interface MetricFilter {
   applyOnTransformedLogs: boolean;
   creationTime: string | null;
 }
+
+/** Name a metric only together. */
+const METRIC_FIELDS = ['metricNamespace', 'metricName'] as const;
 
 /** What the form edits. The name of a filter can't change. */
 export interface MetricFilterSettings {
@@ -186,10 +189,13 @@ export function createMetricFiltersService(clients: LogSettingsClients) {
   ): Promise<MetricFilter> {
     const stored = (await describeFilters(logGroupName)).find((item) => item.filterName === name);
     if (!stored) throw missingFilterError(name);
-    const settings = mergeEdit(toSettings(stored), edited, loaded);
+    const subject = `The metric filter ${name}`;
+    const current = toSettings(stored);
+    assertNotChangedByBoth(subject, { current, edited, loaded }, [METRIC_FIELDS, 'dimensions']);
+    const settings = mergeEdit(current, edited, loaded);
     // The user set one of the two and somebody else the other, and a filter can't have both
     if (loaded && hasDefaultValue(settings) && hasDimensions(settings.dimensions)) {
-      throw changedSinceOpenedError(`The metric filter ${name}`);
+      throw changedSinceOpenedError(subject);
     }
     await putMetricFilter(logGroupName, { ...settings, name }, stored);
     return getMetricFilter(logGroupName, name);

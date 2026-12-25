@@ -8,6 +8,7 @@ import {
   paginateDescribeSubscriptionFilters,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { AddPermissionCommand, RemovePermissionCommand } from '@aws-sdk/client-lambda';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { lambdaStatementId } from '../../shared/lambda-permission.js';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
@@ -117,6 +118,22 @@ function isDestinationChanged(
     !('roleArn' in destination.role) ||
     destination.role.roleArn !== loaded.roleArn
   );
+}
+
+/**
+ * A save sends the destination with its role, so it would take back the stream or the role that
+ * was changed elsewhere meanwhile.
+ */
+function assertSameDestination(
+  destination: SubscriptionDestination,
+  current: SubscriptionFilter,
+  loaded: LoadedSubscriptionFilter,
+): void {
+  const isChangedElsewhere =
+    current.destinationArn !== loaded.destinationArn || current.roleArn !== loaded.roleArn;
+  if (isChangedElsewhere && isDestinationChanged(destination, current)) {
+    throw changedSinceOpenedError(`The destination of the subscription filter ${current.name}`);
+  }
 }
 
 /** What a create made before the filter itself, undone when the filter is refused. */
@@ -301,6 +318,10 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
     const stored = { ...current };
     delete stored.creationTime;
     const { destination, filterPattern, distribution, applyOnTransformedLogs } = edited;
+    const keepsDestination = loaded && !isDestinationChanged(destination, loaded);
+    if (loaded && !keepsDestination) {
+      assertSameDestination(destination, toSubscriptionFilter(current), loaded);
+    }
     const isPatternChanged = filterPattern !== loaded?.filterPattern;
     const isDistributionChanged =
       distribution !== undefined && distribution !== loaded?.distribution;
@@ -313,7 +334,7 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
         distribution: isDistributionChanged ? distribution : stored.distribution,
         applyOnTransformedLogs: applyOnTransformedLogs ?? stored.applyOnTransformedLogs,
       },
-      loaded && !isDestinationChanged(destination, loaded) ? undefined : destination,
+      keepsDestination ? undefined : destination,
     );
   }
 

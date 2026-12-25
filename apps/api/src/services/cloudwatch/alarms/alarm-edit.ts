@@ -15,6 +15,8 @@ const ACTION_FIELDS = [
 ] as const satisfies readonly (keyof AlarmActionsInput)[];
 /** The fields that name what an alarm watches: a change of one takes the others along. */
 const WATCHED_FIELDS = ['namespace', 'metricName', 'dimensions', 'math', 'query'] as const;
+/** An operator of one side with the value of the other would be a condition that nobody set. */
+const CONDITION_FIELDS = ['threshold', 'comparisonOperator'] as const;
 
 /** An alarm on a metric or metric math, or one on a Metrics Insights query. */
 export type WatchingAlarmSettings = MetricAlarmSettings | QueryAlarmSettings;
@@ -89,7 +91,11 @@ export function mergeWatchingAlarmEdit<Settings extends WatchingAlarmSettings>(
   assertNotChangedByBoth<WatchingAlarmFields>(
     alarmSubject(current),
     { current: stored, edited, loaded },
-    [WATCHED_FIELDS],
+    [
+      WATCHED_FIELDS,
+      [...CONDITION_FIELDS, 'anomalyBandWidth'],
+      ['datapointsToAlarm', 'evaluationPeriods'],
+    ],
   );
   const merged = mergeEdit<WatchingAlarmFields>(stored, edited, loaded, {
     lists: ACTION_FIELDS,
@@ -142,6 +148,9 @@ export function mergeLogAlarmEdit(
   };
   assertNotChangedByBoth(alarmSubject(current), { current: stored, edited, loaded }, [
     'queryString',
+    CONDITION_FIELDS,
+    ['startTimeOffset', 'endTimeOffset'],
+    ['queryResultsToAlarm', 'queryResultsToEvaluate'],
   ]);
   const merged = mergeEdit(stored, edited, loaded, {
     lists: [...ACTION_FIELDS, 'logGroupNames'],

@@ -13,7 +13,7 @@ import {
   UpdateTelemetryRuleCommand,
 } from '@aws-sdk/client-observabilityadmin';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import {
   type LogDestinationSettings,
   type RuleDeliverySettings,
@@ -31,6 +31,16 @@ export interface TelemetryRuleSettings extends RuleDeliverySettings {
   destination: LogDestinationSettings | null;
   selectionCriteria: string;
 }
+
+/** Texts, lists and groups of settings, which a save replaces as a whole. */
+const REPLACED_FIELDS = [
+  'sourceTypes',
+  'selectionCriteria',
+  'logTypes',
+  'loadBalancerLogging',
+  'wafLogging',
+  'cloudTrailEventSelectors',
+] as const satisfies readonly (keyof TelemetryRuleSettings)[];
 
 export interface TelemetryRuleSummaryDto {
   name: string;
@@ -116,7 +126,8 @@ export function toTelemetryRule(
  * What the user changed between `loaded`, the settings that the form was opened with, and
  * `edited`, on top of the rule as it is now. The other settings depend on the type of the
  * resource and the telemetry, so a new type takes them all from the form, and a type that was
- * changed elsewhere refuses the save.
+ * changed elsewhere refuses the save. So does a text, a list or a group of settings that changed on
+ * both sides.
  */
 function mergeRuleEdit(
   name: string,
@@ -125,8 +136,21 @@ function mergeRuleEdit(
   loaded: TelemetryRuleSettings | undefined,
 ): TelemetryRuleSettings {
   if (!loaded) return edited;
-  if (!hasSameType(loaded, current)) throw changedSinceOpenedError(`The enablement rule ${name}`);
+  const subject = `The enablement rule ${name}`;
+  if (!hasSameType(loaded, current)) throw changedSinceOpenedError(subject);
   if (!hasSameType(loaded, edited)) return edited;
+  assertNotChangedByBoth(subject, { current, edited, loaded }, REPLACED_FIELDS);
+  if (current.destination && edited.destination && loaded.destination) {
+    assertNotChangedByBoth(
+      subject,
+      {
+        current: current.destination,
+        edited: edited.destination,
+        loaded: loaded.destination,
+      },
+      ['vpcFlowLogs'],
+    );
+  }
   return mergeEdit(current, edited, loaded, { nested: ['destination'] });
 }
 

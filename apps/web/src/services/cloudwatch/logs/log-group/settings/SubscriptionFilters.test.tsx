@@ -2,13 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  renderApp,
-  type MockApiResponse,
-} from '../../../../../test/test-utils';
+import { changedElsewhere } from '../../../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../../test/test-utils';
 import { createLogGroupDetail, LAMBDA_GROUP_NAME, logsApiUrls } from '../../logs-test-data';
 import {
   createSettingsDetail,
@@ -21,7 +16,7 @@ const FILTERS_URL = urls.subscriptionFilters(LAMBDA_GROUP_NAME);
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:shipper';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/CWLtoFirehose';
 
-function mockGroup(extra: Record<string, MockApiResponse> = {}) {
+function mockGroup(extra: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: {
       body: { logGroup: createLogGroupDetail(LAMBDA_GROUP_NAME) },
@@ -226,6 +221,67 @@ describe('subscription filters', () => {
         },
       },
     ]);
+  });
+
+  it('should save over a destination that was changed elsewhere on purpose', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const streamArn = 'arn:aws:firehose:us-east-1:000000000000:deliverystream/orders';
+    const opened = createSubscriptionFilter('ship', {
+      destinationArn: streamArn,
+      destinationType: 'Firehose',
+      roleArn: ROLE_ARN,
+    });
+    const changed = {
+      ...opened,
+      filterPattern: 'ERROR',
+      destinationArn: `${streamArn}-elsewhere`,
+    };
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${FILTERS_URL}`,
+        save: `PUT ${FILTERS_URL}/ship`,
+        before: { subscriptionFilters: [opened] },
+        after: { subscriptionFilters: [changed] },
+        saved: { status: 200, body: { subscriptionFilter: changed } },
+      }),
+    );
+    renderApp(`${GROUP_PATH}?tab=subscription-filters`);
+    await user.click(await screen.findByRole('radio', { name: /ship/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Firehose stream ARN' }), '-mine');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await within(dialog).findByText(/The subscription filter changed since/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('textbox', { name: 'Subscription filter pattern' }),
+    ).toHaveValue('ERROR');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Subscription filter ship was saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${FILTERS_URL}/ship`)[1]).toEqual({
+      filterPattern: 'ERROR',
+      destination: {
+        type: 'firehose',
+        streamArn: `${streamArn}-mine`,
+        role: { roleArn: ROLE_ARN },
+      },
+      loaded: {
+        filterPattern: 'ERROR',
+        destinationArn: `${streamArn}-elsewhere`,
+        roleArn: ROLE_ARN,
+        distribution: 'ByLogStream',
+      },
+    });
   });
 
   it('should send nothing when the edited filter is unchanged', async () => {
