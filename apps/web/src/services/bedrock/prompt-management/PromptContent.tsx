@@ -5,7 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
-import { useModelName } from './builder/use-model-name';
+import { useModelName } from '../components/use-model-name';
 import { OTHER_CONTENT_TEXT, roleLabel } from './prompt-format';
 import type { Prompt } from './prompt-types';
 

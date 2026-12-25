@@ -28,7 +28,7 @@ import { buildAssessPaths } from '../build-assess-paths';
 import { useEvaluationJob } from '../build-assess-queries';
 import type { EvaluationDatasetMetrics, EvaluationJob } from '../build-assess-types';
 import { StatusCell } from '../../components/StatusCell';
-import { useModelName } from '../components/use-model-name';
+import { useModelName } from '../../components/use-model-name';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 import { isMissingResource } from '../../bedrock-errors';

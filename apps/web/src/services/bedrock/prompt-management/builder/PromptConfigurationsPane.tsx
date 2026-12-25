@@ -12,7 +12,7 @@ import { JsonEditor } from '../../../../components/JsonEditor';
 import type { FoundationModel } from '../../bedrock-types';
 import { ModelSelectorModal } from '../../components/ModelSelectorModal';
 import { MAX_STOP_SEQUENCES, type PromptFormErrors, type PromptFormValues } from '../prompt-form';
-import { useModelName } from './use-model-name';
+import { useModelName } from '../../components/use-model-name';
 
 const FIELDS_EDITOR_HEIGHT_PX = 120;
 const DEFAULT_TEXT = 'Model default';
