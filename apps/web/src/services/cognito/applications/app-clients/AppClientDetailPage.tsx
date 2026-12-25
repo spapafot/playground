@@ -5,8 +5,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
@@ -20,7 +19,7 @@ import { formatCognitoDateTime } from '../../cognito-format';
 import { useUserPool } from '../../cognito-queries';
 import { ClientThreatProtection } from '../../security/threat-protection/ClientThreatProtection';
 import { applicationsPaths } from '../applications-paths';
-import { useAppClient, useClientSecret } from '../applications-queries';
+import { useAppClient } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
 import { loginPageUrl } from '../login-urls';
 import { LoginPageAddress } from '../LoginPageAddress';
@@ -34,10 +33,10 @@ import {
 } from './app-client-options';
 import { AttributePermissionsTable } from './AttributePermissionsTable';
 import { ClientSecretsTable } from './ClientSecretsTable';
+import { ClientSecretValue } from './ClientSecretValue';
 import { EditButton } from './EditButton';
 
 const DETAIL_COLUMNS = 3;
-const SECRET_MASK = '•'.repeat(24);
 
 function ValueList({ values }: { values: readonly string[] }) {
   if (values.length === 0) return <>{EMPTY_VALUE}</>;
@@ -48,37 +47,6 @@ function ValueList({ values }: { values: readonly string[] }) {
           {value}
         </Box>
       ))}
-    </SpaceBetween>
-  );
-}
-
-/** The secret is read only while it is shown. */
-function ClientSecretValue({ poolId, clientId }: { poolId: string; clientId: string }) {
-  const [isShown, setIsShown] = useState(false);
-  const secret = useClientSecret(poolId, clientId, isShown);
-
-  function renderSecret(): ReactNode {
-    if (!isShown) return SECRET_MASK;
-    if (secret.error) {
-      return (
-        <StatusIndicator type="error">
-          Failed to load the client secret: {secret.error.message}
-        </StatusIndicator>
-      );
-    }
-    return secret.data ? (
-      <CopyableValue label="Client secret" value={secret.data} />
-    ) : (
-      <StatusIndicator type="loading">Loading client secret</StatusIndicator>
-    );
-  }
-
-  return (
-    <SpaceBetween size="xxs">
-      {renderSecret()}
-      <Button variant="inline-link" onClick={() => setIsShown((shown) => !shown)}>
-        {isShown ? 'Hide client secret' : 'Show client secret'}
-      </Button>
     </SpaceBetween>
   );
 }
