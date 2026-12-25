@@ -1,4 +1,8 @@
 import {
+  CreateEvaluationJobCommand,
+  type EvaluationInferenceConfig,
+} from '@aws-sdk/client-bedrock';
+import {
   CreateBlueprintCommand,
   CreateDataAutomationProjectCommand,
   GetBlueprintCommand,
@@ -510,4 +514,62 @@ describeLive('Bedrock build-assess (live)', () => {
     },
     WAIT_TIMEOUT_MS,
   );
+
+  it('should list a job that was made without a type in the tab that fits', async () => {
+    // Arrange
+    const make = async (inferenceConfig: EvaluationInferenceConfig) => {
+      const { jobArn = '' } = await createLiveBedrockContext()
+        .bedrock()
+        .send(
+          new CreateEvaluationJobCommand({
+            jobName: uniqueName('lc-bedrock-build-untyped'),
+            roleArn,
+            evaluationConfig: {
+              automated: {
+                datasetMetricConfigs: [
+                  {
+                    taskType: 'QuestionAndAnswer',
+                    dataset: {
+                      name: 'own',
+                      datasetLocation: { s3Uri: `s3://${bucketName}/${DATASET_KEY}` },
+                    },
+                    metricNames: ['Builtin.Correctness'],
+                  },
+                ],
+                evaluatorModelConfig: {
+                  bedrockEvaluatorModels: [{ modelIdentifier: NOVA_PRO_ID }],
+                },
+              },
+            },
+            inferenceConfig,
+            outputDataConfig: { s3Uri: `s3://${bucketName}/results/` },
+          }),
+        );
+      createdJobArns.push(jobArn);
+      return jobArn;
+    };
+    const modelJob = await make({ models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] });
+    const ragJob = await make({
+      ragConfigs: [
+        {
+          precomputedRagSourceConfig: {
+            retrieveSourceConfig: { ragSourceIdentifier: 'mine' },
+          },
+        },
+      ],
+    });
+    const listed = async (type: string) => {
+      const { body } = await send(`/evaluation-jobs?applicationType=${type}`);
+      const { evaluationJobs } = body as { evaluationJobs: EvaluationJobSummaryDto[] };
+      return evaluationJobs.map(({ arn }) => arn).filter((arn) => [modelJob, ragJob].includes(arn));
+    };
+
+    // Act
+    const tabs = [await listed('ModelEvaluation'), await listed('RagEvaluation')];
+    const details = await send(jobPath(ragJob));
+
+    // Assert
+    expect(tabs).toEqual([[modelJob], [ragJob]]);
+    expect(details.body).toMatchObject({ evaluationJob: { applicationType: 'RagEvaluation' } });
+  });
 });

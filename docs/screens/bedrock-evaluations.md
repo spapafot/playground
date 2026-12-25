@@ -23,14 +23,14 @@ Not captured: a list with jobs, a job's details page, its report and Compare.
 
 Under `/api/bedrock`.
 
-| Route                                   | Operation                                                                                      |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET /evaluation-jobs?applicationType=` | ListEvaluationJobs of `ModelEvaluation` (default) or `RagEvaluation`, every page, newest first |
-| `POST /evaluation-jobs`                 | CreateEvaluationJob (automated) with a `source` and one to five `datasets`, then Get; 201      |
-| `GET /evaluation-jobs/:arn`             | GetEvaluationJob                                                                               |
-| `POST /evaluation-jobs/:arn/stop`       | StopEvaluationJob; 204                                                                         |
-| `POST /evaluation-jobs/batch-delete`    | BatchDeleteEvaluationJob; 200 with the deleted jobs and the per-job errors                     |
-| `GET`, `PUT /evaluation-jobs/:arn/tags` | ListTagsForResource; TagResource and UntagResource                                             |
+| Route                                   | Operation                                                                                                                                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /evaluation-jobs?applicationType=` | ListEvaluationJobs, every page, newest first: the jobs of `ModelEvaluation` (default) or `RagEvaluation`. A job without a type counts as RAG when it names a Knowledge Base or responses of a RAG system |
+| `POST /evaluation-jobs`                 | CreateEvaluationJob (automated) with a `source` and one to five `datasets`, then Get; 201                                                                                                                |
+| `GET /evaluation-jobs/:arn`             | GetEvaluationJob                                                                                                                                                                                         |
+| `POST /evaluation-jobs/:arn/stop`       | StopEvaluationJob; 204                                                                                                                                                                                   |
+| `POST /evaluation-jobs/batch-delete`    | BatchDeleteEvaluationJob; 200 with the deleted jobs and the per-job errors                                                                                                                               |
+| `GET`, `PUT /evaluation-jobs/:arn/tags` | ListTagsForResource; TagResource and UntagResource                                                                                                                                                       |
 
 `source` is a model, a knowledge base, or a name for your own responses in the dataset; the API derives the application type from it.
 
@@ -153,7 +153,7 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
   - "Model", "Task type", "Prompt dataset", "Number of prompts", "Prompts with a response".
   - Table "Metrics": "Metric", "Average score" ("Not scored"), "Prompts scored", "Why prompts have no score" (the message of the emulator).
   - Table "Prompts": "Prompt", "Response" (or the error of the model), "Ground truth", "Category", "Scores". It lists the first 200 prompts; the averages cover all of them.
-  - Without a result file: "No results", "The job wrote no results to its S3 location. The emulator writes none for RAG evaluations and for responses of your own."; with the bucket deleted "The S3 bucket of the results no longer exists."
+  - Without a result file: "No results", "The job wrote no results to its S3 location." with the reason: "The emulator writes none for RAG evaluations.", "The emulator writes none for responses of your own." or "It was stopped."; a failed job: "The job failed and wrote no results to its S3 location."; with the bucket deleted "The S3 bucket of the results no longer exists."
 - Container "Inference source": "Model" (name and id), or "Your own inference responses" (their name), or "Knowledge Base" (link), "Response generator model" ("None: retrieval only"), "Search type", "Maximum number of source chunks" and "Filters" (JSON); then "Evaluator model" and "Evaluator model for custom metrics".
 - Container "Task type and metrics", one row per dataset: "Task type", "Prompt dataset" (built-in name, or the dataset name and its S3 URI), "Metrics".
 - Table "Custom metrics" when the job has any: "Metric name", "Instructions", "Rating scale".
@@ -183,7 +183,7 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 - **By ARN only:** GetEvaluationJob, StopEvaluationJob and BatchDeleteEvaluationJob refuse a bare job id (400), so Playground's routes carry the job ARN.
 - **Job run:** a job is `InProgress` for about three seconds, then `Completed` or `Failed`. BatchDeleteEvaluationJob of a running job fails the whole request with 400 `ValidationException` "Evaluation job: <arn> is in status InProgress and cannot be deleted. An evaluation job can only be deleted if it has following status FAILED, COMPLETED, and STOPPED." A missing job comes back in `errors` (code 404). Deleted jobs come back by id, not ARN; their results stay in S3.
 - **Stop** of a finished job is 400 "Evaluation job: <arn> is already in a stopped state."
-- **ListEvaluationJobs** answers 5 jobs per page when `maxResults` is not set; `applicationTypeEquals`, `statusEquals`, `nameContains` and sorting work. Summaries carry `modelIdentifiers`, `evaluationTaskTypes`, `jobType` and `applicationType`.
+- **ListEvaluationJobs** answers 5 jobs per page when `maxResults` is not set; `applicationTypeEquals`, `statusEquals`, `nameContains` and sorting work. Summaries carry `modelIdentifiers`, `evaluationTaskTypes`, `jobType` and `applicationType`. A job that was made without `applicationType` has none in its summary and details, and `applicationTypeEquals` skips it. `inferenceConfigSummary` always holds both the model and the RAG part, the unused one with empty lists.
 - **Names:** a second job with a name in use is 400 `ConflictException`.
 - **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
 - **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").

@@ -10,7 +10,7 @@ import { LoadingState } from '../../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useModelName } from '../../../components/use-model-name';
 import { useEvaluationReport } from '../../build-assess-queries';
-import type { EvaluationResult } from '../../build-assess-types';
+import type { EvaluationJob, EvaluationResult } from '../../build-assess-types';
 import { formatDatasetName, formatTaskType } from '../evaluation-options';
 import { MetricsTable } from './MetricsTable';
 import { PromptsTable } from './PromptsTable';
@@ -47,9 +47,22 @@ function ResultContainer({ result }: { result: EvaluationResult }) {
   );
 }
 
+/** Why an ended job has no result file. Its failure messages are on the page already. */
+function missingResultsText(job: EvaluationJob): string {
+  if (job.status === 'Failed') return 'The job failed and wrote no results to its S3 location.';
+  const text = 'The job wrote no results to its S3 location.';
+  if (job.status === 'Stopped') return `${text} It was stopped.`;
+  if (job.applicationType === 'RagEvaluation') {
+    return `${text} The emulator writes none for RAG evaluations.`;
+  }
+  return job.ownResponsesName
+    ? `${text} The emulator writes none for responses of your own.`
+    : text;
+}
+
 /** The scores of an ended job, read from its result files in S3. Built without a capture. */
-export function EvaluationReport({ jobArn }: { jobArn: string }) {
-  const { data: report, error, isPending, refetch } = useEvaluationReport(jobArn);
+export function EvaluationReport({ job }: { job: EvaluationJob }) {
+  const { data: report, error, isPending, refetch } = useEvaluationReport(job.arn);
 
   if (report && report.results.length > 0) {
     return (
@@ -83,12 +96,7 @@ export function EvaluationReport({ jobArn }: { jobArn: string }) {
         />
       );
     }
-    return (
-      <EmptyState
-        title="No results"
-        description="The job wrote no results to its S3 location. The emulator writes none for RAG evaluations and for responses of your own."
-      />
-    );
+    return <EmptyState title="No results" description={missingResultsText(job)} />;
   }
 
   return <Container header={<Header variant="h2">{TITLE}</Header>}>{renderContent()}</Container>;

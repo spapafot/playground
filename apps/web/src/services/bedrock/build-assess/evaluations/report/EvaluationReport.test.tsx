@@ -70,10 +70,32 @@ describe('EvaluationReport', () => {
     expect(screen.getAllByRole('heading', { name: 'Metrics summary' })).toHaveLength(2);
   });
 
-  it('should say why a job has no results', async () => {
-    renderJob([]);
+  it.each<[string, Partial<EvaluationJob>, string]>([
+    ['nothing else is known', {}, 'The job wrote no results to its S3 location.'],
+    [
+      'the job failed',
+      { status: 'Failed', applicationType: 'RagEvaluation' },
+      'The job failed and wrote no results to its S3 location.',
+    ],
+    [
+      'the job was stopped',
+      { status: 'Stopped' },
+      'The job wrote no results to its S3 location. It was stopped.',
+    ],
+    [
+      'the job evaluates a RAG system',
+      { applicationType: 'RagEvaluation' },
+      'The job wrote no results to its S3 location. The emulator writes none for RAG evaluations.',
+    ],
+    [
+      'the job evaluates own responses',
+      { ownResponsesName: 'mine' },
+      'The job wrote no results to its S3 location. The emulator writes none for responses of your own.',
+    ],
+  ])('should say why there are no results when %s', async (_case, job, text) => {
+    renderJob([], job);
 
-    expect(await screen.findByText(/The job wrote no results to its S3/)).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it('should say that the bucket is gone when the results cannot be found', async () => {

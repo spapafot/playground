@@ -114,7 +114,6 @@ describe('Bedrock evaluation routes', () => {
     const calls = bedrockMock.commandCalls(ListEvaluationJobsCommand);
     expect(calls.map((call) => call.args[0].input)).toEqual([
       {
-        applicationTypeEquals: 'ModelEvaluation',
         sortBy: 'CreationTime',
         sortOrder: 'Descending',
         maxResults: 100,
@@ -152,9 +151,46 @@ describe('Bedrock evaluation routes', () => {
     expect(response.body).toMatchObject({
       evaluationJobs: [{ knowledgeBaseIds: [KNOWLEDGE_BASE_ID], ownResponsesNames: ['my-rag'] }],
     });
-    expect(bedrockMock.commandCalls(ListEvaluationJobsCommand)[0]?.args[0].input).toMatchObject({
-      applicationTypeEquals: 'RagEvaluation',
+  });
+
+  it('should sort the jobs without a type by what they evaluate', async () => {
+    // Arrange
+    const nothing = {
+      modelConfigSummary: {
+        bedrockModelIdentifiers: [],
+        precomputedInferenceSourceIdentifiers: [],
+      },
+      ragConfigSummary: {
+        bedrockKnowledgeBaseIdentifiers: [],
+        precomputedRagSourceIdentifiers: [],
+      },
+    };
+    const job = (jobName: string, inferenceConfigSummary: object) => ({
+      jobArn: `${JOB_ARN}-${jobName}`,
+      jobName,
+      status: 'Completed' as const,
+      creationTime: CREATED_AT,
+      jobType: 'Automated' as const,
+      evaluationTaskTypes: ['QuestionAndAnswer' as const],
+      inferenceConfigSummary: { ...nothing, ...inferenceConfigSummary },
     });
+    bedrockMock.on(ListEvaluationJobsCommand).resolves({
+      jobSummaries: [
+        job('model', { modelConfigSummary: { bedrockModelIdentifiers: [NOVA_PRO_ID] } }),
+        job('kb', { ragConfigSummary: { bedrockKnowledgeBaseIdentifiers: [KNOWLEDGE_BASE_ID] } }),
+        job('own-rag', { ragConfigSummary: { precomputedRagSourceIdentifiers: ['my-rag'] } }),
+      ],
+    });
+    const namesOf = async (type: string) => {
+      const { body } = await callRoute(routes, `/evaluation-jobs?applicationType=${type}`);
+      return (body?.['evaluationJobs'] as { name: string }[]).map(({ name }) => name);
+    };
+
+    // Act
+    const names = [await namesOf('ModelEvaluation'), await namesOf('RagEvaluation')];
+
+    // Assert
+    expect(names).toEqual([['model'], ['kb', 'own-rag']]);
   });
 
   it('should create a programmatic evaluation of a model and answer 201', async () => {

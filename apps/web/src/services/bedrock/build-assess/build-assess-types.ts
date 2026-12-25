@@ -130,7 +130,7 @@ export interface EvaluationJobSummary {
   name: string;
   status: string | null;
   jobType: string | null;
-  applicationType: string | null;
+  applicationType: EvaluationApplicationType;
   taskTypes: string[];
   modelIdentifiers: string[];
   knowledgeBaseIds: string[];
@@ -176,7 +176,7 @@ export interface EvaluationJob {
   description: string | null;
   status: string | null;
   jobType: string | null;
-  applicationType: string | null;
+  applicationType: EvaluationApplicationType;
   roleArn: string | null;
   createdAt: string | null;
   lastModifiedAt: string | null;

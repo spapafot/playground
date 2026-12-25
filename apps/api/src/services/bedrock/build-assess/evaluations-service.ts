@@ -35,7 +35,7 @@ export interface EvaluationJobSummaryDto {
   status: string | null;
   /** Automated or Human. */
   jobType: string | null;
-  applicationType: string | null;
+  applicationType: string;
   taskTypes: string[];
   /** The model ids or ARNs the job evaluates. */
   modelIdentifiers: string[];
@@ -73,7 +73,7 @@ export interface EvaluationJobDto {
   description: string | null;
   status: string | null;
   jobType: string | null;
-  applicationType: string | null;
+  applicationType: string;
   roleArn: string | null;
   createdAt: string | null;
   lastModifiedAt: string | null;
@@ -106,23 +106,39 @@ export interface DeleteEvaluationJobsResultDto {
   errors: EvaluationJobDeleteErrorDto[];
 }
 
+/**
+ * AWS leaves the type out when the request that made the job did (it is optional there). What the
+ * job evaluates says it then.
+ */
+function applicationTypeOf(
+  type: ApplicationType | undefined,
+  ragSources: readonly unknown[] | undefined,
+): ApplicationType {
+  return type ?? (ragSources?.length ? 'RagEvaluation' : 'ModelEvaluation');
+}
+
 export function toEvaluationJobSummaryDto(summary: EvaluationSummary): EvaluationJobSummaryDto {
   const arn = summary.jobArn ?? '';
   const { modelConfigSummary, ragConfigSummary } = summary.inferenceConfigSummary ?? {};
   const bedrockModels = modelConfigSummary?.bedrockModelIdentifiers;
+  const knowledgeBaseIds = ragConfigSummary?.bedrockKnowledgeBaseIdentifiers ?? [];
+  const ownRagNames = ragConfigSummary?.precomputedRagSourceIdentifiers ?? [];
   return {
     arn,
     id: arnResourceId(arn),
     name: summary.jobName ?? '',
     status: summary.status ?? null,
     jobType: summary.jobType ?? null,
-    applicationType: summary.applicationType ?? null,
+    applicationType: applicationTypeOf(summary.applicationType, [
+      ...knowledgeBaseIds,
+      ...ownRagNames,
+    ]),
     taskTypes: summary.evaluationTaskTypes ?? [],
     modelIdentifiers: bedrockModels?.length ? bedrockModels : (summary.modelIdentifiers ?? []),
-    knowledgeBaseIds: ragConfigSummary?.bedrockKnowledgeBaseIdentifiers ?? [],
+    knowledgeBaseIds,
     ownResponsesNames: [
       ...(modelConfigSummary?.precomputedInferenceSourceIdentifiers ?? []),
-      ...(ragConfigSummary?.precomputedRagSourceIdentifiers ?? []),
+      ...ownRagNames,
     ],
     evaluatorModelIdentifiers: summary.evaluatorModelIdentifiers ?? [],
     createdAt: toIsoString(summary.creationTime),
@@ -181,7 +197,7 @@ export function toEvaluationJobDto(job: GetEvaluationJobResponse): EvaluationJob
     description: job.jobDescription || null,
     status: job.status ?? null,
     jobType: job.jobType ?? null,
-    applicationType: job.applicationType ?? null,
+    applicationType: applicationTypeOf(job.applicationType, job.inferenceConfig?.ragConfigs),
     roleArn: job.roleArn ?? null,
     createdAt: toIsoString(job.creationTime),
     lastModifiedAt: toIsoString(job.lastModifiedTime),
@@ -213,7 +229,10 @@ export function toEvaluationJobDto(job: GetEvaluationJobResponse): EvaluationJob
   };
 }
 
-/** The model evaluations or the RAG evaluations, as in the console's two tabs, newest first. */
+/**
+ * The model evaluations or the RAG evaluations, as in the console's two tabs, newest first. The
+ * service's own filter skips the jobs without a type, so all of them are read.
+ */
 export async function listEvaluationJobs(
   context: BedrockContext,
   applicationType: ApplicationType,
@@ -223,7 +242,6 @@ export async function listEvaluationJobs(
   do {
     const response = await context.bedrock().send(
       new ListEvaluationJobsCommand({
-        applicationTypeEquals: applicationType,
         sortBy: 'CreationTime',
         sortOrder: 'Descending',
         maxResults: LIST_PAGE_SIZE,
@@ -233,7 +251,7 @@ export async function listEvaluationJobs(
     jobs.push(...(response.jobSummaries ?? []).map(toEvaluationJobSummaryDto));
     nextToken = response.nextToken;
   } while (nextToken);
-  return jobs;
+  return jobs.filter((job) => job.applicationType === applicationType);
 }
 
 /** By ARN: the emulator refuses a bare job id (400). */

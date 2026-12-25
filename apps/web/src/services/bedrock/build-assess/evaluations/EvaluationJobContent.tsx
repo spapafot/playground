@@ -190,7 +190,7 @@ export function EvaluationJobContent({ job }: { job: EvaluationJob }) {
   return (
     <SpaceBetween size="l">
       <DetailsContainer job={job} />
-      {!isEvaluationJobRunning(job.status) && <EvaluationReport jobArn={job.arn} />}
+      {!isEvaluationJobRunning(job.status) && <EvaluationReport job={job} />}
       <InferenceSourceContainer job={job} />
       <Container header={<Header variant="h2">Task type and metrics</Header>}>
         <SpaceBetween size="l">
