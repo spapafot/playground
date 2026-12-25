@@ -330,7 +330,7 @@ describe('Amplify firewall routes', () => {
     const IP_RULE: Rule = {
       Name: 'IpAddressProtection',
       Priority: 3,
-      Action: { Count: {} },
+      Action: { Block: { CustomResponse: { ResponseCode: 404 } } },
       Statement: { IPSetReferenceStatement: { ARN: IPV4_SET.ARN } },
       VisibilityConfig: VISIBILITY,
     };
@@ -392,7 +392,7 @@ describe('Amplify firewall routes', () => {
       expect(wafInputs(DeleteIPSetCommand)).toEqual([]);
     });
 
-    it('should keep the Count action of an IP rule whose addresses change', async () => {
+    it('should keep the custom response of an IP rule whose addresses change', async () => {
       // Arrange
       givenOwnWebAcl([IP_RULE]);
 

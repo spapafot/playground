@@ -165,4 +165,66 @@ describe('parseFirewallRules', () => {
       countryProtection: null,
     });
   });
+
+  it.each([{ Allow: {} }, { Count: {} }])(
+    'should not take a rule with the action %j for a protection',
+    (action) => {
+      // Arrange: a rule that somebody added, which lets the requests from Germany through
+      const foreignRule: Rule = {
+        Name: 'germany',
+        Priority: 0,
+        Action: action,
+        Statement: { GeoMatchStatement: { CountryCodes: ['DE'] } },
+        VisibilityConfig: undefined,
+      };
+
+      // Act
+      const parsed = parseFirewallRules([foreignRule]);
+      const protectedRules = editFirewallRules(
+        [foreignRule],
+        { countryProtection: { action: 'BLOCK', countryCodes: ['FR'] } },
+        [],
+      );
+      const switchedOff = editFirewallRules([foreignRule], { countryProtection: null }, []);
+
+      // Assert
+      expect(parsed.countryProtection).toBeNull();
+      expect(protectedRules).toEqual([
+        foreignRule,
+        expect.objectContaining({
+          Name: 'CountryProtection',
+          Action: { Block: {} },
+          Statement: { GeoMatchStatement: { CountryCodes: ['FR'] } },
+        }),
+      ]);
+      expect(switchedOff).toEqual([foreignRule]);
+    },
+  );
+
+  it('should make its own rules block again when they were set to count', () => {
+    // Arrange
+    const settings = {
+      amplifyRecommended: true,
+      restrictDefaultDomain: true,
+      ipProtection: null,
+      countryProtection: { action: 'BLOCK' as const, countryCodes: ['KP'] },
+    };
+    const blocking = editFirewallRules([], settings, []);
+    const counting = blocking.map((rule) =>
+      rule.Action ? { ...rule, Action: { Count: {} } } : { ...rule, OverrideAction: { Count: {} } },
+    );
+
+    // Act
+    const parsed = parseFirewallRules(counting);
+    const edited = editFirewallRules(counting, settings, []);
+
+    // Assert
+    expect(parsed).toEqual({
+      amplifyRecommended: false,
+      restrictDefaultDomain: false,
+      ipProtection: null,
+      countryProtection: null,
+    });
+    expect(edited).toEqual(blocking);
+  });
 });

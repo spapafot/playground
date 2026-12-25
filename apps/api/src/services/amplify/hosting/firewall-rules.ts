@@ -135,22 +135,44 @@ function ipSetArnsOf(rule: Rule): string[] {
   return arns.length === references.length ? arns : [];
 }
 
-/** The rule behind one switch: the one Playground named, or else one that does the same. */
-function findRule(rules: Rule[], name: string, matches: (rule: Rule) => boolean): Rule | undefined {
-  return rules.find((rule) => rule.Name === name && matches(rule)) ?? rules.find(matches);
+/** Whether a rule only counts the requests that it matches, which a test of a new rule does. */
+export function isCountOnly(rule: Rule): boolean {
+  return Boolean(rule.Action?.Count ?? rule.OverrideAction?.Count);
 }
 
-const findDefaultDomainRule = (rules: Rule[]) =>
-  findRule(rules, RESTRICT_DEFAULT_DOMAIN_RULE, isDefaultDomainRule);
-const findIpRule = (rules: Rule[]) =>
-  findRule(rules, IP_PROTECTION_RULE, (rule) => ipSetArnsOf(rule).length > 0);
-const findCountryRule = (rules: Rule[]) =>
-  findRule(rules, COUNTRY_PROTECTION_RULE, (rule) => Boolean(matchOf(rule)?.GeoMatchStatement));
+/** One switch of the form, with the name that Playground gives its rule. */
+interface RuleKind {
+  name: string;
+  matches: (rule: Rule) => boolean;
+}
+
+const DEFAULT_DOMAIN_KIND: RuleKind = {
+  name: RESTRICT_DEFAULT_DOMAIN_RULE,
+  matches: isDefaultDomainRule,
+};
+const IP_KIND: RuleKind = {
+  name: IP_PROTECTION_RULE,
+  matches: (rule) => ipSetArnsOf(rule).length > 0,
+};
+const COUNTRY_KIND: RuleKind = {
+  name: COUNTRY_PROTECTION_RULE,
+  matches: (rule) => Boolean(matchOf(rule)?.GeoMatchStatement),
+};
+
+/**
+ * The rule behind a switch that is on: the one Playground named, or else one that does the same.
+ * A rule that counts or allows the matching requests protects nothing, so it is not the switch.
+ */
+function findRule(rules: Rule[], { name, matches }: RuleKind): Rule | undefined {
+  const blocking = rules.filter((rule) => rule.Action?.Block && matches(rule));
+  return blocking.find((rule) => rule.Name === name) ?? blocking[0];
+}
 
 /**
  * The rules of a web ACL after a change of the form's switches; `ipSetArns` are the IP sets that
  * hold the new IP protection list. A switch that is left out keeps its rule. Every rule that no
- * switch stands for stays as it is, and an edited rule keeps its action, such as Count.
+ * switch stands for stays as it is. Playground's own rule that somebody set to count or to allow
+ * blocks again once its switch is turned on, because a web ACL takes each name only once.
  */
 export function editFirewallRules(
   current: Rule[],
@@ -166,43 +188,53 @@ export function editFirewallRules(
   }
 
   /** Puts the statement of a switch into its rule, or takes the rule away for null. */
-  function setRule(existing: Rule | undefined, name: string, statement: Statement | null): void {
-    if (statement && !existing) {
-      add(blockRule(name, statement));
+  function setRule(kind: RuleKind, statement: Statement | null): void {
+    const existing = findRule(rules, kind);
+    if (!statement) {
+      rules = rules.filter((rule) => rule !== existing);
       return;
     }
-    rules = rules.flatMap((rule) => {
-      if (rule !== existing) return [rule];
-      return statement ? [{ ...rule, Statement: statement }] : [];
-    });
+    const edited = existing ?? rules.find((rule) => rule.Name === kind.name && kind.matches(rule));
+    if (!edited) {
+      add(blockRule(kind.name, statement));
+      return;
+    }
+    // A blocking rule can have a response of its own
+    const action = existing?.Action ?? { Block: {} };
+    rules = rules.map((rule) =>
+      rule === edited ? { ...rule, Action: action, Statement: statement } : rule,
+    );
   }
 
   for (const groupName of AMPLIFY_RECOMMENDED_RULE_GROUPS) {
     if (changes.amplifyRecommended === false) {
       rules = rules.filter((rule) => !isRecommendedRule(rule, groupName));
-    } else if (
-      changes.amplifyRecommended &&
-      !rules.some((rule) => isRecommendedRule(rule, groupName))
-    ) {
-      add(recommendedRule(groupName));
+    } else if (changes.amplifyRecommended) {
+      const isInPlace = rules.some((rule) => isRecommendedRule(rule, groupName));
+      if (!isInPlace) add(recommendedRule(groupName));
+      rules = rules.map((rule) =>
+        isRecommendedRule(rule, groupName) && isCountOnly(rule)
+          ? { ...rule, OverrideAction: { None: {} } }
+          : rule,
+      );
     }
   }
-  if (changes.restrictDefaultDomain !== undefined) {
-    const existing = findDefaultDomainRule(rules);
-    const statement = changes.restrictDefaultDomain ? DEFAULT_DOMAIN_STATEMENT : null;
-    if (!existing || !statement) setRule(existing, RESTRICT_DEFAULT_DOMAIN_RULE, statement);
+  if (changes.restrictDefaultDomain === false) {
+    setRule(DEFAULT_DOMAIN_KIND, null);
+  } else if (changes.restrictDefaultDomain && !findRule(rules, DEFAULT_DOMAIN_KIND)) {
+    setRule(DEFAULT_DOMAIN_KIND, DEFAULT_DOMAIN_STATEMENT);
   }
   if (changes.ipProtection !== undefined) {
     const statement = changes.ipProtection
       ? ipStatement(changes.ipProtection.action, ipSetArns)
       : null;
-    setRule(findIpRule(rules), IP_PROTECTION_RULE, statement);
+    setRule(IP_KIND, statement);
   }
   if (changes.countryProtection !== undefined) {
     const statement = changes.countryProtection
       ? countryStatement(changes.countryProtection)
       : null;
-    setRule(findCountryRule(rules), COUNTRY_PROTECTION_RULE, statement);
+    setRule(COUNTRY_KIND, statement);
   }
   return rules;
 }
@@ -235,13 +267,13 @@ function isDefaultDomainRule(rule: Rule): boolean {
  * names, so a web ACL made elsewhere reads as far as it matches.
  */
 export function parseFirewallRules(rules: Rule[]): ParsedFirewallRules {
-  const ipRule = findIpRule(rules);
-  const countryRule = findCountryRule(rules);
+  const ipRule = findRule(rules, IP_KIND);
+  const countryRule = findRule(rules, COUNTRY_KIND);
   return {
     amplifyRecommended: AMPLIFY_RECOMMENDED_RULE_GROUPS.every((groupName) =>
-      rules.some((rule) => isRecommendedRule(rule, groupName)),
+      rules.some((rule) => isRecommendedRule(rule, groupName) && !isCountOnly(rule)),
     ),
-    restrictDefaultDomain: findDefaultDomainRule(rules) !== undefined,
+    restrictDefaultDomain: findRule(rules, DEFAULT_DOMAIN_KIND) !== undefined,
     ipProtection: ipRule
       ? { action: listActionOf(ipRule.Statement), ipSetArns: ipSetArnsOf(ipRule) }
       : null,

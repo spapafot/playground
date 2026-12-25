@@ -28,6 +28,8 @@ import type { Firewall } from './hosting-types';
 
 const ENABLED = 'Enabled';
 const NOT_ENABLED = 'Not enabled';
+/** The action of a rule that counts requests and lets them through, to test it. */
+const COUNT_ACTION = 'Count';
 
 const WAF_STATUSES: Readonly<Record<string, { status: StatusLabelStatus; label: string }>> = {
   ASSOCIATION_SUCCESS: { status: 'success', label: ENABLED },
@@ -80,6 +82,7 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
   const [isRemoving, setIsRemoving] = useState(false);
   const { webAcl, settings } = firewall;
   const status = webAcl ? wafStatus(firewall) : null;
+  const countingRules = firewall.rules.filter((rule) => rule.action === COUNT_ACTION);
 
   return (
     <Card variation="elevated" as="section" aria-label="Firewall protections">
@@ -128,6 +131,12 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
             <CardField label="IP address protection">{describeIpProtection(settings)}</CardField>
             <CardField label="Country protection">{describeCountryProtection(settings)}</CardField>
           </div>
+        )}
+        {countingRules.length > 0 && (
+          <Text>
+            These rules of the web ACL only count requests and block nothing:{' '}
+            {countingRules.map((rule) => rule.name).join(', ')}
+          </Text>
         )}
       </div>
       <RemoveFirewallDialog appId={appId} open={isRemoving} onClose={() => setIsRemoving(false)} />

@@ -77,6 +77,32 @@ describe('FirewallPage', () => {
     expect(within(card).getByText(/192\.0\.2\.0\/24/)).toBeInTheDocument();
   });
 
+  it('should name the rules that only count requests', async () => {
+    const rule = { priority: 0, managedRuleGroup: null };
+    mockApi({
+      ...appRoutes(),
+      [FIREWALL_PATH]: {
+        body: {
+          firewall: {
+            ...ENABLED_FIREWALL,
+            rules: [
+              { ...rule, name: 'CountryProtection', action: 'Count' },
+              { ...rule, name: 'RestrictAmplifyAppDomain', action: 'Block' },
+            ],
+          },
+        },
+      },
+    });
+
+    renderApp(`/amplify/apps/${APP_ID}/firewall`);
+
+    expect(
+      await screen.findByText(
+        'These rules of the web ACL only count requests and block nothing: CountryProtection',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should remove the firewall after confirming', async () => {
     // Arrange
     const fetchMock = mockApi({

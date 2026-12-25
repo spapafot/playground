@@ -29,6 +29,7 @@ import type { AmplifyContext } from '../amplify-context.js';
 import {
   editFirewallRules,
   hasOtherRules,
+  isCountOnly,
   parseFirewallRules,
   splitAddresses,
   type CountryProtection,
@@ -68,7 +69,7 @@ export interface WebAclSummaryDto {
 export interface FirewallRuleDto {
   name: string;
   priority: number;
-  /** "Block", "Allow", "Count", "Captcha" or "Challenge"; null for a rule group. */
+  /** "Block", "Allow", "Count", "Captcha" or "Challenge"; null for a rule group that acts. */
   action: string | null;
   /** "AWS/<group name>" for a managed rule group. */
   managedRuleGroup: string | null;
@@ -194,7 +195,7 @@ function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
   return {
     name: rule.Name ?? '',
     priority: rule.Priority ?? 0,
-    action: rule.Action ? (Object.keys(rule.Action)[0] ?? null) : null,
+    action: isCountOnly(rule) ? 'Count' : (Object.keys(rule.Action ?? {})[0] ?? null),
     managedRuleGroup: group ? `${group.VendorName}/${group.Name}` : null,
   };
 }
