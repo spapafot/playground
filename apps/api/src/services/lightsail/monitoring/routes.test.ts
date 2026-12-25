@@ -278,6 +278,20 @@ describe('Lightsail monitoring routes', () => {
       });
     });
 
+    it('should accept an address with a special character, as Lightsail does', async () => {
+      lightsailMock.on(CreateContactMethodCommand).resolves({});
+      lightsailMock.on(GetContactMethodsCommand).resolves({
+        contactMethods: [{ protocol: 'Email', contactEndpoint: 'a&b@example.com' }],
+      });
+
+      const { status } = await callRoute(routes(), '/contact-methods', 'POST', {
+        protocol: 'Email',
+        contactEndpoint: 'a&b@example.com',
+      });
+
+      expect(status).toBe(201);
+    });
+
     it('should refuse an SMS number outside E.164 and an invalid email', async () => {
       const sms = await callRoute(routes(), '/contact-methods', 'POST', {
         protocol: 'SMS',

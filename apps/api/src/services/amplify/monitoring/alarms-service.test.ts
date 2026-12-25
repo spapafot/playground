@@ -270,6 +270,18 @@ describe('Amplify alarm routes', () => {
     });
   });
 
+  it('should delete an alarm whose name starts with a space by its exact name', async () => {
+    cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [appAlarm(' a')] });
+    cloudwatchMock.on(DeleteAlarmsCommand).resolves({});
+
+    const { status } = await call('/alarms', 'DELETE', { alarmNames: [' a'] });
+
+    expect(status).toBe(204);
+    expect(cloudwatchMock.commandCalls(DeleteAlarmsCommand)[0]?.args[0].input).toEqual({
+      AlarmNames: [' a'],
+    });
+  });
+
   it('should refuse to delete an alarm of another app', async () => {
     cloudwatchMock.on(DescribeAlarmsCommand).resolves({ MetricAlarms: [appAlarm('x', 'dother')] });
 

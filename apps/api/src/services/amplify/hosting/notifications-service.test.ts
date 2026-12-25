@@ -140,7 +140,7 @@ describe('Amplify build notification routes', () => {
         notifications: [
           { branch: 'main', email: 'a@example.com' },
           { branch: 'main', email: 'A@example.com' },
-          { branch: 'main', email: 'b@example.com' },
+          { branch: 'main', email: 'a&b@example.com' },
         ],
       });
 
@@ -149,7 +149,7 @@ describe('Amplify build notification routes', () => {
       expect(snsInputs(CreateTopicCommand)).toEqual([{ Name: `amplify-${APP_ID}_main` }]);
       expect(snsInputs(SubscribeCommand)).toEqual([
         subscribeInput(MAIN_TOPIC, 'a@example.com'),
-        subscribeInput(MAIN_TOPIC, 'b@example.com'),
+        subscribeInput(MAIN_TOPIC, 'a&b@example.com'),
       ]);
       expect(amplifyMock.commandCalls(UpdateBranchCommand).map((c) => c.args[0].input)).toEqual([
         { appId: APP_ID, branchName: 'main', enableNotification: true },

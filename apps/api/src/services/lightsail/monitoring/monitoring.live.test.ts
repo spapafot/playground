@@ -140,7 +140,7 @@ describeLive('Lightsail monitoring against the emulator', () => {
     // Act
     const email = await send('/contact-methods', 'POST', {
       protocol: 'Email',
-      contactEndpoint: 'lc-ls@example.com',
+      contactEndpoint: 'lc&ls@example.com',
     });
     created.contactProtocols.push('Email');
     const sms = await send('/contact-methods', 'POST', {
@@ -162,7 +162,7 @@ describeLive('Lightsail monitoring against the emulator', () => {
       expect.arrayContaining([
         expect.objectContaining({
           protocol: 'Email',
-          contactEndpoint: 'lc-ls@example.com',
+          contactEndpoint: 'lc&ls@example.com',
           status: 'PendingVerification',
         }),
         expect.objectContaining({

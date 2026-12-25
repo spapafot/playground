@@ -376,7 +376,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
       {
         notifications: [
           { branch: null, email: 'all@example.com' },
-          { branch: 'main', email: 'main@example.com' },
+          { branch: 'main', email: 'main&co@example.com' },
           { branch: FEATURE_BRANCH, email: 'feature@example.com' },
         ],
       },
@@ -385,7 +385,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     const removed = await send<{ notifications: NotificationDto[] }>(
       `/apps/${appId}/notifications`,
       'PUT',
-      { notifications: [{ branch: 'main', email: 'main@example.com' }] },
+      { notifications: [{ branch: 'main', email: 'main&co@example.com' }] },
     );
     const branchesAfterRemove = await send<{ branches: BranchDto[] }>(`/apps/${appId}/branches`);
     const cleared = await send<{ notifications: NotificationDto[] }>(
@@ -398,11 +398,11 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(added.body.notifications).toEqual([
       { branch: null, email: 'all@example.com', status: 'Pending confirmation' },
       { branch: FEATURE_BRANCH, email: 'feature@example.com', status: 'Pending confirmation' },
-      { branch: 'main', email: 'main@example.com', status: 'Pending confirmation' },
+      { branch: 'main', email: 'main&co@example.com', status: 'Pending confirmation' },
     ]);
     expect(branchesAfterAdd.body.branches.every((branch) => branch.enableNotification)).toBe(true);
     expect(removed.body.notifications).toEqual([
-      { branch: 'main', email: 'main@example.com', status: 'Pending confirmation' },
+      { branch: 'main', email: 'main&co@example.com', status: 'Pending confirmation' },
     ]);
     const notifiedAfterRemove = branchesAfterRemove.body.branches
       .filter((branch) => branch.enableNotification)

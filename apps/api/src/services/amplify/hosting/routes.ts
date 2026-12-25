@@ -27,6 +27,7 @@ import {
   branchNameSchema,
   domainNameSchema,
   domainParamsSchema,
+  emailSchema,
 } from './route-params.js';
 
 // AWS's limits where it has them: 50 branches and sub-domains per app, 25,000 characters of
@@ -34,7 +35,6 @@ import {
 const MAX_BRANCHES = 50;
 const MAX_CREDENTIAL_LENGTH = 255;
 const MAX_NOTIFICATIONS = 100;
-const MAX_EMAIL_LENGTH = 254;
 const MAX_SUB_DOMAINS = 50;
 const MAX_PREFIX_LENGTH = 255;
 const MAX_CUSTOM_HEADERS_LENGTH = 25_000;
@@ -119,7 +119,7 @@ export const notificationsSchema = editBody(
       .array(
         z.object({
           branch: notificationScope,
-          email: z.email('Enter a valid email address.').max(MAX_EMAIL_LENGTH),
+          email: emailSchema,
         }),
       )
       .max(MAX_NOTIFICATIONS),

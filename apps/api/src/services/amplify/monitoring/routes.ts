@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { AmplifyAreaRoutes } from '../amplify-context.js';
-import { appParamsSchema } from '../hosting/route-params.js';
+import { appParamsSchema, emailSchema } from '../hosting/route-params.js';
 import { generateAccessLogs } from './access-logs-service.js';
 import {
   ALARM_COMPARISON_OPERATORS,
@@ -20,7 +20,6 @@ const MAX_ALARM_NAME_LENGTH = 255;
 /** DescribeAlarms and DeleteAlarms take at most 100 names. */
 const MAX_ALARM_NAMES = 100;
 const MAX_ALARM_EMAILS = 20;
-const MAX_EMAIL_LENGTH = 254;
 const MS_PER_SECOND = 1000;
 /** CloudWatch evaluates an alarm over at most seven days. */
 const MAX_EVALUATION_SECONDS = 7 * 24 * 60 * 60;
@@ -50,10 +49,7 @@ export const createAlarmSchema = z
     notification: z.discriminatedUnion('type', [
       z.object({
         type: z.literal('NEW'),
-        emails: z
-          .array(z.email('Enter a valid email address.').max(MAX_EMAIL_LENGTH))
-          .min(1)
-          .max(MAX_ALARM_EMAILS),
+        emails: z.array(emailSchema).min(1).max(MAX_ALARM_EMAILS),
       }),
       z.object({
         type: z.literal('EXISTING'),
@@ -67,7 +63,8 @@ export const createAlarmSchema = z
   });
 
 export const deleteAlarmsSchema = z.object({
-  alarmNames: z.array(alarmName).min(1).max(MAX_ALARM_NAMES),
+  // As CloudWatch lists them: a trimmed name could be the name of another alarm
+  alarmNames: z.array(z.string().min(1).max(MAX_ALARM_NAME_LENGTH)).min(1).max(MAX_ALARM_NAMES),
 });
 
 export const accessLogsSchema = z

@@ -17,6 +17,8 @@ import { getInstanceMetric, INSTANCE_METRIC_NAMES } from './instance-metrics-ser
 // Lightsail evaluates alarms every 5 minutes, over at most 24 hours
 export const MAX_EVALUATION_PERIODS = 288;
 // E.164: a plus, the country code and at most 15 digits in all
+// Lightsail's rule and the form's. Zod's own is narrower: it refuses "a&b@example.com"
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const E164_PATTERN = /^\+[1-9]\d{1,14}$/;
 
 const ALARM_STATES = ['OK', 'ALARM', 'INSUFFICIENT_DATA'] as const;
@@ -67,7 +69,10 @@ const putAlarmSchema = z
 const testAlarmSchema = z.object({ state: z.enum(ALARM_STATES) });
 
 const createContactMethodSchema = z.discriminatedUnion('protocol', [
-  z.object({ protocol: z.literal('Email'), contactEndpoint: z.email() }),
+  z.object({
+    protocol: z.literal('Email'),
+    contactEndpoint: z.string().regex(EMAIL_PATTERN, 'Enter an email address'),
+  }),
   z.object({
     protocol: z.literal('SMS'),
     contactEndpoint: z
