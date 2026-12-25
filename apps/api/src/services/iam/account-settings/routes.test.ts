@@ -173,6 +173,30 @@ describe('IAM account settings routes', () => {
         });
       });
 
+      it('should refuse another expiry when the expiry was changed elsewhere', async () => {
+        // Arrange
+        iamMock.on(GetAccountPasswordPolicyCommand).resolves({
+          PasswordPolicy: {
+            MinimumPasswordLength: 8,
+            ExpirePasswords: true,
+            MaxPasswordAge: 30,
+            HardExpiry: true,
+          },
+        });
+        const loaded = { ...CUSTOM_POLICY, maxPasswordAge: 90, hardExpiry: true };
+
+        // Act
+        const response = await callRoute(routes(), '/password-policy', 'PUT', {
+          ...loaded,
+          hardExpiry: false,
+          loaded,
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(iamMock.commandCalls(UpdateAccountPasswordPolicyCommand)).toHaveLength(0);
+      });
+
       it('should refuse a save over a policy that was made or removed meanwhile', async () => {
         // Arrange
         iamMock.on(GetAccountPasswordPolicyCommand).resolvesOnce({
