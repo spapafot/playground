@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Target } from '@aws-sdk/client-scheduler';
 import { z } from 'zod';
 import { isJsonObject, MAX_ARN_LENGTH } from '../schemas.js';
@@ -9,7 +10,8 @@ import {
   toEcsParameters,
   toEcsTask,
 } from '../targets/ecs-task.js';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { isFifoQueueArn, type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 
 const MAX_INPUT_LENGTH = 262_144;
@@ -131,14 +133,22 @@ export function toScheduleTargetSettings(target: Target | undefined): ScheduleTa
   };
 }
 
-/** The edits since `loaded` on top of the stored target. */
+/**
+ * The edits since `loaded` on top of the stored target. Refused when they are for a target that is
+ * another one by now, and when the input changed on both sides.
+ */
 export function mergeScheduleTarget(
+  scheduleName: string,
   current: ScheduleTargetInput,
   edited: ScheduleTargetInput,
   loaded: ScheduleTargetInput,
 ): ScheduleTargetInput {
+  if (isDeepStrictEqual(edited, loaded)) return current;
   // The settings of another target don't fit the new one
   if (edited.arn !== loaded.arn) return edited;
+  const subject = `The target of ${scheduleName}`;
+  if (current.arn !== loaded.arn) throw changedSinceOpenedError(subject);
+  assertNotChangedByBoth(subject, { current, edited, loaded }, ['input']);
   return {
     ...mergeEdit(current, edited, loaded, { nested: ['event'] }),
     ecsTask: mergeEcsTask(current.ecsTask, edited.ecsTask, loaded.ecsTask),

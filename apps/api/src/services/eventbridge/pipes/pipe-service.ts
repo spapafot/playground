@@ -14,7 +14,8 @@ import {
   UntagResourceCommand,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
@@ -223,12 +224,38 @@ function toPipeSettings(pipe: DescribePipeCommandOutput): PipeSettings {
 }
 
 /** The settings of another target or enrichment don't fit a new one, so that is taken as sent. */
+/**
+ * Refuses edited settings of a target or an enrichment that is another one by now, and an input
+ * template that changed on both sides.
+ */
+function assertSameResource(
+  subject: string,
+  current: PipeEnrichmentInput | undefined,
+  edited: PipeEnrichmentInput | undefined,
+  loaded: PipeEnrichmentInput | undefined,
+): void {
+  if (isDeepStrictEqual(edited, loaded) || edited?.arn !== loaded?.arn) return;
+  if (current?.arn !== loaded?.arn) throw changedSinceOpenedError(subject);
+  if (!current || !edited) return;
+  assertNotChangedByBoth(subject, { current, edited, loaded }, ['inputTemplate']);
+}
+
+/** The edits since `loaded` on top of the stored pipe. Refused for a text that changed on both sides. */
 function mergePipeSettings(
+  name: string,
   current: PipeSettings,
   edited: PipeSettings,
   loaded: PipeSettings | undefined,
 ): PipeSettings {
   if (!loaded) return edited;
+  assertNotChangedByBoth(`The filters of ${name}`, { current, edited, loaded }, ['filters']);
+  assertSameResource(
+    `The enrichment of ${name}`,
+    current.enrichment,
+    edited.enrichment,
+    loaded.enrichment,
+  );
+  assertSameResource(`The target of ${name}`, current.target, edited.target, loaded.target);
   const merged = mergeEdit(current, edited, loaded, { nested: ['enrichment', 'logging'] });
   return {
     ...merged,
@@ -254,7 +281,7 @@ export async function updatePipe(
   loaded?: PipeSettings,
 ): Promise<string> {
   const current = await describePipe(context, name);
-  const settings = mergePipeSettings(toPipeSettings(current), edited, loaded);
+  const settings = mergePipeSettings(name, toPipeSettings(current), edited, loaded);
   const { enrichment, target } = settings;
   const isChanged = (setting: keyof PipeSettings) =>
     !loaded || !isDeepStrictEqual(edited[setting], loaded[setting]);

@@ -39,6 +39,7 @@ const pipesMock = mockClient(PipesClient);
 const logsMock = mockClient(CloudWatchLogsClient);
 const dynamodbMock = mockClient(DynamoDBClient);
 const routes = createPipeRoutes(createTestContext());
+routes.onError((error) => Response.json({ error: error.name }, { status: 409 }));
 
 function send(method: string, path: string, body?: unknown) {
   return routes.request(path, {
@@ -207,6 +208,31 @@ describe('PUT /pipes/:name since the pipe was opened', () => {
         EventBridgeEventBusParameters: { Source: 'my.stock', DetailType: 'Elsewhere' },
       },
     });
+  });
+
+  it.each([
+    ['filters that were changed elsewhere', { filters: ['{"a":[2]}'] }, {}],
+    [
+      'settings for a target that is another one by now',
+      { target: { ...SETTINGS.target, arn: BUS_ARN, inputTemplate: '<$.body>' } },
+      { Target: `${BUS_ARN}-two` },
+    ],
+    [
+      'an input template that was changed elsewhere',
+      { target: { ...SETTINGS.target, inputTemplate: '<$.body>' } },
+      { TargetParameters: { ...STORED.TargetParameters, InputTemplate: '<$.elsewhere>' } },
+    ],
+  ])('should refuse %s', async (_case, edited, stored) => {
+    // Arrange
+    pipesMock.on(DescribePipeCommand).resolves({ ...STORED, ...stored });
+    const loaded = { ...SETTINGS, filters: [] };
+
+    // Act
+    const response = await send('PUT', '/pipes/orders', { ...loaded, ...edited, loaded });
+
+    // Assert
+    expect(await response.json()).toEqual({ error: 'ChangedSinceOpened' });
+    expect(pipesMock.commandCalls(UpdatePipeCommand)).toHaveLength(0);
   });
 
   it('should keep the bucket of the logs and make no log group for them', async () => {

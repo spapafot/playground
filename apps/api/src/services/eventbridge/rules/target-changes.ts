@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Target } from '@aws-sdk/client-eventbridge';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { mergeEcsTask } from '../targets/ecs-task.js';
 import { mergeTarget } from '../targets/merge-target.js';
 import {
@@ -40,6 +40,7 @@ export function assignTargetIds(
 
 /**
  * The targets to end up with: what the user changed since `loaded`, on top of the current ones.
+ * Refused when the input of a target changed on both sides.
  * A target is the opened one when both its ID and its ARN are the same: an ID is given out again
  * once its target is gone, so another target can have it by now.
  */
@@ -60,6 +61,11 @@ function applyTargetEdits(
     if (!change) return [];
     // The settings of another target don't fit the new one
     if (change.arn !== target.arn) return [change];
+    assertNotChangedByBoth<RuleTargetInput>(
+      `The input of the target ${target.arn}`,
+      { current: target, edited: change, loaded: opened },
+      ['input'],
+    );
     return [
       {
         ...mergeEdit(target, change, opened, { nested: ['http'] }),

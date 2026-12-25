@@ -219,7 +219,7 @@ export async function updateSchedule(
   const settings = loaded
     ? {
         ...mergeEdit(stored, edited, loaded),
-        target: mergeScheduleTarget(stored.target, edited.target, loaded.target),
+        target: mergeScheduleTarget(name, stored.target, edited.target, loaded.target),
       }
     : edited;
   const response = await context.scheduler().send(

@@ -345,6 +345,37 @@ describe('EventBridge rule service', () => {
     );
   });
 
+  it('should refuse to replace an event pattern that was changed elsewhere', async () => {
+    // Arrange
+    const opened = {
+      state: 'ENABLED' as const,
+      eventPattern: '{"source":["orders"]}',
+      targets: [],
+    };
+    eventBridgeMock.on(DescribeRuleCommand).resolves({
+      Arn: RULE_ARN,
+      State: 'ENABLED',
+      EventPattern: '{"source":["orders"],"detail-type":["elsewhere"]}',
+    });
+    eventBridgeMock.on(ListTargetsByRuleCommand).resolves({ Targets: [] });
+
+    // Act
+    const update = updateRule(
+      context,
+      'orders-bus',
+      'order-created',
+      { ...opened, eventPattern: '{"source":["stock"]}' },
+      opened,
+    );
+
+    // Assert
+    await expect(update).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      message: expect.stringContaining('The event pattern of order-created changed') as string,
+    });
+    expect(eventBridgeMock.commandCalls(PutRuleCommand)).toHaveLength(0);
+  });
+
   it('should save only what changed since the rule was opened', async () => {
     // Arrange
     const opened = {

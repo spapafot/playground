@@ -97,6 +97,14 @@ describe('diffTargets', () => {
       });
     });
 
+    it('should refuse to replace an input that was changed elsewhere', () => {
+      const current: Target[] = [{ Id: 'Target1', Arn: QUEUE_ARN, Input: '{"a":1}' }];
+      const loaded = [{ id: 'Target1', arn: QUEUE_ARN }];
+      const edited = [{ ...loaded[0]!, input: { type: 'constant' as const, text: '{"a":2}' } }];
+
+      expect(() => diffTargets(current, edited, loaded)).toThrow('The input of the target');
+    });
+
     it('should not bring back an untouched target that was removed elsewhere', () => {
       const current: Target[] = [{ Id: 'Target2', Arn: `${QUEUE_ARN}-two` }];
 

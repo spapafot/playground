@@ -40,6 +40,7 @@ const SCHEDULE = {
 
 const schedulerMock = mockClient(SchedulerClient);
 const routes = createSchedulerRoutes(createTestContext());
+routes.onError((error) => Response.json({ error: error.name }, { status: 409 }));
 
 function send(method: string, path: string, body?: unknown) {
   return routes.request(path, {
@@ -200,6 +201,28 @@ describe('schedules', () => {
       PlatformVersion: '1.4.0',
     });
     expect(target?.DeadLetterConfig).toBeUndefined();
+  });
+
+  it.each([
+    ['the input was changed elsewhere', { Arn: QUEUE_ARN, Input: 'elsewhere' }],
+    ['the schedule has another target by now', { Arn: `${QUEUE_ARN}-two`, Input: 'before' }],
+  ])('should refuse a new input when %s', async (_case, target) => {
+    // Arrange
+    schedulerMock
+      .on(GetScheduleCommand)
+      .resolves({ Name: 'nightly', Target: { ...target, RoleArn: ROLE_ARN } });
+    const loaded = { ...SCHEDULE, target: { ...TARGET, input: 'before' } };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...loaded,
+      target: { ...TARGET, input: 'after' },
+      loaded,
+    });
+
+    // Assert
+    expect(await response.json()).toEqual({ error: 'ChangedSinceOpened' });
+    expect(schedulerMock.commandCalls(UpdateScheduleCommand)).toHaveLength(0);
   });
 
   it('should keep what was changed elsewhere since the form was opened', async () => {

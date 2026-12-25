@@ -6,6 +6,7 @@ import {
   ListArchivesCommand,
   UpdateArchiveCommand,
 } from '@aws-sdk/client-eventbridge';
+import { assertNotChangedByBoth } from '../../shared/merge-edit.js';
 import { emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
@@ -116,7 +117,7 @@ export async function createArchive(
   return response.ArchiveArn ?? '';
 }
 
-/** Changes only what the user changed since `loaded`. */
+/** Changes only what the user changed since `loaded`, but no pattern that changed elsewhere too. */
 export async function updateArchive(
   context: EventBridgeContext,
   name: string,
@@ -124,6 +125,15 @@ export async function updateArchive(
   loaded?: ArchiveSettings,
 ): Promise<string> {
   const isEdited = (field: keyof ArchiveSettings) => !loaded || edited[field] !== loaded[field];
+  if (loaded && isEdited('eventPattern')) {
+    const { eventPattern } = await getArchive(context, name);
+    const current = { eventPattern: eventPattern ?? undefined };
+    assertNotChangedByBoth<Pick<ArchiveSettings, 'eventPattern'>>(
+      `The event pattern of the archive ${name}`,
+      { current, edited, loaded },
+      ['eventPattern'],
+    );
+  }
   // UpdateArchive keeps what is left out, so a cleared setting is sent as an empty value
   const response = await context.eventbridge().send(
     new UpdateArchiveCommand({

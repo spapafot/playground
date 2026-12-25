@@ -11,7 +11,7 @@ import {
   type Rule,
   type Target,
 } from '@aws-sdk/client-eventbridge';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import type { TagsChange } from '../../shared/save-tags.js';
 import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import { DEFAULT_EVENT_BUS_NAME, listEventBuses } from '../buses/bus-service.js';
@@ -359,7 +359,13 @@ function mergeRuleSettings(current: Rule, edited: RuleInput, loaded?: RuleInput)
     eventPattern: current.EventPattern,
     scheduleExpression: current.ScheduleExpression,
   };
-  const merged = mergeEdit(stored, ruleSettings(edited), loaded && ruleSettings(loaded));
+  const edit = {
+    current: stored,
+    edited: ruleSettings(edited),
+    loaded: loaded && ruleSettings(loaded),
+  };
+  assertNotChangedByBoth(`The event pattern of ${current.Name}`, edit, ['eventPattern']);
+  const merged = mergeEdit(stored, edit.edited, edit.loaded);
   return { ...merged, state: merged.state === stored.state ? current.State : merged.state };
 }
 
