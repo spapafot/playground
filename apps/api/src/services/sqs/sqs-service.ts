@@ -17,7 +17,11 @@ import {
   UntagQueueCommand,
   paginateListQueues,
 } from '@aws-sdk/client-sqs';
+import { assertLoadedPolicy } from '../shared/loaded-state.js';
 import type { MetricSeries, MetricWindow } from '../shared/metric-data.js';
+import { withReportedRollback } from '../shared/reported-rollback.js';
+import { diffTags } from '../shared/tags.js';
+import type { OnFailure } from '../shared/with-rollback.js';
 import {
   cancelMessageMoveTask,
   listDeadLetterSourceUrls,
@@ -30,6 +34,12 @@ import { getQueueMetrics } from './queue-metrics.js';
 
 const FIFO_SUFFIX = '.fifo';
 const MILLISECONDS_PER_SECOND = 1000;
+/** The attributes that are a JSON document, which SQS replaces as a whole. */
+const POLICY_ATTRIBUTES = {
+  Policy: 'The access policy',
+  RedrivePolicy: 'The dead-letter queue',
+  RedriveAllowPolicy: 'The redrive allow policy',
+};
 
 export interface QueueSummary {
   name: string;
@@ -54,6 +64,15 @@ export interface CreateQueueInput {
   name: string;
   attributes?: Record<string, string>;
   tags?: Record<string, string>;
+}
+
+export interface UpdateQueueInput {
+  /** Only the attributes that the user changed. */
+  attributes: Record<string, string>;
+  /** The full tag set of the form. Left out when the tags did not change. */
+  tags?: Record<string, string>;
+  /** What the page was opened with: a save must not undo a change made elsewhere since. */
+  loaded?: Partial<Pick<QueueDetail, 'attributes' | 'tags'>>;
 }
 
 export interface SendMessageInput {
@@ -159,15 +178,8 @@ export function createSqsService(
 
   async function getQueue(name: string): Promise<QueueDetail> {
     const queueUrl = await getQueueUrl(name);
-    const [attributes, tagsResponse] = await Promise.all([
-      getAttributes(queueUrl),
-      getClient().send(new ListQueueTagsCommand({ QueueUrl: queueUrl })),
-    ]);
-    return {
-      ...toQueueSummary(queueUrl, attributes),
-      attributes,
-      tags: tagsResponse.Tags ?? {},
-    };
+    const [attributes, tags] = await Promise.all([getAttributes(queueUrl), getTags(queueUrl)]);
+    return { ...toQueueSummary(queueUrl, attributes), attributes, tags };
   }
 
   async function createQueue(input: CreateQueueInput): Promise<string> {
@@ -181,30 +193,72 @@ export function createSqsService(
     return response.QueueUrl ?? '';
   }
 
-  async function updateQueueAttributes(
-    name: string,
-    attributes: Record<string, string>,
-  ): Promise<void> {
-    await getClient().send(
-      new SetQueueAttributesCommand({
-        QueueUrl: await getQueueUrl(name),
-        Attributes: attributes as Partial<Record<QueueAttributeName, string>>,
-      }),
-    );
+  async function getTags(queueUrl: string): Promise<Record<string, string>> {
+    const response = await getClient().send(new ListQueueTagsCommand({ QueueUrl: queueUrl }));
+    return response.Tags ?? {};
   }
 
-  /** Replaces the queue's tags with the given set. */
-  async function setQueueTags(name: string, tags: Record<string, string>): Promise<void> {
-    const queueUrl = await getQueueUrl(name);
-    const current = await getClient().send(new ListQueueTagsCommand({ QueueUrl: queueUrl }));
-    const removedKeys = Object.keys(current.Tags ?? {}).filter((key) => !(key in tags));
+  async function untag(queueUrl: string, tagKeys: string[]): Promise<void> {
+    if (tagKeys.length === 0) return;
+    await getClient().send(new UntagQueueCommand({ QueueUrl: queueUrl, TagKeys: tagKeys }));
+  }
 
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagQueueCommand({ QueueUrl: queueUrl, TagKeys: removedKeys }));
+  async function tag(queueUrl: string, tags: Record<string, string>): Promise<void> {
+    if (Object.keys(tags).length === 0) return;
+    await getClient().send(new TagQueueCommand({ QueueUrl: queueUrl, Tags: tags }));
+  }
+
+  async function saveTags(
+    queueUrl: string,
+    tags: Record<string, string>,
+    loaded: Record<string, string> | undefined,
+    onFailure: OnFailure,
+  ): Promise<void> {
+    const current = await getTags(queueUrl);
+    const { removedKeys, changedTags } = diffTags(current, tags, loaded);
+    const addedKeys = Object.keys(changedTags).filter((key) => !(key in current));
+    const replacedTags = Object.fromEntries(
+      Object.entries(current).filter(([key]) => removedKeys.includes(key) || key in changedTags),
+    );
+    onFailure(async () => {
+      await untag(queueUrl, addedKeys);
+      await tag(queueUrl, replacedTags);
+    });
+    await untag(queueUrl, removedKeys);
+    await tag(queueUrl, changedTags);
+  }
+
+  /**
+   * SQS saves all attributes or none, so they go last: when it refuses them, only the tags have to
+   * be set back.
+   */
+  async function updateQueue(
+    name: string,
+    { attributes, tags, loaded = {} }: UpdateQueueInput,
+  ): Promise<void> {
+    const queueUrl = await getQueueUrl(name);
+    const loadedAttributes = loaded.attributes;
+    if (loadedAttributes) {
+      const current = await getAttributes(queueUrl);
+      for (const [attribute, subject] of Object.entries(POLICY_ATTRIBUTES)) {
+        if (attributes[attribute] === undefined) continue;
+        assertLoadedPolicy(
+          subject,
+          loadedAttributes[attribute] ?? null,
+          current[attribute] ?? null,
+        );
+      }
     }
-    if (Object.keys(tags).length > 0) {
-      await getClient().send(new TagQueueCommand({ QueueUrl: queueUrl, Tags: tags }));
-    }
+    await withReportedRollback('Tags of the queue were changed before that.', async (onFailure) => {
+      if (tags) await saveTags(queueUrl, tags, loaded.tags, onFailure);
+      if (Object.keys(attributes).length === 0) return;
+      await getClient().send(
+        new SetQueueAttributesCommand({
+          QueueUrl: queueUrl,
+          Attributes: attributes as Partial<Record<QueueAttributeName, string>>,
+        }),
+      );
+    });
   }
 
   async function deleteQueue(name: string): Promise<void> {
@@ -315,8 +369,7 @@ export function createSqsService(
     listQueues,
     getQueue,
     createQueue,
-    updateQueueAttributes,
-    setQueueTags,
+    updateQueue,
     deleteQueue,
     purgeQueue,
     sendMessage,

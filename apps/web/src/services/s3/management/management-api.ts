@@ -6,6 +6,7 @@ import { s3QueryKeys } from '../s3-queries';
 import type {
   BucketManagement,
   InventoryConfiguration,
+  LifecycleRule,
   LifecycleRuleInput,
   SaveReplicationRuleInput,
   TransitionMinimumSize,
@@ -26,7 +27,7 @@ function rulePath(bucketName: string, kind: RuleKind, name: string): string {
 async function saveRule(
   bucketName: string,
   kind: RuleKind,
-  body: unknown,
+  body: object,
   previousName: string | undefined,
 ): Promise<void> {
   if (previousName === undefined) {
@@ -41,7 +42,14 @@ export const managementApi = {
     bucketName: string,
     rule: LifecycleRuleInput,
     previousName: string | undefined,
-  ) => saveRule(bucketName, 'lifecycle-rules', rule, previousName),
+    loaded: LifecycleRule | null,
+  ) =>
+    saveRule(
+      bucketName,
+      'lifecycle-rules',
+      previousName === undefined ? rule : { ...rule, loaded },
+      previousName,
+    ),
 
   saveReplicationRule: (
     bucketName: string,
@@ -73,10 +81,15 @@ export const managementApi = {
       body: { transitionMinimumSize },
     }),
 
-  putInventoryConfiguration: (bucketName: string, configuration: InventoryConfiguration) =>
+  /** Loaded is the configuration as the page last read it, null for a new one. */
+  putInventoryConfiguration: (
+    bucketName: string,
+    configuration: InventoryConfiguration,
+    loaded: InventoryConfiguration | null,
+  ) =>
     request<void>(`${bucketApiPath(bucketName)}/inventory-configurations`, {
       method: 'PUT',
-      body: configuration,
+      body: { ...configuration, loaded },
     }),
 
   deleteInventoryConfigurations: async (bucketName: string, names: string[]): Promise<void> => {

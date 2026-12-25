@@ -13,11 +13,11 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
 import { tableBucketName } from './replication-form';
 import { ReplicationModal } from './ReplicationModal';
-import type { ReplicationConfiguration, ReplicationInput } from './table-buckets-types';
+import type { ReplicationChange, ReplicationConfiguration } from './table-buckets-types';
 
 type Mutation<Input> = Pick<
   UseMutationResult<void, ApiError, Input>,
-  'mutate' | 'isPending' | 'error'
+  'mutate' | 'reset' | 'isPending' | 'error'
 >;
 
 interface ReplicationSectionProps {
@@ -27,11 +27,11 @@ interface ReplicationSectionProps {
   emptyText: string;
   configuration: ReplicationConfiguration | null;
   sourceBucketArn: string;
-  putMutation: Mutation<ReplicationInput>;
+  putMutation: Mutation<ReplicationChange>;
   deleteMutation: Mutation<void>;
 }
 
-type OpenModal = 'edit' | 'delete' | null;
+type ModalName = 'edit' | 'delete';
 
 /** The replication configuration of a table bucket or of one table, with its editor. */
 export function ReplicationSection({
@@ -43,10 +43,17 @@ export function ReplicationSection({
   putMutation,
   deleteMutation,
 }: ReplicationSectionProps) {
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [openModal, setOpenModal] = useState<ModalName | null>(null);
   // Titles start upper case; in sentences they follow a verb
   const lowerTitle = `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
   const createLabel = `Create ${lowerTitle}`;
+
+  function open(modal: ModalName): void {
+    // Otherwise the dialog opens with the error of the last try
+    const mutation = modal === 'edit' ? putMutation : deleteMutation;
+    mutation.reset();
+    setOpenModal(modal);
+  }
 
   return (
     <Container
@@ -57,11 +64,11 @@ export function ReplicationSection({
           actions={
             configuration ? (
               <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={() => setOpenModal('delete')}>Delete</Button>
-                <Button onClick={() => setOpenModal('edit')}>Edit</Button>
+                <Button onClick={() => open('delete')}>Delete</Button>
+                <Button onClick={() => open('edit')}>Edit</Button>
               </SpaceBetween>
             ) : (
-              <Button onClick={() => setOpenModal('edit')}>{createLabel}</Button>
+              <Button onClick={() => open('edit')}>{createLabel}</Button>
             )
           }
         >
@@ -109,7 +116,7 @@ export function ReplicationSection({
       {openModal === 'edit' && (
         <ReplicationModal
           title={configuration ? `Edit ${lowerTitle}` : createLabel}
-          initial={configuration}
+          current={configuration}
           sourceBucketArn={sourceBucketArn}
           mutation={putMutation}
           successMessage={`Successfully saved the ${lowerTitle}`}

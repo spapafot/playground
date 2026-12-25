@@ -1,10 +1,12 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
-import { FormModal } from '../shared/FormModal';
 import {
   useBlockPublicAccess,
   useCreateAnalyzer,
@@ -41,21 +43,23 @@ export function CreateAnalyzerModal({ onDismiss }: ModalProps) {
 
   return (
     <FormModal
-      title="Create analyzer"
-      submitLabel="Create analyzer"
-      errorHeader="Failed to create analyzer"
-      error={createAnalyzer.error}
-      isSubmitting={createAnalyzer.isPending}
-      onSubmit={create}
+      size="large"
+      header="Create analyzer"
+      saveLabel="Create analyzer"
+      error={saveFailure(createAnalyzer.error, 'Failed to create analyzer')}
+      saving={createAnalyzer.isPending}
+      onSave={create}
       onDismiss={onDismiss}
     >
-      <span>
-        The analyzer uses your account as the zone of trust. It reports every bucket that someone
-        outside the account can access. An account has one such analyzer in each Region.
-      </span>
-      <FormField label="Name" errorText={isSubmitted ? nameError : undefined}>
-        <Input value={name} onChange={({ detail }) => setName(detail.value)} />
-      </FormField>
+      <SpaceBetween size="l">
+        <span>
+          The analyzer uses your account as the zone of trust. It reports every bucket that someone
+          outside the account can access. An account has one such analyzer in each Region.
+        </span>
+        <FormField label="Name" errorText={isSubmitted ? nameError : undefined}>
+          <Input value={name} onChange={({ detail }) => setName(detail.value)} />
+        </FormField>
+      </SpaceBetween>
     </FormModal>
   );
 }

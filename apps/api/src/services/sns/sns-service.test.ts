@@ -1,6 +1,7 @@
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import {
   CreateTopicCommand,
+  GetSubscriptionAttributesCommand,
   GetTopicAttributesCommand,
   ListSubscriptionsCommand,
   ListTagsForResourceCommand,
@@ -23,7 +24,6 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createSnsService,
-  diffTags,
   functionInvokeStatementId,
   subscriptionIdFromArn,
   toMessageAttributes,
@@ -227,17 +227,6 @@ describe('toMessageAttributes', () => {
   });
 });
 
-describe('diffTags', () => {
-  it('should remove missing keys and send only new or changed tags', () => {
-    const changes = diffTags(
-      { team: 'checkout', env: 'dev', owner: 'a' },
-      { team: 'checkout', env: 'prod', cost: 'x' },
-    );
-
-    expect(changes).toEqual({ removedKeys: ['owner'], changedTags: { env: 'prod', cost: 'x' } });
-  });
-});
-
 describe('functionInvokeStatementId', () => {
   it('should name the statement after the topic', () => {
     // Act
@@ -286,12 +275,12 @@ describe('SNS service', () => {
 
   it('should set each topic attribute in its own call, in order', async () => {
     // Arrange
+    snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: {} });
     snsMock.on(SetTopicAttributesCommand).resolves({});
 
     // Act
-    await service.updateTopicAttributes(TOPIC_ARN, {
-      DisplayName: 'Orders',
-      TracingConfig: 'Active',
+    await service.updateTopic(TOPIC_ARN, {
+      attributes: { DisplayName: 'Orders', TracingConfig: 'Active' },
     });
 
     // Assert
@@ -304,28 +293,207 @@ describe('SNS service', () => {
 
   it('should stop at the first failing attribute', async () => {
     // Arrange
+    snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: {} });
     snsMock.on(SetTopicAttributesCommand).rejectsOnce(new Error('Invalid parameter')).resolves({});
 
     // Act
-    const update = service.updateTopicAttributes(TOPIC_ARN, { Policy: '{}', DisplayName: 'x' });
+    const update = service.updateTopic(TOPIC_ARN, {
+      attributes: { Policy: '{}', DisplayName: 'x' },
+    });
 
     // Assert
     await expect(update).rejects.toThrow('Invalid parameter');
     expect(snsMock.commandCalls(SetTopicAttributesCommand)).toHaveLength(1);
   });
 
+  describe('when an attribute or the tags are refused', () => {
+    it('should set the finished attributes back, and tell what SNS refused', async () => {
+      // Arrange
+      snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: { DisplayName: 'Old' } });
+      snsMock.on(SetTopicAttributesCommand).resolves({});
+      snsMock
+        .on(SetTopicAttributesCommand, { AttributeName: 'KmsMasterKeyId' })
+        .rejects(new Error('Invalid key'));
+
+      // Act
+      const update = service.updateTopic(TOPIC_ARN, {
+        attributes: { DisplayName: 'New', TracingConfig: 'Active', KmsMasterKeyId: 'nope' },
+      });
+
+      // Assert
+      await expect(update).rejects.toThrow(/^Invalid key$/);
+      const undone = snsMock.commandCalls(SetTopicAttributesCommand).slice(3);
+      expect(undone.map((call) => call.args[0].input)).toEqual([
+        { TopicArn: TOPIC_ARN, AttributeName: 'TracingConfig', AttributeValue: 'PassThrough' },
+        { TopicArn: TOPIC_ARN, AttributeName: 'DisplayName', AttributeValue: 'Old' },
+      ]);
+    });
+
+    it('should take the attributes and the removed tags back when a tag is refused', async () => {
+      // Arrange
+      snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: { DisplayName: 'Old' } });
+      snsMock.on(SetTopicAttributesCommand).resolves({});
+      snsMock.on(ListTagsForResourceCommand).resolves({ Tags: [{ Key: 'env', Value: 'dev' }] });
+      snsMock.on(UntagResourceCommand).resolves({});
+      snsMock.on(TagResourceCommand).rejectsOnce(new Error('Too many tags')).resolves({});
+
+      // Act
+      const update = service.updateTopic(TOPIC_ARN, {
+        attributes: { DisplayName: 'New' },
+        tags: { team: 'a' },
+      });
+
+      // Assert
+      await expect(update).rejects.toThrow(/^Too many tags$/);
+      expect(snsMock.commandCalls(TagResourceCommand)[1]?.args[0].input.Tags).toEqual([
+        { Key: 'env', Value: 'dev' },
+      ]);
+      expect(snsMock.commandCalls(SetTopicAttributesCommand)[1]?.args[0].input).toMatchObject({
+        AttributeName: 'DisplayName',
+        AttributeValue: 'Old',
+      });
+    });
+
+    it('should say that other settings stayed when they cannot be taken back', async () => {
+      // Arrange
+      snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: {} });
+      snsMock
+        .on(SetTopicAttributesCommand)
+        .resolvesOnce({})
+        .rejectsOnce(new Error('Invalid key'))
+        .rejects(new Error('Gone'));
+
+      // Act
+      const update = service.updateTopic(TOPIC_ARN, {
+        attributes: { DisplayName: 'New', KmsMasterKeyId: 'nope' },
+      });
+
+      // Assert
+      await expect(update).rejects.toThrow(
+        'Invalid key. Other settings of the topic were saved before that.',
+      );
+    });
+  });
+
+  describe('when a policy changed since the page was opened', () => {
+    it.each([
+      ['Policy', { policy: '{"Id":"old"}' }],
+      ['DeliveryPolicy', { deliveryPolicy: null }],
+    ])('should refuse a new %s and store nothing', async (name, loaded) => {
+      // Arrange
+      snsMock.on(GetTopicAttributesCommand).resolves({
+        Attributes: { Policy: '{"Id":"new"}', DeliveryPolicy: '{"http":{}}' },
+      });
+
+      // Act
+      const update = service.updateTopic(TOPIC_ARN, {
+        attributes: { DisplayName: 'New', [name]: '{}' },
+        loaded,
+      });
+
+      // Assert
+      await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(snsMock.commandCalls(SetTopicAttributesCommand)).toHaveLength(0);
+    });
+
+    it('should save the other attributes, which do not touch the policy', async () => {
+      // Arrange
+      snsMock.on(GetTopicAttributesCommand).resolves({ Attributes: { Policy: '{"Id":"new"}' } });
+      snsMock.on(SetTopicAttributesCommand).resolves({});
+
+      // Act
+      await service.updateTopic(TOPIC_ARN, {
+        attributes: { DisplayName: 'New' },
+        loaded: { policy: '{"Id":"old"}' },
+      });
+
+      // Assert
+      expect(snsMock.commandCalls(SetTopicAttributesCommand)).toHaveLength(1);
+    });
+
+    it('should refuse a new filter policy of a subscription', async () => {
+      // Arrange
+      snsMock
+        .on(GetSubscriptionAttributesCommand)
+        .resolves({ Attributes: { FilterPolicy: '{"kind":["new"]}' } });
+
+      // Act
+      const update = service.updateSubscription(SUBSCRIPTION_ARN, {
+        attributes: { FilterPolicy: '{"kind":["typed"]}' },
+        loaded: { filterPolicy: '{"kind":["old"]}' },
+      });
+
+      // Assert
+      await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(snsMock.commandCalls(SetSubscriptionAttributesCommand)).toHaveLength(0);
+    });
+  });
+
   it('should set each subscription attribute in its own call', async () => {
+    snsMock.on(GetSubscriptionAttributesCommand).resolves({ Attributes: {} });
     snsMock.on(SetSubscriptionAttributesCommand).resolves({});
 
-    await service.updateSubscriptionAttributes(SUBSCRIPTION_ARN, {
-      FilterPolicyScope: 'MessageBody',
-      FilterPolicy: '{}',
+    await service.updateSubscription(SUBSCRIPTION_ARN, {
+      attributes: { FilterPolicyScope: 'MessageBody', FilterPolicy: '{}' },
     });
 
     const names = snsMock
       .commandCalls(SetSubscriptionAttributesCommand)
       .map((call) => call.args[0].input.AttributeName);
     expect(names).toEqual(['FilterPolicyScope', 'FilterPolicy']);
+  });
+
+  it('should set the scope last when the new filter policy is for message attributes', async () => {
+    // Arrange: a nested policy, which the scope MessageAttributes refuses
+    snsMock.on(GetSubscriptionAttributesCommand).resolves({
+      Attributes: { FilterPolicy: '{"a":{"b":["c"]}}', FilterPolicyScope: 'MessageBody' },
+    });
+    snsMock.on(SetSubscriptionAttributesCommand).resolves({});
+
+    // Act
+    await service.updateSubscription(SUBSCRIPTION_ARN, {
+      attributes: { FilterPolicyScope: 'MessageAttributes', FilterPolicy: '{"a":["b"]}' },
+    });
+
+    // Assert
+    const names = snsMock
+      .commandCalls(SetSubscriptionAttributesCommand)
+      .map((call) => call.args[0].input.AttributeName);
+    expect(names).toEqual(['FilterPolicy', 'FilterPolicyScope']);
+  });
+
+  it('should send no value to remove the dead-letter queue, as SNS refuses an empty one', async () => {
+    // Arrange
+    snsMock.on(GetSubscriptionAttributesCommand).resolves({ Attributes: {} });
+    snsMock.on(SetSubscriptionAttributesCommand).resolves({});
+
+    // Act
+    await service.updateSubscription(SUBSCRIPTION_ARN, { attributes: { RedrivePolicy: '' } });
+
+    // Assert
+    const { input } = snsMock.commandCalls(SetSubscriptionAttributesCommand)[0]?.args[0] ?? {};
+    expect(input).toEqual({
+      SubscriptionArn: SUBSCRIPTION_ARN,
+      AttributeName: 'RedrivePolicy',
+      AttributeValue: undefined,
+    });
+  });
+
+  it('should keep a tag that was added since the page was opened', async () => {
+    // Arrange
+    snsMock.on(ListTagsForResourceCommand).resolves({
+      Tags: [
+        { Key: 'team', Value: 'a' },
+        { Key: 'added', Value: 'elsewhere' },
+      ],
+    });
+    snsMock.on(UntagResourceCommand).resolves({});
+
+    // Act
+    await service.setTopicTags(TOPIC_ARN, {}, { team: 'a' });
+
+    // Assert
+    expect(snsMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.TagKeys).toEqual(['team']);
   });
 
   it('should untag removed keys and tag only changed ones when replacing tags', async () => {

@@ -4,9 +4,11 @@ import {
   GetStorageLensGroupCommand,
   UpdateStorageLensGroupCommand,
 } from '@aws-sdk/client-s3-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import { hasErrorName, toOptionalS3Tags, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import { fromSdkFilter, toSdkFilter, type GroupFilter } from './group-filter.js';
 
 const HTTP_CONFLICT = 409;
@@ -74,7 +76,13 @@ export async function updateStorageLensGroup(
   context: S3AreaContext,
   name: string,
   filter: GroupFilter,
+  loaded?: GroupFilter,
 ): Promise<void> {
+  if (loaded) {
+    const current = await getGroupConfiguration(context, name);
+    const subject = `The filter of the Storage Lens group "${name}"`;
+    assertLoadedState(subject, loaded, fromSdkFilter(current.filter));
+  }
   await context.s3Control().send(
     new UpdateStorageLensGroupCommand({
       AccountId: await context.accountId(),
@@ -93,8 +101,8 @@ export async function deleteStorageLensGroup(context: S3AreaContext, name: strin
 export async function setStorageLensGroupTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { arn } = await getGroupConfiguration(context, name);
-  await setControlTags(context, arn, tags);
+  await setControlTags(context, arn, change);
 }

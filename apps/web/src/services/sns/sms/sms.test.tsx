@@ -60,14 +60,21 @@ describe('text messaging preferences', () => {
       await screen.findByText('Text messaging preferences updated successfully.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', PREFERENCES_API_PATH)).toEqual([
-      {
-        defaultMessageType: 'Transactional',
-        defaultSenderId: 'STORE',
-        monthlySpendLimit: 1,
-        deliveryStatusRoleArn: '',
-        successSampleRate: 0,
-        usageReportBucket: '',
-      },
+      { defaultMessageType: 'Transactional', defaultSenderId: 'STORE' },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPreferences();
+    renderApp(snsPaths.editSmsPreferences);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('This account is in the SMS sandbox')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', PREFERENCES_API_PATH)).toHaveLength(0);
   });
 });

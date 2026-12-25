@@ -7,15 +7,17 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import type { ApiError } from '../../../api/client';
 import { useNotifications } from '../../../shell/notifications';
 import {
   formatDays,
@@ -24,7 +26,7 @@ import {
   formatRotationType,
   formatText,
 } from '../kms-format';
-import { useKeyRotation, usePutKeyRotation, useRotateKeyNow } from '../kms-queries';
+import { kmsQueryKeys, useKeyRotation, usePutKeyRotation, useRotateKeyNow } from '../kms-queries';
 import type { KeyRotation, KeyRotationEntry } from '../kms-types';
 
 const MIN_ROTATION_DAYS = 90;
@@ -56,16 +58,6 @@ const ROTATION_COLUMNS: TableProps.ColumnDefinition<KeyRotationEntry>[] = [
   },
 ];
 
-/** A refusal shown inside the dialog that caused it, not behind it. */
-function MutationError({ error, header }: { error: ApiError | null; header: string }) {
-  if (!error) return null;
-  return (
-    <Alert type="error" header={header}>
-      {error.message}
-    </Alert>
-  );
-}
-
 function periodError(text: string): string | null {
   const days = Number(text);
   if (!WHOLE_NUMBER.test(text) || days < MIN_ROTATION_DAYS || days > MAX_ROTATION_DAYS) {
@@ -84,6 +76,11 @@ interface EditRotationModalProps {
 function EditRotationModal({ keyId, rotation, onDismiss }: EditRotationModalProps) {
   const { notify } = useNotifications();
   const putRotation = usePutKeyRotation(keyId);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(kmsQueryKeys.rotation(keyId), rotation);
   const [enabled, setEnabled] = useState(rotation.enabled);
   const [periodText, setPeriodText] = useState(
     String(rotation.periodInDays ?? DEFAULT_ROTATION_DAYS),
@@ -93,43 +90,35 @@ function EditRotationModal({ keyId, rotation, onDismiss }: EditRotationModalProp
   function save(): void {
     if (error !== null) return;
     const periodInDays = enabled ? Number(periodText.trim()) : DEFAULT_ROTATION_DAYS;
-    putRotation.mutate(
-      { enabled, periodInDays },
-      {
-        onSuccess: () => {
-          notify({ type: 'success', content: `Updated the automatic key rotation of ${keyId}.` });
-          onDismiss();
-        },
+    const isSamePeriod = !enabled || periodInDays === loaded.periodInDays;
+    if (enabled === loaded.enabled && isSamePeriod) {
+      onDismiss();
+      return;
+    }
+    const input = {
+      enabled,
+      periodInDays,
+      loaded: { enabled: loaded.enabled, periodInDays: loaded.periodInDays },
+    };
+    putRotation.mutate(input, {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Updated the automatic key rotation of ${keyId}.` });
+        onDismiss();
       },
-    );
+      onError: (failure) => void reloadAfter(failure),
+    });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit automatic key rotation"
-      closeAriaLabel="Close dialog"
+      saveDisabled={error !== null}
+      saving={putRotation.isPending}
+      error={saveFailure(putRotation.error, 'Failed to update key rotation')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={error !== null}
-              loading={putRotation.isPending}
-              onClick={save}
-            >
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
-        <MutationError error={putRotation.error} header="Failed to update key rotation" />
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
           Automatically rotate this KMS key
         </Checkbox>
@@ -145,8 +134,16 @@ function EditRotationModal({ keyId, rotation, onDismiss }: EditRotationModalProp
             onChange={({ detail }) => setPeriodText(detail.value)}
           />
         </FormField>
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The automatic key rotation">
+            {loaded.enabled
+              ? `It is now on, with a period of ${formatDays(loaded.periodInDays)}.`
+              : 'It is now off.'}{' '}
+            Saving again replaces it.
+          </ChangedElsewhereAlert>
+        )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -164,32 +161,17 @@ function RotateNowModal({ keyId, onDismiss }: { keyId: string; onDismiss: () => 
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Rotate key material now"
-      closeAriaLabel="Close dialog"
+      saveLabel="Rotate now"
+      saving={rotateNow.isPending}
+      error={dialogFailure(rotateNow.error, 'Failed to rotate key material')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={rotateNow.isPending} onClick={confirm}>
-              Rotate now
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <SpaceBetween size="m">
-        <MutationError error={rotateNow.error} header="Failed to rotate key material" />
-        <Box>
-          KMS creates new key material for <b>{keyId}</b>. Data encrypted under the earlier key
-          material can still be decrypted.
-        </Box>
-      </SpaceBetween>
-    </Modal>
+      KMS creates new key material for <b>{keyId}</b>. Data encrypted under the earlier key material
+      can still be decrypted.
+    </FormModal>
   );
 }
 

@@ -294,6 +294,9 @@ describeLive('SNS settings against the live emulator', () => {
     });
     const endpointPath = `/api/sns/platform-endpoints/${encodeURIComponent(endpointArn)}`;
     const updateResponse = await sendJson(endpointPath, 'PATCH', { enabled: false });
+    const eventsResponse = await sendJson(applicationPath, 'PATCH', {
+      eventTopics: { endpointDeleted: topicArn },
+    });
     const { platformApplication } = await readJson<{ platformApplication: PlatformApplication }>(
       applicationPath,
     );
@@ -307,7 +310,12 @@ describeLive('SNS settings against the live emulator', () => {
 
     // Assert
     expect(platformApplication).toMatchObject({ name, platform: 'GCM', enabled: true });
-    expect(platformApplication.eventTopics.endpointCreated).toBe(topicArn);
+    expect(eventsResponse.status).toBe(204);
+    expect(platformApplication.eventTopics).toEqual({
+      endpointCreated: topicArn,
+      endpointUpdated: null,
+      endpointDeleted: topicArn,
+    });
     expect(updateResponse.status).toBe(204);
     expect(endpoints).toEqual([
       expect.objectContaining({ token: 'device-1', userData: 'tablet', enabled: false }),
@@ -332,6 +340,8 @@ describeLive('SNS settings against the live emulator', () => {
     const saved = await readJson<{ smsPreferences: SmsPreferences }>('/api/sns/sms-preferences');
     await sendJson('/api/sns/sms-preferences', 'PUT', { ...preferences, defaultSenderId: '' });
     const cleared = await readJson<{ smsPreferences: SmsPreferences }>('/api/sns/sms-preferences');
+    await sendJson('/api/sns/sms-preferences', 'PUT', { monthlySpendLimit: 7 });
+    const changed = await readJson<{ smsPreferences: SmsPreferences }>('/api/sns/sms-preferences');
 
     // Assert
     expect(saved.smsPreferences).toMatchObject({
@@ -342,5 +352,6 @@ describeLive('SNS settings against the live emulator', () => {
       usageReportBucket: null,
     });
     expect(cleared.smsPreferences.defaultSenderId).toBeNull();
+    expect(changed.smsPreferences).toEqual({ ...cleared.smsPreferences, monthlySpendLimit: '7' });
   });
 });

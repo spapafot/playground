@@ -24,10 +24,12 @@ export async function getAccountPublicAccessBlock(
   return toPublicAccessBlock(response?.PublicAccessBlockConfiguration);
 }
 
-export async function putAccountPublicAccessBlock(
+/** S3 stores the four settings together, so a change reads them and writes them back whole. */
+export async function changeAccountPublicAccessBlock(
   context: S3AreaContext,
-  settings: PublicAccessBlock,
+  changes: Partial<PublicAccessBlock>,
 ): Promise<void> {
+  const settings = { ...(await getAccountPublicAccessBlock(context)), ...changes };
   await context.s3Control().send(
     new PutPublicAccessBlockCommand({
       AccountId: await context.accountId(),

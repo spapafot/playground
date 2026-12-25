@@ -19,6 +19,12 @@ const createDashboardSchema = z.object({
   tags: tagMapSchema.optional(),
 });
 
+const updateDashboardSchema = z.object({
+  settings: dashboardSettingsSchema,
+  /** The settings as the page last read them. */
+  loaded: dashboardSettingsSchema.optional(),
+});
+
 /** Storage Lens dashboards. They are configurations only: the emulator records no metrics. */
 export const createStorageLensRoutes: S3AreaRoutes = (context) =>
   new Hono()
@@ -31,16 +37,13 @@ export const createStorageLensRoutes: S3AreaRoutes = (context) =>
     .get('/storage-lens/:name', async (c) =>
       c.json({ dashboard: await getDashboard(context, c.req.param('name')) }),
     )
-    .put(
-      '/storage-lens/:name',
-      validate('json', z.object({ settings: dashboardSettingsSchema })),
-      async (c) => {
-        await updateDashboard(context, c.req.param('name'), c.req.valid('json').settings);
-        return c.body(null, 204);
-      },
-    )
+    .put('/storage-lens/:name', validate('json', updateDashboardSchema), async (c) => {
+      const { settings, loaded } = c.req.valid('json');
+      await updateDashboard(context, c.req.param('name'), settings, loaded);
+      return c.body(null, 204);
+    })
     .put('/storage-lens/:name/tags', validate('json', tagsBodySchema), async (c) => {
-      await setDashboardTags(context, c.req.param('name'), c.req.valid('json').tags);
+      await setDashboardTags(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .delete('/storage-lens/:name', async (c) => {

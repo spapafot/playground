@@ -56,3 +56,9 @@ export interface Dashboard {
   settings: DashboardSettings;
   tags: TagMap;
 }
+
+export interface DashboardChange {
+  settings: DashboardSettings;
+  /** The settings that the page was opened with. */
+  loaded: DashboardSettings;
+}

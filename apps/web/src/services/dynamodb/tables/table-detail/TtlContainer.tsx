@@ -9,6 +9,8 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { LastUpdated, StatusLabel } from '../../components/LastUpdated';
@@ -37,7 +39,6 @@ function validateAttributeName(attributeName: string): string | undefined {
 
 function TurnOnTtlModal({ table, onDismiss }: TtlModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateTtl = useUpdateTtl(table.name);
   const [attributeName, setAttributeName] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -59,29 +60,18 @@ function TurnOnTtlModal({ table, onDismiss }: TtlModalProps) {
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to turn on Time to Live (TTL)'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Turn on Time to Live (TTL)"
-      closeAriaLabel="Close dialog"
+      saveLabel="Turn on TTL"
+      saving={updateTtl.isPending}
+      error={dialogFailure(updateTtl.error, 'Failed to turn on Time to Live (TTL)')}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateTtl.isPending} onClick={() => submit()}>
-              Turn on TTL
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit} noValidate>
         <FormField
@@ -97,7 +87,7 @@ function TurnOnTtlModal({ table, onDismiss }: TtlModalProps) {
           />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }
 

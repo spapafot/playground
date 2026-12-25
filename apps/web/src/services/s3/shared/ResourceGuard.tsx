@@ -6,7 +6,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 
-interface ResourceGuardProps<Resource> {
+export interface ResourceGuardProps<Resource> {
   /** Singular and lower case, for example "access point". */
   resourceType: string;
   resourceName: string;

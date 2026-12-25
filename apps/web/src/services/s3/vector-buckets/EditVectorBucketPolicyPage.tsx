@@ -3,7 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import { useParams } from 'react-router-dom';
 
 import { PolicyForm } from '../shared/PolicyForm';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
 import { vectorBucketPaths } from './vector-buckets-paths';
 import { usePutVectorBucketPolicy, useVectorBucket } from './vector-buckets-queries';
 
@@ -14,7 +14,7 @@ export function EditVectorBucketPolicyPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Edit vector bucket policy</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="vector bucket"
         resourceName={name}
         query={query}
@@ -32,7 +32,7 @@ export function EditVectorBucketPolicyPage() {
             returnPath={vectorBucketPaths.bucketTab(name, 'permissions')}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

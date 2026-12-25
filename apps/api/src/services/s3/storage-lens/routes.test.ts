@@ -5,6 +5,7 @@ import {
   PutStorageLensConfigurationCommand,
   S3ControlClient,
   DeleteStorageLensConfigurationTaggingCommand,
+  type StorageLensConfiguration,
 } from '@aws-sdk/client-s3-control';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -196,6 +197,103 @@ describe('Storage Lens routes', () => {
         PrefixDelimiter: '#',
         DataExport: {},
       },
+    });
+  });
+
+  describe('with parts that the settings do not show', () => {
+    const FOREIGN_GROUP_ARN = 'arn:aws:s3:eu-west-1:111122223333:storage-lens-group/finance';
+    const STORED: StorageLensConfiguration = {
+      Id: 'costs',
+      IsEnabled: true,
+      AccountLevel: {
+        StorageLensGroupLevel: { SelectionCriteria: { Include: [FOREIGN_GROUP_ARN] } },
+        BucketLevel: {
+          PrefixLevel: { StorageMetrics: { IsEnabled: false, SelectionCriteria: { MaxDepth: 3 } } },
+        },
+      },
+      DataExport: {
+        CloudWatchMetrics: { IsEnabled: false },
+        S3BucketDestination: {
+          Format: 'CSV',
+          OutputSchemaVersion: 'V_1',
+          AccountId: '111122223333',
+          Arn: 'arn:aws:s3:::report-bucket',
+        },
+        StorageLensTableDestination: { IsEnabled: false, Encryption: { SSES3: {} } },
+      },
+    };
+    const LOADED: DashboardSettings = {
+      ...FREE_SETTINGS,
+      storageLensGroups: { mode: 'include', names: ['finance'] },
+      metricsExport: { format: 'CSV', bucketName: 'report-bucket', encryption: 'none' },
+    };
+
+    beforeEach(() => {
+      controlMock
+        .on(GetStorageLensConfigurationCommand)
+        .resolves({ StorageLensConfiguration: STORED });
+    });
+
+    it('should keep every stored part when only the status changes', async () => {
+      const response = await callRoute(routes(), '/storage-lens/costs', 'PUT', {
+        settings: { ...LOADED, isEnabled: false },
+        loaded: LOADED,
+      });
+
+      expect(response.status).toBe(204);
+      expect(storedConfiguration()?.StorageLensConfiguration).toEqual({
+        ...STORED,
+        IsEnabled: false,
+      });
+    });
+
+    it('should keep the ARN of a stored group and the account of the bucket', async () => {
+      await callRoute(routes(), '/storage-lens/costs', 'PUT', {
+        settings: {
+          ...LOADED,
+          storageLensGroups: { mode: 'include', names: ['finance', 'new'] },
+          metricsExport: { ...LOADED.metricsExport, prefix: 'lens' },
+        },
+        loaded: LOADED,
+      });
+
+      expect(storedConfiguration()?.StorageLensConfiguration).toMatchObject({
+        AccountLevel: {
+          StorageLensGroupLevel: {
+            SelectionCriteria: {
+              Include: [
+                FOREIGN_GROUP_ARN,
+                `arn:aws:s3:us-east-1:${TEST_ACCOUNT_ID}:storage-lens-group/new`,
+              ],
+            },
+          },
+        },
+        DataExport: { S3BucketDestination: { AccountId: '111122223333', Prefix: 'lens' } },
+      });
+    });
+
+    it('should name the own account for another destination bucket', async () => {
+      await callRoute(routes(), '/storage-lens/costs', 'PUT', {
+        settings: { ...LOADED, metricsExport: { ...LOADED.metricsExport, bucketName: 'mine' } },
+        loaded: LOADED,
+      });
+
+      expect(
+        storedConfiguration()?.StorageLensConfiguration?.DataExport?.S3BucketDestination,
+      ).toMatchObject({ AccountId: TEST_ACCOUNT_ID, Arn: 'arn:aws:s3:::mine' });
+    });
+
+    it('should refuse settings that were built from older ones', async () => {
+      const response = await callRoute(routes(), '/storage-lens/costs', 'PUT', {
+        settings: { ...LOADED, isEnabled: false },
+        loaded: FREE_SETTINGS,
+      });
+
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(storedConfiguration()).toBeUndefined();
     });
   });
 

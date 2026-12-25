@@ -28,6 +28,7 @@ function ObjectOwnershipForm({ bucketName, current }: ObjectOwnershipFormProps) 
     save: (input) => permissionsApi.putOwnership(bucketName, input),
     successText: 'Successfully edited Object Ownership.',
     returnPath,
+    openedInput: current,
   });
   const needsAcknowledgement = areAclsEnabled(ownership) && !areAclsEnabled(current);
 

@@ -1,16 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
-import type { EncryptionChoice } from '../shared/EncryptionFields';
+import type { TagsChange } from '../s3-types';
+import type { EncryptionChange } from '../shared/EncryptionSection';
+import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
+import type { WithLoaded } from '../shared/use-loaded-value';
 import { tableBucketsApi } from './table-buckets-api';
 import type {
   CompactionInput,
+  CompactionSettings,
   CreateTableInput,
   FileRemovalInput,
+  FileRemovalSettings,
   NamespaceSummary,
   SnapshotInput,
+  SnapshotSettings,
   TableBucketDetail,
   TableBucketSummary,
   TableDetail,
@@ -52,7 +57,7 @@ export function useDeleteTableBucket() {
 
 export function useSetTableBucketEncryption(name: string) {
   return useInvalidatingMutation(
-    (encryption: EncryptionChoice) => tableBucketsApi.setEncryption(name, encryption),
+    (encryption: EncryptionChange) => tableBucketsApi.setEncryption(name, encryption),
     [keys.bucket(name)],
   );
 }
@@ -66,14 +71,15 @@ export function useSetTableBucketStorageClass(name: string) {
 
 export function useSetFileRemoval(name: string) {
   return useInvalidatingMutation(
-    (input: FileRemovalInput) => tableBucketsApi.setFileRemoval(name, input),
+    (input: WithLoaded<FileRemovalInput, FileRemovalSettings>) =>
+      tableBucketsApi.setFileRemoval(name, input),
     [keys.bucket(name)],
   );
 }
 
 export function usePutTableBucketPolicy(name: string) {
   return useInvalidatingMutation(
-    (policy: string) => tableBucketsApi.putBucketPolicy(name, policy),
+    (input: PolicyInput) => tableBucketsApi.putBucketPolicy(name, input),
     [keys.bucket(name)],
   );
 }
@@ -87,7 +93,7 @@ export function useDeleteTableBucketPolicy(name: string) {
 
 export function useSetTableBucketTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => tableBucketsApi.setBucketTags(name, tags),
+    (change: TagsChange) => tableBucketsApi.setBucketTags(name, change),
     [keys.bucket(name)],
   );
 }
@@ -147,21 +153,22 @@ export function useRenameTable(id: TableId) {
 
 export function useSetCompaction(id: TableId) {
   return useInvalidatingMutation(
-    (input: CompactionInput) => tableBucketsApi.setCompaction(id, input),
+    (input: WithLoaded<CompactionInput, CompactionSettings>) =>
+      tableBucketsApi.setCompaction(id, input),
     [keys.table(id)],
   );
 }
 
 export function useSetSnapshots(id: TableId) {
   return useInvalidatingMutation(
-    (input: SnapshotInput) => tableBucketsApi.setSnapshots(id, input),
+    (input: WithLoaded<SnapshotInput, SnapshotSettings>) => tableBucketsApi.setSnapshots(id, input),
     [keys.table(id)],
   );
 }
 
 export function usePutTablePolicy(id: TableId) {
   return useInvalidatingMutation(
-    (policy: string) => tableBucketsApi.putTablePolicy(id, policy),
+    (input: PolicyInput) => tableBucketsApi.putTablePolicy(id, input),
     [keys.table(id)],
   );
 }
@@ -175,7 +182,7 @@ export function useDeleteTablePolicy(id: TableId) {
 
 export function useSetTableTags(id: TableId) {
   return useInvalidatingMutation(
-    (tags: TagMap) => tableBucketsApi.setTableTags(id, tags),
+    (change: TagsChange) => tableBucketsApi.setTableTags(id, change),
     [keys.table(id)],
   );
 }

@@ -8,6 +8,11 @@ export const publicAccessBlockSchema = z.object({
   restrictPublicBuckets: z.boolean(),
 });
 
+/** Only the settings to change; the others stay as they are. */
+export const publicAccessBlockChangesSchema = publicAccessBlockSchema
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, { message: 'Provide a setting to change' });
+
 /** The four Block Public Access settings of an access point or of the account. */
 export type PublicAccessBlock = z.infer<typeof publicAccessBlockSchema>;
 

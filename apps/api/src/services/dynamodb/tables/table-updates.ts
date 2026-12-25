@@ -3,7 +3,6 @@ import type {
   SSESpecification,
   StreamViewType,
   TableDescription,
-  Tag,
   UpdateTableCommandInput,
 } from '@aws-sdk/client-dynamodb';
 import { billingModeOf } from '../dynamodb-common.js';
@@ -40,30 +39,6 @@ export interface UpdateTableInput {
 
 type TableUpdate = Omit<UpdateTableCommandInput, 'TableName'>;
 
-/** The tags to add or change and the keys to remove to get from current to desired. */
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): { tagsToSet: Tag[]; keysToRemove: string[] } {
-  return {
-    tagsToSet: Object.entries(desired)
-      .filter(([key, value]) => current[key] !== value)
-      .map(([key, value]) => ({ Key: key, Value: value })),
-    keysToRemove: Object.keys(current).filter((key) => !(key in desired)),
-  };
-}
-
-export function haveSameTags(
-  first: Record<string, string>,
-  second: Record<string, string>,
-): boolean {
-  const firstKeys = Object.keys(first);
-  return (
-    firstKeys.length === Object.keys(second).length &&
-    firstKeys.every((key) => second[key] === first[key])
-  );
-}
-
 function addCapacityUpdate(
   update: TableUpdate,
   description: TableDescription,
@@ -74,7 +49,13 @@ function addCapacityUpdate(
   if (targetMode === 'PAY_PER_REQUEST' && currentMode !== 'PAY_PER_REQUEST') {
     update.BillingMode = 'PAY_PER_REQUEST';
   }
-  if (targetMode !== 'PROVISIONED') return;
+  if (targetMode !== 'PROVISIONED') {
+    // Only the units came in: the page was opened before the table was switched to on-demand
+    if (!input.billingMode && (input.readCapacity || input.writeCapacity)) {
+      throw invalidInput('The table is in on-demand mode, which has no capacity units to change.');
+    }
+    return;
+  }
 
   const current = description.ProvisionedThroughput;
   const readCapacity = input.readCapacity ?? current?.ReadCapacityUnits ?? 0;

@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createSubscriptionDetail, subscriptionApiUrl } from '../sns-test-data';
 
@@ -55,7 +56,52 @@ describe('EditSubscriptionPage', () => {
       await screen.findByText(`Subscription ${subscription.id} updated successfully.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', SUBSCRIPTION_API_PATH)).toEqual([
-      { attributes: { RawMessageDelivery: 'true' } },
+      {
+        attributes: { RawMessageDelivery: 'true' },
+        loaded: { filterPolicy: subscription.filterPolicy },
+      },
+    ]);
+  });
+
+  it('should keep the typed filter policy when it changed elsewhere, and save it the second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const changed = {
+      ...subscription,
+      filterPolicy: '{"kind":["from-the-cli"]}',
+      rawMessageDelivery: true,
+    };
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${SUBSCRIPTION_API_PATH}`,
+        save: `PATCH ${SUBSCRIPTION_API_PATH}`,
+        before: { subscription },
+        after: { subscription: changed },
+      }),
+      '/api/sqs/queues': { body: { queues: [] } },
+    });
+    renderApp(EDIT_PATH);
+    const editor = await screen.findByLabelText('Subscription filter policy JSON');
+    fireEvent.change(editor, { target: { value: '{"kind":["typed"]}' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The filter policy changed since you opened this page'),
+    ).toBeVisible();
+    expect(editor).toHaveValue('{"kind":["typed"]}');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the raw delivery that was turned on elsewhere stays on
+    await screen.findByText(`Subscription ${subscription.id} updated successfully.`);
+    const attributes = { FilterPolicy: '{"kind":["typed"]}' };
+    expect(getRequestBodies(fetchMock, 'PATCH', SUBSCRIPTION_API_PATH)).toEqual([
+      { attributes, loaded: { filterPolicy: subscription.filterPolicy } },
+      { attributes, loaded: { filterPolicy: changed.filterPolicy } },
     ]);
   });
 

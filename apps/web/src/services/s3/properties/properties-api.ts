@@ -5,7 +5,9 @@ import type {
   ArchiveConfiguration,
   BucketEncryption,
   DefaultRetention,
+  EventNotification,
   EventNotificationInput,
+  StaticWebsite,
   StaticWebsiteInput,
 } from '../s3-types';
 
@@ -29,26 +31,36 @@ export const propertiesApi = {
   putEventBridge: (bucketName: string, enabled: boolean) =>
     put(bucketName, 'eventbridge', { enabled }),
 
-  putEncryption: (bucketName: string, encryption: BucketEncryption) =>
-    put(bucketName, 'encryption', encryption),
+  /** Changes the given settings and keeps the others. */
+  changeEncryption: (bucketName: string, changes: Partial<BucketEncryption>) =>
+    put(bucketName, 'encryption', changes),
 
   /** Null turns logging off. */
-  putAccessLogging: (bucketName: string, logging: AccessLogging | null) =>
-    put(bucketName, 'access-logging', { logging }),
+  putAccessLogging: (
+    bucketName: string,
+    logging: AccessLogging | null,
+    loaded: AccessLogging | null,
+  ) => put(bucketName, 'access-logging', { logging, loaded }),
 
   /** Enables Object Lock when it is off; it can't be turned off again. */
-  putObjectLock: (bucketName: string, defaultRetention: DefaultRetention | null) =>
-    put(bucketName, 'object-lock', { defaultRetention }),
+  putObjectLock: (
+    bucketName: string,
+    defaultRetention: DefaultRetention | null,
+    loaded: DefaultRetention | null,
+  ) => put(bucketName, 'object-lock', { defaultRetention, loaded }),
 
-  putWebsite: (bucketName: string, website: StaticWebsiteInput) =>
-    put(bucketName, 'website', website),
+  putWebsite: (bucketName: string, website: StaticWebsiteInput, loaded: StaticWebsite | null) =>
+    put(bucketName, 'website', { ...website, loaded }),
 
-  deleteWebsite: (bucketName: string): Promise<void> =>
-    request<void>(`${bucketApiPath(bucketName)}/website`, { method: 'DELETE' }),
+  deleteWebsite: (bucketName: string, loaded: StaticWebsite | null): Promise<void> =>
+    request<void>(`${bucketApiPath(bucketName)}/website`, { method: 'DELETE', body: { loaded } }),
 
-  /** Creates the configuration or replaces the one with its name. */
-  putArchiveConfiguration: (bucketName: string, configuration: ArchiveConfiguration) =>
-    put(bucketName, 'archive-configurations', configuration),
+  /** Loaded is the configuration as the page last read it, null for a new one. */
+  putArchiveConfiguration: (
+    bucketName: string,
+    configuration: ArchiveConfiguration,
+    loaded: ArchiveConfiguration | null,
+  ) => put(bucketName, 'archive-configurations', { ...configuration, loaded }),
 
   deleteArchiveConfigurations: (bucketName: string, names: string[]): Promise<void[]> =>
     Promise.all(
@@ -67,10 +79,11 @@ export const propertiesApi = {
     bucketName: string,
     name: string,
     input: EventNotificationInput,
+    loaded: EventNotification | null,
   ): Promise<void> =>
     request<void>(`${notificationsPath(bucketName)}/${encodeURIComponent(name)}`, {
       method: 'PUT',
-      body: input,
+      body: { ...input, loaded },
     }),
 
   deleteEventNotifications: (bucketName: string, names: string[]): Promise<void> =>

@@ -26,6 +26,7 @@ import {
 } from '../shared/public-access-block.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -34,6 +35,7 @@ import {
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import { getAccountPublicAccessBlock } from '../account-settings/account-settings-service.js';
+import type { TagsChange } from '../shared/tags-change.js';
 
 const NO_POLICY_ERROR = 'NoSuchAccessPointPolicy';
 const ACCESS_DENIED_ERROR = 'AccessDenied';
@@ -217,7 +219,12 @@ export async function putAccessPointPolicy(
   context: S3AreaContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the access point "${name}"`, loaded, async () => {
+    const current = await getPolicy(context, name);
+    return current?.text ?? null;
+  });
   const AccountId = await context.accountId();
   try {
     await context
@@ -270,11 +277,11 @@ export async function createAccessPoint(
 export async function setAccessPointTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const AccountId = await context.accountId();
   const accessPoint = await context
     .s3Control()
     .send(new GetAccessPointCommand({ AccountId, Name: name }));
-  await setControlTags(context, accessPoint.AccessPointArn ?? '', tags);
+  await setControlTags(context, accessPoint.AccessPointArn ?? '', change);
 }

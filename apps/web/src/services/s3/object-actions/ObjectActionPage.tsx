@@ -30,15 +30,18 @@ interface ObjectActionPageProps {
 /** A page that acts on the objects selected on the page it was opened from. */
 export function ObjectActionPage({ children }: ObjectActionPageProps) {
   const { bucketName, prefix } = useBucketLocation();
-  const { rows, returnPath = s3Paths.folder(bucketName, prefix) } = readState(useLocation().state);
+  const location = useLocation();
+  const { rows, returnPath = s3Paths.folder(bucketName, prefix) } = readState(location.state);
 
   // The selection travels in router state, which a reload or a pasted link does not carry.
   if (rows.length === 0) {
     return <Navigate to={s3Paths.folder(bucketName, prefix)} replace />;
   }
 
+  // Every selection has the same address, so the shell cannot tell them apart: without the key, a
+  // jump in the browser history would keep the form of the last selection.
   return (
-    <BucketGuard bucketName={bucketName}>
+    <BucketGuard key={location.key} bucketName={bucketName}>
       {() => children({ bucketName, prefix, rows, returnPath })}
     </BucketGuard>
   );

@@ -96,8 +96,12 @@ const createKeySchema = z
 
 const descriptionSchema = z.object({ description });
 
-const policySchema = z.object({ policy: policyDocument });
-const tagsSchema = z.object({ tags: tagMap });
+// `loaded` is what the page was opened with: a save must not undo a change made elsewhere since
+const policySchema = z.object({ policy: policyDocument, loaded: z.string().optional() });
+const tagsSchema = z.object({
+  tags: tagMap,
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 
 const rotationSchema = z.object({
   enabled: z.boolean(),
@@ -107,6 +111,7 @@ const rotationSchema = z.object({
     .min(MIN_ROTATION_DAYS)
     .max(MAX_ROTATION_DAYS)
     .default(DEFAULT_ROTATION_DAYS),
+  loaded: z.object({ enabled: z.boolean(), periodInDays: z.number().nullable() }).optional(),
 });
 
 const deletionSchema = z.object({
@@ -148,21 +153,24 @@ export function createKmsRoutes(service: KmsService) {
       context.json({ policy: await service.getPolicy(context.req.param('keyId')) }),
     )
     .put('/keys/:keyId/policy', validate('json', policySchema), async (context) => {
-      await service.putPolicy(context.req.param('keyId'), context.req.valid('json').policy);
+      const { policy, loaded } = context.req.valid('json');
+      await service.putPolicy(context.req.param('keyId'), policy, loaded);
       return context.body(null, 204);
     })
     .get('/keys/:keyId/tags', async (context) =>
       context.json({ tags: await service.getTags(context.req.param('keyId')) }),
     )
     .put('/keys/:keyId/tags', validate('json', tagsSchema), async (context) => {
-      await service.putTags(context.req.param('keyId'), context.req.valid('json').tags);
+      const { tags, loaded } = context.req.valid('json');
+      await service.putTags(context.req.param('keyId'), tags, loaded);
       return context.body(null, 204);
     })
     .get('/keys/:keyId/rotation', async (context) =>
       context.json({ rotation: await service.getRotation(context.req.param('keyId')) }),
     )
     .put('/keys/:keyId/rotation', validate('json', rotationSchema), async (context) => {
-      await service.putRotation(context.req.param('keyId'), context.req.valid('json'));
+      const { loaded, ...rotation } = context.req.valid('json');
+      await service.putRotation(context.req.param('keyId'), rotation, loaded);
       return context.body(null, 204);
     })
     .post('/keys/:keyId/rotations', async (context) => {

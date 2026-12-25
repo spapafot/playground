@@ -5,14 +5,15 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications } from '../../../shell/notifications';
+import { useNotifications, useReportError } from '../../../shell/notifications';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import { directoryBucketPaths } from './directory-buckets-paths';
 import {
   useDirectoryLifecycleRules,
-  usePutDirectoryLifecycleRules,
+  useChangeDirectoryLifecycleRules,
 } from './directory-buckets-queries';
 import { describeRuleScope, type DirectoryLifecycleRule } from './lifecycle-rule-form';
 
@@ -25,20 +26,45 @@ export function LifecycleRulesTable({ bucketName }: { bucketName: string }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const query = useDirectoryLifecycleRules(bucketName);
-  const putRules = usePutDirectoryLifecycleRules(bucketName);
+  const reportError = useReportError();
+  const changeRules = useChangeDirectoryLifecycleRules(bucketName);
   const [deletedRuleId, setDeletedRuleId] = useState<string | null>(null);
   const rules = query.data ?? [];
   const createPath = directoryBucketPaths.createLifecycleRule(bucketName);
 
   function setEnabled(rule: DirectoryLifecycleRule, isEnabled: boolean): void {
     const changed = rules.map((old) => (old.id === rule.id ? { ...old, isEnabled } : old));
-    putRules.mutate(changed, {
-      onSuccess: () =>
-        notify({
-          type: 'success',
-          content: `Successfully ${isEnabled ? 'enabled' : 'disabled'} lifecycle rule "${rule.id}"`,
-        }),
-    });
+    changeRules.mutate(
+      { rules: changed, loaded: rules },
+      {
+        onSuccess: () =>
+          notify({
+            type: 'success',
+            content: `Successfully ${isEnabled ? 'enabled' : 'disabled'} lifecycle rule "${rule.id}"`,
+          }),
+        onError: (error) => {
+          if (isChangedSinceOpened(error)) {
+            notify({
+              type: 'error',
+              header: `Lifecycle rule "${rule.id}" changed since you opened this page`,
+              content:
+                'Nothing was saved. This page now shows the current rules. Check them and try again.',
+            });
+            return;
+          }
+          reportError(
+            error,
+            `Failed to ${isEnabled ? 'enable' : 'disable'} lifecycle rule "${rule.id}"`,
+          );
+        },
+      },
+    );
+  }
+
+  function openDelete(rule: DirectoryLifecycleRule): void {
+    // Otherwise the dialog opens with the error of the last try
+    changeRules.reset();
+    setDeletedRuleId(rule.id);
   }
 
   function renderActions(selected: DirectoryLifecycleRule | undefined) {
@@ -52,11 +78,13 @@ export function LifecycleRulesTable({ bucketName }: { bucketName: string }) {
         >
           Edit
         </Button>
-        <Button disabled={!selected} onClick={() => selected && setDeletedRuleId(selected.id)}>
+        <Button disabled={!selected} onClick={() => selected && openDelete(selected)}>
           Delete
         </Button>
         <ButtonDropdown
-          disabled={!selected || putRules.isPending}
+          disabled={!selected}
+          // Unlike a disabled button, a loading one keeps the keyboard focus
+          loading={changeRules.isPending}
           items={[
             { id: 'enable', text: 'Enable', disabled: selected?.isEnabled },
             { id: 'disable', text: 'Disable', disabled: !selected?.isEnabled },
@@ -121,8 +149,8 @@ export function LifecycleRulesTable({ bucketName }: { bucketName: string }) {
         <DeleteResourceModal
           resourceType="lifecycle rule"
           resourceName={deletedRuleId}
-          mutation={putRules}
-          input={rules.filter((rule) => rule.id !== deletedRuleId)}
+          mutation={changeRules}
+          input={{ rules: rules.filter((rule) => rule.id !== deletedRuleId), loaded: rules }}
           onDismiss={() => setDeletedRuleId(null)}
         >
           Objects that match this rule are no longer deleted by it.

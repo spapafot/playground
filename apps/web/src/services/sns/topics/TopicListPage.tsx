@@ -69,7 +69,9 @@ export function TopicListPage() {
       selection: { trackBy: 'arn' },
     });
 
-  const selectedTopic = collectionProps.selectedItems?.[0];
+  // The collection keeps the row as it was when the user selected it
+  const selectedArn = collectionProps.selectedItems?.[0]?.arn;
+  const selectedTopic = topics?.find(({ arn }) => arn === selectedArn);
   const hasSelection = selectedTopic !== undefined;
 
   return (

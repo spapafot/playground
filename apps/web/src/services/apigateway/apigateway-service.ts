@@ -327,6 +327,7 @@ export const apigatewayService: ServiceDefinition = {
     {
       path: apigatewayPaths.restResourcePattern,
       component: RestResourcesPage,
+      innerParams: ['resourceId'],
       pageTitle: (params) => `Resources | ${apiId(params)}`,
       breadcrumbs: restResourcesBreadcrumbs,
       ...REST_API_CHROME,

@@ -52,6 +52,8 @@ function CompactionSection({ table, id }: { table: TableDetail; id: TableId }) {
   const [draftStrategy, setDraftStrategy] = useState('auto');
 
   function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    setCompaction.reset();
     setDraftStrategy(strategy ?? 'auto');
     setIsEditing(true);
   }
@@ -82,6 +84,8 @@ function CompactionSection({ table, id }: { table: TableDetail; id: TableId }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit compaction"
+          settingName="Compaction"
+          stored={table.compaction}
           isEnabled={isEnabled}
           numberFields={[
             {
@@ -123,6 +127,12 @@ function SnapshotSection({ table, id }: { table: TableDetail; id: TableId }) {
   const setSnapshots = useSetSnapshots(id);
   const [isEditing, setIsEditing] = useState(false);
 
+  function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    setSnapshots.reset();
+    setIsEditing(true);
+  }
+
   return (
     <>
       <Container
@@ -130,7 +140,7 @@ function SnapshotSection({ table, id }: { table: TableDetail; id: TableId }) {
           <Header
             variant="h2"
             description="Expires old snapshots of the table and the data only they refer to."
-            actions={<Button onClick={() => setIsEditing(true)}>Edit</Button>}
+            actions={<Button onClick={openEdit}>Edit</Button>}
           >
             Snapshot management
           </Header>
@@ -149,6 +159,8 @@ function SnapshotSection({ table, id }: { table: TableDetail; id: TableId }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit snapshot management"
+          settingName="Snapshot management"
+          stored={table.snapshots}
           isEnabled={isEnabled}
           numberFields={[
             {

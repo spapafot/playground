@@ -1,7 +1,8 @@
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
+import { freshData } from '../../../api/fresh-data';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { BucketGuard } from '../components/BucketGuard';
@@ -14,13 +15,31 @@ import { useObjectLocation } from '../use-bucket-location';
 interface ObjectSettingPageProps {
   title: string;
   /** The form, mounted once the object is loaded so it can start from its values. */
-  children: (bucketName: string, object: ObjectRef, detail: ObjectDetail) => ReactNode;
+  children: (
+    bucketName: string,
+    object: ObjectRef,
+    /** The object as the page was opened with it. */
+    detail: ObjectDetail,
+    /** Reads the object again, for a save that was refused; undefined when that failed. */
+    reload: () => Promise<ObjectDetail | undefined>,
+  ) => ReactNode;
 }
 
 function LoadedObject({ children }: Pick<ObjectSettingPageProps, 'children'>) {
   const { bucketName, object } = useObjectLocation();
-  const { data, error, isPending, refetch } = useObject(bucketName, object);
-  if (isPending) return <LoadingState text="Loading object" />;
+  const query = useObject(bucketName, object);
+  const { error, refetch } = query;
+  const [opened, setOpened] = useState<ObjectDetail>();
+  const current = freshData(query);
+  // Kept from here on: a later read, or one that fails, must not change or close an open form
+  if (!opened && current) setOpened(current);
+
+  async function reload(): Promise<ObjectDetail | undefined> {
+    const { data, isError } = await refetch();
+    return isError ? undefined : data;
+  }
+
+  if (opened) return <>{children(bucketName, object, opened, reload)}</>;
   if (error) {
     return (
       <ObjectErrorState
@@ -31,7 +50,7 @@ function LoadedObject({ children }: Pick<ObjectSettingPageProps, 'children'>) {
       />
     );
   }
-  return <>{children(bucketName, object, data)}</>;
+  return <LoadingState text="Loading object" />;
 }
 
 /** A page that edits one setting of a single object. */

@@ -1,7 +1,7 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import type { QueueSummary } from '../../../api/types';
 import { FormActions } from '../../../components/FormActions';
@@ -28,6 +28,8 @@ interface SubscriptionFormProps {
   /** Offered as SQS endpoints and dead-letter queues. */
   queues: QueueSummary[];
   isSubmitting: boolean;
+  /** Stands above the buttons, such as why the last save was refused. */
+  notice?: ReactNode;
   /** Called with values that passed validation. */
   onSubmit: (values: SubscriptionFormValues) => void;
   onCancel: () => void;
@@ -41,6 +43,7 @@ export function SubscriptionForm({
   topics,
   queues,
   isSubmitting,
+  notice,
   onSubmit,
   onCancel,
 }: SubscriptionFormProps) {
@@ -87,6 +90,7 @@ export function SubscriptionForm({
           />
           <FilterPolicySection {...sectionProps} />
           <RedrivePolicySection {...sectionProps} queues={queues} />
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

@@ -1,10 +1,8 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { usePutBucketVersioning } from '../s3-queries';
 
 /**
@@ -12,54 +10,38 @@ import { usePutBucketVersioning } from '../s3-queries';
  * back to unversioned, so the button asks first.
  */
 export function EnableVersioningButton({ bucketName }: { bucketName: string }) {
-  const reportError = useReportError();
   const putVersioning = usePutBucketVersioning(bucketName);
   const [isConfirming, setIsConfirming] = useState(false);
 
   function enable(): void {
-    putVersioning.mutate(true, {
-      onSuccess: () => setIsConfirming(false),
-      onError: (error) => {
-        setIsConfirming(false);
-        reportError(error, 'Failed to enable Bucket Versioning');
-      },
-    });
+    putVersioning.mutate(true, { onSuccess: () => setIsConfirming(false) });
   }
 
   return (
     <>
       <Button
         formAction="none"
-        loading={putVersioning.isPending}
-        onClick={() => setIsConfirming(true)}
+        onClick={() => {
+          // An earlier failure must not greet the next attempt
+          putVersioning.reset();
+          setIsConfirming(true);
+        }}
       >
         Enable Bucket Versioning
       </Button>
-      <Modal
-        visible={isConfirming}
-        header="Enable Bucket Versioning"
-        closeAriaLabel="Close dialog"
-        onDismiss={() => setIsConfirming(false)}
-        footer={
-          <Box float="right">
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button variant="link" formAction="none" onClick={() => setIsConfirming(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                formAction="none"
-                loading={putVersioning.isPending}
-                onClick={enable}
-              >
-                Enable
-              </Button>
-            </SpaceBetween>
-          </Box>
-        }
-      >
-        {`Enable Bucket Versioning for "${bucketName}"? After it is enabled, the bucket can't go back to an unversioned state. You can only suspend versioning.`}
-      </Modal>
+      {isConfirming && (
+        <FormModal
+          size="medium"
+          header="Enable Bucket Versioning"
+          saveLabel="Enable"
+          saving={putVersioning.isPending}
+          error={dialogFailure(putVersioning.error, 'Failed to enable Bucket Versioning')}
+          onSave={enable}
+          onDismiss={() => setIsConfirming(false)}
+        >
+          {`Enable Bucket Versioning for "${bucketName}"? After it is enabled, the bucket can't go back to an unversioned state. You can only suspend versioning.`}
+        </FormModal>
+      )}
     </>
   );
 }

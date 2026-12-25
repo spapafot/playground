@@ -9,8 +9,9 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { FormModal } from '../shared/FormModal';
 import {
   LANGUAGE_OPTIONS,
   NEUTRAL_LANGUAGE,
@@ -60,31 +61,33 @@ function AddFieldModal({
 
   return (
     <FormModal
-      title="Add full-text search field"
-      submitLabel="Add field"
-      errorHeader="Failed to add full-text search field"
-      error={addField.error}
-      isSubmitting={addField.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Add full-text search field"
+      saveLabel="Add field"
+      error={saveFailure(addField.error, 'Failed to add full-text search field')}
+      saving={addField.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Metadata key"
-        description="A metadata key whose string values become searchable. S3 indexes the values the vectors already have."
-        errorText={isSubmitted ? keyError : undefined}
-      >
-        <Input value={metadataKey} onChange={({ detail }) => setMetadataKey(detail.value)} />
-      </FormField>
-      <FormField
-        label="Language"
-        description="The analyzer that splits the text into terms. It can't be changed later."
-      >
-        <Select
-          options={LANGUAGE_OPTIONS}
-          selectedOption={LANGUAGE_OPTIONS.find((option) => option.value === language) ?? null}
-          onChange={({ detail }) => setLanguage(detail.selectedOption.value ?? NEUTRAL_LANGUAGE)}
-        />
-      </FormField>
+      <SpaceBetween size="l">
+        <FormField
+          label="Metadata key"
+          description="A metadata key whose string values become searchable. S3 indexes the values the vectors already have."
+          errorText={isSubmitted ? keyError : undefined}
+        >
+          <Input value={metadataKey} onChange={({ detail }) => setMetadataKey(detail.value)} />
+        </FormField>
+        <FormField
+          label="Language"
+          description="The analyzer that splits the text into terms. It can't be changed later."
+        >
+          <Select
+            options={LANGUAGE_OPTIONS}
+            selectedOption={LANGUAGE_OPTIONS.find((option) => option.value === language) ?? null}
+            onChange={({ detail }) => setLanguage(detail.selectedOption.value ?? NEUTRAL_LANGUAGE)}
+          />
+        </FormField>
+      </SpaceBetween>
     </FormModal>
   );
 }
@@ -99,14 +102,16 @@ export function TextSearchFieldsSection({
 }) {
   const { notify } = useNotifications();
   const removeField = useRemoveTextSearchField(id);
-  const [selected, setSelected] = useState<TextSearchField | undefined>();
+  const [selectedKey, setSelectedKey] = useState<string | undefined>();
   const [isAdding, setIsAdding] = useState(false);
   const fields = index.textSearchFields;
+  // By key, because the status of a field changes while the page reads the index again
+  const selected = fields.find((field) => field.metadataKey === selectedKey);
 
   function remove(field: TextSearchField): void {
     removeField.mutate(field.metadataKey, {
       onSuccess: () => {
-        setSelected(undefined);
+        setSelectedKey(undefined);
         notify({
           type: 'success',
           content: `Successfully removed full-text search field "${field.metadataKey}"`,
@@ -123,7 +128,7 @@ export function TextSearchFieldsSection({
           trackBy="metadataKey"
           selectionType="single"
           selectedItems={selected ? [selected] : []}
-          onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0])}
+          onSelectionChange={({ detail }) => setSelectedKey(detail.selectedItems[0]?.metadataKey)}
           ariaLabels={{
             itemSelectionLabel: (_, field) => `Select ${field.metadataKey}`,
             selectionGroupLabel: 'Full-text search fields',

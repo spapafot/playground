@@ -2,6 +2,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useId } from 'react';
 
 import { RETENTION_UNIT_LABELS } from '../object-lock-retention';
 import type { RetentionUnit } from '../s3-types';
@@ -25,6 +26,8 @@ export function RetentionPeriodField({
   onPeriodChange,
   onUnitChange,
 }: RetentionPeriodFieldProps) {
+  // A FormField gives its ID and its label to every control in it, so the unit refuses both
+  const unitControlId = useId();
   return (
     <FormField
       label={PERIOD_LABEL}
@@ -40,7 +43,9 @@ export function RetentionPeriodField({
           onChange={({ detail }) => onPeriodChange(detail.value)}
         />
         <Select
+          controlId={unitControlId}
           ariaLabel={`${PERIOD_LABEL} unit`}
+          ariaLabelledby=""
           options={UNITS}
           selectedOption={{ value: unit, label: RETENTION_UNIT_LABELS[unit] }}
           onChange={({ detail }) => onUnitChange(detail.selectedOption.value as RetentionUnit)}

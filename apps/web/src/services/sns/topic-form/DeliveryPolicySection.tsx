@@ -18,6 +18,7 @@ import {
   CONSTRAINTS,
   CONTENT_TYPES,
   DEFAULT_DELIVERY_POLICY_VALUES,
+  editDeliveryPolicy,
   formatJson,
   type BackoffFunction,
   type DeliveryPolicyField,
@@ -173,6 +174,9 @@ export function DeliveryPolicySection({ mode, values, errors, onChange }: TopicF
   const shownPolicy = values.useDefaultDeliveryPolicy
     ? DEFAULT_DELIVERY_POLICY_VALUES
     : values.deliveryPolicy;
+  const previewPolicy = values.useDefaultDeliveryPolicy
+    ? buildDeliveryPolicy(shownPolicy)
+    : editDeliveryPolicy(values.storedDeliveryPolicy, shownPolicy);
 
   return (
     <ExpandableSection
@@ -208,10 +212,7 @@ export function DeliveryPolicySection({ mode, values, errors, onChange }: TopicF
         </SpaceBetween>
         <SpaceBetween size="xs">
           <Box color="text-body-secondary">JSON preview</Box>
-          <JsonBlock
-            label="Delivery policy JSON preview"
-            text={formatJson(buildDeliveryPolicy(shownPolicy))}
-          />
+          <JsonBlock label="Delivery policy JSON preview" text={formatJson(previewPolicy)} />
         </SpaceBetween>
       </ColumnLayout>
     </ExpandableSection>

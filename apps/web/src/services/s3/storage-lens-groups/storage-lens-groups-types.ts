@@ -23,3 +23,9 @@ export interface StorageLensGroup {
   filter: GroupFilter;
   tags: TagMap;
 }
+
+export interface GroupFilterChange {
+  filter: GroupFilter;
+  /** The filter that the page was opened with. */
+  loaded: GroupFilter;
+}

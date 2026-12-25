@@ -23,6 +23,11 @@ export interface AccessPointScope {
   permissions: ScopePermission[];
 }
 
+/** Loaded is the scope as the page last read it. */
+export interface ScopeChange extends AccessPointScope {
+  loaded?: AccessPointScope;
+}
+
 export interface AccessPointSummary {
   name: string;
   bucket: string;

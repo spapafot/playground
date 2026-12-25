@@ -3,6 +3,8 @@ import {
   PutObjectLockConfigurationCommand,
 } from '@aws-sdk/client-s3';
 import { z } from 'zod';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readSetting } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 
 export const retentionModeSchema = z.enum(['GOVERNANCE', 'COMPLIANCE']);
@@ -16,7 +18,11 @@ const defaultRetentionSchema = z.object({
 export type DefaultRetention = z.infer<typeof defaultRetentionSchema>;
 
 /** Object Lock can't be turned off again, so saving always means "enabled". */
-export const objectLockSchema = z.object({ defaultRetention: defaultRetentionSchema.nullable() });
+export const objectLockSchema = z.object({
+  defaultRetention: defaultRetentionSchema.nullable(),
+  /** The default retention as the page last read it, null for none. */
+  loaded: defaultRetentionSchema.nullable().optional(),
+});
 
 export interface BucketObjectLock {
   enabled: boolean;
@@ -46,7 +52,16 @@ export async function setObjectLock(
   context: S3Context,
   bucket: string,
   defaultRetention: DefaultRetention | null,
+  loaded?: DefaultRetention | null,
 ): Promise<void> {
+  if (loaded !== undefined) {
+    const current = await readSetting(() => getObjectLock(context, bucket));
+    assertLoadedState(
+      `The default retention of the bucket "${bucket}"`,
+      loaded,
+      current?.defaultRetention ?? null,
+    );
+  }
   await context.s3().send(
     new PutObjectLockConfigurationCommand({
       Bucket: bucket,

@@ -1,5 +1,11 @@
 import {
+  DeleteBucketWebsiteCommand,
+  GetBucketEncryptionCommand,
+  GetBucketIntelligentTieringConfigurationCommand,
+  GetBucketLoggingCommand,
   GetBucketTaggingCommand,
+  GetBucketWebsiteCommand,
+  GetObjectLockConfigurationCommand,
   PutBucketAccelerateConfigurationCommand,
   PutBucketEncryptionCommand,
   PutBucketIntelligentTieringConfigurationCommand,
@@ -8,6 +14,7 @@ import {
   PutBucketWebsiteCommand,
   PutObjectLockConfigurationCommand,
   S3Client,
+  type TargetGrant,
 } from '@aws-sdk/client-s3';
 import {
   S3ControlClient,
@@ -16,7 +23,7 @@ import {
 } from '@aws-sdk/client-s3-control';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestS3Context, withApiErrors } from '../s3-test-context.js';
+import { awsError, callRoute, createTestS3Context, withApiErrors } from '../s3-test-context.js';
 import { createPropertiesRoutes } from './routes.js';
 
 const s3Mock = mockClient(S3Client);
@@ -25,6 +32,13 @@ const s3ControlMock = mockClient(S3ControlClient);
 function put(segment: string, body: unknown) {
   const routes = withApiErrors(createPropertiesRoutes(createTestS3Context()));
   return callRoute(routes, `/buckets/photos/${segment}`, 'PUT', body);
+}
+
+const CHANGED = { status: 409, body: { error: { code: 'ChangedSinceOpened' } } };
+
+function deleteWebsite(body: unknown) {
+  const routes = withApiErrors(createPropertiesRoutes(createTestS3Context()));
+  return callRoute(routes, '/buckets/photos/website', 'DELETE', body);
 }
 
 describe('S3 properties routes', () => {
@@ -118,6 +132,131 @@ describe('S3 properties routes', () => {
     ]);
   });
 
+  describe('server access logging that is on', () => {
+    const logging = { targetBucket: 'logs', targetPrefix: 'photos/', keyFormat: 'simple' };
+    const TargetGrants: TargetGrant[] = [
+      { Grantee: { Type: 'CanonicalUser', ID: 'auditor' }, Permission: 'READ' },
+    ];
+
+    beforeEach(() => {
+      s3Mock.on(GetBucketLoggingCommand).resolves({
+        LoggingEnabled: { TargetBucket: 'logs', TargetPrefix: 'photos/', TargetGrants },
+      });
+    });
+
+    it('should keep the grants on the log objects', async () => {
+      const response = await put('access-logging', {
+        logging: { ...logging, targetPrefix: 'all/' },
+        loaded: logging,
+      });
+
+      expect(response.status).toBe(204);
+      const { input } = s3Mock.commandCalls(PutBucketLoggingCommand)[0]!.args[0];
+      expect(input.BucketLoggingStatus?.LoggingEnabled).toMatchObject({
+        TargetPrefix: 'all/',
+        TargetGrants,
+      });
+    });
+
+    it('should refuse a save from an older state', async () => {
+      const response = await put('access-logging', { logging: null, loaded: null });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(s3Mock.commandCalls(PutBucketLoggingCommand)).toHaveLength(0);
+    });
+  });
+
+  it('should keep the encryption settings that a request leaves out', async () => {
+    s3Mock.on(GetBucketEncryptionCommand).resolves({
+      ServerSideEncryptionConfiguration: {
+        Rules: [
+          {
+            ApplyServerSideEncryptionByDefault: {
+              SSEAlgorithm: 'aws:kms',
+              KMSMasterKeyID: 'alias/photos',
+            },
+            BucketKeyEnabled: false,
+            BlockedEncryptionTypes: { EncryptionType: ['SSE-C'] },
+          },
+        ],
+      },
+    });
+
+    const response = await put('encryption', { bucketKeyEnabled: true });
+    const empty = await put('encryption', {});
+
+    expect([response.status, empty.status]).toEqual([204, 400]);
+    const { input } = s3Mock.commandCalls(PutBucketEncryptionCommand)[0]!.args[0];
+    expect(input.ServerSideEncryptionConfiguration?.Rules).toEqual([
+      {
+        ApplyServerSideEncryptionByDefault: {
+          SSEAlgorithm: 'aws:kms',
+          KMSMasterKeyID: 'alias/photos',
+        },
+        BucketKeyEnabled: true,
+        BlockedEncryptionTypes: { EncryptionType: ['SSE-C'] },
+      },
+    ]);
+  });
+
+  it('should not shorten a default retention that was extended since the page was opened', async () => {
+    const storeDays = (days: number) =>
+      s3Mock.on(GetObjectLockConfigurationCommand).resolves({
+        ObjectLockConfiguration: {
+          ObjectLockEnabled: 'Enabled',
+          Rule: { DefaultRetention: { Mode: 'GOVERNANCE', Days: days } },
+        },
+      });
+    storeDays(365);
+    const loaded = { mode: 'GOVERNANCE', period: 30, unit: 'days' };
+    const body = { defaultRetention: { ...loaded, period: 31 }, loaded };
+
+    const outdated = await put('object-lock', body);
+    const putsBefore = s3Mock.commandCalls(PutObjectLockConfigurationCommand).length;
+    storeDays(30);
+    const current = await put('object-lock', body);
+
+    expect(outdated).toMatchObject(CHANGED);
+    expect(putsBefore).toBe(0);
+    expect(current.status).toBe(204);
+  });
+
+  it('should enable Object Lock on a bucket that never had it', async () => {
+    s3Mock
+      .on(GetObjectLockConfigurationCommand)
+      .rejects(awsError('ObjectLockConfigurationNotFoundError', 404));
+
+    const response = await put('object-lock', { defaultRetention: null, loaded: null });
+
+    expect(response.status).toBe(204);
+  });
+
+  it('should not replace or delete a website that was changed since the page was opened', async () => {
+    const website = {
+      hostingType: 'host',
+      indexDocument: 'index.html',
+      errorDocument: null,
+      redirectionRules: [],
+    };
+    s3Mock.on(GetBucketWebsiteCommand).resolves({ IndexDocument: { Suffix: 'home.html' } });
+    const loaded = { ...website, endpoint: 'https://127.0.0.1:9297/_aws/s3-website/photos/' };
+
+    const outdatedPut = await put('website', { ...website, loaded });
+    const outdatedDelete = await deleteWebsite({ loaded: null });
+    const callsBefore = [PutBucketWebsiteCommand, DeleteBucketWebsiteCommand].map(
+      (command) => s3Mock.commandCalls(command as typeof PutBucketWebsiteCommand).length,
+    );
+    const current = { ...loaded, indexDocument: 'home.html' };
+    const saved = await put('website', { ...website, loaded: current });
+    const deleted = await deleteWebsite({ loaded: current });
+
+    expect(outdatedPut).toMatchObject(CHANGED);
+    expect(outdatedDelete).toMatchObject(CHANGED);
+    expect(callsBefore).toEqual([0, 0]);
+    expect([saved.status, deleted.status]).toEqual([204, 204]);
+  });
+
   it('should send the default retention in days or years, or none', async () => {
     await put('object-lock', {
       defaultRetention: { mode: 'COMPLIANCE', period: 30, unit: 'days' },
@@ -176,6 +315,33 @@ describe('S3 properties routes', () => {
       undefined,
     ]);
     expect(configurations[0]?.Tierings).toEqual([{ AccessTier: 'ARCHIVE_ACCESS', Days: 90 }]);
+  });
+
+  it('should not replace an archive configuration that the page did not know', async () => {
+    s3Mock.on(GetBucketIntelligentTieringConfigurationCommand).resolves({
+      IntelligentTieringConfiguration: {
+        Id: 'old-photos',
+        Status: 'Enabled',
+        Tierings: [{ AccessTier: 'ARCHIVE_ACCESS', Days: 120 }],
+      },
+    });
+    const opened = {
+      name: 'old-photos',
+      enabled: true,
+      filter: { prefix: '', tags: {} },
+      archiveAccessDays: 90,
+      deepArchiveAccessDays: null,
+    };
+
+    const created = await put('archive-configurations', { ...opened, loaded: null });
+    const edited = await put('archive-configurations', { ...opened, loaded: opened });
+    const current = { ...opened, archiveAccessDays: 120 };
+    const saved = await put('archive-configurations', { ...opened, loaded: current });
+
+    expect([created.status, edited.status, saved.status]).toEqual([409, 409, 204]);
+    expect(created.body).toMatchObject({ error: { code: 'ConfigurationAlreadyExists' } });
+    expect(edited.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(s3Mock.commandCalls(PutBucketIntelligentTieringConfigurationCommand)).toHaveLength(1);
   });
 
   it('should refuse an archive configuration without a tier', async () => {

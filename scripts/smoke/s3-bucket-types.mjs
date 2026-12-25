@@ -212,6 +212,8 @@ async function checkTableBuckets(smoke) {
   await smoke.heading('Compaction').waitFor();
   await smoke.screenshot('table-maintenance');
   await smoke.button('Edit').first().click();
+  // A save without a change sends nothing
+  await dialog.getByRole('spinbutton', { name: 'Target file size (MB)' }).fill('256');
   await smoke.screenshot('edit-compaction');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await smoke.expectText('Successfully edited compaction.');

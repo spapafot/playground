@@ -1,12 +1,15 @@
 import {
   type AnalyticsConfiguration as SdkAnalyticsConfiguration,
   DeleteBucketAnalyticsConfigurationCommand,
+  GetBucketAnalyticsConfigurationCommand,
   ListBucketAnalyticsConfigurationsCommand,
   PutBucketAnalyticsConfigurationCommand,
+  type StorageClassAnalysis,
 } from '@aws-sdk/client-s3';
 import { z } from 'zod';
 import { configurationNameSchema, fromBucketArn, toBucketArn } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
+import { assertLoadedConfiguration, readNamedConfiguration } from '../s3-named-items.js';
 import { fromSdkFilter, objectFilterSchema, toSdkFilter } from '../s3-object-filter.js';
 
 export const analyticsConfigurationSchema = z.object({
@@ -17,6 +20,11 @@ export const analyticsConfigurationSchema = z.object({
 });
 
 export type AnalyticsConfiguration = z.infer<typeof analyticsConfigurationSchema>;
+
+export const putAnalyticsConfigurationSchema = analyticsConfigurationSchema.extend({
+  /** The configuration as the page last read it, null for a new one. */
+  loaded: analyticsConfigurationSchema.nullable().optional(),
+});
 
 function toAnalyticsConfiguration(
   configuration: SdkAnalyticsConfiguration,
@@ -51,32 +59,64 @@ export async function listAnalyticsConfigurations(
   return configurations;
 }
 
+async function readAnalyticsConfiguration(
+  context: S3Context,
+  bucket: string,
+  name: string,
+): Promise<SdkAnalyticsConfiguration | undefined> {
+  return readNamedConfiguration(async () => {
+    const command = new GetBucketAnalyticsConfigurationCommand({ Bucket: bucket, Id: name });
+    return (await context.s3().send(command)).AnalyticsConfiguration;
+  });
+}
+
+function toSdkAnalysis(
+  { export: exportTo }: AnalyticsConfiguration,
+  stored: StorageClassAnalysis | undefined,
+): StorageClassAnalysis {
+  if (!exportTo) return {};
+  const storedDestination = stored?.DataExport?.Destination?.S3BucketDestination;
+  const bucketArn = toBucketArn(exportTo.bucket);
+  return {
+    DataExport: {
+      OutputSchemaVersion: 'V_1',
+      Destination: {
+        S3BucketDestination: {
+          Format: 'CSV',
+          Bucket: bucketArn,
+          // The account the bucket belongs to, which only the AWS CLI and the SDKs can set
+          BucketAccountId:
+            storedDestination?.Bucket === bucketArn ? storedDestination.BucketAccountId : undefined,
+          Prefix: exportTo.prefix || undefined,
+        },
+      },
+    },
+  };
+}
+
+/** Creates the configuration or replaces the one with its name. */
 export async function putAnalyticsConfiguration(
   context: S3Context,
   bucket: string,
   input: AnalyticsConfiguration,
+  loaded?: AnalyticsConfiguration | null,
 ): Promise<void> {
+  const { name } = input;
+  const stored = await readAnalyticsConfiguration(context, bucket, name);
+  assertLoadedConfiguration({
+    itemLabel: 'analytics configuration',
+    name,
+    loaded,
+    stored: stored && toAnalyticsConfiguration(stored),
+  });
   await context.s3().send(
     new PutBucketAnalyticsConfigurationCommand({
       Bucket: bucket,
-      Id: input.name,
+      Id: name,
       AnalyticsConfiguration: {
-        Id: input.name,
+        Id: name,
         Filter: toSdkFilter(input.filter),
-        StorageClassAnalysis: input.export
-          ? {
-              DataExport: {
-                OutputSchemaVersion: 'V_1',
-                Destination: {
-                  S3BucketDestination: {
-                    Format: 'CSV',
-                    Bucket: toBucketArn(input.export.bucket),
-                    Prefix: input.export.prefix || undefined,
-                  },
-                },
-              },
-            }
-          : {},
+        StorageClassAnalysis: toSdkAnalysis(input, stored?.StorageClassAnalysis),
       },
     }),
   );

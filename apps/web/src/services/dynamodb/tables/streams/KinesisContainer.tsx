@@ -3,16 +3,17 @@ import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import { useState, type FormEvent } from 'react';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { useChangeKinesisDestination, useKinesisDestinations } from '../../dynamodb-queries';
 import type { CreationTimePrecision, KinesisDestination, TableDetail } from '../../dynamodb-types';
 
@@ -67,7 +68,6 @@ interface DestinationModalProps {
 
 function DestinationModal({ table, destination, onDismiss }: DestinationModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const change = useChangeKinesisDestination(table.name);
   const [streamArn, setStreamArn] = useState(destination?.streamArn ?? '');
   const [precision, setPrecision] = useState<CreationTimePrecision>(
@@ -94,35 +94,23 @@ function DestinationModal({ table, destination, onDismiss }: DestinationModalPro
           });
           onDismiss();
         },
-        onError: (error) =>
-          reportError(
-            error,
-            destination
-              ? 'Failed to update the Kinesis data stream destination'
-              : 'Failed to turn on streaming to Kinesis',
-          ),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={destination ? 'Edit Kinesis data stream destination' : 'Turn on streaming to Kinesis'}
-      closeAriaLabel="Close dialog"
+      saveLabel={destination ? 'Save changes' : 'Turn on stream'}
+      saving={change.isPending}
+      error={dialogFailure(
+        change.error,
+        destination
+          ? 'Failed to update the Kinesis data stream destination'
+          : 'Failed to turn on streaming to Kinesis',
+      )}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={change.isPending} onClick={() => submit()}>
-              {destination ? 'Save changes' : 'Turn on stream'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit} noValidate>
         <SpaceBetween size="l">
@@ -152,7 +140,7 @@ function DestinationModal({ table, destination, onDismiss }: DestinationModalPro
           </FormField>
         </SpaceBetween>
       </form>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -166,7 +154,6 @@ function TurnOffModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const change = useChangeKinesisDestination(table.name);
 
   function confirm(): void {
@@ -180,32 +167,21 @@ function TurnOffModal({
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to turn off streaming to Kinesis'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Turn off streaming to Kinesis?"
-      closeAriaLabel="Close dialog"
+      saveLabel="Turn off"
+      saving={change.isPending}
+      error={dialogFailure(change.error, 'Failed to turn off streaming to Kinesis')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={change.isPending} onClick={confirm}>
-              Turn off
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Item changes in {table.name} are no longer sent to {destination.streamArn}.
-    </Modal>
+    </FormModal>
   );
 }
 

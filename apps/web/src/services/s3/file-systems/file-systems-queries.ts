@@ -4,7 +4,8 @@ import type { ApiError } from '../../../api/client';
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { s3Api } from '../s3-api';
 import { createWithServiceRole } from '../shared/new-service-role';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
+import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { isSettling } from './file-system-text';
 import { fileSystemsApi } from './file-systems-api';
@@ -17,7 +18,8 @@ import type {
   FileSystemDetail,
   FileSystemSummary,
   MountTarget,
-  Synchronization,
+  SecurityGroupsChange,
+  SynchronizationChange,
 } from './file-systems-types';
 
 /** The API module part that lists and creates the roles S3 Files assumes. */
@@ -90,7 +92,7 @@ export function useDeleteFileSystem() {
 
 export function usePutFileSystemPolicy(id: string) {
   return useInvalidatingMutation(
-    (policy: string) => fileSystemsApi.putPolicy(id, policy),
+    (input: PolicyInput) => fileSystemsApi.putPolicy(id, input),
     [keys.detail(id)],
   );
 }
@@ -101,7 +103,7 @@ export function useDeleteFileSystemPolicy(id: string) {
 
 export function useSetSynchronization(id: string) {
   return useInvalidatingMutation(
-    (synchronization: Synchronization) => fileSystemsApi.setSynchronization(id, synchronization),
+    (change: SynchronizationChange) => fileSystemsApi.setSynchronization(id, change),
     [keys.detail(id)],
   );
 }
@@ -109,7 +111,7 @@ export function useSetSynchronization(id: string) {
 /** The "Name" tag is the file system's name, so the lists change too. */
 export function useSetFileSystemTags(id: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => fileSystemsApi.setTags(id, tags),
+    (change: TagsChange) => fileSystemsApi.setTags(id, change),
     [keys.detail(id), keys.lists],
   );
 }
@@ -140,7 +142,7 @@ export function useFileSystemAccessPoint(id: string, accessPointId: string) {
 /** Refreshes the list too, which shows the name that the "Name" tag gave the access point. */
 export function useSetFileSystemAccessPointTags(id: string, accessPointId: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => fileSystemsApi.setAccessPointTags(id, accessPointId, tags),
+    (change: TagsChange) => fileSystemsApi.setAccessPointTags(id, accessPointId, change),
     [keys.accessPoint(id, accessPointId), keys.accessPoints(id)],
   );
 }
@@ -169,8 +171,7 @@ export function useCreateMountTarget(id: string) {
 
 export function useSetMountTargetSecurityGroups(id: string, mountTargetId: string) {
   return useInvalidatingMutation(
-    (securityGroupIds: string[]) =>
-      fileSystemsApi.setSecurityGroups(id, mountTargetId, securityGroupIds),
+    (change: SecurityGroupsChange) => fileSystemsApi.setSecurityGroups(id, mountTargetId, change),
     [keys.mountTargets(id)],
   );
 }

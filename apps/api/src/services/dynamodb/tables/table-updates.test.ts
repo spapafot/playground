@@ -1,25 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GLOBAL_INDEX, onDemandTable } from '../dynamodb-test-fixtures.js';
-import { buildTableUpdate, diffTags } from './table-updates.js';
-
-describe('diffTags', () => {
-  it('should set new and changed tags and remove missing keys', () => {
-    // Act
-    const diff = diffTags(
-      { keep: '1', change: 'old', drop: 'x' },
-      { keep: '1', change: 'new', add: '' },
-    );
-
-    // Assert
-    expect(diff).toEqual({
-      tagsToSet: [
-        { Key: 'change', Value: 'new' },
-        { Key: 'add', Value: '' },
-      ],
-      keysToRemove: ['drop'],
-    });
-  });
-});
+import { buildTableUpdate } from './table-updates.js';
 
 describe('buildTableUpdate', () => {
   it('should return null when nothing would change, which DynamoDB would reject', () => {
@@ -39,6 +20,30 @@ describe('buildTableUpdate', () => {
 
     // Assert
     expect(update).toBeNull();
+  });
+
+  it('should keep the write units as they are now when only the read units come in', () => {
+    // Arrange
+    const description = onDemandTable({
+      BillingModeSummary: { BillingMode: 'PROVISIONED' },
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 40 },
+    });
+
+    // Act
+    const update = buildTableUpdate(description, { readCapacity: 9 });
+
+    // Assert
+    expect(update).toEqual({
+      ProvisionedThroughput: { ReadCapacityUnits: 9, WriteCapacityUnits: 40 },
+    });
+  });
+
+  it('should refuse capacity units alone for a table that is on-demand by now', () => {
+    // Act
+    const build = () => buildTableUpdate(onDemandTable(), { readCapacity: 9 });
+
+    // Assert
+    expect(build).toThrow('The table is in on-demand mode');
   });
 
   it('should give global indexes the same capacity when the table switches to provisioned', () => {

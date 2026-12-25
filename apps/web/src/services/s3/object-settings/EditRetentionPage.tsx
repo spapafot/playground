@@ -8,12 +8,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { DATE_LOCALE } from '../../../utils/date-locale';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { SettingForm } from '../components/SettingForm';
 import { objectActionsApi } from '../object-actions/object-actions-api';
 import { RETENTION_DESCRIPTION, RETENTION_MODES } from '../object-lock-retention';
 import { s3Paths } from '../s3-paths';
 import type { ObjectRef, ObjectRetention, RetentionMode } from '../s3-types';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { ObjectSettingPage } from './ObjectSettingPage';
 
 const DISABLE_VALUE = 'disable';
@@ -48,34 +49,56 @@ interface RetentionFormProps {
   bucketName: string;
   object: ObjectRef;
   current: ObjectRetention | null;
+  reload: () => Promise<ObjectRetention | null | undefined>;
 }
 
-function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
+function RetentionForm({ bucketName, object, current, reload }: RetentionFormProps) {
   const [isEnabled, setIsEnabled] = useState(current !== null);
   const [mode, setMode] = useState<RetentionMode>(current?.mode ?? 'GOVERNANCE');
   const [date, setDate] = useState(current ? toPickerDate(current.retainUntil) : '');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.object(bucketName, object);
-  const { save, isSaving, errorText } = useSaveBucketSetting<ObjectRetention | null>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    ObjectRetention | null,
+    ObjectRetention | null
+  >({
     bucketName,
-    save: (retention) =>
+    openedWith: current,
+    openedInput: current,
+    reload,
+    save: (retention, stored) =>
       objectActionsApi.putRetention(bucketName, object, {
         retention,
-        bypassGovernance: current?.mode === 'GOVERNANCE',
+        bypassGovernance: stored?.mode === 'GOVERNANCE',
+        loaded: stored,
       }),
     successText: 'Successfully edited retention.',
     returnPath,
   });
   const dateError = getDateError(date);
 
+  /** A day that was not changed keeps the time that is stored with it. */
+  function getRetainUntil(): string {
+    const isSameDay = current !== null && date === toPickerDate(current.retainUntil);
+    return isSameDay ? current.retainUntil : toRetainUntil(date);
+  }
+
   function submit(): void {
     setIsSubmitted(true);
     if (!isEnabled) save(null);
-    else if (!dateError) save({ mode, retainUntil: toRetainUntil(date) });
+    else if (!dateError) save({ mode, retainUntil: getRetainUntil() });
   }
 
   return (
-    <SettingForm cancelPath={returnPath} isSaving={isSaving} errorText={errorText} onSave={submit}>
+    <SettingForm
+      cancelPath={returnPath}
+      isSaving={isSaving}
+      errorText={errorText}
+      notice={
+        hasChanged && <ChangedSettingAlert setting="The retention" isDeleted={loaded === null} />
+      }
+      onSave={submit}
+    >
       {current?.mode === 'COMPLIANCE' && (
         <Alert type="info">
           A compliance mode retention can be extended, but not shortened or removed.
@@ -132,8 +155,13 @@ function RetentionForm({ bucketName, object, current }: RetentionFormProps) {
 export function EditRetentionPage() {
   return (
     <ObjectSettingPage title="Edit retention">
-      {(bucketName, object, { retention }) => (
-        <RetentionForm bucketName={bucketName} object={object} current={retention} />
+      {(bucketName, object, { retention }, reload) => (
+        <RetentionForm
+          bucketName={bucketName}
+          object={object}
+          current={retention}
+          reload={async () => (await reload())?.retention}
+        />
       )}
     </ObjectSettingPage>
   );

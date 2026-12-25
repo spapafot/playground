@@ -48,6 +48,16 @@ export async function loadSection<Value>(
   }
 }
 
+/** Reads one setting that S3 keeps apart; null when it was never configured. */
+export async function readSetting<Value>(read: () => Promise<Value>): Promise<Value | null> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof Error && NOT_CONFIGURED_ERROR_NAMES.has(error.name)) return null;
+    throw error;
+  }
+}
+
 export function isAwsError(error: unknown, name: string): boolean {
   return error instanceof Error && error.name === name;
 }

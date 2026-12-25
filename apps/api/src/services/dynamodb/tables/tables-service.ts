@@ -9,7 +9,10 @@ import {
   UpdateTableCommand,
   UpdateTimeToLiveCommand,
   paginateListTables,
+  type Tag,
 } from '@aws-sdk/client-dynamodb';
+import { diffTags } from '../../shared/tags.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { SdkItem } from '../attribute-codec.js';
 import { describeTable, isErrorNamed, listTags, waitUntil } from '../dynamodb-common.js';
 import type { DynamodbContext } from '../dynamodb-context.js';
@@ -22,16 +25,15 @@ import {
   toTableDetail,
   toTableSummary,
 } from './table-mappers.js';
-import {
-  buildTableUpdate,
-  diffTags,
-  haveSameTags,
-  type UpdateTableInput,
-} from './table-updates.js';
+import { buildTableUpdate, type UpdateTableInput } from './table-updates.js';
 
 // The emulator, like AWS, shows tag changes after a few seconds (3 s when probed)
 const TAG_VISIBILITY_TIMEOUT_MS = 10_000;
 const TAG_VISIBILITY_POLL_MS = 500;
+
+function toTags(tags: Record<string, string>): Tag[] {
+  return Object.entries(tags).map(([key, value]) => ({ Key: key, Value: value }));
+}
 
 export function createTablesService(context: DynamodbContext) {
   const client = () => context.dynamodb();
@@ -119,24 +121,45 @@ export function createTablesService(context: DynamodbContext) {
     );
   }
 
-  /** Replaces the table's tags, then waits until the change is visible to later reads. */
-  async function setTags(tableName: string, tags: Record<string, string>): Promise<void> {
+  /**
+   * Saves what changed between the tags that the page showed, `loaded`, and the edited ones, then
+   * waits until the change is visible to later reads. Without `loaded` it replaces the tags.
+   */
+  async function setTags(
+    tableName: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
     const { TableArn: tableArn } = await describeTable(context, tableName);
     if (!tableArn) throw new Error(`Table ${tableName} has no ARN.`);
-    const { tagsToSet, keysToRemove } = diffTags(await listTags(context, tableArn), tags);
-    if (tagsToSet.length === 0 && keysToRemove.length === 0) return;
+    const current = await listTags(context, tableArn);
+    const { removedKeys, changedTags } = diffTags(current, tags, loaded);
+    const changed = toTags(changedTags);
+    if (removedKeys.length === 0 && changed.length === 0) return;
 
-    if (keysToRemove.length > 0) {
-      await client().send(
-        new UntagResourceCommand({ ResourceArn: tableArn, TagKeys: keysToRemove }),
-      );
-    }
-    if (tagsToSet.length > 0) {
-      await client().send(new TagResourceCommand({ ResourceArn: tableArn, Tags: tagsToSet }));
-    }
+    await withRollback(async (onFailure) => {
+      if (removedKeys.length > 0) {
+        await client().send(
+          new UntagResourceCommand({ ResourceArn: tableArn, TagKeys: removedKeys }),
+        );
+        const removed = removedKeys.map((key) => ({ Key: key, Value: current[key] ?? '' }));
+        onFailure(() =>
+          client().send(new TagResourceCommand({ ResourceArn: tableArn, Tags: removed })),
+        );
+      }
+      if (changed.length > 0) {
+        await client().send(new TagResourceCommand({ ResourceArn: tableArn, Tags: changed }));
+      }
+    });
 
     await waitUntil(
-      async () => haveSameTags(await listTags(context, tableArn), tags),
+      async () => {
+        const visible = await listTags(context, tableArn);
+        return (
+          removedKeys.every((key) => !(key in visible)) &&
+          changed.every(({ Key: key = '', Value: value }) => visible[key] === value)
+        );
+      },
       TAG_VISIBILITY_TIMEOUT_MS,
       TAG_VISIBILITY_POLL_MS,
     );

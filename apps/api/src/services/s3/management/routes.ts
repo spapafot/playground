@@ -6,8 +6,8 @@ import type { S3Context } from '../s3-context.js';
 import { deleteNamesSchema } from '../s3-named-items.js';
 import {
   deleteInventoryConfiguration,
-  inventoryConfigurationSchema,
   putInventoryConfiguration,
+  putInventoryConfigurationSchema,
 } from './inventory.js';
 import {
   deleteLifecycleRules,
@@ -15,7 +15,11 @@ import {
   setLifecycleRuleEnabled,
   setTransitionMinimumSize,
 } from './lifecycle.js';
-import { lifecycleRuleSchema, transitionMinimumSizeSchema } from './lifecycle-schemas.js';
+import {
+  editLifecycleRuleSchema,
+  lifecycleRuleSchema,
+  transitionMinimumSizeSchema,
+} from './lifecycle-schemas.js';
 import { getBucketManagement } from './management-service.js';
 import {
   deleteReplicationRules,
@@ -37,9 +41,10 @@ function addLifecycleRoutes(routes: Hono, context: S3Context): void {
     return c.json({ name: rule.name }, 201);
   });
 
-  routes.put(`${LIFECYCLE_PATH}/:name`, validate('json', lifecycleRuleSchema), async (c) => {
+  routes.put(`${LIFECYCLE_PATH}/:name`, validate('json', editLifecycleRuleSchema), async (c) => {
     const { bucket, name } = c.req.param();
-    await saveLifecycleRule(context, bucket, c.req.valid('json'), name);
+    const { loaded, ...rule } = c.req.valid('json');
+    await saveLifecycleRule(context, bucket, rule, name, loaded);
     return c.body(null, 204);
   });
 
@@ -99,8 +104,9 @@ function addReplicationRoutes(routes: Hono, context: S3Context): void {
 }
 
 function addInventoryRoutes(routes: Hono, context: S3Context): void {
-  routes.put(INVENTORY_PATH, validate('json', inventoryConfigurationSchema), async (c) => {
-    await putInventoryConfiguration(context, c.req.param('bucket'), c.req.valid('json'));
+  routes.put(INVENTORY_PATH, validate('json', putInventoryConfigurationSchema), async (c) => {
+    const { loaded, ...input } = c.req.valid('json');
+    await putInventoryConfiguration(context, c.req.param('bucket'), input, loaded);
     return c.body(null, 204);
   });
 

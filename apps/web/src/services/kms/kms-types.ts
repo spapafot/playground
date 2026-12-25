@@ -61,6 +61,20 @@ export interface KeyRotation {
 export interface RotationInput {
   enabled: boolean;
   periodInDays: number;
+  /** What the dialog was opened with. */
+  loaded: Pick<KeyRotation, 'enabled' | 'periodInDays'>;
+}
+
+export interface KeyPolicyInput {
+  policy: string;
+  /** The policy that the new one was built from. */
+  loaded: string;
+}
+
+export interface KeyTagsInput {
+  tags: Record<string, string>;
+  /** The tags that the dialog was opened with. */
+  loaded: Record<string, string>;
 }
 
 export interface CreateKeyInput {

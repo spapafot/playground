@@ -21,6 +21,9 @@ import type {
   TopicDetail,
   TopicIntegration,
   TopicSummary,
+  TopicTagsInput,
+  UpdateSubscriptionInput,
+  UpdateTopicInput,
 } from './sns-types';
 
 const REPLAY_POLL_INTERVAL_MS = 2000;
@@ -112,31 +115,31 @@ export function useEnsureDeliveryLoggingRoles(): UseMutationResult<
   });
 }
 
-export interface TopicUpdate {
-  /** Only the attributes that changed; may be empty. */
-  attributes: Record<string, string>;
-  /** The complete new tag set. Leave out when the tags did not change. */
-  tags?: Record<string, string>;
+function refreshTopics(queryClient: ReturnType<typeof useQueryClient>): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: snsQueryKeys.topics }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.services }),
+  ]);
 }
 
-export function useUpdateTopic(topicArn: string): UseMutationResult<void, ApiError, TopicUpdate> {
+export function useUpdateTopic(
+  topicArn: string,
+): UseMutationResult<void, ApiError, UpdateTopicInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, TopicUpdate>({
-    mutationFn: async ({ attributes, tags }) => {
-      if (Object.keys(attributes).length > 0) {
-        await snsApi.updateTopic(topicArn, attributes);
-      }
-      if (tags) {
-        await snsApi.setTopicTags(topicArn, tags);
-      }
-    },
-    // Also after a failure: some attributes may have been saved before a later one failed.
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: snsQueryKeys.topics }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.services }),
-      ]);
-    },
+  return useMutation<void, ApiError, UpdateTopicInput>({
+    mutationFn: (input) => snsApi.updateTopic(topicArn, input),
+    // Also after a failure: the form then offers to save over the new state
+    onSettled: () => refreshTopics(queryClient),
+  });
+}
+
+export function useSetTopicTags(
+  topicArn: string,
+): UseMutationResult<void, ApiError, TopicTagsInput> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, TopicTagsInput>({
+    mutationFn: (input) => snsApi.setTopicTags(topicArn, input),
+    onSettled: () => refreshTopics(queryClient),
   });
 }
 
@@ -214,14 +217,10 @@ export function useConfirmSubscription(): UseMutationResult<
 
 export function useUpdateSubscription(
   subscriptionArn: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, UpdateSubscriptionInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: async (attributes) => {
-      if (Object.keys(attributes).length > 0) {
-        await snsApi.updateSubscription(subscriptionArn, attributes);
-      }
-    },
+  return useMutation<void, ApiError, UpdateSubscriptionInput>({
+    mutationFn: (input) => snsApi.updateSubscription(subscriptionArn, input),
     onSettled: async () => {
       await Promise.all([
         invalidateAfterSubscriptionChange(queryClient),

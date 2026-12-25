@@ -86,6 +86,26 @@ export interface TopicIntegration {
   parent: string | null;
 }
 
+/** A save must not undo what changed since the form was opened with the `loaded` state. */
+export interface UpdateTopicInput {
+  /** Only the attributes that changed. */
+  attributes: Record<string, string>;
+  /** The complete tag set of the form. Left out when the tags did not change. */
+  tags?: Record<string, string>;
+  loaded?: Partial<Pick<TopicDetail, 'policy' | 'deliveryPolicy' | 'tags'>>;
+}
+
+export interface TopicTagsInput {
+  tags: Record<string, string>;
+  loaded: Record<string, string>;
+}
+
+export interface UpdateSubscriptionInput {
+  /** Only the attributes that changed. */
+  attributes: Record<string, string>;
+  loaded?: Partial<Pick<SubscriptionDetail, 'filterPolicy'>>;
+}
+
 export interface CreateTopicInput {
   name: string;
   /** Raw SNS attribute names, for example FifoTopic or DisplayName. */

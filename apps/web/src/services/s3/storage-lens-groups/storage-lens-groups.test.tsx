@@ -112,7 +112,7 @@ describe('Storage Lens groups', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', `${API}/logs`)).toEqual([
-        { filter: { ...GROUP.filter, objectAge: null } },
+        { filter: { ...GROUP.filter, objectAge: null }, loaded: GROUP.filter },
       ]);
     });
   });

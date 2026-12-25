@@ -5,6 +5,7 @@ import {
   ListMountTargetsCommand,
   UpdateMountTargetCommand,
 } from '@aws-sdk/client-s3files';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { collectPages } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 
@@ -67,11 +68,21 @@ export async function createMountTarget(
   return { id: response.mountTargetId ?? '' };
 }
 
+/**
+ * S3 Files replaces the whole list, so a change is applied to a fresh read: `loaded` is the list
+ * as the page last read it, and what the user neither added nor removed stays as it is now.
+ */
 export async function setMountTargetSecurityGroups(
   context: S3AreaContext,
   mountTargetId: string,
-  securityGroups: string[],
+  desiredGroups: string[],
+  loaded?: string[],
 ): Promise<void> {
+  let securityGroups = desiredGroups;
+  if (loaded) {
+    const current = await context.s3Files().send(new GetMountTargetCommand({ mountTargetId }));
+    securityGroups = applyListEdit(current.securityGroups ?? [], loaded, desiredGroups);
+  }
   await context.s3Files().send(new UpdateMountTargetCommand({ mountTargetId, securityGroups }));
 }
 

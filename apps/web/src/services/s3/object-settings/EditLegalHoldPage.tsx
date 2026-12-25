@@ -29,6 +29,7 @@ function LegalHoldForm({ bucketName, object, isEnabled }: LegalHoldFormProps) {
     save: (enabled) => objectActionsApi.putLegalHold(bucketName, object, enabled),
     successText: 'Successfully edited legal hold.',
     returnPath,
+    openedInput: isEnabled,
   });
 
   return (

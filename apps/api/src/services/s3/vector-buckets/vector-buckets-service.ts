@@ -14,6 +14,7 @@ import {
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -21,6 +22,7 @@ import {
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import type { ServerAccessLogging } from '../shared/server-access-logging.js';
+import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
 import { getVectorBucketLogging } from './vector-bucket-logging.js';
 
 export interface VectorBucketSummary {
@@ -74,20 +76,29 @@ export async function getVectorTags(context: S3AreaContext, arn: string): Promis
   return response.tags ?? {};
 }
 
-/** Makes the tags of a vector bucket or an index equal to the given ones. */
+/** The tags of a vector bucket or an index. */
 export async function setVectorTags(
   context: S3AreaContext,
   arn: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  const current = await getVectorTags(context, arn);
-  const tagKeys = Object.keys(current).filter((key) => !(key in tags));
-  if (tagKeys.length > 0) {
-    await context.s3Vectors().send(new UntagResourceCommand({ resourceArn: arn, tagKeys }));
-  }
-  if (Object.keys(tags).length > 0) {
-    await context.s3Vectors().send(new TagResourceCommand({ resourceArn: arn, tags }));
-  }
+  const client = context.s3Vectors();
+  await saveTagsChange(await getVectorTags(context, arn), change, {
+    remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceArn: arn, tagKeys })),
+    set: (tags) => client.send(new TagResourceCommand({ resourceArn: arn, tags })),
+  });
+}
+
+function getPolicy(context: S3AreaContext, name: string): Promise<string | null> {
+  return nullWhenMissing(
+    async () => {
+      const response = await context
+        .s3Vectors()
+        .send(new GetVectorBucketPolicyCommand({ vectorBucketName: name }));
+      return response.policy ?? null;
+    },
+    (error) => hasErrorName(error, 'NotFoundException'),
+  );
 }
 
 export async function getVectorBucket(
@@ -100,15 +111,7 @@ export async function getVectorBucket(
   );
   const arn = vectorBucket?.vectorBucketArn ?? '';
   const [policy, tags, logging] = await Promise.all([
-    nullWhenMissing(
-      async () => {
-        const response = await client.send(
-          new GetVectorBucketPolicyCommand({ vectorBucketName: name }),
-        );
-        return response.policy ?? null;
-      },
-      (error) => hasErrorName(error, 'NotFoundException'),
-    ),
+    getPolicy(context, name),
     getVectorTags(context, arn),
     getVectorBucketLogging(context, name),
   ]);
@@ -150,7 +153,11 @@ export async function putVectorBucketPolicy(
   context: S3AreaContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the vector bucket "${name}"`, loaded, () =>
+    getPolicy(context, name),
+  );
   await context
     .s3Vectors()
     .send(new PutVectorBucketPolicyCommand({ vectorBucketName: name, policy }));
@@ -166,10 +173,10 @@ export async function deleteVectorBucketPolicy(
 export async function setVectorBucketTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { vectorBucket } = await context
     .s3Vectors()
     .send(new GetVectorBucketCommand({ vectorBucketName: name }));
-  await setVectorTags(context, vectorBucket?.vectorBucketArn ?? '', tags);
+  await setVectorTags(context, vectorBucket?.vectorBucketArn ?? '', change);
 }

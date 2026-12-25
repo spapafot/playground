@@ -18,10 +18,11 @@ export function useAccountSettings() {
   });
 }
 
-export function usePutAccountPublicAccessBlock() {
+/** Changes the given settings and keeps the others. */
+export function useChangeAccountPublicAccessBlock() {
   return useInvalidatingMutation(
-    (settings: PublicAccessBlock) =>
-      request<void>('/s3/account-settings/public-access-block', { method: 'PUT', body: settings }),
+    (changes: Partial<PublicAccessBlock>) =>
+      request<void>('/s3/account-settings/public-access-block', { method: 'PUT', body: changes }),
     [ACCOUNT_SETTINGS_KEY],
   );
 }

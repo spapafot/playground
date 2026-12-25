@@ -8,17 +8,21 @@ import {
   ListObjectsV2Command,
   PutBucketEncryptionCommand,
   PutBucketPolicyCommand,
+  type ServerSideEncryptionRule,
 } from '@aws-sdk/client-s3';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import { directoryBucketName } from '../shared/directory-bucket-name.js';
 import {
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toOptionalS3Tags,
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import {
   findDirectoryBucket,
   listDirectoryBuckets,
@@ -40,11 +44,27 @@ export interface CreateDirectoryBucketInput {
   tags?: TagMap;
 }
 
-async function getEncryption(context: S3AreaContext, name: string): Promise<Encryption> {
+async function readEncryptionRule(
+  context: S3AreaContext,
+  name: string,
+): Promise<ServerSideEncryptionRule | undefined> {
   const response = await context.s3().send(new GetBucketEncryptionCommand({ Bucket: name }));
-  const rule = response.ServerSideEncryptionConfiguration?.Rules?.[0];
+  return response.ServerSideEncryptionConfiguration?.Rules?.[0];
+}
+
+function fromEncryptionRule(rule: ServerSideEncryptionRule | undefined): Encryption {
   const settings = rule?.ApplyServerSideEncryptionByDefault;
   return toEncryption(settings?.SSEAlgorithm, settings?.KMSMasterKeyID);
+}
+
+function getPolicy(context: S3AreaContext, name: string): Promise<string | null> {
+  return nullWhenMissing(
+    async () => {
+      const response = await context.s3().send(new GetBucketPolicyCommand({ Bucket: name }));
+      return response.Policy ?? null;
+    },
+    (error) => hasErrorName(error, NO_POLICY_ERROR),
+  );
 }
 
 export async function getDirectoryBucket(
@@ -53,14 +73,8 @@ export async function getDirectoryBucket(
 ): Promise<DirectoryBucketDetail> {
   const summary = await findDirectoryBucket(context.s3(), context.region, name);
   const [encryption, policy, tags] = await Promise.all([
-    getEncryption(context, name),
-    nullWhenMissing(
-      async () => {
-        const response = await context.s3().send(new GetBucketPolicyCommand({ Bucket: name }));
-        return response.Policy ?? null;
-      },
-      (error) => hasErrorName(error, NO_POLICY_ERROR),
-    ),
+    readEncryptionRule(context, name).then(fromEncryptionRule),
+    getPolicy(context, name),
     getControlTags(context, summary.arn),
   ]);
   return { ...summary, encryption, policy, tags };
@@ -70,7 +84,10 @@ export async function setDirectoryBucketEncryption(
   context: S3AreaContext,
   name: string,
   encryption: EncryptionInput,
+  loaded?: Encryption,
 ): Promise<void> {
+  const stored = await readEncryptionRule(context, name);
+  assertLoadedState(`The encryption of the bucket "${name}"`, loaded, fromEncryptionRule(stored));
   const isKms = encryption.type === 'aws:kms';
   await context.s3().send(
     new PutBucketEncryptionCommand({
@@ -78,6 +95,8 @@ export async function setDirectoryBucketEncryption(
       ServerSideEncryptionConfiguration: {
         Rules: [
           {
+            // Keeps the blocked encryption types, which the form doesn't know
+            ...stored,
             ApplyServerSideEncryptionByDefault: {
               SSEAlgorithm: encryption.type,
               KMSMasterKeyID: isKms ? encryption.kmsKeyId : undefined,
@@ -145,7 +164,11 @@ export async function putDirectoryBucketPolicy(
   context: S3AreaContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the bucket "${name}"`, loaded, () =>
+    getPolicy(context, name),
+  );
   await context.s3().send(new PutBucketPolicyCommand({ Bucket: name, Policy: policy }));
 }
 
@@ -159,8 +182,8 @@ export async function deleteDirectoryBucketPolicy(
 export async function setDirectoryBucketTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { arn } = await findDirectoryBucket(context.s3(), context.region, name);
-  await setControlTags(context, arn, tags);
+  await setControlTags(context, arn, change);
 }

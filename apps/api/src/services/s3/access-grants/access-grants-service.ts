@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-s3-control';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import {
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -15,6 +16,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 
 const NO_INSTANCE_ERROR = 'AccessGrantsInstanceNotExistsError';
 const NO_POLICY_ERROR = 'AccessGrantsInstanceResourcePolicyNotExists';
@@ -83,7 +85,14 @@ export async function deleteAccessGrantsInstance(context: S3AreaContext): Promis
   await context.s3Control().send(new DeleteAccessGrantsInstanceCommand({ AccountId }));
 }
 
-export async function putInstancePolicy(context: S3AreaContext, policy: string): Promise<void> {
+export async function putInstancePolicy(
+  context: S3AreaContext,
+  policy: string,
+  loaded?: string | null,
+): Promise<void> {
+  await assertPolicyUnchanged('The policy of the S3 Access Grants instance', loaded, () =>
+    getInstancePolicy(context),
+  );
   await context.s3Control().send(
     new PutAccessGrantsInstanceResourcePolicyCommand({
       AccountId: await context.accountId(),
@@ -99,9 +108,9 @@ export async function deleteInstancePolicy(context: S3AreaContext): Promise<void
     .send(new DeleteAccessGrantsInstanceResourcePolicyCommand({ AccountId }));
 }
 
-export async function setInstanceTags(context: S3AreaContext, tags: TagMap): Promise<void> {
+export async function setInstanceTags(context: S3AreaContext, change: TagsChange): Promise<void> {
   const instance = await context
     .s3Control()
     .send(new GetAccessGrantsInstanceCommand({ AccountId: await context.accountId() }));
-  await setControlTags(context, instance.AccessGrantsInstanceArn ?? '', tags);
+  await setControlTags(context, instance.AccessGrantsInstanceArn ?? '', change);
 }

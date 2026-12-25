@@ -8,6 +8,7 @@ import {
   PutStorageLensConfigurationTaggingCommand,
   type StorageLensConfiguration,
 } from '@aws-sdk/client-s3-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
   collectPages,
@@ -18,6 +19,7 @@ import {
   toS3Tags,
   type TagMap,
 } from '../shared/s3-area-common.js';
+import { applyTagsChange, type TagsChange } from '../shared/tags-change.js';
 import {
   readDashboardSettings,
   toStorageLensConfiguration,
@@ -132,12 +134,14 @@ export async function updateDashboard(
   context: S3AreaContext,
   name: string,
   settings: DashboardSettings,
+  loaded?: DashboardSettings,
 ): Promise<void> {
   const AccountId = await context.accountId();
   const [existing, tags] = await Promise.all([
     getConfiguration(context, name),
     getDashboardTags(context, name),
   ]);
+  assertLoadedState(`The dashboard "${name}"`, loaded, readDashboardSettings(existing));
   await context.s3Control().send(
     new PutStorageLensConfigurationCommand({
       AccountId,
@@ -157,9 +161,11 @@ export async function updateDashboard(
 export async function setDashboardTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const target = { AccountId: await context.accountId(), ConfigId: name };
+  // The call replaces every tag, so the ones of others go with it
+  const tags = applyTagsChange(await getDashboardTags(context, name), change);
   const client = context.s3Control();
   if (Object.keys(tags).length === 0) {
     await client.send(new DeleteStorageLensConfigurationTaggingCommand(target));

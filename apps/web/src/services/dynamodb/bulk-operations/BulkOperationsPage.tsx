@@ -6,10 +6,12 @@ import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { formatCount } from '../dynamodb-format';
 import { dynamodbPaths } from '../dynamodb-paths';
@@ -70,9 +72,10 @@ function CancelOperationModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const cancel = useCancelBulkOperation();
   const operationId = idFromArn(operation.arn);
+
+  const error = dialogFailure(cancel.error, `Failed to cancel the bulk operation ${operationId}`);
 
   function confirm(): void {
     cancel.mutate(operation.arn, {
@@ -80,7 +83,6 @@ function CancelOperationModal({
         notify({ type: 'success', content: `Cancelling the bulk operation ${operationId}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to cancel the bulk operation ${operationId}`),
     });
   }
 
@@ -103,7 +105,10 @@ function CancelOperationModal({
         </Box>
       }
     >
-      Items already written to {operation.tableName} stay in the table.
+      <SpaceBetween size="l">
+        <span>Items already written to {operation.tableName} stay in the table.</span>
+        {error && <DialogError error={error} />}
+      </SpaceBetween>
     </Modal>
   );
 }

@@ -19,9 +19,11 @@ import type {
   KeyDetail,
   KeyManager,
   KeyMaterial,
+  KeyPolicyInput,
   KeyPrincipal,
   KeyRotation,
   KeySummary,
+  KeyTagsInput,
   PublicKey,
   RotationInput,
 } from './kms-types';
@@ -204,21 +206,21 @@ export function useKeyStateChange(): UseMutationResult<
   });
 }
 
-export function usePutKeyPolicy(keyId: string): UseMutationResult<void, ApiError, string> {
+export function usePutKeyPolicy(keyId: string): UseMutationResult<void, ApiError, KeyPolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: (policy) => kmsApi.putPolicy(keyId, policy),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.policy(keyId) }),
+  return useMutation<void, ApiError, KeyPolicyInput>({
+    mutationFn: (input) => kmsApi.putPolicy(keyId, input),
+    // Also after a refusal: the page then shows the policy that is stored now
+    onSettled: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.policy(keyId) }),
   });
 }
 
-export function usePutKeyTags(
-  keyId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+export function usePutKeyTags(keyId: string): UseMutationResult<void, ApiError, KeyTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => kmsApi.putTags(keyId, tags),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.tags(keyId) }),
+  return useMutation<void, ApiError, KeyTagsInput>({
+    mutationFn: (input) => kmsApi.putTags(keyId, input),
+    // Also after a failure: some of the tags may have changed before it
+    onSettled: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.tags(keyId) }),
   });
 }
 
@@ -226,7 +228,8 @@ export function usePutKeyRotation(keyId: string): UseMutationResult<void, ApiErr
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, RotationInput>({
     mutationFn: (input) => kmsApi.putRotation(keyId, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.rotation(keyId) }),
+    // Also after a refusal: the page then shows the rotation as it is now
+    onSettled: () => queryClient.invalidateQueries({ queryKey: kmsQueryKeys.rotation(keyId) }),
   });
 }
 

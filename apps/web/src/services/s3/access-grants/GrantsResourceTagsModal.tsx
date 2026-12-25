@@ -2,6 +2,7 @@ import Box from '@cloudscape-design/components/box';
 import Modal from '@cloudscape-design/components/modal';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
+import { freshData } from '../../../api/fresh-data';
 import { ManageTagsModal } from '../shared/ResourceTagsSection';
 import { useGrantsResourceTags, useSetGrantsResourceTags } from './access-grants-queries';
 import type { GrantsResourceKind } from './access-grants-types';
@@ -17,8 +18,10 @@ export function GrantsResourceTagsModal({ kind, id, onDismiss }: GrantsResourceT
   const query = useGrantsResourceTags(kind, id);
   const setTags = useSetGrantsResourceTags(kind, id);
 
-  if (query.data) {
-    return <ManageTagsModal tags={query.data} mutation={setTags} onDismiss={onDismiss} />;
+  // The dialog starts from these tags, so they have to be the stored ones
+  const tags = freshData(query);
+  if (tags) {
+    return <ManageTagsModal tags={tags} mutation={setTags} onDismiss={onDismiss} />;
   }
   return (
     <Modal visible header="Manage tags" closeAriaLabel="Close dialog" onDismiss={onDismiss}>

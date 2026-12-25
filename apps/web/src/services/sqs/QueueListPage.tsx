@@ -100,7 +100,9 @@ export function QueueListPage() {
       selection: { trackBy: 'name' },
     });
 
-  const selectedQueue = collectionProps.selectedItems?.[0];
+  // The collection keeps the row as it was when the user selected it
+  const selectedName = collectionProps.selectedItems?.[0]?.name;
+  const selectedQueue = queues?.find(({ name }) => name === selectedName);
   const hasSelection = selectedQueue !== undefined;
   const selectedQueueName = selectedQueue?.name ?? '';
 

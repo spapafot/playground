@@ -16,9 +16,17 @@ import {
   type GetTableMaintenanceJobStatusResponse,
   type IcebergCompactionStrategy,
 } from '@aws-sdk/client-s3tables';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
-import { collectPages, nullWhenMissing, toIso, type TagMap } from '../shared/s3-area-common.js';
+import {
+  assertPolicyUnchanged,
+  collectPages,
+  nullWhenMissing,
+  toIso,
+  type TagMap,
+} from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import { toNamespaceName } from './namespaces-service.js';
 import {
   getTableTags,
@@ -125,7 +133,9 @@ export async function listTables(
   }));
 }
 
-function toMaintenance({ configuration }: GetTableMaintenanceConfigurationResponse) {
+function toMaintenance({
+  configuration,
+}: GetTableMaintenanceConfigurationResponse): Pick<TableDetail, 'compaction' | 'snapshots'> {
   const compaction = configuration?.icebergCompaction;
   const compactionSettings = compaction?.settings?.icebergCompaction;
   const snapshots = configuration?.icebergSnapshotManagement;
@@ -155,6 +165,15 @@ function toJob(job: SdkJobs[keyof SdkJobs]): MaintenanceJob | null {
   };
 }
 
+type SdkTableId = Awaited<ReturnType<typeof toSdkId>>;
+
+function getPolicy(context: S3AreaContext, sdkId: SdkTableId): Promise<string | null> {
+  return nullWhenMissing(async () => {
+    const response = await context.s3Tables().send(new GetTablePolicyCommand(sdkId));
+    return response.resourcePolicy ?? null;
+  }, isNotFoundException);
+}
+
 export async function getTable(context: S3AreaContext, id: TableId): Promise<TableDetail> {
   const client = context.s3Tables();
   const sdkId = await toSdkId(context, id);
@@ -165,10 +184,7 @@ export async function getTable(context: S3AreaContext, id: TableId): Promise<Tab
     client.send(new GetTableStorageClassCommand(sdkId)),
     client.send(new GetTableMaintenanceConfigurationCommand(sdkId)),
     client.send(new GetTableMaintenanceJobStatusCommand(sdkId)),
-    nullWhenMissing(
-      async () => (await client.send(new GetTablePolicyCommand(sdkId))).resourcePolicy ?? null,
-      isNotFoundException,
-    ),
+    getPolicy(context, sdkId),
     getTableTags(context, arn),
     readTableColumns(context, table.metadataLocation),
   ]);
@@ -236,14 +252,36 @@ export async function renameTable(
     .send(new RenameTableCommand({ ...(await toSdkId(context, id)), newName }));
 }
 
+/** Refuses a save of one maintenance setting that was changed since the page read it. */
+async function assertMaintenanceUnchanged<Setting extends 'compaction' | 'snapshots'>(
+  context: S3AreaContext,
+  sdkId: SdkTableId,
+  setting: Setting,
+  loaded: TableDetail[Setting] | undefined,
+): Promise<void> {
+  if (!loaded) return;
+  const response = await context
+    .s3Tables()
+    .send(new GetTableMaintenanceConfigurationCommand(sdkId));
+  const label = setting === 'compaction' ? 'compaction' : 'snapshot management';
+  assertLoadedState(
+    `The ${label} of the table "${sdkId.name}"`,
+    loaded,
+    toMaintenance(response)[setting],
+  );
+}
+
 export async function setTableCompaction(
   context: S3AreaContext,
   id: TableId,
   { isEnabled, targetFileSizeMB, strategy }: CompactionInput,
+  loaded?: CompactionSettings,
 ): Promise<void> {
+  const sdkId = await toSdkId(context, id);
+  await assertMaintenanceUnchanged(context, sdkId, 'compaction', loaded);
   await context.s3Tables().send(
     new PutTableMaintenanceConfigurationCommand({
-      ...(await toSdkId(context, id)),
+      ...sdkId,
       type: 'icebergCompaction',
       value: {
         status: isEnabled ? 'enabled' : 'disabled',
@@ -257,10 +295,13 @@ export async function setTableSnapshots(
   context: S3AreaContext,
   id: TableId,
   { isEnabled, minSnapshotsToKeep, maxSnapshotAgeHours }: SnapshotInput,
+  loaded?: SnapshotSettings,
 ): Promise<void> {
+  const sdkId = await toSdkId(context, id);
+  await assertMaintenanceUnchanged(context, sdkId, 'snapshots', loaded);
   await context.s3Tables().send(
     new PutTableMaintenanceConfigurationCommand({
-      ...(await toSdkId(context, id)),
+      ...sdkId,
       type: 'icebergSnapshotManagement',
       value: {
         status: isEnabled ? 'enabled' : 'disabled',
@@ -274,10 +315,13 @@ export async function putTablePolicy(
   context: S3AreaContext,
   id: TableId,
   resourcePolicy: string,
+  loaded?: string | null,
 ): Promise<void> {
-  await context
-    .s3Tables()
-    .send(new PutTablePolicyCommand({ ...(await toSdkId(context, id)), resourcePolicy }));
+  const sdkId = await toSdkId(context, id);
+  await assertPolicyUnchanged(`The policy of the table "${id.name}"`, loaded, () =>
+    getPolicy(context, sdkId),
+  );
+  await context.s3Tables().send(new PutTablePolicyCommand({ ...sdkId, resourcePolicy }));
 }
 
 export async function deleteTablePolicy(context: S3AreaContext, id: TableId): Promise<void> {
@@ -288,10 +332,10 @@ export async function deleteTablePolicy(context: S3AreaContext, id: TableId): Pr
 export async function setTagsOfTable(
   context: S3AreaContext,
   id: TableId,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { tableARN = '' } = await context
     .s3Tables()
     .send(new GetTableCommand(await toSdkId(context, id)));
-  await setTableTags(context, tableARN, tags);
+  await setTableTags(context, tableARN, change);
 }

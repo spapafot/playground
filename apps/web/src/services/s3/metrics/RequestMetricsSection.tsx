@@ -78,7 +78,7 @@ export function RequestMetricsSection({ bucketName, filters }: RequestMetricsSec
   const options = filters.map((item) => ({
     value: item.name,
     label: item.name,
-    description: describeObjectFilter(item.filter).join(', '),
+    description: describeObjectFilter(item.filter, item.accessPointArn).join(', '),
   }));
 
   return (
