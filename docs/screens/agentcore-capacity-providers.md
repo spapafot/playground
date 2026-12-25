@@ -10,7 +10,7 @@ Saved console page of 2026-11-20: `18-capacity-providers.html`. Only the list pa
 
 - **Header**: h1 "Capacity providers (`<n>`)" with Refresh, Delete, Edit, Duplicate and "Create capacity provider" (primary). Description "Use capacity providers to define the EC2 infrastructure your agents run on. Specify instance types, networking, and storage - AWS handles provisioning and scaling automatically."
 - After it, Playground says on every page and form of this area, and next to the field of the agent forms: "The emulator keeps capacity providers but starts no EC2 instances: an agent that uses one runs like any other agent."
-- Search "Find capacity providers". Columns Name, Status, Last updated. Empty state "No capacity providers".
+- Search "Find capacity providers". Columns Name, Capacity provider ID (added: names repeat), Status, Last updated. Empty state "No capacity providers".
 - While a status is Creating, Updating or Deleting, the pages refresh themselves, and Delete and Edit are disabled with the reason.
 
 ## Built without a capture
@@ -25,8 +25,8 @@ Saved console page of 2026-11-20: `18-capacity-providers.html`. Only the list pa
 - **Duplicate** opens the create form with `?duplicate=<id>`, filled with the settings of that capacity provider and the name `<name>_copy`. The form names the settings that it has no field for; the API copies them from the source.
 - **Capacity provider details** (`.../capacity-providers/<id>`): header the name; actions Delete, Edit, Duplicate. "Capacity provider details": Capacity provider ID, ARN (copy), Status, Description, Service role (copy), Created, Last updated. "Infrastructure": the settings of the create form, and a line that names the stored settings that Playground does not show. Tables "Persistent volumes (`<n>`)" and "Agent versions (`<n>`)" with links to the agents.
 - **Edit capacity provider**: a dialog with the description, the only setting that the service changes. It can be changed but not removed. After a change made elsewhere the API answers 409; the dialog keeps the typed text and names the description that the next save replaces.
-- **Delete capacity provider**: the typed confirmation. It names the agents that have to be deleted first.
-- **Agents**: the container "Capacity provider - optional" on the deploy and the update form, with "No capacity provider" first, and "Capacity provider" (link) on the agent details. When the agent was given another one elsewhere, the API answers 409, the form names the new one, and the next save replaces it.
+- **Delete capacity provider**: the typed confirmation with the ID. It names the agents that have to be deleted first.
+- **Agents**: the container "Capacity provider - optional" on the deploy and the update form, with "No capacity provider" first, and "Capacity provider" (link) on the agent details. When the agent was given another one elsewhere, the API answers 409, the form names the new one, and the next save replaces it. A newly chosen capacity provider that was deleted meanwhile is refused; a stored one that is gone blocks no other change.
 
 ## Left out
 
