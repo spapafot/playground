@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { AgentCoreAreaRoutes, AgentCoreContext } from './agentcore-context.js';
+import { createEvaluationsRoutes } from './evaluations/routes.js';
 import { createHarnessRoutes } from './harness/routes.js';
 import { createIdentityRoutes } from './identity/routes.js';
 import { createIdentityMemoryRoutes } from './identity-memory/routes.js';
@@ -18,6 +19,7 @@ import { createToolsRoutes } from './tools/routes.js';
  * - tools: /browsers, /browser-profiles, /code-interpreters, /gateways, /configuration-bundles
  * - tool-sessions: /browsers/:id/sessions, /code-interpreters/:id/sessions
  * - identity-memory: /oauth2-credential-providers, /token-vault, /memories, /batch-evaluations
+ * - evaluations: /evaluators, /evaluation-configurations
  * - identity: /api-key-credential-providers, /workload-identities
  * - memory-contents: /memories/:id/actors, /sessions, /events, /records
  */
@@ -29,6 +31,7 @@ const AREA_ROUTES: readonly AgentCoreAreaRoutes[] = [
   createToolSessionsRoutes,
   createIdentityMemoryRoutes,
   createIdentityRoutes,
+  createEvaluationsRoutes,
   createMemoryContentsRoutes,
 ];
 

@@ -1,0 +1,144 @@
+import { UpdateEvaluatorCommand } from '@aws-sdk/client-bedrock-agentcore-control';
+import { expect, it } from 'vitest';
+import { describeLive, uniqueName } from '../../../test/live-emulator.js';
+import {
+  deleteLiveRole,
+  liveControlClient,
+  sendLive,
+  underscoreName,
+  waitFor,
+} from '../agentcore-live-helpers.js';
+
+const ANSWER = 'Judge {assistant_turn}';
+
+interface EvaluatorBody {
+  evaluator: { id: string; updatedAt: string };
+}
+
+interface ConfigurationBody {
+  evaluationConfiguration: { id: string; status: string; updatedAt: string };
+}
+
+async function createEvaluator(name: string): Promise<EvaluatorBody['evaluator']> {
+  const { status, body } = await sendLive('/evaluators', 'POST', {
+    name,
+    level: 'TRACE',
+    judge: {
+      instructions: ANSWER,
+      modelId: 'amazon.nova-lite-v1:0',
+      maxTokens: 100,
+      ratingScale: { type: 'CATEGORICAL', levels: [{ label: 'Good', definition: 'Polite' }] },
+    },
+    tags: { team: 'agents' },
+  });
+  expect(status).toBe(201);
+  return (body as unknown as EvaluatorBody).evaluator;
+}
+
+async function createRole(roleName: string): Promise<string> {
+  const { body } = await sendLive('/service-roles', 'POST', { roleName });
+  return (body as unknown as { role: { arn: string } }).role.arn;
+}
+
+describeLive('evaluators', () => {
+  it('should list the built-in evaluators and keep what an update does not name', async () => {
+    // Arrange
+    const { id } = await createEvaluator(underscoreName('lc_ac_eval'));
+    const path = `/evaluators/${id}`;
+    try {
+      const { body: list } = await sendLive('/evaluators');
+      expect(list).toMatchObject({
+        evaluators: expect.arrayContaining([
+          expect.objectContaining({ id: 'Builtin.Correctness', type: 'Builtin', isLocked: true }),
+          expect.objectContaining({ id, type: 'Custom', isLocked: false }),
+        ]),
+      });
+      // A setting that no form of Playground has
+      await liveControlClient().send(
+        new UpdateEvaluatorCommand({
+          evaluatorId: id,
+          evaluatorConfig: {
+            llmAsAJudge: {
+              instructions: ANSWER,
+              ratingScale: { categorical: [{ label: 'Good', definition: 'Polite' }] },
+              modelConfig: {
+                bedrockEvaluatorModelConfig: {
+                  modelId: 'amazon.nova-lite-v1:0',
+                  inferenceConfig: { maxTokens: 100, stopSequences: ['END'] },
+                },
+              },
+            },
+          },
+        }),
+      );
+
+      // Act
+      const { body } = await sendLive(path, 'PATCH', { judge: { maxTokens: null } });
+
+      // Assert
+      expect(body).toMatchObject({
+        evaluator: {
+          judge: {
+            instructions: ANSWER,
+            modelId: 'amazon.nova-lite-v1:0',
+            maxTokens: null,
+            otherSettings: ['stopSequences'],
+          },
+        },
+      });
+    } finally {
+      expect((await sendLive(path, 'DELETE')).status).toBe(204);
+    }
+  });
+});
+
+describeLive('evaluation configurations', () => {
+  it('should keep the rule of a configuration, refuse an old page, and lock its evaluator', async () => {
+    // Arrange
+    const roleName = uniqueName('lc-ac-evaluation');
+    const evaluator = await createEvaluator(underscoreName('lc_ac_eval'));
+    let path = '';
+    try {
+      const { status, body } = await sendLive('/evaluation-configurations', 'POST', {
+        name: underscoreName('lc_ac_live'),
+        serviceNames: ['lc-shop.DEFAULT'],
+        logGroupNames: ['/aws/lc-shop'],
+        evaluatorIds: ['Builtin.Correctness', evaluator.id],
+        samplingPercentage: 10,
+        sessionTimeoutMinutes: 15,
+        filters: [{ key: 'tokens', operator: 'GreaterThan', value: 100 }],
+        roleArn: await createRole(roleName),
+        isEnabled: true,
+      });
+      expect(status).toBe(201);
+      path = `/evaluation-configurations/${(body as unknown as ConfigurationBody).evaluationConfiguration.id}`;
+      const read = async () =>
+        ((await sendLive(path)).body as unknown as ConfigurationBody).evaluationConfiguration;
+      const isActive = ({ status: current }: { status: string }) => current === 'ACTIVE';
+      const { updatedAt } = await waitFor(read, isActive);
+
+      // Act
+      const loaded = { updatedAt };
+      const saved = await sendLive(path, 'PATCH', { samplingPercentage: 20, loaded });
+      await waitFor(read, isActive);
+      const refused = await sendLive(path, 'PATCH', { samplingPercentage: 30, loaded });
+      const locked = await sendLive(`/evaluators/${evaluator.id}`);
+
+      // Assert
+      expect(saved.body).toMatchObject({
+        evaluationConfiguration: {
+          samplingPercentage: 20,
+          sessionTimeoutMinutes: 15,
+          filters: [{ key: 'tokens', operator: 'GreaterThan', value: 100 }],
+        },
+      });
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(locked.body).toMatchObject({ evaluator: { isLocked: true } });
+    } finally {
+      if (path) expect((await sendLive(path, 'DELETE')).status).toBe(204);
+      await sendLive(`/evaluators/${evaluator.id}`, 'DELETE');
+      await deleteLiveRole(roleName);
+    }
+  });
+});
