@@ -80,6 +80,9 @@ export const applicationsPaths = {
   createStylePattern: `${MANAGED_LOGIN_PATTERN}/${CREATE_STYLE_SEGMENT}`,
   createStyle: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/${CREATE_STYLE_SEGMENT}`,
+  stylePattern: `${MANAGED_LOGIN_PATTERN}/styles/:styleId`,
+  style: (poolId: string, styleId: string) =>
+    `${cognitoPaths.section(poolId, 'managedLogin')}/styles/${encodeURIComponent(styleId)}`,
   createTermsPattern: `${MANAGED_LOGIN_PATTERN}/${CREATE_TERMS_SEGMENT}`,
   createTerms: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/${CREATE_TERMS_SEGMENT}`,

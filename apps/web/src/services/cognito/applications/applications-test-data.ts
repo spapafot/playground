@@ -6,6 +6,8 @@ import type {
   ManagedLoginStyle,
   PoolDomain,
   ResourceServer,
+  StyleAsset,
+  StyleDetail,
   TermsDocument,
 } from './applications-types';
 
@@ -37,6 +39,8 @@ export const applicationsApiUrls = {
   terms: `${poolUrl}/managed-login/terms`,
   termsDocument: (termsId: string = TEST_TERMS_ID) => `${poolUrl}/managed-login/terms/${termsId}`,
   uiCustomization: `${poolUrl}/managed-login/ui-customization`,
+  styleReset: `${poolUrl}/managed-login/styles/${TEST_STYLE_ID}/reset`,
+  styleImage: (key: string) => `${poolUrl}/managed-login/styles/${TEST_STYLE_ID}/assets/${key}`,
   hostedUiLogo: `${poolUrl}/managed-login/ui-customization/logo`,
 };
 
@@ -126,6 +130,65 @@ export function createTermsDocument(overrides: Partial<TermsDocument> = {}): Ter
     links: { 'cognito:default': 'https://example.com/terms' },
     creationDate: CREATED_AT,
     lastModifiedDate: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function createStyleAsset(overrides: Partial<StyleAsset> = {}): StyleAsset {
+  return {
+    category: 'FORM_LOGO',
+    colorMode: 'LIGHT',
+    extension: 'SVG',
+    resourceId: null,
+    image: null,
+    ...overrides,
+  };
+}
+
+/** A part of the settings that Cognito provides, in its own form. */
+export function createStyleDetail(overrides: Partial<StyleDetail> = {}): StyleDetail {
+  const buttonColors = { backgroundColor: '0972d3ff', textColor: 'ffffffff' };
+  return {
+    managedLoginBrandingId: TEST_STYLE_ID,
+    useCognitoProvidedValues: true,
+    creationDate: CREATED_AT,
+    lastModifiedDate: CREATED_AT,
+    settings: {
+      categories: {
+        global: {
+          colorSchemeMode: 'LIGHT',
+          spacingDensity: 'REGULAR',
+          pageHeader: { enabled: false },
+        },
+        form: { location: { horizontal: 'CENTER', vertical: 'CENTER' }, displayGraphics: true },
+      },
+      componentClasses: {
+        buttons: { borderRadius: 8 },
+        link: {
+          lightMode: { defaults: { textColor: '0972d3ff' } },
+          darkMode: { defaults: { textColor: '539fe5ff' } },
+        },
+      },
+      components: {
+        favicon: { enabledTypes: ['ICO', 'SVG'] },
+        form: { logo: { enabled: false, location: 'CENTER' } },
+        pageBackground: {
+          image: { enabled: true },
+          lightMode: { color: 'ffffffff' },
+          darkMode: { color: '0f1b2aff' },
+        },
+        primaryButton: {
+          lightMode: { defaults: buttonColors },
+          darkMode: { defaults: { ...buttonColors, backgroundColor: '539fe5ff' } },
+        },
+      },
+    },
+    assets: [
+      createStyleAsset(),
+      createStyleAsset({ colorMode: 'DARK' }),
+      createStyleAsset({ category: 'FAVICON_ICO', extension: 'ICO' }),
+      createStyleAsset({ category: 'IDP_BUTTON_ICON', resourceId: 'Google' }),
+    ],
     ...overrides,
   };
 }

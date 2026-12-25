@@ -58,6 +58,9 @@ const ManagedLoginPage = lazy(async () => ({
 const CreateStylePage = lazy(async () => ({
   default: (await import('./managed-login/ManagedLoginFormPages')).CreateStylePage,
 }));
+const StyleEditorPage = lazy(async () => ({
+  default: (await import('./managed-login/style-editor/StyleEditorPage')).StyleEditorPage,
+}));
 const CreateTermsPage = lazy(async () => ({
   default: (await import('./managed-login/ManagedLoginFormPages')).CreateTermsPage,
 }));
@@ -239,6 +242,20 @@ export const applicationsRoutes: ServiceRoute[] = [
     component: CreateStylePage,
     title: 'Create a style',
     href: applicationsPaths.createStyle,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.stylePattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
+    component: StyleEditorPage,
+    pageTitle: () => 'Branding editor',
+    crumbs: (params) => [
+      {
+        text: params.styleId ?? '',
+        href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
+      },
+    ],
+    closesNavigation: true,
   }),
   formRoute({
     path: applicationsPaths.createTermsPattern,

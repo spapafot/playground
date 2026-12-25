@@ -85,7 +85,11 @@ export function StylesTable({ poolId }: { poolId: string }) {
     {
       id: 'styleId',
       header: 'Style ID',
-      cell: (style) => style.managedLoginBrandingId,
+      cell: (style) => (
+        <RouterLink href={applicationsPaths.style(poolId, style.managedLoginBrandingId)}>
+          {style.managedLoginBrandingId}
+        </RouterLink>
+      ),
       isRowHeader: true,
     },
     {

@@ -1,0 +1,173 @@
+// Browser smoke test for the branding of a Cognito user pool: a custom domain, the logo of the
+// classic hosted UI, and the branding editor of a style (settings, preview, images, reset). Needs
+// the API, the web dev server and the emulator running. Everything it creates is deleted at the
+// end.
+// Usage: node scripts/smoke/cognito-branding.mjs [screenshot directory]
+// Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
+// http://127.0.0.1:8787/api), EMULATOR_ENDPOINT (default https://127.0.0.1:9297), EMULATOR_DIR
+// (default ~/.aws/emulator).
+import { Buffer } from 'node:buffer';
+
+import { deleteCertificate, importCertificate } from './lib/acm-certificate.mjs';
+import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
+
+const name = `lc-cog-brand-${uniqueSuffix()}`;
+const domain = `auth.${name}.example.com`;
+const ids = { pool: '', client: '', style: '', certificate: '' };
+/** One orange pixel. */
+const LOGO_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const LOGO_SVG = Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" rx="8" fill="#7d2105"/></svg>',
+);
+
+async function createResources() {
+  const { userPool } = await (
+    await api('POST', '/cognito/user-pools/setup', {
+      applicationType: 'spa',
+      applicationName: name,
+      signInIdentifiers: ['email'],
+      selfRegistration: true,
+      requiredAttributes: [],
+    })
+  ).json();
+  ids.pool = userPool.id;
+  const { appClients } = await (
+    await api('GET', `/cognito/user-pools/${ids.pool}/app-clients`)
+  ).json();
+  ids.client = appClients[0].clientId;
+  const styles = `/cognito/user-pools/${ids.pool}/managed-login/styles`;
+  const existing = (await (await api('GET', styles)).json()).styles[0];
+  const style =
+    existing ?? (await (await api('POST', styles, { clientId: ids.client })).json()).style;
+  ids.style = style.managedLoginBrandingId;
+  ids.certificate = await importCertificate(domain);
+}
+
+async function walk({ page, log, openPage, screenshot, expectText, chooseOption }) {
+  const branding = `/cognito/user-pools/${ids.pool}/branding`;
+  const editor = `${branding}/managed-login/styles/${ids.style}`;
+  const heading = (title) => page.getByRole('heading', { level: 1, name: title }).waitFor();
+  const save = () => page.getByRole('button', { name: 'Save changes' }).click();
+  const dialog = page.getByRole('dialog');
+  const readStyle = async () =>
+    (
+      await (
+        await api('GET', `/cognito/user-pools/${ids.pool}/managed-login/styles/${ids.style}`)
+      ).json()
+    ).style;
+
+  log('Create a custom domain');
+  await openPage(`${branding}/domain`);
+  await page.getByRole('button', { name: 'Create domain' }).click();
+  await heading('Create custom domain');
+  await page.getByRole('textbox', { name: 'Custom domain' }).fill(domain);
+  await chooseOption(/ACM certificate/, domain);
+  await screenshot('create-custom-domain');
+  await page.getByRole('button', { name: 'Create custom domain' }).click();
+  await expectText(`Domain ${domain} created.`);
+  await expectText('Alias target');
+  await page.getByText('Active', { exact: true }).waitFor();
+  await screenshot('custom-domain');
+
+  log('Change its branding version');
+  await page.getByRole('button', { name: 'Edit custom domain' }).click();
+  await heading('Edit custom domain');
+  await page.getByRole('radio', { name: /Hosted UI \(classic\)/ }).check();
+  await screenshot('edit-custom-domain');
+  await save();
+  await expectText(`Domain ${domain} updated.`);
+
+  log('Logo of the classic hosted UI');
+  await openPage(`${branding}/managed-login?tab=hosted-ui`);
+  await page.getByRole('button', { name: 'Upload logo' }).click();
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: LOGO_PNG });
+  await screenshot('upload-logo');
+  await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expectText('Hosted UI (classic) logo updated.');
+  const logo = page.getByRole('img', { name: 'Logo of the hosted UI (classic)' });
+  await logo.waitFor();
+  await page.waitForFunction((image) => image.naturalWidth === 1, await logo.elementHandle());
+  await screenshot('hosted-ui-logo');
+  await page.getByRole('button', { name: 'Remove logo' }).click();
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expectText('No logo.');
+
+  log('Branding editor: images');
+  await openPage(`${branding}/managed-login`);
+  await page.getByRole('link', { name: ids.style }).click();
+  await heading('Branding editor');
+  await screenshot('branding-editor');
+  await page.getByRole('tab', { name: 'Images' }).click();
+  await screenshot('branding-editor-images');
+  await page.getByRole('button', { name: 'Upload image' }).click();
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: LOGO_SVG });
+  await screenshot('upload-image');
+  await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expectText('Form logo uploaded.');
+  await expectText('Uploaded (SVG)');
+
+  log('Branding editor: settings and preview');
+  await page.getByRole('tab', { name: 'Quick setup' }).click();
+  await page.getByRole('textbox', { name: 'Primary branding color', exact: true }).fill('#7d2105');
+  await page.getByRole('spinbutton', { name: 'Border radius (px)' }).fill('20');
+  await page.getByText('Form logo', { exact: true }).click();
+  await screenshot('quick-setup');
+  await page.getByRole('button', { name: 'Page elements' }).click();
+  await screenshot('page-elements');
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await page.getByRole('button', { name: 'Sign-in page' }).click();
+  await page.getByRole('tab', { name: 'Components' }).click();
+  await chooseOption(/Component/, 'Global header');
+  await page.getByText('Show header', { exact: true }).click();
+  await screenshot('components-dark');
+  await save();
+  await expectText(`Style ${ids.style} updated.`);
+  const { settings, assets } = await readStyle();
+  const primary = settings.components.primaryButton.lightMode.defaults.backgroundColor;
+  if (primary !== '7d2105ff') throw new Error(`The primary color is ${primary}.`);
+  if (settings.categories.global.pageHeader.enabled !== true) throw new Error('No header.');
+  if (!assets.some((asset) => asset.category === 'FORM_LOGO' && asset.image)) {
+    throw new Error('The form logo is gone.');
+  }
+
+  log('Reset the style');
+  await openPage(editor);
+  await page.getByRole('button', { name: 'Reset to Cognito defaults' }).click();
+  await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expectText(`Style ${ids.style} reset to the Cognito defaults.`);
+  if ((await readStyle()).assets.some((asset) => asset.image)) throw new Error('Not reset.');
+
+  log('Delete the custom domain');
+  await openPage(`${branding}/domain`);
+  await page.getByRole('button', { name: 'Delete custom domain' }).click();
+  await dialog.getByPlaceholder(domain).fill(domain);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectText(`Domain ${domain} deleted.`);
+}
+
+async function cleanUp() {
+  await api('DELETE', `/cognito/user-pools/${ids.pool}/custom-domain`);
+  await api('DELETE', `/cognito/user-pools/${ids.pool}`);
+  if (ids.certificate) await deleteCertificate(ids.certificate);
+}
+
+await createResources();
+await runSmoke({
+  name: 'cognito-branding',
+  warmUpPaths: [
+    'domain',
+    'domain/custom/create',
+    'domain/custom/edit',
+    'managed-login',
+    `managed-login/styles/${ids.style}`,
+  ].map((section) => `/cognito/user-pools/${ids.pool}/branding/${section}`),
+  walk,
+  cleanUp,
+});

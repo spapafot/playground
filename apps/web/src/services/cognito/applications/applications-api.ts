@@ -19,6 +19,10 @@ import type {
   PoolDomain,
   ResourceServer,
   ResourceServerChanges,
+  StyleAssetKey,
+  StyleDetail,
+  StyleImageUpload,
+  StyleSettings,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
@@ -46,6 +50,19 @@ function customDomainPath(poolId: string): string {
 
 function managedLoginPath(poolId: string, part: string): string {
   return `${userPoolApiPath(poolId)}/managed-login/${part}`;
+}
+
+function stylePath(poolId: string, styleId: string): string {
+  return `${managedLoginPath(poolId, 'styles')}/${encodeURIComponent(styleId)}`;
+}
+
+function styleAssetPath(
+  poolId: string,
+  styleId: string,
+  { category, colorMode, resourceId }: StyleAssetKey,
+): string {
+  const path = `${stylePath(poolId, styleId)}/assets/${category}/${colorMode}`;
+  return resourceId ? `${path}?resourceId=${encodeURIComponent(resourceId)}` : path;
 }
 
 function hostedUiLogoPath(poolId: string): string {
@@ -216,9 +233,30 @@ export const applicationsApi = {
     ).style,
 
   deleteStyle: (poolId: string, styleId: string): Promise<void> =>
-    request<void>(`${managedLoginPath(poolId, 'styles')}/${encodeURIComponent(styleId)}`, {
-      method: 'DELETE',
+    request<void>(stylePath(poolId, styleId), { method: 'DELETE' }),
+
+  getStyle: async (poolId: string, styleId: string): Promise<StyleDetail> =>
+    (await request<{ style: StyleDetail }>(stylePath(poolId, styleId))).style,
+
+  /** `settings` holds only what changes. */
+  updateStyle: (poolId: string, styleId: string, settings: StyleSettings): Promise<void> =>
+    request<void>(stylePath(poolId, styleId), { method: 'PATCH', body: { settings } }),
+
+  resetStyle: (poolId: string, styleId: string): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/reset`, { method: 'POST' }),
+
+  setStyleImage: async (
+    poolId: string,
+    styleId: string,
+    { extension, file, ...key }: StyleImageUpload,
+  ): Promise<void> =>
+    request<void>(styleAssetPath(poolId, styleId, key), {
+      method: 'PUT',
+      body: { extension, image: await readAsBase64(file) },
     }),
+
+  deleteStyleImage: (poolId: string, styleId: string, key: StyleAssetKey): Promise<void> =>
+    request<void>(styleAssetPath(poolId, styleId, key), { method: 'DELETE' }),
 
   listTerms: async (poolId: string): Promise<TermsDocument[]> =>
     (await request<{ termsDocuments: TermsDocument[] }>(managedLoginPath(poolId, 'terms')))

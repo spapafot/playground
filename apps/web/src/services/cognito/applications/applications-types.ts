@@ -163,6 +163,37 @@ export interface ManagedLoginStyle {
   lastModifiedDate: string | null;
 }
 
+/** Nested objects with colors, sizes, switches and choices, as Cognito stores them. */
+export type StyleSettings = Record<string, unknown>;
+
+export interface StyleAssetKey {
+  category: string;
+  colorMode: string;
+  /** The identity provider of a button icon; null for the icon of every other provider. */
+  resourceId: string | null;
+}
+
+export interface StyleAsset extends StyleAssetKey {
+  extension: string;
+  /** Base64 of an image of this style; null for one that Cognito provides. */
+  image: string | null;
+}
+
+export interface StyleDetail {
+  managedLoginBrandingId: string;
+  useCognitoProvidedValues: boolean;
+  creationDate: string | null;
+  lastModifiedDate: string | null;
+  /** Complete: Cognito's defaults with the changes of this style. */
+  settings: StyleSettings;
+  assets: StyleAsset[];
+}
+
+export interface StyleImageUpload extends StyleAssetKey {
+  extension: string;
+  file: File;
+}
+
 export interface TermsDocument {
   termsId: string;
   clientId: string;

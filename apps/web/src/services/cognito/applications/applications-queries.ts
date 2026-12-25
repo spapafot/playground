@@ -20,6 +20,10 @@ import type {
   PoolDomain,
   ResourceServer,
   ResourceServerChanges,
+  StyleAssetKey,
+  StyleDetail,
+  StyleImageUpload,
+  StyleSettings,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
@@ -43,6 +47,8 @@ export const applicationsKeys = {
   domain: (poolId: string) => cognitoKeys.poolPart(poolId, 'domain'),
   customDomain: (poolId: string) => cognitoKeys.poolPart(poolId, 'custom-domain'),
   styles: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'styles'),
+  style: (poolId: string, styleId: string) =>
+    cognitoKeys.poolPart(poolId, 'managed-login', 'styles', styleId),
   terms: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'terms'),
   uiCustomization: (poolId: string) =>
     cognitoKeys.poolPart(poolId, 'managed-login', 'ui-customization'),
@@ -123,6 +129,13 @@ export function useStyles(poolId: string): UseQueryResult<ManagedLoginStyle[], A
   return useQuery<ManagedLoginStyle[], ApiError>({
     queryKey: applicationsKeys.styles(poolId),
     queryFn: () => applicationsApi.listStyles(poolId),
+  });
+}
+
+export function useStyle(poolId: string, styleId: string): UseQueryResult<StyleDetail, ApiError> {
+  return useQuery<StyleDetail, ApiError>({
+    queryKey: applicationsKeys.style(poolId, styleId),
+    queryFn: () => applicationsApi.getStyle(poolId, styleId),
   });
 }
 
@@ -271,6 +284,35 @@ export function useCreateStyle(poolId: string) {
 export function useDeleteStyle(poolId: string) {
   return useCognitoMutation(
     (styleId: string) => applicationsApi.deleteStyle(poolId, styleId),
+    () => [applicationsKeys.styles(poolId)],
+    (styleId) => [applicationsKeys.style(poolId, styleId)],
+  );
+}
+
+export function useUpdateStyle(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (settings: StyleSettings) => applicationsApi.updateStyle(poolId, styleId, settings),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useResetStyle(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.resetStyle(poolId, styleId),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useSetStyleImage(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (upload: StyleImageUpload) => applicationsApi.setStyleImage(poolId, styleId, upload),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useDeleteStyleImage(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (key: StyleAssetKey) => applicationsApi.deleteStyleImage(poolId, styleId, key),
     () => [applicationsKeys.styles(poolId)],
   );
 }
