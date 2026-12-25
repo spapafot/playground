@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   MAX_ARN_LENGTH,
@@ -74,22 +75,19 @@ const createPipeSchema = z
       });
     }
   });
-const updatePipeSchema = z.object({
-  ...pipeFields,
-  logging: pipeLoggingChangeSchema.optional(),
-  loaded: z
-    .object({
-      description: z.string().optional(),
-      source: loadedPipeSourceSchema,
-      filters: z.array(z.string()),
-      enrichment: z.object({ arn: z.string(), inputTemplate: z.string().optional() }).optional(),
-      target: loadedPipeTargetSchema,
-      roleArn: z.string(),
-      logging: pipeLoggingChangeSchema.optional(),
-      kmsKeyArn: z.string().optional(),
-    })
-    .optional(),
-});
+const updatePipeSchema = editBody(
+  { ...pipeFields, logging: pipeLoggingChangeSchema.optional() },
+  z.object({
+    description: z.string().optional(),
+    source: loadedPipeSourceSchema,
+    filters: z.array(z.string()),
+    enrichment: z.object({ arn: z.string(), inputTemplate: z.string().optional() }).optional(),
+    target: loadedPipeTargetSchema,
+    roleArn: z.string(),
+    logging: pipeLoggingChangeSchema.optional(),
+    kmsKeyArn: z.string().optional(),
+  }),
+);
 const listPipesSchema = z.object({ source: arnSchema.optional() });
 
 export const createPipeRoutes: EventBridgeAreaRoutes = (eventbridge) =>

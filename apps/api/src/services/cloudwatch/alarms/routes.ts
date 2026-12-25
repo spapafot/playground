@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { metricDimensions, metricStatistic } from '../metrics/routes.js';
 import { MATH_EXPRESSION_ID } from './alarm-queries.js';
 import {
@@ -288,15 +289,20 @@ const logAlarmFields = z.object({
   insufficientDataActions: actionArns,
 });
 
-const logAlarmSettings = logAlarmFields
-  .refine((input) => input.queryResultsToAlarm <= input.queryResultsToEvaluate, {
+const resultsWithinEvaluated = {
+  check: (input: { queryResultsToAlarm: number; queryResultsToEvaluate: number }) =>
+    input.queryResultsToAlarm <= input.queryResultsToEvaluate,
+  options: {
     message: 'Query results to alarm must be less than or equal to the results evaluated',
     path: ['queryResultsToAlarm'],
-  })
-  .refine((input) => input.endTimeOffset < input.startTimeOffset, {
-    message: 'The query time range must end after it starts',
-    path: ['endTimeOffset'],
-  });
+  },
+};
+
+const rangeEndsAfterStart = {
+  check: (input: { startTimeOffset: number; endTimeOffset: number }) =>
+    input.endTimeOffset < input.startTimeOffset,
+  options: { message: 'The query time range must end after it starts', path: ['endTimeOffset'] },
+};
 
 /** Only the types: an alarm made elsewhere can hold a query that Playground does not take. */
 const loadedLogAlarmSettings = logAlarmFields.extend({
@@ -308,13 +314,14 @@ const loadedLogAlarmSettings = logAlarmFields.extend({
   aggregationExpression: z.string(),
 });
 
-const updateLogAlarmSchema = logAlarmSettings.and(
-  z.object({ loaded: loadedLogAlarmSettings.optional() }),
-);
+const updateLogAlarmSchema = editBody(logAlarmFields.shape, loadedLogAlarmSettings)
+  .refine(resultsWithinEvaluated.check, resultsWithinEvaluated.options)
+  .refine(rangeEndsAfterStart.check, rangeEndsAfterStart.options);
 
-const createLogAlarmSchema = logAlarmSettings.and(
-  z.object({ name: alarmName, tags: alarmTags.optional() }),
-);
+const createLogAlarmSchema = logAlarmFields
+  .extend({ name: alarmName, tags: alarmTags.optional() })
+  .refine(resultsWithinEvaluated.check, resultsWithinEvaluated.options)
+  .refine(rangeEndsAfterStart.check, rangeEndsAfterStart.options);
 
 const listAlarmsQuery = z.object({ state: z.enum(ALARM_STATES).optional() });
 const actionsEnabledSchema = z.object({ enabled: z.boolean() });

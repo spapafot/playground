@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { isDefaultEventBus } from '../buses/bus-service.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
@@ -60,21 +61,17 @@ const EXACTLY_ONE_TRIGGER = {
 };
 
 // Zod cannot extend an object schema once it has a refinement, so both bodies refine separately
-const updateRuleSchema = z
-  .object({
-    ...ruleFields,
-    loaded: z
-      .object({
-        description: z.string().optional(),
-        state: ruleFields.state,
-        eventPattern: z.string().optional(),
-        scheduleExpression: z.string().optional(),
-        targets: z.array(loadedRuleTargetSchema),
-        tags: loadedTagsSchema.optional(),
-      })
-      .optional(),
-  })
-  .refine(hasExactlyOneTrigger, EXACTLY_ONE_TRIGGER);
+const updateRuleSchema = editBody(
+  ruleFields,
+  z.object({
+    description: z.string().optional(),
+    state: ruleFields.state,
+    eventPattern: z.string().optional(),
+    scheduleExpression: z.string().optional(),
+    targets: z.array(loadedRuleTargetSchema),
+    tags: loadedTagsSchema.optional(),
+  }),
+).refine(hasExactlyOneTrigger, EXACTLY_ONE_TRIGGER);
 
 const createRuleSchema = z
   .object({

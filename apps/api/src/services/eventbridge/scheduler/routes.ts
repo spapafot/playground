@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   MAX_ARN_LENGTH,
@@ -59,24 +60,21 @@ const createScheduleSchema = z.object({
   name: nameSchema,
   groupName: nameSchema,
 });
-const updateScheduleSchema = z.object({
-  ...scheduleFields,
-  // Only compared, so a stored value that the form would refuse doesn't block a save
-  loaded: z
-    .object({
-      description: z.string().optional(),
-      scheduleExpression: z.string(),
-      timeZone: z.string(),
-      startAt: z.string().optional(),
-      endAt: z.string().optional(),
-      flexibleWindowMinutes: z.number().nullable(),
-      state: z.enum(['ENABLED', 'DISABLED']),
-      actionAfterCompletion: z.enum(['NONE', 'DELETE']),
-      kmsKeyArn: z.string().optional(),
-      target: loadedScheduleTargetSchema,
-    })
-    .optional(),
-});
+const updateScheduleSchema = editBody(
+  scheduleFields,
+  z.object({
+    description: z.string().optional(),
+    scheduleExpression: z.string(),
+    timeZone: z.string(),
+    startAt: z.string().optional(),
+    endAt: z.string().optional(),
+    flexibleWindowMinutes: z.number().nullable(),
+    state: z.enum(['ENABLED', 'DISABLED']),
+    actionAfterCompletion: z.enum(['NONE', 'DELETE']),
+    kmsKeyArn: z.string().optional(),
+    target: loadedScheduleTargetSchema,
+  }),
+);
 const listSchedulesSchema = z.object({ group: nameSchema.optional() });
 const createGroupSchema = z.object({ name: nameSchema, tags: tagsSchema.default({}) });
 

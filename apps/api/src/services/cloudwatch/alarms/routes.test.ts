@@ -405,7 +405,7 @@ describe('CloudWatch alarms routes', () => {
     // Arrange
     const { routes, service } = createApp();
     const logAlarmPath = `/log-alarms/${encodeURIComponent(LOG_ALARM_NAME)}`;
-    // Made elsewhere with a query that Playground does not take: an edit has to be able to fix it
+    // Made elsewhere with a query that Playground does not take
     const loaded = {
       ...logAlarmSettings,
       queryString: 'fields @message | stats count(*)',
@@ -436,6 +436,31 @@ describe('CloudWatch alarms routes', () => {
     expect(service.updateLogAlarm).toHaveBeenCalledWith(
       LOG_ALARM_NAME,
       expect.objectContaining({ scheduleExpression: 'cron(0/5 * * * ?)' }),
+      loaded,
+    );
+  });
+
+  it('should save a log alarm whose stored query it would refuse as a new one', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const loaded = {
+      ...logAlarmSettings,
+      queryString: 'fields @message | stats count(*)',
+      role: { roleArn: 'arn:aws:iam::000000000000:role/log-alarms' },
+    };
+
+    // Act
+    const edited = await call(routes, `/log-alarms/${encodeURIComponent(LOG_ALARM_NAME)}`, 'PUT', {
+      ...loaded,
+      threshold: 99,
+      loaded,
+    });
+
+    // Assert
+    expect(edited.status).toBe(200);
+    expect(service.updateLogAlarm).toHaveBeenCalledWith(
+      LOG_ALARM_NAME,
+      { ...loaded, threshold: 99 },
       loaded,
     );
   });
