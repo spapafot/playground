@@ -1,3 +1,4 @@
+import { named, type Rebased, rebaseForm } from '../../components/rebase-form';
 import { formatVendor, OAUTH_VENDOR_LABELS } from '../identity-memory-format';
 import {
   OAUTH_VENDORS,
@@ -183,4 +184,39 @@ export function toCreateOAuthClientInput(values: OAuthClientFormValues): CreateO
     clientId: values.clientId.trim(),
     clientSecret: values.clientSecret,
   };
+}
+
+/** The user's changes on top of a client that was changed elsewhere while the form was open. */
+export function rebaseOAuthClientValues(
+  opened: OAuthClient,
+  values: OAuthClientFormValues,
+  stored: OAuthClient,
+): Rebased<OAuthClientFormValues> {
+  const discoveryFields = [
+    'discoveryUrl',
+    'issuer',
+    'authorizationEndpoint',
+    'tokenEndpoint',
+  ] as const;
+  return rebaseForm(
+    formValuesFromClient(opened),
+    values,
+    formValuesFromClient(stored),
+    {
+      vendor: (vendor) => `Provider ${formatVendor(vendor)}`,
+      clientId: named('Client ID'),
+      tenantId: named('Tenant ID'),
+      discoveryUrl: named('Discovery URL'),
+      issuer: named('Issuer'),
+      authorizationEndpoint: named('Authorization endpoint'),
+      tokenEndpoint: named('Token endpoint'),
+    },
+    [
+      { kind: 'discoveryType', fields: discoveryFields },
+      {
+        kind: 'vendor',
+        fields: ['clientId', 'clientSecret', 'tenantId', 'discoveryType', ...discoveryFields],
+      },
+    ],
+  );
 }

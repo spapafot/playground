@@ -1,5 +1,6 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { rebaseValues } from '../components/rebase-values';
+import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import { formatLevel } from './evaluations-format';
 import type {
   CreateEvaluatorInput,
   Evaluator,
@@ -39,6 +40,11 @@ export function placeholdersOf(level: EvaluatorLevel): readonly string[] {
 }
 
 export type EvaluatorKind = 'JUDGE' | 'LAMBDA';
+
+export const KIND_LABELS: Record<EvaluatorKind, string> = {
+  JUDGE: 'LLM as a judge',
+  LAMBDA: 'Code-based',
+};
 
 export interface RatingLevelRow {
   value: string;
@@ -238,8 +244,9 @@ export function evaluatorChanges(
 ): UpdateEvaluatorInput | null {
   const openedValues = evaluatorFormValues(opened);
   const { description, level } = changedFields(openedValues, values);
-  const judge = changedFields(toJudge(openedValues), toJudge(values));
-  const lambda = changedFields(toLambda(openedValues), toLambda(values));
+  const isJudge = values.kind === 'JUDGE';
+  const judge = isJudge ? changedFields(toJudge(openedValues), toJudge(values)) : {};
+  const lambda = isJudge ? {} : changedFields(toLambda(openedValues), toLambda(values));
   const changes = {
     ...(description === undefined ? {} : { description }),
     ...(level === undefined ? {} : { level }),
@@ -273,20 +280,50 @@ export function validateEvaluatorChanges(
   };
 }
 
+function ratingLevelText({ value, label }: RatingLevelRow): string {
+  return value ? `${value} ${label}` : label;
+}
+
 /** The user's changes on top of an evaluator that was changed elsewhere meanwhile. */
 export function rebaseEvaluatorValues(
   opened: Evaluator,
   values: EvaluatorFormValues,
   stored: Evaluator,
-): EvaluatorFormValues {
-  const openedValues = evaluatorFormValues(opened);
-  const storedValues = evaluatorFormValues(stored);
-  const changed = changedFields(openedValues, values);
-  // The kind of the scale and its levels belong together
-  const scale = 'scaleType' in changed || 'ratingLevels' in changed ? values : storedValues;
-  return {
-    ...rebaseValues(openedValues, values, storedValues),
-    scaleType: scale.scaleType,
-    ratingLevels: scale.ratingLevels,
-  };
+): Rebased<EvaluatorFormValues> {
+  return rebaseForm(
+    evaluatorFormValues(opened),
+    values,
+    evaluatorFormValues(stored),
+    {
+      description: another('description'),
+      level: (level) => `Evaluation level ${formatLevel(level)}`,
+      kind: (kind) => `Evaluator type ${KIND_LABELS[kind]}`,
+      instructions: another('text in the instructions'),
+      modelId: named('Model'),
+      maxTokens: named('Maximum tokens'),
+      temperature: named('Temperature'),
+      topP: named('Top P'),
+      ratingLevels: (levels) => named('Rating levels')(levels.map(ratingLevelText)),
+      functionArn: named('Lambda function'),
+      timeout: named('Timeout'),
+    },
+    [
+      // The levels of a scale have a number or not
+      { kind: 'scaleType', fields: ['ratingLevels'] },
+      {
+        kind: 'kind',
+        fields: [
+          'instructions',
+          'modelId',
+          'maxTokens',
+          'temperature',
+          'topP',
+          'scaleType',
+          'ratingLevels',
+          'functionArn',
+          'timeout',
+        ],
+      },
+    ],
+  );
 }

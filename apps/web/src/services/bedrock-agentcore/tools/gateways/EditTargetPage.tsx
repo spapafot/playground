@@ -6,14 +6,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { toolsKeys, useTarget, useUpdateTarget } from '../tools-queries';
@@ -21,7 +21,6 @@ import type { Target } from '../tools-types';
 import {
   rebaseTargetValues,
   targetChanges,
-  type TargetFormValues,
   targetFormValues,
   validateTargetChanges,
 } from './target-form';
@@ -32,12 +31,12 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateTarget = useUpdateTarget(gatewayId, target.id);
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(toolsKeys.target(gatewayId, target.id), target);
-  const [values, setValues] = useState<TargetFormValues>(() => targetFormValues(target));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: toolsKeys.target(gatewayId, target.id),
+    openedWith: target,
+    toValues: targetFormValues,
+    rebase: rebaseTargetValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateTargetChanges(opened, values);
   const detailsPath = toolsPaths.target(gatewayId, target.id);
@@ -57,10 +56,7 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
         navigate(detailsPath);
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) => rebaseTargetValues(opened, current, stored)),
-        );
-        if (!isReloaded) notify(updateFailure(error, `target ${target.name}`));
+        if (!reloadAfter(error)) notify(updateFailure(error, `target ${target.name}`));
       },
     });
   }
@@ -80,16 +76,11 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
         <SpaceBetween size="l">
           <TargetFormFields
             values={values}
-            change={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            change={change}
             errors={hasSubmitted ? errors : null}
             stored={opened}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The target">
-              The form now holds your changes on top of the current settings. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The target" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

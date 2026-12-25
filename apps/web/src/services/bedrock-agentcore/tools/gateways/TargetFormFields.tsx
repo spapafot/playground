@@ -14,6 +14,7 @@ import type { ApiKeyLocation, Target, TargetType } from '../tools-types';
 import {
   hasEditableAuth,
   hasInlineSchema,
+  isStoredType,
   type McpAuthType,
   type OpenApiAuthType,
   outboundAuthType,
@@ -41,12 +42,12 @@ function FixedSetting({ label, children }: { label: string; children: string }) 
 }
 
 function TargetConfigurationSection({ values, change, errors, stored }: TargetFormFieldsProps) {
-  const isInS3 = stored !== undefined && !hasInlineSchema(stored);
+  const isInS3 = stored !== undefined && isStoredType(stored, values) && !hasInlineSchema(stored);
   return (
     <Container header={<Header variant="h2">Target configuration</Header>}>
       <SpaceBetween size="l">
         {stored ? (
-          <FixedSetting label="Target type">{formatTargetType(stored.targetType)}</FixedSetting>
+          <FixedSetting label="Target type">{formatTargetType(values.targetType)}</FixedSetting>
         ) : (
           <FormField label="Target type">
             <Tiles
@@ -73,7 +74,7 @@ function TargetConfigurationSection({ values, change, errors, stored }: TargetFo
             />
           </FormField>
         )}
-        {stored?.configuration.type === 'OTHER' && (
+        {stored && !stored.targetType && isStoredType(stored, values) && (
           <Box color="text-body-secondary">
             Playground has no form for this configuration. It stays as it is.
           </Box>
@@ -235,7 +236,7 @@ function ProviderFields({ values, change, errors }: TargetFormFieldsProps) {
 
 function OutboundAuthSection(props: TargetFormFieldsProps) {
   const { values, change, stored } = props;
-  if (stored && !hasEditableAuth(stored)) {
+  if (stored && isStoredType(stored, values) && !hasEditableAuth(stored)) {
     return (
       <Container header={<Header variant="h2">Outbound Auth configurations</Header>}>
         <FixedSetting label="Type">

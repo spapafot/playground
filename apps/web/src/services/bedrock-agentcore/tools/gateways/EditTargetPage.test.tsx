@@ -69,6 +69,11 @@ async function openForm(): Promise<HTMLElement> {
 
 const save = () => screen.getByRole('button', { name: 'Save changes' });
 
+/** What a save tells about the target that the form was opened with. */
+function loadedFrom({ configuration, outboundAuth }: Target) {
+  return { configuration, outboundAuth };
+}
+
 describe('EditTargetPage', () => {
   it('should send only the new description', async () => {
     // Arrange
@@ -118,7 +123,7 @@ describe('EditTargetPage', () => {
     // Assert
     await screen.findByText('Target lc-agentcore-tools-lambda updated.');
     expect(getRequestBodies(fetchMock, 'PATCH', TARGET)).toEqual([
-      { configuration: { type: 'LAMBDA', toolSchema }, loaded: { toolSchema: TOOL_SCHEMA } },
+      { configuration: { type: 'LAMBDA', toolSchema }, loaded: loadedFrom(lambdaTarget()) },
     ]);
   });
 
@@ -162,15 +167,14 @@ describe('EditTargetPage', () => {
   it('should change an OpenAPI schema in YAML that was stored elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockTarget(
-      openApiTarget({
-        configuration: {
-          ...NO_CONFIGURATION,
-          type: 'OPEN_API_SCHEMA',
-          openApiSchema: 'openapi: 3.0.0',
-        },
-      }),
-    );
+    const target = openApiTarget({
+      configuration: {
+        ...NO_CONFIGURATION,
+        type: 'OPEN_API_SCHEMA',
+        openApiSchema: 'openapi: 3.0.0',
+      },
+    });
+    const fetchMock = mockTarget(target);
     await openForm();
 
     // Act
@@ -184,7 +188,7 @@ describe('EditTargetPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', TARGET)).toEqual([
       {
         configuration: { type: 'OPEN_API_SCHEMA', schema: 'openapi: 3.1.0' },
-        loaded: { openApiSchema: 'openapi: 3.0.0' },
+        loaded: loadedFrom(target),
       },
     ]);
   });
@@ -213,7 +217,7 @@ describe('EditTargetPage', () => {
     await user.clear(scopes);
     await user.type(scopes, 'read, write');
     await user.click(save());
-    await screen.findByText(/changes on top of the current settings/);
+    await screen.findByText(/It now has: Scopes admin\. Saving again replaces that with yours\./);
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Scopes' })).toHaveValue('read, write');
@@ -222,9 +226,51 @@ describe('EditTargetPage', () => {
     await screen.findByText('Target orders updated.');
     const outboundAuth = { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read', 'write'] };
     expect(getRequestBodies(fetchMock, 'PATCH', TARGET)).toEqual([
-      { outboundAuth, loaded: { outboundAuth: [auth()] } },
-      { outboundAuth, loaded: { outboundAuth: changed.outboundAuth } },
+      { outboundAuth, loaded: loadedFrom(openApiTarget()) },
+      { outboundAuth, loaded: loadedFrom(changed) },
     ]);
+  });
+
+  it('should save the whole target of the user when it was given another type elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const changed = openApiTarget({
+      configuration: {
+        ...NO_CONFIGURATION,
+        type: 'MCP_SERVER',
+        endpoint: 'https://mcp.example.com',
+      },
+      outboundAuth: [],
+    });
+    const fetchMock = mockApi({
+      [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
+      ...changedElsewhere({
+        read: TARGET,
+        save: `PATCH ${TARGET}`,
+        before: { target: openApiTarget() },
+        after: { target: changed },
+        saved: { status: 200, body: { target: changed } },
+      }),
+    });
+    await openForm();
+
+    // Act
+    fireEvent.change(screen.getByLabelText('OpenAPI schema'), {
+      target: { value: '{"openapi":"3.1.0"}' },
+    });
+    await user.click(save());
+    await screen.findByText(
+      /Target type MCP server; MCP endpoint https:\/\/mcp\.example\.com; Outbound auth No auth/,
+    );
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET).at(-1)).toEqual({
+      configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.1.0"}' },
+      outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read'] },
+      loaded: loadedFrom(changed),
+    });
   });
 
   it('should say in plain words that the target was deleted meanwhile', async () => {

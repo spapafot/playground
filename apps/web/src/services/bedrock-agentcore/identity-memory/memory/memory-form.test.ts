@@ -140,7 +140,7 @@ describe('memory-form', () => {
       });
 
       // Act
-      const rebased = rebaseMemoryValues(opened, edited, stored);
+      const { values: rebased, replaced } = rebaseMemoryValues(opened, edited, stored);
 
       // Assert
       expect(rebased).toMatchObject({ description: 'Mine', eventExpiryDays: '90' });
@@ -149,6 +149,38 @@ describe('memory-form', () => {
         { existingId: 'Other-aaaaaaaaaa' },
         { existingId: null, name: 'SummaryMemory' },
       ]);
+      expect(replaced).toEqual([]);
+    });
+
+    it('should name what was changed elsewhere and the user changed too', () => {
+      // Arrange
+      const opened = createMemory();
+      const [semantic, preference] = opened.strategies;
+      const values = valuesFromMemory(opened);
+      const edited = {
+        ...values,
+        strategies: values.strategies.map((row) => ({ ...row, namespace: '/mine' })),
+      };
+      const stored = createMemory({ strategies: [{ ...semantic!, namespaces: ['/theirs'] }] });
+
+      // Act
+      const { values: rebased, replaced } = rebaseMemoryValues(opened, edited, stored);
+
+      // Assert
+      expect(replaced).toEqual([
+        `Namespace /theirs of strategy ${semantic!.name}`,
+        `no strategy ${preference!.name}`,
+      ]);
+      expect(toUpdateMemoryInput(rebased, stored)).toMatchObject({
+        modifyStrategies: [
+          {
+            id: semantic!.id,
+            namespaces: ['/mine'],
+            loaded: { description: semantic!.description, namespaces: ['/theirs'] },
+          },
+        ],
+        addStrategies: [{ name: preference!.name, namespaces: ['/mine'] }],
+      });
     });
   });
 
@@ -202,7 +234,16 @@ describe('memory-form', () => {
       // Assert
       expect(input).toEqual({
         description: 'New',
-        modifyStrategies: [{ id: 'Semantic-bghfccas0a', description: 'Facts' }],
+        modifyStrategies: [
+          {
+            id: 'Semantic-bghfccas0a',
+            description: 'Facts',
+            loaded: {
+              description: memory.strategies[0]?.description,
+              namespaces: memory.strategies[0]?.namespaces,
+            },
+          },
+        ],
         deleteStrategyIds: ['UserPref-nm8w4odqoi'],
       });
     });

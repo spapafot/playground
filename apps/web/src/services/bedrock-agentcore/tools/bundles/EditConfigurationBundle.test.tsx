@@ -143,7 +143,9 @@ describe('Edit configuration bundle', () => {
 
     // Act
     await user.click(save());
-    await screen.findByText(/changes on top of the newest version/);
+    await screen.findByText(
+      new RegExp(`It now has: another configuration of the component ${OTHER_ID}\\.`),
+    );
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('renamed_elsewhere');

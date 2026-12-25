@@ -927,6 +927,28 @@ describe('AgentCore identity and memory routes', () => {
       });
     });
 
+    it('should answer 409 when the namespace of a changed strategy changed elsewhere', async () => {
+      // Arrange
+      const strategies = [storedStrategy('Semantic-bghfccas0a')];
+      controlMock.on(GetMemoryCommand).resolves({ memory: memory({ strategies }) });
+
+      // Act
+      const response = await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        modifyStrategies: [
+          {
+            id: 'Semantic-bghfccas0a',
+            description: 'Facts',
+            loaded: { description: null, namespaces: ['/older/{actorId}'] },
+          },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(UpdateMemoryCommand)).toHaveLength(0);
+    });
+
     it('should answer 409 when a changed strategy was deleted elsewhere', async () => {
       // Arrange
       controlMock.on(GetMemoryCommand).resolves({ memory: memory({ strategies: [] }) });

@@ -37,7 +37,24 @@ const OAUTH = {
     },
   },
 };
-/** The OAuth client above as the target's route answers it. */
+/** The settings above as the target's route answers them. */
+const ROLE_DTO = {
+  type: 'GATEWAY_IAM_ROLE',
+  iamService: null,
+  providerArn: null,
+  scopes: [],
+  grantType: null,
+  location: null,
+  parameterName: null,
+  prefix: null,
+};
+const LAMBDA_DTO = {
+  type: 'LAMBDA',
+  lambdaArn: LAMBDA_ARN,
+  toolSchema: TOOL_SCHEMA,
+  openApiSchema: null,
+  endpoint: null,
+};
 const OAUTH_DTO = {
   type: 'OAUTH',
   iamService: null,
@@ -124,7 +141,7 @@ describe('update of a gateway target', () => {
     storeTarget({ credentialProviderConfigurations: [OAUTH] });
     const { status } = await callRoute(routes, TARGET_PATH, 'PATCH', {
       outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read', 'write'] },
-      loaded: { outboundAuth: [OAUTH_DTO] },
+      loaded: { configuration: LAMBDA_DTO, outboundAuth: [OAUTH_DTO] },
     });
     expect(status).toBe(200);
     expect(
@@ -148,35 +165,56 @@ describe('update of a gateway target', () => {
 
   it.each([
     [
-      'the tool schema',
-      {
-        configuration: { type: 'LAMBDA', toolSchema: TOOL_SCHEMA },
-        loaded: { toolSchema: [{ ...TOOL_SCHEMA[0], name: 'older' }] },
-      },
+      'the outbound auth',
+      { configuration: { type: 'LAMBDA', lambdaArn: NEW_LAMBDA_ARN } },
+      { configuration: LAMBDA_DTO, outboundAuth: [OAUTH_DTO] },
     ],
     [
-      'the outbound auth',
-      { outboundAuth: { type: 'GATEWAY_IAM_ROLE' }, loaded: { outboundAuth: [OAUTH_DTO] } },
+      'the tool schema',
+      { outboundAuth: { type: 'GATEWAY_IAM_ROLE' } },
+      {
+        configuration: { ...LAMBDA_DTO, toolSchema: [{ ...TOOL_SCHEMA[0], name: 'older' }] },
+        outboundAuth: [ROLE_DTO],
+      },
     ],
     [
       'the target type',
       { configuration: { type: 'MCP_SERVER', endpoint: 'https://new.example.com/mcp' } },
+      {
+        configuration: {
+          ...LAMBDA_DTO,
+          type: 'MCP_SERVER',
+          lambdaArn: null,
+          toolSchema: null,
+          endpoint: 'https://old.example.com/mcp',
+        },
+        outboundAuth: [ROLE_DTO],
+      },
     ],
-  ])('should answer 409 when %s changed since the page was opened', async (_setting, changes) => {
-    storeTarget({});
-    const { status, body } = await callRoute(routes, TARGET_PATH, 'PATCH', changes);
-    expect(status).toBe(409);
-    expect(body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
-    expect(sentUpdate()).toBeUndefined();
-  });
+  ])(
+    'should answer 409 when %s changed since the page was opened',
+    async (_setting, changes, loaded) => {
+      storeTarget({});
+      const { status, body } = await callRoute(routes, TARGET_PATH, 'PATCH', {
+        ...changes,
+        loaded,
+      });
+      expect(status).toBe(409);
+      expect(body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(sentUpdate()).toBeUndefined();
+    },
+  );
 
-  it('should answer 409 for an OpenAPI schema that was changed elsewhere', async () => {
-    const openApiSchema = { inlinePayload: '{"openapi":"3.1.0"}' };
-    storeTarget({ targetConfiguration: { mcp: { openApiSchema } } });
-    const { status } = await callRoute(routes, TARGET_PATH, 'PATCH', {
-      configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.0.1"}' },
-      loaded: { openApiSchema: '{"openapi":"3.0.0"}' },
+  it('should save a target of the opened type over one that was given another type elsewhere', async () => {
+    storeTarget({
+      targetConfiguration: { mcp: { mcpServer: { endpoint: 'https://new.example.com/mcp' } } },
+      credentialProviderConfigurations: [],
     });
-    expect(status).toBe(409);
+    const { status } = await callRoute(routes, TARGET_PATH, 'PATCH', {
+      configuration: { type: 'LAMBDA', lambdaArn: LAMBDA_ARN, toolSchema: TOOL_SCHEMA },
+      outboundAuth: { type: 'GATEWAY_IAM_ROLE' },
+    });
+    expect(status).toBe(200);
+    expect(sentUpdate()?.targetConfiguration).toEqual(LAMBDA_CONFIGURATION);
   });
 });

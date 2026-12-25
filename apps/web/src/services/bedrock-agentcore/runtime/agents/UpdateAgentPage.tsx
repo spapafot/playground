@@ -6,25 +6,24 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import {
   resolveServiceRoleArn,
   type ServiceRoleChoice,
   suggestRoleName,
 } from '../../components/service-role';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
 import { runtimeKeys, useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
 import {
   agentChanges,
-  type AgentFormValues,
   agentValuesFrom,
   hasAgentFormErrors,
   rebaseAgentValues,
@@ -41,20 +40,16 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const reportError = useReportError();
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(runtimeKeys.version(runtime.id, undefined), runtime);
-  const [values, setValues] = useState<AgentFormValues>(() => agentValuesFrom(runtime));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: runtimeKeys.version(runtime.id, undefined),
+    openedWith: runtime,
+    toValues: agentValuesFrom,
+    rebase: rebaseAgentValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateAgentChanges(opened, values);
   const nextVersion = Number(runtime.version) + 1;
-
-  function change(changes: Partial<AgentFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   /** The ARN of a role that the user changed. */
   async function resolveRole(role: ServiceRoleChoice): Promise<string> {
@@ -94,10 +89,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
         navigate(runtimePaths.agent(updated.id));
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) => rebaseAgentValues(opened, current, stored)),
-        );
-        if (!isReloaded) notify(updateFailure(error, `agent ${runtime.name}`));
+        if (!reloadAfter(error)) notify(updateFailure(error, `agent ${runtime.name}`));
       },
     });
   }
@@ -129,12 +121,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
             storedRuntime={opened}
             defaultRoleName={defaultRoleName}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The agent">
-              The form now holds your changes on top of version {opened.version}. Check them and
-              save again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The agent" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

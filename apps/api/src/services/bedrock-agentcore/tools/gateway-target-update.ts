@@ -30,11 +30,10 @@ export interface UpdateGatewayTargetInput {
   description?: string;
   configuration?: TargetConfigurationChanges;
   outboundAuth?: OutboundAuthInput;
-  /** What the page was opened with, for the settings that are saved as a whole. */
+  /** What the page was opened with, as the target's route answers it. */
   loaded?: {
-    toolSchema?: unknown[] | null;
-    openApiSchema?: string | null;
-    outboundAuth?: Record<string, unknown>[];
+    configuration: Record<string, unknown>;
+    outboundAuth: Record<string, unknown>[];
   };
 }
 
@@ -131,24 +130,13 @@ function toUpdateRequest(
   return request;
 }
 
+/** What a target calls, its tools and the credentials for it make sense only together. */
 function assertOpenedTarget(
   { name, configuration, outboundAuth }: TargetDto,
   { configuration: changes, outboundAuth: auth, loaded }: UpdateGatewayTargetInput,
 ): void {
-  if (changes) {
-    assertLoadedState(`The type of target ${name}`, changes.type, configuration.type);
-  }
-  if (changes?.type === 'LAMBDA' && changes.toolSchema) {
-    const { toolSchema } = configuration;
-    assertLoadedState(`The tool schema of target ${name}`, loaded?.toolSchema, toolSchema);
-  }
-  if (changes?.type === 'OPEN_API_SCHEMA') {
-    const { openApiSchema } = configuration;
-    assertLoadedState(`The OpenAPI schema of target ${name}`, loaded?.openApiSchema, openApiSchema);
-  }
-  if (auth) {
-    assertLoadedState(`The outbound auth of target ${name}`, loaded?.outboundAuth, outboundAuth);
-  }
+  if (!changes && !auth) return;
+  assertLoadedState(`Target ${name}`, loaded, { configuration, outboundAuth });
 }
 
 /** The target answers UPDATING and settles about a second later. */

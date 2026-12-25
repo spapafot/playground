@@ -196,9 +196,9 @@ describe('agent-form', () => {
     });
 
     it('should hold only the changed fields', () => {
-      expect(updateInput(opened, { description: '', maxLifetime: '3600' })).toEqual({
+      expect(updateInput(opened, { description: '', serverProtocol: 'A2A' })).toEqual({
         description: '',
-        maxLifetimeSeconds: 3600,
+        serverProtocol: 'A2A',
       });
     });
 
@@ -243,6 +243,27 @@ describe('agent-form', () => {
       ).toEqual({ environmentVariables: { set: { REGION: 'eu' }, remove: ['STAGE'] } });
     });
 
+    it('should tell which variables and session times the form was opened with', () => {
+      const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
+      expect(
+        updateInput(opened, {
+          maxLifetime: '7200',
+          environmentVariables: [
+            { key: 'MODEL', value: 'sonnet' },
+            { key: 'STAGE', value: opened.environmentVariables.STAGE ?? '' },
+            { key: 'REGION', value: 'eu' },
+          ],
+        }),
+      ).toEqual({
+        maxLifetimeSeconds: 7200,
+        environmentVariables: { set: { MODEL: 'sonnet', REGION: 'eu' }, remove: [] },
+        loaded: {
+          sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds },
+          variableNames: ['MODEL'],
+        },
+      });
+    });
+
     it('should put the changes on top of a version that was saved elsewhere', () => {
       // Arrange
       const edited: AgentFormValues = {
@@ -258,17 +279,19 @@ describe('agent-form', () => {
         version: '3',
         networkMode: 'PUBLIC',
         vpc: null,
-        environmentVariables: { MODEL: 'haiku', ELSEWHERE: 'yes' },
+        description: 'Theirs',
+        environmentVariables: { ELSEWHERE: 'yes' },
       });
 
       // Act
-      const rebased = rebaseAgentValues(opened, edited, stored);
+      const { values: rebased, replaced } = rebaseAgentValues(opened, edited, stored);
 
       // Assert
       expect(updateInputFrom(stored, rebased)).toEqual({
         description: 'Mine',
         environmentVariables: { set: { MODEL: 'sonnet' }, remove: [] },
       });
+      expect(replaced).toEqual(['another description', 'no environment variable MODEL']);
     });
   });
 });

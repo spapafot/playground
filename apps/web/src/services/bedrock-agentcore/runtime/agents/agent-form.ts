@@ -1,6 +1,9 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import {
   type AuthorizerInput,
+  authorizerText,
+  JWT_FIELDS,
+  JWT_TEXTS,
   type JwtFormErrors,
   type JwtFormValues,
   jwtFormValues,
@@ -8,7 +11,12 @@ import {
   toJwtAuthorizerInput,
   validateJwt,
 } from '../../components/jwt-authorizer';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
+import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  storedRoleText,
+} from '../../components/service-role';
 import {
   NO_VPC_ERRORS,
   validateVpc,
@@ -25,11 +33,13 @@ import type {
   ServerProtocol,
   UpdateAgentRuntimeInput,
 } from '../runtime-types';
+import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
 import {
   type AgentSourceErrors,
   type AgentSourceValues,
   agentSourceValues,
   NO_SOURCE_ERRORS,
+  rebaseAgentSource,
   toAgentSource,
   validateAgentSource,
 } from './agent-source';
@@ -301,16 +311,51 @@ export function toUpdateInput(
   roleArn: string | undefined,
 ): UpdateAgentRuntimeInput {
   const { containerUri, code, networkMode, vpc, jwt } = opened;
+  const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
+  const hasNewTimes =
+    settings.idleSessionTimeoutSeconds !== undefined || settings.maxLifetimeSeconds !== undefined;
+  // Only the names: the value of a variable can be a secret
+  const variableNames = Object.keys(settings.environmentVariables?.set ?? {}).filter((key) =>
+    Object.hasOwn(opened.environmentVariables, key),
+  );
   const loaded = {
     ...(settings.source ? { source: { containerUri, code } } : {}),
     ...(settings.network ? { network: { networkMode, vpc } } : {}),
     ...(settings.authorizer ? { jwt } : {}),
+    ...(hasNewTimes ? { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } } : {}),
+    ...(variableNames.length > 0 ? { variableNames } : {}),
   };
   return {
     ...settings,
     ...(role ? { roleArn } : {}),
     ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
   };
+}
+
+function networkText({ mode, subnetIds, securityGroupIds }: AgentNetworkValues): string {
+  const text = `Network mode ${formatNetworkMode(mode)}`;
+  return mode === 'VPC'
+    ? `${text} with ${named('Subnets')(subnetIds)} and ${named('Security groups')(securityGroupIds)}`
+    : text;
+}
+
+/** Each variable stands for itself. The texts leave the values out, as one can be a secret. */
+function rebaseVariables(
+  opened: Readonly<Record<string, string>>,
+  edited: Readonly<Record<string, string>>,
+  stored: Readonly<Record<string, string>>,
+): Rebased<Record<string, string>> {
+  const { set, remove } = variableChanges(opened, edited) ?? { set: {}, remove: [] };
+  const kept = Object.entries(stored).filter(([key]) => !remove.includes(key));
+  const values = { ...Object.fromEntries(kept), ...set };
+  const replaced = [...Object.keys(set), ...remove]
+    .filter((key) => stored[key] !== opened[key] && stored[key] !== values[key])
+    .map((key) =>
+      Object.hasOwn(stored, key)
+        ? `another value of the environment variable ${key}`
+        : `no environment variable ${key}`,
+    );
+  return { values, replaced };
 }
 
 /**
@@ -321,27 +366,38 @@ export function rebaseAgentValues(
   opened: AgentRuntime,
   values: AgentFormValues,
   stored: AgentRuntime,
-): AgentFormValues {
-  const changes = agentChanges(opened, values);
-  const variables = changes.environmentVariables;
-  const storedVariables = Object.entries(stored.environmentVariables).filter(
-    ([key]) => !variables?.remove.includes(key),
+): Rebased<AgentFormValues> {
+  const openedValues = agentValuesFrom(opened);
+  const storedValues = agentValuesFrom(stored);
+  const settings = rebaseForm(openedValues, values, storedValues, {
+    description: another('description'),
+    role: storedRoleText,
+    // Security groups belong to the VPC of the subnets, so the network stays in one piece
+    network: networkText,
+    serverProtocol: (protocol) => `Server protocol ${formatServerProtocol(protocol)}`,
+    idleSessionTimeout: named('Idle session timeout'),
+    maxLifetime: named('Maximum lifetime'),
+  });
+  const source = rebaseAgentSource(openedValues.source, values.source, storedValues.source);
+  const authorizer = rebaseForm(
+    openedValues.authorizer,
+    values.authorizer,
+    storedValues.authorizer,
+    { type: authorizerText, ...JWT_TEXTS },
+    [{ kind: 'type', fields: JWT_FIELDS }],
+  );
+  const variables = rebaseVariables(
+    opened.environmentVariables,
+    toVariables(values.environmentVariables),
+    stored.environmentVariables,
   );
   return {
-    ...agentValuesFrom(stored),
-    ...(changes.description === undefined ? {} : { description: values.description }),
-    ...(changes.source ? { source: values.source } : {}),
-    ...(changes.role ? { role: values.role } : {}),
-    ...(changes.network ? { network: values.network } : {}),
-    ...(changes.serverProtocol ? { serverProtocol: values.serverProtocol } : {}),
-    ...(changes.authorizer ? { authorizer: values.authorizer } : {}),
-    ...(changes.idleSessionTimeoutSeconds === undefined
-      ? {}
-      : { idleSessionTimeout: values.idleSessionTimeout }),
-    ...(changes.maxLifetimeSeconds === undefined ? {} : { maxLifetime: values.maxLifetime }),
-    environmentVariables: toVariableDrafts({
-      ...Object.fromEntries(storedVariables),
-      ...variables?.set,
-    }),
+    values: {
+      ...settings.values,
+      source: source.values,
+      authorizer: authorizer.values,
+      environmentVariables: toVariableDrafts(variables.values),
+    },
+    replaced: [settings, source, authorizer, variables].flatMap(({ replaced }) => replaced),
   };
 }

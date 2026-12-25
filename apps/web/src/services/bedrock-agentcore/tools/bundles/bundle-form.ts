@@ -1,4 +1,5 @@
 import { changedFields } from '../../../../utils/changed-fields';
+import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
 import { formatJson } from '../tools-format';
 import type {
   BundleComponentChanges,
@@ -186,19 +187,41 @@ export function rebaseBundleValues(
   opened: ConfigurationBundle,
   values: BundleFormValues,
   stored: ConfigurationBundle,
-): BundleFormValues {
+): Rebased<BundleFormValues> {
   const storedValues = bundleFormValues(stored);
-  const changed = changedFields(bundleFormValues(opened), values);
+  const rebased = rebaseForm(
+    bundleFormValues(opened),
+    { ...values, commitMessage: '' },
+    storedValues,
+    { name: named('Name'), description: another('description') },
+  );
   const removed = componentChanges(opened, values.components)?.remove ?? [];
   const changedRows = values.components.filter((row) => isChangedRow(opened, row));
   const changedIds = changedRows.map((row) => row.id.trim());
   const keptRows = storedValues.components.filter(
     ({ id }) => !removed.includes(id) && !changedIds.includes(id),
   );
+  const configurationOf = (bundle: ConfigurationBundle, componentId: string) => ({
+    configuration: bundle.components.find(({ id }) => id === componentId)?.configuration ?? null,
+  });
+  const differingIds = changedRows.filter((row) => isChangedRow(stored, row)).map(({ id }) => id);
+  // Only the components that are no longer what the form was opened with
+  const replacedComponents = [...differingIds.map((id) => id.trim()), ...removed]
+    .filter((id) => {
+      const elsewhere = changedFields(configurationOf(opened, id), configurationOf(stored, id));
+      return 'configuration' in elsewhere;
+    })
+    .map((id) =>
+      configurationOf(stored, id).configuration
+        ? `another configuration of the component ${id}`
+        : `no component ${id}`,
+    );
   return {
-    name: changed.name ?? storedValues.name,
-    description: changed.description ?? storedValues.description,
-    commitMessage: values.commitMessage,
-    components: [...keptRows, ...changedRows].map((row, key) => ({ ...row, key })),
+    values: {
+      ...rebased.values,
+      commitMessage: values.commitMessage,
+      components: [...keptRows, ...changedRows].map((row, key) => ({ ...row, key })),
+    },
+    replaced: [...rebased.replaced, ...replacedComponents],
   };
 }

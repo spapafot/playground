@@ -635,6 +635,22 @@ describe('AgentCore runtime routes', () => {
           { authorizer: { type: 'AWS_IAM' }, loaded: { jwt: null } },
           `The inbound authorization of agent ${RUNTIME_NAME} changed since you opened this page.`,
         ],
+        [
+          'idle timeout next to another lifetime',
+          {
+            idleSessionTimeoutSeconds: 120,
+            loaded: { sessionTimes: { idleSessionTimeoutSeconds: 1, maxLifetimeSeconds: 2 } },
+          },
+          `The session times of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'value of a variable that was removed',
+          {
+            environmentVariables: { set: { GONE: 'new' } },
+            loaded: { variableNames: ['GONE'] },
+          },
+          `The environment variables of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
       ])(
         'should refuse a new %s that was built from an old one',
         async (_setting, body, message) => {

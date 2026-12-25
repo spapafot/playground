@@ -335,7 +335,7 @@ describe('Gateway pages', () => {
       // Act
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       expect(
-        await screen.findByText('The inbound authorization changed since you opened this page'),
+        await screen.findByText('The gateway changed since you opened this page'),
       ).toBeVisible();
       expect(scopes).toHaveValue('read');
       expect(screen.getByPlaceholderText('Enter audiences')).toHaveValue('web');
@@ -359,6 +359,47 @@ describe('Gateway pages', () => {
           loaded: { authorizerType: 'CUSTOM_JWT', jwt: after.jwt },
         },
       ]);
+    });
+
+    it('should save the typed authorization although it was switched off elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const after = gateway();
+      const fetchMock = mockApi({
+        ...OTHER_ROUTES,
+        ...changedElsewhere({
+          read: API.gateway(GATEWAY_ID),
+          save: UPDATE,
+          before: { gateway: jwtGateway() },
+          after: { gateway: after },
+          saved: { status: 200, body: { gateway: after } },
+        }),
+      });
+      renderApp(PAGE);
+      await user.type(await screen.findByPlaceholderText('Enter scopes'), 'read');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(
+        await screen.findByText(
+          /It now has: Inbound authorization IAM permissions\. Saving again replaces that with yours\./,
+        ),
+      ).toBeVisible();
+      expect(screen.getByPlaceholderText('Enter scopes')).toHaveValue('read');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText('Gateway lc-agentcore-tools-gw updated.');
+      expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID)).at(-1)).toEqual({
+        authorizer: {
+          type: 'CUSTOM_JWT',
+          discoveryUrl: DISCOVERY_URL,
+          allowedAudiences: [],
+          allowedClients: ['client-1'],
+          allowedScopes: ['read'],
+        },
+        loaded: { authorizerType: 'AWS_IAM', jwt: null },
+      });
     });
   });
 

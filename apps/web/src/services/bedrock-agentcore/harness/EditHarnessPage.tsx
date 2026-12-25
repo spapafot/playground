@@ -6,21 +6,20 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
-import { useLoadedState } from '../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedAlert } from '../components/ChangedAlert';
 import {
   resolveServiceRoleArn,
   type ServiceRoleChoice,
   suggestRoleName,
 } from '../components/service-role';
 import { updateFailure } from '../components/update-failure';
+import { useRebasedForm } from '../components/use-rebased-form';
 import {
   harnessChanges,
-  type HarnessFormValues,
   harnessValuesFrom,
   rebaseHarnessValues,
   ROLE_NAME_PREFIX,
@@ -39,20 +38,16 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   const reportError = useReportError();
   const updateHarness = useUpdateHarness(harness.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(harnessKeys.harness(harness.id), harness);
-  const [values, setValues] = useState<HarnessFormValues>(() => harnessValuesFrom(harness));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: harnessKeys.harness(harness.id),
+    openedWith: harness,
+    toValues: harnessValuesFrom,
+    rebase: rebaseHarnessValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateHarnessChanges(opened, values);
   const detailsPath = harnessPaths.harness(harness.id);
-
-  function change(changes: Partial<HarnessFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   async function resolveRole(role: ServiceRoleChoice): Promise<string> {
     setIsCreatingRole(true);
@@ -90,10 +85,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
           navigate(detailsPath);
         },
         onError: (error) => {
-          const isReloaded = reloadAfter(error, (stored) =>
-            setValues((current) => rebaseHarnessValues(opened, current, stored)),
-          );
-          if (!isReloaded) notify(updateFailure(error, `harness ${harness.name}`));
+          if (!reloadAfter(error)) notify(updateFailure(error, `harness ${harness.name}`));
         },
       },
     );
@@ -119,12 +111,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
             storedHarness={opened}
             defaultRoleName={defaultRoleName}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The harness">
-              The form now holds your changes on top of the current settings. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The harness" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

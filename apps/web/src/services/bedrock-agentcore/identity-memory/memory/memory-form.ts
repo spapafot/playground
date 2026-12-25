@@ -1,4 +1,4 @@
-import { rebaseValues } from '../../components/rebase-values';
+import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
 import { STRATEGY_TYPE_LABELS } from '../identity-memory-format';
 import {
@@ -176,28 +176,55 @@ export function uneditableStrategyNames(memory: Memory): string[] {
     .map((strategy) => strategy.name);
 }
 
-/**
- * The user's changes on top of a memory whose strategies were changed elsewhere: a strategy that
- * is gone loses its row, one that the user removed stays away.
- */
+/** One strategy with the user's changes; null when nothing is left of it. */
+function rebaseStrategyRow(
+  opened: StrategyRow | undefined,
+  edited: StrategyRow | undefined,
+  stored: StrategyRow | undefined,
+): Rebased<StrategyRow> | null {
+  if (!opened) return stored ? { values: stored, replaced: [] } : null;
+  if (!edited) return null;
+  if (stored) {
+    return rebaseForm(opened, edited, stored, {
+      namespace: (namespace) => `${named('Namespace')(namespace)} of strategy ${stored.name}`,
+      description: (text) => `${another('description')(text)} of strategy ${stored.name}`,
+    });
+  }
+  const isUnchanged =
+    opened.namespace === edited.namespace && opened.description === edited.description;
+  if (isUnchanged) return null;
+  // Deleted elsewhere: the user's strategy stays in the form as one to add
+  return { values: { ...edited, existingId: null }, replaced: [`no strategy ${edited.name}`] };
+}
+
+/** The user's changes on top of a memory that was changed elsewhere while the form was open. */
 export function rebaseMemoryValues(
   opened: Memory,
   edited: MemoryFormValues,
   stored: Memory,
-): MemoryFormValues {
+): Rebased<MemoryFormValues> {
   const openedValues = valuesFromMemory(opened);
   const storedValues = valuesFromMemory(stored);
-  const openedRows = new Map(openedValues.strategies.map((row) => [row.key, row]));
-  const editedRows = new Map(edited.strategies.map((row) => [row.key, row]));
-  const strategies = storedValues.strategies.flatMap((row) => {
-    const openedRow = openedRows.get(row.key);
-    const editedRow = editedRows.get(row.key);
-    if (!openedRow) return [row];
-    return editedRow ? [rebaseValues(openedRow, editedRow, row)] : [];
+  const memory = rebaseForm(openedValues, edited, storedValues, {
+    description: another('description'),
+    eventExpiryDays: (days) => `Short-term memory (raw event) expiration ${days}`,
   });
+  const rowOf = (rows: readonly StrategyRow[], id: string) => rows.find(({ key }) => key === id);
+  const ids = new Set(
+    [...storedValues.strategies, ...openedValues.strategies].map((row) => row.key),
+  );
+  const rows = [...ids].flatMap((id) => {
+    const row = rebaseStrategyRow(
+      rowOf(openedValues.strategies, id),
+      rowOf(edited.strategies, id),
+      rowOf(storedValues.strategies, id),
+    );
+    return row ?? [];
+  });
+  const added = edited.strategies.filter((row) => !ids.has(row.key));
   return {
-    ...rebaseValues(openedValues, edited, storedValues),
-    strategies: [...strategies, ...edited.strategies.filter((row) => !row.existingId)],
+    values: { ...memory.values, strategies: [...rows.map(({ values }) => values), ...added] },
+    replaced: [...memory.replaced, ...rows.flatMap(({ replaced }) => replaced)],
   };
 }
 
@@ -309,6 +336,7 @@ export function toUpdateMemoryInput(values: MemoryFormValues, memory: Memory): U
         id: original.id,
         ...(descriptionChanged ? { description: row.description } : {}),
         ...(namespaceChanged ? { namespaces: [namespace] } : {}),
+        loaded: { description: original.description, namespaces: original.namespaces },
       },
     ];
   });

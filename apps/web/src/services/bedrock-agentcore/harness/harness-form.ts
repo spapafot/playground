@@ -1,6 +1,11 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { rebaseValues } from '../components/rebase-values';
-import { serviceRoleError, type ServiceRoleChoice } from '../components/service-role';
+import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  storedRoleText,
+} from '../components/service-role';
+import { formatModel } from './harness-format';
 import type {
   CreateHarnessInput,
   Harness,
@@ -151,6 +156,7 @@ export function harnessChanges(opened: Harness, values: HarnessFormValues): Harn
     { memory: toMemory(values) },
   );
   const loaded = {
+    ...(changed.modelId !== undefined ? { model: opened.model } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: opened.systemPrompt } : {}),
     ...(memory ? { memory: opened.memory } : {}),
   };
@@ -167,25 +173,42 @@ export function harnessChanges(opened: Harness, values: HarnessFormValues): Harn
   };
 }
 
+const MEMORY_TEXTS: Record<HarnessMemoryType, string> = {
+  MANAGED: 'a managed memory',
+  EXISTING: 'an existing memory',
+  DISABLED: 'no memory',
+};
+
 /** The user's changes on top of a harness that was changed elsewhere while the form was open. */
 export function rebaseHarnessValues(
   opened: Harness,
   values: HarnessFormValues,
   stored: Harness,
-): HarnessFormValues {
+): Rebased<HarnessFormValues> {
   const openedValues = harnessValuesFrom(opened);
   const storedValues = harnessValuesFrom(stored);
   const removed = openedValues.toolKeys.filter((key) => !values.toolKeys.includes(key));
   const added = values.toolKeys.filter((key) => !openedValues.toolKeys.includes(key));
-  const hasNewMemory =
-    values.memoryType !== openedValues.memoryType || values.memoryArn !== openedValues.memoryArn;
+  const rebased = rebaseForm(
+    openedValues,
+    values,
+    storedValues,
+    {
+      modelId: () => `Model ${formatModel(stored.model)}`,
+      systemPrompt: another('system prompt'),
+      memoryType: (type) => MEMORY_TEXTS[type],
+      memoryArn: named('Memory resource'),
+      role: storedRoleText,
+      maxIterations: named('Maximum iterations'),
+      maxTokens: named('Maximum tokens'),
+      timeout: named('Timeout'),
+    },
+    [{ kind: 'memoryType', fields: ['memoryArn'] }],
+  );
+  // Tools were added and removed one by one
+  const kept = storedValues.toolKeys.filter((key) => !removed.includes(key));
   return {
-    ...rebaseValues(openedValues, values, storedValues),
-    // The type and the memory belong together, and tools were added and removed one by one
-    memoryType: hasNewMemory ? values.memoryType : storedValues.memoryType,
-    memoryArn: hasNewMemory ? values.memoryArn : storedValues.memoryArn,
-    toolKeys: [
-      ...new Set([...storedValues.toolKeys.filter((key) => !removed.includes(key)), ...added]),
-    ],
+    ...rebased,
+    values: { ...rebased.values, toolKeys: [...new Set([...kept, ...added])] },
   };
 }

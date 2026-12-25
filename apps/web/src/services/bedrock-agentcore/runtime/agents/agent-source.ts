@@ -1,3 +1,5 @@
+import { named, type Rebased, rebaseForm } from '../../components/rebase-form';
+import { formatCodeRuntime } from '../runtime-format';
 import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-types';
 
 // AgentCore's rule for the ECR image URI, and S3's for an object
@@ -51,6 +53,36 @@ export function agentSourceValues(
     codeRuntime: code?.runtime ?? DEFAULT_CODE_RUNTIME,
     entryPoint: (code?.entryPoint ?? []).join(' '),
   };
+}
+
+/** The user's changes on top of a source that was changed elsewhere while the form was open. */
+export function rebaseAgentSource(
+  opened: AgentSourceValues,
+  edited: AgentSourceValues,
+  stored: AgentSourceValues,
+): Rebased<AgentSourceValues> {
+  const isStoredCode = stored.type === 'CODE';
+  return rebaseForm(
+    opened,
+    edited,
+    stored,
+    {
+      type: () => `Source type ${isStoredCode ? 'Code in Amazon S3' : 'Container image'}`,
+      containerUri: named('Container image URI'),
+      codeUri: named('S3 URI'),
+      codeVersionId: named('Object version'),
+      ...(isStoredCode
+        ? { codeRuntime: (runtime: string) => `Runtime ${formatCodeRuntime(runtime)}` }
+        : {}),
+      entryPoint: named('Entry point'),
+    },
+    [
+      {
+        kind: 'type',
+        fields: ['containerUri', 'codeUri', 'codeVersionId', 'codeRuntime', 'entryPoint'],
+      },
+    ],
+  );
 }
 
 function entryPointParts(text: string): string[] {

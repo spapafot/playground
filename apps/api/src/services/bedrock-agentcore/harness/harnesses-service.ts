@@ -93,18 +93,24 @@ export interface CreateHarnessInput {
   timeoutSeconds?: number;
 }
 
+export interface HarnessToolChanges {
+  add: HarnessToolInput[];
+  /** Keys of tools. */
+  remove: string[];
+}
+
 /** Only what the user changed. The harness keeps every other setting. */
 export interface UpdateHarnessInput {
   roleArn?: string;
   modelId?: string;
   systemPrompt?: string;
-  tools?: { add: HarnessToolInput[]; remove: string[] };
+  tools?: HarnessToolChanges;
   memory?: HarnessMemoryInput;
   maxIterations?: number;
   maxTokens?: number;
   timeoutSeconds?: number;
   /** The texts and choices that the page was opened with, as the harness route answers them. */
-  loaded?: { systemPrompt?: string; memory?: unknown };
+  loaded?: { model?: unknown; systemPrompt?: string; memory?: unknown };
 }
 
 function toHarnessSummaryDto(harness: Harness | HarnessSummary): HarnessSummaryDto {
@@ -224,6 +230,18 @@ function toTools(context: AgentCoreContext, tools: HarnessToolInput[]): Promise<
   return Promise.all(tools.map((tool) => toTool(context, tool)));
 }
 
+/** A tool that was also added elsewhere meanwhile is not added twice. */
+async function withToolChanges(
+  context: AgentCoreContext,
+  current: HarnessTool[],
+  { add, remove }: HarnessToolChanges,
+): Promise<HarnessTool[]> {
+  const kept = current.filter((tool) => !remove.includes(toolKey(tool)));
+  const keptKeys = new Set(kept.map(toolKey));
+  const added = await toTools(context, add);
+  return [...kept, ...added.filter((tool) => !keptKeys.has(toolKey(tool)))];
+}
+
 /** `stored` keeps the actor and the retrieval settings when only the memory is another one. */
 function toMemoryConfiguration(
   memory: HarnessMemoryInput,
@@ -300,7 +318,11 @@ export async function updateHarness(
   input: UpdateHarnessInput,
 ): Promise<HarnessDto> {
   const current = await readHarness(context, id);
-  const { name, systemPrompt, memory } = toHarnessDto(current);
+  const { name, model, systemPrompt, memory } = toHarnessDto(current);
+  if (input.modelId) {
+    // A model of another provider comes with a key and an address, which would be lost
+    assertLoadedState(`The model of harness ${name}`, input.loaded?.model, model);
+  }
   if (input.systemPrompt !== undefined) {
     assertLoadedState(
       `The system prompt of harness ${name}`,
@@ -311,10 +333,7 @@ export async function updateHarness(
   if (input.memory) {
     assertLoadedState(`The memory of harness ${name}`, input.loaded?.memory, memory);
   }
-  const tools = input.tools && [
-    ...(current.tools ?? []).filter((tool) => !input.tools?.remove.includes(toolKey(tool))),
-    ...(await toTools(context, input.tools.add)),
-  ];
+  const tools = input.tools && (await withToolChanges(context, current.tools ?? [], input.tools));
   const { harness } = await context.control().send(
     new UpdateHarnessCommand({
       harnessId: id,

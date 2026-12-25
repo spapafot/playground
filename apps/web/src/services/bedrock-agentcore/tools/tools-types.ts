@@ -178,12 +178,8 @@ export interface UpdateTargetInput {
   description?: string;
   configuration?: TargetConfigurationChanges;
   outboundAuth?: OutboundAuthInput;
-  /** What the page was opened with, for the settings that are saved as a whole. */
-  loaded?: {
-    toolSchema?: unknown[] | null;
-    openApiSchema?: string | null;
-    outboundAuth?: OutboundAuth[];
-  };
+  /** What the form was opened with. A save is refused when one of the two changed since. */
+  loaded?: Pick<Target, 'configuration' | 'outboundAuth'>;
 }
 
 export interface BundleComponent {

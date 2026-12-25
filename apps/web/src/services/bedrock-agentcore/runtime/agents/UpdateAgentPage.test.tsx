@@ -146,7 +146,7 @@ describe('UpdateAgentPage', () => {
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
     expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
-    expect(screen.getByText(/your changes on top of version 3/)).toBeVisible();
+    expect(screen.getByText(/It now has: Source type Code in Amazon S3; S3 URI/)).toBeVisible();
     expect(screen.getByPlaceholderText('Enter or choose an image URI')).toHaveValue(IMAGE_URI);
     expect(screen.getByDisplayValue('ELSEWHERE')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Update agent' }));

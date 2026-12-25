@@ -2,6 +2,7 @@ import type { KeyValuePairsProps } from '@cloudscape-design/components/key-value
 import type { RadioGroupProps } from '@cloudscape-design/components/radio-group';
 
 import { EMPTY_VALUE } from '../../../config';
+import { type FieldTexts, named } from './rebase-form';
 import { formatList, splitList } from './value-lists';
 
 const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
@@ -37,6 +38,20 @@ export interface JwtFormValues {
   allowedClients: string;
   allowedScopes: string;
 }
+
+export const JWT_FIELDS = [
+  'discoveryUrl',
+  'allowedAudiences',
+  'allowedClients',
+  'allowedScopes',
+] as const satisfies (keyof JwtFormValues)[];
+
+export const JWT_TEXTS: FieldTexts<JwtFormValues> = {
+  discoveryUrl: named('Discovery URL'),
+  allowedAudiences: named('Allowed audiences'),
+  allowedClients: named('Allowed clients'),
+  allowedScopes: named('Allowed scopes'),
+};
 
 export interface JwtFormErrors {
   discoveryUrl: string | null;
@@ -118,6 +133,10 @@ const AUTHORIZER_LABELS: Record<string, string> = {
 export function formatAuthorizer(type: string | null): string {
   if (!type) return EMPTY_VALUE;
   return AUTHORIZER_LABELS[type] ?? type;
+}
+
+export function authorizerText(type: string): string {
+  return `Inbound authorization ${formatAuthorizer(type)}`;
 }
 
 /** The rows of a details page. */

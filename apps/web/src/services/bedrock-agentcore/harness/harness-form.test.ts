@@ -88,6 +88,19 @@ describe('harness form', () => {
     expect(errors.maxTokens).toBe('Enter a whole number of 1 or more.');
   });
 
+  it('should tell which model the form was opened with and name another one', () => {
+    const opened = createHarness();
+    const values = { ...harnessValuesFrom(opened), modelId: 'mine' };
+    const stored = createHarness({ model: { provider: 'OPENAI', modelId: 'gpt-theirs' } });
+    expect(harnessChanges(opened, values)).toEqual({
+      modelId: 'mine',
+      loaded: { model: opened.model },
+    });
+    expect(rebaseHarnessValues(opened, values, stored).replaced).toEqual([
+      expect.stringMatching(/^Model gpt-theirs/),
+    ]);
+  });
+
   it("should put the user's changes on top of a harness that was changed elsewhere", () => {
     const opened = createHarness();
     const values = {
@@ -104,7 +117,9 @@ describe('harness form', () => {
         { key: 'agentcore_gateway:g', type: 'agentcore_gateway', name: 'g', arn: null },
       ],
     });
-    expect(rebaseHarnessValues(opened, values, stored)).toMatchObject({
+    const { values: rebased, replaced } = rebaseHarnessValues(opened, values, stored);
+    expect(replaced).toEqual(['another system prompt']);
+    expect(rebased).toMatchObject({
       systemPrompt: 'Mine',
       maxIterations: '5',
       memoryType: 'DISABLED',

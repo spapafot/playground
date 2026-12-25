@@ -108,6 +108,9 @@ export interface UpdateAgentRuntimeInput extends Partial<
     source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
     network?: Pick<AgentRuntime, 'networkMode' | 'vpc'>;
     jwt?: JwtAuthorizer | null;
+    sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
+    /** Names of variables whose value the user changed. */
+    variableNames?: string[];
   };
 }
 

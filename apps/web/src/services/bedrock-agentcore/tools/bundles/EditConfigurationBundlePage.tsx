@@ -6,20 +6,19 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { toolsPaths } from '../tools-paths';
 import { toolsKeys, useConfigurationBundle, useUpdateConfigurationBundle } from '../tools-queries';
 import type { ConfigurationBundle } from '../tools-types';
 import {
   bundleChanges,
-  type BundleFormValues,
   bundleFormValues,
   hasBundleErrors,
   rebaseBundleValues,
@@ -32,12 +31,12 @@ function EditBundleForm({ bundle }: { bundle: ConfigurationBundle }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateBundle = useUpdateConfigurationBundle(bundle.id);
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(toolsKeys.bundle(bundle.id), bundle);
-  const [values, setValues] = useState<BundleFormValues>(() => bundleFormValues(bundle));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: toolsKeys.bundle(bundle.id),
+    openedWith: bundle,
+    toValues: bundleFormValues,
+    rebase: rebaseBundleValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateBundleChanges(opened, values);
   const detailsPath = toolsPaths.bundle(bundle.id);
@@ -57,10 +56,8 @@ function EditBundleForm({ bundle }: { bundle: ConfigurationBundle }) {
         navigate(detailsPath);
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) => rebaseBundleValues(opened, current, stored)),
-        );
-        if (!isReloaded) notify(updateFailure(error, `configuration bundle ${bundle.name}`));
+        if (!reloadAfter(error))
+          notify(updateFailure(error, `configuration bundle ${bundle.name}`));
       },
     });
   }
@@ -84,18 +81,13 @@ function EditBundleForm({ bundle }: { bundle: ConfigurationBundle }) {
         <SpaceBetween size="l">
           <BundleFormFields
             values={values}
-            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            onChange={change}
             errors={hasSubmitted ? errors : null}
             commitMessageLabel="Commit message"
             commitMessageDescription="Describes what this version changes."
             needsComponent={opened.components.length > 0}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The configuration bundle">
-              The form now holds your changes on top of the newest version. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The configuration bundle" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

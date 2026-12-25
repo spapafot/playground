@@ -1,20 +1,19 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { changedFields } from '../../../../utils/changed-fields';
-import { rebaseValues } from '../../components/rebase-values';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import {
@@ -23,26 +22,26 @@ import {
   useUpdateOAuthClient,
 } from '../identity-memory-queries';
 import type { OAuthClient } from '../identity-memory-types';
-import { OAuthClientFields } from './OAuthClientFields';
 import {
   formValuesFromClient,
   hasOAuthClientFormErrors,
-  type OAuthClientFormValues,
+  rebaseOAuthClientValues,
   toUpdateOAuthClientInput,
   validateOAuthClientForm,
 } from './oauth-client-form';
+import { OAuthClientFields } from './OAuthClientFields';
 
 /** The client ID, the secret and the provider belong together: a save sends all of them. */
 function EditForm({ client }: { client: OAuthClient }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateClient = useUpdateOAuthClient(client.name);
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(identityMemoryKeys.oauthClient(client.name), client);
-  const [values, setValues] = useState<OAuthClientFormValues>(() => formValuesFromClient(client));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: identityMemoryKeys.oauthClient(client.name),
+    openedWith: client,
+    toValues: formValuesFromClient,
+    rebase: rebaseOAuthClientValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateOAuthClientForm(values, opened);
   const detailsPath = identityMemoryPaths.oauthClient(client.name);
@@ -62,10 +61,7 @@ function EditForm({ client }: { client: OAuthClient }) {
         navigate(detailsPath);
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) => rebaseValues(openedValues, current, formValuesFromClient(stored))),
-        );
-        if (!isReloaded) notify(updateFailure(error, `OAuth client ${client.name}`));
+        if (!reloadAfter(error)) notify(updateFailure(error, `OAuth client ${client.name}`));
       },
     });
   }
@@ -97,15 +93,10 @@ function EditForm({ client }: { client: OAuthClient }) {
           <OAuthClientFields
             values={values}
             errors={hasSubmitted ? errors : null}
-            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            onChange={change}
             storedClient={opened}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The OAuth client">
-              The form now holds your changes on top of the new configuration. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The OAuth client" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

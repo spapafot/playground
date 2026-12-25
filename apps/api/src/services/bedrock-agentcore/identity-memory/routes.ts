@@ -160,6 +160,10 @@ const updateMemorySchema = z.object({
         id: z.string().min(1),
         description: z.string().max(MAX_MEMORY_DESCRIPTION_LENGTH).optional(),
         namespaces: namespacesSchema.optional(),
+        /** The strategy that the page was opened with, as the memory's route answers it. */
+        loaded: z
+          .object({ description: z.string().nullable(), namespaces: z.array(z.string()) })
+          .optional(),
       }),
     )
     .optional(),

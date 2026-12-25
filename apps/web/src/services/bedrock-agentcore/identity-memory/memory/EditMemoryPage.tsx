@@ -1,25 +1,24 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { identityMemoryKeys, useMemory, useUpdateMemory } from '../identity-memory-queries';
 import type { Memory } from '../identity-memory-types';
 import {
   hasMemoryFormErrors,
-  type MemoryFormValues,
   rebaseMemoryValues,
   toUpdateMemoryInput,
   validateMemoryForm,
@@ -32,12 +31,12 @@ function EditForm({ memory }: { memory: Memory }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateMemory = useUpdateMemory(memory.id);
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(identityMemoryKeys.memory(memory.id), memory);
-  const [values, setValues] = useState<MemoryFormValues>(() => valuesFromMemory(memory));
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: identityMemoryKeys.memory(memory.id),
+    openedWith: memory,
+    toValues: valuesFromMemory,
+    rebase: rebaseMemoryValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateMemoryForm(values, opened);
   const detailsPath = identityMemoryPaths.memoryDetails(memory.id);
@@ -57,10 +56,7 @@ function EditForm({ memory }: { memory: Memory }) {
         navigate(detailsPath);
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) => rebaseMemoryValues(opened, current, stored)),
-        );
-        if (!isReloaded) notify(updateFailure(error, `memory ${memory.name}`));
+        if (!reloadAfter(error)) notify(updateFailure(error, `memory ${memory.name}`));
       },
     });
   }
@@ -81,15 +77,10 @@ function EditForm({ memory }: { memory: Memory }) {
           <MemoryFields
             values={values}
             errors={hasSubmitted ? errors : null}
-            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            onChange={change}
             storedMemory={opened}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The memory">
-              A strategy that you changed was deleted, so its row is gone. The form now holds your
-              other changes on top of the new memory. Check them and save again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The memory" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

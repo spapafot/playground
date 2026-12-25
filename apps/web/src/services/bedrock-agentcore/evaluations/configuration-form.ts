@@ -1,7 +1,12 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { rebaseValues } from '../components/rebase-values';
-import { serviceRoleError, type ServiceRoleChoice } from '../components/service-role';
+import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  storedRoleText,
+} from '../components/service-role';
 import { parseLines } from '../identity-memory/identity-memory-format';
+import { FILTER_OPERATOR_LABELS } from './evaluations-format';
 import type {
   CreateEvaluationConfigurationInput,
   EvaluationConfiguration,
@@ -255,20 +260,33 @@ export function validateConfigurationChanges(
   };
 }
 
+function filterText({ key, operator, value }: FilterRow): string {
+  return `${key} ${FILTER_OPERATOR_LABELS[operator].toLowerCase()} ${value}`;
+}
+
 /** The user's changes on top of a configuration that was changed elsewhere meanwhile. */
 export function rebaseConfigurationValues(
   opened: EvaluationConfiguration,
   values: ConfigurationFormValues,
   stored: EvaluationConfiguration,
-): ConfigurationFormValues {
-  const openedValues = configurationFormValues(opened);
+): Rebased<ConfigurationFormValues> {
   const storedValues = configurationFormValues(stored);
-  const changed = changedFields(openedValues, values);
-  // The choice and the text below it belong together
-  const logGroups = 'logGroups' in changed || 'logGroupChoice' in changed ? values : storedValues;
-  return {
-    ...rebaseValues(openedValues, values, storedValues),
-    logGroupChoice: logGroups.logGroupChoice,
-    logGroups: logGroups.logGroups,
-  };
+  const logGroupsLabel =
+    storedValues.logGroupChoice === 'NAMES' ? 'Log group names' : 'Log group name prefixes';
+  return rebaseForm(
+    configurationFormValues(opened),
+    values,
+    storedValues,
+    {
+      description: another('description'),
+      serviceName: named('Service name'),
+      logGroups: (text) => named(logGroupsLabel)(parseLines(text)),
+      evaluatorIds: named('Evaluators'),
+      samplingPercentage: named('Sampling percentage'),
+      sessionTimeout: named('Session timeout'),
+      filters: (filters) => named('Filters')(filters.map(filterText)),
+      role: storedRoleText,
+    },
+    [{ kind: 'logGroupChoice', fields: ['logGroups'] }],
+  );
 }

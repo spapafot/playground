@@ -328,11 +328,20 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
       const readMemory = async () => (await sendLive(path)).body?.memory as MemoryDto;
       try {
         const active = await waitFor(readMemory, (memory) => memory.status === 'ACTIVE');
-        const strategyId = active.strategies[0]?.id ?? '';
+        const [{ id: strategyId = '', description = null, namespaces = [] } = {}] =
+          active.strategies;
+        const loaded = { description, namespaces };
 
         // Act
         const saved = await sendLive(path, 'PATCH', { description: 'Second' });
         const afterSave = await waitFor(readMemory, (memory) => memory.status === 'ACTIVE');
+        const described = await sendLive(path, 'PATCH', {
+          modifyStrategies: [{ id: strategyId, description: 'Changed', loaded }],
+        });
+        const afterDescribed = await waitFor(readMemory, (memory) => memory.status === 'ACTIVE');
+        const outdated = await sendLive(path, 'PATCH', {
+          modifyStrategies: [{ id: strategyId, namespaces: ['/mine/{actorId}'], loaded }],
+        });
         await sendLive(path, 'PATCH', { deleteStrategyIds: [strategyId] });
         const refused = await sendLive(path, 'PATCH', {
           modifyStrategies: [{ id: strategyId, description: 'Changed' }],
@@ -345,6 +354,9 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
           eventExpiryDays: 3,
           strategies: [{ id: strategyId, name: 'Facts' }],
         });
+        expect(described.status, JSON.stringify(described.body)).toBe(HTTP_OK);
+        expect(afterDescribed.strategies).toMatchObject([{ description: 'Changed', namespaces }]);
+        expect(outdated.status).toBe(HTTP_CONFLICT);
         expect(refused.status).toBe(HTTP_CONFLICT);
         expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
       } finally {

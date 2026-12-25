@@ -207,7 +207,13 @@ describe('Memory', () => {
           addStrategies: [
             { type: 'SEMANTIC', name: 'SemanticMemory2', namespaces: [SEMANTIC_NAMESPACE] },
           ],
-          modifyStrategies: [{ id: 'Semantic-bghfccas0a', namespaces: ['/facts/{actorId}'] }],
+          modifyStrategies: [
+            {
+              id: 'Semantic-bghfccas0a',
+              namespaces: ['/facts/{actorId}'],
+              loaded: { description: null, namespaces: [SEMANTIC_NAMESPACE] },
+            },
+          ],
           deleteStrategyIds: ['UserPref-nm8w4odqoi'],
         },
       ]);
@@ -255,7 +261,7 @@ describe('Memory', () => {
       expect(await screen.findByText(/EpisodesOfTheTeam. Saving keeps them/)).toBeVisible();
     });
 
-    it('should keep the other changes when a changed strategy was deleted elsewhere', async () => {
+    it('should add a changed strategy again after it was deleted elsewhere', async () => {
       // Arrange
       const user = userEvent.setup();
       const before = createMemory();
@@ -281,13 +287,15 @@ describe('Memory', () => {
       expect(
         await screen.findByText('The memory changed since you opened this page'),
       ).toBeVisible();
-      expect(screen.getAllByRole('textbox', { name: 'Namespace' })).toHaveLength(1);
+      const name = before.strategies[0]?.name ?? '';
+      expect(screen.getByText(new RegExp(`It now has: no strategy ${name}\\.`))).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Assert
       expect(await screen.findByText('Memory lc_memory is being updated.')).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PATCH', API.memory(MEMORY_ID)).at(-1)).toEqual({
+      expect(getRequestBodies(fetchMock, 'PATCH', API.memory(MEMORY_ID)).at(-1)).toMatchObject({
         eventExpiryDays: 60,
+        addStrategies: [{ type: 'SEMANTIC', name, namespaces: ['/facts/{actorId}'] }],
       });
     });
   });

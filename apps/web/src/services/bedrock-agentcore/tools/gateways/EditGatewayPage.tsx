@@ -6,28 +6,27 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
-import { useLoadedState } from '../../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { rebaseValues } from '../../components/rebase-values';
+import { ChangedAlert } from '../../components/ChangedAlert';
 import {
   resolveServiceRoleArn,
   type ServiceRoleChoice,
   suggestRoleName,
 } from '../../components/service-role';
 import { updateFailure } from '../../components/update-failure';
+import { useRebasedForm } from '../../components/use-rebased-form';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { toolsKeys, useGateway, useUpdateGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
 import {
   gatewayChanges,
-  type GatewayFormValues,
   gatewayFormValues,
+  rebaseGatewayValues,
   toUpdateGatewayInput,
   validateGatewayChanges,
 } from './gateway-form';
@@ -41,13 +40,13 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateGateway = useUpdateGateway(gateway.id);
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(toolsKeys.gateway(gateway.id), gateway);
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: toolsKeys.gateway(gateway.id),
+    openedWith: gateway,
+    toValues: gatewayFormValues,
+    rebase: rebaseGatewayValues,
+  });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [values, setValues] = useState<GatewayFormValues>(() => gatewayFormValues(gateway));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isResolvingRole, setIsResolvingRole] = useState(false);
   const errors = validateGatewayChanges(opened, values);
@@ -58,9 +57,7 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
     try {
       const roleArn = await resolveServiceRoleArn(role);
       // A retry after a failed save reuses the role instead of creating it again
-      if (role.mode === 'new') {
-        setValues((current) => ({ ...current, role: { mode: 'existing', roleArn } }));
-      }
+      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
       return roleArn;
     } finally {
       setIsResolvingRole(false);
@@ -89,12 +86,7 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
         navigate(toolsPaths.gateway(updated.id));
       },
       onError: (error) => {
-        const isReloaded = reloadAfter(error, (stored) =>
-          setValues((current) =>
-            rebaseValues(gatewayFormValues(opened), current, gatewayFormValues(stored)),
-          ),
-        );
-        if (!isReloaded) notify(updateFailure(error, `gateway ${gateway.name}`));
+        if (!reloadAfter(error)) notify(updateFailure(error, `gateway ${gateway.name}`));
       },
     });
   }
@@ -114,17 +106,12 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
         <SpaceBetween size="l">
           <GatewayFormFields
             values={values}
-            onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+            onChange={change}
             errors={hasSubmitted ? errors : null}
             defaultRoleName={defaultRoleName}
             storedGateway={opened}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The inbound authorization">
-              The form now holds your changes on top of the new authorization. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The gateway" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

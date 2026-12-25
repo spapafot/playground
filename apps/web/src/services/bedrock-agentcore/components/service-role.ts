@@ -10,6 +10,13 @@ export {
   suggestRoleName,
 } from '../../../components/service-role';
 
+/** Names the role of a stored resource in the alert of a refused save. */
+export function storedRoleText(role: ServiceRoleChoice): string {
+  return role.mode === 'existing' && role.roleArn
+    ? `Service role ${role.roleArn}`
+    : 'no Service role';
+}
+
 /** What a new role must be allowed to do. */
 export interface ServiceRoleDetails {
   /** A browser's execution role may write its session recordings under this location. */

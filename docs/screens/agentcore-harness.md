@@ -40,7 +40,7 @@ Routes `/bedrock-agentcore/harnesses/create` and `/bedrock-agentcore/harnesses/<
 - **Permissions:** the shared service role field; new roles are named `AmazonBedrockAgentCoreHarnessRole_<suffix>`.
 - **Limits:** "Maximum iterations" (75), "Maximum tokens - optional", "Timeout" (3600, in seconds). The numbers are the service's defaults.
 - Footer "Cancel", "Create harness" / "Save changes". Flash "Harness <name> created." / "Harness <name> updated." and the details page.
-- Edit sends only what the user changed, tools one by one. The system prompt and the memory are compared with the harness as it is now: when one of them changed since the page was opened, nothing is saved, the alert "The harness changed since you opened this page" shows, and the next save goes through. A harness with a model of another provider shows which one it is; a model of Amazon Bedrock takes its place.
+- Edit sends only what the user changed, tools one by one. The system prompt, the model and the memory are compared with the harness as it is now: when one of them changed since the page was opened, nothing is saved, the alert "The harness changed since you opened this page" names every stored value that the next save replaces, and the next save goes through. A tool that was also added elsewhere is not added twice. A harness with a model of another provider shows which one it is; a model of Amazon Bedrock takes its place.
 
 ## Harness details
 

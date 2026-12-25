@@ -1,7 +1,19 @@
 import { changedFields } from '../../../../utils/changed-fields';
-import { rebaseValues } from '../../components/rebase-values';
+import {
+  another,
+  type FormUnit,
+  named,
+  type Rebased,
+  rebaseForm,
+} from '../../components/rebase-form';
 import { formatList, splitList } from '../../components/value-lists';
-import { formatJson, formatJsonText } from '../tools-format';
+import {
+  formatApiKeyLocation,
+  formatJson,
+  formatJsonText,
+  formatOutboundAuth,
+  formatTargetType,
+} from '../tools-format';
 import type {
   ApiKeyLocation,
   CreateTargetInput,
@@ -214,6 +226,11 @@ export function hasInlineSchema({ configuration }: Target): boolean {
   return configuration.type !== 'OPEN_API_SCHEMA' || configuration.openApiSchema !== null;
 }
 
+/** False once the target was given another type elsewhere and the form holds the user's one. */
+export function isStoredType({ configuration }: Target, values: TargetFormValues): boolean {
+  return configuration.type === values.targetType;
+}
+
 /** Whether the form has fields for the outbound auth of a stored target. */
 export function hasEditableAuth({ configuration, outboundAuth }: Target): boolean {
   const [auth, ...others] = outboundAuth;
@@ -284,7 +301,7 @@ function changedConfiguration(
 }
 
 function changedAuth(opened: Target, values: TargetFormValues): OutboundAuthInput | undefined {
-  if (!hasEditableAuth(opened)) return undefined;
+  if (isStoredType(opened, values) && !hasEditableAuth(opened)) return undefined;
   const auth = toOutboundAuth(values);
   const { changed } = changedFields(
     { changed: toOutboundAuth(targetFormValues(opened)) },
@@ -299,21 +316,15 @@ export function targetChanges(opened: Target, values: TargetFormValues): UpdateT
   const { name, description } = changedFields(openedValues, values);
   const configuration = changedConfiguration(openedValues, values);
   const outboundAuth = changedAuth(opened, values);
-  const loaded = {
-    ...(configuration?.type === 'LAMBDA' && configuration.toolSchema
-      ? { toolSchema: opened.configuration.toolSchema }
-      : {}),
-    ...(configuration?.type === 'OPEN_API_SCHEMA'
-      ? { openApiSchema: opened.configuration.openApiSchema }
-      : {}),
-    ...(outboundAuth ? { outboundAuth: opened.outboundAuth } : {}),
-  };
   return {
     ...(name === undefined ? {} : { name }),
     ...(description === undefined ? {} : { description }),
     ...(configuration ? { configuration } : {}),
     ...(outboundAuth ? { outboundAuth } : {}),
-    ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
+    // What a target calls and the credentials for it make sense only together
+    ...(configuration || outboundAuth
+      ? { loaded: { configuration: opened.configuration, outboundAuth: opened.outboundAuth } }
+      : {}),
   };
 }
 
@@ -338,28 +349,59 @@ export function validateTargetChanges(opened: Target, values: TargetFormValues):
   };
 }
 
+const AUTH_FIELDS = [
+  'providerArn',
+  'scopes',
+  'apiKeyLocation',
+  'parameterName',
+  'prefix',
+] as const satisfies (keyof TargetFormValues)[];
+
+const TARGET_UNITS: FormUnit<TargetFormValues>[] = [
+  { kind: 'openApiAuth', fields: AUTH_FIELDS },
+  { kind: 'mcpAuth', fields: AUTH_FIELDS },
+  {
+    kind: 'targetType',
+    fields: [
+      'lambdaArn',
+      'toolSchema',
+      'openApiSchema',
+      'endpoint',
+      'openApiAuth',
+      'mcpAuth',
+      ...AUTH_FIELDS,
+    ],
+  },
+];
+
 /** The user's changes on top of a target that was changed elsewhere while the form was open. */
 export function rebaseTargetValues(
   opened: Target,
   values: TargetFormValues,
   stored: Target,
-): TargetFormValues {
-  const storedValues = targetFormValues(stored);
-  const rebased = {
-    ...rebaseValues(targetFormValues(opened), values, storedValues),
-    targetType: storedValues.targetType,
-  };
-  // The fields of the outbound auth belong together
-  const { openApiAuth, mcpAuth, providerArn, scopes, apiKeyLocation, parameterName, prefix } =
-    changedAuth(opened, values) ? values : storedValues;
-  return {
-    ...rebased,
-    openApiAuth,
-    mcpAuth,
-    providerArn,
-    scopes,
-    apiKeyLocation,
-    parameterName,
-    prefix,
-  };
+): Rebased<TargetFormValues> {
+  const authText = (type: string) => `Outbound auth ${formatOutboundAuth(type)}`;
+  const { type } = stored.configuration;
+  return rebaseForm(
+    targetFormValues(opened),
+    values,
+    targetFormValues(stored),
+    {
+      name: named('Target name'),
+      description: another('description'),
+      targetType: (targetType) => `Target type ${formatTargetType(targetType)}`,
+      lambdaArn: named('Lambda ARN'),
+      toolSchema: another('tool schema'),
+      openApiSchema: another('OpenAPI schema'),
+      endpoint: named('MCP endpoint'),
+      ...(type === 'OPEN_API_SCHEMA' ? { openApiAuth: authText } : {}),
+      ...(type === 'MCP_SERVER' ? { mcpAuth: authText } : {}),
+      providerArn: named('Credential provider ARN'),
+      scopes: named('Scopes'),
+      apiKeyLocation: (location) => `Location ${formatApiKeyLocation(location)}`,
+      parameterName: named('Parameter name'),
+      prefix: named('Prefix'),
+    },
+    TARGET_UNITS,
+  );
 }

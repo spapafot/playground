@@ -1,6 +1,9 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import {
   type AuthorizerInput,
+  authorizerText,
+  JWT_FIELDS,
+  JWT_TEXTS,
   type JwtFormErrors,
   type JwtFormValues,
   jwtFormValues,
@@ -8,7 +11,12 @@ import {
   toJwtAuthorizerInput,
   validateJwt,
 } from '../../components/jwt-authorizer';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
+import { another, type Rebased, rebaseForm } from '../../components/rebase-form';
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  storedRoleText,
+} from '../../components/service-role';
 import type { Gateway, UpdateGatewayInput } from '../tools-types';
 
 export const GATEWAY_NAME_CONSTRAINT =
@@ -124,6 +132,26 @@ export function validateGatewayChanges(
       : NO_JWT_ERRORS),
     role: changes.role ? serviceRoleError(changes.role) : null,
   };
+}
+
+/** The user's changes on top of a gateway that was changed elsewhere while the form was open. */
+export function rebaseGatewayValues(
+  opened: Gateway,
+  values: GatewayFormValues,
+  stored: Gateway,
+): Rebased<GatewayFormValues> {
+  return rebaseForm(
+    gatewayFormValues(opened),
+    values,
+    gatewayFormValues(stored),
+    {
+      description: another('description'),
+      authorizerType: authorizerText,
+      ...JWT_TEXTS,
+      role: storedRoleText,
+    },
+    [{ kind: 'authorizerType', fields: JWT_FIELDS }],
+  );
 }
 
 export function toUpdateGatewayInput(

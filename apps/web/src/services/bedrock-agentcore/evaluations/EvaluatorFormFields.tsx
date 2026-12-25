@@ -19,6 +19,7 @@ import {
   type EvaluatorFormErrors,
   type EvaluatorFormValues,
   type EvaluatorKind,
+  KIND_LABELS,
   NAME_CONSTRAINT,
   placeholdersOf,
   type RatingLevelRow,
@@ -280,12 +281,12 @@ function KindField({ kind, onChange }: { kind: EvaluatorKind; onChange: FieldsPr
         items={[
           {
             value: 'JUDGE',
-            label: 'LLM as a judge',
+            label: KIND_LABELS.JUDGE,
             description: 'A model rates the agent by your instructions.',
           },
           {
             value: 'LAMBDA',
-            label: 'Code-based',
+            label: KIND_LABELS.LAMBDA,
             description: 'A Lambda function rates the agent.',
           },
         ]}

@@ -290,6 +290,47 @@ describe('Edit evaluator', () => {
     ]);
   });
 
+  it('should save the whole judge when the evaluator was given a function elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const later = '2026-12-22T10:00:00.000Z';
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: EVALUATIONS_API.evaluator,
+        save: `PATCH ${EVALUATIONS_API.evaluator}`,
+        before: { evaluator: createEvaluator() },
+        after: {
+          evaluator: createEvaluator({
+            updatedAt: later,
+            judge: null,
+            lambda: { functionArn: FUNCTION_ARN, timeoutSeconds: 30 },
+          }),
+        },
+        saved: { status: 200, body: { evaluator: createEvaluator() } },
+      }),
+    });
+    await openForm();
+    fireEvent.change(instructions(), { target: { value: 'Mine {context}' } });
+
+    // Act
+    await user.click(save());
+    await screen.findByText(/It now has: Evaluator type Code-based;/);
+    expect(instructions()).toHaveValue('Mine {context}');
+    await user.click(save());
+
+    // Assert
+    await screen.findByText(`Evaluator ${EVALUATOR_NAME} updated.`);
+    const { modelId, ratingScale } = createJudge();
+    expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.evaluator).at(-1)).toMatchObject({
+      judge: {
+        instructions: 'Mine {context}',
+        modelId,
+        ratingScale,
+      },
+      loaded: { updatedAt: later },
+    });
+  });
+
   it('should say why a locked evaluator was not saved', async () => {
     const user = userEvent.setup();
     const reason = 'It is referenced by an active online evaluation configuration.';

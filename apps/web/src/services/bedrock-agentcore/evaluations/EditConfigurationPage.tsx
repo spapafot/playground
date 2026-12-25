@@ -6,21 +6,20 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
-import { useLoadedState } from '../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedAlert } from '../components/ChangedAlert';
 import {
   resolveServiceRoleArn,
   type ServiceRoleChoice,
   suggestRoleName,
 } from '../components/service-role';
 import { updateFailure } from '../components/update-failure';
+import { useRebasedForm } from '../components/use-rebased-form';
 import {
   configurationChanges,
-  type ConfigurationFormValues,
   configurationFormValues,
   hasConfigurationErrors,
   rebaseConfigurationValues,
@@ -45,22 +44,16 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
   const reportError = useReportError();
   const updateConfiguration = useUpdateEvaluationConfiguration();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const {
-    state: opened,
-    hasChanged,
-    reloadAfter,
-  } = useLoadedState(evaluationKeys.configuration(id), configuration);
-  const [values, setValues] = useState<ConfigurationFormValues>(() =>
-    configurationFormValues(configuration),
-  );
+  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
+    queryKey: evaluationKeys.configuration(id),
+    openedWith: configuration,
+    toValues: configurationFormValues,
+    rebase: rebaseConfigurationValues,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateConfigurationChanges(opened, values);
   const detailsPath = evaluationPaths.configuration(id);
-
-  function change(changes: Partial<ConfigurationFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   async function resolveRole(role: ServiceRoleChoice): Promise<string> {
     setIsCreatingRole(true);
@@ -99,10 +92,7 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
           navigate(detailsPath);
         },
         onError: (error) => {
-          const isReloaded = reloadAfter(error, (stored) =>
-            setValues((current) => rebaseConfigurationValues(opened, current, stored)),
-          );
-          if (!isReloaded) notify(updateFailure(error, `evaluation configuration ${name}`));
+          if (!reloadAfter(error)) notify(updateFailure(error, `evaluation configuration ${name}`));
         },
       },
     );
@@ -128,12 +118,7 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
             defaultRoleName={defaultRoleName}
             stored={opened}
           />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The evaluation configuration">
-              The form now holds your changes on top of the current settings. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
+          <ChangedAlert setting="The evaluation configuration" replaced={replaced} />
         </SpaceBetween>
       </Form>
     </form>

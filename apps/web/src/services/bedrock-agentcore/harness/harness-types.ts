@@ -69,7 +69,8 @@ export interface CreateHarnessInput extends Omit<HarnessSettingsInput, 'maxToken
 /** Only what the user changed. */
 export interface UpdateHarnessInput extends Partial<HarnessSettingsInput> {
   tools?: { add: HarnessToolInput[]; remove: string[] };
-  loaded?: { systemPrompt?: string; memory?: HarnessMemory | null };
+  /** What the form was opened with. A save is refused when it changed since. */
+  loaded?: { model?: Harness['model']; systemPrompt?: string; memory?: HarnessMemory | null };
 }
 
 export interface HarnessMessageInput {

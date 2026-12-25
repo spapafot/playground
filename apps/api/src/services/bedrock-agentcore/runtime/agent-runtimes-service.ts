@@ -21,7 +21,7 @@ import {
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
-import { assertLoadedState } from '../../shared/loaded-state.js';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import {
   type AuthorizerInput,
@@ -149,6 +149,10 @@ export interface LoadedAgentSettings {
   source?: unknown;
   network?: unknown;
   jwt?: unknown;
+  /** The idle timeout has to fit into the lifetime. */
+  sessionTimes?: unknown;
+  /** Names of the variables that the user changed and the agent had. Never their values. */
+  variableNames?: string[];
 }
 
 /** Only what the user changed; the new version keeps everything else of the current one. */
@@ -453,7 +457,8 @@ function assertLoadedSettings(
   current: GetAgentRuntimeCommandOutput,
   input: UpdateAgentRuntimeInput,
 ): void {
-  const { name, containerUri, code, networkMode, vpc, jwt } = toAgentRuntimeDto(current);
+  const dto = toAgentRuntimeDto(current);
+  const { name, containerUri, code, networkMode, vpc, jwt } = dto;
   const loaded = input.loaded ?? {};
   if (input.source) {
     assertLoadedState(`The source of agent ${name}`, loaded.source, { containerUri, code });
@@ -463,6 +468,17 @@ function assertLoadedSettings(
   }
   if (input.authorizer) {
     assertLoadedState(`The inbound authorization of agent ${name}`, loaded.jwt, jwt);
+  }
+  if (input.idleSessionTimeoutSeconds !== undefined || input.maxLifetimeSeconds !== undefined) {
+    const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = dto;
+    assertLoadedState(`The session times of agent ${name}`, loaded.sessionTimes, {
+      idleSessionTimeoutSeconds,
+      maxLifetimeSeconds,
+    });
+  }
+  // A variable that was removed elsewhere does not come back because its value was edited here
+  if (loaded.variableNames?.some((key) => !Object.hasOwn(dto.environmentVariables, key))) {
+    throw changedSinceOpenedError(`The environment variables of agent ${name}`);
   }
 }
 

@@ -69,6 +69,7 @@ const updateHarnessSchema = z.object({
   /** What the page was opened with, as the harness route answers it. */
   loaded: z
     .object({
+      model: z.record(z.string(), z.unknown()).nullish(),
       systemPrompt: z.string().optional(),
       memory: z.record(z.string(), z.unknown()).nullish(),
     })

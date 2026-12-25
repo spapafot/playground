@@ -70,6 +70,10 @@ describeLive('AgentCore harnesses (live)', () => {
         modelId: 'amazon.nova-pro-v1:0',
         tools: { add: [{ type: 'agentcore_browser' }], remove: ['agentcore_code_interpreter:'] },
       });
+      const outdatedModel = await change({
+        modelId: MODEL_ID,
+        loaded: { model: { provider: 'BEDROCK', modelId: MODEL_ID } },
+      });
       const outdated = await change({
         systemPrompt: 'Mine',
         loaded: { systemPrompt: 'An older prompt' },
@@ -78,6 +82,7 @@ describeLive('AgentCore harnesses (live)', () => {
 
       // Assert
       expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+      expect(outdatedModel.status).toBe(409);
       expect(outdated.status).toBe(409);
       expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
       const after = await readReady();

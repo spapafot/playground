@@ -169,7 +169,7 @@ export const createGatewayTargetSchema = z
     { message: 'This outbound auth does not fit the target type', path: ['outboundAuth'] },
   );
 
-/** Only what the user changed; `loaded` holds the parts of the opened target that it replaces. */
+/** Only what the user changed; `loaded` holds what the opened target called, and how. */
 export const updateGatewayTargetSchema = z.object({
   name: targetNameSchema.optional(),
   /** Empty removes the description. */
@@ -178,9 +178,8 @@ export const updateGatewayTargetSchema = z.object({
   outboundAuth: outboundAuthSchema.optional(),
   loaded: z
     .object({
-      toolSchema: z.array(z.unknown()).nullable().optional(),
-      openApiSchema: z.string().nullable().optional(),
-      outboundAuth: z.array(z.record(z.string(), z.unknown())).optional(),
+      configuration: z.record(z.string(), z.unknown()),
+      outboundAuth: z.array(z.record(z.string(), z.unknown())),
     })
     .optional(),
 });

@@ -133,6 +133,8 @@ const updateRuntimeSchema = z.object({
       source: loadedSettingSchema.optional(),
       network: loadedSettingSchema.optional(),
       jwt: loadedSettingSchema.nullish(),
+      sessionTimes: loadedSettingSchema.optional(),
+      variableNames: z.array(z.string()).optional(),
     })
     .optional(),
 });

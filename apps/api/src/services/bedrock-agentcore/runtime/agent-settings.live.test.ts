@@ -101,6 +101,11 @@ describeLive('AgentCore agent settings (live)', () => {
           network: { mode: 'VPC', ...vpc },
           loaded: { network: { networkMode: first.networkMode, vpc: first.vpc } },
         });
+        const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = first;
+        const outdatedTimes = await sendLive(path, 'PATCH', {
+          maxLifetimeSeconds: 7200,
+          loaded: { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } },
+        });
         const toImage = await sendLive(path, 'PATCH', {
           source: { type: 'CONTAINER', containerUri: IMAGE },
           authorizer: { type: 'AWS_IAM' },
@@ -140,6 +145,7 @@ describeLive('AgentCore agent settings (live)', () => {
         });
         expect(outdated.status).toBe(409);
         expect(outdated.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+        expect(outdatedTimes.status).toBe(409);
         expect(toImage.status, JSON.stringify(toImage.body)).toBe(200);
         expect(third).toMatchObject({ version: '3', code: null, containerUri: IMAGE, jwt: null });
       } finally {

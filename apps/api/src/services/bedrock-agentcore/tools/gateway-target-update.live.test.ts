@@ -86,15 +86,13 @@ describeLive('update of a gateway target', () => {
       description: '',
       configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.1.0"}' },
       outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read', 'write'] },
-      loaded: {
-        openApiSchema: opened.configuration.openApiSchema,
-        outboundAuth: opened.outboundAuth,
-      },
+      loaded: { configuration: opened.configuration, outboundAuth: opened.outboundAuth },
     });
-    await readTarget(targetId);
+    const { outboundAuth } = await readTarget(targetId);
+    // The schema is the old one, although only the credentials are changed
     const outdated = await sendLive(path, 'PATCH', {
       outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: [] },
-      loaded: { outboundAuth: opened.outboundAuth },
+      loaded: { configuration: opened.configuration, outboundAuth },
     });
 
     // Assert
@@ -112,5 +110,32 @@ describeLive('update of a gateway target', () => {
     expect(
       stored.credentialProviderConfigurations?.[0]?.credentialProvider?.oauthCredentialProvider,
     ).toMatchObject({ scopes: ['read', 'write'], customParameters: { audience: 'orders' } });
+  });
+
+  it('should save a target over one that was given another type elsewhere', async () => {
+    // Arrange
+    const control = liveControlClient();
+    const { targetId = '' } = await control.send(
+      new CreateGatewayTargetCommand({
+        gatewayIdentifier: gatewayId,
+        name: 'tools',
+        targetConfiguration: { mcp: { mcpServer: { endpoint: 'https://example.com/mcp' } } },
+      }),
+    );
+    const { configuration, outboundAuth } = await readTarget(targetId);
+
+    // Act
+    const saved = await sendLive(`/gateways/${gatewayId}/targets/${targetId}`, 'PATCH', {
+      configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.0.0"}' },
+      outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read'] },
+      loaded: { configuration, outboundAuth },
+    });
+
+    // Assert
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(await readTarget(targetId)).toMatchObject({
+      configuration: { type: 'OPEN_API_SCHEMA', endpoint: null },
+      outboundAuth: [{ type: 'OAUTH', scopes: ['read'] }],
+    });
   });
 });

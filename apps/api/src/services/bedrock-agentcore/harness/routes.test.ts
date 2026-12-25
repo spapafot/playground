@@ -195,7 +195,18 @@ describe('AgentCore harness routes', () => {
       expect(updateInput()?.tools).toEqual([WEATHER_TOOL, GATEWAY_TOOL]);
     });
 
+    it('should add a tool only once when it was also added elsewhere', async () => {
+      await callRoute(routes, PAGE, 'PATCH', {
+        tools: { add: [{ type: 'agentcore_browser' }], remove: ['inline_function:weather'] },
+      });
+      expect(updateInput()?.tools).toHaveLength(1);
+    });
+
     it.each([
+      [
+        'model',
+        { modelId: 'mine', loaded: { model: { provider: 'OPENAI', modelId: 'gpt-older' } } },
+      ],
       ['system prompt', { systemPrompt: 'Mine', loaded: { systemPrompt: 'Older' } }],
       ['memory', { memory: { type: 'DISABLED' }, loaded: { memory: { type: 'MANAGED' } } }],
     ])('should refuse a %s that changed since the page was opened', async (_setting, body) => {

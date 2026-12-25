@@ -11,6 +11,12 @@ import {
 } from '../agentcore-live-helpers.js';
 
 const ANSWER = 'Judge {assistant_turn}';
+const JUDGE = {
+  instructions: ANSWER,
+  modelId: 'amazon.nova-lite-v1:0',
+  maxTokens: 100,
+  ratingScale: { type: 'CATEGORICAL', levels: [{ label: 'Good', definition: 'Polite' }] },
+};
 
 interface EvaluatorBody {
   evaluator: { id: string; updatedAt: string };
@@ -24,12 +30,7 @@ async function createEvaluator(name: string): Promise<EvaluatorBody['evaluator']
   const { status, body } = await sendLive('/evaluators', 'POST', {
     name,
     level: 'TRACE',
-    judge: {
-      instructions: ANSWER,
-      modelId: 'amazon.nova-lite-v1:0',
-      maxTokens: 100,
-      ratingScale: { type: 'CATEGORICAL', levels: [{ label: 'Good', definition: 'Polite' }] },
-    },
+    judge: JUDGE,
   });
   expect(status).toBe(201);
   return (body as unknown as EvaluatorBody).evaluator;
@@ -94,7 +95,7 @@ describeLive('evaluators', () => {
 
 describeLive('evaluators that call a Lambda function', () => {
   it(
-    'should keep the function when only the timeout changes',
+    'should keep the function when only the timeout changes, and take a judge in its place',
     async () => {
       // Arrange
       const { createLoggingFunction, deleteLoggingFunction } = createLiveLambdaHelpers(liveApp());
@@ -116,8 +117,12 @@ describeLive('evaluators that call a Lambda function', () => {
           lambda: { timeoutSeconds: 30 },
           loaded: { updatedAt },
         });
+        const judged = await sendLive(path, 'PATCH', { judge: JUDGE });
 
         // Assert
+        expect(judged.body, JSON.stringify(judged.body)).toMatchObject({
+          evaluator: { judge: { instructions: ANSWER }, lambda: null },
+        });
         expect(saved.body).toMatchObject({
           evaluator: { judge: null, lambda: { functionArn, timeoutSeconds: 30 } },
         });

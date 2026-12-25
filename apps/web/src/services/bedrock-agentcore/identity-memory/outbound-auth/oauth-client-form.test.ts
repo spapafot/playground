@@ -4,6 +4,7 @@ import { createOAuthClient } from '../identity-memory-test-data';
 import {
   EMPTY_OAUTH_CLIENT_FORM,
   formValuesFromClient,
+  rebaseOAuthClientValues,
   hasOAuthClientFormErrors,
   toCreateOAuthClientInput,
   toUpdateOAuthClientInput,
@@ -143,5 +144,19 @@ describe('oauth-client-form', () => {
       clientSecret: 'secret',
       loaded: { updatedAt: client.updatedAt },
     });
+  });
+
+  it('should keep the client of the user when it was given another provider elsewhere', () => {
+    // Arrange
+    const opened = createOAuthClient();
+    const edited = { ...formValuesFromClient(opened), clientId: 'mine', clientSecret: 'secret' };
+    const stored = createOAuthClient({ vendor: 'SlackOauth2', clientId: 'theirs' });
+
+    // Act
+    const { values, replaced } = rebaseOAuthClientValues(opened, edited, stored);
+
+    // Assert
+    expect(values).toEqual(edited);
+    expect(replaced).toEqual(['Provider Slack', 'Client ID theirs']);
   });
 });
