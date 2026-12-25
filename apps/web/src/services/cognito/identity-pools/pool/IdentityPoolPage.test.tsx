@@ -84,7 +84,10 @@ describe('IdentityPoolPage', () => {
     });
     renderApp(`${IDENTITY_POOL_PATH}/guest-access/edit`);
 
-    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+    // The page says before the save that it opens the pool to guests
+    expect(await screen.findByText('Guest access is inactive')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Activate guest access' }));
 
     expect(await screen.findByText('Guest access activated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${IDENTITY_POOL_URL}/guest-access`)).toEqual([
@@ -109,6 +112,7 @@ describe('IdentityPoolPage', () => {
     // Act
     await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
     await user.type(screen.getByLabelText('Role name'), 'lc-cog-guest');
+    expect(screen.queryByText('Guest access is inactive')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert: "active" would open a pool that was closed to guests meanwhile
@@ -138,9 +142,9 @@ describe('IdentityPoolPage', () => {
     renderApp(`${IDENTITY_POOL_PATH}/guest-access/edit`);
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Activate guest access' }));
     expect(await screen.findByText(/It is lc-cog-signed-in now/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(screen.getByRole('button', { name: 'Activate guest access' }));
 
     // Assert
     expect(await screen.findByText('Guest access activated.')).toBeInTheDocument();
@@ -152,6 +156,39 @@ describe('IdentityPoolPage', () => {
         loadedRoleArn: TEST_ROLE_ARN,
       },
     ]);
+  });
+
+  it('should change only the role when guest access was activated elsewhere meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${IDENTITY_POOL_URL}/guest-access`;
+    const fetchMock = mockApi({
+      ...ROLES_ROUTE,
+      ...changedElsewhere({
+        read: `GET ${IDENTITY_POOL_URL}`,
+        save: `PUT ${url}`,
+        before: {
+          identityPool: createIdentityPoolDetail({ unauthenticatedRoleArn: OTHER_ROLE_ARN }),
+        },
+        after: {
+          identityPool: createIdentityPoolDetail({
+            allowUnauthenticatedIdentities: true,
+            unauthenticatedRoleArn: TEST_ROLE_ARN,
+          }),
+        },
+      }),
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/guest-access/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Activate guest access' }));
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Guest role updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+      role: { mode: 'existing', roleArn: OTHER_ROLE_ARN },
+    });
   });
 
   it('should show a role name that is taken at its field until the name changes', async () => {

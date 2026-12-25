@@ -282,8 +282,9 @@ async function editGuestAccess(page) {
   await expectFlash(page, 'Guest access deactivated.');
   await page.getByRole('button', { name: 'Edit guest access' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit guest access' }).waitFor();
+  await page.getByText('Guest access is inactive').waitFor();
   await screenshot(page, 'edit-guest-access');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Activate guest access' }).click();
   await expectFlash(page, 'Guest access activated.');
   await page.getByRole('button', { name: 'Deactivate guest access' }).waitFor();
 }

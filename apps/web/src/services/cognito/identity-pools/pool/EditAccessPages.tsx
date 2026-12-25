@@ -1,5 +1,7 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -41,6 +43,8 @@ interface RoleFormProps<Input> {
   roleDescription: string;
   currentRoleArn: string | null;
   hasGuestWarning?: boolean;
+  /** For a save that does more than change the role. */
+  submitLabel?: string;
   successMessage: string;
   save: UseMutationResult<void, ApiError, Input>;
   /** The request for the chosen role, undefined when there is nothing to save. */
@@ -58,6 +62,7 @@ function RoleForm<Input>({
   roleDescription,
   currentRoleArn,
   hasGuestWarning = false,
+  submitLabel,
   successMessage,
   save,
   toInput,
@@ -102,6 +107,7 @@ function RoleForm<Input>({
       title={title}
       cancelPath={poolPath}
       isSubmitting={save.isPending}
+      submitLabel={submitLabel}
       failure={
         isRoleNameTaken(save.error) ? undefined : saveFailure(save.error, 'Failed to save the role')
       }
@@ -147,14 +153,36 @@ function AuthenticatedAccessForm({ pool }: { pool: IdentityPoolDetail }) {
 
 function GuestAccessForm({ pool }: { pool: IdentityPoolDetail }) {
   const loaded = useLoadedState(identityPoolKeys.pool(pool.id), pool);
-  const loadedRoleArn = loaded.state.unauthenticatedRoleArn;
+  const { unauthenticatedRoleArn: loadedRoleArn, allowUnauthenticatedIdentities: isActive } =
+    loaded.state;
+  const submitLabel = isActive ? 'Save changes' : 'Activate guest access';
 
   function toInput(role: RoleChoice, isCurrentRole: boolean): GuestAccessInput | undefined {
+    const isUnchanged = isCurrentRole && !loaded.hasChanged;
     // Guest access can be turned off elsewhere by now: a new role alone does not turn it on again
-    if (pool.allowUnauthenticatedIdentities) return isCurrentRole ? undefined : { role };
+    if (isActive) return isUnchanged ? undefined : { role };
     // The user activates the role that the form shows, so another one asks first
-    if (isCurrentRole && !loaded.hasChanged) return { active: true, loadedRoleArn };
-    return { active: true, role, loadedRoleArn };
+    return { active: true, ...(isUnchanged ? {} : { role }), loadedRoleArn };
+  }
+
+  function renderNotice(): ReactNode {
+    if (isActive && !loaded.hasChanged) return null;
+    return (
+      <SpaceBetween size="l">
+        {loaded.hasChanged && (
+          <ChangedElsewhereAlert setting="The guest role">
+            It is {loadedRoleArn ? roleNameOf(loadedRoleArn) : 'not set'} now. Choose &quot;
+            {submitLabel}&quot; again to use the role on this page, or cancel to keep that one.
+          </ChangedElsewhereAlert>
+        )}
+        {!isActive && (
+          <Alert type="warning" header="Guest access is inactive">
+            &quot;{submitLabel}&quot; saves the role and turns guest access on: anyone on the
+            internet can then get credentials for this role.
+          </Alert>
+        )}
+      </SpaceBetween>
+    );
   }
 
   return (
@@ -165,20 +193,12 @@ function GuestAccessForm({ pool }: { pool: IdentityPoolDetail }) {
       roleDescription="Configure the default IAM role that your anonymous guest users will assume through your identity pool."
       currentRoleArn={pool.unauthenticatedRoleArn}
       hasGuestWarning
-      successMessage={
-        pool.allowUnauthenticatedIdentities ? 'Guest role updated.' : 'Guest access activated.'
-      }
+      submitLabel={submitLabel}
+      successMessage={isActive ? 'Guest role updated.' : 'Guest access activated.'}
       save={useSetGuestAccess(pool.id)}
       toInput={toInput}
       onRefused={loaded.reloadAfter}
-      renderNotice={() =>
-        loaded.hasChanged && (
-          <ChangedElsewhereAlert setting="The guest role">
-            It is {loadedRoleArn ? roleNameOf(loadedRoleArn) : 'not set'} now. Save again to
-            activate guest access with the role on this page, or cancel to leave it off.
-          </ChangedElsewhereAlert>
-        )
-      }
+      renderNotice={renderNotice}
     />
   );
 }
@@ -193,7 +213,10 @@ export function EditAuthenticatedAccessPage() {
   );
 }
 
-/** Built without a capture, with the fields of the wizard. Saving it activates guest access. */
+/**
+ * Built without a capture, with the fields of the wizard. As in the AWS console, this page is also
+ * the way to activate guest access.
+ */
 export function EditGuestAccessPage() {
   const { identityPoolId = '' } = useParams();
   return (
