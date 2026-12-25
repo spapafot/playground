@@ -34,6 +34,7 @@ import {
   DeleteDBSnapshotCommand,
   DescribeDBClustersCommand,
   DescribeDBClusterSnapshotsCommand,
+  DescribeDBEngineVersionsCommand,
   DescribeDBInstanceAutomatedBackupsCommand,
   DescribeDBInstancesCommand,
   DescribeDBSnapshotsCommand,
@@ -175,6 +176,15 @@ async function openPage(page, url, readyLocator) {
   }
 }
 
+/** The default version is the newest one, and its snapshots have nothing to upgrade to. */
+async function upgradableVersion() {
+  const { DBEngineVersions = [] } = await rds.send(
+    new DescribeDBEngineVersionsCommand({ Engine: 'postgres' }),
+  );
+  return DBEngineVersions.findLast(({ ValidUpgradeTarget }) => ValidUpgradeTarget?.length)
+    ?.EngineVersion;
+}
+
 async function seed() {
   log(`Seeding ${prefix}-*`);
   const instance = {
@@ -189,6 +199,7 @@ async function seed() {
     new CreateDBInstanceCommand({
       ...instance,
       DBInstanceIdentifier: names.postgres,
+      EngineVersion: await upgradableVersion(),
       Port: REQUESTED_PORT,
     }),
   );
