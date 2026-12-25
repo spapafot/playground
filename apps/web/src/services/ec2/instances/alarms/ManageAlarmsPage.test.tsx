@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import type { AlarmSummary } from '../../../cloudwatch/alarms/alarms-types';
 import {
@@ -306,6 +307,52 @@ describe('ManageAlarmsPage', () => {
             ],
           }) as unknown,
         }),
+      ]);
+    });
+
+    it('should keep a widget that somebody adds while the graph is saved', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const dashboard = { name: 'ops', arn: 'arn:aws:cloudwatch::000000000000:dashboard/ops' };
+      const textWidget = { type: 'text', x: 0, y: 0, width: 24, height: 3, properties: {} };
+      const [before, after] = [[], [textWidget]].map((widgets) => ({
+        dashboard: { ...dashboard, body: JSON.stringify({ widgets }) },
+      }));
+      const fetchMock = mockAlarmApi([], {
+        [cloudwatchApiUrls.dashboards]: {
+          body: { dashboards: [{ ...dashboard, lastModified: null, size: null }] },
+        },
+        ...changedElsewhere({
+          read: cloudwatchApiUrls.dashboard('ops'),
+          save: `PUT ${cloudwatchApiUrls.dashboard('ops')}`,
+          before,
+          after,
+          saved: { body: { validationMessages: [] } },
+        }),
+      });
+      renderApp(ec2Paths.manageInstanceAlarms(INSTANCE_ID));
+      await user.click(await screen.findByRole('button', { name: 'Add to dashboard' }));
+      await choose(user, /^Dashboard/, 'ops');
+      const dialog = screen.getByRole('dialog', { name: 'Add to dashboard' });
+      const confirm = within(dialog).getByRole('button', { name: 'Add to dashboard' });
+
+      // Act
+      await user.click(confirm);
+      expect(await within(dialog).findByText(/It changed since you opened/)).toBeVisible();
+      await user.click(confirm);
+
+      // Assert
+      expect(await screen.findByText(/Successfully added the graph to dashboard/)).toBeVisible();
+      const [refused, saved] = getRequestBodies(
+        fetchMock,
+        'PUT',
+        cloudwatchApiUrls.dashboard('ops'),
+      ) as { body: string; loaded: string }[];
+      expect(refused?.loaded).toBe(before?.dashboard.body);
+      expect(saved?.loaded).toBe(after?.dashboard.body);
+      expect((JSON.parse(saved?.body ?? '{}') as { widgets: unknown[] }).widgets).toEqual([
+        textWidget,
+        expect.objectContaining({ type: 'metric' }),
       ]);
     });
   });
