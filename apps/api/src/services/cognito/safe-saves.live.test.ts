@@ -31,6 +31,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../test/live-lambda.js';
 
 const PREFIX = 'lc-cog-safe';
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-safe';
@@ -282,38 +283,54 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       expect((await readPool(poolId)).UserPoolTags).toEqual({ elsewhere: 'yes', stage: 'dev' });
     });
 
-    it('should refuse a new event version for a token function replaced elsewhere', async () => {
-      // Arrange
-      const poolId = await createPool();
-      const path = `${poolId}/lambda-triggers/PreTokenGeneration`;
-      await save('PUT', path, { lambdaArn: FUNCTION_ARN, lambdaVersion: 'V1_0', loaded: [] });
-      const rowOf = (lambdaArn: string) => [
-        { trigger: 'PreTokenGenerationConfig', lambdaArn, lambdaVersion: 'V1_0' },
-      ];
-      const otherArn = `${FUNCTION_ARN}-other`;
-      await save('PUT', path, { lambdaArn: otherArn, lambdaVersion: 'V1_0' });
+    describe('with Lambda functions', () => {
+      const lambda = createLiveLambdaHelpers(app);
+      const functionNames = [uniqueName('lc-cog-safe-fn'), uniqueName('lc-cog-safe-fn2')];
+      let functionArn = '';
+      let otherArn = '';
 
-      // Act
-      const outdated = await app.request(`/api/cognito/user-pools/${path}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          lambdaArn: FUNCTION_ARN,
+      beforeAll(async () => {
+        const [name = '', otherName = ''] = functionNames;
+        functionArn = await lambda.createLoggingFunction(name);
+        otherArn = await lambda.createLoggingFunction(otherName);
+      }, LAMBDA_LIVE_TEST_TIMEOUT_MS);
+
+      afterAll(async () => {
+        for (const name of functionNames) await lambda.deleteLoggingFunction(name);
+      });
+
+      it('should refuse a new event version for a token function replaced elsewhere', async () => {
+        // Arrange
+        const poolId = await createPool();
+        const path = `${poolId}/lambda-triggers/PreTokenGeneration`;
+        await save('PUT', path, { lambdaArn: functionArn, lambdaVersion: 'V1_0', loaded: [] });
+        const rowOf = (lambdaArn: string) => [
+          { trigger: 'PreTokenGenerationConfig', lambdaArn, lambdaVersion: 'V1_0' },
+        ];
+        await save('PUT', path, { lambdaArn: otherArn, lambdaVersion: 'V1_0' });
+
+        // Act
+        const outdated = await app.request(`/api/cognito/user-pools/${path}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lambdaArn: functionArn,
+            lambdaVersion: 'V2_0',
+            loaded: rowOf(functionArn),
+          }),
+        });
+
+        // Assert
+        expect(outdated.status).toBe(409);
+        expect((await readPool(poolId)).LambdaConfig).toMatchObject({
+          PreSignUp: FUNCTION_ARN,
+          PreTokenGenerationConfig: { LambdaArn: otherArn, LambdaVersion: 'V1_0' },
+        });
+        await save('PUT', path, {
+          lambdaArn: functionArn,
           lambdaVersion: 'V2_0',
-          loaded: rowOf(FUNCTION_ARN),
-        }),
-      });
-
-      // Assert
-      expect(outdated.status).toBe(409);
-      expect((await readPool(poolId)).LambdaConfig).toMatchObject({
-        PreSignUp: FUNCTION_ARN,
-        PreTokenGenerationConfig: { LambdaArn: otherArn, LambdaVersion: 'V1_0' },
-      });
-      await save('PUT', path, {
-        lambdaArn: FUNCTION_ARN,
-        lambdaVersion: 'V2_0',
-        loaded: rowOf(otherArn),
+          loaded: rowOf(otherArn),
+        });
       });
     });
 
