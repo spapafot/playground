@@ -1,16 +1,10 @@
-import { bedrockPaths, pathSegment } from '../bedrock-paths';
+import { bedrockPaths, pathSegment, withTab } from '../bedrock-paths';
 
-export const TAB_SEARCH_PARAM = 'tab';
+export const PROFILE_TAB_IDS = ['system', 'application'] as const;
+export type ProfileTabId = (typeof PROFILE_TAB_IDS)[number];
 
-export type ProfileTabId = 'system' | 'application';
-export type RouterTabId = 'configured' | 'default';
-
-export const PROFILE_TAB_IDS: readonly ProfileTabId[] = ['system', 'application'];
-export const ROUTER_TAB_IDS: readonly RouterTabId[] = ['configured', 'default'];
-
-function withTab(path: string, tab: string | undefined): string {
-  return tab ? `${path}?${TAB_SEARCH_PARAM}=${tab}` : path;
-}
+export const ROUTER_TAB_IDS = ['configured', 'default'] as const;
+export type RouterTabId = (typeof ROUTER_TAB_IDS)[number];
 
 /**
  * The inference area's pages. "create" is registered before the parameter routes. Profile ids
@@ -30,11 +24,3 @@ export const inferencePaths = {
   batchJobPattern: `${bedrockPaths.batchInference}/:jobId`,
   batchJob: (id: string) => `${bedrockPaths.batchInference}/${pathSegment(id)}`,
 };
-
-export function readTab<Tab extends string>(
-  searchParams: URLSearchParams,
-  tabs: readonly Tab[],
-): Tab {
-  const tab = searchParams.get(TAB_SEARCH_PARAM);
-  return tabs.find((candidate) => candidate === tab) ?? (tabs[0] as Tab);
-}

@@ -31,3 +31,19 @@ export const externalPaths = {
 export function pathSegment(value: string): string {
   return encodeURIComponent(value);
 }
+
+const TAB_SEARCH_PARAM = 'tab';
+
+/** A page with one of its tabs open, so that the tab can be linked. */
+export function withTab(path: string, tab: string | undefined): string {
+  return tab ? `${path}?${TAB_SEARCH_PARAM}=${tab}` : path;
+}
+
+/** The tab that the address asks for, or the first one. */
+export function readTab<Tab extends string>(
+  searchParams: URLSearchParams,
+  tabs: readonly [Tab, ...Tab[]],
+): Tab {
+  const tab = searchParams.get(TAB_SEARCH_PARAM);
+  return tabs.find((candidate) => candidate === tab) ?? tabs[0];
+}

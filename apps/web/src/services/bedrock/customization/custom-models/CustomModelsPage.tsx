@@ -10,10 +10,11 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { readTab } from '../../bedrock-paths';
 import {
+  CUSTOM_MODELS_TAB_IDS,
   type CustomModelsTabId,
   customizationPaths,
-  readCustomModelsTab,
 } from '../customization-paths';
 import { CustomizationJobsTable } from './CustomizationJobsTable';
 import { CustomModelsTable } from './CustomModelsTable';
@@ -68,7 +69,7 @@ function HowItWorks() {
 export function CustomModelsPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const activeTab = readCustomModelsTab(searchParams);
+  const activeTab = readTab(searchParams, CUSTOM_MODELS_TAB_IDS);
   const [showsNotice, setShowsNotice] = useState(true);
 
   // The console shows the notice as a flash above the page header
