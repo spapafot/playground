@@ -8,11 +8,17 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
-import type { VerificationType } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import type {
+  InvitationMessageSettings,
+  VerificationMessageSettings,
+  VerificationType,
+} from '../authentication-types';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import {
@@ -95,28 +101,35 @@ function useTemplateSave<Value>(
   });
 }
 
+type StoredVerificationMessage = Partial<UserPoolDetail['verificationMessageTemplate']>;
+
+/** The pool's texts, with Cognito's own for those that it does not have. */
+function shownVerificationMessage(
+  template: UserPoolDetail['verificationMessageTemplate'],
+): VerificationMessageSettings {
+  return {
+    defaultEmailOption: template.defaultEmailOption,
+    emailSubject: template.emailSubject ?? DEFAULT_TEMPLATES.verificationEmailSubject,
+    emailMessage: template.emailMessage ?? DEFAULT_TEMPLATES.verificationEmailMessage,
+    emailSubjectByLink: template.emailSubjectByLink ?? DEFAULT_TEMPLATES.verificationLinkSubject,
+    emailMessageByLink: template.emailMessageByLink ?? DEFAULT_TEMPLATES.verificationLinkMessage,
+    smsMessage: template.smsMessage ?? DEFAULT_TEMPLATES.verificationSmsMessage,
+  };
+}
+
 function VerificationMessageForm({ pool }: { pool: UserPoolDetail }) {
   const template = pool.verificationMessageTemplate;
+  const opened = shownVerificationMessage(template);
   const [verificationType, setVerificationType] = useState<VerificationType>(
-    template.defaultEmailOption,
+    opened.defaultEmailOption,
   );
-  const [codeSubject, setCodeSubject] = useState(
-    template.emailSubject ?? DEFAULT_TEMPLATES.verificationEmailSubject,
-  );
-  const [codeMessage, setCodeMessage] = useState(
-    template.emailMessage ?? DEFAULT_TEMPLATES.verificationEmailMessage,
-  );
-  const [linkSubject, setLinkSubject] = useState(
-    template.emailSubjectByLink ?? DEFAULT_TEMPLATES.verificationLinkSubject,
-  );
-  const [linkMessage, setLinkMessage] = useState(
-    template.emailMessageByLink ?? DEFAULT_TEMPLATES.verificationLinkMessage,
-  );
-  const [smsMessage, setSmsMessage] = useState(
-    template.smsMessage ?? DEFAULT_TEMPLATES.verificationSmsMessage,
-  );
+  const [codeSubject, setCodeSubject] = useState(opened.emailSubject);
+  const [codeMessage, setCodeMessage] = useState(opened.emailMessage);
+  const [linkSubject, setLinkSubject] = useState(opened.emailSubjectByLink);
+  const [linkMessage, setLinkMessage] = useState(opened.emailMessageByLink);
+  const [smsMessage, setSmsMessage] = useState(opened.smsMessage);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useTemplateSave(
+  const { submit, isSaving, failure } = useTemplateSave(
     pool,
     authenticationApi.setVerificationMessage,
     'Verification message',
@@ -124,25 +137,39 @@ function VerificationMessageForm({ pool }: { pool: UserPoolDetail }) {
   const isLink = verificationType === 'CONFIRM_WITH_LINK';
   const subject = isLink ? linkSubject : codeSubject;
   const message = isLink ? linkMessage : codeMessage;
-  const errors = {
+  const allErrors = {
     subject: validateSubject(subject),
     message: isLink ? validateEmailLinkMessage(message) : validateEmailCodeMessage(message),
     sms: validateSmsCodeMessage(smsMessage),
   };
+  const isNewType = verificationType !== template.defaultEmailOption;
+  const errors = errorsOfChanges(
+    allErrors,
+    {
+      subject: isNewType ? null : isLink ? opened.emailSubjectByLink : opened.emailSubject,
+      message: isNewType ? null : isLink ? opened.emailMessageByLink : opened.emailMessage,
+      sms: opened.smsMessage,
+    },
+    { subject, message, sms: smsMessage },
+  );
   const shown: Partial<typeof errors> = hasSubmitted ? errors : {};
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (hasErrors(errors)) return;
-    // The other type's text goes back as the pool has it, so switching back finds it again
-    submit({
-      defaultEmailOption: verificationType,
-      emailSubject: isLink ? template.emailSubject : codeSubject,
-      emailMessage: isLink ? template.emailMessage : codeMessage,
-      emailSubjectByLink: isLink ? linkSubject : template.emailSubjectByLink,
-      emailMessageByLink: isLink ? linkMessage : template.emailMessageByLink,
-      smsMessage,
-    });
+    submit(
+      changesSince<StoredVerificationMessage>(
+        // A type that the pool did not use yet also gets the default texts that the form shows
+        isNewType ? { ...template, smsMessage: opened.smsMessage } : opened,
+        {
+          defaultEmailOption: verificationType,
+          ...(isLink
+            ? { emailSubjectByLink: linkSubject, emailMessageByLink: linkMessage }
+            : { emailSubject: codeSubject, emailMessage: codeMessage }),
+          smsMessage,
+        },
+      ) as Partial<VerificationMessageSettings> | undefined,
+    );
   }
 
   return (
@@ -150,6 +177,7 @@ function VerificationMessageForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit verification message"
       cancelPath={cognitoPaths.section(pool.id, 'messageTemplates')}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Verification message</Header>}>
@@ -209,33 +237,36 @@ function VerificationMessageForm({ pool }: { pool: UserPoolDetail }) {
 
 function InvitationMessageForm({ pool }: { pool: UserPoolDetail }) {
   const template = pool.inviteMessageTemplate;
-  const [subject, setSubject] = useState(
-    template.emailSubject ?? DEFAULT_TEMPLATES.invitationEmailSubject,
-  );
-  const [emailMessage, setEmailMessage] = useState(
-    template.emailMessage ?? DEFAULT_TEMPLATES.invitationEmailMessage,
-  );
-  const [smsMessage, setSmsMessage] = useState(
-    template.smsMessage ?? DEFAULT_TEMPLATES.invitationSmsMessage,
-  );
+  const opened: InvitationMessageSettings = {
+    emailSubject: template.emailSubject ?? DEFAULT_TEMPLATES.invitationEmailSubject,
+    emailMessage: template.emailMessage ?? DEFAULT_TEMPLATES.invitationEmailMessage,
+    smsMessage: template.smsMessage ?? DEFAULT_TEMPLATES.invitationSmsMessage,
+  };
+  const [subject, setSubject] = useState(opened.emailSubject);
+  const [emailMessage, setEmailMessage] = useState(opened.emailMessage);
+  const [smsMessage, setSmsMessage] = useState(opened.smsMessage);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useTemplateSave(
+  const { submit, isSaving, failure } = useTemplateSave(
     pool,
     authenticationApi.setInvitationMessage,
     'Invitation message',
   );
-  const errors = {
-    subject: validateSubject(subject),
-    email: validateInvitationEmailMessage(emailMessage),
-    sms: validateInvitationSmsMessage(smsMessage),
-  };
+  const errors = errorsOfChanges(
+    {
+      subject: validateSubject(subject),
+      email: validateInvitationEmailMessage(emailMessage),
+      sms: validateInvitationSmsMessage(smsMessage),
+    },
+    { subject: opened.emailSubject, email: opened.emailMessage, sms: opened.smsMessage },
+    { subject, email: emailMessage, sms: smsMessage },
+  );
   const shown: Partial<typeof errors> = hasSubmitted ? errors : {};
   const placeholders = `Place the user name with ${USERNAME_PLACEHOLDER} and the temporary password with ${CODE_PLACEHOLDER}.`;
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (hasErrors(errors)) return;
-    submit({ emailSubject: subject, emailMessage, smsMessage });
+    submit(changesSince(opened, { emailSubject: subject, emailMessage, smsMessage }));
   }
 
   return (
@@ -244,6 +275,7 @@ function InvitationMessageForm({ pool }: { pool: UserPoolDetail }) {
       description="Cognito sends this message to users that an administrator creates."
       cancelPath={cognitoPaths.section(pool.id, 'messageTemplates')}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Invitation message</Header>}>
@@ -272,21 +304,20 @@ function InvitationMessageForm({ pool }: { pool: UserPoolDetail }) {
 }
 
 function MfaMessageForm({ pool }: { pool: UserPoolDetail }) {
-  const [smsMessage, setSmsMessage] = useState(
-    pool.smsAuthenticationMessage ?? DEFAULT_TEMPLATES.mfaSmsMessage,
-  );
+  const openedMessage = pool.smsAuthenticationMessage ?? DEFAULT_TEMPLATES.mfaSmsMessage;
+  const [smsMessage, setSmsMessage] = useState(openedMessage);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useTemplateSave(
+  const { submit, isSaving, failure } = useTemplateSave(
     pool,
     authenticationApi.setMfaMessage,
     'MFA message',
   );
-  const error = validateSmsCodeMessage(smsMessage);
+  const error = smsMessage === openedMessage ? undefined : validateSmsCodeMessage(smsMessage);
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (error) return;
-    submit(smsMessage);
+    submit(smsMessage === openedMessage ? undefined : smsMessage);
   }
 
   return (
@@ -295,6 +326,7 @@ function MfaMessageForm({ pool }: { pool: UserPoolDetail }) {
       description="Cognito sends this message with the code of SMS multi-factor authentication and SMS sign-in."
       cancelPath={cognitoPaths.section(pool.id, 'messageTemplates')}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">MFA message</Header>}>
@@ -314,26 +346,26 @@ function MfaMessageForm({ pool }: { pool: UserPoolDetail }) {
 export function EditVerificationMessagePage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <VerificationMessageForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }
 
 export function EditInvitationMessagePage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <InvitationMessageForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }
 
 export function EditMfaMessagePage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <MfaMessageForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

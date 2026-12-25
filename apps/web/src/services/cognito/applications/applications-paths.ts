@@ -15,8 +15,12 @@ const MANAGED_LOGIN_PATTERN = cognitoPaths.sectionPattern('managedLogin');
 const CREATE_SEGMENT = 'create';
 const EDIT_INFORMATION_SEGMENT = 'edit/app-client-information';
 const EDIT_LOGIN_PAGES_SEGMENT = 'edit/login-pages';
+const EDIT_ATTRIBUTES_SEGMENT = 'edit/attribute-permissions';
+const QUICK_SETUP_SEGMENT = 'quick-setup-guide';
 const CREATE_DOMAIN_SEGMENT = 'cognito/create';
 const EDIT_DOMAIN_SEGMENT = 'cognito/edit/branding';
+const CREATE_CUSTOM_DOMAIN_SEGMENT = 'custom/create';
+const EDIT_CUSTOM_DOMAIN_SEGMENT = 'custom/edit';
 const EDIT_ISSUER_SEGMENT = 'issuer/edit';
 const CREATE_STYLE_SEGMENT = 'styles/create';
 const CREATE_TERMS_SEGMENT = 'terms/create';
@@ -34,12 +38,18 @@ export const applicationsPaths = {
     `${cognitoPaths.section(poolId, 'appClients')}/${CREATE_SEGMENT}`,
   appClientPattern: APP_CLIENT_PATTERN,
   appClient: appClientPath,
+  quickSetupGuidePattern: `${APP_CLIENT_PATTERN}/${QUICK_SETUP_SEGMENT}`,
+  quickSetupGuide: (poolId: string, clientId: string) =>
+    `${appClientPath(poolId, clientId)}/${QUICK_SETUP_SEGMENT}`,
   editAppClientInformationPattern: `${APP_CLIENT_PATTERN}/${EDIT_INFORMATION_SEGMENT}`,
   editAppClientInformation: (poolId: string, clientId: string) =>
     `${appClientPath(poolId, clientId)}/${EDIT_INFORMATION_SEGMENT}`,
   editLoginPagesPattern: `${APP_CLIENT_PATTERN}/${EDIT_LOGIN_PAGES_SEGMENT}`,
   editLoginPages: (poolId: string, clientId: string) =>
     `${appClientPath(poolId, clientId)}/${EDIT_LOGIN_PAGES_SEGMENT}`,
+  editAttributePermissionsPattern: `${APP_CLIENT_PATTERN}/${EDIT_ATTRIBUTES_SEGMENT}`,
+  editAttributePermissions: (poolId: string, clientId: string) =>
+    `${appClientPath(poolId, clientId)}/${EDIT_ATTRIBUTES_SEGMENT}`,
 
   resourceServers: (poolId: string) => cognitoPaths.section(poolId, 'resourceServers'),
   createResourceServerPattern: `${RESOURCE_SERVERS_PATTERN}/${CREATE_SEGMENT}`,
@@ -57,6 +67,12 @@ export const applicationsPaths = {
   editDomainPattern: `${DOMAIN_PATTERN}/${EDIT_DOMAIN_SEGMENT}`,
   editDomain: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'domain')}/${EDIT_DOMAIN_SEGMENT}`,
+  createCustomDomainPattern: `${DOMAIN_PATTERN}/${CREATE_CUSTOM_DOMAIN_SEGMENT}`,
+  createCustomDomain: (poolId: string) =>
+    `${cognitoPaths.section(poolId, 'domain')}/${CREATE_CUSTOM_DOMAIN_SEGMENT}`,
+  editCustomDomainPattern: `${DOMAIN_PATTERN}/${EDIT_CUSTOM_DOMAIN_SEGMENT}`,
+  editCustomDomain: (poolId: string) =>
+    `${cognitoPaths.section(poolId, 'domain')}/${EDIT_CUSTOM_DOMAIN_SEGMENT}`,
   editIssuerPattern: `${DOMAIN_PATTERN}/${EDIT_ISSUER_SEGMENT}`,
   editIssuer: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'domain')}/${EDIT_ISSUER_SEGMENT}`,
@@ -68,6 +84,9 @@ export const applicationsPaths = {
   createStylePattern: `${MANAGED_LOGIN_PATTERN}/${CREATE_STYLE_SEGMENT}`,
   createStyle: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/${CREATE_STYLE_SEGMENT}`,
+  stylePattern: `${MANAGED_LOGIN_PATTERN}/styles/:styleId`,
+  style: (poolId: string, styleId: string) =>
+    `${cognitoPaths.section(poolId, 'managedLogin')}/styles/${encodeURIComponent(styleId)}`,
   createTermsPattern: `${MANAGED_LOGIN_PATTERN}/${CREATE_TERMS_SEGMENT}`,
   createTerms: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/${CREATE_TERMS_SEGMENT}`,

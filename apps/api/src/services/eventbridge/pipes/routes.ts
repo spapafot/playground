@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   MAX_ARN_LENGTH,
@@ -9,7 +10,7 @@ import {
   replaceTagsSchema,
   tagsSchema,
 } from '../schemas.js';
-import { pipeLoggingSchema } from './pipe-logging.js';
+import { pipeLoggingChangeSchema, pipeLoggingSchema } from './pipe-logging.js';
 import {
   createPipe,
   deletePipe,
@@ -20,8 +21,13 @@ import {
   stopPipe,
   updatePipe,
 } from './pipe-service.js';
-import { pipeFiltersSchema, pipeSourceKind, pipeSourceSettingsSchema } from './pipe-source.js';
-import { pipeEnrichmentSchema, pipeTargetSchema } from './pipe-target.js';
+import {
+  loadedPipeSourceSchema,
+  pipeFiltersSchema,
+  pipeSourceKind,
+  pipeSourceSettingsSchema,
+} from './pipe-source.js';
+import { loadedPipeTargetSchema, pipeEnrichmentSchema, pipeTargetSchema } from './pipe-target.js';
 import { listTableStreams } from './table-stream-service.js';
 
 const MAX_NAME_LENGTH = 64;
@@ -69,7 +75,19 @@ const createPipeSchema = z
       });
     }
   });
-const updatePipeSchema = z.object(pipeFields);
+const updatePipeSchema = editBody(
+  { ...pipeFields, logging: pipeLoggingChangeSchema.optional() },
+  z.object({
+    description: z.string().optional(),
+    source: loadedPipeSourceSchema,
+    filters: z.array(z.string()),
+    enrichment: z.object({ arn: z.string(), inputTemplate: z.string().optional() }).optional(),
+    target: loadedPipeTargetSchema,
+    roleArn: z.string(),
+    logging: pipeLoggingChangeSchema.optional(),
+    kmsKeyArn: z.string().optional(),
+  }),
+);
 const listPipesSchema = z.object({ source: arnSchema.optional() });
 
 export const createPipeRoutes: EventBridgeAreaRoutes = (eventbridge) =>
@@ -88,7 +106,8 @@ export const createPipeRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     )
     .put(PIPE_PATH, validate('json', updatePipeSchema), async (context) => {
       const name = context.req.param('name');
-      return context.json({ arn: await updatePipe(eventbridge, name, context.req.valid('json')) });
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({ arn: await updatePipe(eventbridge, name, settings, loaded) });
     })
     .delete(PIPE_PATH, async (context) => {
       await deletePipe(eventbridge, context.req.param('name'));
@@ -103,6 +122,6 @@ export const createPipeRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       return context.body(null, 204);
     })
     .put(`${PIPE_PATH}/tags`, validate('json', replaceTagsSchema), async (context) => {
-      await setPipeTags(eventbridge, context.req.param('name'), context.req.valid('json').tags);
+      await setPipeTags(eventbridge, context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     });

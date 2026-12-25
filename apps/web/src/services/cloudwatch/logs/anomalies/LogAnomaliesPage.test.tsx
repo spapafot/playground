@@ -52,6 +52,12 @@ describe('LogAnomaliesPage', () => {
         evaluationFrequency: 'FIVE_MIN',
         filterPattern: '',
         anomalyVisibilityTime: 7,
+        loaded: {
+          enabled: true,
+          evaluationFrequency: 'FIVE_MIN',
+          filterPattern: '',
+          anomalyVisibilityTime: 7,
+        },
       },
     ]);
   });

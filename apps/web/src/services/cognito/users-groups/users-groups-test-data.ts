@@ -1,5 +1,11 @@
 import { cognitoApiUrls, TEST_POOL_ID } from '../cognito-test-data';
-import type { CognitoGroup, CognitoUser, UserImportJob } from './users-groups-types';
+import type {
+  CognitoGroup,
+  CognitoUser,
+  UserAuthEvent,
+  UserDevice,
+  UserImportJob,
+} from './users-groups-types';
 
 const CREATED_AT = '2026-11-20T10:00:00.000Z';
 export const TEST_SUB = '11d15bc3-f349-46cb-9abf-3034d90bb3c7';
@@ -15,6 +21,12 @@ export const usersGroupsApiUrls = {
   user: (userName: string) => `${poolUrl()}/users/${encodeURIComponent(userName)}`,
   userGroups: (userName: string) => `${poolUrl()}/users/${encodeURIComponent(userName)}/groups`,
   userDevices: (userName: string) => `${poolUrl()}/users/${encodeURIComponent(userName)}/devices`,
+  userDevice: (userName: string, deviceKey: string) =>
+    `${poolUrl()}/users/${encodeURIComponent(userName)}/devices/${encodeURIComponent(deviceKey)}`,
+  userAuthEvents: (userName: string, query = '') =>
+    `${poolUrl()}/users/${encodeURIComponent(userName)}/auth-events${query}`,
+  eventFeedback: (userName: string, eventId: string) =>
+    `${poolUrl()}/users/${encodeURIComponent(userName)}/auth-events/${eventId}/feedback`,
   userAction: (userName: string, action: string) =>
     `${poolUrl()}/users/${encodeURIComponent(userName)}/${action}`,
   groups: () => `${poolUrl()}/groups`,
@@ -68,6 +80,38 @@ export function createTestGroup(overrides: Partial<CognitoGroup> = {}): CognitoG
     precedence: 1,
     creationDate: CREATED_AT,
     lastModifiedDate: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function createTestDevice(overrides: Partial<UserDevice> = {}): UserDevice {
+  return {
+    deviceKey: 'us-east-1_11111111-2222-4333-8444-555555555555',
+    deviceName: 'Laptop',
+    isRemembered: false,
+    createdDate: CREATED_AT,
+    lastModifiedDate: CREATED_AT,
+    lastAuthenticatedDate: CREATED_AT,
+    attributes: [],
+    ...overrides,
+  };
+}
+
+export function createTestAuthEvent(overrides: Partial<UserAuthEvent> = {}): UserAuthEvent {
+  return {
+    eventId: 'event-1',
+    eventType: 'SignIn',
+    creationDate: CREATED_AT,
+    eventResponse: 'Pass',
+    riskDecision: 'NoRisk',
+    riskLevel: null,
+    compromisedCredentialsDetected: false,
+    challenges: [{ name: 'Password', response: 'Success' }],
+    ipAddress: null,
+    deviceName: null,
+    city: null,
+    country: null,
+    feedback: null,
     ...overrides,
   };
 }

@@ -8,7 +8,9 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type { OidcProviderDetail } from './identity-providers-api';
 import { useAddAudience, useRemoveAudience, useSetThumbprints } from './identity-providers-queries';
@@ -27,7 +29,6 @@ interface ModalProps {
 
 function AddAudienceModal({ provider, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const addAudience = useAddAudience(provider.arn);
   const [audience, setAudience] = useState('');
   const [showError, setShowError] = useState(false);
@@ -43,7 +44,6 @@ function AddAudienceModal({ provider, onDismiss }: ModalProps) {
         notify({ type: 'success', content: `Audience ${audience} added.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to add the audience'),
     });
   }
 
@@ -52,6 +52,7 @@ function AddAudienceModal({ provider, onDismiss }: ModalProps) {
       title="Add audience"
       confirmLabel="Add audience"
       loading={addAudience.isPending}
+      error={dialogFailure(addAudience.error, 'Failed to add the audience')}
       onConfirm={save}
       onDismiss={onDismiss}
     >
@@ -68,7 +69,6 @@ function AddAudienceModal({ provider, onDismiss }: ModalProps) {
 
 function RemoveAudienceModal({ provider, audience, onDismiss }: ModalProps & { audience: string }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const removeAudience = useRemoveAudience(provider.arn);
 
   function remove(): void {
@@ -77,7 +77,6 @@ function RemoveAudienceModal({ provider, audience, onDismiss }: ModalProps & { a
         notify({ type: 'success', content: `Audience ${audience} removed.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to remove the audience'),
     });
   }
 
@@ -86,6 +85,7 @@ function RemoveAudienceModal({ provider, audience, onDismiss }: ModalProps & { a
       title={`Remove audience ${audience}?`}
       confirmLabel="Remove"
       loading={removeAudience.isPending}
+      error={dialogFailure(removeAudience.error, 'Failed to remove the audience')}
       onConfirm={remove}
       onDismiss={onDismiss}
     >
@@ -96,9 +96,10 @@ function RemoveAudienceModal({ provider, audience, onDismiss }: ModalProps & { a
 
 function ManageThumbprintsModal({ provider, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setThumbprints = useSetThumbprints(provider.arn);
-  const [rows, setRows] = useState(() => provider.thumbprints.map((value) => ({ value })));
+  // The page reads the provider again meanwhile; a thumbprint added elsewhere is not one to remove
+  const [loaded] = useState(provider.thumbprints);
+  const [rows, setRows] = useState(() => loaded.map((value) => ({ value })));
   const [showErrors, setShowErrors] = useState(false);
   const errors = rows.map((row) => validateThumbprint(row.value));
   const hasErrors = rows.length === 0 || errors.some(Boolean);
@@ -108,14 +109,20 @@ function ManageThumbprintsModal({ provider, onDismiss }: ModalProps) {
       setShowErrors(true);
       return;
     }
+    const thumbprints = rows.map(({ value }) =>
+      loaded.includes(value) ? value : value.toLowerCase(),
+    );
+    if (isSameValue(thumbprints, loaded)) {
+      onDismiss();
+      return;
+    }
     setThumbprints.mutate(
-      rows.map((row) => row.value.toLowerCase()),
+      { thumbprints, loaded },
       {
         onSuccess: () => {
           notify({ type: 'success', content: 'Thumbprints updated.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update the thumbprints'),
       },
     );
   }
@@ -125,6 +132,7 @@ function ManageThumbprintsModal({ provider, onDismiss }: ModalProps) {
       title="Manage thumbprints"
       confirmLabel="Save changes"
       loading={setThumbprints.isPending}
+      error={dialogFailure(setThumbprints.error, 'Failed to update the thumbprints')}
       onConfirm={save}
       onDismiss={onDismiss}
     >

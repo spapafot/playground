@@ -4,11 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { useCreateEventBus } from '../eventbridge-queries';
-import {
-  buildCreateEventBusInput,
-  createEventBusFormValues,
-  type EventBusFormValues,
-} from './event-bus-form-model';
+import { buildCreateEventBusInput, createEventBusFormValues } from './event-bus-form-model';
 import { EventBusForm, type RejectedBusName } from './EventBusForm';
 
 const HTTP_CONFLICT = 409;
@@ -18,10 +14,10 @@ export function CreateEventBusPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createEventBus = useCreateEventBus();
-  const [initialValues] = useState(createEventBusFormValues);
+  const [values, setValues] = useState(createEventBusFormValues);
   const [rejectedName, setRejectedName] = useState<RejectedBusName | null>(null);
 
-  function create(values: EventBusFormValues): void {
+  function create(): void {
     const input = buildCreateEventBusInput(values);
     createEventBus.mutate(input, {
       onSuccess: () => {
@@ -44,7 +40,8 @@ export function CreateEventBusPage() {
   return (
     <EventBusForm
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       isSaving={createEventBus.isPending}
       rejectedName={rejectedName}
       onSubmit={create}

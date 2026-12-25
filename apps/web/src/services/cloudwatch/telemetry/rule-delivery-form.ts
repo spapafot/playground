@@ -1,6 +1,8 @@
+import type { FieldTexts } from '../../../utils/edited-form';
 import {
   CLOUDTRAIL_RESOURCE_TYPE,
   LOAD_BALANCER_RESOURCE_TYPE,
+  LOG_TYPE_LABELS,
   LOG_TYPES_BY_RESOURCE_TYPE,
   LOGS_TELEMETRY_TYPE,
   METRICS_TELEMETRY_TYPE,
@@ -93,6 +95,8 @@ export const EMPTY_DELIVERY_VALUES: DeliveryFormValues = {
   cloudTrailSelectors: '',
   mskEnhancedMonitoring: DEFAULT_MSK_MONITORING,
 };
+
+export const DELIVERY_FIELDS = Object.keys(EMPTY_DELIVERY_VALUES) as (keyof DeliveryFormValues)[];
 
 export const EMPTY_WAF_FILTER: WafFilterValues = {
   behavior: DEFAULT_FILTER_BEHAVIOR,
@@ -263,6 +267,53 @@ export function toDeliverySettings(
         : null,
     mskEnhancedMonitoring: hasMskSettings(types) ? values.mskEnhancedMonitoring : null,
   };
+}
+
+function describeRedactedFields(values: DeliveryFormValues): string {
+  return [
+    values.redactUriPath && 'URI path',
+    values.redactQueryString && 'Query string',
+    values.redactMethod && 'HTTP method',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** What the fields for the types of the rule say. */
+export function describeDelivery(types: RuleTypeValues, values: DeliveryFormValues): FieldTexts {
+  const logTypes = availableLogTypes(types);
+  const texts: Record<string, string> = {};
+  if (logTypes.length > 0) {
+    texts['Log types'] = values.logTypes
+      .filter((type) => logTypes.includes(type))
+      .map((type) => LOG_TYPE_LABELS[type] ?? type)
+      .join(', ');
+  }
+  if (hasDestination(types)) texts['KMS key ARN'] = values.kmsKeyArn;
+  if (hasVpcFlowLogSettings(types)) {
+    texts['Log format'] = values.logFormat;
+    for (const { field, label } of usedTagFields(values.logFormat)) {
+      texts[`${label} key`] = values.tagKeys[field] ?? '';
+    }
+    texts['Configuration updates'] = values.allowFieldUpdates ? 'Allowed' : 'Not allowed';
+  }
+  if (hasLoadBalancerSettings(types)) {
+    texts['Output format'] = values.outputFormat;
+    texts['Field delimiter'] = values.fieldDelimiter;
+  }
+  if (hasWafSettings(types)) {
+    texts['Redacted fields'] = describeRedactedFields(values);
+    texts['Redacted headers'] = values.redactedHeaders;
+    texts.Filters = values.wafFilters
+      .map(({ behavior, requirement, actions, labels }) =>
+        [behavior, requirement, actions.join(', '), labels].filter(Boolean).join(' '),
+      )
+      .join('; ');
+    texts['Default behavior'] = values.wafFilters.length > 0 ? values.wafDefaultBehavior : '';
+  }
+  if (hasCloudTrailSettings(types)) texts['Advanced event selectors'] = values.cloudTrailSelectors;
+  if (hasMskSettings(types)) texts['Enhanced monitoring level'] = values.mskEnhancedMonitoring;
+  return texts;
 }
 
 export type DeliveryFormErrors = Partial<Record<string, string>>;

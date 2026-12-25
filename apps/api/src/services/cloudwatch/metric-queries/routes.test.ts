@@ -90,12 +90,13 @@ describe('metric query routes', () => {
     const body = { path: 'team/renamed', expression: 'm1', type: 'METRIC_MATH' };
 
     // Act
-    const updated = await send(routes, `/metric-queries/${QUERY_ID}`, 'PUT', body);
+    const loaded = { ...body, path: 'team/latency' };
+    const updated = await send(routes, `/metric-queries/${QUERY_ID}`, 'PUT', { ...body, loaded });
     const deleted = await send(routes, `/metric-queries/${QUERY_ID}`, 'DELETE');
 
     // Assert
     expect(updated.status).toBe(200);
-    expect(service.updateQuery).toHaveBeenCalledWith(QUERY_ID, body);
+    expect(service.updateQuery).toHaveBeenCalledWith(QUERY_ID, body, loaded);
     expect(deleted.status).toBe(204);
     expect(service.deleteQuery).toHaveBeenCalledWith(QUERY_ID);
   });

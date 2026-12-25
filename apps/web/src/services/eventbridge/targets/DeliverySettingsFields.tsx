@@ -1,6 +1,7 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useId } from 'react';
 
 import type { DeliverySettingsDraft, DeliverySettingsErrors } from './delivery-settings';
 import { DeadLetterQueueFields } from './DeadLetterQueueFields';
@@ -19,6 +20,8 @@ export function DeliverySettingsFields({
   onChange,
   deadLetterQueueDescription,
 }: DeliverySettingsFieldsProps) {
+  // A FormField gives its ID to every control in it
+  const ageMinutesId = useId();
   return (
     <SpaceBetween size="l">
       <FormField
@@ -32,6 +35,7 @@ export function DeliverySettingsFields({
             type="number"
             inputMode="numeric"
             ariaLabel="Maximum age of event: hours"
+            ariaLabelledby=""
             value={value.ageHours}
             onChange={({ detail }) => onChange({ ...value, ageHours: detail.value })}
           />
@@ -39,7 +43,9 @@ export function DeliverySettingsFields({
           <Input
             type="number"
             inputMode="numeric"
+            controlId={ageMinutesId}
             ariaLabel="Maximum age of event: minutes"
+            ariaLabelledby=""
             value={value.ageMinutes}
             onChange={({ detail }) => onChange({ ...value, ageMinutes: detail.value })}
           />

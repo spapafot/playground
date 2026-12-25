@@ -20,6 +20,7 @@ import {
   type UICustomizationType,
   UpdateUserPoolDomainCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { listAppClients } from './app-clients-service.js';
 
@@ -70,6 +71,8 @@ export interface CreateTermsInput {
 export interface UiCustomization {
   /** The classic hosted UI CSS for every app client (ClientId ALL); empty without one. */
   css: string;
+  /** The logo itself has a route of its own. */
+  hasLogo: boolean;
   lastModifiedDate: string | null;
   /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
   requiresDomain: boolean;
@@ -361,6 +364,7 @@ function toUiCustomization(
 ): Omit<UiCustomization, 'requiresDomain'> {
   return {
     css: customization?.CSS ?? '',
+    hasLogo: Boolean(customization?.ImageUrl),
     lastModifiedDate: isoDate(customization?.LastModifiedDate),
   };
 }
@@ -392,11 +396,20 @@ export async function getUiCustomization(
   }
 }
 
+/**
+ * SetUICustomization keeps the logo when the request has none (probed). `loaded` is the CSS that
+ * the form was opened with.
+ */
 export async function setUiCustomization(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   css: string,
+  loaded?: string,
 ): Promise<UiCustomization> {
+  if (loaded !== undefined) {
+    const current = await getUiCustomization(client, userPoolId);
+    assertLoadedState('The hosted UI customization', loaded, current.css);
+  }
   const { UICustomization } = await client.send(
     new SetUICustomizationCommand({ UserPoolId: userPoolId, ClientId: ALL_CLIENTS, CSS: css }),
   );

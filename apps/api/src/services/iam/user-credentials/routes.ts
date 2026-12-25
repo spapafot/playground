@@ -60,6 +60,11 @@ export const consoleAccessSchema = z
     path: ['password'],
   });
 
+const manageAccessSchema = consoleAccessSchema.safeExtend({
+  /** The console access that the dialog was opened with, null for none. */
+  loaded: z.object({ createDate: z.string().nullable() }).nullable().optional(),
+});
+
 // The emulator spins forever on a malformed certificate, so it only gets Node's re-encoding
 const certificateBodySchema = z.object({
   body: reencodedPemField(toCertificatePem, PEM_MESSAGES.certificate, MAX_CERTIFICATE_LENGTH),
@@ -84,9 +89,11 @@ export function createUserCredentialRoutes(context: IamContext): Hono {
   routes.get('/users/:name/login-profile', async (c) =>
     c.json({ loginProfile: await getLoginProfile(context, c.req.param('name')) }),
   );
-  routes.put('/users/:name/login-profile', validate('json', consoleAccessSchema), async (c) =>
-    c.json({ password: await setConsoleAccess(context, c.req.param('name'), c.req.valid('json')) }),
-  );
+  routes.put('/users/:name/login-profile', validate('json', manageAccessSchema), async (c) => {
+    const { loaded, ...input } = c.req.valid('json');
+    const password = await setConsoleAccess(context, c.req.param('name'), input, loaded);
+    return c.json({ password });
+  });
   routes.delete('/users/:name/login-profile', async (c) => {
     await disableConsoleAccess(context, c.req.param('name'));
     return c.body(null, 204);

@@ -39,6 +39,10 @@ function mockPool(customAttributeCount = 0): void {
       Id: POOL_ID,
       Name: 'lc-cog-auth-pool',
       MfaConfiguration: 'OFF',
+      AutoVerifiedAttributes: ['phone_number'],
+      UserAttributeUpdateSettings: {
+        AttributesRequireVerificationBeforeUpdate: ['phone_number'],
+      },
       AdminCreateUserConfig: {
         AllowAdminCreateUserOnly: false,
         InviteMessageTemplate: { EmailSubject: 'Welcome' },
@@ -72,6 +76,34 @@ describe('setAttributeVerification', () => {
     expect(cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input).toMatchObject({
       AutoVerifiedAttributes: ['email'],
       UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ['email'] },
+    });
+  });
+
+  it.each([
+    ['attributes to verify', { attributesToVerify: ['email'] }],
+    [
+      'attributes that keep their value',
+      { attributesToVerify: ['phone_number'], attributesRequireVerificationBeforeUpdate: [] },
+    ],
+  ])('should refuse a form that was opened with other %s', async (_case, loaded) => {
+    mockPool();
+
+    const save = setAttributeVerification(client, POOL_ID, { attributesToVerify: [] }, loaded);
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand)).toHaveLength(0);
+  });
+
+  it('should keep the list that the request leaves out', async () => {
+    mockPool();
+
+    await setAttributeVerification(client, POOL_ID, {
+      attributesRequireVerificationBeforeUpdate: [],
+    });
+
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input).toMatchObject({
+      AutoVerifiedAttributes: ['phone_number'],
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: [] },
     });
   });
 });

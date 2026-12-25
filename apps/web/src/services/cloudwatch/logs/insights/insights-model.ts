@@ -3,6 +3,7 @@ import type { AbsoluteRange, RelativeRangeOption } from '../log-events/log-event
 import { EMPTY_EDITOR_HISTORY, type EditorHistory, recordEdit } from './editor-undo';
 import type { QueryStatistics, QueryStatus } from './insights-types';
 import { DEFAULT_LOG_CLASS, type InsightsLogClass } from './query-commands';
+import type { OpenedSavedQuery } from './saved-queries-api';
 import { DEFAULT_TOP_N_SETTINGS, type TopNSettings } from './top-n';
 
 const MS_PER_MINUTE = 60_000;
@@ -226,7 +227,7 @@ export interface QueryTab {
   /** The "Log group name prefix" filter's text (comma-separated); null while it is not added. */
   namePrefixText: string | null;
   /** The saved query this tab was opened from or saved as; Save updates it. */
-  savedQuery: { id: string; name: string } | null;
+  savedQuery: OpenedSavedQuery | null;
   /** The last query this tab started; its results are polled by ID. */
   queryId: string | null;
   /** The text of that query, which the Visualization tab charts. */

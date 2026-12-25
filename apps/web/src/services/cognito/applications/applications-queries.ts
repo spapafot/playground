@@ -4,28 +4,41 @@ import type { ApiError } from '../../../api/client';
 import { cognitoKeys, useCognitoMutation } from '../cognito-queries';
 import { applicationsApi } from './applications-api';
 import type {
+  AppClientChanges,
   AppClientDetail,
-  AppClientSettings,
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
+  CreateCustomDomainInput,
   CreateTermsInput,
+  CustomDomain,
+  CustomDomainChanges,
   IdentityProviderOption,
   IssuerType,
   ManagedLoginStyle,
   ManagedLoginVersion,
   PoolDomain,
   ResourceServer,
-  ResourceServerScope,
+  ResourceServerChanges,
+  StyleAssetKey,
+  StyleDetail,
+  StyleImageUpload,
+  StyleSettings,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
+
+/** Cognito sets up a new or changed custom domain in the background. */
+const CHANGING_DOMAIN_STATUSES = ['CREATING', 'UPDATING', 'DELETING'];
+const DOMAIN_STATUS_POLL_INTERVAL_MS = 3000;
 
 export const applicationsKeys = {
   appClients: (poolId: string) => cognitoKeys.poolPart(poolId, 'app-clients'),
   /** Its secrets sit under it, so invalidating a client refreshes them too. */
   appClient: (poolId: string, clientId: string) =>
     cognitoKeys.poolPart(poolId, 'app-clients', clientId),
+  clientSecret: (poolId: string, clientId: string) =>
+    cognitoKeys.poolPart(poolId, 'app-clients', clientId, 'client-secret'),
   clientSecrets: (poolId: string, clientId: string) =>
     cognitoKeys.poolPart(poolId, 'app-clients', clientId, 'secrets'),
   identityProviderOptions: (poolId: string) =>
@@ -34,7 +47,10 @@ export const applicationsKeys = {
   resourceServer: (poolId: string, identifier: string) =>
     cognitoKeys.poolPart(poolId, 'resource-servers', identifier),
   domain: (poolId: string) => cognitoKeys.poolPart(poolId, 'domain'),
+  customDomain: (poolId: string) => cognitoKeys.poolPart(poolId, 'custom-domain'),
   styles: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'styles'),
+  style: (poolId: string, styleId: string) =>
+    cognitoKeys.poolPart(poolId, 'managed-login', 'styles', styleId),
   terms: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'terms'),
   uiCustomization: (poolId: string) =>
     cognitoKeys.poolPart(poolId, 'managed-login', 'ui-customization'),
@@ -54,6 +70,20 @@ export function useAppClient(
   return useQuery<AppClientDetail, ApiError>({
     queryKey: applicationsKeys.appClient(poolId, clientId),
     queryFn: () => applicationsApi.getAppClient(poolId, clientId),
+  });
+}
+
+/** Read only while the page shows it, and not kept afterwards. */
+export function useClientSecret(
+  poolId: string,
+  clientId: string,
+  isShown: boolean,
+): UseQueryResult<string | null, ApiError> {
+  return useQuery<string | null, ApiError>({
+    queryKey: applicationsKeys.clientSecret(poolId, clientId),
+    queryFn: () => applicationsApi.getClientSecret(poolId, clientId),
+    enabled: isShown,
+    gcTime: 0,
   });
 }
 
@@ -100,10 +130,28 @@ export function useDomain(poolId: string): UseQueryResult<PoolDomain | null, Api
   });
 }
 
+export function useCustomDomain(poolId: string): UseQueryResult<CustomDomain | null, ApiError> {
+  return useQuery<CustomDomain | null, ApiError>({
+    queryKey: applicationsKeys.customDomain(poolId),
+    queryFn: () => applicationsApi.getCustomDomain(poolId),
+    refetchInterval: ({ state }) =>
+      CHANGING_DOMAIN_STATUSES.includes(state.data?.status ?? '')
+        ? DOMAIN_STATUS_POLL_INTERVAL_MS
+        : false,
+  });
+}
+
 export function useStyles(poolId: string): UseQueryResult<ManagedLoginStyle[], ApiError> {
   return useQuery<ManagedLoginStyle[], ApiError>({
     queryKey: applicationsKeys.styles(poolId),
     queryFn: () => applicationsApi.listStyles(poolId),
+  });
+}
+
+export function useStyle(poolId: string, styleId: string): UseQueryResult<StyleDetail, ApiError> {
+  return useQuery<StyleDetail, ApiError>({
+    queryKey: applicationsKeys.style(poolId, styleId),
+    queryFn: () => applicationsApi.getStyle(poolId, styleId),
   });
 }
 
@@ -131,7 +179,7 @@ export function useCreateAppClient(poolId: string) {
 /** Client names show in the styles and terms tables too. */
 export function useUpdateAppClient(poolId: string, clientId: string) {
   return useCognitoMutation(
-    (settings: AppClientSettings) => applicationsApi.updateAppClient(poolId, clientId, settings),
+    (changes: AppClientChanges) => applicationsApi.updateAppClient(poolId, clientId, changes),
     () => [
       applicationsKeys.appClients(poolId),
       applicationsKeys.styles(poolId),
@@ -176,8 +224,8 @@ export function useCreateResourceServer(poolId: string) {
 
 export function useUpdateResourceServer(poolId: string, identifier: string) {
   return useCognitoMutation(
-    (input: { name: string; scopes: ResourceServerScope[] }) =>
-      applicationsApi.updateResourceServer(poolId, identifier, input),
+    (changes: ResourceServerChanges) =>
+      applicationsApi.updateResourceServer(poolId, identifier, changes),
     () => [applicationsKeys.resourceServers(poolId)],
   );
 }
@@ -190,7 +238,7 @@ export function useDeleteResourceServer(poolId: string) {
   );
 }
 
-/** The pool detail carries the domain prefix, so domain changes refresh the whole pool. */
+/** The pool detail carries the names of both domains, so domain changes refresh the whole pool. */
 export function useCreateDomain(poolId: string) {
   return useCognitoMutation(
     (input: { prefix: string; managedLoginVersion: ManagedLoginVersion }) =>
@@ -214,6 +262,27 @@ export function useDeleteDomain(poolId: string) {
   );
 }
 
+export function useCreateCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    (input: CreateCustomDomainInput) => applicationsApi.createCustomDomain(poolId, input),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useUpdateCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    (changes: CustomDomainChanges) => applicationsApi.updateCustomDomain(poolId, changes),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useDeleteCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.deleteCustomDomain(poolId),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
 export function useUpdateIssuer(poolId: string) {
   return useCognitoMutation(
     (issuerType: IssuerType) => applicationsApi.updateIssuer(poolId, issuerType),
@@ -231,6 +300,35 @@ export function useCreateStyle(poolId: string) {
 export function useDeleteStyle(poolId: string) {
   return useCognitoMutation(
     (styleId: string) => applicationsApi.deleteStyle(poolId, styleId),
+    () => [applicationsKeys.styles(poolId)],
+    (styleId) => [applicationsKeys.style(poolId, styleId)],
+  );
+}
+
+export function useUpdateStyle(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (settings: StyleSettings) => applicationsApi.updateStyle(poolId, styleId, settings),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useResetStyle(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.resetStyle(poolId, styleId),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useSetStyleImage(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (upload: StyleImageUpload) => applicationsApi.setStyleImage(poolId, styleId, upload),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useDeleteStyleImage(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (key: StyleAssetKey) => applicationsApi.deleteStyleImage(poolId, styleId, key),
     () => [applicationsKeys.styles(poolId)],
   );
 }
@@ -251,7 +349,22 @@ export function useDeleteTerms(poolId: string) {
 
 export function useSetUiCustomization(poolId: string) {
   return useCognitoMutation(
-    (css: string) => applicationsApi.setUiCustomization(poolId, css),
+    ({ css, loaded }: { css: string; loaded: string }) =>
+      applicationsApi.setUiCustomization(poolId, css, loaded),
+    () => [applicationsKeys.uiCustomization(poolId)],
+  );
+}
+
+export function useSetHostedUiLogo(poolId: string) {
+  return useCognitoMutation(
+    (file: File) => applicationsApi.setHostedUiLogo(poolId, file),
+    () => [applicationsKeys.uiCustomization(poolId)],
+  );
+}
+
+export function useDeleteHostedUiLogo(poolId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.deleteHostedUiLogo(poolId),
     () => [applicationsKeys.uiCustomization(poolId)],
   );
 }

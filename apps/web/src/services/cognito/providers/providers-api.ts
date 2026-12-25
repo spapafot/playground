@@ -7,7 +7,7 @@ import type {
   IdentityProviderSummary,
   LambdaFunctionOption,
   LambdaTriggerAttachment,
-  RemovableTrigger,
+  LambdaTriggerName,
 } from './providers-types';
 
 function providersPath(poolId: string): string {
@@ -19,7 +19,7 @@ function providerPath(poolId: string, providerName: string): string {
   return `${providersPath(poolId)}/${encodeURIComponent(providerName)}`;
 }
 
-function triggerPath(poolId: string, trigger: RemovableTrigger): string {
+function triggerPath(poolId: string, trigger: LambdaTriggerName): string {
   return `${userPoolApiPath(poolId)}/lambda-triggers/${trigger}`;
 }
 
@@ -70,12 +70,12 @@ export const providersApi = {
 
   setLambdaTrigger: (
     poolId: string,
-    trigger: RemovableTrigger,
+    trigger: LambdaTriggerName,
     attachment: LambdaTriggerAttachment,
   ): Promise<void> =>
     request<void>(triggerPath(poolId, trigger), { method: 'PUT', body: attachment }),
 
-  removeLambdaTrigger: (poolId: string, trigger: RemovableTrigger): Promise<void> =>
+  removeLambdaTrigger: (poolId: string, trigger: LambdaTriggerName): Promise<void> =>
     request<void>(triggerPath(poolId, trigger), { method: 'DELETE' }),
 
   /** The Lambda module's function list, reduced to what the trigger picker shows. */

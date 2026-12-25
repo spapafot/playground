@@ -38,8 +38,16 @@ const SCHEDULE = {
   target: TARGET,
 };
 
+/** TARGET as the service answers it. */
+const STORED_TARGET = {
+  Arn: QUEUE_ARN,
+  RoleArn: ROLE_ARN,
+  RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 },
+};
+
 const schedulerMock = mockClient(SchedulerClient);
 const routes = createSchedulerRoutes(createTestContext());
+routes.onError((error) => Response.json({ error: error.name }, { status: 409 }));
 
 function send(method: string, path: string, body?: unknown) {
   return routes.request(path, {
@@ -202,6 +210,166 @@ describe('schedules', () => {
     expect(target?.DeadLetterConfig).toBeUndefined();
   });
 
+  it.each([
+    ['the input was changed elsewhere', { Arn: QUEUE_ARN, Input: 'elsewhere' }],
+    ['the schedule has another target by now', { Arn: `${QUEUE_ARN}-two`, Input: 'before' }],
+  ])('should refuse a new input when %s', async (_case, target) => {
+    // Arrange
+    schedulerMock
+      .on(GetScheduleCommand)
+      .resolves({ Name: 'nightly', Target: { ...target, RoleArn: ROLE_ARN } });
+    const loaded = { ...SCHEDULE, target: { ...TARGET, input: 'before' } };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...loaded,
+      target: { ...TARGET, input: 'after' },
+      loaded,
+    });
+
+    // Assert
+    expect(await response.json()).toEqual({ error: 'ChangedSinceOpened' });
+    expect(schedulerMock.commandCalls(UpdateScheduleCommand)).toHaveLength(0);
+  });
+
+  it('should keep what was changed elsewhere since the form was opened', async () => {
+    // Arrange: meanwhile the schedule was disabled and got another target
+    const elsewhere = {
+      Arn: `${QUEUE_ARN}-elsewhere`,
+      RoleArn: ROLE_ARN,
+      Input: 'elsewhere',
+      RetryPolicy: { MaximumRetryAttempts: 9, MaximumEventAgeInSeconds: 3600 },
+      DeadLetterConfig: { Arn: `${QUEUE_ARN}-dlq` },
+    };
+    schedulerMock.on(GetScheduleCommand).resolves({
+      Name: 'nightly',
+      GroupName: 'default',
+      Description: 'Elsewhere',
+      ScheduleExpression: 'cron(0 2 * * ? *)',
+      ScheduleExpressionTimezone: 'Europe/Athens',
+      StartDate: new Date('2026-12-20T00:00:00Z'),
+      FlexibleTimeWindow: { Mode: 'FLEXIBLE', MaximumWindowInMinutes: 15 },
+      State: 'DISABLED',
+      ActionAfterCompletion: 'NONE',
+      Target: elsewhere,
+    });
+    schedulerMock.on(UpdateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+    const loaded = {
+      ...SCHEDULE,
+      description: 'Before',
+      startAt: '2026-12-20T00:00:00.000Z',
+    };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...loaded,
+      timeZone: 'UTC',
+      startAt: undefined,
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(schedulerMock.commandCalls(UpdateScheduleCommand)[0]?.args[0].input).toEqual({
+      Name: 'nightly',
+      GroupName: 'default',
+      Description: 'Elsewhere',
+      ScheduleExpression: 'cron(0 2 * * ? *)',
+      ScheduleExpressionTimezone: 'UTC',
+      FlexibleTimeWindow: { Mode: 'FLEXIBLE', MaximumWindowInMinutes: 15 },
+      State: 'DISABLED',
+      ActionAfterCompletion: 'NONE',
+      Target: elsewhere,
+    });
+  });
+
+  it.each([
+    [
+      'another hour',
+      'the time zone',
+      { scheduleExpression: 'cron(0 8 * * ? *)' },
+      { ScheduleExpressionTimezone: 'UTC' },
+    ],
+    [
+      'an end',
+      'the start',
+      { endAt: '2027-02-10T00:00:00.000Z' },
+      { StartDate: new Date('2027-02-20T00:00:00Z') },
+    ],
+    [
+      'another target',
+      'its retry policy',
+      { target: { ...TARGET, arn: `${QUEUE_ARN}-two` } },
+      { Target: { ...STORED_TARGET, RetryPolicy: { MaximumRetryAttempts: 9 } } },
+    ],
+    [
+      'another target',
+      'its role',
+      { target: { ...TARGET, arn: `${QUEUE_ARN}-two` } },
+      { Target: { ...STORED_TARGET, RoleArn: `${ROLE_ARN}-elsewhere` } },
+    ],
+    [
+      'another input',
+      'the target',
+      { target: { ...TARGET, input: 'mine' } },
+      { Target: { ...STORED_TARGET, Arn: `${QUEUE_ARN}-two` } },
+    ],
+  ])('should refuse %s when %s was changed elsewhere', async (_edit, _field, edit, elsewhere) => {
+    // Arrange
+    schedulerMock.on(GetScheduleCommand).resolves({
+      ScheduleExpression: SCHEDULE.scheduleExpression,
+      ScheduleExpressionTimezone: SCHEDULE.timeZone,
+      Target: STORED_TARGET,
+      ...elsewhere,
+    });
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...SCHEDULE,
+      ...edit,
+      loaded: SCHEDULE,
+    });
+
+    // Assert
+    expect(await response.json()).toEqual({ error: 'ChangedSinceOpened' });
+    expect(schedulerMock.commandCalls(UpdateScheduleCommand)).toHaveLength(0);
+  });
+
+  it('should save another target as sent, without the settings of the old one', async () => {
+    // Arrange
+    const streamArn = `arn:aws:kinesis:${REGION}:${ACCOUNT_ID}:stream/orders`;
+    schedulerMock.on(GetScheduleCommand).resolves({
+      Target: {
+        Arn: `${QUEUE_ARN}.fifo`,
+        RoleArn: ROLE_ARN,
+        SqsParameters: { MessageGroupId: 'before' },
+        RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 },
+      },
+    });
+    schedulerMock.on(UpdateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+    const loaded = {
+      ...SCHEDULE,
+      target: { ...TARGET, arn: `${QUEUE_ARN}.fifo`, sqsMessageGroupId: 'before' },
+    };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...SCHEDULE,
+      target: { ...TARGET, arn: streamArn, kinesisPartitionKey: 'key' },
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const { Target } = schedulerMock.commandCalls(UpdateScheduleCommand)[0]?.args[0].input ?? {};
+    expect(Target).toMatchObject({
+      Arn: streamArn,
+      KinesisParameters: { PartitionKey: 'key' },
+      RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 },
+    });
+    expect(Target?.SqsParameters).toBeUndefined();
+  });
+
   it('should keep every other setting when a schedule is disabled', async () => {
     // Arrange
     const target = {
@@ -244,6 +412,17 @@ describe('schedule groups', () => {
       Name: 'reports',
       Tags: undefined,
     });
+  });
+
+  it.each([
+    ['POST', '/schedule-groups', { name: 'reports', tags: { stage: '' } }],
+    ['PUT', '/schedule-groups/reports/tags', { tags: { stage: '' } }],
+  ])('should refuse a tag without a value on %s %s', async (method, path, body) => {
+    const response = await send(method, path, body);
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Every tag of a schedule group needs a value.');
+    expect(schedulerMock.calls()).toHaveLength(0);
   });
 
   it('should replace the tags of a group', async () => {

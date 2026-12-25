@@ -1,4 +1,5 @@
 import type { IAMClient } from '@aws-sdk/client-iam';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { PoliciesService } from '../policies/policies-service.js';
 import {
   type AttachedPolicy,
@@ -8,6 +9,8 @@ import {
   toAttachedManagedPolicy,
 } from '../iam-mappers.js';
 import { createPrincipalPolicies } from '../principal-policies.js';
+
+const HTTP_CONFLICT = 409;
 
 export interface InlinePolicy {
   policyName: string;
@@ -48,14 +51,21 @@ export function createPermissionsService(
     return listPoliciesOf(kind, principalName, await getPoliciesByArn());
   }
 
+  /** All or none: the ones that were attached come off again when a later one is refused. */
   async function attachPolicies(
     kind: PrincipalKind,
     principalName: string,
     policyArns: string[],
   ): Promise<void> {
-    for (const policyArn of policyArns) {
-      await principalPolicies[kind].attach(principalName, policyArn);
-    }
+    if (policyArns.length === 0) return;
+    const { listAttached, attach, detach } = principalPolicies[kind];
+    const attached = (await listAttached(principalName)).map((policy) => policy.policyArn);
+    await withRollback(async (onFailure) => {
+      for (const policyArn of policyArns.filter((arn) => !attached.includes(arn))) {
+        await attach(principalName, policyArn);
+        onFailure(() => detach(principalName, policyArn));
+      }
+    });
   }
 
   async function detachPolicy(
@@ -77,12 +87,33 @@ export function createPermissionsService(
     };
   }
 
+  async function assertNewInlinePolicy(
+    kind: PrincipalKind,
+    principalName: string,
+    policyName: string,
+  ): Promise<void> {
+    const names = await principalPolicies[kind].listInline(principalName);
+    if (!names.includes(policyName)) return;
+    throw Object.assign(
+      new Error(
+        `The ${kind} ${principalName} already has an inline policy ${policyName}. Nothing was saved. Use another name.`,
+      ),
+      { name: 'EntityAlreadyExists', $metadata: { httpStatusCode: HTTP_CONFLICT } },
+    );
+  }
+
+  /**
+   * IAM replaces a policy of the same name without a word. `loaded` is null when the user makes a
+   * new policy: then a name that is taken by now is refused.
+   */
   async function putInlinePolicy(
     kind: PrincipalKind,
     principalName: string,
     policyName: string,
     document: string,
+    loaded?: null,
   ): Promise<void> {
+    if (loaded === null) await assertNewInlinePolicy(kind, principalName, policyName);
     await principalPolicies[kind].putInline(principalName, policyName, document);
   }
 

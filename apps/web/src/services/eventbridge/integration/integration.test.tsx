@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  type MockApiResponse,
+  renderApp,
+} from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { EVENTBRIDGE_API_PATH } from '../eventbridge-test-data';
 import { SECRET_AGAIN_TEXT } from './connection-form-model';
@@ -58,10 +66,18 @@ function createDestination(changes: Partial<ApiDestinationDetail> = {}): ApiDest
 }
 
 const ordersConnection = createConnection();
+/** What a save of the connection sends back to compare: never the value of a secret. */
+const storedAuthorization = {
+  authorizationType: 'API_KEY',
+  apiKeyName: 'x-api-key',
+  username: null,
+  oauth: null,
+  invocationParameters: ordersConnection.invocationParameters,
+};
 const ordersDestination = createDestination();
 const NEW_CONNECTION_ARN = `${ARN_PREFIX}:connection/new-key/5e6f7a8b`;
 
-function mockIntegrationApi() {
+function mockIntegrationApi(extraRoutes: Record<string, MockApiResponse> = {}) {
   return mockApi({
     [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection] } },
     [`POST ${CONNECTIONS_API_PATH}`]: { status: 201, body: { arn: NEW_CONNECTION_ARN } },
@@ -71,6 +87,7 @@ function mockIntegrationApi() {
     [`GET ${DESTINATIONS_API_PATH}`]: { body: { apiDestinations: [ordersDestination] } },
     [`POST ${DESTINATIONS_API_PATH}`]: { status: 201, body: { arn: ordersDestination.arn } },
     [`GET ${DESTINATIONS_API_PATH}/orders`]: { body: { apiDestination: ordersDestination } },
+    ...extraRoutes,
   });
 }
 
@@ -137,7 +154,72 @@ describe('connections', () => {
 
     // Assert
     await screen.findByText('Connection orders-key was saved.');
-    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([{}]);
+    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([
+      { loaded: { description: 'Orders API', authorization: storedAuthorization } },
+    ]);
+  });
+
+  it('should save nothing when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockIntegrationApi();
+    renderApp(eventbridgePaths.editConnection('orders-key'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Deauthorize' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([]);
+  });
+
+  it('should keep the typed secrets when the authorization was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${CONNECTIONS_API_PATH}/orders-key`;
+    const before = createConnection({ invocationParameters: NO_PARAMETERS });
+    const after = createConnection({
+      description: 'Elsewhere',
+      invocationParameters: {
+        ...NO_PARAMETERS,
+        headers: [{ key: 'x-team', value: 'orders', isSecret: false }],
+      },
+    });
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { connection: before },
+        after: { connection: after },
+        saved: { status: 200, body: { arn: after.arn } },
+      }),
+    );
+    renderApp(eventbridgePaths.editConnection('orders-key'));
+    await user.type(await screen.findByLabelText('Value'), 'typed');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The connection changed since you opened this page');
+    expect(screen.getByLabelText('Value')).toHaveValue('typed');
+    expect(screen.getByText('Invocation Http Parameters: Header x-team: orders')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Connection orders-key was saved.');
+    const [, second] = getRequestBodies(fetchMock, 'PUT', path);
+    expect(second).toEqual({
+      description: 'Elsewhere',
+      authorization: {
+        type: 'API_KEY',
+        apiKeyName: 'x-api-key',
+        apiKeyValue: 'typed',
+        invocationParameters: NO_PARAMETERS,
+      },
+      loaded: {
+        description: 'Elsewhere',
+        authorization: { ...storedAuthorization, invocationParameters: after.invocationParameters },
+      },
+    });
   });
 
   it('should ask for every secret again when an edit changes the authorization', async () => {
@@ -177,6 +259,31 @@ describe('connections', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${CONNECTIONS_API_PATH}/orders-key/deauthorize`),
     ).toHaveLength(1);
+  });
+
+  it('should show in the dialog why a connection could not be deauthorized', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockIntegrationApi({
+      [`POST ${CONNECTIONS_API_PATH}/orders-key/deauthorize`]: {
+        status: 409,
+        body: errorBody('ConcurrentModificationException', 'The connection is being changed.'),
+      },
+    });
+    renderApp(eventbridgePaths.connection('orders-key'));
+    await user.click(await screen.findByRole('button', { name: 'Deauthorize' }));
+    await user.type(screen.getByPlaceholderText('confirm'), 'confirm');
+
+    // Act
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Deauthorize' }),
+    );
+
+    // Assert
+    await expectErrorInDialog('Deauthorize orders-key?', {
+      header: 'Failed to deauthorize connection orders-key',
+      message: 'The connection is being changed.',
+    });
   });
 });
 
@@ -258,9 +365,105 @@ describe('API destinations', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${DESTINATIONS_API_PATH}/orders`)).toEqual([
-        expect.objectContaining({ rateLimitPerSecond: 300 }),
+        {
+          connectionArn: ordersConnection.arn,
+          endpoint: 'https://example.com/orders/*',
+          httpMethod: 'POST',
+          rateLimitPerSecond: 300,
+          loaded: {
+            connectionArn: ordersConnection.arn,
+            endpoint: 'https://example.com/orders/*',
+            httpMethod: 'POST',
+            rateLimitPerSecond: 10,
+          },
+        },
       ]),
     );
+  });
+
+  it('should save the endpoint with its method as the form shows them after a change elsewhere', async () => {
+    // Arrange: the user picks another method, somebody else another endpoint
+    const user = userEvent.setup();
+    const path = `${DESTINATIONS_API_PATH}/orders`;
+    const after = createDestination({
+      description: 'Elsewhere',
+      endpoint: 'https://example.com/elsewhere',
+    });
+    const fetchMock = mockApi({
+      [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection] } },
+      ...changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { apiDestination: ordersDestination },
+        after: { apiDestination: after },
+        saved: { status: 200, body: { arn: after.arn } },
+      }),
+    });
+    renderApp(eventbridgePaths.editApiDestination('orders'));
+    await user.click(await screen.findByRole('button', { name: /^HTTP method/ }));
+    await user.click(await screen.findByRole('option', { name: 'PUT' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    await screen.findByText('The API destination changed since you opened this page');
+    expect(
+      screen.getByText('API destination endpoint: https://example.com/elsewhere'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('API destination orders was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toEqual({
+      description: 'Elsewhere',
+      connectionArn: ordersConnection.arn,
+      endpoint: 'https://example.com/orders/*',
+      httpMethod: 'PUT',
+      rateLimitPerSecond: 300,
+      loaded: {
+        description: 'Elsewhere',
+        connectionArn: ordersConnection.arn,
+        endpoint: 'https://example.com/elsewhere',
+        httpMethod: 'POST',
+        rateLimitPerSecond: 300,
+      },
+    });
+  });
+
+  it('should create a new connection once when the save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newConnection = createConnection({ name: 'new-key', arn: NEW_CONNECTION_ARN });
+    const path = `${DESTINATIONS_API_PATH}/orders`;
+    const fetchMock = mockApi({
+      [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection, newConnection] } },
+      [`POST ${CONNECTIONS_API_PATH}`]: { status: 201, body: { arn: NEW_CONNECTION_ARN } },
+      ...changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { apiDestination: ordersDestination },
+        after: { apiDestination: createDestination({ httpMethod: 'GET' }) },
+        saved: { status: 200, body: { arn: ordersDestination.arn } },
+      }),
+    });
+    renderApp(eventbridgePaths.editApiDestination('orders'));
+    await user.click(await screen.findByRole('radio', { name: 'Create a new connection' }));
+    await user.type(screen.getByPlaceholderText('Enter connection name'), 'new-key');
+    await user.click(screen.getByRole('radio', { name: /Basic \(Username\/Password\)/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'orders');
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The API destination changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('API destination orders was saved.');
+    expect(getRequestBodies(fetchMock, 'POST', CONNECTIONS_API_PATH)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toMatchObject({
+      connectionArn: NEW_CONNECTION_ARN,
+      httpMethod: 'POST',
+    });
   });
 
   it('should refuse an endpoint that is not https', async () => {

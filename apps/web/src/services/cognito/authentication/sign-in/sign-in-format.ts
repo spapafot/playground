@@ -27,9 +27,13 @@ export function enabledMfaMethods(mfaConfig: MfaConfigDetail): string[] {
 }
 
 /**
- * Passkeys need a relying party: the pool's own relying party ID, or its prefix domain, which
+ * Passkeys need a relying party: the pool's own relying party ID, or one of its domains, which
  * Cognito uses without one.
  */
 export function hasPasskeyRelyingParty(pool: UserPoolDetail, mfaConfig: MfaConfigDetail): boolean {
-  return Boolean(mfaConfig.webAuthn?.relyingPartyId) || pool.domain !== null;
+  return (
+    Boolean(mfaConfig.webAuthn?.relyingPartyId) ||
+    pool.domain !== null ||
+    pool.customDomain !== null
+  );
 }

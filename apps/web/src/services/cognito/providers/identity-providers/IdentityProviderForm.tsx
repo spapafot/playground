@@ -6,10 +6,12 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
+import type { FailureMessage } from '../../../../shell/notifications';
 import { useUserPool } from '../../cognito-queries';
 import { PROVIDER_TYPES, type ProviderType } from '../providers-types';
 import { AttributeMappingEditor } from './AttributeMappingEditor';
@@ -21,6 +23,7 @@ import {
   NO_FORM_ERRORS,
   PROVIDER_NAME_CONSTRAINT,
   type ProviderFormState,
+  validateProviderChanges,
   validateProviderForm,
 } from './identity-provider-form';
 import { IdentifiersEditor } from './IdentifiersEditor';
@@ -41,14 +44,25 @@ import {
 interface IdentityProviderFormProps {
   poolId: string;
   mode: 'create' | 'edit';
+  /** What the fields start with. For an edit also what tells which ones the user changed. */
   initialState: ProviderFormState;
+  /** For an edit: the provider as the form knows it, newer than what it was opened with. */
+  storedState?: ProviderFormState;
   /** Social types the pool already has: Cognito allows one provider of each. */
   takenTypes?: readonly string[];
   isSubmitting: boolean;
   /** Errors the API gave, shown under their field. */
   nameError?: string;
   issuerError?: string;
-  onSubmit: (state: ProviderFormState) => void;
+  /** Why the last save was refused, when no field explains it. */
+  failure?: FailureMessage;
+  /** Shown above the buttons. */
+  renderNotice?: (state: ProviderFormState) => ReactNode;
+  /** `update` changes what the form shows, for a save that is refused. */
+  onSubmit: (
+    state: ProviderFormState,
+    update: (changes: Partial<ProviderFormState>) => void,
+  ) => void;
   onCancel: () => void;
 }
 
@@ -111,10 +125,13 @@ export function IdentityProviderForm({
   poolId,
   mode,
   initialState,
+  storedState = initialState,
   takenTypes = [],
   isSubmitting,
   nameError,
   issuerError,
+  failure,
+  renderNotice,
   onSubmit,
   onCancel,
 }: IdentityProviderFormProps) {
@@ -122,7 +139,10 @@ export function IdentityProviderForm({
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
-  const validation = hasSubmitted ? validateProviderForm(state) : NO_FORM_ERRORS;
+  const formErrors = isEdit
+    ? validateProviderChanges(initialState, state, storedState)
+    : validateProviderForm(state);
+  const validation = hasSubmitted ? formErrors : NO_FORM_ERRORS;
   const errors = {
     ...validation,
     providerName: validation.providerName ?? nameError,
@@ -143,8 +163,8 @@ export function IdentityProviderForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasProviderFormErrors(validateProviderForm(state))) return;
-    onSubmit(state);
+    if (hasProviderFormErrors(formErrors)) return;
+    onSubmit(state, update);
   }
 
   const title = isEdit ? 'Edit identity provider' : 'Add identity provider';
@@ -247,13 +267,15 @@ export function IdentityProviderForm({
             <AttributeMappingEditor
               providerType={state.providerType}
               mappings={state.mappings}
-              usernameMapping={state.usernameMapping}
+              usernameMapping={storedState.usernameMapping}
               attributes={mappableAttributes(userPool.data?.schemaAttributes ?? [])}
               attributesLoading={userPool.isPending}
               errors={errors.mappings}
               onChange={(mappings) => update({ mappings })}
             />
           </Container>
+          {renderNotice?.(state)}
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>

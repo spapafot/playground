@@ -121,6 +121,35 @@ describe('metric math, evaluation window and warm-up', () => {
     expect(body).not.toHaveProperty('wallClockWindow');
   });
 
+  it('should change the label next to a stored statistic that the form does not know', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const trimmedMetric = { ...requestsMetric, statistic: 'tm99' };
+    const math = { ...mathAlarm.math, expression: 'm1 / m2', label: 'Error rate' };
+    const alarm = createAlarm(ALARM_NAME, {
+      math: { ...math, metrics: [errorsMetric, trimmedMetric] },
+    });
+    const fetchMock = mockAlarmApi(alarm);
+    renderApp(`${ALARM_PATH}/edit`);
+
+    // Act
+    const label = await screen.findByRole('textbox', { name: /^Label/ });
+    await user.clear(label);
+    await user.type(label, 'Failures');
+    for (let step = 1; step <= 3; step += 1) {
+      await user.click(await screen.findByRole('button', { name: 'Next' }));
+    }
+    await user.click(await screen.findByRole('button', { name: 'Update alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', cloudwatchApiUrls.alarm(ALARM_NAME))[0],
+    ).toMatchObject({
+      math: { label: 'Failures', metrics: [errorsMetric, trimmedMetric] },
+    });
+  });
+
   it('should keep an expression the emulator refuses on its step, with its message', async () => {
     // Arrange: the preview graph's request is refused, as the put would be
     const refusal = "Error in expression 'e1': Invalid syntax";

@@ -28,6 +28,14 @@ export interface ResourceServerInput {
   scopes: ResourceServerScope[];
 }
 
+/** A member that is left out stays as it is. */
+export interface ResourceServerChanges {
+  name?: string;
+  scopes?: ResourceServerScope[];
+  /** The scopes that the form was opened with; without them, `scopes` replace all. */
+  loadedScopes?: ResourceServerScope[];
+}
+
 export function toResourceServer(server: ResourceServerType): ResourceServer {
   return {
     identifier: server.Identifier ?? '',
@@ -93,19 +101,47 @@ export async function createResourceServer(
   return requireServer(ResourceServer, 'CreateResourceServer');
 }
 
-/** UpdateResourceServer replaces the name and the whole scope list. */
+/** The current scopes with only those changed that the user added, edited or removed. */
+export function applyScopeEdit(
+  current: ResourceServerScope[],
+  loaded: ResourceServerScope[],
+  desired: ResourceServerScope[],
+): ResourceServerScope[] {
+  const loadedDescriptions = new Map(
+    loaded.map(({ scopeName, scopeDescription }) => [scopeName, scopeDescription]),
+  );
+  const desiredNames = new Set(desired.map(({ scopeName }) => scopeName));
+  const edited = new Map(
+    desired
+      .filter(({ scopeName, scopeDescription }) => {
+        return loadedDescriptions.get(scopeName) !== scopeDescription;
+      })
+      .map((scope) => [scope.scopeName, scope]),
+  );
+  const kept = current
+    .filter(({ scopeName }) => desiredNames.has(scopeName) || !loadedDescriptions.has(scopeName))
+    .map((scope) => edited.get(scope.scopeName) ?? scope);
+  const keptNames = new Set(kept.map(({ scopeName }) => scopeName));
+  return [...kept, ...[...edited.values()].filter(({ scopeName }) => !keptNames.has(scopeName))];
+}
+
+/** UpdateResourceServer replaces the name and the whole scope list, so both always go out. */
 export async function updateResourceServer(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   identifier: string,
-  input: ResourceServerInput,
+  changes: ResourceServerChanges,
 ): Promise<ResourceServer> {
+  const current = await getResourceServer(client, userPoolId, identifier);
+  const { name = current.name, scopes = current.scopes, loadedScopes = current.scopes } = changes;
   const { ResourceServer } = await client.send(
     new UpdateResourceServerCommand({
       UserPoolId: userPoolId,
       Identifier: identifier,
-      Name: input.name,
-      Scopes: toSdkScopes(input.scopes),
+      Name: name,
+      Scopes: toSdkScopes(
+        changes.scopes ? applyScopeEdit(current.scopes, loadedScopes, scopes) : current.scopes,
+      ),
     }),
   );
   return requireServer(ResourceServer, 'UpdateResourceServer');

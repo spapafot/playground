@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { isDefaultEventBus } from '../buses/bus-service.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
 import {
   isJsonObject,
+  loadedTagsSchema,
   MAX_DESCRIPTION_LENGTH,
   MAX_EVENT_PATTERN_LENGTH,
   NAME_CHARACTERS,
@@ -22,11 +24,11 @@ import {
   setRuleTags,
   updateRule,
 } from './rule-service.js';
-import { ruleTargetSchema } from './rule-target.js';
+import { loadedRuleTargetSchema, ruleTargetSchema } from './rule-target.js';
+import { MAX_TARGETS } from './target-changes.js';
 
 const MAX_RULE_NAME_LENGTH = 64;
 const MAX_SCHEDULE_EXPRESSION_LENGTH = 256;
-const MAX_TARGETS = 5;
 
 const ruleFields = {
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
@@ -59,7 +61,17 @@ const EXACTLY_ONE_TRIGGER = {
 };
 
 // Zod cannot extend an object schema once it has a refinement, so both bodies refine separately
-const updateRuleSchema = z.object(ruleFields).refine(hasExactlyOneTrigger, EXACTLY_ONE_TRIGGER);
+const updateRuleSchema = editBody(
+  ruleFields,
+  z.object({
+    description: z.string().optional(),
+    state: ruleFields.state,
+    eventPattern: z.string().optional(),
+    scheduleExpression: z.string().optional(),
+    targets: z.array(loadedRuleTargetSchema),
+    tags: loadedTagsSchema.optional(),
+  }),
+).refine(hasExactlyOneTrigger, EXACTLY_ONE_TRIGGER);
 
 const createRuleSchema = z
   .object({
@@ -95,14 +107,15 @@ export const createRuleRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     )
     .put('/buses/:bus/rules/:rule', validate('json', updateRuleSchema), async (context) => {
       const eventBusName = context.req.param('bus');
-      const input = context.req.valid('json');
-      if (input.scheduleExpression && !isDefaultEventBus(eventBusName)) {
+      const { loaded, ...edited } = context.req.valid('json');
+      if (edited.scheduleExpression && !isDefaultEventBus(eventBusName)) {
         return context.json(
           validationError('Schedule rules are only available on the default event bus.'),
           400,
         );
       }
-      const arn = await updateRule(eventbridge, eventBusName, context.req.param('rule'), input);
+      const ruleName = context.req.param('rule');
+      const arn = await updateRule(eventbridge, eventBusName, ruleName, edited, loaded);
       return context.json({ arn });
     })
     .delete('/buses/:bus/rules/:rule', async (context) => {
@@ -122,7 +135,7 @@ export const createRuleRoutes: EventBridgeAreaRoutes = (eventbridge) =>
         eventbridge,
         context.req.param('bus'),
         context.req.param('rule'),
-        context.req.valid('json').tags,
+        context.req.valid('json'),
       );
       return context.body(null, 204);
     });

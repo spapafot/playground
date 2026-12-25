@@ -33,11 +33,11 @@ export interface CreateGroupInput {
 }
 
 /**
- * The emulator keeps the role and the precedence when UpdateGroup leaves them out and refuses an
- * empty role, so neither can be removed once set; an empty description clears it.
+ * A member that is left out stays as it is. The emulator refuses an empty role and knows no way to
+ * clear a precedence, so neither can be removed once set; an empty description clears it.
  */
 export interface UpdateGroupInput {
-  description: string;
+  description?: string;
   roleArn?: string;
   precedence?: number;
 }
@@ -109,13 +109,16 @@ export async function updateGroup(
   groupName: string,
   input: UpdateGroupInput,
 ): Promise<CognitoGroup> {
+  // The emulator keeps what UpdateGroup leaves out. Whether AWS does too is not documented, so
+  // the current values go out with the changes.
+  const current = await getGroup(client, poolId, groupName);
   const { Group } = await client.send(
     new UpdateGroupCommand({
       UserPoolId: poolId,
       GroupName: groupName,
-      Description: input.description,
-      RoleArn: input.roleArn || undefined,
-      Precedence: input.precedence,
+      Description: input.description ?? current.description ?? undefined,
+      RoleArn: input.roleArn ?? current.roleArn ?? undefined,
+      Precedence: input.precedence ?? current.precedence ?? undefined,
     }),
   );
   return requireGroup(Group, groupName);

@@ -13,6 +13,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import { TableFilterRow } from '../components/TableFilterRow';
 import { formatTimeAgo } from '../iam-format';
 import { iamPaths } from '../iam-paths';
@@ -160,7 +161,7 @@ export function LastAccessedTab({ arn, entity }: LastAccessedTabProps) {
                 {...filterProps}
                 filteringPlaceholder="Find services"
                 filteringAriaLabel="Find services"
-                countText={`${filteredItemsCount ?? 0} ${filteredItemsCount === 1 ? 'match' : 'matches'}`}
+                countText={matchCountText(filteredItemsCount)}
               />
             }
             select={

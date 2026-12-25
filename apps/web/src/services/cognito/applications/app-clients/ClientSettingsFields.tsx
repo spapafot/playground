@@ -4,7 +4,6 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { AmountWithUnitField } from '../../../../components/AmountWithUnitField';
 import type { DurationValue } from '../../../../utils/duration';
-import type { ExplicitAuthFlow } from '../applications-types';
 import { AUTH_FLOW_OPTIONS } from './app-client-options';
 import {
   AUTH_SESSION_CONSTRAINT,
@@ -19,8 +18,12 @@ interface ClientSettingsFieldsProps {
   state: ClientSettingsFormState;
   /** Shown once the form was submitted. */
   errors: ClientSettingsErrors;
+  /** Flows that only a client from elsewhere has, see otherAuthFlows. */
+  otherFlows?: readonly string[];
   onChange: (changes: Partial<ClientSettingsFormState>) => void;
 }
+
+const OTHER_FLOW_TEXT = 'An older flow that new app clients do not offer.';
 
 const VALIDITY_LABELS: Record<ValidityField, string> = {
   refreshToken: 'Refresh token expiration',
@@ -30,27 +33,35 @@ const VALIDITY_LABELS: Record<ValidityField, string> = {
 
 export function AuthFlowsField({
   value,
+  otherFlows = [],
+  errorText,
   onChange,
 }: {
-  value: ExplicitAuthFlow[];
-  onChange: (flows: ExplicitAuthFlow[]) => void;
+  value: readonly string[];
+  otherFlows?: readonly string[];
+  errorText?: string;
+  onChange: (flows: string[]) => void;
 }) {
-  function toggle(flow: ExplicitAuthFlow, checked: boolean): void {
+  const options: { value: string; label: string; description?: string }[] = [
+    ...AUTH_FLOW_OPTIONS,
+    ...otherFlows.map((flow) => ({ value: flow, label: flow, description: OTHER_FLOW_TEXT })),
+  ];
+
+  function toggle(flow: string, checked: boolean): void {
     const others = value.filter((selected) => selected !== flow);
     // Keep the console's order whatever the click order
     const next = checked ? [...others, flow] : others;
-    onChange(
-      AUTH_FLOW_OPTIONS.map((option) => option.value).filter((option) => next.includes(option)),
-    );
+    onChange(options.map((option) => option.value).filter((option) => next.includes(option)));
   }
 
   return (
     <FormField
       label="Authentication flows"
       description="Choose the authentication flows that your app client supports."
+      errorText={errorText}
     >
       <SpaceBetween size="xs">
-        {AUTH_FLOW_OPTIONS.map((option) => (
+        {options.map((option) => (
           <Checkbox
             key={option.value}
             checked={value.includes(option.value)}
@@ -66,7 +77,12 @@ export function AuthFlowsField({
 }
 
 /** Authentication flows, token expirations and the two security toggles of an app client. */
-export function ClientSettingsFields({ state, errors, onChange }: ClientSettingsFieldsProps) {
+export function ClientSettingsFields({
+  state,
+  errors,
+  otherFlows,
+  onChange,
+}: ClientSettingsFieldsProps) {
   function validityField(field: ValidityField) {
     const duration = state[field];
     const update = (next: DurationValue) => onChange({ [field]: next });
@@ -90,6 +106,8 @@ export function ClientSettingsFields({ state, errors, onChange }: ClientSettings
     <SpaceBetween size="l">
       <AuthFlowsField
         value={state.explicitAuthFlows}
+        otherFlows={otherFlows}
+        errorText={errors.explicitAuthFlows}
         onChange={(explicitAuthFlows) => onChange({ explicitAuthFlows })}
       />
       <AmountWithUnitField

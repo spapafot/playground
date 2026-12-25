@@ -2,7 +2,7 @@ import { GetBucketTaggingCommand } from '@aws-sdk/client-s3';
 import { TagResourceCommand, UntagResourceCommand } from '@aws-sdk/client-s3-control';
 import { fromTagSet, isAwsError, type TagMap, toBucketArn, toTagSet } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
-import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 
 const NO_TAGS_ERROR = 'NoSuchTagSet';
 
@@ -30,7 +30,7 @@ export async function setBucketTags(
     ResourceArn: toBucketArn(bucket),
   };
   const client = context.s3Control();
-  await saveTagsChange(await getBucketTags(context, bucket), change, {
+  await saveTags(await getBucketTags(context, bucket), change, {
     remove: (TagKeys) => client.send(new UntagResourceCommand({ ...resource, TagKeys })),
     set: (tags) => client.send(new TagResourceCommand({ ...resource, Tags: toTagSet(tags) })),
   });

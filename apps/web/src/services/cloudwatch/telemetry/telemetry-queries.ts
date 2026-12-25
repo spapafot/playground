@@ -25,7 +25,7 @@ import type {
   TelemetryPipelineDetail,
   TelemetryPipelineSummary,
   TelemetryRuleDetail,
-  TelemetryRuleSettings,
+  TelemetryRuleEdit,
   TelemetryRuleSummary,
 } from './telemetry-types';
 
@@ -112,11 +112,12 @@ export function useCreateTelemetryRule(): UseMutationResult<
 
 export function useUpdateTelemetryRule(
   name: string,
-): UseMutationResult<TelemetryRuleDetail, ApiError, TelemetryRuleSettings> {
+): UseMutationResult<TelemetryRuleDetail, ApiError, TelemetryRuleEdit> {
   const queryClient = useQueryClient();
-  return useMutation<TelemetryRuleDetail, ApiError, TelemetryRuleSettings>({
-    mutationFn: (settings) => telemetryApi.updateRule(name, settings),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.rules }),
+  return useMutation<TelemetryRuleDetail, ApiError, TelemetryRuleEdit>({
+    mutationFn: (edit) => telemetryApi.updateRule(name, edit),
+    // Also after a failure: the rule may have changed elsewhere
+    onSettled: () => queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.rules }),
   });
 }
 
@@ -164,11 +165,11 @@ export function useCreateTelemetryPipeline(): UseMutationResult<
 
 export function useUpdateTelemetryPipeline(
   name: string,
-): UseMutationResult<TelemetryPipelineDetail, ApiError, string> {
+): UseMutationResult<TelemetryPipelineDetail, ApiError, { configuration: string; loaded: string }> {
   const queryClient = useQueryClient();
-  return useMutation<TelemetryPipelineDetail, ApiError, string>({
-    mutationFn: (configuration) => telemetryApi.updatePipeline(name, configuration),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.pipelines }),
+  return useMutation<TelemetryPipelineDetail, ApiError, { configuration: string; loaded: string }>({
+    mutationFn: (edit) => telemetryApi.updatePipeline(name, edit),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.pipelines }),
   });
 }
 
@@ -238,6 +239,8 @@ export function useSetOTelEnrichment(): UseMutationResult<
     mutationFn: telemetryApi.setOTelEnrichment,
     onSuccess: (otelEnrichment) =>
       queryClient.setQueryData(telemetryQueryKeys.otelEnrichment, otelEnrichment),
+    // It may have been changed elsewhere
+    onError: () => queryClient.invalidateQueries({ queryKey: telemetryQueryKeys.otelEnrichment }),
   });
 }
 

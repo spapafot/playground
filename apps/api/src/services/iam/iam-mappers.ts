@@ -414,15 +414,3 @@ export function toAccountSummary(summaryMap: Record<string, number> | undefined)
     identityProviders: summaryMap?.Providers ?? 0,
   };
 }
-
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): { removedKeys: string[]; changedTags: Record<string, string> } {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
-  };
-}

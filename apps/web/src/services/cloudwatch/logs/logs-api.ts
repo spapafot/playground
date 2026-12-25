@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../components/ManageTagsModal';
 import type {
   CreatedLogResource,
   CreateLogGroupInput,
@@ -102,9 +103,8 @@ export const logsApi = {
       body: { enabled },
     }),
 
-  /** Replaces the whole tag set of the log group; an empty object removes every tag. */
-  setTags: (logGroupName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${logGroupApiPath(logGroupName)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (logGroupName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${logGroupApiPath(logGroupName)}/tags`, { method: 'PUT', body: change }),
 
   listLogStreams: (
     logGroupName: string,

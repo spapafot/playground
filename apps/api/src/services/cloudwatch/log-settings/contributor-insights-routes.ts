@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import { logGroupName } from '../logs/routes.js';
 import {
   type ContributorInsightsService,
+  MAX_RULE_LOG_GROUPS,
   RULE_FILTER_OPERATORS,
 } from './contributor-insights-service.js';
 
@@ -11,7 +13,6 @@ const MAX_RULE_NAME_LENGTH = 128;
 const RULE_NAME_PATTERN = /^[\x20-\x7E]+$/;
 const MAX_KEYS = 4;
 const MAX_FILTERS = 4;
-const MAX_LOG_GROUPS = 20;
 const MIN_PERIOD_SECONDS = 60;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 
@@ -31,7 +32,7 @@ const ruleName = z
   .regex(RULE_NAME_PATTERN, 'Rule names use printable ASCII characters');
 
 const ruleSettings = z.object({
-  logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_LOG_GROUPS),
+  logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_RULE_LOG_GROUPS),
   logFormat: z.enum(['JSON', 'CLF']),
   keys: z
     .array(fieldName)
@@ -51,7 +52,22 @@ const VALUE_FIELD_ISSUE = { path: ['valueField'], message: 'Enter the field to s
 const createRuleSchema = ruleSettings
   .extend({ name: ruleName })
   .refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
-const updateRuleSchema = ruleSettings.refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
+/** Read from a stored rule, which may break the rules for what a user enters. */
+const loadedRule = ruleSettings.extend({
+  logGroupNames: z.array(z.string()),
+  keys: z.array(z.string()),
+  valueField: z.string().optional(),
+  filters: z.array(
+    ruleFilter.extend({
+      values: z.union([z.array(z.union([z.string(), z.number()])), z.boolean()]),
+    }),
+  ),
+});
+/** `loaded` is what the form was opened with: only what differs from it is saved. */
+const updateRuleSchema = editBody(ruleSettings.shape, loadedRule).refine(
+  sumNeedsValueField,
+  VALUE_FIELD_ISSUE,
+);
 
 const ruleStateSchema = z.object({ enabled: z.boolean() });
 
@@ -78,11 +94,15 @@ export function createContributorInsightsRoutes(service: ContributorInsightsServ
       const rule = await service.createRule(context.req.valid('json'));
       return context.json({ rule }, 201);
     })
+    .get('/contributor-insights-rules/:rule', async (context) =>
+      context.json({ rule: await service.getRule(context.req.param('rule')) }),
+    )
     .put(
       '/contributor-insights-rules/:rule',
       validate('json', updateRuleSchema),
       async (context) => {
-        const rule = await service.updateRule(context.req.param('rule'), context.req.valid('json'));
+        const { loaded, ...edited } = context.req.valid('json');
+        const rule = await service.updateRule(context.req.param('rule'), edited, loaded);
         return context.json({ rule });
       },
     )

@@ -2,18 +2,18 @@ import { request } from '../../../api/client';
 import { userPoolApiPath } from '../cognito-queries';
 import type {
   AccountRecoverySettings,
-  AcrLevelValues,
-  AttributeVerificationSettings,
+  AcrLevelChanges,
+  AttributeVerificationChange,
   CustomAttributeInput,
-  DeviceTrackingSettings,
-  EmailSettings,
-  FirstAuthFactor,
+  DeviceTrackingMode,
+  EmailChange,
   InvitationMessageSettings,
   MfaConfigDetail,
-  MfaSettings,
+  MfaChange,
   PasskeySettings,
   PasswordPolicySettings,
-  SmsSettings,
+  SignInFactorsChange,
+  SmsChange,
   VerificationMessageSettings,
 } from './authentication-types';
 
@@ -27,6 +27,7 @@ export interface IamRoleOption {
   arn: string;
 }
 
+/** Each setter takes only what the user changed; the API keeps every other setting. */
 export const authenticationApi = {
   listIamRoles: async (): Promise<IamRoleOption[]> =>
     (await request<{ roles: IamRoleOption[] }>('/iam/roles')).roles.map(({ roleName, arn }) => ({
@@ -36,22 +37,23 @@ export const authenticationApi = {
   getMfaConfig: async (poolId: string): Promise<MfaConfigDetail> =>
     (await request<{ mfaConfig: MfaConfigDetail }>(`${userPoolApiPath(poolId)}/mfa-config`))
       .mfaConfig,
-  setEmail: (poolId: string, settings: EmailSettings) =>
-    put(poolId, 'email-configuration', settings),
-  setSms: (poolId: string, settings: SmsSettings) => put(poolId, 'sms-configuration', settings),
-  setPasswordPolicy: (poolId: string, settings: PasswordPolicySettings) =>
-    put(poolId, 'password-policy', settings),
-  setPasskey: (poolId: string, settings: PasskeySettings) => put(poolId, 'passkey', settings),
-  setSignInFactors: (poolId: string, allowedFirstAuthFactors: FirstAuthFactor[]) =>
-    put(poolId, 'sign-in-factors', { allowedFirstAuthFactors }),
-  setMfa: (poolId: string, settings: MfaSettings) => put(poolId, 'mfa', settings),
-  setDeviceTracking: (poolId: string, settings: DeviceTrackingSettings) =>
-    put(poolId, 'device-tracking', settings),
+  setEmail: (poolId: string, changes: EmailChange) => put(poolId, 'email-configuration', changes),
+  setSms: (poolId: string, change: SmsChange) => put(poolId, 'sms-configuration', change),
+  setPasswordPolicy: (poolId: string, changes: Partial<PasswordPolicySettings>) =>
+    put(poolId, 'password-policy', changes),
+  setPasskey: (poolId: string, changes: Partial<PasskeySettings>) =>
+    put(poolId, 'passkey', changes),
+  setSignInFactors: (poolId: string, change: SignInFactorsChange) =>
+    put(poolId, 'sign-in-factors', change),
+  setMfa: (poolId: string, changes: MfaChange) => put(poolId, 'mfa', changes),
+  setDeviceTracking: (poolId: string, mode: DeviceTrackingMode) =>
+    put(poolId, 'device-tracking', { mode }),
   setAccountRecovery: (poolId: string, settings: AccountRecoverySettings) =>
     put(poolId, 'account-recovery', settings),
-  setAcr: (poolId: string, levels: AcrLevelValues) => put(poolId, 'acr-configuration', { levels }),
-  setAttributeVerification: (poolId: string, settings: AttributeVerificationSettings) =>
-    put(poolId, 'attribute-verification', settings),
+  setAcr: (poolId: string, levels: AcrLevelChanges) => put(poolId, 'acr-configuration', { levels }),
+  /** loaded: the lists that the form was opened with. */
+  setAttributeVerification: (poolId: string, changes: AttributeVerificationChange) =>
+    put(poolId, 'attribute-verification', changes),
   addCustomAttributes: (poolId: string, attributes: CustomAttributeInput[]) =>
     request<void>(`${userPoolApiPath(poolId)}/custom-attributes`, {
       method: 'POST',
@@ -59,10 +61,10 @@ export const authenticationApi = {
     }),
   setSelfRegistration: (poolId: string, enabled: boolean) =>
     put(poolId, 'self-registration', { enabled }),
-  setVerificationMessage: (poolId: string, settings: VerificationMessageSettings) =>
-    put(poolId, 'message-templates/verification', settings),
-  setInvitationMessage: (poolId: string, settings: InvitationMessageSettings) =>
-    put(poolId, 'message-templates/invitation', settings),
+  setVerificationMessage: (poolId: string, changes: Partial<VerificationMessageSettings>) =>
+    put(poolId, 'message-templates/verification', changes),
+  setInvitationMessage: (poolId: string, changes: Partial<InvitationMessageSettings>) =>
+    put(poolId, 'message-templates/invitation', changes),
   setMfaMessage: (poolId: string, smsMessage: string) =>
     put(poolId, 'message-templates/mfa', { smsMessage }),
 };

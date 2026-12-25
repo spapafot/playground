@@ -4,22 +4,25 @@ import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../../api/client';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
-import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { useUserPool } from '../../cognito-queries';
 import type { SchemaAttribute, UserPoolDetail } from '../../cognito-types';
+import { EditFormLoader } from '../../EditFormLoader';
 import { userDisplayName } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
-import { useUpdateUserAttributes, useUser } from '../users-groups-queries';
+import { useUpdateUserAttributes, useUser, usersGroupsKeys } from '../users-groups-queries';
 import type { CognitoUser, UserAttribute } from '../users-groups-types';
 import {
+  contactAttributes,
   diffUserAttributes,
   editableAttributes,
   hasAttributeChanges,
@@ -55,8 +58,8 @@ interface EditFormProps {
 function EditUserAttributesForm({ pool, user }: EditFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateAttributes = useUpdateUserAttributes(pool.id, user.userName);
+  const loaded = useLoadedState(usersGroupsKeys.user(pool.id, user.userName), user);
   const editable = editableAttributes(pool.schemaAttributes);
   const schemaByName = new Map<string, SchemaAttribute>(
     editable.map((attribute) => [attribute.name, attribute]),
@@ -66,6 +69,7 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const rowErrors = hasSubmitted ? validateRows(rows) : [];
   const userPath = usersGroupsPaths.user(pool.id, user.userName);
+  const failure = saveFailure(updateAttributes.error, 'Failed to update user attributes');
   const usedNames = new Set(rows.map((row) => row.name));
   const canAddRow = editable.some((attribute) => !usedNames.has(attribute.name));
 
@@ -90,16 +94,19 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
       navigate(userPath);
       return;
     }
-    updateAttributes.mutate(changes, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Attributes of user ${userDisplayName(user)} updated.`,
-        });
-        navigate(userPath);
+    updateAttributes.mutate(
+      { ...changes, loaded: contactAttributes(loaded.state.attributes) },
+      {
+        onError: (error) => loaded.reloadAfter(error),
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Attributes of user ${userDisplayName(user)} updated.`,
+          });
+          navigate(userPath);
+        },
       },
-      onError: (error) => reportError(error, 'Failed to update user attributes'),
-    });
+    );
   }
 
   return (
@@ -114,71 +121,80 @@ function EditUserAttributesForm({ pool, user }: EditFormProps) {
           />
         }
       >
-        <Container
-          header={
-            <Header
-              variant="h2"
-              description="Sub and attributes that can't change after a user is created are not listed. Required attributes can't be removed."
-            >
-              User attributes
-            </Header>
-          }
-        >
-          <AttributeEditor
-            items={rows}
-            addButtonText="Add attribute"
-            removeButtonText="Remove"
-            disableAddButton={!canAddRow}
-            empty="This user has no attributes that can be edited."
-            isItemRemovable={(row) => !schemaByName.get(row.name)?.required}
-            definition={[
-              {
-                label: 'Attribute name',
-                control: (row, index) => (
-                  <Select
-                    selectedOption={row.name ? { value: row.name, label: row.name } : null}
-                    options={nameOptions(row.name)}
-                    placeholder="Choose an attribute"
-                    ariaLabel={`Attribute name ${index + 1}`}
-                    filteringType="auto"
-                    onChange={({ detail }) =>
-                      updateRow(index, { name: detail.selectedOption.value ?? '' })
-                    }
-                  />
-                ),
-                errorText: (_row, index) => rowErrors[index]?.name,
-              },
-              {
-                label: 'Value',
-                control: (row, index) =>
-                  schemaByName.get(row.name)?.dataType === 'Boolean' ? (
+        <SpaceBetween size="l">
+          <Container
+            header={
+              <Header
+                variant="h2"
+                description="Sub and attributes that can't change after a user is created are not listed. Required attributes can't be removed."
+              >
+                User attributes
+              </Header>
+            }
+          >
+            <AttributeEditor
+              items={rows}
+              addButtonText="Add attribute"
+              removeButtonText="Remove"
+              disableAddButton={!canAddRow}
+              empty="This user has no attributes that can be edited."
+              isItemRemovable={(row) => !schemaByName.get(row.name)?.required}
+              definition={[
+                {
+                  label: 'Attribute name',
+                  control: (row, index) => (
                     <Select
-                      selectedOption={
-                        BOOLEAN_OPTIONS.find((option) => option.value === row.value) ?? null
-                      }
-                      options={BOOLEAN_OPTIONS}
-                      placeholder="Choose a value"
-                      ariaLabel={`Value ${index + 1}`}
+                      selectedOption={row.name ? { value: row.name, label: row.name } : null}
+                      options={nameOptions(row.name)}
+                      placeholder="Choose an attribute"
+                      ariaLabel={`Attribute name ${index + 1}`}
+                      filteringType="auto"
                       onChange={({ detail }) =>
-                        updateRow(index, { value: detail.selectedOption.value ?? '' })
+                        updateRow(index, { name: detail.selectedOption.value ?? '' })
                       }
-                    />
-                  ) : (
-                    <Input
-                      value={row.value}
-                      ariaLabel={`Value ${index + 1}`}
-                      onChange={({ detail }) => updateRow(index, { value: detail.value })}
                     />
                   ),
-                errorText: (_row, index) => rowErrors[index]?.value,
-              },
-            ]}
-            onAddButtonClick={() => setRows((current) => [...current, { name: '', value: '' }])}
-            onRemoveButtonClick={({ detail }) =>
-              setRows((current) => current.filter((_row, index) => index !== detail.itemIndex))
-            }
-          />
-        </Container>
+                  errorText: (_row, index) => rowErrors[index]?.name,
+                },
+                {
+                  label: 'Value',
+                  control: (row, index) =>
+                    schemaByName.get(row.name)?.dataType === 'Boolean' ? (
+                      <Select
+                        selectedOption={
+                          BOOLEAN_OPTIONS.find((option) => option.value === row.value) ?? null
+                        }
+                        options={BOOLEAN_OPTIONS}
+                        placeholder="Choose a value"
+                        ariaLabel={`Value ${index + 1}`}
+                        onChange={({ detail }) =>
+                          updateRow(index, { value: detail.selectedOption.value ?? '' })
+                        }
+                      />
+                    ) : (
+                      <Input
+                        value={row.value}
+                        ariaLabel={`Value ${index + 1}`}
+                        onChange={({ detail }) => updateRow(index, { value: detail.value })}
+                      />
+                    ),
+                  errorText: (_row, index) => rowErrors[index]?.value,
+                },
+              ]}
+              onAddButtonClick={() => setRows((current) => [...current, { name: '', value: '' }])}
+              onRemoveButtonClick={({ detail }) =>
+                setRows((current) => current.filter((_row, index) => index !== detail.itemIndex))
+              }
+            />
+          </Container>
+          {loaded.hasChanged && (
+            <ChangedElsewhereAlert setting="The email address or phone number">
+              Save again to replace the ones that you changed, and whether they are verified, with
+              the values on this page, or cancel to see the current ones.
+            </ChangedElsewhereAlert>
+          )}
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -189,29 +205,24 @@ export function EditUserAttributesPage() {
   const user = useUser(poolId, userName);
   const pool = useUserPool(poolId);
 
-  if (isNotFound(user.error)) {
-    return (
-      <NotFoundState
-        title="User not found"
-        message={`The user ${userName} does not exist in this user pool.`}
-        backHref={usersGroupsPaths.users(poolId)}
-        backText="Go to Users"
-      />
-    );
-  }
-  const error = user.error ?? pool.error;
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="user"
-        onRetry={() => {
-          void user.refetch();
-          void pool.refetch();
-        }}
-      />
-    );
-  }
-  if (!user.data || !pool.data) return <LoadingState text="Loading user" />;
-  return <EditUserAttributesForm pool={pool.data} user={user.data} />;
+  return (
+    <EditFormLoader
+      query={user}
+      resourceLabel="user"
+      notFound={
+        <NotFoundState
+          title="User not found"
+          message={`The user ${userName} does not exist in this user pool.`}
+          backHref={usersGroupsPaths.users(poolId)}
+          backText="Go to Users"
+        />
+      }
+    >
+      {(openedUser) => (
+        <EditFormLoader query={pool} resourceLabel="user pool">
+          {(openedPool) => <EditUserAttributesForm pool={openedPool} user={openedUser} />}
+        </EditFormLoader>
+      )}
+    </EditFormLoader>
+  );
 }

@@ -122,14 +122,17 @@ describe('CloudWatch dashboards routes', () => {
 
     // Act
     const detail = await send(routes, '/dashboards/orders', 'GET');
-    const saved = await send(routes, '/dashboards/orders', 'PUT', { body: '{"widgets":[]}' });
+    const saved = await send(routes, '/dashboards/orders', 'PUT', {
+      body: '{"widgets":[]}',
+      loaded: '{}',
+    });
     const deleted = await send(routes, '/dashboards/orders', 'DELETE');
 
     // Assert
     expect(await detail.json()).toEqual({ dashboard: { name: 'orders', arn: 'arn', body: '{}' } });
     expect(await saved.json()).toEqual({ validationMessages: [] });
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
-    expect(service.saveDashboard).toHaveBeenCalledWith('orders', '{"widgets":[]}');
+    expect(service.saveDashboard).toHaveBeenCalledWith('orders', '{"widgets":[]}', '{}');
     expect(service.deleteDashboard).toHaveBeenCalledWith('orders');
   });
 });

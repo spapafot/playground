@@ -11,6 +11,13 @@ import {
   TagResourceCommand,
   UpdateUserPoolCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  AssociateWebACLCommand,
+  DisassociateWebACLCommand,
+  GetWebACLForResourceCommand,
+  type WebACL,
+  WAFV2Client,
+} from '@aws-sdk/client-wafv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CognitoContext } from '../cognito-context.js';
@@ -20,13 +27,18 @@ const HTTP_NO_CONTENT = 204;
 const POOL_ID = 'us-east-1_abc123';
 const POOL_ARN = `arn:aws:cognito-idp:us-east-1:000000000000:userpool/${POOL_ID}`;
 
+const WEB_ACL_ARN = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/lc-cog/1';
+
 const cognitoMock = mockClient(CognitoIdentityProviderClient);
+const wafMock = mockClient(WAFV2Client);
+const wafv2 = new WAFV2Client({ region: 'us-east-1' });
 const client = new CognitoIdentityProviderClient({
   region: 'us-east-1',
   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
 });
 const context = {
   cognito: () => client,
+  wafv2: () => wafv2,
   emulatorEndpoint: 'https://127.0.0.1:9297',
 } as unknown as CognitoContext;
 const routes = createPoolsRoutes(context);
@@ -58,6 +70,8 @@ function mockPool(): void {
 
 beforeEach(() => {
   cognitoMock.reset();
+  wafMock.reset();
+  wafMock.on(GetWebACLForResourceCommand).resolves({});
 });
 
 describe('Cognito pools routes', () => {
@@ -148,6 +162,7 @@ describe('Cognito pools routes', () => {
   });
 
   it('should delete a pool and answer 204', async () => {
+    mockPool();
     cognitoMock.on(DeleteUserPoolCommand).resolves({});
 
     const response = await call(`/user-pools/${POOL_ID}`, 'DELETE');
@@ -155,6 +170,20 @@ describe('Cognito pools routes', () => {
     expect(response.status).toBe(HTTP_NO_CONTENT);
     expect(cognitoMock.commandCalls(DeleteUserPoolCommand)[0]?.args[0].input).toEqual({
       UserPoolId: POOL_ID,
+    });
+  });
+
+  it('should put the web ACL back on when the pool cannot be deleted', async () => {
+    mockPool();
+    cognitoMock.on(DeleteUserPoolCommand).rejects(new Error('Deletion protection is on'));
+    wafMock.on(GetWebACLForResourceCommand).resolves({ WebACL: { ARN: WEB_ACL_ARN } as WebACL });
+
+    await call(`/user-pools/${POOL_ID}`, 'DELETE').catch(() => undefined);
+
+    expect(wafMock.commandCalls(DisassociateWebACLCommand)).toHaveLength(1);
+    expect(wafMock.commandCalls(AssociateWebACLCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: POOL_ARN,
+      WebACLArn: WEB_ACL_ARN,
     });
   });
 

@@ -1,20 +1,28 @@
-import { request } from '../../../api/client';
+import { API_BASE_PATH, request } from '../../../api/client';
 import { userPoolApiPath } from '../cognito-queries';
+import { readAsBase64 } from '../image-file';
 import type {
+  AppClientChanges,
   AppClientDetail,
-  AppClientSettings,
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
+  CreateCustomDomainInput,
   CreatedClientSecret,
   CreateTermsInput,
+  CustomDomain,
+  CustomDomainChanges,
   IdentityProviderOption,
   IssuerType,
   ManagedLoginStyle,
   ManagedLoginVersion,
   PoolDomain,
   ResourceServer,
-  ResourceServerScope,
+  ResourceServerChanges,
+  StyleAssetKey,
+  StyleDetail,
+  StyleImageUpload,
+  StyleSettings,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
@@ -36,8 +44,34 @@ function resourceServerPath(poolId: string, identifier: string): string {
   return `${resourceServersPath(poolId)}/${encodeURIComponent(identifier)}`;
 }
 
+function customDomainPath(poolId: string): string {
+  return `${userPoolApiPath(poolId)}/custom-domain`;
+}
+
 function managedLoginPath(poolId: string, part: string): string {
   return `${userPoolApiPath(poolId)}/managed-login/${part}`;
+}
+
+function stylePath(poolId: string, styleId: string): string {
+  return `${managedLoginPath(poolId, 'styles')}/${encodeURIComponent(styleId)}`;
+}
+
+function styleAssetPath(
+  poolId: string,
+  styleId: string,
+  { category, colorMode, resourceId }: StyleAssetKey,
+): string {
+  const path = `${stylePath(poolId, styleId)}/assets/${category}/${colorMode}`;
+  return resourceId ? `${path}?resourceId=${encodeURIComponent(resourceId)}` : path;
+}
+
+function hostedUiLogoPath(poolId: string): string {
+  return managedLoginPath(poolId, 'ui-customization/logo');
+}
+
+/** For an <img>. The version makes the browser load the image again after it was replaced. */
+export function hostedUiLogoUrl(poolId: string, version: string | null): string {
+  return `${API_BASE_PATH}${hostedUiLogoPath(poolId)}?version=${encodeURIComponent(version ?? '')}`;
 }
 
 export const applicationsApi = {
@@ -58,17 +92,24 @@ export const applicationsApi = {
   updateAppClient: async (
     poolId: string,
     clientId: string,
-    settings: AppClientSettings,
+    changes: AppClientChanges,
   ): Promise<AppClientDetail> =>
     (
       await request<{ appClient: AppClientDetail }>(appClientPath(poolId, clientId), {
         method: 'PATCH',
-        body: settings,
+        body: changes,
       })
     ).appClient,
 
   deleteAppClient: (poolId: string, clientId: string): Promise<void> =>
     request<void>(appClientPath(poolId, clientId), { method: 'DELETE' }),
+
+  getClientSecret: async (poolId: string, clientId: string): Promise<string | null> =>
+    (
+      await request<{ clientSecret: string | null }>(
+        `${appClientPath(poolId, clientId)}/client-secret`,
+      )
+    ).clientSecret,
 
   listClientSecrets: async (poolId: string, clientId: string): Promise<ClientSecretSummary[]> =>
     (
@@ -116,12 +157,12 @@ export const applicationsApi = {
   updateResourceServer: async (
     poolId: string,
     identifier: string,
-    input: { name: string; scopes: ResourceServerScope[] },
+    changes: ResourceServerChanges,
   ): Promise<ResourceServer> =>
     (
       await request<{ resourceServer: ResourceServer }>(resourceServerPath(poolId, identifier), {
         method: 'PUT',
-        body: input,
+        body: changes,
       })
     ).resourceServer,
 
@@ -156,6 +197,31 @@ export const applicationsApi = {
   deleteDomain: (poolId: string): Promise<void> =>
     request<void>(`${userPoolApiPath(poolId)}/domain`, { method: 'DELETE' }),
 
+  getCustomDomain: async (poolId: string): Promise<CustomDomain | null> =>
+    (await request<{ customDomain: CustomDomain | null }>(customDomainPath(poolId))).customDomain,
+
+  createCustomDomain: async (
+    poolId: string,
+    input: CreateCustomDomainInput,
+  ): Promise<CustomDomain> =>
+    (
+      await request<{ customDomain: CustomDomain }>(customDomainPath(poolId), {
+        method: 'POST',
+        body: input,
+      })
+    ).customDomain,
+
+  updateCustomDomain: async (poolId: string, changes: CustomDomainChanges): Promise<CustomDomain> =>
+    (
+      await request<{ customDomain: CustomDomain }>(customDomainPath(poolId), {
+        method: 'PATCH',
+        body: changes,
+      })
+    ).customDomain,
+
+  deleteCustomDomain: (poolId: string): Promise<void> =>
+    request<void>(customDomainPath(poolId), { method: 'DELETE' }),
+
   updateIssuer: (poolId: string, issuerType: IssuerType): Promise<void> =>
     request<void>(`${userPoolApiPath(poolId)}/issuer`, {
       method: 'PUT',
@@ -174,9 +240,30 @@ export const applicationsApi = {
     ).style,
 
   deleteStyle: (poolId: string, styleId: string): Promise<void> =>
-    request<void>(`${managedLoginPath(poolId, 'styles')}/${encodeURIComponent(styleId)}`, {
-      method: 'DELETE',
+    request<void>(stylePath(poolId, styleId), { method: 'DELETE' }),
+
+  getStyle: async (poolId: string, styleId: string): Promise<StyleDetail> =>
+    (await request<{ style: StyleDetail }>(stylePath(poolId, styleId))).style,
+
+  /** `settings` holds only what changes. */
+  updateStyle: (poolId: string, styleId: string, settings: StyleSettings): Promise<void> =>
+    request<void>(stylePath(poolId, styleId), { method: 'PATCH', body: { settings } }),
+
+  resetStyle: (poolId: string, styleId: string): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/reset`, { method: 'POST' }),
+
+  setStyleImage: async (
+    poolId: string,
+    styleId: string,
+    { extension, file, ...key }: StyleImageUpload,
+  ): Promise<void> =>
+    request<void>(styleAssetPath(poolId, styleId, key), {
+      method: 'PUT',
+      body: { extension, image: await readAsBase64(file) },
     }),
+
+  deleteStyleImage: (poolId: string, styleId: string, key: StyleAssetKey): Promise<void> =>
+    request<void>(styleAssetPath(poolId, styleId, key), { method: 'DELETE' }),
 
   listTerms: async (poolId: string): Promise<TermsDocument[]> =>
     (await request<{ termsDocuments: TermsDocument[] }>(managedLoginPath(poolId, 'terms')))
@@ -202,11 +289,25 @@ export const applicationsApi = {
       )
     ).uiCustomization,
 
-  setUiCustomization: async (poolId: string, css: string): Promise<UiCustomization> =>
+  setHostedUiLogo: async (poolId: string, file: File): Promise<void> =>
+    request<void>(hostedUiLogoPath(poolId), {
+      method: 'PUT',
+      body: { image: await readAsBase64(file) },
+    }),
+
+  deleteHostedUiLogo: (poolId: string): Promise<void> =>
+    request<void>(hostedUiLogoPath(poolId), { method: 'DELETE' }),
+
+  /** `loaded` is the CSS that the form was opened with. */
+  setUiCustomization: async (
+    poolId: string,
+    css: string,
+    loaded: string,
+  ): Promise<UiCustomization> =>
     (
       await request<{ uiCustomization: UiCustomization }>(
         managedLoginPath(poolId, 'ui-customization'),
-        { method: 'PUT', body: { css } },
+        { method: 'PUT', body: { css, loaded } },
       )
     ).uiCustomization,
 };

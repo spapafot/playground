@@ -1,8 +1,9 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../components/ManageTagsModal';
 import type {
   CreateMetricStreamInput,
   MetricStreamDetail,
-  MetricStreamSettings,
+  MetricStreamEdit,
   MetricStreamSummary,
 } from './metric-streams-types';
 
@@ -23,11 +24,14 @@ export const metricStreamsApi = {
     (await request<{ stream: MetricStreamDetail }>(BASE_PATH, { method: 'POST', body: input }))
       .stream,
 
-  updateStream: async (name: string, settings: MetricStreamSettings): Promise<MetricStreamDetail> =>
+  updateStream: async (
+    name: string,
+    { settings, loaded }: MetricStreamEdit,
+  ): Promise<MetricStreamDetail> =>
     (
       await request<{ stream: MetricStreamDetail }>(streamPath(name), {
         method: 'PUT',
-        body: settings,
+        body: { ...settings, loaded },
       })
     ).stream,
 
@@ -39,7 +43,7 @@ export const metricStreamsApi = {
     await request<void>(`${streamPath(name)}/state`, { method: 'PUT', body: { running } });
   },
 
-  setTags: async (name: string, tags: Record<string, string>): Promise<void> => {
-    await request<void>(`${streamPath(name)}/tags`, { method: 'PUT', body: { tags } });
+  setTags: async (name: string, change: TagsChange): Promise<void> => {
+    await request<void>(`${streamPath(name)}/tags`, { method: 'PUT', body: change });
   },
 };

@@ -1,28 +1,51 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { pipeToFormValues } from './pipe-form-model';
+import { buildPipeEdit, describePipe, pipeToFormValues, reapplyPipeEdits } from './pipe-form-model';
 import type { PipeDetail } from './pipe-types';
-import { usePipe, useUpdatePipe } from './pipes-queries';
+import { pipeKeys, usePipe, useUpdatePipe } from './pipes-queries';
 import { PipeWizard } from './PipeWizard';
 
 function EditPipeForm({ pipe }: { pipe: PipeDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updatePipe = useUpdatePipe(pipe.name);
-  const [initialValues] = useState(() => pipeToFormValues(pipe));
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
+    pipeKeys.detail(pipe.name),
+    pipe,
+    pipeToFormValues,
+    { reapply: reapplyPipeEdits, describe: describePipe },
+  );
   const openDetails = () => navigate(eventbridgePaths.pipe(pipe.name));
 
   return (
     <PipeWizard
       mode="edit"
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
+      opened={opened}
+      notice={hasChanged && <ChangedFieldsAlert setting="The pipe" replaced={replaced} />}
       onCancel={openDetails}
-      onSave={async (_values, input) => {
-        await updatePipe.mutateAsync(input);
+      onSave={async (input) => {
+        const edit = buildPipeEdit(input, opened, state);
+        if (isSameValue(edit.input, edit.loaded)) {
+          openDetails();
+          return;
+        }
+        try {
+          await updatePipe.mutateAsync(edit);
+        } catch (error) {
+          reloadAfter(error as ApiError);
+          throw error;
+        }
         notify({ type: 'success', content: `Pipe ${pipe.name} was saved.` });
         openDetails();
       }}
@@ -34,8 +57,10 @@ export function EditPipePage() {
   const { name = '' } = useParams();
   const query = usePipe(name);
 
+  const pipe = freshData(query);
+
   // The wizard brings its own headings
-  if (query.data) return <EditPipeForm pipe={query.data} />;
+  if (pipe) return <EditPipeForm pipe={pipe} />;
   return (
     <ResourcePage
       resourceType="pipe"
@@ -44,7 +69,7 @@ export function EditPipePage() {
       backHref={eventbridgePaths.pipes}
       backText="Pipes"
     >
-      {() => null}
+      {() => <LoadingState text="Loading pipe" />}
     </ResourcePage>
   );
 }

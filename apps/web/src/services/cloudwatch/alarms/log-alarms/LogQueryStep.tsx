@@ -7,7 +7,7 @@ import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { ServiceRoleField } from '../../../../components/ServiceRoleField';
 import { useLogGroups } from '../../logs/logs-queries';
@@ -47,6 +47,8 @@ function selected(options: readonly { value: string; label: string }[], value: s
 export function LogQueryStep({ values, errors, onChange }: LogQueryStepProps) {
   const logGroups = useLogGroups();
   const [defaultRoleName] = useState(defaultLogRoleName);
+  // A FormField gives its ID to every control in it
+  const endTimeId = useId();
   const log = values.log;
   const schedules = scheduleOptions(log.scheduleExpression);
   const starts = startOffsetOptions(log.startTimeOffset);
@@ -144,15 +146,18 @@ export function LogQueryStep({ values, errors, onChange }: LogQueryStepProps) {
                 selectedOption={selected(starts, String(log.startTimeOffset))}
                 options={starts}
                 ariaLabel="Query time range start"
+                ariaLabelledby=""
                 onChange={({ detail }) =>
                   changeLog({ startTimeOffset: Number(detail.selectedOption.value) })
                 }
               />
               <Box>until</Box>
               <Select
+                controlId={endTimeId}
                 selectedOption={selected(ends, String(log.endTimeOffset))}
                 options={ends}
                 ariaLabel="Query time range end"
+                ariaLabelledby=""
                 onChange={({ detail }) =>
                   changeLog({ endTimeOffset: Number(detail.selectedOption.value) })
                 }

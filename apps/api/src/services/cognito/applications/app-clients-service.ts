@@ -6,10 +6,19 @@ import {
   DeleteUserPoolClientCommand,
   DeleteUserPoolClientSecretCommand,
   DescribeUserPoolClientCommand,
+  DescribeUserPoolCommand,
   ListUserPoolClientSecretsCommand,
   paginateListIdentityProviders,
   paginateListUserPoolClients,
+  type TokenValidityUnitsType,
+  type UserPoolClientType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  applyListEdit,
+  assertLoadedState,
+  changedSinceOpenedError,
+} from '../../shared/loaded-state.js';
+import { given } from '../given.js';
 import { updateUserPoolClient, type UserPoolClientChanges } from '../user-pool-update.js';
 import {
   type AppClientDetail,
@@ -30,8 +39,7 @@ const LIST_PAGE_SIZE = 60;
 export interface AppClientSettings {
   clientName?: string;
   explicitAuthFlows?: ExplicitAuthFlowsType[];
-  /** All three together, so the units always describe every validity that is sent. */
-  tokenValidity?: TokenValidities;
+  tokenValidity?: Partial<TokenValidities>;
   authSessionValidityMinutes?: number;
   enableTokenRevocation?: boolean;
   preventUserExistenceErrors?: boolean;
@@ -41,7 +49,33 @@ export interface AppClientSettings {
   /** An empty list switches the OAuth flows off, and with them the scopes. */
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
+  readAttributes?: string[];
+  writeAttributes?: string[];
 }
+
+const LIST_SETTINGS = [
+  'explicitAuthFlows',
+  'callbackUrls',
+  'logoutUrls',
+  'supportedIdentityProviders',
+  'readAttributes',
+  'writeAttributes',
+] as const;
+
+/** Grant types without scopes mean nothing, and Cognito keeps both in an order of its own. */
+const OAUTH_SETTINGS = ['allowedOAuthFlows', 'allowedOAuthScopes'] as const;
+
+const TOKENS = ['refreshToken', 'accessToken', 'idToken'] as const;
+
+type ClientLists = Record<(typeof LIST_SETTINGS)[number], string[]>;
+
+/**
+ * What a form was opened with. The lists tell what the user changed in them; the OAuth settings
+ * and each token's duration with its unit must still be the same.
+ */
+export type LoadedClientSettings = Partial<
+  ClientLists & Record<(typeof OAUTH_SETTINGS)[number], string[]>
+> & { tokenValidity?: Partial<TokenValidities> };
 
 export interface CreateAppClientInput extends AppClientSettings {
   clientName: string;
@@ -68,25 +102,36 @@ function toOAuthChanges(settings: AppClientSettings): UserPoolClientChanges {
   };
 }
 
-function toTokenValidityChanges(tokenValidity: TokenValidities | undefined): UserPoolClientChanges {
+function toTokenValidityChanges(
+  tokenValidity: Partial<TokenValidities> | undefined,
+  currentUnits: TokenValidityUnitsType | undefined,
+): UserPoolClientChanges {
   if (!tokenValidity) return {};
   const { refreshToken, accessToken, idToken } = tokenValidity;
   return {
-    RefreshTokenValidity: refreshToken.value,
-    AccessTokenValidity: accessToken.value,
-    IdTokenValidity: idToken.value,
+    ...given({
+      RefreshTokenValidity: refreshToken?.value,
+      AccessTokenValidity: accessToken?.value,
+      IdTokenValidity: idToken?.value,
+    }),
     TokenValidityUnits: {
-      RefreshToken: refreshToken.unit,
-      AccessToken: accessToken.unit,
-      IdToken: idToken.unit,
+      ...currentUnits,
+      ...given({
+        RefreshToken: refreshToken?.unit,
+        AccessToken: accessToken?.unit,
+        IdToken: idToken?.unit,
+      }),
     },
   };
 }
 
 /** The SDK members for the settings that are present; absent settings are left out. */
-export function toClientChanges(settings: AppClientSettings): UserPoolClientChanges {
+export function toClientChanges(
+  settings: AppClientSettings,
+  currentUnits?: TokenValidityUnitsType,
+): UserPoolClientChanges {
   const changes: UserPoolClientChanges = {
-    ...toTokenValidityChanges(settings.tokenValidity),
+    ...toTokenValidityChanges(settings.tokenValidity, currentUnits),
     ...toOAuthChanges(settings),
   };
   if (settings.clientName !== undefined) changes.ClientName = settings.clientName;
@@ -107,6 +152,8 @@ export function toClientChanges(settings: AppClientSettings): UserPoolClientChan
   if (settings.supportedIdentityProviders !== undefined) {
     changes.SupportedIdentityProviders = settings.supportedIdentityProviders;
   }
+  if (settings.readAttributes !== undefined) changes.ReadAttributes = settings.readAttributes;
+  if (settings.writeAttributes !== undefined) changes.WriteAttributes = settings.writeAttributes;
   return changes;
 }
 
@@ -125,16 +172,33 @@ export async function listAppClients(
   return appClients;
 }
 
+async function describeAppClient(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  clientId: string,
+): Promise<UserPoolClientType> {
+  const { UserPoolClient } = await client.send(
+    new DescribeUserPoolClientCommand({ UserPoolId: userPoolId, ClientId: clientId }),
+  );
+  if (!UserPoolClient) throw new Error(`DescribeUserPoolClient returned no client ${clientId}.`);
+  return UserPoolClient;
+}
+
 export async function getAppClient(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   clientId: string,
 ): Promise<AppClientDetail> {
-  const { UserPoolClient } = await client.send(
-    new DescribeUserPoolClientCommand({ UserPoolId: userPoolId, ClientId: clientId }),
-  );
-  if (!UserPoolClient) throw new Error(`DescribeUserPoolClient returned no client ${clientId}.`);
-  return toAppClientDetail(UserPoolClient);
+  return toAppClientDetail(await describeAppClient(client, userPoolId, clientId));
+}
+
+/** Null for a public client. Only "Show client secret" asks for it. */
+export async function getClientSecret(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  clientId: string,
+): Promise<string | null> {
+  return (await describeAppClient(client, userPoolId, clientId)).ClientSecret ?? null;
 }
 
 export async function createAppClient(
@@ -154,18 +218,107 @@ export async function createAppClient(
   return toAppClientDetail(UserPoolClient);
 }
 
-/** Saves through updateUserPoolClient, which keeps every setting the request leaves out. */
+function changesAttributePermissions(settings: AppClientSettings): boolean {
+  return settings.readAttributes !== undefined || settings.writeAttributes !== undefined;
+}
+
+/** Cognito sets these itself, so no app client can write them. */
+const NEVER_WRITABLE = ['email_verified', 'phone_number_verified'];
+
+/** The names that an app client's read list can hold; "sub" is always readable. */
+async function listPermissionAttributes(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+): Promise<string[]> {
+  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
+  return (UserPool?.SchemaAttributes ?? []).flatMap(({ Name, DeveloperOnlyAttribute }) =>
+    Name && Name !== 'sub' && !DeveloperOnlyAttribute ? [Name] : [],
+  );
+}
+
+function assertLoadedUnits(
+  settings: AppClientSettings,
+  loaded: LoadedClientSettings,
+  current: AppClientDetail,
+): void {
+  if (OAUTH_SETTINGS.some((name) => settings[name] !== undefined)) {
+    for (const name of OAUTH_SETTINGS) {
+      const subject = `The OAuth 2.0 settings of ${current.clientName}`;
+      assertLoadedState(subject, loaded[name]?.toSorted(), current[name].toSorted());
+    }
+  }
+  for (const token of TOKENS) {
+    if (settings.tokenValidity?.[token]) {
+      const subject = `The token expiration of ${current.clientName}`;
+      assertLoadedState(subject, loaded.tokenValidity?.[token], current.tokenValidity[token]);
+    }
+  }
+}
+
+/** Applies to the client's lists only what the user changed since the form was opened. */
+function withListEdits(
+  settings: AppClientSettings,
+  loaded: LoadedClientSettings,
+  current: ClientLists,
+): AppClientSettings {
+  const lists = LIST_SETTINGS.flatMap((name) => {
+    const desired = settings[name];
+    if (desired === undefined) return [];
+    return [[name, applyListEdit(current[name], loaded[name] ?? current[name], desired)]];
+  });
+  return { ...settings, ...Object.fromEntries(lists) };
+}
+
+function toUpdateChanges(
+  settings: AppClientSettings,
+  loaded: LoadedClientSettings,
+  stored: UserPoolClientType,
+  allAttributes: string[],
+): UserPoolClientChanges {
+  const detail = toAppClientDetail(stored);
+  assertLoadedUnits(settings, loaded, detail);
+  const current = {
+    ...detail,
+    readAttributes: detail.readAttributes ?? allAttributes,
+    writeAttributes:
+      detail.writeAttributes ?? allAttributes.filter((name) => !NEVER_WRITABLE.includes(name)),
+  };
+  const edited = withListEdits(settings, loaded, current);
+  if (edited.readAttributes?.length === 0 || edited.writeAttributes?.length === 0) {
+    // Cognito reads an empty list as "every attribute", the opposite of what was asked for
+    throw changedSinceOpenedError(`The attribute permissions of ${detail.clientName}`);
+  }
+  // Changed flows go out with the scopes, which stay when the request does not name them
+  const changes = toClientChanges(
+    edited.allowedOAuthFlows
+      ? { allowedOAuthScopes: current.allowedOAuthScopes, ...edited }
+      : edited,
+    stored.TokenValidityUnits,
+  );
+  const defaultUrl = stored.DefaultRedirectURI;
+  if (defaultUrl && changes.CallbackURLs && !changes.CallbackURLs.includes(defaultUrl)) {
+    // Cognito refuses a default redirect URI that is not one of the callback URLs
+    changes.DefaultRedirectURI = undefined;
+  }
+  return changes;
+}
+
+/**
+ * Saves through updateUserPoolClient, which keeps every setting the request leaves out. Without
+ * `loaded`, a list in the request replaces the client's own.
+ */
 export async function updateAppClient(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   clientId: string,
   settings: AppClientSettings,
+  loaded: LoadedClientSettings = {},
 ): Promise<AppClientDetail> {
-  const updated = await updateUserPoolClient(
-    client,
-    userPoolId,
-    clientId,
-    toClientChanges(settings),
+  const allAttributes = changesAttributePermissions(settings)
+    ? await listPermissionAttributes(client, userPoolId)
+    : [];
+  const updated = await updateUserPoolClient(client, userPoolId, clientId, (stored) =>
+    toUpdateChanges(settings, loaded, stored, allAttributes),
   );
   return toAppClientDetail(updated);
 }

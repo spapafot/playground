@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type { DeletionProtection, UserPoolSummary } from '../cognito-types';
 import { userPoolApiPath } from '../cognito-queries';
 import type {
+  EncryptionKeyInput,
   ProvisionedLimit,
   ProvisionedLimitCategory,
   SetUpApplicationInput,
@@ -36,12 +37,20 @@ export const poolsApi = {
       body: { deletionProtection },
     }),
 
+  /** The key policy must let Cognito use a customer managed key. */
+  setEncryptionKey: (poolId: string, key: EncryptionKeyInput): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/encryption`, { method: 'PUT', body: key }),
+
   getTags: async (poolId: string): Promise<Record<string, string>> =>
     (await request<{ tags: Record<string, string> }>(`${userPoolApiPath(poolId)}/tags`)).tags,
 
-  /** Replaces the whole tag set; an empty object removes every tag. */
-  setTags: (poolId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${userPoolApiPath(poolId)}/tags`, { method: 'PUT', body: { tags } }),
+  /** `loaded` are the tags that the form was opened with; what was added since then stays. */
+  setTags: (
+    poolId: string,
+    tags: Record<string, string>,
+    loaded: Record<string, string>,
+  ): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/tags`, { method: 'PUT', body: { tags, loaded } }),
 
   getProvisionedLimit: async (category: ProvisionedLimitCategory): Promise<ProvisionedLimit> =>
     (

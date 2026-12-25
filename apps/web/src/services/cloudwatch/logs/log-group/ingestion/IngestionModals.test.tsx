@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   mockApi,
   renderApp,
@@ -85,6 +86,28 @@ describe('log group ingestion settings', () => {
       ),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', BEARER_URL)).toEqual([{ enabled: true }]);
+  });
+
+  it('should show in the dialog why bearer token authentication was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup({
+      [`PUT ${BEARER_URL}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The log group class is not supported.'),
+      },
+    });
+    const dialog = await openAction(user, 'Edit bearer token authentication');
+    await user.click(within(dialog).getByRole('checkbox', { name: /Bearer token authentication/ }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Edit bearer token authentication', {
+      header: 'Failed to update bearer token authentication',
+      message: 'The log group class is not supported.',
+    });
   });
 
   it('should list the syslog endpoints and add one that is not used yet', async () => {

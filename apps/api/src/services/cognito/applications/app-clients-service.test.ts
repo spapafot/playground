@@ -2,6 +2,7 @@ import {
   CognitoIdentityProviderClient,
   CreateUserPoolClientCommand,
   DescribeUserPoolClientCommand,
+  DescribeUserPoolCommand,
   ListUserPoolClientsCommand,
   UpdateUserPoolClientCommand,
   type UserPoolClientType,
@@ -80,8 +81,13 @@ describe('toAppClientDetail', () => {
     expect(detail.allowedOAuthScopes).toEqual([]);
   });
 
-  it('should answer null for a public client secret', () => {
-    expect(toAppClientDetail(createSdkClient({ ClientSecret: undefined })).clientSecret).toBeNull();
+  it('should say whether the client has a secret and never give it', () => {
+    const detail = toAppClientDetail(createSdkClient({ ClientSecret: 'client-secret-value' }));
+    const publicClient = toAppClientDetail(createSdkClient({ ClientSecret: undefined }));
+
+    expect(detail.hasClientSecret).toBe(true);
+    expect(JSON.stringify(detail)).not.toContain('client-secret-value');
+    expect(publicClient.hasClientSecret).toBe(false);
   });
 });
 
@@ -187,5 +193,223 @@ describe('updateAppClient', () => {
       ExplicitAuthFlows: ['ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
     });
     expect(updated.clientName).toBe('renamed');
+  });
+
+  describe('with a client that was changed elsewhere', () => {
+    function sentInput() {
+      return cognitoMock.commandCalls(UpdateUserPoolClientCommand)[0]?.args[0].input;
+    }
+
+    beforeEach(() => {
+      cognitoMock.on(UpdateUserPoolClientCommand).resolves({ UserPoolClient: createSdkClient() });
+    });
+
+    it('should keep what the forms do not show', async () => {
+      const analytics = { ApplicationId: 'app', RoleArn: 'arn:role', UserDataShared: true };
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({
+          ReadAttributes: ['email'],
+          WriteAttributes: ['name'],
+          AnalyticsConfiguration: analytics,
+          RefreshTokenRotation: { Feature: 'ENABLED', RetryGracePeriodSeconds: 10 },
+        }),
+      });
+
+      await updateAppClient(client, POOL_ID, CLIENT_ID, { authSessionValidityMinutes: 5 });
+
+      expect(sentInput()).toMatchObject({
+        ReadAttributes: ['email'],
+        WriteAttributes: ['name'],
+        AnalyticsConfiguration: analytics,
+        RefreshTokenRotation: { Feature: 'ENABLED', RetryGracePeriodSeconds: 10 },
+      });
+    });
+
+    it('should change one token validity and keep the others with their units', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({
+          RefreshTokenValidity: 12,
+          AccessTokenValidity: 20,
+          IdTokenValidity: 2,
+          TokenValidityUnits: { RefreshToken: 'hours', AccessToken: 'minutes', IdToken: 'hours' },
+        }),
+      });
+
+      await updateAppClient(client, POOL_ID, CLIENT_ID, {
+        tokenValidity: { accessToken: { value: 1, unit: 'hours' } },
+      });
+
+      expect(sentInput()).toMatchObject({
+        RefreshTokenValidity: 12,
+        AccessTokenValidity: 1,
+        IdTokenValidity: 2,
+        TokenValidityUnits: { RefreshToken: 'hours', AccessToken: 'hours', IdToken: 'hours' },
+      });
+    });
+
+    it('should keep list entries that were added or removed since the form was opened', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({
+          CallbackURLs: ['https://a.example.com', 'https://elsewhere.example.com'],
+          SupportedIdentityProviders: ['COGNITO', 'Google'],
+        }),
+      });
+
+      await updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { callbackUrls: ['https://a.example.com', 'https://b.example.com'] },
+        { callbackUrls: ['https://a.example.com'] },
+      );
+
+      expect(sentInput()).toMatchObject({
+        CallbackURLs: [
+          'https://a.example.com',
+          'https://elsewhere.example.com',
+          'https://b.example.com',
+        ],
+        SupportedIdentityProviders: ['COGNITO', 'Google'],
+        AllowedOAuthFlows: ['code'],
+        AllowedOAuthScopes: ['email', 'openid'],
+      });
+    });
+
+    it('should start from every attribute when the client has no list yet', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ WriteAttributes: ['email', 'name'] }),
+      });
+      cognitoMock.on(DescribeUserPoolCommand).resolves({
+        UserPool: {
+          SchemaAttributes: [
+            { Name: 'sub' },
+            { Name: 'email' },
+            { Name: 'name' },
+            { Name: 'custom:added-elsewhere' },
+            { Name: 'dev:internal', DeveloperOnlyAttribute: true },
+          ],
+        },
+      });
+
+      await updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { readAttributes: ['name'], writeAttributes: ['name'] },
+        { readAttributes: ['email', 'name'], writeAttributes: ['email', 'name'] },
+      );
+
+      expect(sentInput()).toMatchObject({
+        ReadAttributes: ['name', 'custom:added-elsewhere'],
+        WriteAttributes: ['name'],
+      });
+    });
+
+    it('should refuse a save that leaves no attribute, which Cognito reads as all', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ WriteAttributes: ['email'] }),
+      });
+      cognitoMock.on(DescribeUserPoolCommand).resolves({ UserPool: {} });
+
+      const save = updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { writeAttributes: ['name'] },
+        { writeAttributes: ['email', 'name'] },
+      );
+
+      await expect(save).rejects.toThrow(/changed since you opened this page/);
+      expect(sentInput()).toBeUndefined();
+    });
+
+    it.each([
+      ['another scope', { allowedOAuthFlows: ['code'], allowedOAuthScopes: ['openid'] }],
+      ['another grant type', { allowedOAuthFlows: [], allowedOAuthScopes: ['openid', 'email'] }],
+    ])('should refuse a grant type of a form that was opened with %s', async (_case, loaded) => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({ UserPoolClient: createSdkClient() });
+
+      const save = updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { allowedOAuthFlows: ['implicit'] },
+        loaded,
+      );
+
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentInput()).toBeUndefined();
+    });
+
+    it('should refuse a token duration whose unit changed since the form was opened', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({
+          AccessTokenValidity: 20,
+          IdTokenValidity: 2,
+          TokenValidityUnits: { AccessToken: 'hours', IdToken: 'hours' },
+        }),
+      });
+      const loaded = {
+        accessToken: { value: 20, unit: 'minutes' },
+        idToken: { value: 2, unit: 'hours' },
+      } as const;
+      const save = (token: 'accessToken' | 'idToken') =>
+        updateAppClient(
+          client,
+          POOL_ID,
+          CLIENT_ID,
+          { tokenValidity: { [token]: { value: 30, unit: 'minutes' } } },
+          { tokenValidity: { [token]: loaded[token] } },
+        );
+
+      await expect(save('accessToken')).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentInput()).toBeUndefined();
+      await save('idToken');
+      expect(sentInput()).toMatchObject({ AccessTokenValidity: 20, IdTokenValidity: 30 });
+    });
+
+    it('should keep the scopes when only the flows change', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({ UserPoolClient: createSdkClient() });
+
+      await updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { allowedOAuthFlows: ['code', 'implicit'] },
+        { allowedOAuthFlows: ['code'] },
+      );
+
+      expect(sentInput()).toMatchObject({
+        AllowedOAuthFlowsUserPoolClient: true,
+        AllowedOAuthFlows: ['code', 'implicit'],
+        AllowedOAuthScopes: ['email', 'openid'],
+      });
+    });
+
+    it('should drop the default redirect URI only when its callback URL goes', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ DefaultRedirectURI: 'https://example.com/callback' }),
+      });
+
+      await updateAppClient(client, POOL_ID, CLIENT_ID, { clientName: 'renamed' });
+      await updateAppClient(client, POOL_ID, CLIENT_ID, {
+        callbackUrls: ['https://b.example.com'],
+      });
+
+      const inputs = cognitoMock
+        .commandCalls(UpdateUserPoolClientCommand)
+        .map((call) => call.args[0].input.DefaultRedirectURI);
+      expect(inputs).toEqual(['https://example.com/callback', undefined]);
+    });
+
+    it('should keep the flows of an older client', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ ExplicitAuthFlows: ['ADMIN_NO_SRP_AUTH'] }),
+      });
+
+      await updateAppClient(client, POOL_ID, CLIENT_ID, { clientName: 'renamed' });
+
+      expect(sentInput()).toMatchObject({ ExplicitAuthFlows: ['ADMIN_NO_SRP_AUTH'] });
+    });
   });
 });

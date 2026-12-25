@@ -15,6 +15,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatCognitoTimeAgo } from '../../cognito-format';
+import { findSelectedRow } from '../../selected-row';
 import { formatValue } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useGroups } from '../users-groups-queries';
@@ -91,7 +92,7 @@ export function GroupsPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'groupName' } } },
       selection: { trackBy: 'groupName' },
     });
-  const selectedGroup = collectionProps.selectedItems?.[0];
+  const selectedGroup = findSelectedRow(groups.data, collectionProps.selectedItems, 'groupName');
 
   return (
     <ContentLayout

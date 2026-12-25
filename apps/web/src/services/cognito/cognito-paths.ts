@@ -18,10 +18,14 @@ export const POOL_SECTIONS = {
   signUp: 'authentication/sign-up',
   providers: 'authentication/social-and-custom-providers',
   extensions: 'authentication/extensions',
+  awsWaf: 'security/aws-waf',
+  threatProtection: 'security/threat-protection',
+  logStreaming: 'security/log-streaming',
   domain: 'branding/domain',
   managedLogin: 'branding/managed-login',
   messageTemplates: 'branding/message-templates',
   featurePlan: 'settings/feature-plan',
+  multiRegionReplication: 'settings/multi-region-replication',
   tags: 'settings/tags',
   userPoolSecurity: 'settings/user-pool-security',
 } as const;
@@ -38,12 +42,12 @@ function poolPath(poolId: string): string {
  */
 export const cognitoPaths = {
   userPools: USER_POOLS_PATH,
+  identityPools: `${COGNITO_BASE_PATH}/identity-pools`,
   // Static segments: register these before the :poolId patterns.
   provisionedLimits: `${USER_POOLS_PATH}/provisioned-limits`,
   setUpApplication: `${COGNITO_BASE_PATH}/set-up-your-application`,
-  /** Redirects to the overview, so the side navigation's pool name link has its own path. */
+  /** Redirects to the overview. */
   poolPattern: POOL_PATTERN,
-  pool: poolPath,
   sectionPattern: (section: PoolSection) => `${POOL_PATTERN}/${POOL_SECTIONS[section]}`,
   section: (poolId: string, section: PoolSection) =>
     `${poolPath(poolId)}/${POOL_SECTIONS[section]}`,

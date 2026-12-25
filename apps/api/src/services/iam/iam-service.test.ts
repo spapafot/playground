@@ -121,6 +121,7 @@ describe('createRole', () => {
         CreateDate: CREATED,
       },
     });
+    iamMock.on(ListAttachedRolePoliciesCommand).resolves({ AttachedPolicies: [] });
     iamMock.on(AttachRolePolicyCommand).resolves({});
 
     // Act

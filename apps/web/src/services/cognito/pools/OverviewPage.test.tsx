@@ -2,7 +2,15 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
+import { applicationsApiUrls } from '../applications/applications-test-data';
+import { createReplica, replicasApiUrls } from '../replicas/replicas-test-data';
 import {
   cognitoApiUrls,
   createUserPoolDetail,
@@ -42,7 +50,7 @@ describe('OverviewPage', () => {
       `/cognito/user-pools/${TEST_POOL_ID}/settings/feature-plan`,
     );
     expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('US East (N. Virginia) - Primary')).toBeInTheDocument();
+    expect(screen.getByText('Current Region')).toBeInTheDocument();
     expect(document.title).toBe(`Overview | ${TEST_POOL_ID} | Cognito | us-east-1`);
   });
 
@@ -68,7 +76,60 @@ describe('OverviewPage', () => {
       'href',
       `${base}/authentication/social-and-custom-providers`,
     );
-    expect(screen.queryByText('Detect risks and protect users')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add threat protection' })).toHaveAttribute(
+      'href',
+      `${base}/security/threat-protection`,
+    );
+    expect(screen.getByRole('link', { name: 'Go to App clients' })).toHaveAttribute(
+      'href',
+      `${base}/applications/app-clients`,
+    );
+  });
+
+  it('should name the Regions of the replicas', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [replicasApiUrls.replicas()]: {
+        body: {
+          replicas: [
+            createReplica(),
+            createReplica({ regionName: 'eu-west-1', role: 'SECONDARY' }),
+          ],
+        },
+      },
+    });
+
+    renderApp(OVERVIEW_PATH);
+
+    expect(await screen.findByText('Europe (Ireland)')).toHaveTextContent(
+      'Europe (Ireland) - Secondary',
+    );
+    expect(screen.getByText('US East (N. Virginia)')).toHaveTextContent('- Primary');
+    expect(screen.getByRole('link', { name: 'Create a replica user pool' })).toHaveAttribute(
+      'href',
+      `/cognito/user-pools/${TEST_POOL_ID}/settings/multi-region-replication`,
+    );
+  });
+
+  it('should link to the quick setup guide of an app client', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [applicationsApiUrls.appClients]: {
+        body: { appClients: [{ clientId: 'client-1', clientName: 'orders web' }] },
+      },
+    });
+
+    renderApp(OVERVIEW_PATH);
+
+    const clientPath = `/cognito/user-pools/${TEST_POOL_ID}/applications/app-clients/client-1`;
+    expect(await screen.findByRole('link', { name: 'orders web' })).toHaveAttribute(
+      'href',
+      clientPath,
+    );
+    expect(screen.getByRole('link', { name: 'View quick setup guide' })).toHaveAttribute(
+      'href',
+      `${clientPath}/quick-setup-guide`,
+    );
   });
 
   it('should rename the pool from the Rename dialog', async () => {
@@ -93,6 +154,32 @@ describe('OverviewPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', poolsApiUrls.name())).toEqual([
       { name: 'orders pool' },
     ]);
+  });
+
+  it('should show in the dialog why a new name was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The user pool is being updated.';
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [`PATCH ${poolsApiUrls.name()}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(OVERVIEW_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename user pool' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'User pool name' }), ' 2');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Rename user pool', {
+      header: 'Failed to rename user pool',
+      message,
+    });
   });
 
   it('should refuse a name with characters user pool names cannot hold', async () => {

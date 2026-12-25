@@ -173,7 +173,7 @@ describe('RuleDetailPage', () => {
         await screen.findByText('Tags for rule order-created were saved.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
-        { tags: { team: 'checkout', env: 'dev' } },
+        { tags: { team: 'checkout', env: 'dev' }, loaded: { team: 'checkout' } },
       ]);
     });
 

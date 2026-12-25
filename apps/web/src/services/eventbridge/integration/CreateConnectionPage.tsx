@@ -3,11 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { eventbridgePaths } from '../eventbridge-paths';
-import {
-  buildCreateConnectionInput,
-  type ConnectionFormValues,
-  createConnectionFormValues,
-} from './connection-form-model';
+import { buildCreateConnectionInput, createConnectionFormValues } from './connection-form-model';
 import { ConnectionForm } from './ConnectionForm';
 import { useCreateConnection } from './integration-queries';
 
@@ -16,9 +12,9 @@ export function CreateConnectionPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createConnection = useCreateConnection();
-  const [initialValues] = useState(createConnectionFormValues);
+  const [values, setValues] = useState(createConnectionFormValues);
 
-  function create(values: ConnectionFormValues): void {
+  function create(): void {
     const input = buildCreateConnectionInput(values);
     createConnection.mutate(input, {
       onSuccess: () => {
@@ -31,8 +27,9 @@ export function CreateConnectionPage() {
 
   return (
     <ConnectionForm
-      initialValues={initialValues}
-      isEdit={false}
+      values={values}
+      opened={null}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       isSaving={createConnection.isPending}
       onSubmit={create}
       onCancel={() => navigate(eventbridgePaths.connections)}

@@ -7,6 +7,7 @@ import {
   TestMetricFilterCommand,
   paginateDescribeMetricFilters,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { type LogSettingsClients, toIsoTime } from './log-settings-clients.js';
 
@@ -26,8 +27,18 @@ export interface MetricFilter {
   creationTime: string | null;
 }
 
-export interface MetricFilterInput {
-  name: string;
+/**
+ * Settings that depend on each other: the pattern names the fields that the value and the
+ * dimensions read, a filter has either dimensions or a default value, and a metric needs both of
+ * its names.
+ */
+const FILTER_UNITS = [
+  ['filterPattern', 'metricValue', 'defaultValue', 'unit', 'dimensions'],
+  ['metricNamespace', 'metricName'],
+] as const satisfies ReadonlyArray<ReadonlyArray<keyof MetricFilterSettings>>;
+
+/** What the form edits. The name of a filter can't change. */
+export interface MetricFilterSettings {
   filterPattern: string;
   metricNamespace: string;
   metricName: string;
@@ -36,6 +47,10 @@ export interface MetricFilterInput {
   unit?: StandardUnit | null;
   dimensions?: Record<string, string>;
   applyOnTransformedLogs?: boolean;
+}
+
+export interface MetricFilterInput extends MetricFilterSettings {
+  name: string;
 }
 
 export interface MetricFilterTestMatch {
@@ -69,36 +84,68 @@ function toTestMatch(match: MetricFilterMatchRecord): MetricFilterTestMatch {
   };
 }
 
+function toSettings(filter: SdkMetricFilter): MetricFilterSettings {
+  const { filterPattern, metricNamespace, metricName, metricValue, defaultValue, dimensions } =
+    toMetricFilter(filter);
+  const unit = filter.metricTransformations?.[0]?.unit ?? null;
+  return {
+    filterPattern,
+    metricNamespace,
+    metricName,
+    metricValue,
+    defaultValue,
+    unit,
+    dimensions,
+  };
+}
+
+function missingFilterError(name: string): Error {
+  return notFoundError(`The metric filter ${name} does not exist.`);
+}
+
 function hasDimensions(dimensions: Record<string, string> | undefined): boolean {
   return dimensions !== undefined && Object.keys(dimensions).length > 0;
 }
 
 export function createMetricFiltersService(clients: LogSettingsClients) {
-  async function listMetricFilters(logGroupName: string): Promise<MetricFilter[]> {
-    const filters: MetricFilter[] = [];
+  async function describeFilters(logGroupName: string): Promise<SdkMetricFilter[]> {
+    const filters: SdkMetricFilter[] = [];
     const pages = paginateDescribeMetricFilters(
       { client: clients.logs(), stopOnSameToken: true },
       { logGroupName },
     );
     for await (const page of pages) {
-      filters.push(...(page.metricFilters ?? []).map(toMetricFilter));
+      filters.push(...(page.metricFilters ?? []));
     }
     return filters;
+  }
+
+  async function listMetricFilters(logGroupName: string): Promise<MetricFilter[]> {
+    return (await describeFilters(logGroupName)).map(toMetricFilter);
   }
 
   async function findMetricFilter(logGroupName: string, name: string) {
     return (await listMetricFilters(logGroupName)).find((filter) => filter.name === name) ?? null;
   }
 
-  async function putMetricFilter(logGroupName: string, input: MetricFilterInput): Promise<void> {
+  /** Settings of the `current` filter that the form doesn't have stay. */
+  async function putMetricFilter(
+    logGroupName: string,
+    input: MetricFilterInput,
+    current: SdkMetricFilter = {},
+  ): Promise<void> {
+    const stored = { ...current };
+    delete stored.creationTime;
     await clients.logs().send(
       new PutMetricFilterCommand({
+        ...stored,
         logGroupName,
         filterName: input.name,
         filterPattern: input.filterPattern,
-        applyOnTransformedLogs: input.applyOnTransformedLogs,
+        applyOnTransformedLogs: input.applyOnTransformedLogs ?? stored.applyOnTransformedLogs,
         metricTransformations: [
           {
+            ...stored.metricTransformations?.[0],
             metricNamespace: input.metricNamespace,
             metricName: input.metricName,
             metricValue: input.metricValue,
@@ -116,7 +163,7 @@ export function createMetricFiltersService(clients: LogSettingsClients) {
 
   async function getMetricFilter(logGroupName: string, name: string): Promise<MetricFilter> {
     const filter = await findMetricFilter(logGroupName, name);
-    if (!filter) throw notFoundError(`The metric filter ${name} does not exist.`);
+    if (!filter) throw missingFilterError(name);
     return filter;
   }
 
@@ -132,13 +179,25 @@ export function createMetricFiltersService(clients: LogSettingsClients) {
     return getMetricFilter(logGroupName, input.name);
   }
 
+  /**
+   * Saves what differs from `loaded`, the settings that the form was opened with. Without it, for
+   * other clients of the API, the filter gets all of `edited`.
+   */
   async function updateMetricFilter(
     logGroupName: string,
-    input: MetricFilterInput,
+    name: string,
+    edited: MetricFilterSettings,
+    loaded?: MetricFilterSettings,
   ): Promise<MetricFilter> {
-    await getMetricFilter(logGroupName, input.name);
-    await putMetricFilter(logGroupName, input);
-    return getMetricFilter(logGroupName, input.name);
+    const stored = (await describeFilters(logGroupName)).find((item) => item.filterName === name);
+    if (!stored) throw missingFilterError(name);
+    const settings = mergeEdit(
+      `The metric filter ${name}`,
+      { current: toSettings(stored), edited, loaded },
+      { units: FILTER_UNITS },
+    );
+    await putMetricFilter(logGroupName, { ...settings, name }, stored);
+    return getMetricFilter(logGroupName, name);
   }
 
   async function deleteMetricFilter(logGroupName: string, name: string): Promise<void> {

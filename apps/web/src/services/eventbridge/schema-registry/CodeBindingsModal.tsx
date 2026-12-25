@@ -8,7 +8,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
-import { useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { CODE_BINDING_LANGUAGE_LABELS } from './schema-format';
 import { CODE_BINDING_LANGUAGES, type CodeBindingLanguage } from './schema-types';
 import { codeBindingDownloadUrl } from './schemas-api';
@@ -35,21 +36,18 @@ export function CodeBindingsModal({
   version,
   onDismiss,
 }: CodeBindingsModalProps) {
-  const reportError = useReportError();
   const [language, setLanguage] = useState<CodeBindingLanguage>(DEFAULT_LANGUAGE);
   const generation = useGenerateCodeBinding(registryName, schemaName);
   const isRequested = generation.isSuccess && generation.variables.language === language;
   const codeBinding = useCodeBinding(registryName, schemaName, language, version, isRequested);
   const status = isRequested ? codeBinding.data?.status : undefined;
   const isReady = status === COMPLETE;
+  const failure = dialogFailure(generation.error, 'Failed to generate code bindings');
   const isGenerating =
     generation.isPending || (status !== undefined && !isReady && status !== FAILED);
 
   function generate(): void {
-    generation.mutate(
-      { language, version },
-      { onError: (error) => reportError(error, 'Failed to generate code bindings') },
-    );
+    generation.mutate({ language, version });
   }
 
   return (
@@ -104,6 +102,7 @@ export function CodeBindingsModal({
         {status === FAILED && (
           <Alert type="error">EventBridge could not generate the code. Generate it again.</Alert>
         )}
+        {failure && <DialogError error={failure} />}
         {codeBinding.error && <Alert type="error">{codeBinding.error.message}</Alert>}
       </SpaceBetween>
     </Modal>

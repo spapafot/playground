@@ -1,4 +1,12 @@
+import {
+  CloudWatchClient,
+  GetMetricStreamCommand,
+  PutMetricStreamCommand,
+} from '@aws-sdk/client-cloudwatch';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { MetricStreamDetail } from './metric-streams-service.js';
 
@@ -11,6 +19,11 @@ const BASE_PATH = '/api/cloudwatch/metric-streams';
 const ACCOUNT = '000000000000';
 
 const app = liveApp();
+const config = loadConfig();
+const getClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'metric-streams-live',
+  (base) => new CloudWatchClient(base),
+);
 const createdNames: string[] = [];
 const createdRoleNames: string[] = [];
 
@@ -94,6 +107,56 @@ describeLive('Metric streams against the emulator', () => {
     });
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(readAfterDelete.status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should change only the output format and keep what the form does not show', async () => {
+    // Arrange: one configuration for two metrics, which the form lists as two rows
+    const name = uniqueName('lc-eve-ms');
+    createdNames.push(name);
+    const readStored = async () => {
+      const stored = await getClient().send(new GetMetricStreamCommand({ Name: name }));
+      return { ...stored, $metadata: undefined, LastUpdateDate: undefined };
+    };
+    await getClient().send(
+      new PutMetricStreamCommand({
+        Name: name,
+        FirehoseArn: `arn:aws:firehose:us-east-1:${ACCOUNT}:deliverystream/${name}`,
+        RoleArn: `arn:aws:iam::${ACCOUNT}:role/${name}`,
+        OutputFormat: 'json',
+        IncludeLinkedAccountsMetrics: true,
+        ExcludeFilters: [{ Namespace: 'AWS/SQS', MetricNames: ['SentMessageSize'] }],
+        StatisticsConfigurations: [
+          {
+            IncludeMetrics: [
+              { Namespace: 'AWS/Lambda', MetricName: 'Duration' },
+              { Namespace: 'AWS/Lambda', MetricName: 'Errors' },
+            ],
+            AdditionalStatistics: ['p99'],
+          },
+        ],
+      }),
+    );
+    const before = await readStored();
+    const opened = await readStream(name);
+    const loaded = {
+      firehoseArn: opened.firehoseArn,
+      role: { roleArn: opened.roleArn },
+      outputFormat: opened.outputFormat,
+      filterMode: opened.filterMode,
+      filters: opened.filters,
+      additionalStatistics: opened.additionalStatistics,
+    };
+
+    // Act
+    const saved = await sendJson(`${BASE_PATH}/${name}`, 'PUT', {
+      ...loaded,
+      outputFormat: 'opentelemetry1.0',
+      loaded,
+    });
+
+    // Assert
+    expect(saved.status).toBe(200);
+    expect(await readStored()).toEqual({ ...before, OutputFormat: 'opentelemetry1.0' });
   });
 
   it('should refuse a new role whose name another role has with a 400', async () => {

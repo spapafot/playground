@@ -176,6 +176,7 @@ describe('createUser', () => {
 
 describe('updateUserAttributes', () => {
   it('should update and then delete attributes', async () => {
+    cognitoMock.on(AdminGetUserCommand).resolves({ Username: 'ana' });
     cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
     cognitoMock.on(AdminDeleteUserAttributesCommand).resolves({});
 
@@ -194,6 +195,70 @@ describe('updateUserAttributes', () => {
       Username: 'ana',
       UserAttributeNames: ['family_name'],
     });
+  });
+
+  it('should not verify an email address that was changed elsewhere', async () => {
+    cognitoMock.on(AdminGetUserCommand).resolves({
+      Username: 'ana',
+      UserAttributes: [
+        { Name: 'email', Value: 'elsewhere@example.com' },
+        { Name: 'email_verified', Value: 'false' },
+      ],
+    });
+    cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
+    const loaded = [
+      { name: 'email', value: 'ana@example.com' },
+      { name: 'email_verified', value: 'false' },
+    ];
+    const save = (name: string, value: string) =>
+      updateUserAttributes(
+        client,
+        POOL_ID,
+        'ana',
+        { attributes: [{ name, value }], removedAttributeNames: [] },
+        loaded,
+      );
+
+    await expect(save('email_verified', 'true')).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+    });
+    expect(cognitoMock.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(0);
+    await save('given_name', 'Ana');
+    expect(cognitoMock.commandCalls(AdminUpdateUserAttributesCommand)).toHaveLength(1);
+  });
+
+  it('should give the changed attributes their old values when the removal fails', async () => {
+    cognitoMock.on(AdminGetUserCommand).resolves({
+      Username: 'ana',
+      UserAttributes: [
+        { Name: 'email', Value: 'old@example.com' },
+        { Name: 'email_verified', Value: 'true' },
+        { Name: 'family_name', Value: 'Silva' },
+      ],
+    });
+    cognitoMock.on(AdminUpdateUserAttributesCommand).resolves({});
+    cognitoMock
+      .on(AdminDeleteUserAttributesCommand)
+      .rejectsOnce(new Error('Attribute is required'))
+      .resolves({});
+
+    await expect(
+      updateUserAttributes(client, POOL_ID, 'ana', {
+        attributes: [
+          { name: 'email', value: 'new@example.com' },
+          { name: 'given_name', value: 'Ana' },
+        ],
+        removedAttributeNames: ['family_name'],
+      }),
+    ).rejects.toThrow('Attribute is required');
+
+    const writes = cognitoMock.commandCalls(AdminUpdateUserAttributesCommand);
+    expect(writes[1]?.args[0].input.UserAttributes).toEqual([
+      { Name: 'email', Value: 'old@example.com' },
+      { Name: 'email_verified', Value: 'true' },
+    ]);
+    const deletes = cognitoMock.commandCalls(AdminDeleteUserAttributesCommand);
+    expect(deletes[1]?.args[0].input.UserAttributeNames).toEqual(['given_name']);
   });
 
   it('should make no call for empty changes', async () => {
@@ -225,7 +290,10 @@ describe('listUserDevices', () => {
       Devices: [
         {
           DeviceKey: 'us-east-1_device',
-          DeviceAttributes: [{ Name: 'device_name', Value: 'Laptop' }],
+          DeviceAttributes: [
+            { Name: 'device_name', Value: 'Laptop' },
+            { Name: 'dev:device_remembered_status', Value: 'remembered' },
+          ],
           DeviceCreateDate: CREATED,
           DeviceLastAuthenticatedDate: CREATED,
         },
@@ -238,10 +306,14 @@ describe('listUserDevices', () => {
       {
         deviceKey: 'us-east-1_device',
         deviceName: 'Laptop',
+        isRemembered: true,
         createdDate: CREATED.toISOString(),
         lastModifiedDate: null,
         lastAuthenticatedDate: CREATED.toISOString(),
-        attributes: [{ name: 'device_name', value: 'Laptop' }],
+        attributes: [
+          { name: 'dev:device_remembered_status', value: 'remembered' },
+          { name: 'device_name', value: 'Laptop' },
+        ],
       },
     ]);
   });

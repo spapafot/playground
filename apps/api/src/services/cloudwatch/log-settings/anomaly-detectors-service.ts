@@ -4,11 +4,13 @@ import {
   CreateLogAnomalyDetectorCommand,
   DeleteLogAnomalyDetectorCommand,
   type EvaluationFrequency,
+  GetLogAnomalyDetectorCommand,
   UpdateLogAnomalyDetectorCommand,
   paginateListAnomalies,
   paginateListLogAnomalyDetectors,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { alreadyExistsError } from '../cloudwatch-errors.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
+import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import {
   type LogSettingsClients,
   bareLogGroupArn,
@@ -16,6 +18,7 @@ import {
   toIsoTime,
 } from './log-settings-clients.js';
 
+const PAUSED_STATUS = 'PAUSED';
 const LOG_GROUP_ARN_MARKER = ':log-group:';
 /** Bounds the anomalies Playground lists at once. */
 export const MAX_LISTED_ANOMALIES = 1000;
@@ -57,7 +60,7 @@ export interface CreateAnomalyDetectorInput {
 
 export interface UpdateAnomalyDetectorInput {
   enabled: boolean;
-  evaluationFrequency: EvaluationFrequency;
+  evaluationFrequency?: EvaluationFrequency;
   filterPattern?: string;
   anomalyVisibilityTime?: number;
 }
@@ -137,16 +140,38 @@ export function createAnomalyDetectorsService(clients: LogSettingsClients) {
     return created;
   }
 
-  async function updateDetector(arn: string, input: UpdateAnomalyDetectorInput): Promise<void> {
-    await clients.logs().send(
-      new UpdateLogAnomalyDetectorCommand({
-        anomalyDetectorArn: arn,
-        enabled: input.enabled,
-        evaluationFrequency: input.evaluationFrequency,
-        filterPattern: input.filterPattern,
-        anomalyVisibilityTime: input.anomalyVisibilityTime,
-      }),
+  /**
+   * Saves what differs from `loaded`, the settings that the form was opened with. AWS doesn't say
+   * whether the update keeps a setting that is left out, so it gets all of them, read just now.
+   */
+  async function updateDetector(
+    arn: string,
+    edited: UpdateAnomalyDetectorInput,
+    loaded?: UpdateAnomalyDetectorInput,
+  ): Promise<void> {
+    const current = await clients
+      .logs()
+      .send(new GetLogAnomalyDetectorCommand({ anomalyDetectorArn: arn }))
+      .catch((error: unknown) => {
+        const isMissing = error instanceof Error && error.name === 'ResourceNotFoundException';
+        throw isMissing ? notFoundError('The anomaly detector does not exist.') : error;
+      });
+    const settings = mergeEdit<UpdateAnomalyDetectorInput>(
+      `The anomaly detector ${current.detectorName}`,
+      {
+        current: {
+          enabled: current.anomalyDetectorStatus !== PAUSED_STATUS,
+          evaluationFrequency: current.evaluationFrequency,
+          filterPattern: current.filterPattern,
+          anomalyVisibilityTime: current.anomalyVisibilityTime,
+        },
+        edited,
+        loaded,
+      },
     );
+    await clients
+      .logs()
+      .send(new UpdateLogAnomalyDetectorCommand({ ...settings, anomalyDetectorArn: arn }));
   }
 
   async function deleteDetector(arn: string): Promise<void> {

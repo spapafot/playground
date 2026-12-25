@@ -16,11 +16,13 @@ export function CreateApiDestinationPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const connection = useDestinationConnection();
   const createApiDestination = useCreateApiDestination();
-  const [initialValues] = useState(createApiDestinationFormValues);
+  const [values, setValues] = useState(createApiDestinationFormValues);
+  const change = (changes: Partial<ApiDestinationFormValues>) =>
+    setValues((current) => ({ ...current, ...changes }));
+  const connection = useDestinationConnection(change);
 
-  async function create(values: ApiDestinationFormValues): Promise<void> {
+  async function create(): Promise<void> {
     const connectionArn = await connection.resolveConnectionArn(values);
     if (connectionArn === null) return;
     const input = buildCreateApiDestinationInput(values, connectionArn);
@@ -38,10 +40,11 @@ export function CreateApiDestinationPage() {
 
   return (
     <ApiDestinationForm
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
       isEdit={false}
       isSaving={connection.isPending || createApiDestination.isPending}
-      onSubmit={(values) => void create(values)}
+      onSubmit={() => void create()}
       onCancel={() => navigate(eventbridgePaths.apiDestinations)}
     />
   );

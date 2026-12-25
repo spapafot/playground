@@ -5,8 +5,9 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCognitoDateTime } from '../../cognito-format';
+import { ConfirmationStatus } from '../components/ConfirmationStatus';
 import { UserStatusIndicator } from '../components/UserStatusIndicator';
-import { formatConfirmationStatus, formatValue, formatVerified } from '../user-format';
+import { formatValue, formatVerified } from '../user-format';
 import type { CognitoUser } from '../users-groups-types';
 
 const COLUMNS = 3;
@@ -34,7 +35,7 @@ export function UserInformation({ user }: { user: CognitoUser }) {
             label: 'Phone number verified',
             value: formatVerified(user.phoneNumber, user.phoneNumberVerified),
           },
-          { label: 'Confirmation status', value: formatConfirmationStatus(user.userStatus) },
+          { label: 'Confirmation status', value: <ConfirmationStatus status={user.userStatus} /> },
           { label: 'Status', value: <UserStatusIndicator enabled={user.enabled} /> },
           { label: 'Created time', value: formatCognitoDateTime(user.createdDate) },
           { label: 'Last updated time', value: formatCognitoDateTime(user.lastModifiedDate) },

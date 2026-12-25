@@ -7,14 +7,15 @@ import { useParams } from 'react-router-dom';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 
 function SelfRegistrationForm({ pool }: { pool: UserPoolDetail }) {
   const returnPath = cognitoPaths.section(pool.id, 'signUp');
-  const [enabled, setEnabled] = useState(!pool.allowAdminCreateUserOnly);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setSelfRegistration, {
+  const isEnabledNow = !pool.allowAdminCreateUserOnly;
+  const [enabled, setEnabled] = useState(isEnabledNow);
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setSelfRegistration, {
     poolId: pool.id,
     returnPath,
     successMessage: `Self-service sign-up for user pool ${pool.name} updated.`,
@@ -26,7 +27,8 @@ function SelfRegistrationForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit self-service sign-up"
       cancelPath={returnPath}
       isSubmitting={isSaving}
-      onSubmit={() => submit(enabled)}
+      failure={failure}
+      onSubmit={() => submit(enabled === isEnabledNow ? undefined : enabled)}
     >
       <Container
         header={
@@ -54,8 +56,8 @@ function SelfRegistrationForm({ pool }: { pool: UserPoolDetail }) {
 export function EditSelfRegistrationPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <SelfRegistrationForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

@@ -183,7 +183,7 @@ const DEFAULT_ANOMALY_BAND_WIDTH = 2;
  * The metric an alarm on ANOMALY_DETECTION_BAND(m1, width) watches, read from its Metrics: the
  * band of the threshold metric and the metric it is drawn around. Null for other metric math.
  */
-function anomalyDetectionMetric(
+export function anomalyDetectionMetric(
   alarm: MetricAlarm,
 ): { query: MetricDataQuery; bandWidth: number } | null {
   const band = alarm.Metrics?.find((query) => query.Id === alarm.ThresholdMetricId);
@@ -199,7 +199,9 @@ function anomalyDetectionMetric(
  * The math of an alarm whose Metrics are metrics plus one expression that returns data, as
  * Playground and the console build them. Null for other Metrics, such as a Metrics Insights query.
  */
-function alarmMath(alarm: MetricAlarm): { math: AlarmMath; firstQuery: MetricDataQuery } | null {
+export function alarmMath(
+  alarm: MetricAlarm,
+): { math: AlarmMath; firstQuery: MetricDataQuery } | null {
   const queries = alarm.Metrics ?? [];
   const returned = queries.filter((query) => query.ReturnData ?? true);
   const [expressionQuery] = returned;
@@ -234,7 +236,7 @@ const INSIGHTS_QUERY_PATTERN = /^\s*SELECT\b/i;
  * The query of an alarm whose Metrics are one Metrics Insights query that returns data, as
  * Playground and the console build them. Null for anything else.
  */
-function alarmInsightsQuery(alarm: MetricAlarm): MetricDataQuery | null {
+export function alarmInsightsQuery(alarm: MetricAlarm): MetricDataQuery | null {
   const queries = alarm.Metrics ?? [];
   const [query] = queries;
   if (queries.length !== 1 || !query || query.ReturnData === false) return null;

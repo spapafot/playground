@@ -1,6 +1,8 @@
 import { logGroupApiPath } from '../../logs-api';
 import type {
   AnomalyDetector,
+  ContributorInsightsRule,
+  IndexPolicy,
   LogGroupSettingsDetail,
   LogGroupSettingsSummary,
   MetricFilter,
@@ -94,6 +96,27 @@ export function createSubscriptionFilter(
     distribution: 'ByLogStream',
     applyOnTransformedLogs: false,
     creationTime: '2026-12-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export function createIndexPolicy(fields: string[], typedFields: string[] = []): IndexPolicy {
+  return { fields, typedFields, source: 'LOG_GROUP', lastUpdateTime: null };
+}
+
+export function createContributorInsightsRule(
+  overrides: Partial<ContributorInsightsRule> = {},
+): ContributorInsightsRule {
+  return {
+    name: 'top-users',
+    logGroupNames: ['/aws/lambda/my-fn'],
+    logFormat: 'JSON',
+    keys: ['$.user'],
+    aggregateOn: 'Count',
+    valueField: null,
+    filters: [{ match: '$.status', operator: 'In', values: ['500'] }],
+    enabled: false,
+    definition: '{}',
     ...overrides,
   };
 }

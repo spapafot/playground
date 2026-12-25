@@ -188,6 +188,26 @@ describe('S3 Batch Operations routes', () => {
     expect(controlMock.commandCalls(CreateJobCommand)).toHaveLength(0);
   });
 
+  it('should not report a created job as refused when it can not be read afterwards', async () => {
+    // Arrange: a 4xx would make the form delete the new role that the job uses
+    controlMock.on(DescribeJobCommand).rejects(awsError('InvalidRequest', 400, 'Job not found'));
+
+    // Act
+    const response = await callRoute(routes(), '/batch-jobs', 'POST', {
+      priority: 10,
+      roleArn: ROLE_ARN,
+      operation: { type: 'replaceTags', tags: { team: 'a' } },
+      manifest: { source: 'generated', bucket: 'source' },
+    });
+
+    // Assert
+    expect(controlMock.commandCalls(CreateJobCommand)).toHaveLength(1);
+    expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({
+      error: { message: expect.stringContaining('The job was created, but') as unknown },
+    });
+  });
+
   it('should refuse an operation the emulator does not run', async () => {
     const response = await callRoute(routes(), '/batch-jobs', 'POST', {
       priority: 10,

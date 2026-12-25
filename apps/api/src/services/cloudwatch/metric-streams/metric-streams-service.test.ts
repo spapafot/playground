@@ -196,6 +196,119 @@ describe('metric streams service', () => {
     });
   });
 
+  describe('updateStream', () => {
+    const { name, ...opened } = input;
+    const stored = {
+      Name: name,
+      Arn: ARN,
+      FirehoseArn: FIREHOSE_ARN,
+      RoleArn: ROLE_ARN,
+      OutputFormat: 'json' as const,
+      IncludeLinkedAccountsMetrics: true,
+      StatisticsConfigurations: [
+        {
+          IncludeMetrics: [
+            { Namespace: 'AWS/Lambda', MetricName: 'Duration' },
+            { Namespace: 'AWS/Lambda', MetricName: 'Errors' },
+          ],
+          AdditionalStatistics: ['p99'],
+        },
+      ],
+    };
+    const loaded = {
+      ...opened,
+      filterMode: 'all' as const,
+      filters: [],
+      additionalStatistics: [
+        { namespace: 'AWS/Lambda', metricName: 'Duration', statistics: ['p99'] },
+        { namespace: 'AWS/Lambda', metricName: 'Errors', statistics: ['p99'] },
+      ],
+    };
+
+    beforeEach(() => {
+      cloudwatchMock.on(ListTagsForResourceCommand).resolves({ Tags: [] });
+      cloudwatchMock.on(PutMetricStreamCommand).resolves({});
+    });
+
+    it('should keep the settings without a field and a change made elsewhere', async () => {
+      // Arrange: somebody else chose namespaces while the form was open
+      const includeFilters = [{ Namespace: 'AWS/SQS', MetricNames: undefined }];
+      cloudwatchMock
+        .on(GetMetricStreamCommand)
+        .resolves({ ...stored, IncludeFilters: includeFilters });
+
+      // Act
+      await service.updateStream(name, { ...loaded, outputFormat: 'opentelemetry1.0' }, loaded);
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)[0]?.args[0].input).toEqual({
+        Name: name,
+        FirehoseArn: FIREHOSE_ARN,
+        RoleArn: ROLE_ARN,
+        OutputFormat: 'opentelemetry1.0',
+        IncludeFilters: includeFilters,
+        IncludeLinkedAccountsMetrics: true,
+        StatisticsConfigurations: stored.StatisticsConfigurations,
+      });
+    });
+
+    it('should refuse another filter mode when the namespaces changed elsewhere', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(GetMetricStreamCommand)
+        .resolves({ ...stored, IncludeFilters: [{ Namespace: 'AWS/SQS' }] });
+
+      // Act
+      const save = service.updateStream(name, { ...loaded, filterMode: 'exclude' }, loaded);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      [
+        'another role when the delivery stream',
+        { role: { roleArn: `${ROLE_ARN}-mine` } },
+        { FirehoseArn: `${FIREHOSE_ARN}-elsewhere` },
+      ],
+      [
+        'another format when the statistics',
+        { outputFormat: 'opentelemetry1.0' as const },
+        { StatisticsConfigurations: [] },
+      ],
+    ])('should refuse %s changed elsewhere', async (_label, changes, elsewhere) => {
+      // Arrange
+      cloudwatchMock.on(GetMetricStreamCommand).resolves({ ...stored, ...elsewhere });
+
+      // Act
+      const save = service.updateStream(name, { ...loaded, ...changes }, loaded);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
+    });
+
+    it('should refuse a save when the namespaces changed on both sides', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(GetMetricStreamCommand)
+        .resolves({ ...stored, IncludeFilters: [{ Namespace: 'AWS/SQS' }] });
+      const edited = {
+        ...loaded,
+        filterMode: 'exclude' as const,
+        filters: [{ namespace: 'AWS/EC2', metricNames: [] }],
+      };
+
+      // Act
+      const save = service.updateStream(name, edited, loaded);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
+    });
+  });
+
   it('should untag removed keys and tag the rest', async () => {
     // Arrange
     cloudwatchMock.on(GetMetricStreamCommand).resolves({ Name: 'all-metrics', Arn: ARN });
@@ -207,7 +320,7 @@ describe('metric streams service', () => {
     });
 
     // Act
-    await service.setTags('all-metrics', { env: 'dev' });
+    await service.setTags('all-metrics', { tags: { env: 'dev' } });
 
     // Assert
     expect(cloudwatchMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({

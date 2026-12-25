@@ -10,15 +10,21 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import type { ApiError } from '../../../../api/client';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { JsonEditor } from '../../../../components/JsonEditor';
-import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
+import { useUserPool } from '../../cognito-queries';
+import { EssentialsPlanNote } from '../../components/EssentialsPlanNote';
+import { EditFormLoader } from '../../EditFormLoader';
 import { applicationsPaths, MANAGED_LOGIN_TABS } from '../applications-paths';
 import {
+  applicationsKeys,
   useAppClients,
   useCreateStyle,
   useCreateTerms,
@@ -26,7 +32,7 @@ import {
   useStyles,
   useUiCustomization,
 } from '../applications-queries';
-import type { AppClientSummary, TermsName } from '../applications-types';
+import type { AppClientSummary, TermsName, UiCustomization } from '../applications-types';
 import { TERMS_NAME_OPTIONS, termsTitle, validateTermsLink } from './terms-options';
 
 const CSS_EDITOR_HEIGHT_PX = 360;
@@ -77,13 +83,14 @@ export function CreateStylePage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const clients = useAppClients(poolId);
   const styles = useStyles(poolId);
   const createStyle = useCreateStyle(poolId);
   const [clientId, setClientId] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const managedLoginPath = applicationsPaths.managedLogin(poolId);
+  const failure = dialogFailure(createStyle.error, 'Failed to create style');
+  const isLite = useUserPool(poolId).data?.tier === 'LITE';
   const styledClientIds = new Set((styles.data ?? []).map((style) => style.clientId));
   const availableClients = (clients.data ?? []).filter(
     (appClient) => !styledClientIds.has(appClient.clientId),
@@ -101,7 +108,6 @@ export function CreateStylePage() {
         notify({ type: 'success', content: `Style for ${clientName ?? clientId} created.` });
         navigate(managedLoginPath);
       },
-      onError: (error) => reportError(error, 'Failed to create style'),
     });
   }
 
@@ -113,7 +119,7 @@ export function CreateStylePage() {
           <FormActions
             submitLabel="Create style"
             isSubmitting={createStyle.isPending}
-            isSubmitDisabled={isLoading || availableClients.length === 0}
+            isSubmitDisabled={isLoading || isLite || availableClients.length === 0}
             onCancel={() => navigate(managedLoginPath)}
           />
         }
@@ -137,6 +143,11 @@ export function CreateStylePage() {
               </RouterLink>
             </Alert>
           )}
+          {isLite && (
+            <Alert type="info" header="This user pool is on the Lite plan">
+              <EssentialsPlanNote poolId={poolId} />
+            </Alert>
+          )}
           <Container header={<Header variant="h2">Style</Header>}>
             <AppClientSelect
               clients={availableClients}
@@ -147,6 +158,7 @@ export function CreateStylePage() {
               onChange={setClientId}
             />
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
@@ -158,21 +170,24 @@ export function CreateTermsPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const clients = useAppClients(poolId);
   const createTerms = useCreateTerms(poolId);
   const [clientId, setClientId] = useState<string | null>(null);
   const [termsName, setTermsName] = useState<TermsName>('terms-of-use');
   const [link, setLink] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [rejection, setRejection] = useState<string | undefined>();
+  // An app client holds one document of each kind
+  const rejection =
+    createTerms.error?.code === TERMS_EXISTS_CODE ? createTerms.error.message : undefined;
+  const failure = rejection
+    ? undefined
+    : dialogFailure(createTerms.error, 'Failed to create terms document');
   const managedLoginPath = applicationsPaths.managedLogin(poolId);
   const linkError = hasSubmitted ? validateTermsLink(link) : undefined;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    setRejection(undefined);
     if (!clientId || validateTermsLink(link)) return;
     createTerms.mutate(
       { clientId, termsName, link: link.trim() },
@@ -180,14 +195,6 @@ export function CreateTermsPage() {
         onSuccess: () => {
           notify({ type: 'success', content: `${termsTitle(termsName)} document created.` });
           navigate(managedLoginPath);
-        },
-        onError: (error: ApiError) => {
-          // An app client holds one document of each kind
-          if (error.code === TERMS_EXISTS_CODE) {
-            setRejection(error.message);
-            return;
-          }
-          reportError(error, 'Failed to create terms document');
         },
       },
     );
@@ -249,29 +256,41 @@ export function CreateTermsPage() {
               </FormField>
             </SpaceBetween>
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-function EditHostedUiForm({ poolId, initialCss }: { poolId: string; initialCss: string }) {
+function EditHostedUiForm({ poolId, opened }: { poolId: string; opened: UiCustomization }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setUiCustomization = useSetUiCustomization(poolId);
-  const [css, setCss] = useState(initialCss);
+  const loaded = useLoadedState(applicationsKeys.uiCustomization(poolId), opened);
+  const [css, setCss] = useState(opened.css);
   const tabPath = applicationsPaths.managedLogin(poolId, MANAGED_LOGIN_TABS.hostedUi);
+  const failure = saveFailure(
+    setUiCustomization.error,
+    'Failed to update the hosted UI customization',
+  );
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    setUiCustomization.mutate(css, {
-      onSuccess: () => {
-        notify({ type: 'success', content: 'Hosted UI (classic) customization updated.' });
-        navigate(tabPath);
+    if (css === loaded.state.css) {
+      navigate(tabPath);
+      return;
+    }
+    setUiCustomization.mutate(
+      { css, loaded: loaded.state.css },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: 'Hosted UI (classic) customization updated.' });
+          navigate(tabPath);
+        },
+        onError: (error) => loaded.reloadAfter(error),
       },
-      onError: (error) => reportError(error, 'Failed to update the hosted UI customization'),
-    });
+    );
   }
 
   return (
@@ -286,24 +305,32 @@ function EditHostedUiForm({ poolId, initialCss }: { poolId: string; initialCss: 
           />
         }
       >
-        <Container
-          header={
-            <Header
-              variant="h2"
-              description="Style the classic hosted UI of every app client with Cognito's customizable classes, such as .banner-customizable and .submitButton-customizable."
-            >
-              CSS
-            </Header>
-          }
-        >
-          <JsonEditor
-            value={css}
-            onChange={setCss}
-            ariaLabel="CSS"
-            language="text"
-            height={CSS_EDITOR_HEIGHT_PX}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          <Container
+            header={
+              <Header
+                variant="h2"
+                description="Style the classic hosted UI of every app client with Cognito's customizable classes, such as .banner-customizable and .submitButton-customizable."
+              >
+                CSS
+              </Header>
+            }
+          >
+            <JsonEditor
+              value={css}
+              onChange={setCss}
+              ariaLabel="CSS"
+              language="text"
+              height={CSS_EDITOR_HEIGHT_PX}
+            />
+          </Container>
+          {loaded.hasChanged && (
+            <ChangedElsewhereAlert setting="The CSS">
+              Save again to replace the new CSS with yours, or cancel to see it.
+            </ChangedElsewhereAlert>
+          )}
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -312,16 +339,9 @@ function EditHostedUiForm({ poolId, initialCss }: { poolId: string; initialCss: 
 /** Built without a capture. Saves through SetUICustomization with ClientId ALL. */
 export function EditHostedUiPage() {
   const { poolId = '' } = useParams();
-  const { data: customization, error, refetch } = useUiCustomization(poolId);
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="hosted UI customization"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!customization) return <LoadingState text="Loading hosted UI customization" />;
-  return <EditHostedUiForm poolId={poolId} initialCss={customization.css} />;
+  return (
+    <EditFormLoader query={useUiCustomization(poolId)} resourceLabel="hosted UI customization">
+      {(opened) => <EditHostedUiForm poolId={poolId} opened={opened} />}
+    </EditFormLoader>
+  );
 }

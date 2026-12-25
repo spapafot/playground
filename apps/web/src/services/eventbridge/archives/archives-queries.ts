@@ -11,7 +11,7 @@ import { invalidateEventBridge } from '../eventbridge-queries';
 import { isInTransition } from './archive-state';
 import type {
   ArchiveDetail,
-  ArchiveSettingsInput,
+  ArchiveEdit,
   ArchiveSummary,
   CreateArchiveInput,
   ReplayDetail,
@@ -22,7 +22,7 @@ import { archivesApi } from './archives-api';
 
 const TRANSITION_REFRESH_MS = 1000;
 
-const archiveKeys = {
+export const archiveKeys = {
   archives: ['eventbridge', 'archives'] as const,
   archive: (name: string) => ['eventbridge', 'archives', name] as const,
   replays: ['eventbridge', 'replays'] as const,
@@ -73,8 +73,9 @@ function useEventBridgeMutation<Variables, Result>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: (_result, variables) =>
-      invalidateEventBridge(queryClient, deletedKey ? [deletedKey(variables)] : []),
+    // Also after a failure: the resource may have changed elsewhere
+    onSettled: (_result, error, variables) =>
+      invalidateEventBridge(queryClient, deletedKey && !error ? [deletedKey(variables)] : []),
   });
 }
 
@@ -83,9 +84,7 @@ export function useCreateArchive() {
 }
 
 export function useUpdateArchive(name: string) {
-  return useEventBridgeMutation((settings: ArchiveSettingsInput) =>
-    archivesApi.updateArchive(name, settings),
-  );
+  return useEventBridgeMutation((edit: ArchiveEdit) => archivesApi.updateArchive(name, edit));
 }
 
 export function useDeleteArchive() {

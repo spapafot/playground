@@ -41,6 +41,32 @@ export interface LambdaTrigger {
   lambdaVersion: string | null;
 }
 
+export type ThreatProtectionMode = 'OFF' | 'AUDIT' | 'ENFORCED';
+
+/** Amazon SNS, or AWS End User Messaging SMS. */
+export type SmsSendingService = 'SNS' | 'EUMS_SMS';
+
+export interface SmsConfiguration {
+  sendingService: SmsSendingService;
+  roleArn: string;
+  externalId: string | null;
+  /** Of Amazon SNS only. */
+  snsRegion: string | null;
+  // Of AWS End User Messaging SMS only
+  originationIdentity: string | null;
+  configurationSet: string | null;
+  indiaEntityId: string | null;
+  indiaTemplateId: string | null;
+}
+
+/** What sends the emails of a pool. The identity, FROM and configuration set are of Amazon SES. */
+export interface EmailSender {
+  sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  sourceArn: string | null;
+  from: string | null;
+  configurationSet: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -68,19 +94,14 @@ export interface UserPoolDetail {
     challengeRequiredOnNewDevice: boolean;
     deviceOnlyRememberedOnUserPrompt: boolean;
   } | null;
-  accountRecovery: { name: string; priority: number }[];
-  emailConfiguration: {
-    sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
-    sourceArn: string | null;
-    from: string | null;
-    replyToEmailAddress: string | null;
-    configurationSet: string | null;
+  /** Set apart for the standard sign-in flows and for custom authentication with Lambda. */
+  threatProtection: {
+    standardAuthMode: ThreatProtectionMode;
+    customAuthMode: ThreatProtectionMode;
   };
-  smsConfiguration: {
-    snsCallerArn: string;
-    externalId: string | null;
-    snsRegion: string | null;
-  } | null;
+  accountRecovery: { name: string; priority: number }[];
+  emailConfiguration: EmailSender & { replyToEmailAddress: string | null };
+  smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
     emailMessage: string | null;

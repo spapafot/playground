@@ -44,8 +44,6 @@ const VALID_VERIFICATION = {
   defaultEmailOption: 'CONFIRM_WITH_CODE',
   emailSubject: 'Your code',
   emailMessage: 'Your code is {####}',
-  emailSubjectByLink: null,
-  emailMessageByLink: null,
   smsMessage: 'Your code is {####}',
 };
 
@@ -90,11 +88,35 @@ describe('Cognito authentication routes', () => {
   it.each([
     ['email-configuration', { sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress: null }],
     [
+      'email-configuration',
+      {
+        sendingAccount: 'DEVELOPER',
+        sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+        fromEmailAddress: 'noreply@example.com',
+        loaded: {
+          sendingAccount: 'COGNITO_DEFAULT',
+          sourceArn: null,
+          from: null,
+          configurationSet: null,
+        },
+      },
+    ],
+    [
       'sms-configuration',
       {
         role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/lc-cog-auth' },
         externalId: 'lc-ext',
         snsRegion: 'us-east-1',
+      },
+    ],
+    [
+      'sms-configuration',
+      {
+        sendingService: 'EUMS_SMS',
+        role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/lc-cog-auth' },
+        originationIdentity: '+12065550100',
+        configurationSet: null,
+        loaded: null,
       },
     ],
     [
@@ -115,6 +137,13 @@ describe('Cognito authentication routes', () => {
     ['device-tracking', { mode: 'opt-in', challengeRequiredOnNewDevice: false }],
     ['account-recovery', { enabled: true, deliveryMethod: 'email-then-sms' }],
     ['account-recovery', { enabled: false }],
+    ['email-configuration', { replyToEmailAddress: 'help@example.com' }],
+    ['password-policy', { minimumLength: 12 }],
+    ['sign-in-factors', { allowedFirstAuthFactors: ['PASSWORD'], loaded: ['PASSWORD', 'X'] }],
+    ['mfa', { enforcement: 'OFF' }],
+    ['device-tracking', { mode: 'off' }],
+    ['acr-configuration', { levels: { '2': null } }],
+    ['message-templates/invitation', { emailSubject: 'Welcome' }],
     ['acr-configuration', { levels: { '1': 'urn:example:loa:1' } }],
     [
       'attribute-verification',
@@ -240,7 +269,6 @@ describe('Cognito authentication routes', () => {
         emailMessageByLink: 'Click {####}',
       },
     ],
-    ['a link type without a link message', { defaultEmailOption: 'CONFIRM_WITH_LINK' }],
     ['a subject above 140 characters', { emailSubject: 'x'.repeat(141) }],
   ])('should refuse a verification message with %s', async (_label, override) => {
     const response = await call(`${POOL_PATH}/message-templates/verification`, 'PUT', {

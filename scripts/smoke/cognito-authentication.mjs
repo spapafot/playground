@@ -52,6 +52,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const poolName = `lc-cog-auth-smoke-${suffix}`;
 const smsRoleName = `lc-cog-auth-smoke-sms-${suffix}`;
 const EXTERNAL_ID = `lc-cog-auth-smoke-${suffix}`;
+const ORIGINATION_IDENTITY = '+12065550100';
 
 const problems = [];
 const transientProblems = [];
@@ -219,6 +220,17 @@ async function authenticationMethods(page) {
   await saveAndExpect(page, 'edit-sms', `SMS configuration for user pool ${poolName} updated.`);
   isRoleCreated = true;
   await expectText(page, `role/${smsRoleName}`);
+
+  log('Send SMS messages with End User Messaging');
+  await openEditPage(page, section, heading, 'Edit SMS configuration', 'Edit SMS configuration');
+  await page.getByRole('radio', { name: /AWS End User Messaging SMS/ }).check();
+  await page.getByRole('textbox', { name: /Origination identity/ }).fill(ORIGINATION_IDENTITY);
+  await saveAndExpect(
+    page,
+    'edit-sms-eums',
+    `SMS configuration for user pool ${poolName} updated.`,
+  );
+  await expectText(page, ORIGINATION_IDENTITY);
 
   log('Edit password policy');
   await openEditPage(page, section, heading, 'Edit password policy', 'Edit password policy');
@@ -419,6 +431,11 @@ async function checkSavedSettings() {
     'help@example.com',
   );
   expectEqual('SMS external ID', userPool.smsConfiguration?.externalId, EXTERNAL_ID);
+  expectEqual(
+    'SMS origination identity',
+    userPool.smsConfiguration?.originationIdentity,
+    ORIGINATION_IDENTITY,
+  );
   expectEqual('password length', userPool.passwordPolicy.minimumLength, 10);
   expectEqual('password history', userPool.passwordPolicy.passwordHistorySize, 3);
   expectEqual('sign-in factors', userPool.allowedFirstAuthFactors, [

@@ -1,45 +1,45 @@
 import { EMPTY_VALUE } from '../../../../config';
 import type { LambdaTrigger, UserPoolTier } from '../../cognito-types';
-import {
-  EDITABLE_TRIGGERS,
-  type EditableTrigger,
-  type RemovableTrigger,
-  type TriggerEventVersion,
-} from '../providers-types';
+import { type LambdaTriggerName, type TriggerEventVersion } from '../providers-types';
 
 /** The console's trigger names (convention: they were not in the captured DOM). */
-export const TRIGGER_LABELS: Record<RemovableTrigger, string> = {
+export const TRIGGER_LABELS: Record<LambdaTriggerName, string> = {
   PreSignUp: 'Pre sign-up',
   PostConfirmation: 'Post confirmation',
   PreAuthentication: 'Pre authentication',
   PostAuthentication: 'Post authentication',
   PreTokenGeneration: 'Pre token generation',
   CustomMessage: 'Custom message',
+  CustomEmailSender: 'Custom email sender',
+  CustomSMSSender: 'Custom SMS sender',
   DefineAuthChallenge: 'Define auth challenge',
   CreateAuthChallenge: 'Create auth challenge',
   VerifyAuthChallengeResponse: 'Verify auth challenge response',
   UserMigration: 'User migration',
-  CustomEmailSender: 'Custom email sender',
-  CustomSMSSender: 'Custom SMS sender',
+  InboundFederation: 'Inbound federation',
 };
 
-export const TRIGGER_DESCRIPTIONS: Record<EditableTrigger, string> = {
+export const TRIGGER_DESCRIPTIONS: Record<LambdaTriggerName, string> = {
   PreSignUp: 'Validate, change or refuse a sign-up before Cognito creates the user.',
   PostConfirmation: 'Run custom actions after a user confirms the account.',
   PreAuthentication: 'Allow or refuse a sign-in before Cognito checks the credentials.',
   PostAuthentication: 'Run custom actions after a user signs in.',
   PreTokenGeneration: 'Add, change or remove token claims before Cognito issues the tokens.',
   CustomMessage: 'Customize the verification, invitation and MFA messages Cognito sends.',
+  CustomEmailSender: 'Send every email message of the user pool with your own function.',
+  CustomSMSSender: 'Send every SMS message of the user pool with your own function.',
   DefineAuthChallenge: 'Decide the next challenge of a custom authentication flow.',
   CreateAuthChallenge: 'Create the challenge that a custom authentication flow presents.',
   VerifyAuthChallengeResponse: "Check the user's answer to a custom authentication challenge.",
   UserMigration: 'Import a user from another directory when they first sign in.',
+  InboundFederation:
+    'Change the attributes that an identity provider sends before Cognito creates or updates the user.',
 };
 
 export interface TriggerCategory {
   id: string;
   label: string;
-  triggers: readonly EditableTrigger[];
+  triggers: readonly LambdaTriggerName[];
 }
 
 /** How the Add Lambda trigger page groups the triggers (convention). */
@@ -55,7 +55,12 @@ export const TRIGGER_CATEGORIES: readonly TriggerCategory[] = [
     label: 'Custom authentication',
     triggers: ['DefineAuthChallenge', 'CreateAuthChallenge', 'VerifyAuthChallengeResponse'],
   },
-  { id: 'messaging', label: 'Messaging', triggers: ['CustomMessage'] },
+  {
+    id: 'messaging',
+    label: 'Messaging',
+    triggers: ['CustomMessage', 'CustomEmailSender', 'CustomSMSSender'],
+  },
+  { id: 'federation', label: 'Federation', triggers: ['InboundFederation'] },
   { id: 'migration', label: 'Migration', triggers: ['UserMigration'] },
 ];
 
@@ -81,17 +86,18 @@ export function isVersionAvailable(version: TriggerEventVersion, tier: UserPoolT
 
 const TOKEN_TRIGGER_MEMBERS = new Set(['PreTokenGeneration', 'PreTokenGenerationConfig']);
 
-export function isEditableTrigger(value: string): value is EditableTrigger {
-  return (EDITABLE_TRIGGERS as readonly string[]).includes(value);
+export function isLambdaTrigger(value: string): value is LambdaTriggerName {
+  return value in TRIGGER_LABELS;
 }
 
-function isRemovableTrigger(value: string): value is RemovableTrigger {
-  return value in TRIGGER_LABELS;
+/** Cognito encrypts the codes and passwords that it hands to these. */
+export function isCustomSender(trigger: LambdaTriggerName): boolean {
+  return trigger === 'CustomEmailSender' || trigger === 'CustomSMSSender';
 }
 
 /** One row of the Lambda triggers table. */
 export interface TriggerRow {
-  trigger: RemovableTrigger;
+  trigger: LambdaTriggerName;
   label: string;
   lambdaArn: string;
   lambdaVersion: TriggerEventVersion | null;
@@ -103,10 +109,10 @@ export interface TriggerRow {
  */
 export function toTriggerRows(triggers: LambdaTrigger[]): TriggerRow[] {
   const order = Object.keys(TRIGGER_LABELS);
-  const rows = new Map<RemovableTrigger, TriggerRow>();
+  const rows = new Map<LambdaTriggerName, TriggerRow>();
   for (const { trigger: member, lambdaArn, lambdaVersion } of triggers) {
     const trigger = TOKEN_TRIGGER_MEMBERS.has(member) ? 'PreTokenGeneration' : member;
-    if (!isRemovableTrigger(trigger)) continue;
+    if (!isLambdaTrigger(trigger)) continue;
     // The versioned member wins over the legacy one
     if (rows.has(trigger) && member === 'PreTokenGeneration') continue;
     rows.set(trigger, {
@@ -121,7 +127,17 @@ export function toTriggerRows(triggers: LambdaTrigger[]): TriggerRow[] {
   );
 }
 
-/** The labels describe pre token generation; a custom sender's version is shown as stored. */
+/** The pool's stored members of one trigger, for the API to compare them with its own. */
+export function membersOfTrigger(
+  triggers: readonly LambdaTrigger[],
+  trigger: LambdaTriggerName,
+): LambdaTrigger[] {
+  return triggers.filter(({ trigger: member }) =>
+    trigger === 'PreTokenGeneration' ? TOKEN_TRIGGER_MEMBERS.has(member) : member === trigger,
+  );
+}
+
+/** The labels describe pre token generation; other versions are shown as stored. */
 export function formatTriggerVersion(row: TriggerRow): string {
   if (!row.lambdaVersion) return EMPTY_VALUE;
   if (row.trigger !== 'PreTokenGeneration') return row.lambdaVersion;

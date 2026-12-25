@@ -1,5 +1,5 @@
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../cognito-test-data';
-import type { UserPoolDetail } from '../cognito-types';
+import type { SmsConfiguration, UserPoolDetail } from '../cognito-types';
 import type { AuthenticationEditPage } from './authentication-paths';
 import { authenticationPaths } from './authentication-paths';
 import type { MfaConfigDetail } from './authentication-types';
@@ -36,8 +36,20 @@ export function createMfaConfig(overrides: Partial<MfaConfigDetail> = {}): MfaCo
   };
 }
 
-export function createSmsConfiguration(): NonNullable<UserPoolDetail['smsConfiguration']> {
-  return { snsCallerArn: TEST_SMS_ROLE_ARN, externalId: 'lc-ext', snsRegion: 'us-east-1' };
+export function createSmsConfiguration(
+  overrides: Partial<SmsConfiguration> = {},
+): SmsConfiguration {
+  return {
+    sendingService: 'SNS',
+    roleArn: TEST_SMS_ROLE_ARN,
+    externalId: 'lc-ext',
+    snsRegion: 'us-east-1',
+    originationIdentity: null,
+    configurationSet: null,
+    indiaEntityId: null,
+    indiaTemplateId: null,
+    ...overrides,
+  };
 }
 
 /** The pool detail and MFA configuration routes every page of the area reads. */

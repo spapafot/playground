@@ -1,13 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import type { QueryDefinitionsService } from './query-definitions-service.js';
+import { MAX_QUERY_LOG_GROUPS, type QueryDefinitionsService } from './query-definitions-service.js';
 import { logGroupName } from './routes.js';
 
 /** PutQueryDefinition's limits: names up to 255 characters, queries up to 10,000. */
 const MAX_NAME_LENGTH = 255;
 const MAX_QUERY_LENGTH = 10_000;
-const MAX_QUERY_LOG_GROUPS = 50;
 const NAME_PATTERN = /^[^\p{Cc}]+$/u;
 
 const saveQuerySchema = z.object({
@@ -19,6 +18,15 @@ const saveQuerySchema = z.object({
     .regex(NAME_PATTERN, 'Query names cannot contain control characters'),
   queryString: z.string().trim().min(1, 'Enter a query').max(MAX_QUERY_LENGTH),
   logGroupNames: z.array(logGroupName).max(MAX_QUERY_LOG_GROUPS).default([]),
+});
+const updateQuerySchema = saveQuerySchema.extend({
+  loaded: z
+    .object({
+      name: z.string(),
+      queryString: z.string(),
+      logGroupNames: z.array(z.string()),
+    })
+    .optional(),
 });
 
 /** Saved queries (query definitions), mounted under /logs. */
@@ -33,8 +41,9 @@ export function createQueryDefinitionsRoutes(service: QueryDefinitionsService) {
         201,
       ),
     )
-    .put('/query-definitions/:id', validate('json', saveQuerySchema), async (context) => {
-      await service.updateSavedQuery(context.req.param('id'), context.req.valid('json'));
+    .put('/query-definitions/:id', validate('json', updateQuerySchema), async (context) => {
+      const { loaded, ...edited } = context.req.valid('json');
+      await service.updateSavedQuery(context.req.param('id'), edited, loaded);
       return context.body(null, 204);
     })
     .delete('/query-definitions/:id', async (context) => {

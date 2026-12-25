@@ -21,6 +21,16 @@ export const ecsTaskSchema = z.object({
 
 export type EcsTask = z.infer<typeof ecsTaskSchema>;
 
+/** A stored task, which other tools can have set up outside the limits of the form. */
+export const loadedEcsTaskSchema = z.object({
+  taskDefinitionArn: z.string(),
+  taskCount: z.number(),
+  launchType: z.enum(['FARGATE', 'EC2', 'EXTERNAL']).nullable(),
+  subnets: z.array(z.string()),
+  securityGroups: z.array(z.string()),
+  assignPublicIp: z.boolean(),
+});
+
 /** The EventBridge and Scheduler SDKs each define this shape, with the same members. */
 interface EcsParameters {
   TaskDefinitionArn: string | undefined;

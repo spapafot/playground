@@ -2,10 +2,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { useIamMutation } from '../iam-queries';
+import type { TagsChange } from '../iam-types';
 import {
   type Analyzer,
   accessAnalyzerApi,
   type ArchiveRule,
+  type ArchiveRuleEdit,
   type ArchiveRuleInput,
   type CreateAnalyzerInput,
   type Finding,
@@ -87,9 +89,7 @@ export function useDeleteAnalyzer() {
 }
 
 export function useSetAnalyzerTags(name: string) {
-  return useIamMutation((tags: Record<string, string>) =>
-    accessAnalyzerApi.setAnalyzerTags(name, tags),
-  );
+  return useIamMutation((change: TagsChange) => accessAnalyzerApi.setAnalyzerTags(name, change));
 }
 
 export function useRescanFinding(analyzerName: string) {
@@ -105,8 +105,8 @@ export function useCreateArchiveRule(analyzerName: string) {
 }
 
 export function useUpdateArchiveRule(analyzerName: string, ruleName: string) {
-  return useIamMutation((input: ArchiveRuleInput) =>
-    accessAnalyzerApi.updateArchiveRule(analyzerName, ruleName, input),
+  return useIamMutation((edit: ArchiveRuleEdit) =>
+    accessAnalyzerApi.updateArchiveRule(analyzerName, ruleName, edit),
   );
 }
 

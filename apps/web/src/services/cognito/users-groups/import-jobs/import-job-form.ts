@@ -1,3 +1,5 @@
+import type { PasswordHashingAlgorithm } from '../users-groups-types';
+
 export const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const MAX_JOB_NAME_LENGTH = 128;
 const MAX_ROLE_NAME_LENGTH = 64;
@@ -6,6 +8,15 @@ const ROLE_NAME_PATTERN = /^[\w+=,.@-]+$/;
 const RANDOM_SUFFIX_LENGTH = 6;
 const RANDOM_RADIX = 36;
 
+export const HASHING_ALGORITHMS: { value: PasswordHashingAlgorithm; label: string }[] = [
+  { value: 'ARGON2ID', label: 'Argon2id' },
+  { value: 'BCRYPT', label: 'bcrypt' },
+  { value: 'PBKDF2_SHA256', label: 'PBKDF2 with SHA-256' },
+  { value: 'SCRYPT', label: 'scrypt' },
+];
+export const DEFAULT_HASHING_ALGORITHM: PasswordHashingAlgorithm = 'BCRYPT';
+const PASSWORD_HASH_COLUMN = 'password_hash';
+
 export type RoleChoice = 'create' | 'existing';
 
 export interface ImportJobForm {
@@ -13,6 +24,8 @@ export interface ImportJobForm {
   roleChoice: RoleChoice;
   newRoleName: string;
   existingRoleArn: string;
+  hasPasswordHashes: boolean;
+  hashingAlgorithm: PasswordHashingAlgorithm;
   file: File | null;
   /** The file's text once it has been read. */
   csv: string | null;
@@ -50,11 +63,24 @@ function validateRoleName(roleName: string): string | undefined {
   return undefined;
 }
 
-function validateFile(file: File | null, csv: string | null): string | undefined {
+/** Whether the header row names the column; a quoted name counts too. */
+function hasHashColumn(csv: string): boolean {
+  const [header = ''] = csv.split(/\r?\n/, 1);
+  return header.split(',').some((name) => name.replaceAll('"', '').trim() === PASSWORD_HASH_COLUMN);
+}
+
+function validateFile(
+  file: File | null,
+  csv: string | null,
+  hasPasswordHashes: boolean,
+): string | undefined {
   if (!file) return 'Choose a CSV file.';
   if (file.size > MAX_CSV_BYTES) return 'The CSV file can be at most 5 MB.';
   if (csv === null) return 'The CSV file could not be read.';
   if (csv.trim() === '') return 'The CSV file is empty.';
+  if (hasPasswordHashes && !hasHashColumn(csv)) {
+    return `The CSV file has no ${PASSWORD_HASH_COLUMN} column.`;
+  }
   return undefined;
 }
 
@@ -67,7 +93,7 @@ export function validateImportJobForm(form: ImportJobForm): ImportJobErrors {
       form.roleChoice === 'existing' && form.existingRoleArn === ''
         ? 'Choose an IAM role.'
         : undefined,
-    file: validateFile(form.file, form.csv),
+    file: validateFile(form.file, form.csv, form.hasPasswordHashes),
   };
 }
 

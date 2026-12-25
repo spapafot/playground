@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { formatDateTime } from '../../../../utils/format';
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import {
   createLogGroupDetail,
   createLogStream,
@@ -161,6 +167,33 @@ describe('LogGroupDetailPage', () => {
       ).toEqual([{ name: 'manual' }]);
     });
 
+    it('should keep the typed stream name when the stream cannot be created', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockGroupApi(lambdaGroup, {
+        [`POST ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/streams`]: {
+          status: 500,
+          body: errorBody('ServiceUnavailableException', 'Try again later.'),
+        },
+      });
+      renderApp(DETAIL_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Create log stream' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.type(within(dialog).getByRole('textbox', { name: 'Log stream name' }), 'manual');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+
+      // Assert
+      await expectErrorInDialog('Create log stream', {
+        header: 'Failed to create log stream',
+        message: 'Try again later.',
+      });
+      expect(within(dialog).getByRole('textbox', { name: 'Log stream name' })).toHaveValue(
+        'manual',
+      );
+    });
+
     it('should delete the group and open the list without asking for the group again', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -253,6 +286,49 @@ describe('LogGroupDetailPage', () => {
       expect(getRequestBodies(fetchMock, 'PUT', protectionUrl)).toEqual([{ enabled: true }]);
     });
 
+    it('should send no deletion protection that was not changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const protectionUrl = `${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/deletion-protection`;
+      const fetchMock = mockGroupApi();
+      renderApp(DETAIL_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Edit deletion protection' }));
+      const dialog = await screen.findByRole('dialog');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(getRequestBodies(fetchMock, 'PUT', protectionUrl)).toEqual([]);
+    });
+
+    it('should show in the dialog why deletion protection could not be changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockGroupApi(lambdaGroup, {
+        [`PUT ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/deletion-protection`]: {
+          status: 400,
+          body: errorBody('OperationAbortedException', 'Another change is running.'),
+        },
+      });
+      renderApp(DETAIL_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Edit deletion protection' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('checkbox', { name: /Deletion protection/ }));
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await expectErrorInDialog('Deletion protection', {
+        header: 'Failed to update deletion protection',
+        message: 'Another change is running.',
+      });
+    });
+
     it('should list the tags and replace them from Manage tags', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -272,7 +348,9 @@ describe('LogGroupDetailPage', () => {
       expect(
         await screen.findByText(`Tags for log group ${LAMBDA_GROUP_NAME} updated successfully.`),
       ).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([{ tags: {} }]);
+      expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([
+        { tags: {}, loaded: lambdaGroup.tags },
+      ]);
     });
   });
 

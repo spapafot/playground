@@ -16,7 +16,8 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
-  EventBusSettingsInput,
+  EventBusEdit,
+  EventBusPolicyEdit,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
@@ -26,6 +27,7 @@ import type {
   RuleRef,
   RuleState,
   RuleSummary,
+  TagsChange,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -128,22 +130,23 @@ export function useCreateEventBus(): UseMutationResult<
 
 export function useUpdateEventBus(
   eventBusName: string,
-): UseMutationResult<{ arn: string }, ApiError, EventBusSettingsInput> {
+): UseMutationResult<{ arn: string }, ApiError, EventBusEdit> {
   const queryClient = useQueryClient();
-  return useMutation<{ arn: string }, ApiError, EventBusSettingsInput>({
-    mutationFn: (settings) => eventbridgeApi.updateEventBus(eventBusName, settings),
-    // Also after a failure: the bus may have been saved before its log delivery failed
+  return useMutation<{ arn: string }, ApiError, EventBusEdit>({
+    mutationFn: (edit) => eventbridgeApi.updateEventBus(eventBusName, edit),
+    // Also after a failure: a part of the changes can have stayed
     onSettled: () => invalidateEventBridge(queryClient),
   });
 }
 
 export function useSetEventBusPolicy(
   eventBusName: string,
-): UseMutationResult<void, ApiError, string | null> {
+): UseMutationResult<void, ApiError, EventBusPolicyEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string | null>({
-    mutationFn: (policy) => eventbridgeApi.setEventBusPolicy(eventBusName, policy),
-    onSuccess: () => invalidateEventBridge(queryClient),
+  return useMutation<void, ApiError, EventBusPolicyEdit>({
+    mutationFn: (edit) => eventbridgeApi.setEventBusPolicy(eventBusName, edit),
+    // Also after a refusal: the page then takes over the new policy
+    onSettled: () => invalidateEventBridge(queryClient),
   });
 }
 
@@ -164,10 +167,10 @@ export function useDeleteEventBus(): UseMutationResult<void, ApiError, string> {
 
 export function useSetEventBusTags(
   eventBusName: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => eventbridgeApi.setEventBusTags(eventBusName, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => eventbridgeApi.setEventBusTags(eventBusName, change),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }
@@ -186,13 +189,19 @@ export function useCreateRule(): UseMutationResult<CreatedRule, ApiError, RuleCr
   });
 }
 
+export interface RuleEdit {
+  input: RuleInput;
+  loaded: RuleInput;
+}
+
 export function useUpdateRule(
   eventBusName: string,
   ruleName: string,
-): UseMutationResult<{ arn: string }, ApiError, RuleInput> {
+): UseMutationResult<{ arn: string }, ApiError, RuleEdit> {
   const queryClient = useQueryClient();
-  return useMutation<{ arn: string }, ApiError, RuleInput>({
-    mutationFn: (input) => eventbridgeApi.updateRule(eventBusName, ruleName, input),
+  return useMutation<{ arn: string }, ApiError, RuleEdit>({
+    mutationFn: ({ input, loaded }) =>
+      eventbridgeApi.updateRule(eventBusName, ruleName, input, loaded),
     // Also after a failure: the rule may have been saved before its targets failed
     onSettled: () => invalidateEventBridge(queryClient),
   });
@@ -201,10 +210,10 @@ export function useUpdateRule(
 export function useSetRuleTags(
   eventBusName: string,
   ruleName: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => eventbridgeApi.setRuleTags(eventBusName, ruleName, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => eventbridgeApi.setRuleTags(eventBusName, ruleName, change),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }

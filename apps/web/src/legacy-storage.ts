@@ -7,8 +7,10 @@ const CURRENT_PREFIX = 'playground.';
  * already saved under the new name wins. Can go once no copy of the old keys is left (for
  * example at 2.0). The old prefix must stay spelled out here and in the test.
  */
-export function migrateLegacyStorageKeys(storage: Storage = window.localStorage): void {
+export function migrateLegacyStorageKeys(): void {
   try {
+    // Inside the try: when the browser blocks site data, reading this property throws already
+    const storage = window.localStorage;
     // Collect first: removing keys while walking the storage shifts the indexes
     const legacyKeys: string[] = [];
     for (let index = 0; index < storage.length; index += 1) {

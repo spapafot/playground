@@ -13,8 +13,9 @@ import { fieldErrorOf } from '../../../api/field-error';
 import { privateKeyError } from '../../../components/pem';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { downloadTextFile } from '../../../utils/download-text-file';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatIamDate } from '../iam-format';
@@ -47,7 +48,6 @@ async function readFirstFile(files: File[]): Promise<string | null> {
 
 function ReplaceMetadataModal({ provider, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const replaceMetadata = useReplaceSamlMetadata(provider.arn);
   const [files, setFiles] = useState<File[]>([]);
   const [document, setDocument] = useState<string | null>(null);
@@ -64,7 +64,6 @@ function ReplaceMetadataModal({ provider, onDismiss }: ModalProps) {
         notify({ type: 'success', content: `Metadata of ${provider.name} replaced.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to replace the metadata'),
     });
   }
 
@@ -73,6 +72,7 @@ function ReplaceMetadataModal({ provider, onDismiss }: ModalProps) {
       title="Replace metadata"
       confirmLabel="Replace metadata"
       loading={replaceMetadata.isPending}
+      error={dialogFailure(replaceMetadata.error, 'Failed to replace the metadata')}
       onConfirm={save}
       onDismiss={onDismiss}
     >
@@ -104,14 +104,18 @@ interface ModalProps {
 
 function EncryptionModeModal({ provider, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateEncryption = useUpdateSamlEncryption(provider.arn);
-  const [mode, setMode] = useState<AssertionEncryptionMode>(
+  const [openedMode] = useState<AssertionEncryptionMode>(
     provider.assertionEncryptionMode ?? 'Allowed',
   );
+  const [mode, setMode] = useState(openedMode);
   const hasKeys = provider.privateKeys.length > 0;
 
   function save(): void {
+    if (mode === openedMode) {
+      onDismiss();
+      return;
+    }
     updateEncryption.mutate(
       { assertionEncryptionMode: mode },
       {
@@ -119,7 +123,6 @@ function EncryptionModeModal({ provider, onDismiss }: ModalProps) {
           notify({ type: 'success', content: 'Assertion encryption updated.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update the assertion encryption'),
       },
     );
   }
@@ -129,6 +132,7 @@ function EncryptionModeModal({ provider, onDismiss }: ModalProps) {
       title="Edit assertion encryption"
       confirmLabel="Save changes"
       loading={updateEncryption.isPending}
+      error={dialogFailure(updateEncryption.error, 'Failed to update the assertion encryption')}
       onConfirm={save}
       onDismiss={onDismiss}
     >
@@ -158,7 +162,6 @@ function EncryptionModeModal({ provider, onDismiss }: ModalProps) {
 
 function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateEncryption = useUpdateSamlEncryption(provider.arn);
   const [files, setFiles] = useState<File[]>([]);
   const field = useRef<HTMLDivElement>(null);
@@ -185,11 +188,9 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
           onDismiss();
         },
         onError: (error) => {
-          if (!fieldErrorOf(error, 'addPrivateKey')) {
-            reportError(error, 'Failed to add the private key');
-            return;
+          if (fieldErrorOf(error, 'addPrivateKey') && field.current) {
+            focusInvalidField(field.current);
           }
-          if (field.current) focusInvalidField(field.current);
         },
       },
     );
@@ -200,6 +201,11 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
       title="Add private key"
       confirmLabel="Add private key"
       loading={updateEncryption.isPending}
+      error={
+        fieldErrorOf(updateEncryption.error, 'addPrivateKey')
+          ? undefined
+          : dialogFailure(updateEncryption.error, 'Failed to add the private key')
+      }
       onConfirm={save}
       onDismiss={onDismiss}
     >
@@ -228,7 +234,6 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
 
 function RemovePrivateKeyModal({ provider, keyId, onDismiss }: ModalProps & { keyId: string }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateEncryption = useUpdateSamlEncryption(provider.arn);
 
   function remove(): void {
@@ -239,7 +244,6 @@ function RemovePrivateKeyModal({ provider, keyId, onDismiss }: ModalProps & { ke
           notify({ type: 'success', content: `Private key ${keyId} removed.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to remove the private key'),
       },
     );
   }
@@ -249,6 +253,7 @@ function RemovePrivateKeyModal({ provider, keyId, onDismiss }: ModalProps & { ke
       title={`Remove private key ${keyId}?`}
       confirmLabel="Remove"
       loading={updateEncryption.isPending}
+      error={dialogFailure(updateEncryption.error, 'Failed to remove the private key')}
       onConfirm={remove}
       onDismiss={onDismiss}
     >

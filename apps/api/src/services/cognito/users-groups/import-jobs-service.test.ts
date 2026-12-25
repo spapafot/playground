@@ -110,10 +110,18 @@ describe('createImportJob', () => {
     const job = await createImportJob(
       { cognito, http, emulatorEndpoint: EMULATOR_ENDPOINT },
       POOL_ID,
-      { jobName: 'lc-import', cloudWatchLogsRoleArn: ROLE_ARN, csv: CSV },
+      {
+        jobName: 'lc-import',
+        cloudWatchLogsRoleArn: ROLE_ARN,
+        csv: CSV,
+        passwordHashingAlgorithm: 'BCRYPT',
+      },
     );
 
     // Assert
+    expect(cognitoMock.commandCalls(CreateUserImportJobCommand)[0]?.args[0].input).toMatchObject({
+      PasswordHashingAlgorithm: 'BCRYPT',
+    });
     expect(job).toEqual({
       jobId: JOB_ID,
       jobName: 'lc-import',

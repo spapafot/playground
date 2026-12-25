@@ -1,3 +1,4 @@
+import { errorsOfChanges, type FieldTexts } from '../../../utils/edited-form';
 import { isFifoQueueName } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
 import { arnError } from '../targets/arn-error';
@@ -123,6 +124,71 @@ export function validatePipeTarget(
     errors.partitionKey = 'Enter a partition key.';
   }
   return errors;
+}
+
+const TARGET_ERROR_SOURCES = {
+  arn: ['kind', 'arn'],
+  messageGroupId: ['kind', 'arn', 'messageGroupId'],
+  partitionKey: ['kind', 'arn', 'partitionKey'],
+} as const;
+
+/** Without the errors of what the pipe was `opened` with. */
+export function validatePipeTargetChanges(
+  draft: PipeTargetDraft,
+  opened: PipeTargetDraft | undefined,
+  sourceBatchSize: string,
+): PipeTargetErrors {
+  const errors = validatePipeTarget(draft, sourceBatchSize);
+  return errorsOfChanges(errors, draft, opened, TARGET_ERROR_SOURCES);
+}
+
+export function describePipePath(
+  enrichment: PipeEnrichmentDraft,
+  target: PipeTargetDraft,
+): FieldTexts {
+  const isCalled = target.kind === 'lambda' || target.kind === 'states';
+  return {
+    'Enrichment ARN': enrichment.arn,
+    'Input template of the enrichment': enrichment.inputTemplate,
+    'Target ARN': target.arn,
+    'Input template of the target': target.inputTemplate,
+    'Invocation type': !isCalled
+      ? ''
+      : target.waitsForResponse
+        ? 'Synchronously (REQUEST_RESPONSE)'
+        : 'Asynchronously (FIRE_AND_FORGET)',
+    'Message group ID': target.messageGroupId,
+    'Message deduplication ID': target.messageDeduplicationId,
+    'Partition key': target.partitionKey,
+    'Detail type': target.eventDetailType,
+    Source: target.eventSource,
+  };
+}
+
+/** The enrichment of a stored pipe, in the shape that a save takes. */
+export function storedPipeEnrichment(pipe: PipeDetail): PipeInput['enrichment'] {
+  if (!pipe.enrichmentArn) return undefined;
+  return {
+    arn: pipe.enrichmentArn,
+    inputTemplate: pipe.enrichmentInputTemplate ?? undefined,
+  };
+}
+
+/** The target of a stored pipe, in the shape that a save takes. */
+export function storedPipeTarget({ target, targetArn }: PipeDetail): PipeInput['target'] {
+  const { source, detailType } = target.event;
+  return {
+    arn: targetArn,
+    inputTemplate: target.inputTemplate ?? undefined,
+    waitsForResponse: target.waitsForResponse,
+    sqsMessageGroupId: target.sqsMessageGroupId ?? undefined,
+    sqsMessageDeduplicationId: target.sqsMessageDeduplicationId ?? undefined,
+    kinesisPartitionKey: target.kinesisPartitionKey ?? undefined,
+    event:
+      source || detailType
+        ? { source: source ?? undefined, detailType: detailType ?? undefined }
+        : undefined,
+  };
 }
 
 export function buildPipeEnrichment(draft: PipeEnrichmentDraft): PipeInput['enrichment'] {

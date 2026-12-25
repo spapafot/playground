@@ -20,6 +20,7 @@ export function useRefreshingMutation<Variables, Result = void>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey, exact }),
+    // Also after a failure: the resource may have changed elsewhere
+    onSettled: () => queryClient.invalidateQueries({ queryKey, exact }),
   });
 }

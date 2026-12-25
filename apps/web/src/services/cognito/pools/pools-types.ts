@@ -58,3 +58,9 @@ export interface ProvisionedLimit {
   provisionedLimitValue: number | null;
   freeLimitValue: number | null;
 }
+
+export interface EncryptionKeyInput {
+  keyType: 'AWS_OWNED_KEY' | 'CUSTOMER_MANAGED_KEY';
+  /** Only for a customer managed key. */
+  kmsKeyArn?: string;
+}

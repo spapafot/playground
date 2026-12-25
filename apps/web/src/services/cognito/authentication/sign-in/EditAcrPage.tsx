@@ -6,12 +6,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { ACR_LEVELS, defaultAcrValue } from '../authentication-format';
-import type { AcrLevel, AcrLevelValues } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import type { AcrLevel, AcrLevelChanges } from '../authentication-types';
+import { optionalText } from '../authentication-validation';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 
@@ -28,16 +30,17 @@ export function validateAcrValue(value: string): string | undefined {
     : 'Use printable characters without spaces, quotation marks or backslashes.';
 }
 
+function forEveryLevel<Value>(valueOf: (level: AcrLevel) => Value): Record<AcrLevel, Value> {
+  return { '1': valueOf('1'), '2': valueOf('2'), '3': valueOf('3'), '4': valueOf('4') };
+}
+
 function AcrForm({ pool }: { pool: UserPoolDetail }) {
   const returnPath = cognitoPaths.section(pool.id, 'signIn');
-  const [values, setValues] = useState<Record<AcrLevel, string>>({
-    '1': pool.acrConfiguration['1'] ?? '',
-    '2': pool.acrConfiguration['2'] ?? '',
-    '3': pool.acrConfiguration['3'] ?? '',
-    '4': pool.acrConfiguration['4'] ?? '',
-  });
+  const [values, setValues] = useState<Record<AcrLevel, string>>(() =>
+    forEveryLevel((level) => pool.acrConfiguration[level] ?? ''),
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setAcr, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setAcr, {
     poolId: pool.id,
     returnPath,
     successMessage: `ACR configuration for user pool ${pool.name} updated.`,
@@ -48,12 +51,12 @@ function AcrForm({ pool }: { pool: UserPoolDetail }) {
   function onSubmit(): void {
     setHasSubmitted(true);
     if (errors.some((error) => error !== undefined)) return;
-    const levels: AcrLevelValues = {};
-    for (const level of ACR_LEVELS) {
-      const value = values[level].trim();
-      if (value !== '') levels[level] = value;
-    }
-    submit(levels);
+    submit(
+      changesSince<AcrLevelChanges>(
+        forEveryLevel((level) => pool.acrConfiguration[level] ?? null),
+        forEveryLevel((level) => optionalText(values[level])),
+      ),
+    );
   }
 
   return (
@@ -61,6 +64,7 @@ function AcrForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit ACR configuration"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container
@@ -99,6 +103,6 @@ function AcrForm({ pool }: { pool: UserPoolDetail }) {
 export function EditAcrPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>{(pool) => <AcrForm pool={pool} />}</PoolSettingsContent>
+    <OpenedPoolSettings poolId={poolId}>{(pool) => <AcrForm pool={pool} />}</OpenedPoolSettings>
   );
 }

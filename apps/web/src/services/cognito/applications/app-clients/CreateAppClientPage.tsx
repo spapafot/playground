@@ -9,9 +9,11 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { applicationsPaths } from '../applications-paths';
 import { useCreateAppClient } from '../applications-queries';
 import {
@@ -62,7 +64,6 @@ export function CreateAppClientPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createAppClient = useCreateAppClient(poolId);
   const [values, setValues] = useState<CreateAppClientFormValues>({
     applicationType: DEFAULT_TYPE,
@@ -76,6 +77,7 @@ export function CreateAppClientPage() {
   const formErrors = hasSubmitted ? validateForm(values) : {};
   const settingsErrors = hasSubmitted ? validateClientSettings(values.settings) : {};
   const isMachineToMachine = values.applicationType === 'm2m';
+  const failure = dialogFailure(createAppClient.error, 'Failed to create app client');
 
   function update(changes: Partial<CreateAppClientFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -102,7 +104,6 @@ export function CreateAppClientPage() {
         notify({ type: 'success', content: `App client ${appClient.clientName} created.` });
         navigate(applicationsPaths.appClient(poolId, appClient.clientId));
       },
-      onError: (error) => reportError(error, 'Failed to create app client'),
     });
   }
 
@@ -224,6 +225,7 @@ export function CreateAppClientPage() {
               onChange={updateSettings}
             />
           </ExpandableSection>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
