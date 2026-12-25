@@ -384,6 +384,8 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
           {hasChanged && stored && (
             <ChangedElsewhereAlert setting={`Authorizer ${stored.name}`}>
               {describeIdentity(stored)} Saving again uses the settings above.
+              {stored.type === 'COGNITO_USER_POOLS' &&
+                ' User pools that were added or removed elsewhere stay that way.'}
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>

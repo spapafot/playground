@@ -292,6 +292,44 @@ describe('Authorizer form page', () => {
     ]);
   });
 
+  it('should say that user pools added elsewhere stay when the token source changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const cognitoAuthorizer: RestAuthorizer = {
+      ...tokenAuthorizer,
+      type: 'COGNITO_USER_POOLS',
+      functionArn: null,
+      providerArns: [POOL_ARN],
+    };
+    mockAuthorizerApi([], {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [cognitoAuthorizer] },
+        after: {
+          authorizers: [
+            {
+              ...cognitoAuthorizer,
+              identitySource: 'method.request.header.Elsewhere',
+              providerArns: [POOL_ARN, `${POOL_ARN}2`],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByRole('textbox', { name: 'Token source' });
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/User pools that were added or removed elsewhere stay that way\./),
+    ).toBeVisible();
+  });
+
   it('should show a not-found state for an unknown authorizer', async () => {
     // Arrange
     mockAuthorizerApi();

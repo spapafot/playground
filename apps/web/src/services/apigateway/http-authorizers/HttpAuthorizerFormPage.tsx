@@ -351,6 +351,8 @@ function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerForm
           {hasChanged && stored && (
             <ChangedElsewhereAlert setting={`Authorizer ${stored.name}`}>
               {describeIdentity(stored)} Saving again uses the settings above.
+              {stored.type === 'JWT' &&
+                ' Audiences that were added or removed elsewhere stay that way.'}
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>

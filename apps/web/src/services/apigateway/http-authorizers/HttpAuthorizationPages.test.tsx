@@ -351,6 +351,38 @@ describe('HTTP authorizer form page', () => {
     ]);
   });
 
+  it('should say that audiences added elsewhere stay when the identity source changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockAuthorizationApi(undefined, undefined, {
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [jwtAuthorizer] },
+        after: {
+          authorizers: [
+            {
+              ...jwtAuthorizer,
+              identitySources: ['$request.header.Elsewhere'],
+              audiences: [...jwtAuthorizer.audiences, 'elsewhere'],
+            },
+          ],
+        },
+      }),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByRole('textbox', { name: /Identity source/ });
+    fireEvent.change(source, { target: { value: '$request.header.Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/Audiences that were added or removed elsewhere stay that way\./),
+    ).toBeVisible();
+  });
+
   it('should save the caching with its identity sources after they were removed elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
