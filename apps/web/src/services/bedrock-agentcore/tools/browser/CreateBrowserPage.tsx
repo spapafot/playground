@@ -10,13 +10,12 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import type { ApiError } from '../../../../api/client';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
 import { S3LocationField } from '../../components/S3LocationField';
+import { suggestRoleName } from '../../components/service-role';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
 import { TagsContainer } from '../../components/TagsContainer';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
@@ -49,7 +48,6 @@ export function CreateBrowserPage() {
   }));
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isResolvingRole, setIsResolvingRole] = useState(false);
   const errors = validateBrowserForm(values);
   const shownErrors = hasSubmitted ? errors : null;
 
@@ -57,33 +55,17 @@ export function CreateBrowserPage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasErrors(errors) || validateTags(tags).some(Boolean)) return;
-    let executionRoleArn: string | undefined;
-    if (values.recordingEnabled) {
-      setIsResolvingRole(true);
-      try {
-        executionRoleArn = await resolveServiceRoleArn(values.role, {
-          recordingS3Uri: values.recordingS3Uri,
-        });
-        // A retry after a failed create reuses the role instead of creating it again
-        if (values.role.mode === 'new')
-          change({ role: { mode: 'existing', roleArn: executionRoleArn } });
-      } catch (error) {
-        reportError(error as ApiError, 'Failed to create the execution role');
-        return;
-      } finally {
-        setIsResolvingRole(false);
-      }
-    }
     createBrowser.mutate(
       {
         name: values.name,
         description: values.description || undefined,
-        executionRoleArn,
-        recordingS3Uri: values.recordingEnabled ? values.recordingS3Uri : undefined,
+        ...(values.recordingEnabled
+          ? { role: values.role, recordingS3Uri: values.recordingS3Uri }
+          : {}),
         tags: toTagMap(tags),
       },
       {
@@ -97,13 +79,13 @@ export function CreateBrowserPage() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Create browser</Header>}
         actions={
           <FormActions
             submitLabel="Create browser"
-            isSubmitting={isResolvingRole || createBrowser.isPending}
+            isSubmitting={createBrowser.isPending}
             onCancel={() => navigate(toolsPaths.browser())}
           />
         }

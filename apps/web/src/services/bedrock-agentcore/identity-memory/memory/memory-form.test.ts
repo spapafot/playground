@@ -194,7 +194,7 @@ describe('memory-form', () => {
       };
 
       // Act
-      const input = toCreateMemoryInput(values, undefined);
+      const input = toCreateMemoryInput(values);
 
       // Assert
       expect(input).toEqual({

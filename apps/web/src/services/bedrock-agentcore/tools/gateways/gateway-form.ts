@@ -1,9 +1,9 @@
 import { changedFields } from '../../../../utils/changed-fields';
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import {
   type AuthorizerInput,
-  authorizerText,
+  describeAuthorizer,
   JWT_FIELDS,
-  JWT_TEXTS,
   type JwtFormErrors,
   type JwtFormValues,
   jwtFormValues,
@@ -11,11 +11,10 @@ import {
   toJwtAuthorizerInput,
   validateJwt,
 } from '../../components/jwt-authorizer';
-import { another, type Rebased, rebaseForm } from '../../components/rebase-form';
 import {
-  serviceRoleError,
+  describeServiceRole,
   type ServiceRoleChoice,
-  storedRoleText,
+  serviceRoleError,
 } from '../../components/service-role';
 import type { Gateway, UpdateGatewayInput } from '../tools-types';
 
@@ -118,50 +117,50 @@ export function gatewayChanges(opened: Gateway, values: GatewayFormValues): Gate
   };
 }
 
-/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+/**
+ * Checks what the user changed since the form was `firstOpened`: a value that was stored then does
+ * not block another change.
+ */
 export function validateGatewayChanges(
-  opened: Gateway,
   values: GatewayFormValues,
+  firstOpened: GatewayFormValues,
 ): GatewayFormErrors {
-  const changes = gatewayChanges(opened, values);
+  const typed = changedFields(firstOpened, values);
   return {
     name: null,
-    description: gatewayDescriptionError(changes.description ?? ''),
-    ...(changes.authorizer?.type === 'CUSTOM_JWT'
-      ? validateJwt(values, opened.jwt?.customClaims)
+    description: gatewayDescriptionError(typed.description ?? ''),
+    ...(changedAuthorizer(firstOpened, values)?.type === 'CUSTOM_JWT'
+      ? validateJwt(values)
       : NO_JWT_ERRORS),
-    role: changes.role ? serviceRoleError(changes.role) : null,
+    role: typed.role ? serviceRoleError(typed.role) : null,
   };
 }
 
-/** The user's changes on top of a gateway that was changed elsewhere while the form was open. */
-export function rebaseGatewayValues(
-  opened: Gateway,
-  values: GatewayFormValues,
-  stored: Gateway,
-): Rebased<GatewayFormValues> {
-  return rebaseForm(
-    gatewayFormValues(opened),
-    values,
-    gatewayFormValues(stored),
-    {
-      description: another('description'),
-      authorizerType: authorizerText,
-      ...JWT_TEXTS,
-      role: storedRoleText,
-    },
-    [{ kind: 'authorizerType', fields: JWT_FIELDS }],
-  );
+/** The values of a form whose gateway was changed elsewhere, with what the user changed. */
+export function reapplyGatewayEdits(
+  opened: GatewayFormValues,
+  current: GatewayFormValues,
+  reopened: GatewayFormValues,
+): GatewayFormValues {
+  return reapplyFields(opened, current, reopened, [['authorizerType', ...JWT_FIELDS]]);
 }
 
-export function toUpdateGatewayInput(
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeGateway(values: GatewayFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    ...describeAuthorizer(values.authorizerType, values),
+    'Service role': describeServiceRole(values.role),
+  };
+}
+
+/** The changes with the authorization that the form was opened with, but without the role. */
+export function toGatewaySettings(
   opened: Gateway,
   { description, authorizer }: GatewayChanges,
-  roleArn: string | undefined,
-): UpdateGatewayInput {
+): Omit<UpdateGatewayInput, 'roleArn'> {
   return {
     description,
-    roleArn,
     ...(authorizer
       ? { authorizer, loaded: { authorizerType: opened.authorizerType, jwt: opened.jwt } }
       : {}),

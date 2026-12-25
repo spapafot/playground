@@ -114,8 +114,6 @@ export interface UpdateAgentRuntimeInput extends Partial<
     jwt?: JwtAuthorizer | null;
     sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
     capacityProviderArn?: string | null;
-    /** Names of variables whose value the user changed. */
-    variableNames?: string[];
   };
 }
 

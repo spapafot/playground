@@ -4,30 +4,27 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../../api/client';
+import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { ChangedAlert } from '../../components/ChangedAlert';
-import {
-  resolveServiceRoleArn,
-  type ServiceRoleChoice,
-  suggestRoleName,
-} from '../../components/service-role';
-import { updateFailure } from '../../components/update-failure';
-import { useRebasedForm } from '../../components/use-rebased-form';
+import { useNotifications } from '../../../../shell/notifications';
+import { suggestRoleName } from '../../components/service-role';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { toolsKeys, useGateway, useUpdateGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
 import {
+  describeGateway,
   gatewayChanges,
   gatewayFormValues,
-  rebaseGatewayValues,
-  toUpdateGatewayInput,
+  reapplyGatewayEdits,
+  toGatewaySettings,
   validateGatewayChanges,
 } from './gateway-form';
 import { GatewayFormFields } from './GatewayFormFields';
@@ -38,33 +35,25 @@ const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreGatewayRole';
 function EditGatewayForm({ gateway }: { gateway: Gateway }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const reportFailure = useReportUpdateFailure(`gateway ${gateway.name}`);
   const updateGateway = useUpdateGateway(gateway.id);
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: toolsKeys.gateway(gateway.id),
-    openedWith: gateway,
-    toValues: gatewayFormValues,
-    rebase: rebaseGatewayValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(toolsKeys.gateway(gateway.id), gateway, gatewayFormValues, {
+    reapply: reapplyGatewayEdits,
+    describe: describeGateway,
   });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isResolvingRole, setIsResolvingRole] = useState(false);
-  const errors = validateGatewayChanges(opened, values);
+  const errors = validateGatewayChanges(values, firstOpened);
 
-  /** The ARN of a role that the user changed. */
-  async function resolveRole(role: ServiceRoleChoice): Promise<string> {
-    setIsResolvingRole(true);
-    try {
-      const roleArn = await resolveServiceRoleArn(role);
-      // A retry after a failed save reuses the role instead of creating it again
-      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-      return roleArn;
-    } finally {
-      setIsResolvingRole(false);
-    }
-  }
-
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasErrors(errors)) return;
@@ -73,32 +62,26 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
       navigate(toolsPaths.gateway(gateway.id));
       return;
     }
-    let roleArn: string | undefined;
-    try {
-      roleArn = changes.role && (await resolveRole(changes.role));
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    }
-    updateGateway.mutate(toUpdateGatewayInput(opened, changes, roleArn), {
-      onSuccess: (updated) => {
-        notify({ type: 'success', content: `Gateway ${updated.name} updated.` });
-        navigate(toolsPaths.gateway(updated.id));
+    updateGateway.mutate(
+      { ...toGatewaySettings(opened, changes), role: changes.role },
+      {
+        onSuccess: (updated) => {
+          notify({ type: 'success', content: `Gateway ${updated.name} updated.` });
+          navigate(toolsPaths.gateway(updated.id));
+        },
+        onError: (error) => reportFailure(error, reloadAfter(error)),
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) notify(updateFailure(error, `gateway ${gateway.name}`));
-      },
-    });
+    );
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit gateway</Header>}
         actions={
           <FormActions
             submitLabel="Save changes"
-            isSubmitting={isResolvingRole || updateGateway.isPending}
+            isSubmitting={updateGateway.isPending}
             onCancel={() => navigate(toolsPaths.gateway(gateway.id))}
           />
         }
@@ -111,7 +94,7 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
             defaultRoleName={defaultRoleName}
             storedGateway={opened}
           />
-          <ChangedAlert setting="The gateway" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The gateway" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

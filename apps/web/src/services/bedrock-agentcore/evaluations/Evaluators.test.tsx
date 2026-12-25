@@ -277,7 +277,7 @@ describe('Edit evaluator', () => {
 
     // Act
     await user.click(save());
-    await screen.findByText(/The form now holds your changes on top of the current settings/);
+    await screen.findByText('The evaluator changed since you opened this page');
     expect(description()).toHaveValue('Mine');
     expect(instructions()).toHaveValue('Newer {context}');
     await user.click(save());
@@ -314,7 +314,9 @@ describe('Edit evaluator', () => {
 
     // Act
     await user.click(save());
-    await screen.findByText(/It now has: Evaluator type Code-based;/);
+    expect(await screen.findByText('Evaluator type: Code-based')).toBeVisible();
+    expect(screen.getByText(`Lambda function: ${FUNCTION_ARN}`)).toBeVisible();
+    expect(screen.getByText('Instructions: none')).toBeVisible();
     expect(instructions()).toHaveValue('Mine {context}');
     await user.click(save());
 

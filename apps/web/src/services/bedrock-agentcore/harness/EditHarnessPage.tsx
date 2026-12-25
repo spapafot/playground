@@ -4,27 +4,25 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../api/client';
+import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { ChangedAlert } from '../components/ChangedAlert';
+import { useNotifications } from '../../../shell/notifications';
+import { suggestRoleName } from '../components/service-role';
+import { useReportUpdateFailure } from '../components/update-failure';
 import {
-  resolveServiceRoleArn,
-  type ServiceRoleChoice,
-  suggestRoleName,
-} from '../components/service-role';
-import { updateFailure } from '../components/update-failure';
-import { useRebasedForm } from '../components/use-rebased-form';
-import {
+  describeHarness,
   harnessChanges,
   harnessValuesFrom,
-  rebaseHarnessValues,
+  reapplyHarnessEdits,
   ROLE_NAME_PREFIX,
   validateHarnessChanges,
 } from './harness-form';
+import { managedMemoryId } from './harness-format';
 import { harnessPaths } from './harness-paths';
 import { harnessKeys, useHarness, useUpdateHarness } from './harness-queries';
 import type { Harness } from './harness-types';
@@ -35,70 +33,53 @@ import { HarnessNotFound } from './HarnessNotFound';
 function EditHarnessForm({ harness }: { harness: Harness }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const reportFailure = useReportUpdateFailure(`harness ${harness.name}`);
   const updateHarness = useUpdateHarness(harness.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: harnessKeys.harness(harness.id),
-    openedWith: harness,
-    toValues: harnessValuesFrom,
-    rebase: rebaseHarnessValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(harnessKeys.harness(harness.id), harness, harnessValuesFrom, {
+    reapply: reapplyHarnessEdits,
+    describe: describeHarness,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateHarnessChanges(opened, values);
+  const errors = validateHarnessChanges(values, firstOpened);
   const detailsPath = harnessPaths.harness(harness.id);
 
-  async function resolveRole(role: ServiceRoleChoice): Promise<string> {
-    setIsCreatingRole(true);
-    try {
-      const roleArn = await resolveServiceRoleArn(role);
-      // A retry after a failed save reuses the role instead of creating it again
-      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-      return roleArn;
-    } finally {
-      setIsCreatingRole(false);
-    }
-  }
-
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some(Boolean)) return;
-    const { role, ...changes } = harnessChanges(opened, values);
-    if (!role && Object.keys(changes).length === 0) {
+    const changes = harnessChanges(opened, values);
+    if (Object.keys(changes).length === 0) {
       navigate(detailsPath);
       return;
     }
-    let roleArn: string | undefined;
-    try {
-      roleArn = role && (await resolveRole(role));
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    }
-    updateHarness.mutate(
-      { ...changes, ...(roleArn ? { roleArn } : {}) },
-      {
-        onSuccess: ({ name }) => {
-          notify({ type: 'success', content: `Harness ${name} updated.` });
-          navigate(detailsPath);
-        },
-        onError: (error) => {
-          if (!reloadAfter(error)) notify(updateFailure(error, `harness ${harness.name}`));
-        },
+    const keptMemory = changes.memory ? managedMemoryId(opened.memory) : null;
+    updateHarness.mutate(changes, {
+      onSuccess: ({ name }) => {
+        const kept = keptMemory ? ` The memory ${keptMemory} stays, with everything in it.` : '';
+        notify({ type: 'success', content: `Harness ${name} updated.${kept}` });
+        navigate(detailsPath);
       },
-    );
+      onError: (error) => reportFailure(error, reloadAfter(error)),
+    });
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit {harness.name}</Header>}
         actions={
           <FormActions
             submitLabel="Save changes"
-            isSubmitting={isCreatingRole || updateHarness.isPending}
+            isSubmitting={updateHarness.isPending}
             onCancel={() => navigate(detailsPath)}
           />
         }
@@ -111,7 +92,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
             storedHarness={opened}
             defaultRoleName={defaultRoleName}
           />
-          <ChangedAlert setting="The harness" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The harness" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

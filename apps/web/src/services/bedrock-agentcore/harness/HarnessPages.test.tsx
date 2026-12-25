@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -12,6 +12,7 @@ import {
   HARNESS_ID,
   HARNESS_NAME,
   harnessSummary,
+  MEMORY_ARN,
   MODEL_ID,
 } from './harness-test-data';
 
@@ -29,6 +30,7 @@ describe('harness pages', () => {
       const fetchMock = mockApi({
         '/api/bedrock-agentcore/agent-runtimes': { body: { agentRuntimes: [] } },
         [API.harnesses]: () => ({ body: { harnesses: isDeleted ? [] : [harnessSummary()] } }),
+        ...HARNESS_ROUTE,
         [`DELETE ${deletePath}`]: () => {
           isDeleted = true;
           return { status: 204 };
@@ -46,6 +48,9 @@ describe('harness pages', () => {
       await user.click(screen.getByRole('radio', { name: `Select ${HARNESS_NAME}` }));
       await user.click(screen.getByRole('button', { name: 'Delete harness' }));
       const dialog = await screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+      expect(
+        await within(dialog).findByText(/^The service made the memory harness_support-abcdefghij/),
+      ).toBeVisible();
       await user.click(within(dialog).getByRole('checkbox', { name: /Also delete the managed/ }));
       await user.type(within(dialog).getByRole('textbox'), 'delete');
       await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -69,6 +74,43 @@ describe('harness pages', () => {
         within(tools).getByRole('row', { name: /browser Browser AWS built-in/ }),
       ).toBeVisible();
       expect(within(tools).getByRole('row', { name: /weather Inline function -/ })).toBeVisible();
+    });
+
+    it('should say which memory stays when a harness is deleted without it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        ...HARNESS_ROUTE,
+        '/api/bedrock-agentcore/agent-runtimes': { body: { agentRuntimes: [] } },
+        [API.harnesses]: { body: { harnesses: [] } },
+        [`DELETE ${API.harness}`]: { status: 204 },
+      });
+      renderApp(DETAILS);
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+      await within(dialog).findByRole('checkbox', { name: /Also delete the managed/ });
+
+      // Act
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'Harness support deleted. The memory harness_support-abcdefghij stays, with everything in it.',
+        ),
+      ).toBeVisible();
+    });
+
+    it('should not offer to delete the memory of a harness that has no managed one', async () => {
+      const user = userEvent.setup();
+      const memory = { type: 'EXISTING', arn: MEMORY_ARN } as const;
+      mockApi({ [API.harness]: { body: { harness: createHarness({ memory }) } } });
+      renderApp(DETAILS);
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: `Delete ${HARNESS_NAME}?` });
+      await waitFor(() => expect(within(dialog).queryByText(/Loading the memory/)).toBeNull());
+      expect(within(dialog).queryByRole('checkbox')).toBeNull();
     });
 
     it('should say when the harness does not exist', async () => {
@@ -164,6 +206,74 @@ describe('harness pages', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toHaveLength(0);
     });
 
+    it('should say that the managed memory stays when the harness gets none', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        ...HARNESS_ROUTE,
+        [`PATCH ${API.harness}`]: { body: { harness: createHarness() } },
+      });
+      renderApp(`${DETAILS}/edit`);
+      const memoryId = 'harness_support-abcdefghij';
+      const stays = `The memory ${memoryId} stays, with everything in it.`;
+
+      // Act
+      await user.click(
+        await screen.findByRole('radio', {
+          name: 'No memory',
+          description: `Sessions are not remembered. ${stays}`,
+        }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText(`Harness support updated. ${stays}`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toMatchObject([
+        { memory: { type: 'DISABLED' } },
+      ]);
+    });
+
+    it('should offer the memory that an earlier choice left behind', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const harness = createHarness({ memory: { type: 'DISABLED', arn: null } });
+      const memoryOf = (id: string, name: string, createdAt: string) => ({
+        id,
+        name,
+        createdAt,
+        arn: `arn:aws:bedrock-agentcore:us-east-1:000000000000:memory/${id}`,
+        status: 'ACTIVE',
+      });
+      const memories = [
+        memoryOf('harness_support-older00000', 'harness_support', '2026-12-01T10:00:00.000Z'),
+        memoryOf('harness_support-newer00000', 'harness_support', '2026-12-02T10:00:00.000Z'),
+        memoryOf('harness_other-abcdefghij', 'harness_other', '2026-12-03T10:00:00.000Z'),
+      ];
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        '/api/bedrock-agentcore/memories': { body: { memories } },
+        [API.harness]: { body: { harness } },
+        [`PATCH ${API.harness}`]: { body: { harness } },
+      });
+      renderApp(`${DETAILS}/edit`);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Managed memory' }));
+      expect(
+        await screen.findByText('The memory harness_support-newer00000 is still there'),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Use this memory' }));
+      expect(screen.getByRole('radio', { name: 'Existing memory' })).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Harness support updated.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toMatchObject([
+        { memory: { type: 'EXISTING', arn: memories[1]?.arn } },
+      ]);
+    });
+
     it('should keep the typed prompt when it changed elsewhere and save it then', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -186,6 +296,7 @@ describe('harness pages', () => {
       expect(
         await screen.findByText('The harness changed since you opened this page'),
       ).toBeVisible();
+      expect(screen.getByText('System prompt: Theirs')).toBeVisible();
       expect(prompt).toHaveValue('Mine');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 

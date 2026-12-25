@@ -2,6 +2,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import {
+  saveWithOptionalRole,
+  saveWithRole,
+  type WithOptionalRole,
+  type WithRole,
+} from '../components/service-role';
 import { TRANSITIONAL_REFRESH_MS } from '../identity-memory/identity-memory-format';
 import {
   createEvaluationConfiguration,
@@ -17,6 +23,7 @@ import {
 } from './evaluations-api';
 import { isChanging } from './evaluations-format';
 import type {
+  CreateEvaluationConfigurationInput,
   EvaluationConfiguration,
   EvaluationConfigurationSummary,
   Evaluator,
@@ -98,16 +105,24 @@ const CONFIGURATION_DEPENDENTS = [CONFIGURATIONS_KEY, EVALUATORS_KEY];
 
 /** A new execution role shows up in the role picker of every AgentCore form. */
 export function useCreateEvaluationConfiguration() {
-  return useAgentCoreMutation(createEvaluationConfiguration, () => [
-    ...CONFIGURATION_DEPENDENTS,
-    agentCoreKeys.serviceRoles,
-  ]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateEvaluationConfigurationInput>) =>
+      saveWithRole(role, (roleArn) => createEvaluationConfiguration({ ...input, roleArn })),
+    () => [...CONFIGURATION_DEPENDENTS, agentCoreKeys.serviceRoles],
+  );
+}
+
+interface ConfigurationUpdate {
+  id: string;
+  input: WithOptionalRole<UpdateEvaluationConfigurationInput>;
 }
 
 export function useUpdateEvaluationConfiguration() {
   return useAgentCoreMutation(
-    ({ id, input }: { id: string; input: UpdateEvaluationConfigurationInput }) =>
-      updateEvaluationConfiguration(id, input),
+    ({ id, input: { role, ...input } }: ConfigurationUpdate) =>
+      saveWithOptionalRole(role, (roleArn) =>
+        updateEvaluationConfiguration(id, { ...input, roleArn }),
+      ),
     () => [...CONFIGURATION_DEPENDENTS, agentCoreKeys.serviceRoles],
   );
 }

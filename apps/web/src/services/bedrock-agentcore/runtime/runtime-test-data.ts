@@ -68,6 +68,7 @@ export const JWT = {
   allowedClients: ['app'],
   allowedScopes: [],
   customClaims: [{ name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] }],
+  advertisedScopeMapping: {},
 };
 
 export const SERVICE_ROLES = {

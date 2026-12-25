@@ -1,9 +1,11 @@
+import Alert from '@cloudscape-design/components/alert';
+import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Multiselect, { type MultiselectProps } from '@cloudscape-design/components/multiselect';
-import RadioGroup from '@cloudscape-design/components/radio-group';
+import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
@@ -11,10 +13,16 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { ModelField } from '../components/ModelField';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useMemories } from '../identity-memory/identity-memory-queries';
+import type { Memory } from '../identity-memory/identity-memory-types';
 import { useBrowsers, useGateways } from '../tools/tools-queries';
-import { type HarnessFormErrors, type HarnessFormValues, NAME_CONSTRAINT } from './harness-form';
-import { formatModel, formatToolResource, formatToolType, resourceId } from './harness-format';
-import type { Harness, HarnessMemoryType, HarnessTool } from './harness-types';
+import {
+  type HarnessFormErrors,
+  type HarnessFormValues,
+  MEMORY_LABELS,
+  NAME_CONSTRAINT,
+} from './harness-form';
+import { formatToolResource, formatToolType, managedMemoryId, resourceId } from './harness-format';
+import type { Harness, HarnessMemory, HarnessMemoryType, HarnessTool } from './harness-types';
 
 interface HarnessFormFieldsProps {
   values: HarnessFormValues;
@@ -34,19 +42,23 @@ function optionalLabel(label: string) {
   );
 }
 
-const MEMORY_OPTIONS: { value: HarnessMemoryType; label: string; description: string }[] = [
-  {
-    value: 'MANAGED',
-    label: 'Managed memory',
-    description: 'The service creates a memory for this harness.',
-  },
-  {
-    value: 'EXISTING',
-    label: 'Existing memory',
-    description: 'The harness uses a memory of yours.',
-  },
-  { value: 'DISABLED', label: 'No memory', description: 'Sessions are not remembered.' },
-];
+/** `stored` is the memory of the harness that the form edits. */
+function memoryOptions(stored: HarnessMemory | null): RadioGroupProps.RadioButtonDefinition[] {
+  const managedId = managedMemoryId(stored);
+  const keeps = managedId ? ` The memory ${managedId} stays, with everything in it.` : '';
+  const descriptions: Record<HarnessMemoryType, string> = {
+    MANAGED: managedId
+      ? `The harness keeps the memory ${managedId}, which the service made for it.`
+      : 'The service makes a new memory for this harness.',
+    EXISTING: `The harness uses a memory of yours.${keeps}`,
+    DISABLED: `Sessions are not remembered.${keeps}`,
+  };
+  return (Object.keys(descriptions) as HarnessMemoryType[]).map((type) => ({
+    value: type,
+    label: MEMORY_LABELS[type],
+    description: descriptions[type],
+  }));
+}
 
 /** The tools that can be added, then those of the harness that only another client can add. */
 function useToolOptions(storedTools: readonly HarnessTool[]): {
@@ -146,22 +158,53 @@ function ToolsField({
   );
 }
 
+/**
+ * The newest memory that the service made for a harness of this name and that no harness manages
+ * any more. The service has no way to manage it again, but the harness can use it.
+ */
+function earlierMemory(memories: readonly Memory[], harness: Harness): Memory | undefined {
+  return memories
+    .filter(({ name, status }) => name === `harness_${harness.name}` && status !== 'DELETING')
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
+}
+
 function MemoryFields({
   values,
   errors,
   onChange,
-}: Pick<HarnessFormFieldsProps, 'values' | 'errors' | 'onChange'>) {
+  storedHarness,
+}: Pick<HarnessFormFieldsProps, 'values' | 'errors' | 'onChange' | 'storedHarness'>) {
   const { data: memories, isPending, error } = useMemories();
   const selected = memories?.find(({ arn }) => arn === values.memoryArn);
+  const getsNewMemory =
+    values.memoryType === 'MANAGED' && storedHarness && !managedMemoryId(storedHarness.memory);
+  const earlier = getsNewMemory ? earlierMemory(memories ?? [], storedHarness) : undefined;
   return (
     <SpaceBetween size="l">
       <FormField label="Memory">
         <RadioGroup
           value={values.memoryType}
-          items={MEMORY_OPTIONS}
+          items={memoryOptions(storedHarness?.memory ?? null)}
           onChange={({ detail }) => onChange({ memoryType: detail.value as HarnessMemoryType })}
         />
       </FormField>
+      {earlier && (
+        <Alert
+          type="info"
+          header={`The memory ${earlier.id} is still there`}
+          action={
+            <Button
+              formAction="none"
+              onClick={() => onChange({ memoryType: 'EXISTING', memoryArn: earlier.arn })}
+            >
+              Use this memory
+            </Button>
+          }
+        >
+          The service made it for a harness of this name. A new managed memory starts empty. To go
+          on with what is in this one, use it as an existing memory.
+        </Alert>
+      )}
       {values.memoryType === 'EXISTING' && (
         <FormField label="Memory resource" errorText={errors?.memoryArn}>
           <Select
@@ -190,13 +233,6 @@ function MemoryFields({
       )}
     </SpaceBetween>
   );
-}
-
-/** A model of another provider stays until the user picks one of Amazon Bedrock. */
-function modelDescription(storedHarness: Harness | undefined): string | undefined {
-  const model = storedHarness?.model;
-  if (!model || model.provider === 'BEDROCK') return undefined;
-  return `The harness uses ${formatModel(model)}. A model of Amazon Bedrock takes its place.`;
 }
 
 /** Built without a capture. The containers of the create and the edit form. */
@@ -228,7 +264,10 @@ export function HarnessFormFields({
             value={values.modelId}
             onChange={(modelId) => onChange({ modelId })}
             errorText={errors?.modelId}
-            description={modelDescription(storedHarness)}
+            description={
+              values.otherModel &&
+              `The harness uses ${values.otherModel}. A model of Amazon Bedrock takes its place.`
+            }
           />
           <FormField
             label={optionalLabel('System prompt')}
@@ -250,7 +289,12 @@ export function HarnessFormFields({
             storedTools={storedHarness?.tools ?? []}
             onChange={(toolKeys) => onChange({ toolKeys })}
           />
-          <MemoryFields values={values} errors={errors} onChange={onChange} />
+          <MemoryFields
+            values={values}
+            errors={errors}
+            onChange={onChange}
+            storedHarness={storedHarness}
+          />
         </SpaceBetween>
       </Container>
       <Container

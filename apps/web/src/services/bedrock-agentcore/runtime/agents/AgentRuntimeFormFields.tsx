@@ -13,7 +13,7 @@ import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
 import { VpcFields } from '../../components/VpcFields';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
-import type { AgentRuntime, NetworkMode, ServerProtocol } from '../runtime-types';
+import type { NetworkMode, ServerProtocol } from '../runtime-types';
 import {
   type AgentFormErrors,
   type AgentFormValues,
@@ -28,8 +28,8 @@ interface AgentRuntimeFormFieldsProps {
   /** The errors to show: null until the first submit. */
   errors: AgentFormErrors | null;
   onChange: (changes: Partial<AgentFormValues>) => void;
-  /** On the update form: the version that the form changes. An agent keeps its name. */
-  storedRuntime?: AgentRuntime;
+  /** An agent keeps its name. */
+  isUpdate?: boolean;
   defaultRoleName: string;
 }
 
@@ -151,14 +151,14 @@ export function AgentRuntimeFormFields({
   values,
   errors,
   onChange,
-  storedRuntime,
+  isUpdate = false,
   defaultRoleName,
 }: AgentRuntimeFormFieldsProps) {
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Agent details</Header>}>
         <SpaceBetween size="l">
-          {!storedRuntime && (
+          {!isUpdate && (
             <FormField
               label="Agent name"
               constraintText={NAME_CONSTRAINT}
@@ -261,7 +261,6 @@ export function AgentRuntimeFormFields({
             <JwtAuthorizerFields
               values={values.authorizer}
               errors={errors?.authorizer ?? null}
-              keptClaims={storedRuntime?.jwt?.customClaims}
               onChange={(changes) => onChange({ authorizer: { ...values.authorizer, ...changes } })}
             />
           )}

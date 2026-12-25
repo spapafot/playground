@@ -1,4 +1,4 @@
-import { named, type Rebased, rebaseForm } from '../../components/rebase-form';
+import type { FieldTexts } from '../../../../utils/edited-form';
 import { formatCodeRuntime } from '../runtime-format';
 import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-types';
 
@@ -23,6 +23,8 @@ export interface AgentSourceValues {
   codeRuntime: string;
   /** Separated by spaces, for example "main.py". */
   entryPoint: string;
+  /** The parts of the stored entry point, as one can have a space. */
+  storedEntryPoint: string[];
 }
 
 export interface AgentSourceErrors {
@@ -52,53 +54,34 @@ export function agentSourceValues(
     codeVersionId: code?.versionId ?? '',
     codeRuntime: code?.runtime ?? DEFAULT_CODE_RUNTIME,
     entryPoint: (code?.entryPoint ?? []).join(' '),
+    storedEntryPoint: code?.entryPoint ?? [],
   };
 }
 
-/** The user's changes on top of a source that was changed elsewhere while the form was open. */
-export function rebaseAgentSource(
-  opened: AgentSourceValues,
-  edited: AgentSourceValues,
-  stored: AgentSourceValues,
-): Rebased<AgentSourceValues> {
-  const isStoredCode = stored.type === 'CODE';
-  return rebaseForm(
-    opened,
-    edited,
-    stored,
-    {
-      type: () => `Source type ${isStoredCode ? 'Code in Amazon S3' : 'Container image'}`,
-      containerUri: named('Container image URI'),
-      codeUri: named('S3 URI'),
-      codeVersionId: named('Object version'),
-      ...(isStoredCode
-        ? { codeRuntime: (runtime: string) => `Runtime ${formatCodeRuntime(runtime)}` }
-        : {}),
-      entryPoint: named('Entry point'),
-    },
-    [
-      {
-        kind: 'type',
-        fields: ['containerUri', 'codeUri', 'codeVersionId', 'codeRuntime', 'entryPoint'],
-      },
-    ],
-  );
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeAgentSource(values: AgentSourceValues): FieldTexts {
+  const isCode = values.type === 'CODE';
+  return {
+    'Source type': isCode ? 'Code in Amazon S3' : 'Container image',
+    'Container image URI': isCode ? '' : values.containerUri,
+    'S3 URI': isCode ? values.codeUri : '',
+    'Object version': isCode ? values.codeVersionId : '',
+    Runtime: isCode ? formatCodeRuntime(values.codeRuntime) : '',
+    'Entry point': isCode ? values.entryPoint : '',
+  };
 }
 
 function entryPointParts(text: string): string[] {
   return text.split(/\s+/).filter(Boolean);
 }
 
-/** `storedEntryPoint` keeps its parts as they are, also one with a space, when it is untouched. */
-export function toAgentSource(
-  values: AgentSourceValues,
-  storedEntryPoint: string[] = [],
-): AgentSourceInput {
+export function toAgentSource(values: AgentSourceValues): AgentSourceInput {
   if (values.type === 'CONTAINER') {
     return { type: 'CONTAINER', containerUri: values.containerUri.trim() };
   }
   const [, bucket = '', key = ''] = OBJECT_URI_PATTERN.exec(values.codeUri.trim()) ?? [];
   const versionId = values.codeVersionId.trim();
+  const { storedEntryPoint } = values;
   return {
     type: 'CODE',
     bucket,
@@ -127,11 +110,8 @@ function entryPointError(entryPoint: readonly string[]): string | null {
     : null;
 }
 
-export function validateAgentSource(
-  values: AgentSourceValues,
-  storedEntryPoint?: string[],
-): AgentSourceErrors {
-  const source = toAgentSource(values, storedEntryPoint);
+export function validateAgentSource(values: AgentSourceValues): AgentSourceErrors {
+  const source = toAgentSource(values);
   if (source.type === 'CONTAINER') {
     return { ...NO_SOURCE_ERRORS, containerUri: containerUriError(source.containerUri) };
   }

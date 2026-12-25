@@ -4,25 +4,22 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../api/client';
+import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { ChangedAlert } from '../components/ChangedAlert';
-import {
-  resolveServiceRoleArn,
-  type ServiceRoleChoice,
-  suggestRoleName,
-} from '../components/service-role';
-import { updateFailure } from '../components/update-failure';
-import { useRebasedForm } from '../components/use-rebased-form';
+import { useNotifications } from '../../../shell/notifications';
+import { suggestRoleName } from '../components/service-role';
+import { useReportUpdateFailure } from '../components/update-failure';
 import {
   configurationChanges,
   configurationFormValues,
+  describeConfiguration,
   hasConfigurationErrors,
-  rebaseConfigurationValues,
+  reapplyConfigurationEdits,
   ROLE_NAME_PREFIX,
   validateConfigurationChanges,
 } from './configuration-form';
@@ -41,33 +38,26 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
   const { id, name } = configuration;
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const reportFailure = useReportUpdateFailure(`evaluation configuration ${name}`);
   const updateConfiguration = useUpdateEvaluationConfiguration();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: evaluationKeys.configuration(id),
-    openedWith: configuration,
-    toValues: configurationFormValues,
-    rebase: rebaseConfigurationValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(evaluationKeys.configuration(id), configuration, configurationFormValues, {
+    reapply: reapplyConfigurationEdits,
+    describe: describeConfiguration,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateConfigurationChanges(opened, values);
+  const errors = validateConfigurationChanges(values, firstOpened);
   const detailsPath = evaluationPaths.configuration(id);
 
-  async function resolveRole(role: ServiceRoleChoice): Promise<string> {
-    setIsCreatingRole(true);
-    try {
-      const roleArn = await resolveServiceRoleArn(role);
-      // A retry after a failed save reuses the role instead of creating it again
-      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-      return roleArn;
-    } finally {
-      setIsCreatingRole(false);
-    }
-  }
-
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasConfigurationErrors(errors)) return;
@@ -76,36 +66,26 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
       navigate(detailsPath);
       return;
     }
-    const { role, ...input } = changes;
-    let roleArn: string | undefined;
-    try {
-      roleArn = role && (await resolveRole(role));
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    }
     updateConfiguration.mutate(
-      { id, input: { ...input, ...(roleArn ? { roleArn } : {}) } },
+      { id, input: changes },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Evaluation configuration ${name} updated.` });
           navigate(detailsPath);
         },
-        onError: (error) => {
-          if (!reloadAfter(error)) notify(updateFailure(error, `evaluation configuration ${name}`));
-        },
+        onError: (error) => reportFailure(error, reloadAfter(error)),
       },
     );
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit {name}</Header>}
         actions={
           <FormActions
             submitLabel="Save changes"
-            isSubmitting={isCreatingRole || updateConfiguration.isPending}
+            isSubmitting={updateConfiguration.isPending}
             onCancel={() => navigate(detailsPath)}
           />
         }
@@ -118,7 +98,9 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
             defaultRoleName={defaultRoleName}
             stored={opened}
           />
-          <ChangedAlert setting="The evaluation configuration" replaced={replaced} />
+          {hasChanged && (
+            <ChangedFieldsAlert setting="The evaluation configuration" replaced={replaced} />
+          )}
         </SpaceBetween>
       </Form>
     </form>

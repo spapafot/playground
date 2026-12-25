@@ -1,10 +1,14 @@
 import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
+import {
+  type ServiceRoleChoice,
+  serviceRoleError,
+  type WithOptionalRole,
+} from '../../components/service-role';
 import { STRATEGY_TYPE_LABELS } from '../identity-memory-format';
 import {
-  MEMORY_STRATEGY_TYPES,
   type CreateMemoryInput,
   type Memory,
+  MEMORY_STRATEGY_TYPES,
   type MemoryStrategyInput,
   type MemoryStrategyType,
   type UpdateMemoryInput,
@@ -303,13 +307,12 @@ function toStrategyInput(row: StrategyRow): MemoryStrategyInput {
 
 export function toCreateMemoryInput(
   values: MemoryFormValues,
-  executionRoleArn: string | undefined,
-): CreateMemoryInput {
+): WithOptionalRole<CreateMemoryInput, 'executionRoleArn'> {
   return {
     name: values.name,
     ...(values.description ? { description: values.description } : {}),
     eventExpiryDays: Number(values.eventExpiryDays),
-    ...(executionRoleArn ? { executionRoleArn } : {}),
+    ...(values.useExecutionRole ? { role: values.serviceRole } : {}),
     strategies: values.strategies.map(toStrategyInput),
   };
 }

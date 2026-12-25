@@ -3,6 +3,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
 import {
+  saveWithOptionalRole,
+  saveWithRole,
+  type WithOptionalRole,
+  type WithRole,
+} from '../components/service-role';
+import {
   createAgentRuntime,
   createAgentRuntimeEndpoint,
   deleteAgentRuntime,
@@ -20,6 +26,7 @@ import type {
   AgentRuntime,
   AgentRuntimeEndpoint,
   AgentRuntimeSummary,
+  CreateAgentRuntimeInput,
   CreateEndpointInput,
   UpdateAgentRuntimeInput,
   UpdateEndpointInput,
@@ -89,12 +96,17 @@ export function useAgentRuntimeEndpoints(
 
 /** A new role shows up in the service role picker of every AgentCore form. */
 export function useCreateAgentRuntime() {
-  return useAgentCoreMutation(createAgentRuntime, () => [RUNTIMES_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateAgentRuntimeInput>) =>
+      saveWithRole(role, (roleArn) => createAgentRuntime({ ...input, roleArn })),
+    () => [RUNTIMES_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateAgentRuntime(id: string) {
   return useAgentCoreMutation(
-    (input: UpdateAgentRuntimeInput) => updateAgentRuntime(id, input),
+    ({ role, ...input }: WithOptionalRole<UpdateAgentRuntimeInput>) =>
+      saveWithOptionalRole(role, (roleArn) => updateAgentRuntime(id, { ...input, roleArn })),
     () => [runtimeKeys.runtime(id), runtimeKeys.list, agentCoreKeys.serviceRoles],
   );
 }

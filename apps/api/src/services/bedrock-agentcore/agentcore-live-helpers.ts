@@ -1,3 +1,4 @@
+import { IAMClient } from '@aws-sdk/client-iam';
 import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
@@ -20,6 +21,7 @@ export const liveControlClient = factory.provider(
 
 /** For the objects that a live test needs, such as the code of an agent. */
 export const liveS3Client = factory.s3;
+export const liveIamClient = factory.provider('iam', (base) => new IAMClient(base));
 
 /** uniqueName joins with "-", which the names of runtimes, endpoints and memories do not allow. */
 export function underscoreName(prefix: string): string {

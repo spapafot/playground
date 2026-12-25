@@ -1,17 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
+import { replacedValues } from '../../../utils/edited-form';
 import {
+  describeHarness,
   harnessChanges,
+  type HarnessFormValues,
   harnessValuesFrom,
   newHarnessValues,
-  rebaseHarnessValues,
+  reapplyHarnessEdits,
   toCreateInput,
   validateHarness,
   validateHarnessChanges,
 } from './harness-form';
 import { createHarness, MEMORY_ARN, MODEL_ID } from './harness-test-data';
+import type { Harness } from './harness-types';
 
-const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-harness';
+/** The form after a refused save, and what its alert names. */
+function afterRefusal(opened: Harness, edited: HarnessFormValues, stored: Harness) {
+  const [first, reopened] = [harnessValuesFrom(opened), harnessValuesFrom(stored)];
+  const values = reapplyHarnessEdits(first, edited, reopened);
+  const [before, now, shown] = [first, reopened, values].map(describeHarness);
+  return { values, replaced: replacedValues(before ?? {}, now ?? {}, shown ?? {}) };
+}
 
 describe('harness form', () => {
   it('should build the request of a new harness', () => {
@@ -23,9 +33,9 @@ describe('harness form', () => {
       memoryType: 'EXISTING' as const,
       memoryArn: MEMORY_ARN,
     };
-    expect(toCreateInput(values, ROLE_ARN)).toEqual({
+    expect(toCreateInput(values)).toEqual({
       name: 'support',
-      roleArn: ROLE_ARN,
+      role: { mode: 'new', roleName: 'role' },
       modelId: MODEL_ID,
       systemPrompt: '',
       tools: [
@@ -60,7 +70,7 @@ describe('harness form', () => {
     const harness = createHarness({ model: { provider: 'OPENAI', modelId: 'gpt-5' } });
     const values = harnessValuesFrom(harness);
     expect(harnessChanges(harness, values)).toEqual({});
-    expect(Object.values(validateHarnessChanges(harness, values)).filter(Boolean)).toEqual([]);
+    expect(Object.values(validateHarnessChanges(values, values)).filter(Boolean)).toEqual([]);
   });
 
   it('should send single tools, and the prompt and the memory with what they replace', () => {
@@ -81,11 +91,9 @@ describe('harness form', () => {
 
   it('should refuse to empty a stored token limit, which the service cannot take away', () => {
     const harness = createHarness({ maxTokens: 1000 });
-    const errors = validateHarnessChanges(harness, {
-      ...harnessValuesFrom(harness),
-      maxTokens: '',
-    });
-    expect(errors.maxTokens).toBe('Enter a whole number of 1 or more.');
+    const values = harnessValuesFrom(harness);
+    const errors = validateHarnessChanges({ ...values, maxTokens: '' }, values);
+    expect(errors.maxTokens).toBe('The maximum can be changed but not removed.');
   });
 
   it('should tell which model the form was opened with and name another one', () => {
@@ -96,8 +104,8 @@ describe('harness form', () => {
       modelId: 'mine',
       loaded: { model: opened.model },
     });
-    expect(rebaseHarnessValues(opened, values, stored).replaced).toEqual([
-      expect.stringMatching(/^Model gpt-theirs/),
+    expect(afterRefusal(opened, values, stored).replaced).toEqual([
+      { label: 'Model', text: 'gpt-theirs (OpenAI)' },
     ]);
   });
 
@@ -117,13 +125,28 @@ describe('harness form', () => {
         { key: 'agentcore_gateway:g', type: 'agentcore_gateway', name: 'g', arn: null },
       ],
     });
-    const { values: rebased, replaced } = rebaseHarnessValues(opened, values, stored);
-    expect(replaced).toEqual(['another system prompt']);
-    expect(rebased).toMatchObject({
+    const { values: reapplied, replaced } = afterRefusal(opened, values, stored);
+    expect(replaced).toEqual([{ label: 'System prompt', text: 'Theirs' }]);
+    expect(reapplied).toMatchObject({
       systemPrompt: 'Mine',
       maxIterations: '5',
       memoryType: 'DISABLED',
       toolKeys: ['inline_function:weather', 'agentcore_gateway:g'],
+    });
+  });
+
+  it('should keep the chosen memory and name the one that was connected elsewhere', () => {
+    const opened = createHarness();
+    const values = { ...harnessValuesFrom(opened), memoryType: 'DISABLED' as const };
+    const stored = createHarness({ memory: { type: 'EXISTING', arn: MEMORY_ARN } });
+    const { values: reapplied, replaced } = afterRefusal(opened, values, stored);
+    expect(replaced).toEqual([
+      { label: 'Memory', text: 'Existing memory' },
+      { label: 'Memory resource', text: 'notes-abcdefghij' },
+    ]);
+    expect(harnessChanges(stored, reapplied)).toEqual({
+      memory: { type: 'DISABLED' },
+      loaded: { memory: stored.memory },
     });
   });
 });

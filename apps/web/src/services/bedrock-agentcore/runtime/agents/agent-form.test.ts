@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { CODE, createRuntime, IMAGE_URI, JWT, ROLE_ARN } from '../runtime-test-data';
+import { replacedValues } from '../../../../utils/edited-form';
+import { CODE, createRuntime, IMAGE_URI, JWT } from '../runtime-test-data';
 import type { AgentRuntime } from '../runtime-types';
 import {
   agentChanges,
   type AgentFormValues,
   agentValuesFrom,
+  describeAgent,
   hasAgentFormErrors,
   initialAgentValues,
   nameError,
-  rebaseAgentValues,
+  reapplyAgentEdits,
+  toAgentSettings,
   toConfigurationInput,
-  toUpdateInput,
   validateAgentChanges,
   validateAgentForm,
 } from './agent-form';
@@ -35,7 +37,24 @@ function updateInput(opened: AgentRuntime, edit: Partial<AgentFormValues>) {
 }
 
 function updateInputFrom(opened: AgentRuntime, values: AgentFormValues) {
-  return toUpdateInput(opened, agentChanges(opened, values), ROLE_ARN);
+  return toAgentSettings(opened, agentChanges(opened, values));
+}
+
+/** The form after a refused save, and what its alert names. */
+function afterRefusal(opened: AgentRuntime, edited: AgentFormValues, stored: AgentRuntime) {
+  const [first, reopened] = [agentValuesFrom(opened), agentValuesFrom(stored)];
+  const values = reapplyAgentEdits(first, edited, reopened);
+  const replaced = replacedValues(
+    describeAgent(first),
+    describeAgent(reopened),
+    describeAgent(values),
+  );
+  return { values, replaced };
+}
+
+/** The errors of a form that was opened with the agent and nothing was changed elsewhere. */
+function changeErrors(opened: AgentRuntime, values: AgentFormValues) {
+  return validateAgentChanges(values, agentValuesFrom(opened), opened);
 }
 
 describe('agent-form', () => {
@@ -108,25 +127,29 @@ describe('agent-form', () => {
       const errors = validateAgentForm({ ...VALID_VALUES, idleSessionTimeout });
       expect(errors.idleSessionTimeout).toBe('Enter a whole number of 60 or more.');
     });
+
+    it('should refuse an idle time that is longer than the maximum lifetime', () => {
+      const times = { idleSessionTimeout: '301', maxLifetime: '300' };
+      expect(validateAgentForm({ ...VALID_VALUES, ...times }).idleSessionTimeout).toBe(
+        'Enter at most the maximum lifetime.',
+      );
+    });
   });
 
   describe('toConfigurationInput', () => {
     it('should send only the source, network and authorizer that are chosen', () => {
       // Act
-      const input = toConfigurationInput(
-        {
-          ...VALID_VALUES,
-          source: { ...CODE_VALUES, containerUri: IMAGE_URI, codeVersionId: ' v1 ' },
-          network: {
-            mode: 'PUBLIC',
-            vpcId: 'vpc-a',
-            subnetIds: ['subnet-0a'],
-            securityGroupIds: [],
-          },
-          authorizer: { ...VALID_VALUES.authorizer, discoveryUrl: JWT.discoveryUrl },
+      const input = toConfigurationInput({
+        ...VALID_VALUES,
+        source: { ...CODE_VALUES, containerUri: IMAGE_URI, codeVersionId: ' v1 ' },
+        network: {
+          mode: 'PUBLIC',
+          vpcId: 'vpc-a',
+          subnetIds: ['subnet-0a'],
+          securityGroupIds: [],
         },
-        ROLE_ARN,
-      );
+        authorizer: { ...VALID_VALUES.authorizer, discoveryUrl: JWT.discoveryUrl },
+      });
 
       // Assert
       expect(input).toMatchObject({
@@ -160,7 +183,7 @@ describe('agent-form', () => {
 
     it('should hold nothing when nothing was changed', () => {
       expect(agentChanges(opened, values)).toEqual({});
-      expect(hasAgentFormErrors(validateAgentChanges(opened, values))).toBe(false);
+      expect(hasAgentFormErrors(changeErrors(opened, values))).toBe(false);
     });
 
     it('should not check stored values that the form itself would refuse', () => {
@@ -177,7 +200,7 @@ describe('agent-form', () => {
 
       // Assert
       expect(agentChanges(odd, oddValues)).toEqual({});
-      expect(hasAgentFormErrors(validateAgentChanges(odd, oddValues))).toBe(false);
+      expect(hasAgentFormErrors(changeErrors(odd, oddValues))).toBe(false);
     });
 
     it('should ask for an image when a stored one was cleared', () => {
@@ -186,7 +209,7 @@ describe('agent-form', () => {
       const cleared = agentValuesFrom(image);
 
       // Act
-      const errors = validateAgentChanges(image, {
+      const errors = changeErrors(image, {
         ...cleared,
         source: { ...cleared.source, containerUri: '' },
       });
@@ -243,7 +266,7 @@ describe('agent-form', () => {
       ).toEqual({ environmentVariables: { set: { REGION: 'eu' }, remove: ['STAGE'] } });
     });
 
-    it('should tell which variables and session times the form was opened with', () => {
+    it('should tell which session times the form was opened with, but not the variables', () => {
       const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
       expect(
         updateInput(opened, {
@@ -257,10 +280,7 @@ describe('agent-form', () => {
       ).toEqual({
         maxLifetimeSeconds: 7200,
         environmentVariables: { set: { MODEL: 'sonnet', REGION: 'eu' }, remove: [] },
-        loaded: {
-          sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds },
-          variableNames: ['MODEL'],
-        },
+        loaded: { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } },
       });
     });
 
@@ -284,14 +304,80 @@ describe('agent-form', () => {
       });
 
       // Act
-      const { values: rebased, replaced } = rebaseAgentValues(opened, edited, stored);
+      const { values: reapplied, replaced } = afterRefusal(opened, edited, stored);
 
       // Assert
-      expect(updateInputFrom(stored, rebased)).toEqual({
+      expect(updateInputFrom(stored, reapplied)).toEqual({
         description: 'Mine',
         environmentVariables: { set: { MODEL: 'sonnet' }, remove: [] },
       });
-      expect(replaced).toEqual(['another description', 'no environment variable MODEL']);
+      expect(replaced).toEqual([
+        { label: 'Description', text: 'Theirs' },
+        { label: 'Environment variable MODEL', text: '' },
+      ]);
+    });
+
+    it('should keep the whole source of the form and name the file that replaced it', () => {
+      // Arrange
+      const edited = { ...values, source: { ...values.source, codeRuntime: 'PYTHON_3_12' } };
+      const code = { ...CODE, key: 'agents/agent-v2.zip', entryPoint: ['app.py'] };
+
+      // Act
+      const { values: reapplied, replaced } = afterRefusal(opened, edited, { ...opened, code });
+
+      // Assert
+      expect(replaced).toEqual([
+        { label: 'S3 URI', text: 's3://lc-code/agents/agent-v2.zip' },
+        { label: 'Entry point', text: 'app.py' },
+      ]);
+      const { source } = updateInputFrom({ ...opened, code }, reapplied);
+      expect(source).toMatchObject({
+        key: CODE.key,
+        runtime: 'PYTHON_3_12',
+        entryPoint: ['run agent', 'main.py'],
+      });
+    });
+
+    it('should keep a required claim when the tokens were switched off elsewhere', () => {
+      // Arrange
+      const edited = {
+        ...values,
+        authorizer: { ...values.authorizer, allowedClients: 'app, other' },
+      };
+      const stored = { ...opened, jwt: null };
+
+      // Act
+      const { values: reapplied, replaced } = afterRefusal(opened, edited, stored);
+
+      // Assert
+      expect(updateInputFrom(stored, reapplied)).toEqual({
+        authorizer: { type: 'CUSTOM_JWT', ...JWT, allowedClients: ['app', 'other'] },
+        loaded: { jwt: null },
+      });
+      expect(replaced).toContainEqual({ label: 'Inbound Auth', text: 'IAM permissions' });
+      expect(replaced).toContainEqual({ label: 'Required claims', text: '' });
+    });
+
+    it('should keep the name of a stored variable that has a space at its end', () => {
+      // Arrange
+      const spaced = createRuntime({ environmentVariables: { ' spaced ': 'x' } });
+      const spacedValues = agentValuesFrom(spaced);
+      const [variable] = spacedValues.environmentVariables;
+
+      // Act
+      const untouched = agentChanges(spaced, spacedValues);
+      const edited = updateInput(spaced, {
+        environmentVariables: [
+          { key: variable?.key ?? '', value: 'y' },
+          { key: ' NEW ', value: 'z' },
+        ],
+      });
+
+      // Assert
+      expect(untouched).toEqual({});
+      expect(edited).toEqual({
+        environmentVariables: { set: { ' spaced ': 'y', NEW: 'z' }, remove: [] },
+      });
     });
   });
 });

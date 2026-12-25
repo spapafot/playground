@@ -7,8 +7,8 @@ import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../tes
 import type { JwtAuthorizer } from '../../components/jwt-authorizer';
 import {
   API,
-  GATEWAY_ID,
   gateway,
+  GATEWAY_ID,
   MCP_TARGET_ID,
   SERVICE_ROLES,
   targetSummary,
@@ -21,6 +21,7 @@ const JWT: JwtAuthorizer = {
   allowedClients: [],
   allowedScopes: [],
   customClaims: [],
+  advertisedScopeMapping: {},
 };
 const NEW_ROLE_ARN = 'arn:aws:iam::000000000000:role/AmazonBedrockAgentCoreGatewayRole_ab12';
 const MCP_TARGET = targetSummary({
@@ -193,6 +194,8 @@ describe('Gateway pages', () => {
             allowedAudiences: [],
             allowedClients: ['a', 'b'],
             allowedScopes: [],
+            customClaims: [],
+            advertisedScopeMapping: {},
           },
           tags: {},
         },
@@ -200,23 +203,22 @@ describe('Gateway pages', () => {
       expect(await screen.findByText('JSON Web Tokens (JWT)')).toBeVisible();
     });
 
-    it('should reuse the new service role when a create is retried after a failure', async () => {
+    it('should delete the new service role again when the create is refused', async () => {
       // Arrange
       const user = userEvent.setup();
       const created = gateway({ roleArn: NEW_ROLE_ARN });
+      const roleName = 'AmazonBedrockAgentCoreGatewayRole_ab12';
+      const deleteRole = `${API.serviceRoles}/${roleName}`;
       let gatewayCreates = 0;
       const fetchMock = mockApi({
         [`POST ${API.serviceRoles}`]: {
           status: 201,
           body: {
-            role: { name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null },
+            role: { name: roleName, arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null },
+            created: true,
           },
         },
-        [API.serviceRoles]: {
-          body: {
-            roles: [{ name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null }],
-          },
-        },
+        [`DELETE ${deleteRole}`]: { status: 204 },
         [`POST ${API.gateways}`]: () => {
           gatewayCreates += 1;
           return gatewayCreates === 1
@@ -234,31 +236,36 @@ describe('Gateway pages', () => {
         await screen.findByPlaceholderText('Enter gateway name'),
         'lc-agentcore-tools-gw',
       );
-      await user.click(screen.getByRole('button', { name: 'Create gateway' }));
-      expect(await screen.findByText('Gateway already exists')).toBeVisible();
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Create gateway' }));
+      expect(await screen.findByText('Gateway already exists')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', deleteRole)).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: 'Create gateway' }));
 
-      // Assert
+      // Assert: the second try makes the role again
       expect(await screen.findByText('Gateway lc-agentcore-tools-gw created.')).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(1);
-      expect(getRequestBodies(fetchMock, 'POST', API.gateways)).toHaveLength(2);
+      expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(2);
+      expect(getRequestBodies(fetchMock, 'DELETE', deleteRole)).toHaveLength(1);
     });
   });
 
   describe('EditGatewayPage', () => {
     const PAGE = `/bedrock-agentcore/gateways/${GATEWAY_ID}/edit`;
     const UPDATE = `PATCH ${API.gateway(GATEWAY_ID)}`;
+    const TEAM_CLAIM = {
+      name: 'team',
+      valueType: 'STRING',
+      operator: 'EQUALS',
+      values: ['support'],
+    };
     const jwtGateway = (changes: Partial<JwtAuthorizer> = {}) =>
       gateway({
         authorizerType: 'CUSTOM_JWT',
         jwt: {
           ...JWT,
           allowedClients: ['client-1'],
-          customClaims: [
-            { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
-          ],
+          customClaims: [TEAM_CLAIM],
           ...changes,
         },
       });
@@ -310,11 +317,14 @@ describe('Gateway pages', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toHaveLength(0);
     });
 
-    it('should keep what was typed when the authorization was changed elsewhere', async () => {
+    it('should keep the authorization as it is shown when a part was changed elsewhere', async () => {
       // Arrange
       const user = userEvent.setup();
       const before = jwtGateway();
-      const after = jwtGateway({ allowedAudiences: ['web'] });
+      const after = jwtGateway({
+        allowedAudiences: ['web'],
+        customClaims: [{ ...TEAM_CLAIM, values: ['sales'] }],
+      });
       const fetchMock = mockApi({
         ...OTHER_ROUTES,
         ...changedElsewhere({
@@ -337,8 +347,13 @@ describe('Gateway pages', () => {
       expect(
         await screen.findByText('The gateway changed since you opened this page'),
       ).toBeVisible();
+      expect(screen.getByText('Allowed audiences: web')).toBeVisible();
+      expect(screen.getByText('Required claims: team equals sales')).toBeVisible();
       expect(scopes).toHaveValue('read');
-      expect(screen.getByPlaceholderText('Enter audiences')).toHaveValue('web');
+      expect(screen.getByPlaceholderText('Enter audiences')).toHaveValue('');
+      expect(
+        screen.getByText(/A token must also have these claims: team equals support/),
+      ).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Assert
@@ -346,22 +361,19 @@ describe('Gateway pages', () => {
       const authorizer = {
         type: 'CUSTOM_JWT',
         discoveryUrl: DISCOVERY_URL,
+        allowedAudiences: [],
         allowedClients: ['client-1'],
         allowedScopes: ['read'],
+        customClaims: [TEAM_CLAIM],
+        advertisedScopeMapping: {},
       };
       expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([
-        {
-          authorizer: { ...authorizer, allowedAudiences: [] },
-          loaded: { authorizerType: 'CUSTOM_JWT', jwt: before.jwt },
-        },
-        {
-          authorizer: { ...authorizer, allowedAudiences: ['web'] },
-          loaded: { authorizerType: 'CUSTOM_JWT', jwt: after.jwt },
-        },
+        { authorizer, loaded: { authorizerType: 'CUSTOM_JWT', jwt: before.jwt } },
+        { authorizer, loaded: { authorizerType: 'CUSTOM_JWT', jwt: after.jwt } },
       ]);
     });
 
-    it('should save the typed authorization although it was switched off elsewhere', async () => {
+    it('should save the typed authorization with its claims although it was switched off elsewhere', async () => {
       // Arrange
       const user = userEvent.setup();
       const after = gateway();
@@ -380,11 +392,7 @@ describe('Gateway pages', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
-      expect(
-        await screen.findByText(
-          /It now has: Inbound authorization IAM permissions\. Saving again replaces that with yours\./,
-        ),
-      ).toBeVisible();
+      expect(await screen.findByText('Inbound Auth: IAM permissions')).toBeVisible();
       expect(screen.getByPlaceholderText('Enter scopes')).toHaveValue('read');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
@@ -397,6 +405,8 @@ describe('Gateway pages', () => {
           allowedAudiences: [],
           allowedClients: ['client-1'],
           allowedScopes: ['read'],
+          customClaims: [TEAM_CLAIM],
+          advertisedScopeMapping: {},
         },
         loaded: { authorizerType: 'AWS_IAM', jwt: null },
       });

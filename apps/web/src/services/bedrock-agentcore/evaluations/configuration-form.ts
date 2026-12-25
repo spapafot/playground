@@ -1,9 +1,11 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
-  serviceRoleError,
+  describeServiceRole,
   type ServiceRoleChoice,
-  storedRoleText,
+  serviceRoleError,
+  type WithOptionalRole,
+  type WithRole,
 } from '../components/service-role';
 import { parseLines } from '../identity-memory/identity-memory-format';
 import { FILTER_OPERATOR_LABELS } from './evaluations-format';
@@ -193,9 +195,9 @@ function toSettings(values: ConfigurationFormValues): EvaluationSettings {
 
 export function toCreateConfigurationInput(
   values: ConfigurationFormValues,
-  roleArn: string,
-): CreateEvaluationConfigurationInput {
-  return { name: values.name, ...toSettings(values), roleArn, isEnabled: values.isEnabled };
+): WithRole<CreateEvaluationConfigurationInput> {
+  const { name, role, isEnabled } = values;
+  return { name, ...toSettings(values), role, isEnabled };
 }
 
 export function configurationFormValues(
@@ -218,16 +220,11 @@ export function configurationFormValues(
   };
 }
 
-/** What the user changed since the form was opened. `role` still has to become an ARN. */
-export interface ConfigurationChanges extends UpdateEvaluationConfigurationInput {
-  role?: ServiceRoleChoice;
-}
-
-/** Null when the user changed nothing. */
+/** What the user changed since the form was opened. Null when the user changed nothing. */
 export function configurationChanges(
   opened: EvaluationConfiguration,
   values: ConfigurationFormValues,
-): ConfigurationChanges | null {
+): WithOptionalRole<UpdateEvaluationConfigurationInput> | null {
   const openedValues = configurationFormValues(opened);
   const { role } = changedFields(openedValues, values);
   const settings = changedFields(toSettings(openedValues), toSettings(values));
@@ -243,50 +240,52 @@ export function configurationChanges(
   };
 }
 
-/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+/** The two kinds of log group names are one setting: the service takes only one of them. */
+const LOG_GROUP_FIELDS = ['logGroupChoice', 'logGroups'] as const;
+
+/** A setting that was stored when the form was `firstOpened` does not block another change. */
 export function validateConfigurationChanges(
-  opened: EvaluationConfiguration,
   values: ConfigurationFormValues,
+  firstOpened: ConfigurationFormValues,
 ): ConfigurationFormErrors {
-  const changed = changedFields(configurationFormValues(opened), values);
-  const errors = Object.entries(validateConfigurationForm(values)).filter(
-    ([field]) => field in changed || (field === 'logGroups' && 'logGroupChoice' in changed),
-  );
+  const errors = errorsOfChanges(validateConfigurationForm(values), values, firstOpened, {
+    logGroups: LOG_GROUP_FIELDS,
+  });
+  const hasNoDescription = firstOpened.description !== '' && values.description === '';
   return {
-    ...Object.fromEntries(errors),
-    ...(changed.description === ''
+    ...errors,
+    ...(hasNoDescription
       ? { description: 'The service cannot remove a description. Enter another one.' }
       : {}),
   };
+}
+
+/** The user's changes in a configuration that was changed elsewhere meanwhile. */
+export function reapplyConfigurationEdits(
+  opened: ConfigurationFormValues,
+  current: ConfigurationFormValues,
+  reopened: ConfigurationFormValues,
+): ConfigurationFormValues {
+  return reapplyFields(opened, current, reopened, [LOG_GROUP_FIELDS]);
 }
 
 function filterText({ key, operator, value }: FilterRow): string {
   return `${key} ${FILTER_OPERATOR_LABELS[operator].toLowerCase()} ${value}`;
 }
 
-/** The user's changes on top of a configuration that was changed elsewhere meanwhile. */
-export function rebaseConfigurationValues(
-  opened: EvaluationConfiguration,
-  values: ConfigurationFormValues,
-  stored: EvaluationConfiguration,
-): Rebased<ConfigurationFormValues> {
-  const storedValues = configurationFormValues(stored);
-  const logGroupsLabel =
-    storedValues.logGroupChoice === 'NAMES' ? 'Log group names' : 'Log group name prefixes';
-  return rebaseForm(
-    configurationFormValues(opened),
-    values,
-    storedValues,
-    {
-      description: another('description'),
-      serviceName: named('Service name'),
-      logGroups: (text) => named(logGroupsLabel)(parseLines(text)),
-      evaluatorIds: named('Evaluators'),
-      samplingPercentage: named('Sampling percentage'),
-      sessionTimeout: named('Session timeout'),
-      filters: (filters) => named('Filters')(filters.map(filterText)),
-      role: storedRoleText,
-    },
-    [{ kind: 'logGroupChoice', fields: ['logGroups'] }],
-  );
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeConfiguration(values: ConfigurationFormValues): FieldTexts {
+  const logGroups = parseLines(values.logGroups).join(', ');
+  const hasNames = values.logGroupChoice === 'NAMES';
+  return {
+    Description: values.description,
+    'Service name': values.serviceName,
+    'Log group names': hasNames ? logGroups : '',
+    'Log group name prefixes': hasNames ? '' : logGroups,
+    Evaluators: values.evaluatorIds.join(', '),
+    'Sampling percentage': values.samplingPercentage,
+    'Session timeout': values.sessionTimeout,
+    Filters: values.filters.map(filterText).join(', '),
+    'Service role': describeServiceRole(values.role),
+  };
 }

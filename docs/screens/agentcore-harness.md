@@ -29,18 +29,18 @@ Captured, centred in one container without a page title:
 On the Agents page, above "Agent runtimes", once there is a harness or an agent:
 
 - Table "Harnesses" with the count. Actions: refresh (icon), "Delete", "Create harness" (primary). Single selection. Columns "Name" (link), "ID", "Status", "Version", "Last updated". Filter "Find harnesses". It refreshes every 2 seconds while a harness is changing.
-- "Delete" (also on the details page): typed confirmation "Delete <name>?", "Delete the harness <name> and all its versions? You can't undo this action.", checkbox "Also delete the managed memory" ("The memory that the service created for this harness, with everything in it."). Flash "Harness <name> deleted."
+- "Delete" (also on the details page): typed confirmation "Delete <name>?", "Delete the harness <name> and all its versions? You can't undo this action.", for a harness with a managed memory the checkbox "Also delete the managed memory" ("The service made the memory <memory id> for this harness. It stays, with everything in it, unless you delete it too."). Flash "Harness <name> deleted.", with "The memory <memory id> stays, with everything in it." when it was not deleted.
 
 ## Create harness and Edit
 
 Routes `/bedrock-agentcore/harnesses/create` and `/bedrock-agentcore/harnesses/<harness id>/edit`, side navigation closed. Breadcrumbs "Agents" > "Create harness", or "Agents" > `<name>` > "Edit".
 
 - **Harness details:** "Harness name" (create only; "Up to 40 characters. Start with a letter and use letters, numbers and underscores (_)."), "Model" (the text models and the system inference profiles of Amazon Bedrock, or an entered ID), "System prompt - optional".
-- **Tools and memory:** "Tools - optional" (multiselect in groups: the built-in browser and your browsers, the built-in code interpreter, your gateways, and "Other tools of this harness"), "Memory": "Managed memory" (default), "Existing memory" with "Memory resource", or "No memory".
+- **Tools and memory:** "Tools - optional" (multiselect in groups: the built-in browser and your browsers, the built-in code interpreter, your gateways, and "Other tools of this harness"), "Memory": "Managed memory" (default), "Existing memory" with "Memory resource", or "No memory". Each choice says what happens to the memory: on Edit, "The memory <memory id> stays, with everything in it." under the two that take a managed memory away; the flash says it again. The service cannot manage such a memory again, so "Managed memory" makes a new one. While an earlier memory of a harness with this name is there, an alert "The memory <memory id> is still there" offers "Use this memory", which chooses it as the existing memory.
 - **Permissions:** the shared service role field; new roles are named `AmazonBedrockAgentCoreHarnessRole_<suffix>`.
 - **Limits:** "Maximum iterations" (75), "Maximum tokens - optional", "Timeout" (3600, in seconds). The numbers are the service's defaults.
 - Footer "Cancel", "Create harness" / "Save changes". Flash "Harness <name> created." / "Harness <name> updated." and the details page.
-- Edit sends only what the user changed, tools one by one. The system prompt, the model and the memory are compared with the harness as it is now: when one of them changed since the page was opened, nothing is saved, the alert "The harness changed since you opened this page" names every stored value that the next save replaces, and the next save goes through. A tool that was also added elsewhere is not added twice. A harness with a model of another provider shows which one it is; a model of Amazon Bedrock takes its place.
+- Edit sends only what the user changed, tools one by one. The system prompt, the model and the memory are compared with the harness as it is now: when one of them changed since the page was opened, nothing is saved, the alert "The harness changed since you opened this page" names every stored value that the next save replaces, and the next save goes through. A tool that was also added elsewhere is not added twice. The maximum of tokens can be changed but not removed. A harness with a model of another provider shows which one it is; a model of Amazon Bedrock takes its place.
 
 ## Harness details
 

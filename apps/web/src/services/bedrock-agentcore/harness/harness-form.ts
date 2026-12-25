@@ -1,11 +1,13 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
-  serviceRoleError,
+  describeServiceRole,
   type ServiceRoleChoice,
-  storedRoleText,
+  serviceRoleError,
+  type WithOptionalRole,
+  type WithRole,
 } from '../components/service-role';
-import { formatModel } from './harness-format';
+import { formatModel, resourceId } from './harness-format';
 import type {
   CreateHarnessInput,
   Harness,
@@ -24,9 +26,18 @@ const POSITIVE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 const DEFAULT_MAX_ITERATIONS = 75;
 const DEFAULT_TIMEOUT_SECONDS = 3600;
 
+export const MEMORY_LABELS: Record<HarnessMemoryType, string> = {
+  MANAGED: 'Managed memory',
+  EXISTING: 'Existing memory',
+  DISABLED: 'No memory',
+};
+
 export interface HarnessFormValues {
   name: string;
+  /** Empty for a harness with a model of another provider, which the form can only replace. */
   modelId: string;
+  /** What that model is called. */
+  otherModel: string;
   systemPrompt: string;
   toolKeys: string[];
   memoryType: HarnessMemoryType;
@@ -49,6 +60,7 @@ export function newHarnessValues(defaultRoleName: string): HarnessFormValues {
   return {
     name: '',
     modelId: '',
+    otherModel: '',
     systemPrompt: '',
     toolKeys: [],
     memoryType: 'MANAGED',
@@ -61,10 +73,12 @@ export function newHarnessValues(defaultRoleName: string): HarnessFormValues {
 }
 
 export function harnessValuesFrom(harness: Harness): HarnessFormValues {
+  const { model } = harness;
+  const isOfBedrock = model?.provider === 'BEDROCK';
   return {
     name: harness.name,
-    // A model of another provider can only be replaced; the field then says which one it is
-    modelId: harness.model?.provider === 'BEDROCK' ? harness.model.modelId : '',
+    modelId: isOfBedrock ? model.modelId : '',
+    otherModel: model && !isOfBedrock ? formatModel(model) : '',
     systemPrompt: harness.systemPrompt,
     toolKeys: [...new Set(harness.tools.map(({ key }) => key))],
     memoryType: harness.memory?.type ?? 'DISABLED',
@@ -97,19 +111,20 @@ export function validateHarness(values: HarnessFormValues): HarnessFormErrors {
   };
 }
 
-/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+const MEMORY_FIELDS = ['memoryType', 'memoryArn'] as const;
+
+/** A setting that was stored when the form was `firstOpened` does not block another change. */
 export function validateHarnessChanges(
-  opened: Harness,
   values: HarnessFormValues,
+  firstOpened: HarnessFormValues,
 ): HarnessFormErrors {
-  const changed = changedFields(harnessValuesFrom(opened), values);
-  const errors = Object.entries(validateHarness(values)).filter(
-    ([field]) => field in changed || (field === 'memoryArn' && 'memoryType' in changed),
-  );
+  const errors = errorsOfChanges(validateHarness(values), values, firstOpened, {
+    memoryArn: MEMORY_FIELDS,
+  });
+  const hasNoLimit = firstOpened.maxTokens !== '' && values.maxTokens === '';
   return {
-    ...Object.fromEntries(errors),
-    // The service has no way to take a stored limit away
-    ...(changed.maxTokens === '' ? { maxTokens: limitError('') } : {}),
+    ...errors,
+    ...(hasNoLimit ? { maxTokens: 'The maximum can be changed but not removed.' } : {}),
   };
 }
 
@@ -126,10 +141,10 @@ function toTool(key: string): HarnessToolInput {
   return { type: key.slice(0, separator), ...(id ? { id } : {}) };
 }
 
-export function toCreateInput(values: HarnessFormValues, roleArn: string): CreateHarnessInput {
+export function toCreateInput(values: HarnessFormValues): WithRole<CreateHarnessInput> {
   return {
     name: values.name,
-    roleArn,
+    role: values.role,
     modelId: values.modelId.trim(),
     systemPrompt: values.systemPrompt,
     tools: values.toolKeys.map(toTool),
@@ -140,12 +155,11 @@ export function toCreateInput(values: HarnessFormValues, roleArn: string): Creat
   };
 }
 
-/** What the user changed since the form was opened. `role` still has to become an ARN. */
-export interface HarnessChanges extends UpdateHarnessInput {
-  role?: ServiceRoleChoice;
-}
-
-export function harnessChanges(opened: Harness, values: HarnessFormValues): HarnessChanges {
+/** What the user changed since the form was opened. */
+export function harnessChanges(
+  opened: Harness,
+  values: HarnessFormValues,
+): WithOptionalRole<UpdateHarnessInput> {
   const openedValues = harnessValuesFrom(opened);
   const changed = changedFields(openedValues, values);
   const add = values.toolKeys.filter((key) => !openedValues.toolKeys.includes(key)).map(toTool);
@@ -173,42 +187,35 @@ export function harnessChanges(opened: Harness, values: HarnessFormValues): Harn
   };
 }
 
-const MEMORY_TEXTS: Record<HarnessMemoryType, string> = {
-  MANAGED: 'a managed memory',
-  EXISTING: 'an existing memory',
-  DISABLED: 'no memory',
-};
-
-/** The user's changes on top of a harness that was changed elsewhere while the form was open. */
-export function rebaseHarnessValues(
-  opened: Harness,
-  values: HarnessFormValues,
-  stored: Harness,
-): Rebased<HarnessFormValues> {
-  const openedValues = harnessValuesFrom(opened);
-  const storedValues = harnessValuesFrom(stored);
-  const removed = openedValues.toolKeys.filter((key) => !values.toolKeys.includes(key));
-  const added = values.toolKeys.filter((key) => !openedValues.toolKeys.includes(key));
-  const rebased = rebaseForm(
-    openedValues,
-    values,
-    storedValues,
-    {
-      modelId: () => `Model ${formatModel(stored.model)}`,
-      systemPrompt: another('system prompt'),
-      memoryType: (type) => MEMORY_TEXTS[type],
-      memoryArn: named('Memory resource'),
-      role: storedRoleText,
-      maxIterations: named('Maximum iterations'),
-      maxTokens: named('Maximum tokens'),
-      timeout: named('Timeout'),
-    },
-    [{ kind: 'memoryType', fields: ['memoryArn'] }],
-  );
-  // Tools were added and removed one by one
-  const kept = storedValues.toolKeys.filter((key) => !removed.includes(key));
+/** The user's changes in a harness that was changed elsewhere while the form was open. */
+export function reapplyHarnessEdits(
+  opened: HarnessFormValues,
+  current: HarnessFormValues,
+  reopened: HarnessFormValues,
+): HarnessFormValues {
+  // Tools are added and removed one by one
+  const added = current.toolKeys.filter((key) => !opened.toolKeys.includes(key));
+  const removed = opened.toolKeys.filter((key) => !current.toolKeys.includes(key));
+  const kept = reopened.toolKeys.filter((key) => !removed.includes(key));
   return {
-    ...rebased,
-    values: { ...rebased.values, toolKeys: [...new Set([...kept, ...added])] },
+    ...reapplyFields(opened, current, reopened, [MEMORY_FIELDS]),
+    toolKeys: [...new Set([...kept, ...added])],
+  };
+}
+
+/**
+ * What the fields say, to name the stored values that a save replaces. The tools are left out: a
+ * save changes only those that the user added or removed.
+ */
+export function describeHarness(values: HarnessFormValues): FieldTexts {
+  return {
+    Model: values.modelId || values.otherModel,
+    'System prompt': values.systemPrompt,
+    Memory: MEMORY_LABELS[values.memoryType],
+    'Memory resource': values.memoryType === 'EXISTING' ? resourceId(values.memoryArn) : '',
+    'Service role': describeServiceRole(values.role),
+    'Maximum iterations': values.maxIterations,
+    'Maximum tokens': values.maxTokens,
+    Timeout: values.timeout,
   };
 }

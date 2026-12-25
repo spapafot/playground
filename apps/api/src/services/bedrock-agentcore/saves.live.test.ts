@@ -16,12 +16,15 @@ import {
   GetAgentRuntimeEndpointCommand,
   GetGatewayCommand,
   GetOauth2CredentialProviderCommand,
+  UpdateGatewayCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { CreateRoleCommand } from '@aws-sdk/client-iam';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
 import {
   deleteLiveRole,
   liveControlClient,
+  liveIamClient,
   sendLive,
   underscoreName,
   waitFor,
@@ -32,11 +35,23 @@ import type { GatewayDto } from './tools/gateways-service.js';
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
 const HTTP_CONFLICT = 409;
 const TEST_TIMEOUT_MS = 60_000;
 const IMAGE_V1 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-ac-saves:v1';
 const IMAGE_V2 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-ac-saves:v2';
 const DISCOVERY_URL = 'https://idp.example.com/.well-known/openid-configuration';
+const TRUST_POLICY = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [
+    {
+      Effect: 'Allow',
+      Principal: { Service: 'bedrock-agentcore.amazonaws.com' },
+      Action: 'sts:AssumeRole',
+    },
+  ],
+});
 /** A claim that no form has. */
 const TEAM_CLAIM: CustomClaimValidationType = {
   inboundTokenClaimName: 'team',
@@ -59,6 +74,34 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
   });
 
   afterAll(() => deleteLiveRole(roleName));
+
+  it('should delete only a service role that Playground made', async () => {
+    // Arrange
+    const newRole = uniqueName('lc-ac-refused-role');
+    const otherRole = uniqueName('lc-ac-other-role');
+    await liveIamClient().send(
+      new CreateRoleCommand({ RoleName: otherRole, AssumeRolePolicyDocument: TRUST_POLICY }),
+    );
+    try {
+      const created = await sendLive('/service-roles', 'POST', { roleName: newRole });
+
+      // Act
+      const deleted = await sendLive(`/service-roles/${newRole}`, 'DELETE');
+      const kept = await sendLive(`/service-roles/${otherRole}`, 'DELETE');
+
+      // Assert
+      expect(created.body).toMatchObject({ created: true });
+      expect(deleted.status).toBe(HTTP_NO_CONTENT);
+      expect(kept.status).toBe(HTTP_BAD_REQUEST);
+      const names = ((await sendLive('/service-roles')).body?.roles as { name: string }[]).map(
+        ({ name }) => name,
+      );
+      expect(names).not.toContain(newRole);
+      expect(names).toContain(otherRole);
+    } finally {
+      await deleteLiveRole(otherRole);
+    }
+  });
 
   it(
     'should keep the whole version of an agent and the version of its endpoint',
@@ -217,6 +260,22 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
         const saved = await sendLive(path, 'PATCH', { authorizer, loaded: opened });
         const afterAuthorizer = await readReady();
         const refused = await sendLive(path, 'PATCH', { authorizer, loaded: opened });
+        // JWT is switched off elsewhere, and the form saves its own authorization over that
+        await control.send(
+          new UpdateGatewayCommand({
+            gatewayIdentifier: gatewayId,
+            name: afterAuthorizer.name,
+            roleArn,
+            protocolType: 'MCP',
+            authorizerType: 'AWS_IAM',
+          }),
+        );
+        const switchedOff = await readLoaded();
+        const switchedOn = await sendLive(path, 'PATCH', {
+          authorizer: { ...authorizer, customClaims: opened.jwt?.customClaims },
+          loaded: switchedOff,
+        });
+        const afterSwitch = await readReady();
 
         // Assert
         expect(described.status, JSON.stringify(described.body)).toBe(HTTP_OK);
@@ -238,6 +297,11 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
         });
         expect(refused.status).toBe(HTTP_CONFLICT);
         expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(switchedOff).toEqual({ authorizerType: 'AWS_IAM', jwt: null });
+        expect(switchedOn.status, JSON.stringify(switchedOn.body)).toBe(HTTP_OK);
+        expect(afterSwitch.authorizerConfiguration).toMatchObject({
+          customJWTAuthorizer: { customClaims: [TEAM_CLAIM] },
+        });
       } finally {
         await control.send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }));
       }

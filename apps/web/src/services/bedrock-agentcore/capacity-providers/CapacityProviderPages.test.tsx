@@ -99,7 +99,7 @@ describe('CapacityProvidersPage', () => {
     await user.clear(description);
     await user.type(description, 'Mine');
     await save();
-    expect(await dialog.findByText(/It now has: another description\./)).toBeVisible();
+    expect(await dialog.findByText('Description: Theirs')).toBeVisible();
     await save();
 
     // Assert

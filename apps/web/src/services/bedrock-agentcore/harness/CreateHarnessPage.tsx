@@ -3,11 +3,10 @@ import Header from '@cloudscape-design/components/header';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { agentCorePaths } from '../agentcore-paths';
-import { resolveServiceRoleArn, suggestRoleName } from '../components/service-role';
+import { suggestRoleName } from '../components/service-role';
 import {
   type HarnessFormValues,
   newHarnessValues,
@@ -28,30 +27,17 @@ export function CreateHarnessPage() {
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [values, setValues] = useState<HarnessFormValues>(() => newHarnessValues(defaultRoleName));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateHarness(values);
 
   function change(changes: Partial<HarnessFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some(Boolean)) return;
-    let roleArn: string;
-    setIsCreatingRole(true);
-    try {
-      roleArn = await resolveServiceRoleArn(values.role);
-      // A retry after a failed create reuses the role instead of creating it again
-      if (values.role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    } finally {
-      setIsCreatingRole(false);
-    }
-    createHarness.mutate(toCreateInput(values, roleArn), {
+    createHarness.mutate(toCreateInput(values), {
       onSuccess: (harness) => {
         notify({ type: 'success', content: `Harness ${harness.name} created.` });
         navigate(harnessPaths.harness(harness.id));
@@ -61,7 +47,7 @@ export function CreateHarnessPage() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={
           <Header
@@ -74,7 +60,7 @@ export function CreateHarnessPage() {
         actions={
           <FormActions
             submitLabel="Create harness"
-            isSubmitting={isCreatingRole || createHarness.isPending}
+            isSubmitting={createHarness.isPending}
             onCancel={() => navigate(agentCorePaths.agents)}
           />
         }

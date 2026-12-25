@@ -352,6 +352,7 @@ describe('AgentCore tools routes', () => {
             allowedClients: ['client-1'],
             allowedScopes: [],
             customClaims: [],
+            advertisedScopeMapping: {},
           },
         },
       });
@@ -399,6 +400,7 @@ describe('AgentCore tools routes', () => {
           customClaims: [
             { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
           ],
+          advertisedScopeMapping: {},
         },
       };
       const authorizer = {
@@ -459,6 +461,50 @@ describe('AgentCore tools routes', () => {
             allowedClients: ['client-2'],
             allowedScopes: ['read'],
             customClaims: [STORED_CLAIM],
+          },
+        });
+      });
+
+      it('should put back the claims of the form when JWT was switched off elsewhere', async () => {
+        // Arrange
+        controlMock.on(GetGatewayCommand).resolves(gatewayResponse({ authorizerType: 'AWS_IAM' }));
+        const groups = {
+          name: 'groups',
+          valueType: 'STRING_ARRAY',
+          operator: 'CONTAINS_ANY',
+          values: ['admins', 'support'],
+        };
+
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer: {
+            ...authorizer,
+            customClaims: [...LOADED.jwt.customClaims, groups],
+            advertisedScopeMapping: { read: 'orders/read' },
+          },
+          loaded: { authorizerType: 'AWS_IAM', jwt: null },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.authorizerConfiguration).toEqual({
+          customJWTAuthorizer: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudience: undefined,
+            allowedClients: ['client-2'],
+            allowedScopes: ['read'],
+            customClaims: [
+              STORED_CLAIM,
+              {
+                inboundTokenClaimName: 'groups',
+                inboundTokenClaimValueType: 'STRING_ARRAY',
+                authorizingClaimMatchValue: {
+                  claimMatchValue: { matchValueStringList: ['admins', 'support'] },
+                  claimMatchOperator: 'CONTAINS_ANY',
+                },
+              },
+            ],
+            advertisedScopeMapping: { read: 'orders/read' },
           },
         });
       });

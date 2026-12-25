@@ -3,6 +3,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
 import {
+  saveWithOptionalRole,
+  saveWithRole,
+  type WithOptionalRole,
+  type WithRole,
+} from '../components/service-role';
+import {
   createBrowser,
   createBrowserProfile,
   createConfigurationBundle,
@@ -41,6 +47,8 @@ import type {
   ConfigurationBundle,
   ConfigurationBundleSummary,
   ConfigurationBundleVersion,
+  CreateBrowserInput,
+  CreateGatewayInput,
   CreateTargetInput,
   Gateway,
   GatewaySummary,
@@ -104,7 +112,15 @@ export function useBrowser(id: string): UseQueryResult<Browser, ApiError> {
 }
 
 export function useCreateBrowser() {
-  return useAgentCoreMutation(createBrowser, () => [BROWSERS_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithOptionalRole<CreateBrowserInput, 'executionRoleArn'>) =>
+      saveWithOptionalRole(
+        role,
+        (executionRoleArn) => createBrowser({ ...input, executionRoleArn }),
+        { recordingS3Uri: input.recordingS3Uri },
+      ),
+    () => [BROWSERS_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useDeleteBrowser() {
@@ -171,12 +187,17 @@ export function useGateway(id: string): UseQueryResult<Gateway, ApiError> {
 
 /** A new role shows up in the service role picker of every AgentCore form. */
 export function useCreateGateway() {
-  return useAgentCoreMutation(createGateway, () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateGatewayInput>) =>
+      saveWithRole(role, (roleArn) => createGateway({ ...input, roleArn })),
+    () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateGateway(id: string) {
   return useAgentCoreMutation(
-    (input: UpdateGatewayInput) => updateGateway(id, input),
+    ({ role, ...input }: WithOptionalRole<UpdateGatewayInput>) =>
+      saveWithOptionalRole(role, (roleArn) => updateGateway(id, { ...input, roleArn })),
     () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles],
   );
 }

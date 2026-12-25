@@ -3,15 +3,14 @@ import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import type { ApiError } from '../../../../api/client';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { suggestRoleName } from '../../components/service-role';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useCreateMemory } from '../identity-memory-queries';
 import {
@@ -35,7 +34,6 @@ export function CreateMemoryPage() {
     initialCreateValues(defaultRoleName),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateMemoryForm(values);
   const shownErrors = hasSubmitted ? errors : null;
 
@@ -43,27 +41,11 @@ export function CreateMemoryPage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMemoryFormErrors(errors)) return;
-    let executionRoleArn: string | undefined;
-    if (values.useExecutionRole) {
-      setIsCreatingRole(true);
-      try {
-        executionRoleArn = await resolveServiceRoleArn(values.serviceRole);
-        // A retry after a failed create reuses the role instead of creating it again
-        if (values.serviceRole.mode === 'new') {
-          change({ serviceRole: { mode: 'existing', roleArn: executionRoleArn } });
-        }
-      } catch (error) {
-        reportError(error as ApiError, 'Failed to create the execution role');
-        return;
-      } finally {
-        setIsCreatingRole(false);
-      }
-    }
-    createMemory.mutate(toCreateMemoryInput(values, executionRoleArn), {
+    createMemory.mutate(toCreateMemoryInput(values), {
       onSuccess: (memory) => {
         notify({ type: 'success', content: `Memory ${memory.name} is being created.` });
         navigate(identityMemoryPaths.memoryDetails(memory.id));
@@ -73,7 +55,7 @@ export function CreateMemoryPage() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={
           <Header
@@ -87,7 +69,7 @@ export function CreateMemoryPage() {
         actions={
           <FormActions
             submitLabel="Create memory"
-            isSubmitting={isCreatingRole || createMemory.isPending}
+            isSubmitting={createMemory.isPending}
             onCancel={() => navigate(identityMemoryPaths.memory)}
           />
         }

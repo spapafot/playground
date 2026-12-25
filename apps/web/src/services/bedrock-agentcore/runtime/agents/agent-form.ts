@@ -1,10 +1,9 @@
 import { changedFields } from '../../../../utils/changed-fields';
+import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
 import { capacityProviderId } from '../../capacity-providers/capacity-format';
 import {
   type AuthorizerInput,
-  authorizerText,
-  JWT_FIELDS,
-  JWT_TEXTS,
+  describeAuthorizer,
   type JwtFormErrors,
   type JwtFormValues,
   jwtFormValues,
@@ -12,11 +11,11 @@ import {
   toJwtAuthorizerInput,
   validateJwt,
 } from '../../components/jwt-authorizer';
-import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
 import {
+  describeServiceRole,
   type ServiceRoleChoice,
   serviceRoleError,
-  storedRoleText,
+  type WithRole,
 } from '../../components/service-role';
 import {
   NO_VPC_ERRORS,
@@ -40,8 +39,8 @@ import {
   type AgentSourceErrors,
   type AgentSourceValues,
   agentSourceValues,
+  describeAgentSource,
   NO_SOURCE_ERRORS,
-  rebaseAgentSource,
   toAgentSource,
   validateAgentSource,
 } from './agent-source';
@@ -163,23 +162,28 @@ function descriptionError(description: string): string | null {
     : null;
 }
 
-function variableKeyErrors(variables: readonly EnvironmentVariableDraft[]): (string | null)[] {
-  return variables.map((variable, index) => {
-    const key = variable.key.trim();
+/** The keys to save. A stored key can have a space at its start or end, which has to stay. */
+function variableKeys(
+  variables: readonly EnvironmentVariableDraft[],
+  storedKeys: readonly string[],
+): string[] {
+  return variables.map(({ key }) => (storedKeys.includes(key) ? key : key.trim()));
+}
+
+function variableKeyErrors(keys: readonly string[]): (string | null)[] {
+  return keys.map((key, index) => {
     if (!key) return 'Enter a key.';
     if (key.length > MAX_VARIABLE_KEY_LENGTH) return 'Use up to 100 characters.';
-    const isRepeated = variables.some(
-      (other, otherIndex) => otherIndex < index && other.key.trim() === key,
-    );
-    return isRepeated ? 'Keys must be unique.' : null;
+    return keys.indexOf(key) < index ? 'Keys must be unique.' : null;
   });
 }
 
 function variableErrors(
   variables: readonly EnvironmentVariableDraft[],
+  storedKeys: readonly string[] = [],
 ): Pick<AgentFormErrors, 'variableKeys' | 'variableValues'> {
   return {
-    variableKeys: variableKeyErrors(variables),
+    variableKeys: variableKeyErrors(variableKeys(variables, storedKeys)),
     variableValues: variables.map((variable) =>
       variable.value.length > MAX_VARIABLE_VALUE_LENGTH ? 'Use up to 5,000 characters.' : null,
     ),
@@ -189,6 +193,21 @@ function variableErrors(
 function secondsError(text: string): string | null {
   const isValid = WHOLE_NUMBER_PATTERN.test(text) && Number(text) >= MIN_LIFECYCLE_SECONDS;
   return isValid ? null : 'Enter a whole number of 60 or more.';
+}
+
+function sessionTimeErrors(
+  values: AgentFormValues,
+): Pick<AgentFormErrors, 'idleSessionTimeout' | 'maxLifetime'> {
+  const idleSessionTimeout = secondsError(values.idleSessionTimeout);
+  const maxLifetime = secondsError(values.maxLifetime);
+  const isTooLong =
+    !idleSessionTimeout &&
+    !maxLifetime &&
+    Number(values.idleSessionTimeout) > Number(values.maxLifetime);
+  return {
+    idleSessionTimeout: isTooLong ? 'Enter at most the maximum lifetime.' : idleSessionTimeout,
+    maxLifetime,
+  };
 }
 
 export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
@@ -201,8 +220,7 @@ export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
     authorizer:
       values.authorizer.type === 'CUSTOM_JWT' ? validateJwt(values.authorizer) : NO_JWT_ERRORS,
     ...variableErrors(values.environmentVariables),
-    idleSessionTimeout: secondsError(values.idleSessionTimeout),
-    maxLifetime: secondsError(values.maxLifetime),
+    ...sessionTimeErrors(values),
   };
 }
 
@@ -212,8 +230,12 @@ export function hasAgentFormErrors(errors: AgentFormErrors): boolean {
   );
 }
 
-function toVariables(drafts: readonly EnvironmentVariableDraft[]): Record<string, string> {
-  return Object.fromEntries(drafts.map((variable) => [variable.key.trim(), variable.value]));
+function toVariables(
+  drafts: readonly EnvironmentVariableDraft[],
+  storedKeys: readonly string[] = [],
+): Record<string, string> {
+  const keys = variableKeys(drafts, storedKeys);
+  return Object.fromEntries(drafts.map(({ value }, index) => [keys[index], value]));
 }
 
 function toNetwork({ mode, subnetIds, securityGroupIds }: AgentNetworkValues): AgentNetworkInput {
@@ -226,14 +248,12 @@ function toAuthorizer(values: AgentAuthorizerValues): AuthorizerInput {
     : { type: 'AWS_IAM' };
 }
 
-/** `stored` is the version that the update form changes. */
 function toSettings(
   values: AgentFormValues,
-  stored?: AgentRuntime,
 ): Omit<AgentRuntimeConfigurationInput, 'roleArn' | 'environmentVariables'> {
   return {
     description: values.description,
-    source: toAgentSource(values.source, stored?.code?.entryPoint),
+    source: toAgentSource(values.source),
     network: toNetwork(values.network),
     serverProtocol: values.serverProtocol,
     authorizer: toAuthorizer(values.authorizer),
@@ -244,13 +264,12 @@ function toSettings(
 
 export function toConfigurationInput(
   values: AgentFormValues,
-  roleArn: string,
-): Omit<CreateAgentRuntimeInput, 'name' | 'tags'> {
+): Omit<WithRole<CreateAgentRuntimeInput>, 'name' | 'tags'> {
   const { capacityProviderArn } = values;
   return {
     ...toSettings(values),
     ...(capacityProviderArn ? { capacityProviderArn } : {}),
-    roleArn,
+    role: values.role,
     environmentVariables: toVariables(values.environmentVariables),
   };
 }
@@ -277,140 +296,99 @@ export function agentChanges(opened: AgentRuntime, values: AgentFormValues): Age
   const hasOtherProvider = values.capacityProviderArn !== openedValues.capacityProviderArn;
   const environmentVariables = variableChanges(
     opened.environmentVariables,
-    toVariables(values.environmentVariables),
+    toVariables(values.environmentVariables, Object.keys(opened.environmentVariables)),
   );
   return {
-    ...changedFields(toSettings(openedValues, opened), toSettings(values, opened)),
+    ...changedFields(toSettings(openedValues), toSettings(values)),
     ...(role ? { role } : {}),
     ...(hasOtherProvider ? { capacityProviderArn: values.capacityProviderArn || null } : {}),
     ...(environmentVariables ? { environmentVariables } : {}),
   };
 }
 
-/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+/**
+ * Checks what the user changed since the form was `firstOpened`: a value that was stored then does
+ * not block another change. `stored` is the version that the save changes.
+ */
 export function validateAgentChanges(
-  opened: AgentRuntime,
   values: AgentFormValues,
+  firstOpened: AgentFormValues,
+  stored: AgentRuntime,
 ): AgentFormErrors {
-  const changes = agentChanges(opened, values);
-  const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = changes;
+  const typed = changedFields(firstOpened, values);
+  const errors = validateAgentForm(values);
+  const hasTypedTimes = 'idleSessionTimeout' in typed || 'maxLifetime' in typed;
   return {
     name: null,
-    description: descriptionError(changes.description ?? ''),
-    source: changes.source
-      ? validateAgentSource(values.source, opened.code?.entryPoint)
-      : NO_SOURCE_ERRORS,
-    role: changes.role ? serviceRoleError(changes.role) : null,
-    network: changes.network?.mode === 'VPC' ? validateVpc(values.network) : NO_VPC_ERRORS,
-    authorizer:
-      changes.authorizer?.type === 'CUSTOM_JWT'
-        ? validateJwt(values.authorizer, opened.jwt?.customClaims)
-        : NO_JWT_ERRORS,
+    description: typed.description === undefined ? null : errors.description,
+    source: typed.source ? errors.source : NO_SOURCE_ERRORS,
+    role: typed.role ? errors.role : null,
+    network: typed.network ? errors.network : NO_VPC_ERRORS,
+    authorizer: typed.authorizer ? errors.authorizer : NO_JWT_ERRORS,
     // An empty or repeated key would be lost in the changes
-    ...variableErrors(values.environmentVariables),
-    idleSessionTimeout:
-      idleSessionTimeoutSeconds === undefined ? null : secondsError(values.idleSessionTimeout),
-    maxLifetime: maxLifetimeSeconds === undefined ? null : secondsError(values.maxLifetime),
+    ...variableErrors(values.environmentVariables, Object.keys(stored.environmentVariables)),
+    idleSessionTimeout: hasTypedTimes ? errors.idleSessionTimeout : null,
+    maxLifetime: hasTypedTimes ? errors.maxLifetime : null,
   };
 }
 
-/** `roleArn` is the role of `changes.role`, which can be a new one. */
-export function toUpdateInput(
+/** The changes with the units as the form was opened with them. */
+export function toAgentSettings(
   opened: AgentRuntime,
-  { role, ...settings }: AgentChanges,
-  roleArn: string | undefined,
-): UpdateAgentRuntimeInput {
+  settings: Omit<AgentChanges, 'role'>,
+): Omit<UpdateAgentRuntimeInput, 'roleArn'> {
   const { containerUri, code, networkMode, vpc, jwt, capacityProviderArn } = opened;
   const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
   const hasNewTimes =
     settings.idleSessionTimeoutSeconds !== undefined || settings.maxLifetimeSeconds !== undefined;
-  // Only the names: the value of a variable can be a secret
-  const variableNames = Object.keys(settings.environmentVariables?.set ?? {}).filter((key) =>
-    Object.hasOwn(opened.environmentVariables, key),
-  );
   const loaded = {
     ...(settings.source ? { source: { containerUri, code } } : {}),
     ...(settings.network ? { network: { networkMode, vpc } } : {}),
     ...(settings.authorizer ? { jwt } : {}),
     ...(hasNewTimes ? { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } } : {}),
     ...(settings.capacityProviderArn === undefined ? {} : { capacityProviderArn }),
-    ...(variableNames.length > 0 ? { variableNames } : {}),
   };
-  return {
-    ...settings,
-    ...(role ? { roleArn } : {}),
-    ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
-  };
-}
-
-function networkText({ mode, subnetIds, securityGroupIds }: AgentNetworkValues): string {
-  const text = `Network mode ${formatNetworkMode(mode)}`;
-  return mode === 'VPC'
-    ? `${text} with ${named('Subnets')(subnetIds)} and ${named('Security groups')(securityGroupIds)}`
-    : text;
-}
-
-/** Each variable stands for itself. The texts leave the values out, as one can be a secret. */
-function rebaseVariables(
-  opened: Readonly<Record<string, string>>,
-  edited: Readonly<Record<string, string>>,
-  stored: Readonly<Record<string, string>>,
-): Rebased<Record<string, string>> {
-  const { set, remove } = variableChanges(opened, edited) ?? { set: {}, remove: [] };
-  const kept = Object.entries(stored).filter(([key]) => !remove.includes(key));
-  const values = { ...Object.fromEntries(kept), ...set };
-  const replaced = [...Object.keys(set), ...remove]
-    .filter((key) => stored[key] !== opened[key] && stored[key] !== values[key])
-    .map((key) =>
-      Object.hasOwn(stored, key)
-        ? `another value of the environment variable ${key}`
-        : `no environment variable ${key}`,
-    );
-  return { values, replaced };
+  return { ...settings, ...(Object.keys(loaded).length > 0 ? { loaded } : {}) };
 }
 
 /**
- * The user's changes on top of a version that was saved elsewhere while the form was open, so the
- * next save puts back nothing that the user did not enter.
+ * The values of a form whose agent was changed elsewhere, with what the user changed. The source,
+ * the network and the authorizer are one value each, so they stay in one piece.
  */
-export function rebaseAgentValues(
-  opened: AgentRuntime,
-  values: AgentFormValues,
-  stored: AgentRuntime,
-): Rebased<AgentFormValues> {
-  const openedValues = agentValuesFrom(opened);
-  const storedValues = agentValuesFrom(stored);
-  const settings = rebaseForm(openedValues, values, storedValues, {
-    description: another('description'),
-    role: storedRoleText,
-    // Security groups belong to the VPC of the subnets, so the network stays in one piece
-    network: networkText,
-    serverProtocol: (protocol) => `Server protocol ${formatServerProtocol(protocol)}`,
-    idleSessionTimeout: named('Idle session timeout'),
-    maxLifetime: named('Maximum lifetime'),
-    capacityProviderArn: (arn) =>
-      arn ? `Capacity provider ${capacityProviderId(arn)}` : 'no capacity provider',
-  });
-  const source = rebaseAgentSource(openedValues.source, values.source, storedValues.source);
-  const authorizer = rebaseForm(
-    openedValues.authorizer,
-    values.authorizer,
-    storedValues.authorizer,
-    { type: authorizerText, ...JWT_TEXTS },
-    [{ kind: 'type', fields: JWT_FIELDS }],
-  );
-  const variables = rebaseVariables(
-    opened.environmentVariables,
-    toVariables(values.environmentVariables),
-    stored.environmentVariables,
-  );
+export function reapplyAgentEdits(
+  opened: AgentFormValues,
+  current: AgentFormValues,
+  reopened: AgentFormValues,
+): AgentFormValues {
   return {
-    values: {
-      ...settings.values,
-      source: source.values,
-      authorizer: authorizer.values,
-      environmentVariables: toVariableDrafts(variables.values),
-    },
-    replaced: [settings, source, authorizer, variables].flatMap(({ replaced }) => replaced),
+    ...reapplyFields(opened, current, reopened, [['idleSessionTimeout', 'maxLifetime']]),
+    environmentVariables: reapplyEntries(
+      opened.environmentVariables,
+      current.environmentVariables,
+      reopened.environmentVariables,
+      ({ key }) => key,
+    ),
+  };
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeAgent(values: AgentFormValues): FieldTexts {
+  const { network, capacityProviderArn } = values;
+  const isInVpc = network.mode === 'VPC';
+  return {
+    Description: values.description,
+    ...describeAgentSource(values.source),
+    'Service role': describeServiceRole(values.role),
+    'Network mode': formatNetworkMode(network.mode),
+    Subnets: isInVpc ? network.subnetIds.join(', ') : '',
+    'Security groups': isInVpc ? network.securityGroupIds.join(', ') : '',
+    'Server protocol': formatServerProtocol(values.serverProtocol),
+    ...describeAuthorizer(values.authorizer.type, values.authorizer),
+    'Idle session timeout': values.idleSessionTimeout,
+    'Maximum lifetime': values.maxLifetime,
+    'Capacity provider': capacityProviderArn ? capacityProviderId(capacityProviderArn) : '',
+    ...Object.fromEntries(
+      values.environmentVariables.map(({ key, value }) => [`Environment variable ${key}`, value]),
+    ),
   };
 }

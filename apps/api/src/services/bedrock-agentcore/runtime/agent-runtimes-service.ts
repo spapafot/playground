@@ -21,7 +21,7 @@ import {
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
-import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import {
   type AuthorizerInput,
@@ -35,6 +35,10 @@ import { withoutKeys } from '../shared/without-keys.js';
 /** The protocols the SDK offers; the emulator accepts each of them. */
 export const SERVER_PROTOCOLS = ['HTTP', 'MCP', 'A2A', 'AGUI'] as const;
 export type ServerProtocolName = (typeof SERVER_PROTOCOLS)[number];
+
+export const SESSION_TIMES_MESSAGE =
+  'The idle session timeout cannot be longer than the maximum lifetime.';
+const HTTP_BAD_REQUEST = 400;
 
 /** The name the service gives the endpoint every agent runtime is created with. */
 export const DEFAULT_ENDPOINT_NAME = 'DEFAULT';
@@ -117,8 +121,14 @@ export type AgentSourceInput =
 export type AgentNetworkInput =
   { mode: 'PUBLIC' } | { mode: 'VPC'; subnetIds: string[]; securityGroupIds: string[] };
 
+/** Omitted: the service's default, or the stored time. */
+interface SessionTimes {
+  idleSessionTimeoutSeconds?: number;
+  maxLifetimeSeconds?: number;
+}
+
 /** What a new agent is made of. */
-export interface AgentRuntimeConfigurationInput {
+export interface AgentRuntimeConfigurationInput extends SessionTimes {
   description?: string;
   source: AgentSourceInput;
   roleArn: string;
@@ -126,9 +136,6 @@ export interface AgentRuntimeConfigurationInput {
   serverProtocol: ServerProtocolName;
   authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
-  /** Omitted: the service's default. */
-  idleSessionTimeoutSeconds?: number;
-  maxLifetimeSeconds?: number;
 }
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
@@ -154,8 +161,6 @@ export interface LoadedAgentSettings {
   /** The idle timeout has to fit into the lifetime. */
   sessionTimes?: unknown;
   capacityProviderArn?: string | null;
-  /** Names of the variables that the user changed and the agent had. Never their values. */
-  variableNames?: string[];
 }
 
 /** Only what the user changed; the new version keeps everything else of the current one. */
@@ -327,7 +332,7 @@ function toNetworkConfiguration(
 
 /** Undefined when neither time is set, so a new agent gets the service's defaults. */
 function toLifecycleConfiguration(
-  input: Pick<AgentRuntimeConfigurationInput, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>,
+  input: SessionTimes,
   stored?: LifecycleConfiguration,
 ): LifecycleConfiguration | undefined {
   const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = input;
@@ -495,10 +500,29 @@ function assertLoadedSettings(
     const subject = `The capacity provider of agent ${name}`;
     assertLoadedState(subject, loaded.capacityProviderArn, capacityProviderArn);
   }
-  // A variable that was removed elsewhere does not come back because its value was edited here
-  if (loaded.variableNames?.some((key) => !Object.hasOwn(dto.environmentVariables, key))) {
-    throw changedSinceOpenedError(`The environment variables of agent ${name}`);
-  }
+}
+
+/** A session cannot be idle for longer than it lives. */
+export function isIdleWithinLifetime(times: SessionTimes): boolean {
+  const { idleSessionTimeoutSeconds: idle, maxLifetimeSeconds: lifetime } = times;
+  return idle === undefined || lifetime === undefined || idle <= lifetime;
+}
+
+/** The user can change one of the times: it has to fit to the other one as it is stored. */
+function assertSessionTimes(
+  { lifecycleConfiguration: stored }: GetAgentRuntimeCommandOutput,
+  { idleSessionTimeoutSeconds, maxLifetimeSeconds }: SessionTimes,
+): void {
+  if (idleSessionTimeoutSeconds === undefined && maxLifetimeSeconds === undefined) return;
+  const times = {
+    idleSessionTimeoutSeconds: idleSessionTimeoutSeconds ?? stored?.idleRuntimeSessionTimeout,
+    maxLifetimeSeconds: maxLifetimeSeconds ?? stored?.maxLifetime,
+  };
+  if (isIdleWithinLifetime(times)) return;
+  throw Object.assign(new Error(SESSION_TIMES_MESSAGE), {
+    name: 'ValidationException',
+    $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
+  });
 }
 
 /** Creates the next version; the answer is that new version. */
@@ -509,6 +533,7 @@ export async function updateAgentRuntime(
 ): Promise<AgentRuntimeDto> {
   const current = await context.control().send(new GetAgentRuntimeCommand({ agentRuntimeId: id }));
   assertLoadedSettings(current, input);
+  assertSessionTimes(current, input);
   await context.control().send(new UpdateAgentRuntimeCommand(toUpdateRequest(id, current, input)));
   return getAgentRuntime(context, id);
 }

@@ -228,6 +228,8 @@ describe('DeployAgentPage', () => {
           allowedAudiences: [],
           allowedClients: ['app'],
           allowedScopes: [],
+          customClaims: [],
+          advertisedScopeMapping: {},
         },
         idleSessionTimeoutSeconds: 120,
       },

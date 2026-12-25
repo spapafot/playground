@@ -4,8 +4,8 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import {
-  type CustomClaim,
-  formatCustomClaim,
+  formatAdvertisedScopes,
+  formatCustomClaims,
   type JwtFormErrors,
   type JwtFormValues,
 } from './jwt-authorizer';
@@ -17,17 +17,11 @@ interface JwtAuthorizerFieldsProps {
   onChange: (changes: Partial<JwtFormValues>) => void;
   /** Shown once the form was submitted. */
   errors: JwtFormErrors | null;
-  /** The claims of the authorizer that the form edits. */
-  keptClaims?: readonly CustomClaim[];
 }
 
 /** Built without a capture: how a gateway or an agent checks the token of a caller. */
-export function JwtAuthorizerFields({
-  values,
-  onChange,
-  errors,
-  keptClaims = [],
-}: JwtAuthorizerFieldsProps) {
+export function JwtAuthorizerFields({ values, onChange, errors }: JwtAuthorizerFieldsProps) {
+  const advertisedScopes = formatAdvertisedScopes(values.advertisedScopeMapping);
   return (
     <SpaceBetween size="l">
       <FormField
@@ -68,10 +62,16 @@ export function JwtAuthorizerFields({
           onChange={({ detail }) => onChange({ allowedScopes: detail.value })}
         />
       </FormField>
-      {keptClaims.length > 0 && (
+      {values.customClaims.length > 0 && (
         <Alert type="info">
-          A token must also have these claims: {keptClaims.map(formatCustomClaim).join('; ')}. This
-          form cannot change them, and saving keeps them.
+          A token must also have these claims: {formatCustomClaims(values.customClaims)}. This form
+          cannot change them, and saving keeps them.
+        </Alert>
+      )}
+      {advertisedScopes && (
+        <Alert type="info">
+          Clients see other names for these scopes: {advertisedScopes}. This form cannot change
+          them, and saving keeps them.
         </Alert>
       )}
     </SpaceBetween>

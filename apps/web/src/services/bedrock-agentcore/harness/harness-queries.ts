@@ -2,6 +2,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import {
+  saveWithOptionalRole,
+  saveWithRole,
+  type WithOptionalRole,
+  type WithRole,
+} from '../components/service-role';
 import { isTransitional } from '../runtime/runtime-format';
 import {
   createHarness,
@@ -10,7 +16,12 @@ import {
   listHarnesses,
   updateHarness,
 } from './harness-api';
-import type { Harness, HarnessSummary, UpdateHarnessInput } from './harness-types';
+import type {
+  CreateHarnessInput,
+  Harness,
+  HarnessSummary,
+  UpdateHarnessInput,
+} from './harness-types';
 
 const TRANSITION_REFRESH_MS = 2000;
 
@@ -42,16 +53,17 @@ export function useHarness(id: string, enabled = true): UseQueryResult<Harness, 
 
 /** The service can make or keep a memory for a harness, so the memories are read again too. */
 export function useCreateHarness() {
-  return useAgentCoreMutation(createHarness, () => [
-    harnessKeys.list,
-    agentCoreKeys.serviceRoles,
-    agentCoreKeys.area('memories'),
-  ]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateHarnessInput>) =>
+      saveWithRole(role, (roleArn) => createHarness({ ...input, roleArn })),
+    () => [harnessKeys.list, agentCoreKeys.serviceRoles, agentCoreKeys.area('memories')],
+  );
 }
 
 export function useUpdateHarness(id: string) {
   return useAgentCoreMutation(
-    (input: UpdateHarnessInput) => updateHarness(id, input),
+    ({ role, ...input }: WithOptionalRole<UpdateHarnessInput>) =>
+      saveWithOptionalRole(role, (roleArn) => updateHarness(id, { ...input, roleArn })),
     () => [
       harnessKeys.harness(id),
       harnessKeys.list,

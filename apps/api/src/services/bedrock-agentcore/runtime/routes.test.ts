@@ -609,6 +609,35 @@ describe('AgentCore runtime routes', () => {
         });
       });
 
+      it('should refuse an idle time that is longer than the stored lifetime', async () => {
+        // Arrange: the stored lifetime is 3600 seconds
+        mockCurrent();
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          idleSessionTimeoutSeconds: 3601,
+          loaded: {
+            sessionTimes: { idleSessionTimeoutSeconds: 300, maxLifetimeSeconds: 3600 },
+          },
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(response.body?.error).toMatchObject({
+          message: 'The idle session timeout cannot be longer than the maximum lifetime.',
+        });
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should save a variable that was removed elsewhere, as its new value was typed', async () => {
+        mockCurrent({ environmentVariables: { STAGE: 'dev' } });
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          environmentVariables: { set: { MODEL: 'sonnet' } },
+        });
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.environmentVariables).toEqual({ STAGE: 'dev', MODEL: 'sonnet' });
+      });
+
       it('should change the capacity provider and keep its privilege mode', async () => {
         // Arrange
         const operatingSystemConfiguration = { linux: { privilegeMode: 'PRIVILEGED' as const } };
@@ -691,14 +720,6 @@ describe('AgentCore runtime routes', () => {
             loaded: { sessionTimes: { idleSessionTimeoutSeconds: 1, maxLifetimeSeconds: 2 } },
           },
           `The session times of agent ${RUNTIME_NAME} changed since you opened this page.`,
-        ],
-        [
-          'value of a variable that was removed',
-          {
-            environmentVariables: { set: { GONE: 'new' } },
-            loaded: { variableNames: ['GONE'] },
-          },
-          `The environment variables of agent ${RUNTIME_NAME} changed since you opened this page.`,
         ],
       ])(
         'should refuse a new %s that was built from an old one',

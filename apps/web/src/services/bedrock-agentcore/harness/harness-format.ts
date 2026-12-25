@@ -56,6 +56,11 @@ export function formatMemory(memory: HarnessMemory | null): string {
   }
 }
 
+/** The ID of the memory that the service made for the harness and keeps for it. */
+export function managedMemoryId(memory: HarnessMemory | null | undefined): string | null {
+  return memory?.type === 'MANAGED' && memory.arn ? resourceId(memory.arn) : null;
+}
+
 export function formatTruncation(strategy: string | null): string {
   return strategy ? (TRUNCATION_STRATEGIES[strategy] ?? strategy) : EMPTY_VALUE;
 }

@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { another, named, type Rebased, rebaseForm } from '../components/rebase-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { formatLevel } from './evaluations-format';
 import type {
   CreateEvaluatorInput,
@@ -220,7 +220,7 @@ export function evaluatorFormValues(evaluator: Evaluator): EvaluatorFormValues {
     name: evaluator.name,
     description: evaluator.description ?? '',
     level: (evaluator.level ?? EMPTY_EVALUATOR_FORM.level) as EvaluatorLevel,
-    kind: lambda ? 'LAMBDA' : 'JUDGE',
+    kind: kindOf(evaluator),
     instructions: judge?.instructions ?? '',
     modelId: judge?.modelId ?? '',
     maxTokens: numberText(judge?.maxTokens),
@@ -237,6 +237,10 @@ export function evaluatorFormValues(evaluator: Evaluator): EvaluatorFormValues {
   };
 }
 
+function kindOf({ lambda }: Evaluator): EvaluatorKind {
+  return lambda ? 'LAMBDA' : 'JUDGE';
+}
+
 /** Null when the user changed nothing. */
 export function evaluatorChanges(
   opened: Evaluator,
@@ -245,8 +249,15 @@ export function evaluatorChanges(
   const openedValues = evaluatorFormValues(opened);
   const { description, level } = changedFields(openedValues, values);
   const isJudge = values.kind === 'JUDGE';
-  const judge = isJudge ? changedFields(toJudge(openedValues), toJudge(values)) : {};
-  const lambda = isJudge ? {} : changedFields(toLambda(openedValues), toLambda(values));
+  // An evaluator that became one of the other kind elsewhere needs every setting of this one
+  const isOtherKind = values.kind !== openedValues.kind;
+  const [judgeInput, lambdaInput] = [toJudge(values), toLambda(values)];
+  const judgeChanges = isOtherKind ? judgeInput : changedFields(toJudge(openedValues), judgeInput);
+  const lambdaChanges = isOtherKind
+    ? lambdaInput
+    : changedFields(toLambda(openedValues), lambdaInput);
+  const judge = isJudge ? judgeChanges : {};
+  const lambda = isJudge ? {} : lambdaChanges;
   const changes = {
     ...(description === undefined ? {} : { description }),
     ...(level === undefined ? {} : { level }),
@@ -257,15 +268,25 @@ export function evaluatorChanges(
   return { ...changes, loaded: { updatedAt: opened.updatedAt } };
 }
 
-/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+/**
+ * Checks what the user changed since the form was `firstOpened`: a setting that was stored then
+ * does not block another change. `stored` is the evaluator that the save changes.
+ */
 export function validateEvaluatorChanges(
-  opened: Evaluator,
   values: EvaluatorFormValues,
+  firstOpened: EvaluatorFormValues,
+  stored: Evaluator,
 ): EvaluatorFormErrors {
-  const errors = validateEvaluatorForm(values);
-  const changed = changedFields(evaluatorFormValues(opened), values);
+  const errors = { ...validateEvaluatorForm(values), name: undefined };
+  const changed = changedFields(firstOpened, values);
+  const description =
+    changed.description === ''
+      ? 'The service cannot remove a description. Enter another one.'
+      : errors.description;
+  // An evaluator that became one of the other kind elsewhere gets all settings of the form
+  if (values.kind !== kindOf(stored)) return { ...errors, description };
   const hasNewScale = 'scaleType' in changed || 'ratingLevels' in changed;
-  const { ratingLevels, scale, ...fieldErrors } = errors;
+  const { ratingLevels, scale, ...fieldErrors } = { ...errors, description };
   return {
     ...Object.fromEntries(
       Object.entries(fieldErrors).filter(
@@ -274,56 +295,57 @@ export function validateEvaluatorChanges(
       ),
     ),
     ...(hasNewScale ? { ratingLevels, scale } : {}),
-    ...(changed.description === ''
-      ? { description: 'The service cannot remove a description. Enter another one.' }
-      : {}),
   };
+}
+
+const SCALE_FIELDS = ['scaleType', 'ratingLevels'] as const;
+const JUDGE_FIELDS = [
+  'instructions',
+  'modelId',
+  'maxTokens',
+  'temperature',
+  'topP',
+  ...SCALE_FIELDS,
+] as const;
+const LAMBDA_FIELDS = ['functionArn', 'timeout'] as const;
+
+/**
+ * The user's changes in an evaluator that was changed elsewhere meanwhile. A change of the judge
+ * or the function stays in one piece when the evaluator became one of the other kind.
+ */
+export function reapplyEvaluatorEdits(
+  opened: EvaluatorFormValues,
+  current: EvaluatorFormValues,
+  reopened: EvaluatorFormValues,
+): EvaluatorFormValues {
+  const isOtherKind = reopened.kind !== current.kind;
+  return reapplyFields(opened, current, reopened, [
+    // The levels of a scale have a number or not
+    SCALE_FIELDS,
+    ...(isOtherKind ? [['kind', ...JUDGE_FIELDS, ...LAMBDA_FIELDS] as const] : []),
+  ]);
 }
 
 function ratingLevelText({ value, label }: RatingLevelRow): string {
   return value ? `${value} ${label}` : label;
 }
 
-/** The user's changes on top of an evaluator that was changed elsewhere meanwhile. */
-export function rebaseEvaluatorValues(
-  opened: Evaluator,
-  values: EvaluatorFormValues,
-  stored: Evaluator,
-): Rebased<EvaluatorFormValues> {
-  return rebaseForm(
-    evaluatorFormValues(opened),
-    values,
-    evaluatorFormValues(stored),
-    {
-      description: another('description'),
-      level: (level) => `Evaluation level ${formatLevel(level)}`,
-      kind: (kind) => `Evaluator type ${KIND_LABELS[kind]}`,
-      instructions: another('text in the instructions'),
-      modelId: named('Model'),
-      maxTokens: named('Maximum tokens'),
-      temperature: named('Temperature'),
-      topP: named('Top P'),
-      ratingLevels: (levels) => named('Rating levels')(levels.map(ratingLevelText)),
-      functionArn: named('Lambda function'),
-      timeout: named('Timeout'),
-    },
-    [
-      // The levels of a scale have a number or not
-      { kind: 'scaleType', fields: ['ratingLevels'] },
-      {
-        kind: 'kind',
-        fields: [
-          'instructions',
-          'modelId',
-          'maxTokens',
-          'temperature',
-          'topP',
-          'scaleType',
-          'ratingLevels',
-          'functionArn',
-          'timeout',
-        ],
-      },
-    ],
-  );
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeEvaluator(values: EvaluatorFormValues): FieldTexts {
+  const isJudge = values.kind === 'JUDGE';
+  const ofJudge = (text: string) => (isJudge ? text : '');
+  const ofLambda = (text: string) => (isJudge ? '' : text);
+  return {
+    Description: values.description,
+    'Evaluation level': formatLevel(values.level),
+    'Evaluator type': KIND_LABELS[values.kind],
+    Instructions: ofJudge(values.instructions),
+    Model: ofJudge(values.modelId),
+    'Maximum tokens': ofJudge(values.maxTokens),
+    Temperature: ofJudge(values.temperature),
+    'Top P': ofJudge(values.topP),
+    'Rating levels': ofJudge(values.ratingLevels.map(ratingLevelText).join(', ')),
+    'Lambda function': ofLambda(values.functionArn),
+    Timeout: ofLambda(values.timeout),
+  };
 }

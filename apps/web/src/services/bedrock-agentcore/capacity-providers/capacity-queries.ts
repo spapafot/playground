@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import { saveWithRole, type WithRole } from '../components/service-role';
 import { TRANSITIONAL_REFRESH_MS } from '../identity-memory/identity-memory-format';
 import { isSettling } from '../tools/tools-format';
 import {
@@ -16,6 +17,7 @@ import type {
   AttachedAgentVersion,
   CapacityProvider,
   CapacityProviderSummary,
+  CreateCapacityProviderInput,
   UpdateCapacityProviderInput,
 } from './capacity-types';
 
@@ -60,7 +62,13 @@ export function useAttachedAgentVersions(
 }
 
 export function useCreateCapacityProvider() {
-  return useAgentCoreMutation(createCapacityProvider, () => [PROVIDERS_KEY]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateCapacityProviderInput, 'operatorRoleArn'>) =>
+      saveWithRole(role, (operatorRoleArn) =>
+        createCapacityProvider({ ...input, operatorRoleArn }),
+      ),
+    () => [PROVIDERS_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateCapacityProvider(id: string) {

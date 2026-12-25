@@ -4,20 +4,16 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../../api/client';
+import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { ChangedAlert } from '../../components/ChangedAlert';
-import {
-  resolveServiceRoleArn,
-  type ServiceRoleChoice,
-  suggestRoleName,
-} from '../../components/service-role';
-import { updateFailure } from '../../components/update-failure';
-import { useRebasedForm } from '../../components/use-rebased-form';
+import { useNotifications } from '../../../../shell/notifications';
+import { suggestRoleName } from '../../components/service-role';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
 import { runtimeKeys, useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
@@ -25,10 +21,11 @@ import type { AgentRuntime } from '../runtime-types';
 import {
   agentChanges,
   agentValuesFrom,
+  describeAgent,
   hasAgentFormErrors,
-  rebaseAgentValues,
+  reapplyAgentEdits,
   ROLE_NAME_PREFIX,
-  toUpdateInput,
+  toAgentSettings,
   validateAgentChanges,
 } from './agent-form';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
@@ -37,65 +34,51 @@ import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const reportFailure = useReportUpdateFailure(`agent ${runtime.name}`);
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: runtimeKeys.version(runtime.id, undefined),
-    openedWith: runtime,
-    toValues: agentValuesFrom,
-    rebase: rebaseAgentValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(runtimeKeys.version(runtime.id, undefined), runtime, agentValuesFrom, {
+    reapply: reapplyAgentEdits,
+    describe: describeAgent,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateAgentChanges(opened, values);
-  const nextVersion = Number(runtime.version) + 1;
+  const errors = validateAgentChanges(values, firstOpened, opened);
+  const nextVersion = Number(opened.version) + 1;
 
-  /** The ARN of a role that the user changed. */
-  async function resolveRole(role: ServiceRoleChoice): Promise<string> {
-    setIsCreatingRole(true);
-    try {
-      const roleArn = await resolveServiceRoleArn(role);
-      // A retry after a failed save reuses the role instead of creating it again
-      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-      return roleArn;
-    } finally {
-      setIsCreatingRole(false);
-    }
-  }
-
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasAgentFormErrors(errors)) return;
-    const changes = agentChanges(opened, values);
-    if (Object.keys(changes).length === 0) {
+    const { role, ...settings } = agentChanges(opened, values);
+    if (!role && Object.keys(settings).length === 0) {
       navigate(runtimePaths.agent(runtime.id));
       return;
     }
-    let roleArn: string | undefined;
-    try {
-      roleArn = changes.role && (await resolveRole(changes.role));
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    }
-    updateRuntime.mutate(toUpdateInput(opened, changes, roleArn), {
-      onSuccess: (updated) => {
-        notify({
-          type: 'success',
-          content: `Agent ${updated.name} updated to version ${updated.version}.`,
-        });
-        navigate(runtimePaths.agent(updated.id));
+    updateRuntime.mutate(
+      { ...toAgentSettings(opened, settings), role },
+      {
+        onSuccess: (updated) => {
+          notify({
+            type: 'success',
+            content: `Agent ${updated.name} updated to version ${updated.version}.`,
+          });
+          navigate(runtimePaths.agent(updated.id));
+        },
+        onError: (error) => reportFailure(error, reloadAfter(error)),
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) notify(updateFailure(error, `agent ${runtime.name}`));
-      },
-    });
+    );
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={
           <Header
@@ -108,7 +91,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
         actions={
           <FormActions
             submitLabel="Update agent"
-            isSubmitting={isCreatingRole || updateRuntime.isPending}
+            isSubmitting={updateRuntime.isPending}
             onCancel={() => navigate(runtimePaths.agent(runtime.id))}
           />
         }
@@ -118,10 +101,10 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
             values={values}
             errors={hasSubmitted ? errors : null}
             onChange={change}
-            storedRuntime={opened}
+            isUpdate
             defaultRoleName={defaultRoleName}
           />
-          <ChangedAlert setting="The agent" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The agent" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

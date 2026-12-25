@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import { saveWithOptionalRole, type WithOptionalRole } from '../components/service-role';
 import {
   createMemory,
   createOAuthClient,
@@ -29,6 +30,7 @@ import {
 } from './identity-memory-format';
 import type {
   BatchEvaluation,
+  CreateMemoryInput,
   KnowledgeBaseSummary,
   Memory,
   OAuthClient,
@@ -125,7 +127,13 @@ export function useMemory(id: string): UseQueryResult<Memory, ApiError> {
 
 /** A new execution role shows up in the role picker of every AgentCore form. */
 export function useCreateMemory() {
-  return useAgentCoreMutation(createMemory, () => [MEMORIES_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithOptionalRole<CreateMemoryInput, 'executionRoleArn'>) =>
+      saveWithOptionalRole(role, (executionRoleArn) =>
+        createMemory({ ...input, executionRoleArn }),
+      ),
+    () => [MEMORIES_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateMemory(id: string) {

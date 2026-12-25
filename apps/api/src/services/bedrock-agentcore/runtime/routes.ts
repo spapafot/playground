@@ -12,10 +12,12 @@ import {
   deleteAgentRuntimeEndpoint,
   getAgentRuntime,
   getAgentRuntimeEndpoint,
+  isIdleWithinLifetime,
   listAgentRuntimeEndpoints,
   listAgentRuntimes,
   listAgentRuntimeVersions,
   SERVER_PROTOCOLS,
+  SESSION_TIMES_MESSAGE,
   updateAgentRuntime,
   updateAgentRuntimeEndpoint,
 } from './agent-runtimes-service.js';
@@ -110,11 +112,16 @@ const configurationSchema = z.object({
   maxLifetimeSeconds: lifecycleSecondsSchema,
 });
 
-const createRuntimeSchema = configurationSchema.extend({
-  name: nameSchema,
-  capacityProviderArn: capacityProviderArnSchema.optional(),
-  tags: tagsSchema.optional(),
-});
+const createRuntimeSchema = configurationSchema
+  .extend({
+    name: nameSchema,
+    capacityProviderArn: capacityProviderArnSchema.optional(),
+    tags: tagsSchema.optional(),
+  })
+  .refine(isIdleWithinLifetime, {
+    message: SESSION_TIMES_MESSAGE,
+    path: ['idleSessionTimeoutSeconds'],
+  });
 
 const loadedSettingSchema = z.record(z.string(), z.unknown());
 
@@ -143,7 +150,6 @@ const updateRuntimeSchema = z.object({
       jwt: loadedSettingSchema.nullish(),
       sessionTimes: loadedSettingSchema.optional(),
       capacityProviderArn: z.string().nullish(),
-      variableNames: z.array(z.string()).optional(),
     })
     .optional(),
 });

@@ -2,7 +2,7 @@ import type { KeyValuePairsProps } from '@cloudscape-design/components/key-value
 import type { RadioGroupProps } from '@cloudscape-design/components/radio-group';
 
 import { EMPTY_VALUE } from '../../../config';
-import { type FieldTexts, named } from './rebase-form';
+import type { FieldTexts } from '../../../utils/edited-form';
 import { formatList, splitList } from './value-lists';
 
 const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
@@ -15,7 +15,15 @@ export interface CustomClaim {
   values: string[];
 }
 
-export interface JwtAuthorizerInput {
+/** Settings that the forms have no field for. They show them, and save them as they show them. */
+interface KeptJwtSettings {
+  customClaims: CustomClaim[];
+  /** The scope that clients see for a scope of the token. */
+  advertisedScopeMapping: Record<string, string>;
+}
+
+/** The JWT authorizer of a gateway or an agent. */
+export interface JwtAuthorizer extends KeptJwtSettings {
   discoveryUrl: string;
   allowedAudiences: string[];
   allowedClients: string[];
@@ -23,35 +31,25 @@ export interface JwtAuthorizerInput {
 }
 
 /** Who may call a gateway or an agent: AWS identities, or callers with a token. */
-export type AuthorizerInput = { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizerInput);
-
-/** The JWT authorizer of a gateway or an agent. */
-export interface JwtAuthorizer extends JwtAuthorizerInput {
-  /** The forms have no field for claims: they show and keep the stored ones. */
-  customClaims: CustomClaim[];
-}
+export type AuthorizerInput = { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizer);
 
 /** The lists are comma-separated. */
-export interface JwtFormValues {
+export interface JwtFormValues extends KeptJwtSettings {
   discoveryUrl: string;
   allowedAudiences: string;
   allowedClients: string;
   allowedScopes: string;
 }
 
+/** They are saved together: a token has to meet all of them. */
 export const JWT_FIELDS = [
   'discoveryUrl',
   'allowedAudiences',
   'allowedClients',
   'allowedScopes',
+  'customClaims',
+  'advertisedScopeMapping',
 ] as const satisfies (keyof JwtFormValues)[];
-
-export const JWT_TEXTS: FieldTexts<JwtFormValues> = {
-  discoveryUrl: named('Discovery URL'),
-  allowedAudiences: named('Allowed audiences'),
-  allowedClients: named('Allowed clients'),
-  allowedScopes: named('Allowed scopes'),
-};
 
 export interface JwtFormErrors {
   discoveryUrl: string | null;
@@ -66,29 +64,30 @@ export function jwtFormValues(jwt: JwtAuthorizer | null): JwtFormValues {
     allowedAudiences: (jwt?.allowedAudiences ?? []).join(', '),
     allowedClients: (jwt?.allowedClients ?? []).join(', '),
     allowedScopes: (jwt?.allowedScopes ?? []).join(', '),
+    customClaims: jwt?.customClaims ?? [],
+    advertisedScopeMapping: jwt?.advertisedScopeMapping ?? {},
   };
 }
 
-export function toJwtAuthorizerInput(values: JwtFormValues): JwtAuthorizerInput {
+export function toJwtAuthorizerInput(values: JwtFormValues): JwtAuthorizer {
   return {
     discoveryUrl: values.discoveryUrl.trim(),
     allowedAudiences: splitList(values.allowedAudiences),
     allowedClients: splitList(values.allowedClients),
     allowedScopes: splitList(values.allowedScopes),
+    customClaims: values.customClaims,
+    advertisedScopeMapping: values.advertisedScopeMapping,
   };
 }
 
-/** `keptClaims` are the stored claims: a token that has to meet one is limited already. */
-export function validateJwt(
-  values: JwtFormValues,
-  keptClaims: readonly CustomClaim[] = [],
-): JwtFormErrors {
+/** A token that has to meet a claim is limited already. */
+export function validateJwt(values: JwtFormValues): JwtFormErrors {
   const input = toJwtAuthorizerInput(values);
   const isLimited =
     input.allowedAudiences.length > 0 ||
     input.allowedClients.length > 0 ||
     input.allowedScopes.length > 0 ||
-    keptClaims.length > 0;
+    input.customClaims.length > 0;
   return {
     discoveryUrl: DISCOVERY_URL_PATTERN.test(input.discoveryUrl)
       ? null
@@ -135,8 +134,29 @@ export function formatAuthorizer(type: string | null): string {
   return AUTHORIZER_LABELS[type] ?? type;
 }
 
-export function authorizerText(type: string): string {
-  return `Inbound authorization ${formatAuthorizer(type)}`;
+export function formatCustomClaims(claims: readonly CustomClaim[]): string {
+  return claims.map(formatCustomClaim).join('; ');
+}
+
+/** "read as orders/read". */
+export function formatAdvertisedScopes(mapping: Readonly<Record<string, string>>): string {
+  return Object.entries(mapping)
+    .map(([scope, advertised]) => `${scope} as ${advertised}`)
+    .join(', ');
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeAuthorizer(type: string, values: JwtFormValues): FieldTexts {
+  const jwt = type === 'CUSTOM_JWT' ? values : jwtFormValues(null);
+  return {
+    'Inbound Auth': formatAuthorizer(type),
+    'Discovery URL': jwt.discoveryUrl,
+    'Allowed audiences': jwt.allowedAudiences,
+    'Allowed clients': jwt.allowedClients,
+    'Allowed scopes': jwt.allowedScopes,
+    'Required claims': formatCustomClaims(jwt.customClaims),
+    'Advertised scopes': formatAdvertisedScopes(jwt.advertisedScopeMapping),
+  };
 }
 
 /** The rows of a details page. */
@@ -147,5 +167,9 @@ export function jwtAuthorizerItems(jwt: JwtAuthorizer): KeyValuePairsProps.Item[
     { label: 'Allowed clients', value: formatList(jwt.allowedClients) },
     { label: 'Allowed scopes', value: formatList(jwt.allowedScopes) },
     { label: 'Required claims', value: formatList(jwt.customClaims.map(formatCustomClaim)) },
+    {
+      label: 'Advertised scopes',
+      value: formatAdvertisedScopes(jwt.advertisedScopeMapping) || EMPTY_VALUE,
+    },
   ];
 }

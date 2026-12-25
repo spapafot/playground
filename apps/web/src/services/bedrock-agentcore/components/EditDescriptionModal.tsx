@@ -5,12 +5,11 @@ import type { QueryKey, UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { type ApiError, isChangedSinceOpened } from '../../../api/client';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { ChangedAlert } from './ChangedAlert';
-import { another, rebaseForm } from './rebase-form';
 import { updateFailure } from './update-failure';
-import { useRebasedForm } from './use-rebased-form';
 
 interface Described {
   name: string;
@@ -37,6 +36,7 @@ interface EditDescriptionModalProps<Resource extends Described> {
 }
 
 const toValues = ({ description }: Described) => ({ description: description ?? '' });
+const describe = ({ description }: { description: string }) => ({ Description: description });
 
 /**
  * For a resource whose description is all that the service changes. The service refuses an empty
@@ -52,15 +52,14 @@ export function EditDescriptionModal<Resource extends Described>({
   onDismiss,
 }: EditDescriptionModalProps<Resource>) {
   const { notify } = useNotifications();
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey,
-    openedWith: resource,
-    toValues,
-    rebase: (before: Resource, edited, stored: Resource) =>
-      rebaseForm(toValues(before), edited, toValues(stored), {
-        description: another('description'),
-      }),
-  });
+  const {
+    state: opened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(queryKey, resource, toValues, { describe });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { description } = values;
   const label = `${resourceType.charAt(0).toUpperCase()}${resourceType.slice(1)}`;
@@ -118,7 +117,7 @@ export function EditDescriptionModal<Resource extends Described>({
             onChange={({ detail }) => change({ description: detail.value })}
           />
         </FormField>
-        <ChangedAlert setting={`The ${resourceType}`} replaced={replaced} />
+        {hasChanged && <ChangedFieldsAlert setting={`The ${resourceType}`} replaced={replaced} />}
       </SpaceBetween>
     </FormModal>
   );

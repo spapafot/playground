@@ -6,21 +6,22 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { ChangedAlert } from '../components/ChangedAlert';
-import { updateFailure } from '../components/update-failure';
-import { useRebasedForm } from '../components/use-rebased-form';
+import { useReportUpdateFailure } from '../components/update-failure';
 import { evaluationPaths } from './evaluations-paths';
 import { evaluationKeys, useEvaluator, useUpdateEvaluator } from './evaluations-queries';
 import type { Evaluator } from './evaluations-types';
 import {
+  describeEvaluator,
   evaluatorChanges,
   evaluatorFormValues,
   hasEvaluatorErrors,
-  rebaseEvaluatorValues,
+  reapplyEvaluatorEdits,
   validateEvaluatorChanges,
 } from './evaluator-form';
 import { EvaluatorFormFields } from './EvaluatorFormFields';
@@ -30,15 +31,22 @@ import { EvaluatorNotFound } from './EvaluatorNotFound';
 function EditEvaluatorForm({ evaluator }: { evaluator: Evaluator }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
+  const reportFailure = useReportUpdateFailure(`evaluator ${evaluator.name}`);
   const updateEvaluator = useUpdateEvaluator(evaluator.id);
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: evaluationKeys.evaluator(evaluator.id),
-    openedWith: evaluator,
-    toValues: evaluatorFormValues,
-    rebase: rebaseEvaluatorValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(evaluationKeys.evaluator(evaluator.id), evaluator, evaluatorFormValues, {
+    reapply: reapplyEvaluatorEdits,
+    describe: describeEvaluator,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateEvaluatorChanges(opened, values);
+  const errors = validateEvaluatorChanges(values, firstOpened, opened);
   const detailsPath = evaluationPaths.evaluator(evaluator.id);
 
   function submit(event: FormEvent): void {
@@ -55,9 +63,7 @@ function EditEvaluatorForm({ evaluator }: { evaluator: Evaluator }) {
         notify({ type: 'success', content: `Evaluator ${name} updated.` });
         navigate(detailsPath);
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) notify(updateFailure(error, `evaluator ${evaluator.name}`));
-      },
+      onError: (error) => reportFailure(error, reloadAfter(error)),
     });
   }
 
@@ -80,7 +86,7 @@ function EditEvaluatorForm({ evaluator }: { evaluator: Evaluator }) {
             onChange={change}
             stored={opened}
           />
-          <ChangedAlert setting="The evaluator" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The evaluator" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

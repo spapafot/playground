@@ -107,12 +107,7 @@ export function GatewayFormFields({
             items={authorizerOptions(storedGateway?.authorizerType ?? null)}
           />
           {values.authorizerType === 'CUSTOM_JWT' && (
-            <JwtAuthorizerFields
-              values={values}
-              onChange={onChange}
-              errors={errors}
-              keptClaims={storedGateway?.jwt?.customClaims}
-            />
+            <JwtAuthorizerFields values={values} onChange={onChange} errors={errors} />
           )}
         </SpaceBetween>
       </Container>

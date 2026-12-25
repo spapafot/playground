@@ -3,10 +3,9 @@ import Header from '@cloudscape-design/components/header';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { resolveServiceRoleArn, suggestRoleName } from '../components/service-role';
+import { suggestRoleName } from '../components/service-role';
 import {
   type ConfigurationFormValues,
   hasConfigurationErrors,
@@ -31,30 +30,17 @@ export function CreateConfigurationPage() {
     newConfigurationValues(defaultRoleName),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
   const errors = validateConfigurationForm(values);
 
   function change(changes: Partial<ConfigurationFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasConfigurationErrors(errors)) return;
-    let roleArn: string;
-    setIsCreatingRole(true);
-    try {
-      roleArn = await resolveServiceRoleArn(values.role);
-      // A retry after a failed create reuses the role instead of creating it again
-      if (values.role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    } finally {
-      setIsCreatingRole(false);
-    }
-    createConfiguration.mutate(toCreateConfigurationInput(values, roleArn), {
+    createConfiguration.mutate(toCreateConfigurationInput(values), {
       onSuccess: ({ id, name }) => {
         notify({ type: 'success', content: `Evaluation configuration ${name} created.` });
         navigate(evaluationPaths.configuration(id));
@@ -64,7 +50,7 @@ export function CreateConfigurationPage() {
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={
           <Header variant="h1" description={CONFIGURATION_LIMITATION}>
@@ -74,7 +60,7 @@ export function CreateConfigurationPage() {
         actions={
           <FormActions
             submitLabel="Create evaluation configuration"
-            isSubmitting={isCreatingRole || createConfiguration.isPending}
+            isSubmitting={createConfiguration.isPending}
             onCancel={() => navigate(evaluationPaths.tab('evaluation-configurations'))}
           />
         }

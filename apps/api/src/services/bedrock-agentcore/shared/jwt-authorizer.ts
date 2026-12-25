@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   AuthorizerConfiguration,
+  ClaimMatchOperatorType,
   CustomClaimValidationType,
+  InboundTokenClaimValueType,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
 
@@ -10,7 +13,17 @@ const MAX_LIST_LENGTH = 50;
 
 const valueListSchema = z.array(z.string().min(1).max(MAX_VALUE_LENGTH)).max(MAX_LIST_LENGTH);
 
-/** The fields that a form has. The claims and private endpoints of a stored authorizer are kept. */
+const customClaimSchema = z.object({
+  name: z.string(),
+  valueType: z.string(),
+  operator: z.string(),
+  values: z.array(z.string()),
+});
+
+/**
+ * The claims and the advertised scopes have no fields in a form, which sends the ones that it
+ * shows. Without them, the stored ones are kept.
+ */
 export const jwtAuthorizerSchema = z.object({
   discoveryUrl: z
     .string()
@@ -18,6 +31,8 @@ export const jwtAuthorizerSchema = z.object({
   allowedAudiences: valueListSchema.default([]),
   allowedClients: valueListSchema.default([]),
   allowedScopes: valueListSchema.default([]),
+  customClaims: z.array(customClaimSchema).optional(),
+  advertisedScopeMapping: z.record(z.string(), z.string()).optional(),
 });
 
 export type JwtAuthorizerInput = z.infer<typeof jwtAuthorizerSchema>;
@@ -44,16 +59,9 @@ export const newAuthorizerSchema = authorizerSchema.refine(
 );
 
 /** A claim that a token must have, for example team EQUALS support. */
-export interface CustomClaimDto {
-  name: string;
-  valueType: string;
-  operator: string;
-  values: string[];
-}
+export type CustomClaimDto = z.infer<typeof customClaimSchema>;
 
-export interface JwtAuthorizerDto extends JwtAuthorizerInput {
-  customClaims: CustomClaimDto[];
-}
+export type JwtAuthorizerDto = Required<JwtAuthorizerInput>;
 
 function toCustomClaimDto(claim: CustomClaimValidationType): CustomClaimDto {
   const match = claim.authorizingClaimMatchValue;
@@ -78,12 +86,35 @@ export function toJwtAuthorizerDto(
     allowedClients: jwt.allowedClients ?? [],
     allowedScopes: jwt.allowedScopes ?? [],
     customClaims: (jwt.customClaims ?? []).map(toCustomClaimDto),
+    advertisedScopeMapping: jwt.advertisedScopeMapping ?? {},
+  };
+}
+
+/** A claim is compared with several values only by this operator. */
+const SEVERAL_VALUES_OPERATOR = 'CONTAINS_ANY';
+
+function toCustomClaim({ name, valueType, operator, values }: CustomClaimDto) {
+  return {
+    inboundTokenClaimName: name,
+    // The service checks both, so a value that is newer than this SDK can be used too
+    inboundTokenClaimValueType: valueType as InboundTokenClaimValueType,
+    authorizingClaimMatchValue: {
+      claimMatchOperator: operator as ClaimMatchOperatorType,
+      claimMatchValue:
+        operator === SEVERAL_VALUES_OPERATOR
+          ? { matchValueStringList: values }
+          : { matchValueString: values[0] ?? '' },
+    },
   };
 }
 
 /** The service refuses an empty list, so a list without entries is left out. */
-function listOrNone(values: string[]): string[] | undefined {
+function listOrNone<Value>(values: Value[]): Value[] | undefined {
   return values.length > 0 ? values : undefined;
+}
+
+function mappingOrNone(mapping: Record<string, string>): Record<string, string> | undefined {
+  return Object.keys(mapping).length > 0 ? mapping : undefined;
 }
 
 /**
@@ -95,9 +126,18 @@ export function toAuthorizerConfiguration(
   stored?: AuthorizerConfiguration,
 ): AuthorizerConfiguration | undefined {
   if (input.type === 'AWS_IAM') return undefined;
+  const { customClaims, advertisedScopeMapping } = input;
+  const storedClaims = stored?.customJWTAuthorizer?.customClaims ?? [];
+  // A claim that nobody changed goes back as it is, whatever it holds
+  const hasOtherClaims =
+    customClaims && !isDeepStrictEqual(customClaims, storedClaims.map(toCustomClaimDto));
   return {
     customJWTAuthorizer: {
       ...stored?.customJWTAuthorizer,
+      ...(hasOtherClaims ? { customClaims: listOrNone(customClaims.map(toCustomClaim)) } : {}),
+      ...(advertisedScopeMapping
+        ? { advertisedScopeMapping: mappingOrNone(advertisedScopeMapping) }
+        : {}),
       discoveryUrl: input.discoveryUrl,
       allowedAudience: listOrNone(input.allowedAudiences),
       allowedClients: listOrNone(input.allowedClients),

@@ -1,4 +1,8 @@
-import { serviceRoleError, type ServiceRoleChoice } from '../components/service-role';
+import {
+  type ServiceRoleChoice,
+  serviceRoleError,
+  type WithRole,
+} from '../components/service-role';
 import { validateVpc, type VpcErrors, type VpcValues, vpcValues } from '../components/vpc-values';
 import type {
   CapacityProvider,
@@ -148,14 +152,13 @@ export function hasCapacityFormErrors(errors: CapacityFormErrors): boolean {
 
 export function toCreateCapacityProviderInput(
   values: CapacityFormValues,
-  operatorRoleArn: string,
   duplicateOf?: string,
-): CreateCapacityProviderInput {
+): WithRole<CreateCapacityProviderInput, 'operatorRoleArn'> {
   const { description, rootVolumeFreeSpace, idleInstanceTimeout, maxLifetime } = values;
   return {
     name: values.name,
     ...(description ? { description } : {}),
-    operatorRoleArn,
+    role: values.role,
     operatingSystem: values.operatingSystem,
     instanceTypes: values.instanceTypes,
     subnetIds: values.vpc.subnetIds,

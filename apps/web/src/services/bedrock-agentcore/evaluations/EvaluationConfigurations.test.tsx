@@ -223,7 +223,8 @@ describe('Edit evaluation configuration', () => {
 
     // Act
     await user.click(save());
-    await screen.findByText(/The form now holds your changes on top of the current settings/);
+    await screen.findByText('The evaluation configuration changed since you opened this page');
+    expect(screen.getByText(/Saving again stores the form as you see it/)).toBeVisible();
     expect(sampling()).toHaveValue('20');
     expect(screen.getByRole('textbox', { name: 'Log group name prefixes' })).toHaveValue(
       '/aws/newer',

@@ -146,7 +146,8 @@ describe('UpdateAgentPage', () => {
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
     expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
-    expect(screen.getByText(/It now has: Source type Code in Amazon S3; S3 URI/)).toBeVisible();
+    expect(screen.getByText('Source type: Code in Amazon S3')).toBeVisible();
+    expect(screen.getByText('S3 URI: s3://lc-code/agents/agent.zip')).toBeVisible();
     expect(screen.getByPlaceholderText('Enter or choose an image URI')).toHaveValue(IMAGE_URI);
     expect(screen.getByDisplayValue('ELSEWHERE')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
@@ -184,9 +185,7 @@ describe('UpdateAgentPage', () => {
     await user.click(select);
     await user.click(await screen.findByRole('option', { name: 'No capacity provider' }));
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
-    expect(
-      await screen.findByText(/It now has: Capacity provider lc_arm-abcdefghij\./),
-    ).toBeVisible();
+    expect(await screen.findByText('Capacity provider: lc_arm-abcdefghij')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
     // Assert
@@ -194,6 +193,65 @@ describe('UpdateAgentPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
       { capacityProviderArn: null, loaded: { capacityProviderArn: before.capacityProviderArn } },
       { capacityProviderArn: null, loaded: { capacityProviderArn: after.capacityProviderArn } },
+    ]);
+  });
+
+  it('should say that an idle time is longer than the maximum lifetime', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockUpdateApi(
+      createRuntime({ idleSessionTimeoutSeconds: 300, maxLifetimeSeconds: 4000 }),
+    );
+    renderApp(PAGE);
+    const idle = await screen.findByRole('spinbutton', { name: 'Idle session timeout' });
+
+    // Act
+    await user.clear(idle);
+    await user.type(idle, '4001');
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText('Enter at most the maximum lifetime.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toHaveLength(0);
+  });
+
+  it('should delete the new role of a refused save and say when it could not', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const role = {
+      name: 'NewAgentRole',
+      arn: 'arn:aws:iam::000000000000:role/NewAgentRole',
+      servicePrincipals: [],
+      createdAt: null,
+    };
+    const fetchMock = mockUpdateApi(createRuntime(), {
+      ...changedElsewhere({
+        read: API.runtime(RUNTIME_ID),
+        save: UPDATE,
+        before: { agentRuntime: createRuntime() },
+        after: { agentRuntime: createRuntime({ version: '3', containerUri: IMAGE_URI }) },
+      }),
+      [`POST ${API.serviceRoles}`]: { status: 201, body: { role, created: true } },
+      [`DELETE ${API.serviceRoles}/${role.name}`]: {
+        status: 403,
+        body: errorBody('AccessDenied', 'Not allowed'),
+      },
+    });
+    renderApp(PAGE);
+    const image = await screen.findByPlaceholderText('Enter or choose an image URI');
+
+    // Act
+    await user.type(image, '-2');
+    await user.click(screen.getByRole('radio', { name: /Create and use a new service role/ }));
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
+    expect(
+      screen.getByText(/new service role NewAgentRole could not be deleted again: Not allowed/),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toMatchObject([
+      { roleArn: role.arn },
     ]);
   });
 
