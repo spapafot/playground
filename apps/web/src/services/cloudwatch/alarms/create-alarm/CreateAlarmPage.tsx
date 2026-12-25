@@ -30,6 +30,7 @@ import {
   isQueryAlarm,
   isStepValid,
   metricWatchesInstance,
+  reapplyAlarmEdits,
   toAlarmSettings,
   toCreateInput,
   toCreateLogAlarmInput,
@@ -96,6 +97,7 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
       current
         ? valuesFromAlarm(current)
         : { ...createInitialValues(), metric: initialMetric ?? null },
+    reapplyAlarmEdits,
   );
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.metric);
   // A step shows its errors once the user has tried to leave it
@@ -111,8 +113,9 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         : new Set([...(alarms.data ?? []).map((existing) => existing.name), ...refusedNames]),
       refusedRoleNames,
       expressionError,
+      opened: isEdit ? opened : undefined,
     }),
-    [alarms.data, isEdit, refusedNames, refusedRoleNames, expressionError],
+    [alarms.data, isEdit, refusedNames, refusedRoleNames, expressionError, opened],
   );
   const isLogAlarm = values.dataSource === 'logs';
   const exitPath = alarm ? cloudwatchPaths.alarm(alarm.name) : cloudwatchPaths.alarms;
@@ -252,7 +255,9 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
         <ActionsStep
           actions={values.actions}
           keptActions={values.keptActions}
-          errors={showsErrors(STEP_INDEX.actions) ? validateActionsStep(values) : []}
+          errors={
+            showsErrors(STEP_INDEX.actions) ? validateActionsStep(values, nameCheck.opened) : []
+          }
           watchesInstance={metricWatchesInstance(values)}
           isLogAlarm={isLogAlarm}
           onChange={(actions) => change({ actions })}

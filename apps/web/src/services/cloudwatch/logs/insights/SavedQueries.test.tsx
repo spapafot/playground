@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { createLogGroupSummary, LAMBDA_GROUP_NAME, logsApiUrls } from '../logs-test-data';
 import { DEFAULT_QUERY } from './insights-model';
@@ -132,6 +133,46 @@ describe('Saved queries', () => {
         },
       },
     ]);
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange: somebody else changed the text, the name and the log groups
+    const user = userEvent.setup();
+    const changed = {
+      ...savedQuery,
+      name: 'team/failures',
+      queryString: 'fields @logStream',
+      logGroupNames: [],
+    };
+    const fetchMock = mockApi(
+      pageRoutes(
+        changedElsewhere({
+          read: savedQueriesUrl,
+          save: `PUT ${savedQueryUrl(SAVED_ID)}`,
+          before: { queryDefinitions: [savedQuery] },
+          after: { queryDefinitions: [changed] },
+        }),
+      ),
+    );
+    renderApp(PAGE_PATH);
+    await openSavedQuery(user);
+    fireEvent.change(screen.getByLabelText('Query'), { target: { value: 'fields @message' } });
+    const dialog = await openSaveDialog(user);
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save query' }));
+    expect(await dialog.findByText('The query changed since you opened this page')).toBeVisible();
+    expect(dialog.getByRole('textbox', { name: 'Query name' })).toHaveValue('failures');
+    await user.click(dialog.getByRole('button', { name: 'Save query' }));
+
+    // Assert
+    await screen.findByText('Query team/failures was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', savedQueryUrl(SAVED_ID))[1]).toEqual({
+      name: 'team/failures',
+      queryString: 'fields @message',
+      logGroupNames: [],
+      loaded: { name: 'team/failures', queryString: 'fields @logStream', logGroupNames: [] },
+    });
   });
 
   it('should send nothing when the opened query did not change', async () => {

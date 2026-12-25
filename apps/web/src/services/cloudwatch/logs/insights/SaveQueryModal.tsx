@@ -5,14 +5,17 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { dialogFailure } from '../../../../components/dialog-failure';
+import { type ApiError, isChangedSinceOpened } from '../../../../api/client';
+import { saveFailure } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DialogError } from '../../../../components/DialogError';
 import { useNotifications } from '../../../../shell/notifications';
 import { isSameValue } from '../../../../utils/changed-fields';
-import type { OpenedSavedQuery } from './saved-queries-api';
-import { useSaveQuery } from './saved-queries-queries';
+import type { OpenedSavedQuery, SavedQuery } from './saved-queries-api';
+import { savedQueryKeys, useSavedQueries, useSaveQuery } from './saved-queries-queries';
 import {
   joinSavedQueryName,
   splitSavedQueryName,
@@ -27,7 +30,14 @@ interface SaveQueryModalProps {
   /** The saved query the tab came from; "Save query" saves the changes to it. */
   savedQuery: OpenedSavedQuery | null;
   onSaved: (savedQuery: OpenedSavedQuery) => void;
+  /** After a refused save: the query as somebody else saved it, which the tab goes on from. */
+  onChangedElsewhere: (stored: OpenedSavedQuery) => void;
   onDismiss: () => void;
+}
+
+/** A name that another query has. The API answers 409 for a query that changed elsewhere too. */
+function isNameTaken(error: ApiError | null): boolean {
+  return error?.status === HTTP_CONFLICT && !isChangedSinceOpened(error);
 }
 
 function describeLogGroups(logGroupNames: readonly string[]): string {
@@ -41,18 +51,42 @@ export function SaveQueryModal({
   logGroupNames,
   savedQuery,
   onSaved,
+  onChangedElsewhere,
   onDismiss,
 }: SaveQueryModalProps) {
   const initial = splitSavedQueryName(savedQuery?.name ?? '');
   const [name, setName] = useState(initial.name);
   const [folder, setFolder] = useState(initial.folder);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [hasChanged, setHasChanged] = useState(false);
+  const queryClient = useQueryClient();
+  // Read here, so that a refused save reads them again
+  useSavedQueries();
   const saveQuery = useSaveQuery();
   const { notify } = useNotifications();
-  const failure =
-    saveQuery.error?.status === HTTP_CONFLICT
-      ? undefined
-      : dialogFailure(saveQuery.error, 'Failed to save query');
+  const failure = isNameTaken(saveQuery.error)
+    ? undefined
+    : saveFailure(saveQuery.error, 'Failed to save query');
+
+  /** Goes on from the stored query, so that a second save replaces its text on purpose. */
+  function takeOverStoredQuery(opened: OpenedSavedQuery): void {
+    const stored = queryClient
+      .getQueryData<SavedQuery[]>(savedQueryKeys.all)
+      ?.find(({ id }) => id === opened.id);
+    setHasChanged(true);
+    if (!stored) return;
+    if (joinSavedQueryName(folder, name) === opened.name) {
+      const renamed = splitSavedQueryName(stored.name);
+      setName(renamed.name);
+      setFolder(renamed.folder);
+    }
+    onChangedElsewhere({
+      id: stored.id,
+      name: stored.name,
+      queryString: stored.queryString,
+      logGroupNames: stored.logGroupNames,
+    });
+  }
 
   function save(asNew: boolean): void {
     const error = validateSavedQueryName(folder, name);
@@ -77,7 +111,8 @@ export function SaveQueryModal({
           onDismiss();
         },
         onError: (saveError) => {
-          if (saveError.status === HTTP_CONFLICT) setNameError(saveError.message);
+          if (isNameTaken(saveError)) setNameError(saveError.message);
+          else if (opened && isChangedSinceOpened(saveError)) takeOverStoredQuery(opened);
         },
       },
     );
@@ -134,6 +169,12 @@ export function SaveQueryModal({
             >
               <Box variant="span">{describeLogGroups(logGroupNames)}</Box>
             </FormField>
+            {hasChanged && (
+              <ChangedElsewhereAlert setting="The query">
+                Saving again replaces the query text that is stored now. A name or log groups that
+                you left alone are the stored ones. Save as new query keeps both queries.
+              </ChangedElsewhereAlert>
+            )}
             {failure && <DialogError error={failure} />}
           </SpaceBetween>
         </Form>

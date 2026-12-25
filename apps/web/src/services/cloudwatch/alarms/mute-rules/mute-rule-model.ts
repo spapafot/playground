@@ -5,6 +5,7 @@ import {
   isDateTimeEmpty,
   type DateTimeValue,
 } from '../../../../components/date-time-value';
+import { errorsOfChanges, reapplyFields } from '../../../../utils/edited-form';
 import type {
   CreateMuteRuleInput,
   MuteRuleDetail,
@@ -113,6 +114,20 @@ function dateError(value: DateTimeValue, label: string): string | undefined {
   if (isDateTimeEmpty(value)) return undefined;
   if (!isDateTimeComplete(value)) return `Enter both a date and a time for the ${label}.`;
   return hasSeconds(value) ? 'Mute rules take whole minutes. Set the seconds to 00.' : undefined;
+}
+
+/** What is wrong with an edit. A stored value that the user left alone blocks no other change. */
+export function validateMuteRuleEdit(
+  values: MuteRuleValues,
+  opened: MuteRuleValues,
+): MuteRuleErrors {
+  return errorsOfChanges(validateMuteRule(values, []), values, opened, {
+    cronFields: ['scheduleType', 'cronFields'],
+    startsAt: ['scheduleType', 'startsAt'],
+    duration: ['durationText', 'durationUnit'],
+    startDate: ['scheduleType', 'startDate'],
+    expireDate: ['scheduleType', 'startDate', 'expireDate'],
+  });
 }
 
 export function validateMuteRule(
@@ -233,6 +248,18 @@ export function muteRuleValuesFrom(rule: MuteRuleDetail): MuteRuleValues {
     expireDate: fromIso(rule.expireDate),
     alarmNames: rule.alarmNames,
   };
+}
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyMuteRuleEdits(
+  opened: MuteRuleValues,
+  current: MuteRuleValues,
+  reopened: MuteRuleValues,
+): MuteRuleValues {
+  return reapplyFields(opened, current, reopened, [
+    ['scheduleType', 'cronFields', 'startsAt', 'startDate', 'expireDate'],
+    ['durationText', 'durationUnit'],
+  ]);
 }
 
 const DURATION_PARTS = ['day', 'hour', 'minute', 'second'] as const;

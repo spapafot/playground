@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch-test-data';
 
@@ -71,6 +72,85 @@ describe('EditMuteRulePage', () => {
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RULE_NAME })).toBeVisible();
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange: the user makes it a one-time rule, somebody else gave it an end
+    const user = userEvent.setup();
+    const changedRule = {
+      ...storedRule,
+      description: 'Changed elsewhere',
+      expireDate: '2031-01-01T00:00:00.000Z',
+    };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+      ...changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { muteRule: storedRule },
+        after: { muteRule: changedRule },
+        saved: { status: 200, body: { muteRule: changedRule } },
+      }),
+    });
+    renderApp(`${RULE_PATH}/edit`);
+    await user.click(await screen.findByRole('radio', { name: /One time/ }));
+    await user.type(screen.getByLabelText(/^Mute starts at: date/), '2030/06/01');
+    await user.type(screen.getByLabelText(/^Mute starts at: time/), '18:30:00');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The mute rule changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: /^Description/ })).toHaveValue('Changed elsewhere');
+    expect(screen.getByRole('radio', { name: /One time/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    const [, second] = getRequestBodies(fetchMock, 'PUT', RULE_URL);
+    expect(second).toEqual({
+      description: 'Changed elsewhere',
+      expression: 'at(2030-06-01T18:30)',
+      duration: 'PT2H',
+      timezone: 'Europe/Athens',
+      alarmNames: ['orders-latency'],
+      loaded: {
+        description: 'Changed elsewhere',
+        expression: 'cron(0 2 * * *)',
+        duration: 'PT2H',
+        timezone: 'Europe/Athens',
+        alarmNames: ['orders-latency'],
+        startDate: '2030-01-01T00:00:00Z',
+        expireDate: '2031-01-01T00:00:00Z',
+      },
+    });
+  });
+
+  it('should save another setting next to a stored duration that the form cannot show', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const rule = { ...storedRule, duration: 'PT90S' };
+    const fetchMock = mockApi({
+      [RULE_URL]: { body: { muteRule: rule } },
+      [`PUT ${RULE_URL}`]: { body: { muteRule: rule } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+    });
+    renderApp(`${RULE_PATH}/edit`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: /^Description/ }), ' at night');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the duration is the same on both sides, so the API keeps the stored one
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    const [body] = getRequestBodies(fetchMock, 'PUT', RULE_URL) as [
+      { duration: string; description: string; loaded: { duration: string } },
+    ];
+    expect(body.description).toBe('Nightly backup at night');
+    expect(body.duration).toBe(body.loaded.duration);
   });
 
   it('should say when the rule does not exist', async () => {

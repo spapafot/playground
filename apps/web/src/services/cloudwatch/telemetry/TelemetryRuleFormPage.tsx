@@ -54,6 +54,7 @@ import {
 import {
   availableSourceTypes,
   EMPTY_RULE_VALUES,
+  reapplyRuleEdits,
   toRuleFormValues,
   toRuleSettings,
   validateRuleForm,
@@ -251,6 +252,7 @@ function RuleForm({ rule }: RuleFormProps) {
     telemetryQueryKeys.rule(rule?.name ?? ''),
     rule,
     (current) => (current ? toRuleFormValues(current.name, current.settings) : EMPTY_RULE_VALUES),
+    reapplyRuleEdits,
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<string[]>([]);

@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../../utils/edited-form';
 import type { MetricFilter, MetricFilterInput } from '../log-group/settings/log-settings-types';
 
 const MAX_NAME_LENGTH = 512;
@@ -92,6 +93,16 @@ export function draftFromFilter(filter: MetricFilter): MetricFilterDraft {
     unit: filter.unit ?? '',
     dimensions: Object.entries(filter.dimensions).map(([key, value]) => ({ key, value })),
   };
+}
+
+/** The user's changes, put into the filter as somebody else saved it meanwhile. */
+export function reapplyMetricFilterEdits(
+  opened: MetricFilterDraft,
+  current: MetricFilterDraft,
+  reopened: MetricFilterDraft,
+): MetricFilterDraft {
+  // A filter has either a default value or dimensions
+  return reapplyFields(opened, current, reopened, [['defaultValue', 'dimensions']]);
 }
 
 function metricPartError(value: string, label: string): string | undefined {

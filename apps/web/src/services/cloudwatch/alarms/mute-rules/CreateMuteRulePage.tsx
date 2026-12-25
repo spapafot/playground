@@ -60,7 +60,6 @@ export function CreateMuteRulePage() {
 
   return (
     <MuteRuleForm
-      mode="create"
       values={values}
       onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       existingRules={existingRules}

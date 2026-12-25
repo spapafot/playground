@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls } from '../../cloudwatch-test-data';
 
@@ -203,6 +204,43 @@ describe('QueryStudioPage', () => {
         loaded: { path: 'team/latency', expression: STORED_SQL, type: 'SQL' },
       },
     ]);
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typedSql = `SELECT MIN(Latency) FROM "${NAMESPACE}"`;
+    const elsewhereSql = `SELECT SUM(Latency) FROM "${NAMESPACE}"`;
+    const fetchMock = mockApi({
+      ...baseRoutes([savedSql]),
+      ...changedElsewhere({
+        read: `${QUERIES_URL}/q-1`,
+        save: `PUT ${QUERIES_URL}/q-1`,
+        before: { query: definition() },
+        after: { query: { ...definition(), expression: elsewhereSql } },
+        saved: { status: 200, body: { query: definition() } },
+      }),
+    });
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Open team/latency' }));
+    const editor = await screen.findByDisplayValue(STORED_SQL);
+    fireEvent.change(editor, { target: { value: typedSql } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The query changed since you opened this page')).toBeVisible();
+    expect(editor).toHaveValue(typedSql);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Query team/latency was saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${QUERIES_URL}/q-1`)[1]).toMatchObject({
+      expression: typedSql,
+      loaded: { expression: elsewhereSql },
+    });
+    expect(
+      screen.queryByText('The query changed since you opened this page'),
+    ).not.toBeInTheDocument();
   });
 
   it('should show why a rename failed in the dialog', async () => {

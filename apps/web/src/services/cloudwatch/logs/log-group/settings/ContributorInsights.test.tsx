@@ -2,12 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  renderApp,
-  type MockApiResponse,
-} from '../../../../../test/test-utils';
+import { changedElsewhere } from '../../../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../../../test/test-utils';
 import {
   createLogGroupDetail,
   createLogGroupSummary,
@@ -27,7 +23,7 @@ const NOW = Date.parse('2026-12-19T10:00:00.000Z');
 const HOUR_MS = 3_600_000;
 const PERIOD_SECONDS = 300;
 
-function mockGroup(extra: Record<string, MockApiResponse> = {}) {
+function mockGroup(extra: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: {
       body: { logGroup: createLogGroupDetail(LAMBDA_GROUP_NAME) },
@@ -37,6 +33,7 @@ function mockGroup(extra: Record<string, MockApiResponse> = {}) {
       body: { settings: createSettingsDetail(LAMBDA_GROUP_NAME) },
     },
     [`GET ${urls.groupRules(LAMBDA_GROUP_NAME)}`]: { body: { rules: [createRule()] } },
+    [`GET ${RULE_URL}`]: { body: { rule: createRule() } },
     [logsApiUrls.logGroups]: {
       body: {
         logGroups: [createLogGroupSummary(LAMBDA_GROUP_NAME), createLogGroupSummary(OTHER_GROUP)],
@@ -67,7 +64,7 @@ describe('Contributor Insights rules', () => {
     // Act
     await chooseRule(user, 'Edit');
     const dialog = await screen.findByRole('dialog', { name: 'Edit rule top-users' });
-    expect(within(dialog).getByRole('textbox', { name: 'Rule name' })).toBeDisabled();
+    expect(await within(dialog).findByRole('textbox', { name: 'Rule name' })).toBeDisabled();
     expect(within(dialog).queryByText('Create rule in enabled state')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: /Log groups/ }));
     await user.click(await screen.findByRole('option', { name: OTHER_GROUP }));
@@ -95,6 +92,46 @@ describe('Contributor Insights rules', () => {
         },
       },
     ]);
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange: both sides change what the rule sums, and the rule leaves this log group
+    const user = userEvent.setup();
+    const changed = createRule({
+      aggregateOn: 'Sum',
+      valueField: '$.elsewhere',
+      logGroupNames: [OTHER_GROUP],
+    });
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { rule: createRule() },
+        after: { rule: changed },
+        saved: { status: 200, body: { rule: changed } },
+      }),
+    );
+    await chooseRule(user, 'Edit');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit rule top-users' }));
+    await user.click(await dialog.findByRole('radio', { name: /^Sum/ }));
+    await user.type(dialog.getByRole('textbox', { name: 'Value field' }), '$.bytes');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText('The rule changed since you opened this page')).toBeVisible();
+    expect(dialog.getByRole('textbox', { name: 'Value field' })).toHaveValue('$.bytes');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Contributor Insights rule top-users was saved.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', RULE_URL)[1]).toMatchObject({
+      aggregateOn: 'Sum',
+      valueField: '$.bytes',
+      logGroupNames: [OTHER_GROUP],
+      loaded: { aggregateOn: 'Sum', valueField: '$.elsewhere', logGroupNames: [OTHER_GROUP] },
+    });
   });
 
   it('should graph the top contributors over the last hour', async () => {

@@ -4,6 +4,8 @@ import {
   isStatistic,
 } from '../../metrics/metrics-format';
 import type { GraphedMetric, MetricSummary } from '../../metrics/metrics-types';
+import { isSameValue } from '../../../../utils/changed-fields';
+import { errorsOfChanges, reapplyFields } from '../../../../utils/edited-form';
 import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
 import {
   COMPARISON_OPERATORS,
@@ -216,6 +218,49 @@ export function valuesFromAlarm(alarm: AlarmSummary): AlarmWizardValues {
   };
 }
 
+/** With the settings of the evaluation and the log query next to the others. */
+function allFieldsOf(values: AlarmWizardValues) {
+  return { ...values, ...values.evaluation, ...values.log };
+}
+
+const EVALUATION_FIELDS = [
+  ['evaluationWindow', 'timezone'],
+  ['warmUp', 'warmUpMinutesText', 'warmUpWaitForFullPeriod'],
+] as const;
+
+/** The user's changes, put into the alarm as somebody else saved it meanwhile. */
+export function reapplyAlarmEdits(
+  opened: AlarmWizardValues,
+  current: AlarmWizardValues,
+  reopened: AlarmWizardValues,
+): AlarmWizardValues {
+  const { math, ...values } = reapplyFields(
+    { ...opened, math: opened.evaluation.math },
+    { ...current, math: current.evaluation.math },
+    { ...reopened, math: reopened.evaluation.math },
+    [
+      ['metricType', 'metric', 'query', 'math'],
+      ['thresholdType', 'comparisonOperator', 'thresholdText', 'anomalyOperator', 'bandWidthText'],
+      ['datapointsToAlarmText', 'evaluationPeriodsText'],
+    ],
+  );
+  return {
+    ...values,
+    evaluation: {
+      ...reapplyFields(
+        opened.evaluation,
+        current.evaluation,
+        reopened.evaluation,
+        EVALUATION_FIELDS,
+      ),
+      math,
+    },
+    log: reapplyFields(opened.log, current.log, reopened.log, [
+      ['startTimeOffset', 'endTimeOffset'],
+    ]),
+  };
+}
+
 /** True for an alarm on a Metrics Insights query rather than a metric. */
 export function isQueryAlarm(values: AlarmWizardValues): boolean {
   return values.dataSource === 'metrics' && values.metricType === 'query';
@@ -274,9 +319,54 @@ function datapointsError(values: AlarmWizardValues): string | undefined {
     : undefined;
 }
 
+/** The fields that the errors of step 1 are about, unless a field has the name of its error. */
+const SOURCES_OF_ERRORS: Partial<
+  Record<keyof MetricStepErrors, ReadonlyArray<keyof ReturnType<typeof allFieldsOf>>>
+> = {
+  metric: ['metric', 'metricType'],
+  statistic: ['statistic', 'metricType'],
+  threshold: ['thresholdText', 'thresholdType', 'metricType'],
+  bandWidth: ['bandWidthText', 'thresholdType'],
+  datapoints: ['datapointsToAlarmText', 'evaluationPeriodsText'],
+  expression: ['math', 'metric', 'statistic'],
+  mathMetrics: ['math'],
+  evaluationWindow: ['evaluationWindow', 'period'],
+  timezone: ['evaluationWindow', 'timezone'],
+  warmUp: ['warmUp', 'warmUpMinutesText'],
+  queryNamespace: ['query', 'metricType'],
+  queryMetricName: ['query', 'metricType'],
+  queryLimit: ['query', 'metricType'],
+  sql: ['query', 'metricType'],
+  queryLabel: ['query', 'metricType'],
+  logGroups: ['logGroupNames'],
+  query: ['queryString'],
+  aggregation: ['aggregationExpression'],
+  timeRange: ['startTimeOffset', 'endTimeOffset'],
+};
+
+/** What is wrong with the values of step 1, but for the stored ones that an edit leaves alone. */
 export function validateMetricStep(
   values: AlarmWizardValues,
-  check?: Pick<NameCheck, 'refusedRoleNames' | 'expressionError'>,
+  check?: Omit<NameCheck, 'takenNames'>,
+): MetricStepErrors {
+  const errors = errorsOfChanges(
+    metricStepErrors(values, check),
+    allFieldsOf(values),
+    check?.opened && allFieldsOf(check.opened),
+    SOURCES_OF_ERRORS,
+  );
+  // The emulator's own check of an expression that passes the form's rules. It counts for a
+  // stored one too, as the save sends the expression again.
+  const hasMath =
+    values.dataSource === 'metrics' && !isQueryAlarm(values) && values.evaluation.math !== null;
+  return hasMath && check?.expressionError && !errors.expression
+    ? { ...errors, expression: check.expressionError }
+    : errors;
+}
+
+function metricStepErrors(
+  values: AlarmWizardValues,
+  check?: Omit<NameCheck, 'takenNames'>,
 ): MetricStepErrors {
   const errors: MetricStepErrors =
     values.dataSource === 'logs'
@@ -312,11 +402,6 @@ export function validateMetricStep(
     values.period,
     values.dataSource === 'metrics',
   );
-  // The emulator's own check of an expression that passes the form's rules
-  const hasMath = values.dataSource === 'metrics' && evaluation.math !== null;
-  if (hasMath && check?.expressionError && !evaluationErrors.expression) {
-    evaluationErrors.expression = check.expressionError;
-  }
   return { ...errors, ...evaluationErrors };
 }
 
@@ -325,7 +410,16 @@ export function metricWatchesInstance(values: AlarmWizardValues): boolean {
 }
 
 /** One error per action, or null when it is complete. */
-export function validateActionsStep(values: AlarmWizardValues): Array<string | null> {
+export function validateActionsStep(
+  values: AlarmWizardValues,
+  opened?: AlarmWizardValues,
+): Array<string | null> {
+  const isUntouched =
+    opened &&
+    isSameValue(values.actions, opened.actions) &&
+    isSameValue(values.metric, opened.metric) &&
+    values.metricType === opened.metricType;
+  if (isUntouched) return [];
   return validateActionDrafts(values.actions, {
     watchesInstance: metricWatchesInstance(values),
     keptActions: values.keptActions,
@@ -341,6 +435,8 @@ export interface NameCheck {
   refusedRoleNames?: ReadonlySet<string>;
   /** The emulator's refusal of the math expression, from the preview graph's request. */
   expressionError?: string | null;
+  /** For an edit: the values of the stored alarm, which works with them. */
+  opened?: AlarmWizardValues;
 }
 
 export function validateDetailsStep(
@@ -376,7 +472,9 @@ export function isStepValid(
   nameCheck?: NameCheck,
 ): boolean {
   if (stepIndex === STEP_INDEX.metric) return !hasErrors(validateMetricStep(values, nameCheck));
-  if (stepIndex === STEP_INDEX.actions) return validateActionsStep(values).every((error) => !error);
+  if (stepIndex === STEP_INDEX.actions) {
+    return validateActionsStep(values, nameCheck?.opened).every((error) => !error);
+  }
   if (stepIndex === STEP_INDEX.details) {
     return !hasErrors(validateDetailsStep(values, nameCheck));
   }

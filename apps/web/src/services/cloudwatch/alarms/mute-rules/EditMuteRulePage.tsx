@@ -1,17 +1,18 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { isSameValue } from '../../../../utils/changed-fields';
 import { alarmPaths } from '../alarm-paths';
-import { useMuteRule, useUpdateMuteRule } from '../alarms-queries';
+import { alarmsQueryKeys, useMuteRule, useUpdateMuteRule } from '../alarms-queries';
 import type { MuteRuleDetail } from '../alarms-types';
-import { muteRuleValuesFrom, toMuteRuleSettings } from './mute-rule-model';
+import { muteRuleValuesFrom, reapplyMuteRuleEdits, toMuteRuleSettings } from './mute-rule-model';
 import { MuteRuleForm } from './MuteRuleForm';
 
 /** Edit a mute rule (built without a capture): the create form with the name kept. */
@@ -48,8 +49,12 @@ function EditMuteRuleForm({ rule }: { rule: MuteRuleDetail }) {
   const reportError = useReportError();
   const updateMuteRule = useUpdateMuteRule(name);
   // Only what differs from the rule as it was opened is saved
-  const [opened] = useState(() => muteRuleValuesFrom(rule));
-  const [values, setValues] = useState(opened);
+  const { opened, values, change, hasChanged, reloadAfter } = useEditForm(
+    alarmsQueryKeys.muteRule(name),
+    rule,
+    muteRuleValuesFrom,
+    reapplyMuteRuleEdits,
+  );
 
   function save(): void {
     const edit = { settings: toMuteRuleSettings(values), loaded: toMuteRuleSettings(opened) };
@@ -62,17 +67,21 @@ function EditMuteRuleForm({ rule }: { rule: MuteRuleDetail }) {
         notify({ type: 'success', content: `Successfully updated mute rule ${name}.` });
         navigate(alarmPaths.muteRule(name));
       },
-      onError: (error) => reportError(error, `Failed to update mute rule ${name}`),
+      onError: (error) => {
+        if (reloadAfter(error)) return;
+        reportError(error, `Failed to update mute rule ${name}`);
+      },
     });
   }
 
   return (
     <MuteRuleForm
-      mode="edit"
       values={values}
-      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
+      opened={opened}
+      onChange={change}
       existingRules={[]}
       isSubmitting={updateMuteRule.isPending}
+      notice={hasChanged && <ChangedFieldsAlert setting="The mute rule" />}
       onSubmit={save}
       onCancel={() => navigate(alarmPaths.muteRule(name))}
     />

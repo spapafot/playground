@@ -46,6 +46,8 @@ export const logSettingsQueryKeys = {
   fieldIndexes: (name: string) => groupSetting(name, 'field-indexes'),
   transformer: (name: string) => groupSetting(name, 'transformer'),
   contributorInsights: (name: string) => groupSetting(name, 'contributor-insights'),
+  contributorInsightsRule: (rule: string) =>
+    ['cloudwatch', 'contributor-insights', rule, 'rule'] as const,
   contributorReport: (rule: string, window: number) =>
     ['cloudwatch', 'contributor-insights', rule, 'report', window] as const,
   /** Every detector list: all groups, or one group's. */
@@ -114,7 +116,8 @@ export function useSaveMetricFilter(logGroupName: string, edited?: SavedMetricFi
       const { name, ...loaded } = edited;
       return logSettingsApi.updateMetricFilter(logGroupName, name, { ...input, loaded });
     },
-    onSuccess: () => refreshGroup(queryClient, logGroupName),
+    // Also after a failure: the filter may have changed elsewhere
+    onSettled: () => refreshGroup(queryClient, logGroupName),
   });
 }
 
@@ -297,6 +300,13 @@ export function useContributorInsightsRules(logGroupName: string) {
   });
 }
 
+export function useContributorInsightsRule(name: string) {
+  return useQuery<ContributorInsightsRule, ApiError>({
+    queryKey: logSettingsQueryKeys.contributorInsightsRule(name),
+    queryFn: () => logSettingsApi.getContributorInsightsRule(name),
+  });
+}
+
 function refreshRules(queryClient: QueryClient, logGroupNames: readonly string[]) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ['cloudwatch', 'contributor-insights'] }),
@@ -305,8 +315,8 @@ function refreshRules(queryClient: QueryClient, logGroupNames: readonly string[]
 }
 
 /**
- * Creates a rule, or changes the edited one, given as the dialog was opened with it. The groups the edited rule covered are refreshed
- * too, as a group taken out of the rule no longer lists it.
+ * Creates a rule, or changes the edited one, given as the dialog was opened with it. The groups
+ * the edited rule covered are refreshed too, as a group taken out of the rule no longer lists it.
  */
 export function useSaveContributorInsightsRule(edited?: ContributorInsightsRule) {
   const queryClient = useQueryClient();
@@ -325,7 +335,8 @@ export function useSaveContributorInsightsRule(edited?: ContributorInsightsRule)
         loaded: ruleSettings(edited),
       });
     },
-    onSuccess: (_rule, input) =>
+    // Also after a failure: the rule may have changed elsewhere
+    onSettled: (_rule, _error, input) =>
       refreshRules(queryClient, [...input.logGroupNames, ...(edited?.logGroupNames ?? [])]),
   });
 }

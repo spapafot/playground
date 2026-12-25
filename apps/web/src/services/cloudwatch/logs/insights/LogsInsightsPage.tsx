@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
+import { isSameValue } from '../../../../utils/changed-fields';
 import { LOG_GROUP_SEARCH_PARAM } from '../../cloudwatch-paths';
 import type { TimeZoneMode } from '../logs-format';
 import {
@@ -225,6 +226,18 @@ export function LogsInsightsPage() {
           logGroupNames={activeTab.logGroupNames}
           savedQuery={activeTab.savedQuery}
           onSaved={(savedQuery) => updateTab(activeTab.id, { savedQuery, title: savedQuery.name })}
+          onChangedElsewhere={(stored) =>
+            updateTab(activeTab.id, {
+              savedQuery: stored,
+              title: stored.name,
+              logGroupNames: isSameValue(
+                activeTab.logGroupNames,
+                activeTab.savedQuery?.logGroupNames,
+              )
+                ? stored.logGroupNames
+                : activeTab.logGroupNames,
+            })
+          }
           onDismiss={() => setOpenModal(null)}
         />
       )}

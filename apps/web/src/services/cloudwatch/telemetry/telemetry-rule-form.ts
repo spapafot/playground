@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../utils/edited-form';
 import { NEVER_EXPIRE_VALUE, retentionToOptionValue } from '../logs/logs-format';
 import {
   EMPTY_DELIVERY_VALUES,
@@ -73,6 +74,17 @@ export function toRuleFormValues(
     selectionCriteria: settings.selectionCriteria,
     ...toDeliveryFormValues(settings),
   };
+}
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyRuleEdits(
+  opened: TelemetryRuleFormValues,
+  current: TelemetryRuleFormValues,
+  reopened: TelemetryRuleFormValues,
+): TelemetryRuleFormValues {
+  return reapplyFields(opened, current, reopened, [
+    ['resourceType', 'telemetryType', 'sourceTypes'],
+  ]);
 }
 
 export function toRuleSettings(values: TelemetryRuleFormValues): TelemetryRuleSettings {

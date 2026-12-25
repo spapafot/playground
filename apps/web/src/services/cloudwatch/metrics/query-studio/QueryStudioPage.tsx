@@ -9,7 +9,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
-import { ApiError } from '../../../../api/client';
+import { ApiError, isChangedSinceOpened } from '../../../../api/client';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { JsonEditor } from '../../../../components/JsonEditor';
@@ -37,7 +38,7 @@ import {
   useSavedMetricQueries,
   useUpdateSavedMetricQuery,
 } from './metric-queries-queries';
-import type { MetricQuerySummary } from './metric-queries-types';
+import type { MetricQueryDefinition, MetricQuerySummary } from './metric-queries-types';
 import { MetricQueryResults } from './MetricQueryResults';
 import { MetricsInsightsBuilder } from './MetricsInsightsBuilder';
 import {
@@ -61,6 +62,8 @@ type OpenModal =
 interface OpenedQuery {
   id: string;
   expression: string;
+  /** True after a refused save: `expression` is then the one that somebody else saved. */
+  hasChanged?: boolean;
 }
 
 const DEFAULT_RANGE = relativeRange('3h');
@@ -161,12 +164,16 @@ export function QueryStudioPage() {
     setMode(next);
   }
 
+  function fetchDefinition(id: string): Promise<MetricQueryDefinition> {
+    return queryClient.fetchQuery({
+      queryKey: metricQueriesQueryKeys.query(id),
+      queryFn: () => metricQueriesApi.getQuery(id),
+    });
+  }
+
   async function openSaved(saved: MetricQuerySummary): Promise<void> {
     try {
-      const definition = await queryClient.fetchQuery({
-        queryKey: metricQueriesQueryKeys.query(saved.id),
-        queryFn: () => metricQueriesApi.getQuery(saved.id),
-      });
+      const definition = await fetchDefinition(saved.id);
       setEditorSql(definition.expression);
       setEditorError(null);
       setMode('editor');
@@ -188,6 +195,16 @@ export function QueryStudioPage() {
     setOpenModal({ kind: 'rename', id, path });
   }
 
+  /** Goes on from the stored query, so that a second save replaces it on purpose. */
+  async function takeOverStoredQuery(id: string, path: string): Promise<void> {
+    try {
+      const { expression } = await fetchDefinition(id);
+      setOpened({ id, expression, hasChanged: true });
+    } catch (error) {
+      reportError(toApiError(error), `Failed to save query ${path}`);
+    }
+  }
+
   function save(): void {
     const sql = readSql();
     if (sql === null) return;
@@ -205,7 +222,10 @@ export function QueryStudioPage() {
           setOpened({ id, expression: sql });
           notify({ type: 'success', content: `Query ${path} was saved.` });
         },
-        onError: (error) => reportError(error, `Failed to save query ${path}`),
+        onError: (error) => {
+          if (isChangedSinceOpened(error)) void takeOverStoredQuery(id, path);
+          else reportError(error, `Failed to save query ${path}`);
+        },
       },
     );
   }
@@ -338,6 +358,11 @@ export function QueryStudioPage() {
                   }}
                 />
               </FormField>
+            )}
+            {openedQuery && opened?.hasChanged && (
+              <ChangedElsewhereAlert setting="The query">
+                Saving again replaces the query that is stored now. Save as new query keeps both.
+              </ChangedElsewhereAlert>
             )}
           </SpaceBetween>
         </Container>

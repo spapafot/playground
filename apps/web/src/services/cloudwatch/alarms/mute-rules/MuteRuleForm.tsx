@@ -8,7 +8,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { type FormEvent, useId, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useMemo, useState } from 'react';
 
 import { DateTimeField } from '../../../../components/DateTimeField';
 import { FormActions } from '../../../../components/FormActions';
@@ -18,19 +18,22 @@ import {
   DURATION_UNIT_OPTIONS,
   timeZoneNames,
   validateMuteRule,
+  validateMuteRuleEdit,
   type DurationUnit,
   type MuteRuleValues,
   type ScheduleType,
 } from './mute-rule-model';
 
 interface MuteRuleFormProps {
-  /** Edit keeps the name, which CloudWatch cannot change. */
-  mode: 'create' | 'edit';
   values: MuteRuleValues;
+  /** For an edit: the values of the stored rule. An edit keeps the name. */
+  opened?: MuteRuleValues;
   onChange: (changes: Partial<MuteRuleValues>) => void;
   /** Rules whose names a new rule cannot take. */
   existingRules: readonly MuteRuleSummary[];
   isSubmitting: boolean;
+  /** Stands above the buttons. */
+  notice?: ReactNode;
   /** Called with valid values only. */
   onSubmit: () => void;
   onCancel: () => void;
@@ -38,11 +41,12 @@ interface MuteRuleFormProps {
 
 /** The settings of a mute rule (built without a capture, from the PutAlarmMuteRule settings). */
 export function MuteRuleForm({
-  mode,
   values,
+  opened,
   onChange: change,
   existingRules,
   isSubmitting,
+  notice,
   onSubmit,
   onCancel,
 }: MuteRuleFormProps) {
@@ -50,9 +54,10 @@ export function MuteRuleForm({
   const [hasSubmitted, setHasSubmitted] = useState(false);
   // A FormField gives its ID to every control in it
   const durationUnitId = useId();
-  const isEdit = mode === 'edit';
-  const takenNames = isEdit ? [] : existingRules;
-  const errors = hasSubmitted ? validateMuteRule(values, takenNames) : {};
+  const isEdit = opened !== undefined;
+  const validate = () =>
+    opened ? validateMuteRuleEdit(values, opened) : validateMuteRule(values, existingRules);
+  const errors = hasSubmitted ? validate() : {};
   const zoneOptions = useMemo(
     () => timeZoneNames().map((zone) => ({ value: zone, label: zone })),
     [],
@@ -66,7 +71,7 @@ export function MuteRuleForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (Object.keys(validateMuteRule(values, takenNames)).length > 0) return;
+    if (Object.keys(validate()).length > 0) return;
     onSubmit();
   }
 
@@ -258,6 +263,7 @@ export function MuteRuleForm({
               />
             </FormField>
           </Container>
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

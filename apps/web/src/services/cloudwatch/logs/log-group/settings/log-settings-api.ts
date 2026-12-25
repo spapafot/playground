@@ -192,6 +192,8 @@ export const logSettingsApi = {
         `${logGroupApiPath(logGroupName)}/contributor-insights-rules`,
       )
     ).rules,
+  getContributorInsightsRule: async (name: string) =>
+    (await request<{ rule: ContributorInsightsRule }>(rulePath(name))).rule,
   createContributorInsightsRule: async (input: ContributorInsightsRuleInput) =>
     (
       await request<{ rule: ContributorInsightsRule }>('/cloudwatch/contributor-insights-rules', {

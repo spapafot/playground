@@ -32,7 +32,8 @@ import {
   createCompositeValues,
   hasCompositeErrors,
   MAX_SUPPRESSOR_PERIOD_SECONDS,
-  toCompositeSettings,
+  reapplyCompositeEdits,
+  toCompositeEdit,
   toCreateCompositeInput,
   validateCompositeAlarm,
 } from './composite-alarm-model';
@@ -60,13 +61,14 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
   const createComposite = useCreateCompositeAlarm();
   const updateComposite = useUpdateCompositeAlarm(alarm?.name ?? '');
   const isEdit = alarm !== undefined;
-  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, values, opened, change, hasChanged, reloadAfter } = useEditForm(
     alarmsQueryKeys.alarm(alarm?.name ?? ''),
     alarm,
     (current) =>
       current
         ? compositeValuesFromAlarm(current)
         : createCompositeValues(searchParams.getAll(COMPOSITE_ALARM_SEARCH_PARAM)),
+    reapplyCompositeEdits,
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<ReadonlySet<string>>(new Set());
@@ -93,7 +95,7 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
     setHasSubmitted(true);
     if (hasCompositeErrors(validateCompositeAlarm(values, { takenNames }))) return;
     if (alarm) {
-      const edit = { settings: toCompositeSettings(values), loaded: toCompositeSettings(opened) };
+      const edit = toCompositeEdit(values, opened, state ?? alarm);
       if (isSameValue(edit.settings, edit.loaded)) {
         navigate(exitPath);
         return;

@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../../utils/edited-form';
 import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
 import {
   splitAlarmActions,
@@ -7,6 +8,7 @@ import {
   type KeptAction,
 } from '../actions/alarm-actions-model';
 import type {
+  AlarmEdit,
   AlarmState,
   AlarmSummary,
   CompositeAlarmSettings,
@@ -201,6 +203,36 @@ export function toCompositeSettings(values: CompositeAlarmValues): CompositeAlar
         }
       : {}),
   };
+}
+
+/**
+ * The edit of a stored alarm. The builder writes a rule in its own way, so a rule that the user
+ * left alone goes back as it is stored.
+ */
+export function toCompositeEdit(
+  values: CompositeAlarmValues,
+  opened: CompositeAlarmValues,
+  { alarmRule }: AlarmSummary,
+): AlarmEdit<CompositeAlarmSettings> {
+  const loaded = { ...toCompositeSettings(opened), alarmRule: alarmRule ?? '' };
+  const settings = toCompositeSettings(values);
+  const isRuleUntouched = currentRule(values) === currentRule(opened);
+  return {
+    settings: isRuleUntouched ? { ...settings, alarmRule: loaded.alarmRule } : settings,
+    loaded,
+  };
+}
+
+/** The user's changes, put into the alarm as somebody else saved it meanwhile. */
+export function reapplyCompositeEdits(
+  opened: CompositeAlarmValues,
+  current: CompositeAlarmValues,
+  reopened: CompositeAlarmValues,
+): CompositeAlarmValues {
+  return reapplyFields(opened, current, reopened, [
+    ['ruleMode', 'conditions', 'operator', 'ruleText'],
+    ['actionsSuppressor', 'waitPeriodText', 'extensionPeriodText'],
+  ]);
 }
 
 export function toCreateCompositeInput(values: CompositeAlarmValues): CreateCompositeAlarmInput {

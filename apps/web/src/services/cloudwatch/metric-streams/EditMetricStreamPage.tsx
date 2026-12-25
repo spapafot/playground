@@ -17,6 +17,7 @@ import { isSameValue } from '../../../utils/changed-fields';
 import {
   hasErrors,
   METRIC_STREAM_ROLE_PREFIX,
+  reapplyMetricStreamEdits,
   toMetricStreamSettings,
   toMetricStreamValues,
   ROLE_NAME_TAKEN_CODE,
@@ -63,6 +64,7 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
     metricStreamsQueryKeys.stream(stream.name),
     stream,
     toMetricStreamValues,
+    reapplyMetricStreamEdits,
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refused, setRefused] = useState<RefusedValues>({ names: [], roleNames: [] });

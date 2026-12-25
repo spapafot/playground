@@ -1,4 +1,5 @@
 import { serviceRoleError, type ServiceRoleChoice } from '../../../components/service-role';
+import { reapplyFields } from '../../../utils/edited-form';
 import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
 import type {
   CreateMetricStreamInput,
@@ -224,6 +225,15 @@ export function validateMetricStream(
 
 export function hasErrors(errors: MetricStreamFormErrors): boolean {
   return Object.keys(errors).length > 0;
+}
+
+/** The user's changes, put into the stream as somebody else saved it meanwhile. */
+export function reapplyMetricStreamEdits(
+  opened: MetricStreamFormValues,
+  current: MetricStreamFormValues,
+  reopened: MetricStreamFormValues,
+): MetricStreamFormValues {
+  return reapplyFields(opened, current, reopened, [['filterMode', 'filters']]);
 }
 
 export function toMetricStreamSettings(values: MetricStreamFormValues): MetricStreamSettings {

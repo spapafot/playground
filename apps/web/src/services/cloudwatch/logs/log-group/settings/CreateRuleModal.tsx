@@ -12,10 +12,19 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { freshData } from '../../../../../api/fresh-data';
+import { useEditForm } from '../../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../../components/ChangedFieldsAlert';
+import { LoadingState } from '../../../../../components/LoadingState';
+import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../../shell/notifications';
 import { isSameValue } from '../../../../../utils/changed-fields';
 import { useLogGroups } from '../../logs-queries';
-import { useSaveContributorInsightsRule } from './log-settings-queries';
+import {
+  logSettingsQueryKeys,
+  useContributorInsightsRule,
+  useSaveContributorInsightsRule,
+} from './log-settings-queries';
 import {
   type ContributorInsightsRule,
   RULE_FILTER_OPERATORS,
@@ -28,8 +37,10 @@ import {
   MAX_RULE_FILTERS,
   MAX_RULE_KEYS,
   MAX_RULE_LOG_GROUPS,
+  reapplyRuleEdits,
   type RuleDraft,
   type RuleErrors,
+  ruleEditErrors,
   ruleErrors,
   ruleSettings,
   toRuleInput,
@@ -42,8 +53,49 @@ const OPERATOR_OPTIONS = RULE_FILTER_OPERATORS.map((operator) => ({
 }));
 
 interface CreateRuleModalProps {
+  /** The log group that a new rule starts with. */
   logGroupName: string;
-  /** The rule to edit; without it the dialog creates one for this log group. */
+  onDismiss: () => void;
+}
+
+interface EditRuleModalProps {
+  ruleName: string;
+  onDismiss: () => void;
+}
+
+/** Create rule, for the log group whose tab is open. */
+export function CreateRuleModal({ logGroupName, onDismiss }: CreateRuleModalProps) {
+  return <RuleModal initialDraft={emptyRuleDraft(logGroupName)} onDismiss={onDismiss} />;
+}
+
+/** Edit rule. Reads the rule first, so the form starts from what is stored now. */
+export function EditRuleModal({ ruleName, onDismiss }: EditRuleModalProps) {
+  const query = useContributorInsightsRule(ruleName);
+  const { error, refetch } = query;
+  const rule = freshData(query);
+  if (rule) {
+    return <RuleModal initialDraft={draftFromRule(rule)} rule={rule} onDismiss={onDismiss} />;
+  }
+  return (
+    <Modal
+      visible
+      size="large"
+      header={`Edit rule ${ruleName}`}
+      closeAriaLabel="Close modal"
+      onDismiss={onDismiss}
+    >
+      {error ? (
+        <ResourceErrorAlert error={error} resourceLabel="rule" onRetry={() => void refetch()} />
+      ) : (
+        <LoadingState text="Loading rule" />
+      )}
+    </Modal>
+  );
+}
+
+interface RuleModalProps {
+  initialDraft: RuleDraft;
+  /** The rule to edit; without it the dialog creates one. */
   rule?: ContributorInsightsRule;
   onDismiss: () => void;
 }
@@ -52,24 +104,22 @@ interface CreateRuleModalProps {
  * Built without a capture: the console's rule wizard as one dialog. A rule can cover up to 20
  * log groups; editing keeps the name and the rule's state.
  */
-export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleModalProps) {
+function RuleModal({ initialDraft, rule, onDismiss }: RuleModalProps) {
   const { notify } = useNotifications();
-  // A refetch while the dialog is open changes neither the fields nor what they are compared with
-  const [opened] = useState(rule);
+  const form = useEditForm(
+    logSettingsQueryKeys.contributorInsightsRule(rule?.name ?? ''),
+    rule,
+    (current) => (current ? draftFromRule(current) : initialDraft),
+    reapplyRuleEdits,
+  );
+  const { state: opened, values: draft, change } = form;
   const save = useSaveContributorInsightsRule(opened);
   const logGroups = useLogGroups();
-  const [draft, setDraft] = useState<RuleDraft>(() =>
-    rule ? draftFromRule(rule) : emptyRuleDraft(logGroupName),
-  );
   const groupOptions = [
     ...new Set([...draft.logGroupNames, ...(logGroups.data ?? []).map((group) => group.name)]),
   ].map((name) => ({ value: name, label: name }));
   const [errors, setErrors] = useState<RuleErrors>({});
   const [formError, setFormError] = useState<string | undefined>();
-
-  function change(changes: Partial<RuleDraft>): void {
-    setDraft((current) => ({ ...current, ...changes }));
-  }
 
   function changeFilter(index: number, changes: Partial<FilterDraft>): void {
     change({
@@ -80,7 +130,7 @@ export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleMod
   }
 
   function submit(): void {
-    const found = ruleErrors(draft);
+    const found = opened ? ruleEditErrors(draft, form.opened) : ruleErrors(draft);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
@@ -105,7 +155,7 @@ export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleMod
             setErrors({ name: 'A rule with this name already exists.' });
             return;
           }
-          setFormError(error.message);
+          if (!form.reloadAfter(error)) setFormError(error.message);
         },
       },
     );
@@ -306,6 +356,7 @@ export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleMod
               Create rule in enabled state
             </Checkbox>
           )}
+          {form.hasChanged && <ChangedFieldsAlert setting="The rule" />}
         </SpaceBetween>
       </Form>
     </Modal>

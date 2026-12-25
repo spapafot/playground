@@ -7,7 +7,7 @@ import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { allMetrics, cloudwatchApiUrls, createAlarm, createSeries } from '../cloudwatch-test-data';
 import type { AlarmSummary } from './alarms-types';
 import { createCompositeAlarm } from './composite/composite-test-data';
-import { createLogAlarm } from './log-alarms/log-alarm-test-data';
+import { createLogAlarm, createLogAlarmQuery } from './log-alarms/log-alarm-test-data';
 
 const ALARM_NAME = 'orders-latency';
 const EDIT_PATH = `/cloudwatch/alarms/${ALARM_NAME}/edit`;
@@ -57,8 +57,12 @@ function mockAlarmApi(routes: Parameters<typeof mockApi>[0]) {
   });
 }
 
-function alarmChangedElsewhere(alarm: AlarmSummary, saveUrl: string) {
-  const changed = { ...alarm, description: 'elsewhere' };
+function alarmChangedElsewhere(
+  alarm: AlarmSummary,
+  saveUrl: string,
+  changes: Partial<AlarmSummary> = { description: 'elsewhere' },
+) {
+  const changed = { ...alarm, ...changes };
   return changedElsewhere({
     read: `GET ${cloudwatchApiUrls.alarm(ALARM_NAME)}`,
     save: `PUT ${saveUrl}`,
@@ -143,6 +147,43 @@ describe('saving an alarm that changed elsewhere', () => {
     });
   });
 
+  it('should not put back the math and the warm-up when only the threshold changed', async () => {
+    // Arrange: somebody else switches the warm-up on and changes the threshold too
+    const user = userEvent.setup();
+    const saveUrl = cloudwatchApiUrls.alarm(ALARM_NAME);
+    const fetchMock = mockAlarmApi(
+      alarmChangedElsewhere(metricAlarm, saveUrl, {
+        warmUp: { minutes: 30, waitForFullPeriod: false },
+        comparisonOperator: 'LessThanThreshold',
+      }),
+    );
+    renderApp(EDIT_PATH);
+    await user.click(await screen.findByRole('radio', { name: /Wall clock window/ }));
+    const threshold = screen.getByRole('textbox', { name: 'Threshold value' });
+    await user.clear(threshold);
+    await user.type(threshold, '25');
+    await goToReview(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Update alarm' }));
+    await screen.findByText(CHANGED_TITLE);
+    await user.click(screen.getByRole('button', { name: 'Update alarm' }));
+
+    // Assert: the threshold takes its condition along, the evaluation window does not take the
+    // warm-up along
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)[1]).toMatchObject({
+      threshold: 25,
+      comparisonOperator: 'GreaterThanThreshold',
+      wallClockWindow: {},
+      warmUp: { minutes: 30, waitForFullPeriod: false },
+      loaded: {
+        comparisonOperator: 'LessThanThreshold',
+        warmUp: { minutes: 30, waitForFullPeriod: false },
+      },
+    });
+  });
+
   it('should send the opened query when the statement was edited', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -165,6 +206,77 @@ describe('saving an alarm that changed elsewhere', () => {
       expect.objectContaining({
         query: TYPED_SQL,
         loaded: expect.objectContaining({ query: OPENED_SQL }) as unknown,
+      }),
+    ]);
+  });
+});
+
+describe('saving an alarm with stored values that the form would refuse', () => {
+  it.each([
+    {
+      stored: 'a trimmed mean',
+      alarm: { ...metricAlarm, statistic: 'tm99' },
+      saveUrl: cloudwatchApiUrls.alarm(ALARM_NAME),
+      kept: { statistic: 'tm99' },
+    },
+    {
+      stored: 'a log query with stats',
+      alarm: createLogAlarm(ALARM_NAME, {
+        threshold: 10,
+        logQuery: createLogAlarmQuery({ queryString: 'stats count(*) by level' }),
+      }),
+      saveUrl: `/api/cloudwatch/log-alarms/${ALARM_NAME}`,
+      kept: { queryString: 'stats count(*) by level' },
+    },
+  ])('should change the threshold and keep $stored', async ({ alarm, saveUrl, kept }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAlarmApi({
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`PUT ${saveUrl}`]: { body: { alarm } },
+    });
+    renderApp(EDIT_PATH);
+    const threshold = await screen.findByRole('textbox', { name: 'Threshold value' });
+
+    // Act
+    await user.clear(threshold);
+    await user.type(threshold, '25');
+    await goToReview(user);
+    await user.click(await screen.findByRole('button', { name: 'Update alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
+      expect.objectContaining({
+        ...kept,
+        threshold: 25,
+        loaded: expect.objectContaining({ ...kept, threshold: 10 }) as unknown,
+      }),
+    ]);
+  });
+
+  it('should send the rule of a composite alarm as it is stored', async () => {
+    // Arrange: the builder writes names in quotes
+    const user = userEvent.setup();
+    const saveUrl = `/api/cloudwatch/composite-alarms/${ALARM_NAME}`;
+    const alarm = createCompositeAlarm(ALARM_NAME, { alarmRule: 'ALARM(orders)  OR OK(stock)' });
+    const fetchMock = mockAlarmApi({
+      [cloudwatchApiUrls.alarm(ALARM_NAME)]: { body: { alarm } },
+      [`PUT ${saveUrl}`]: { body: { alarm } },
+    });
+    renderApp(EDIT_PATH);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: /Alarm description/ }), 'new');
+    await user.click(screen.getByRole('button', { name: 'Update composite alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
+      expect.objectContaining({
+        description: 'new',
+        alarmRule: alarm.alarmRule,
+        loaded: expect.objectContaining({ alarmRule: alarm.alarmRule }) as unknown,
       }),
     ]);
   });

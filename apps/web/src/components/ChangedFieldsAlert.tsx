@@ -9,8 +9,9 @@ interface ChangedFieldsAlertProps {
 export function ChangedFieldsAlert({ setting }: ChangedFieldsAlertProps) {
   return (
     <ChangedElsewhereAlert setting={setting}>
-      The fields that you left alone now show the new values. Saving again replaces the new values
-      of the fields that you changed.
+      The fields that you left alone now show the new values. The fields that you changed, and those
+      that only make sense together with them, stay as you see them. Saving again replaces their new
+      values.
     </ChangedElsewhereAlert>
   );
 }

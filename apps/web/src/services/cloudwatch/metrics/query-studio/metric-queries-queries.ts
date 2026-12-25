@@ -73,7 +73,8 @@ export function useUpdateSavedMetricQuery(): UseMutationResult<
   const invalidate = useInvalidateQueries();
   return useMutation<MetricQueryDefinition, ApiError, UpdateMetricQueryVariables>({
     mutationFn: ({ id, input, loaded }) => metricQueriesApi.updateQuery(id, input, loaded),
-    onSuccess: invalidate,
+    // Also after a failure: the query may have changed elsewhere
+    onSettled: invalidate,
   });
 }
 
@@ -96,7 +97,7 @@ export function useRenameSavedMetricQuery(): UseMutationResult<
       const loaded = { path: oldPath, expression, type: SQL_TYPE };
       return metricQueriesApi.updateQuery(id, { ...loaded, path }, loaded);
     },
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
 }
 

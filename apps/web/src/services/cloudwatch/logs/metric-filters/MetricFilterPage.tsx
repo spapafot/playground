@@ -1,16 +1,23 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { isSameValue } from '../../../../utils/changed-fields';
 import { cloudwatchPaths, FILTER_PATTERN_SEARCH_PARAM } from '../../cloudwatch-paths';
-import { useMetricFilter, useSaveMetricFilter } from '../log-group/settings/log-settings-queries';
+import {
+  logSettingsQueryKeys,
+  useMetricFilter,
+  useSaveMetricFilter,
+} from '../log-group/settings/log-settings-queries';
 import type { MetricFilter } from '../log-group/settings/log-settings-types';
 import { useLogGroup } from '../logs-queries';
 import { AssignMetricStep } from './AssignMetricStep';
@@ -23,6 +30,7 @@ import {
   type MetricFilterDraft,
   type MetricFilterErrors,
   patternErrors,
+  reapplyMetricFilterEdits,
   toMetricFilterInput,
 } from './metric-filter-form';
 import { ReviewStep } from './ReviewStep';
@@ -58,20 +66,19 @@ interface MetricFilterWizardProps {
 function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilterWizardProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const [initialDraft] = useState(() =>
-    filter ? draftFromFilter(filter) : emptyDraft(filterPattern),
+  const form = useEditForm(
+    logSettingsQueryKeys.metricFilter(logGroupName, filter?.name ?? ''),
+    filter,
+    (current) => (current ? draftFromFilter(current) : emptyDraft(filterPattern)),
+    reapplyMetricFilterEdits,
   );
-  const [opened] = useState(filter && toMetricFilterInput(initialDraft));
+  const { values: draft, change } = form;
+  const opened = filter && toMetricFilterInput(form.opened);
   const save = useSaveMetricFilter(logGroupName, opened);
-  const [draft, setDraft] = useState(initialDraft);
   const [activeStepIndex, setActiveStepIndex] = useState(PATTERN_STEP);
   const [errors, setErrors] = useState<MetricFilterErrors>({});
   const [submitError, setSubmitError] = useState<string | undefined>();
   const backToGroup = cloudwatchPaths.logGroupTab(logGroupName, METRIC_FILTERS_TAB);
-
-  function change(changes: Partial<MetricFilterDraft>): void {
-    setDraft((current) => ({ ...current, ...changes }));
-  }
 
   /** The first step before the requested one whose fields are invalid, if any. */
   function firstInvalidStep(upTo: number): number | undefined {
@@ -122,7 +129,7 @@ function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilte
           setActiveStepIndex(METRIC_STEP);
           return;
         }
-        setSubmitError(error.message);
+        if (!form.reloadAfter(error)) setSubmitError(error.message);
       },
     });
   }
@@ -163,7 +170,12 @@ function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilte
         {
           title: opened ? 'Review and save' : 'Review and create',
           errorText: submitError,
-          content: <ReviewStep draft={draft} onEditStep={setActiveStepIndex} />,
+          content: (
+            <SpaceBetween size="l">
+              <ReviewStep draft={draft} onEditStep={setActiveStepIndex} />
+              {form.hasChanged && <ChangedFieldsAlert setting="The metric filter" />}
+            </SpaceBetween>
+          ),
         },
       ]}
     />

@@ -1,4 +1,5 @@
 import { isSameValue } from '../../../../../utils/changed-fields';
+import { errorsOfChanges, reapplyFields } from '../../../../../utils/edited-form';
 import type {
   ContributorInsightsRule,
   ContributorInsightsRuleInput,
@@ -98,6 +99,22 @@ export function ruleErrors(draft: RuleDraft): RuleErrors {
     errors.filters = 'Enter a field and a value for each filter. Comparisons take one number.';
   }
   return errors;
+}
+
+/** What is wrong with an edit. A stored value that the user left alone blocks no other change. */
+export function ruleEditErrors(draft: RuleDraft, opened: RuleDraft): RuleErrors {
+  return errorsOfChanges(ruleErrors(draft), draft, opened, {
+    valueField: ['aggregateOn', 'valueField'],
+  });
+}
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyRuleEdits(
+  opened: RuleDraft,
+  current: RuleDraft,
+  reopened: RuleDraft,
+): RuleDraft {
+  return reapplyFields(opened, current, reopened, [['aggregateOn', 'valueField']]);
 }
 
 function filterDraftOf(filter: RuleFilter): FilterDraft {
