@@ -7,18 +7,40 @@ export interface CustomModelSummary {
   status: string | null;
   baseModelArn: string | null;
   baseModelId: string | null;
+  /** The custom model this one is a copy of. */
+  copiedFromArn: string | null;
   customizationType: string | null;
   creationTime: string | null;
 }
 
 export interface CustomModel extends CustomModelSummary {
+  /** Null for a copy. */
   jobArn: string | null;
   jobName: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
+  kmsKeyArn: string | null;
   failureMessage: string | null;
+}
+
+export interface ModelCopyJob {
+  arn: string;
+  /** InProgress, Completed or Failed. */
+  status: string | null;
+  sourceModelArn: string | null;
+  sourceModelName: string | null;
+  /** Set from the start; the model exists once the job has completed. */
+  targetModelArn: string | null;
+  targetModelName: string | null;
+  failureMessage: string | null;
+  creationTime: string | null;
+}
+
+export interface CopyModelInput {
+  targetModelName: string;
+  kmsKeyArn?: string;
 }
 
 export interface CustomizationJobSummary {

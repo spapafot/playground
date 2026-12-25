@@ -4,6 +4,7 @@ import type {
   CustomModel,
   InvocationLogging,
   LogGroup,
+  ModelCopyJob,
 } from './customization-types';
 
 export const ACCOUNT = '000000000000';
@@ -55,6 +56,7 @@ export function createCustomModel(overrides: Partial<CustomModel> = {}): CustomM
     baseModelArn: BASE_MODEL_ARN,
     baseModelId: NOVA_MICRO_ID,
     customizationType: 'FINE_TUNING',
+    copiedFromArn: null,
     creationTime: '2026-11-20T19:48:14.121Z',
     jobArn: JOB_ARN,
     jobName: 'lc-job',
@@ -62,7 +64,22 @@ export function createCustomModel(overrides: Partial<CustomModel> = {}): CustomM
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
     validationDataS3Uris: [],
     outputDataS3Uri: 's3://lc-bucket/output/',
+    kmsKeyArn: null,
     failureMessage: null,
+    ...overrides,
+  };
+}
+
+export function createCopyJob(overrides: Partial<ModelCopyJob> = {}): ModelCopyJob {
+  return {
+    arn: `arn:aws:bedrock:us-east-1:${ACCOUNT}:model-copy-job/000003f2wwnc`,
+    status: 'Completed',
+    sourceModelArn: MODEL_ARN,
+    sourceModelName: 'lc-model',
+    targetModelArn: `arn:aws:bedrock:us-east-1:${ACCOUNT}:custom-model/${NOVA_MICRO_ID}/00000nf2wwnc`,
+    targetModelName: 'lc-copy',
+    failureMessage: null,
+    creationTime: '2026-11-20T20:00:00.000Z',
     ...overrides,
   };
 }
@@ -107,6 +124,8 @@ export const API = {
   modelOptions: '/api/bedrock/model-options',
   models: '/api/bedrock/custom-models',
   model: (arn: string) => `/api/bedrock/custom-models/${encodeURIComponent(arn)}`,
+  copy: (arn: string) => `/api/bedrock/custom-models/${encodeURIComponent(arn)}/copy`,
+  copyJobs: '/api/bedrock/model-copy-jobs',
   jobs: '/api/bedrock/customization-jobs',
   job: (arn: string) => `/api/bedrock/customization-jobs/${encodeURIComponent(arn)}`,
   logging: '/api/bedrock/invocation-logging',

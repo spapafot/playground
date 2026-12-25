@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tagsSchema } from '../shared/bedrock-tags.js';
+import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_MODEL_ID_LENGTH = 2048;
@@ -7,8 +8,6 @@ const MAX_TEXT_LENGTH = 200_000;
 const MAX_MESSAGES = 200;
 const MAX_STOP_SEQUENCES = 4;
 const NAME_PATTERN = /^([0-9a-zA-Z][_-]?){1,100}$/;
-/** Prompts take a key ARN only, not an alias or a key ID. */
-const KMS_KEY_ARN_PATTERN = /^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key\/[a-zA-Z0-9-]{36}$/;
 const PROMPT_ID_PATTERN = /^[0-9a-zA-Z]{10}$/;
 const VERSION_PATTERN = /^[0-9]{1,5}$/;
 
@@ -38,7 +37,7 @@ export const promptVersionParamSchema = z.object({
 export const createPromptSchema = z.object({
   name: nameSchema,
   description: descriptionSchema.optional(),
-  kmsKeyArn: z.string().trim().regex(KMS_KEY_ARN_PATTERN).optional(),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
   tags: tagsSchema.optional(),
 });
 

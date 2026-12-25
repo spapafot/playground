@@ -22,6 +22,7 @@ import { arnLastSegment, formatCustomizationType, modelStatus } from '../customi
 import { customizationPaths } from '../customization-paths';
 import { useCustomModel } from '../customization-queries';
 import type { CustomModel } from '../customization-types';
+import { CopyCustomModelModal } from './CopyCustomModelModal';
 import { DeleteCustomModelModal } from './DeleteCustomModelModal';
 import { isMissingResource } from '../../bedrock-errors';
 
@@ -44,28 +45,43 @@ function ModelContent({ model }: { model: CustomModel }) {
             { label: 'Base model', value: baseModels.name(model.baseModelId) },
             {
               label: 'Customization type',
-              value: formatCustomizationType(model.customizationType),
+              value: model.copiedFromArn
+                ? 'Copy'
+                : formatCustomizationType(model.customizationType),
             },
             { label: 'Creation time', value: formatDateTime(model.creationTime) },
-            {
-              label: 'Job',
-              value: model.jobArn ? (
-                <RouterLink href={customizationPaths.job(model.jobArn)}>
-                  {model.jobName ?? arnLastSegment(model.jobArn)}
-                </RouterLink>
-              ) : (
-                EMPTY_VALUE
-              ),
-            },
+            { label: 'KMS key', value: model.kmsKeyArn ?? 'AWS owned key' },
+            model.copiedFromArn
+              ? {
+                  label: 'Copied from',
+                  value: (
+                    <RouterLink href={customizationPaths.model(model.copiedFromArn)}>
+                      {arnLastSegment(model.copiedFromArn)}
+                    </RouterLink>
+                  ),
+                }
+              : {
+                  label: 'Job',
+                  value: model.jobArn ? (
+                    <RouterLink href={customizationPaths.job(model.jobArn)}>
+                      {model.jobName ?? arnLastSegment(model.jobArn)}
+                    </RouterLink>
+                  ) : (
+                    EMPTY_VALUE
+                  ),
+                },
           ]}
         />
       </Container>
-      <DataContainer
-        trainingDataS3Uri={model.trainingDataS3Uri}
-        validationDataS3Uris={model.validationDataS3Uris}
-        outputDataS3Uri={model.outputDataS3Uri}
-      />
-      <HyperparametersContainer hyperParameters={model.hyperParameters} />
+      {/* Bedrock tells of a copy only which model it was made from */}
+      {!model.copiedFromArn && (
+        <DataContainer
+          trainingDataS3Uri={model.trainingDataS3Uri}
+          validationDataS3Uris={model.validationDataS3Uris}
+          outputDataS3Uri={model.outputDataS3Uri}
+        />
+      )}
+      {!model.copiedFromArn && <HyperparametersContainer hyperParameters={model.hyperParameters} />}
     </SpaceBetween>
   );
 }
@@ -79,13 +95,14 @@ export function CustomModelDetailPage() {
   const navigate = useNavigate();
   const { data: model, error, isPending, refetch } = useCustomModel(modelArn);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
 
   if (isMissingResource(error)) {
     return (
       <NotFoundState
         title="Custom model not found"
         message={`Custom model ${arnLastSegment(modelArn)} does not exist in the emulator.`}
-        backHref={customizationPaths.customModels()}
+        backHref={customizationPaths.customModels}
         backText="Go to Custom models"
       />
     );
@@ -110,18 +127,34 @@ export function CustomModelDetailPage() {
       header={
         <Header
           variant="h1"
-          actions={model && <Button onClick={() => setIsDeleting(true)}>Delete</Button>}
+          actions={
+            model && (
+              <SpaceBetween direction="horizontal" size="xs">
+                {model.status === 'Active' && (
+                  <Button onClick={() => setIsCopying(true)}>Copy</Button>
+                )}
+                <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+              </SpaceBetween>
+            )
+          }
         >
           {model?.name ?? arnLastSegment(modelArn)}
         </Header>
       }
     >
       {renderContent()}
+      {isCopying && model && (
+        <CopyCustomModelModal
+          model={model}
+          onDismiss={() => setIsCopying(false)}
+          onCopied={() => navigate(customizationPaths.customModels)}
+        />
+      )}
       {isDeleting && model && (
         <DeleteCustomModelModal
           model={model}
           onDismiss={() => setIsDeleting(false)}
-          onDeleted={() => navigate(customizationPaths.customModels('models'))}
+          onDeleted={() => navigate(customizationPaths.customModels)}
         />
       )}
     </ContentLayout>

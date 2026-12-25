@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
 import type {
+  CopyModelInput,
   CreateFineTuningJobInput,
   CustomizationJob,
   CustomizationJobSummary,
@@ -8,6 +9,7 @@ import type {
   CustomModelSummary,
   InvocationLogging,
   LogGroup,
+  ModelCopyJob,
   SaveInvocationLoggingInput,
 } from './customization-types';
 
@@ -33,6 +35,16 @@ export async function getCustomModel(arn: string): Promise<CustomModel> {
 
 export function deleteCustomModel(arn: string): Promise<void> {
   return request<void>(customModelApiPath(arn), { method: 'DELETE' });
+}
+
+export async function listModelCopyJobs(): Promise<ModelCopyJob[]> {
+  const path = `${BEDROCK_API_PATH}/model-copy-jobs`;
+  return (await request<{ copyJobs: ModelCopyJob[] }>(path)).copyJobs;
+}
+
+export async function copyCustomModel(arn: string, input: CopyModelInput): Promise<ModelCopyJob> {
+  const path = `${customModelApiPath(arn)}/copy`;
+  return (await request<{ copyJob: ModelCopyJob }>(path, { method: 'POST', body: input })).copyJob;
 }
 
 export async function listCustomizationJobs(): Promise<CustomizationJobSummary[]> {

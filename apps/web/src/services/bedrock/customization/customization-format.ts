@@ -29,6 +29,11 @@ export function jobStatus(status: string | null): StatusDisplay | null {
   return JOB_STATUSES[status] ?? { type: 'info', label: status };
 }
 
+/** The console calls a running copy "Copying". */
+export function copyJobStatus(status: string | null): StatusDisplay | null {
+  return status === 'InProgress' ? { type: 'in-progress', label: 'Copying' } : jobStatus(status);
+}
+
 /** StopModelCustomizationJob refuses any other status (400 "no longer active"). */
 export function isJobStoppable(status: string | null): boolean {
   return status === 'InProgress';
@@ -40,7 +45,7 @@ export function isJobRunning(status: string | null): boolean {
 }
 
 const CUSTOMIZATION_TYPES: Record<string, string> = {
-  FINE_TUNING: 'Fine-tuning',
+  FINE_TUNING: 'Supervised fine-tuning',
   CONTINUED_PRE_TRAINING: 'Continued pre-training',
   DISTILLATION: 'Distillation',
   REINFORCEMENT_FINE_TUNING: 'Reinforcement fine-tuning',

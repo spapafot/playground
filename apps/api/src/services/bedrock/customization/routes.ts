@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import {
   createFineTuningJob,
   deleteCustomModel,
@@ -17,6 +18,7 @@ import {
   listLogGroups,
   putInvocationLogging,
 } from './invocation-logging-service.js';
+import { copyCustomModel, listModelCopyJobs } from './model-copy-service.js';
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
@@ -37,18 +39,25 @@ const LOG_GROUP_NAME_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 const s3UriSchema = z.string().regex(S3_URI_PATTERN, 'Enter an S3 URI such as s3://bucket/prefix/');
 const roleArnSchema = z.string().regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 
+const customModelNameSchema = z
+  .string()
+  .max(MAX_NAME_LENGTH)
+  .regex(
+    MODEL_NAME_PATTERN,
+    'Use letters, numbers, hyphens and underscores, one separator at a time',
+  );
+
+const copyModelSchema = z.object({
+  targetModelName: customModelNameSchema,
+  kmsKeyArn: kmsKeyArnSchema.optional(),
+});
+
 const createFineTuningJobSchema = z.object({
   jobName: z
     .string()
     .max(MAX_NAME_LENGTH)
     .regex(JOB_NAME_PATTERN, 'Start with a letter or number; use letters, numbers, +, - and .'),
-  customModelName: z
-    .string()
-    .max(MAX_NAME_LENGTH)
-    .regex(
-      MODEL_NAME_PATTERN,
-      'Use letters, numbers, hyphens and underscores, one separator at a time',
-    ),
+  customModelName: customModelNameSchema,
   baseModelIdentifier: z.string().min(1).max(MAX_IDENTIFIER_LENGTH),
   roleArn: roleArnSchema,
   trainingDataS3Uri: s3UriSchema,
@@ -127,6 +136,14 @@ export const createCustomizationRoutes: BedrockAreaRoutes = (context) => {
     await deleteCustomModel(context, c.req.param('modelArn'));
     return c.body(null, HTTP_NO_CONTENT);
   });
+
+  routes.post('/custom-models/:modelArn/copy', validate('json', copyModelSchema), async (c) => {
+    const copyJob = await copyCustomModel(context, c.req.param('modelArn'), c.req.valid('json'));
+    return c.json({ copyJob }, HTTP_CREATED);
+  });
+  routes.get('/model-copy-jobs', async (c) =>
+    c.json({ copyJobs: await listModelCopyJobs(context) }),
+  );
 
   routes.get('/customization-jobs', async (c) =>
     c.json({ jobs: await listCustomizationJobs(context) }),

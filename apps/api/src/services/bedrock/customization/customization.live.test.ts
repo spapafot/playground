@@ -12,6 +12,7 @@ import type {
   CustomModelSummaryDto,
 } from './custom-models-service.js';
 import type { InvocationLoggingDto, LogGroupDto } from './invocation-logging-service.js';
+import type { ModelCopyJobDto } from './model-copy-service.js';
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
@@ -86,6 +87,18 @@ describeLive('Bedrock customization (live)', () => {
       expect(response.status).toBe(200);
       const { job } = response.body as { job: CustomizationJobDto };
       if (FINAL_JOB_STATUSES.has(job.status ?? '') || Date.now() > deadline) return job;
+      await sleep(POLL_INTERVAL_MS);
+    }
+  }
+
+  async function waitForCopyJob(arn: string): Promise<ModelCopyJobDto | undefined> {
+    const deadline = Date.now() + JOB_TIMEOUT_MS;
+    for (;;) {
+      const { body } = await send('/bedrock/model-copy-jobs');
+      const job = (body as { copyJobs: ModelCopyJobDto[] }).copyJobs.find(
+        (candidate) => candidate.arn === arn,
+      );
+      if (FINAL_JOB_STATUSES.has(job?.status ?? '') || Date.now() > deadline) return job;
       await sleep(POLL_INTERVAL_MS);
     }
   }
@@ -174,6 +187,38 @@ describeLive('Bedrock customization (live)', () => {
       expect((await send(jobPath(job.arn))).status).toBe(200);
     },
     JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it(
+    'should copy a custom model, name its source and keep the copy when the source is deleted',
+    async () => {
+      // Arrange
+      const created = await createJob();
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const { arn: jobArn } = (created.body as { job: CustomizationJobDto }).job;
+      const sourceArn = (await waitForJob(jobArn)).customModelArn ?? '';
+      createdModelArns.push(sourceArn);
+      const targetModelName = uniqueName('lc-bedrock-customization-copy');
+
+      // Act
+      const copy = await send(`${modelPath(sourceArn)}/copy`, 'POST', { targetModelName });
+      expect(copy.status, JSON.stringify(copy.body)).toBe(HTTP_CREATED);
+      const { copyJob } = copy.body as { copyJob: ModelCopyJobDto };
+      createdModelArns.push(copyJob.targetModelArn ?? '');
+      const finished = await waitForCopyJob(copyJob.arn);
+
+      // Assert
+      expect(finished).toMatchObject({ status: 'Completed', sourceModelArn: sourceArn });
+      expect((await send(modelPath(sourceArn), 'DELETE')).status).toBe(HTTP_NO_CONTENT);
+      const model = await send(modelPath(copyJob.targetModelArn ?? ''));
+      expect((model.body as { customModel: CustomModelDto }).customModel).toMatchObject({
+        name: targetModelName,
+        baseModelId: BASE_MODEL_ID,
+        copiedFromArn: sourceArn,
+        jobArn: null,
+      });
+    },
+    JOB_TIMEOUT_MS * 2,
   );
 
   it(

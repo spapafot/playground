@@ -38,6 +38,7 @@ const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 
 const jobName = `${NAME_PREFIX}-smoke-job-${suffix}`;
 const modelName = `${NAME_PREFIX}-smoke-model-${suffix}`;
 const listJobName = `${NAME_PREFIX}-smoke-job2-${suffix}`;
+const copyName = `${NAME_PREFIX}-smoke-copy-${suffix}`;
 const listModelName = `${NAME_PREFIX}-smoke-model2-${suffix}`;
 const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const loggingRoleName = `${NAME_PREFIX}-smoke-logs-${suffix}`;
@@ -162,29 +163,24 @@ async function prepare() {
 }
 
 async function listPage(page) {
-  log('Custom models, Models tab');
+  log('Custom models');
   await openPage(
     page,
     `${BASE_URL}/bedrock/custom-models`,
     page.getByRole('heading', { level: 1, name: 'Custom models' }),
   );
-  await page.getByRole('heading', { level: 2, name: 'How it works' }).waitFor();
+  await page.getByText('Customization techniques').waitFor();
   await page.getByText(/no longer be able to access Continued pre-training/).waitFor();
   await page.getByPlaceholder('Find model').waitFor();
   await expectTitle(page, 'Custom models | Amazon Bedrock');
-  await screenshot(page, 'models-tab');
-
-  log('Custom models, Jobs tab');
-  await page.getByRole('tab', { name: 'Jobs' }).click();
-  await page.waitForURL(/tab=jobs/);
-  await page.getByPlaceholder('Find job').waitFor();
-  await page.getByRole('heading', { level: 2, name: /^Jobs/ }).waitFor();
-  await screenshot(page, 'jobs-tab');
+  await page.getByRole('heading', { level: 2, name: /^Models/ }).waitFor();
+  await screenshot(page, 'list');
 }
 
 async function createFineTuningJob(page) {
   log('Create fine-tuning job');
-  await page.getByRole('button', { name: 'Fine-tune model' }).first().click();
+  await page.getByRole('button', { name: 'Create', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Supervised fine-tuning job' }).click();
   await page.getByRole('heading', { level: 1, name: 'Create fine-tuning job' }).waitFor();
   await expectTitle(page, 'Create fine-tuning job | Amazon Bedrock');
   await page.getByRole('button', { name: 'Select model' }).click();
@@ -229,6 +225,27 @@ async function createFineTuningJob(page) {
   await screenshot(page, 'job');
 }
 
+async function copyModel(page) {
+  log('Copy the custom model');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('radio', { name: `Select ${modelName}` }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Copy' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Copy model' });
+  await dialog.getByRole('textbox', { name: 'Model name' }).fill(copyName);
+  await screenshot(page, 'copy-dialog');
+  await dialog.getByRole('button', { name: 'Copy model' }).click();
+  await expectFlash(page, `Copying ${modelName} to ${copyName}.`);
+  // The name turns into a link once the copy job has made the model
+  await page.getByRole('link', { name: copyName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: copyName }).waitFor();
+  await page.getByText('Copied from', { exact: true }).waitFor();
+  await screenshot(page, 'copied-model');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('link', { name: copyName, exact: true }).waitFor();
+  await screenshot(page, 'list-with-models');
+}
+
 async function deleteModelFromItsPage(page) {
   log('Custom model page and Delete');
   await page.getByRole('link', { name: modelName, exact: true }).click();
@@ -241,11 +258,11 @@ async function deleteModelFromItsPage(page) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Custom model ${modelName} deleted.`);
-  await page.waitForURL(/\/bedrock\/custom-models\?tab=models$/);
+  await page.waitForURL(/\/bedrock\/custom-models$/);
   await page.getByRole('heading', { level: 2, name: /^Models/ }).waitFor();
-  if (await page.getByRole('link', { name: modelName, exact: true }).count()) {
-    throw new Error('The deleted model is still listed.');
-  }
+  // The job of a deleted model stays listed, with the name as plain text
+  await page.getByRole('link', { name: modelName, exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('row', { name: modelName }).getByText('Completed').waitFor();
 }
 
 async function waitForModel(name) {
@@ -275,7 +292,7 @@ async function deleteModelFromList(page) {
   await waitForModel(listModelName);
   await openPage(
     page,
-    `${BASE_URL}/bedrock/custom-models?tab=models`,
+    `${BASE_URL}/bedrock/custom-models`,
     page.getByRole('link', { name: listModelName, exact: true }),
   );
   await page.getByPlaceholder('Find model').fill(listModelName);
@@ -347,7 +364,7 @@ async function invocationLogging(page) {
 async function cleanUp() {
   const { customModels } = await api('/bedrock/custom-models');
   for (const model of customModels) {
-    if (model.name === modelName || model.name === listModelName) {
+    if ([modelName, copyName, listModelName].includes(model.name)) {
       await fetch(`${API_URL}/bedrock/custom-models/${encodeURIComponent(model.arn)}`, {
         method: 'DELETE',
       });
@@ -383,6 +400,7 @@ async function run() {
     await warmUp(page);
     await listPage(page);
     await createFineTuningJob(page);
+    await copyModel(page);
     await deleteModelFromItsPage(page);
     await deleteModelFromList(page);
     await invocationLogging(page);

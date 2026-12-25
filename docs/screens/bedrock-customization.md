@@ -12,7 +12,7 @@ See `bedrock.md` "Captures" for how to read them. Values seen in them (account, 
 | `admin/bedrock/02-custom-models-jobs.html` | Custom models, Jobs tab, empty, with the console's "Unknown Operation" banner |
 | `bedrock/42-settings.html`                 | Settings, model invocation logging off                                        |
 
-`bedrock/19-custom-models-jobs.html` is replaced by the later recapture.
+`bedrock/19-custom-models-jobs.html` is replaced by the later recapture. The list of models follows a saved console page of 2026-12-24, in which one table holds the models and their jobs; the two tabs of the older captures are gone.
 
 ## Playground routes
 
@@ -20,7 +20,7 @@ Custom model and job ARNs hold `:` and `/`, so each is one URL-encoded path segm
 
 | Route                                           | Page                                                | Document title segment |
 | ----------------------------------------------- | --------------------------------------------------- | ---------------------- |
-| `/bedrock/custom-models`                        | Custom models; `?tab=models` (default) or `jobs`    | Custom models          |
+| `/bedrock/custom-models`                        | Custom models                                       | Custom models          |
 | `/bedrock/custom-models/create-fine-tuning-job` | Create fine-tuning job (built without a capture)    | Create fine-tuning job |
 | `/bedrock/custom-models/models/:modelArn`       | Custom model details (built without a capture)      | `<model id>`           |
 | `/bedrock/custom-models/jobs/:jobArn`           | Customization job details (built without a capture) | `<job id>`             |
@@ -35,6 +35,8 @@ API routes (under `/api/bedrock`):
 | `GET /custom-models`                    | ListCustomModels (every page, newest first)                                                   |
 | `GET /custom-models/:modelArn`          | GetCustomModel (ARN or name)                                                                  |
 | `DELETE /custom-models/:modelArn`       | DeleteCustomModel; 204                                                                        |
+| `POST /custom-models/:modelArn/copy`    | CreateModelCopyJob, then GetModelCopyJob; 201                                                 |
+| `GET /model-copy-jobs`                  | ListModelCopyJobs (every page)                                                                |
 | `GET /customization-jobs`               | ListModelCustomizationJobs (every page, newest first)                                         |
 | `GET /customization-jobs/:jobArn`       | GetModelCustomizationJob (ARN or name)                                                        |
 | `POST /customization-jobs`              | CreateModelCustomizationJob `FINE_TUNING`, then Get; 201                                      |
@@ -48,8 +50,8 @@ All Bedrock calls use the area's `context.bedrock()` client, which rewrites the 
 
 ## Shared chrome
 
-- **Document titles:** "Custom models | Amazon Bedrock | <region>" (both tabs), "Settings | Amazon Bedrock | <region>". Playground names the form and detail pages (convention).
-- **Breadcrumbs:** "Amazon Bedrock" > "Custom models"; "Amazon Bedrock" > "Settings". Detail pages: "Custom models" > `<model name>` or `<job name>`; the job crumb's "Custom models" opens the Jobs tab. The form: "Custom models" > "Create fine-tuning job" (convention).
+- **Document titles:** "Custom models | Amazon Bedrock | <region>", "Settings | Amazon Bedrock | <region>". Playground names the form and detail pages (convention).
+- **Breadcrumbs:** "Amazon Bedrock" > "Custom models"; "Amazon Bedrock" > "Settings". Detail pages: "Custom models" > `<model name>` or `<job name>`. The form: "Custom models" > "Create fine-tuning job" (convention).
 - **Side nav:** "Custom models" under **Tune**, "Settings" under **Configure and learn** (see `bedrock.md`).
 
 ## Custom models
@@ -59,33 +61,39 @@ All Bedrock calls use the area's `context.bedrock()` client, which rewrites the 
 - h1 "Custom models" with "Info". No header actions.
 - Description: "Customize models using available customization processes. Access and manage custom models based on your region's capabilities."
 - A dismissible info flash above the header: "Starting October 7th, 2025, you will no longer be able to access Continued pre-training in Bedrock. You can continue to use continued pre-training for Amazon Nova models on Amazon SageMaker." with a "Learn more" button. Playground shows it as a dismissible info alert above the page header, without "Learn more" (its target is not in the capture).
-- A container "How it works" (not collapsible), three columns, each an h4, artwork and a paragraph:
-  - "Create a model" / "Create a model customization job. You need to purchase provisioned throughput before you can test or use your model in an application."
-  - "Test a custom model" / "Test your custom model in a playground or get the metrics from the model’s details page."
-  - "Use a custom model" / "Use your model for inference in your application or experiment in the playground."
-    Playground leaves the artwork out.
-- Tabs: "Models", "Jobs".
-- The Jobs capture also shows a red flash "Unknown Operation" (a console error, still there as administrator). Not reproduced.
+- A second flash "Introducing Reinforcement fine-tuning" is left out: the emulator refuses that type.
 
-### Models tab
+### Customization techniques
 
-- Table header "Models" with the counter "(0)"; description "Models that you have customized and have had their jobs successfully completed will appear here."
-- Actions in the capture: refresh (icon), "Setup inference" (primary button dropdown, disabled until a row is selected), "Actions" (button dropdown; its items are not in the capture).
+An expandable container, open at first, with one column per technique. Each has a title, a description, "How it works" and its steps.
+
+| Title                               | Description                                                                                                  | Steps                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| "Reinforcement fine-tuning - _new_" | Left out                                                                                                     | -                                                  |
+| "Supervised fine-tuning"            | "Adapts pre-trained models to specific tasks using labeled data to improve performance in specific domains." | "Step 1 - Choose model", "Step 2 - Add input data" |
+
+### Models
+
+One table of the models and the jobs that made them.
+
+- Header "Models" with "Info" and a counter; description "View all your custom models together in one unified table. Each model shows its training job, with easy setup for deployment and throughput." Playground ends it after "its training job": it has no deployment and no throughput for custom models.
+- Actions: refresh, "Stop Job", "Setup inference" (left out), "Actions" (its items are not captured), "Create" (a primary menu: "Reinforcement fine tuning job - new", left out, "Supervised fine-tuning job", "Distillation job").
 - Filter placeholder "Find model"; pagination; a selection column.
-- Columns: "Custom model name", "Model Status", "Customized model", "Type", "Provider", "Creation time (UTC-07:00)" (the browser's offset).
-- Empty state: "No custom models" / "There are currently no resources." with the button "Fine-tune model".
+- Columns: "Custom model name", "Model Status", "Job name", "Job status", "Creation time (UTC-07:00)" (the browser's offset), "Customized model", "Type", "Inference set up" and "Share status" (the last two left out).
+- Empty state: "No models" / "Create your first model to get started." with a "Create" menu.
+- A second table "Models shared with you" with "Copy" is left out: the emulator has one account.
 
-Playground: refresh, "Fine-tune model" (primary, the empty state's label, convention) in the place of "Setup inference", which is left out (see "Left out"), then "Actions" with "Delete" (convention). Single selection. "Custom model name" links to the model; "Customized model" is the base model's catalog name and "Provider" its provider (the emulator's `baseModelName` is the model id); "Type" is "Fine-tuning" for `FINE_TUNING` (convention for the other types: "Distillation", "Continued pre-training", "Imported"). The list refreshes by itself while a model is "Creating".
+Playground (conventions, the captured table is empty):
 
-### Jobs tab
+- One row per customization job and per copy job, joined with the model it made, and one per model that no job names. A row without a model (the job still runs, has failed, or the model was deleted) shows the name as plain text and "-" as the model's status.
+- "Custom model name" links to the model, "Job name" to the customization job. A copy has no job name.
+- Job statuses: "In progress", "Completed", "Failed", "Stopping", "Stopped"; a running copy is "Copying". Types: "Supervised fine-tuning", "Copy".
+- "Stop Job" is enabled for a customization job that is "In progress". "Actions" holds "Copy" (for an "Active" model) and "Delete" (for a row with a model).
+- The list refreshes by itself while a job or a copy runs. Jobs can't be deleted: Bedrock has no operation for it.
 
-- Table header "Jobs" with the counter "(0)"; description "Training jobs are initiated when you begin customizing a model."
-- Actions: refresh (icon), "Stop job".
-- Filter placeholder "Find job"; pagination; a selection column.
-- Columns: "Job name", "Status", "Source", "Job type", "Custom model name", "Creation time (UTC+02:00)" (the browser's offset).
-- The capture shows no empty state (the table rendered empty under the error banner).
+### Copy model
 
-Playground: refresh, "Stop job" (enabled for a selected job that is "In progress"), then "Fine-tune model" (primary, convention). Single selection. "Job name" links to the job; "Source" is the base model's name; "Custom model name" links to the model once the job is "Completed". Statuses (convention): "In progress", "Completed", "Failed", "Stopping", "Stopped". Empty state (convention): "No jobs" / "There are currently no resources." with "Fine-tune model". The list refreshes by itself while a job runs. There is no delete: Bedrock has no operation to delete a customization job.
+Built without a capture, from the AWS user guide: a dialog "Copy model" with "Model name" (constraint "Up to 63 letters, numbers, hyphens and underscores. Start with a letter or number; use one hyphen or underscore at a time."), the checkbox "KMS key selection" that shows "Choose an AWS KMS key" ("This key will be used for model encryption instead of the default key.", texts of the fine-tuning form), and "Copy model". On success: flash "Copying `<name>` to `<new name>`.". The guide's "Destination Region" and tags are left out: Playground has one Region, and the emulator answers no tags for custom models. The guide names the running status "Copying".
 
 ## Create fine-tuning job
 
@@ -101,13 +109,13 @@ Built without a capture (the console's fine-tune form was not opened). Header "C
 
 ## Custom model details
 
-Built without a capture. h1 the model name; action "Delete". Containers (convention):
+Built without a capture. h1 the model name; actions "Copy" (for an "Active" model) and "Delete". Containers (convention):
 
-- **Model details:** "Model name", "Model ARN" (copy), "Status", "Base model" (catalog name), "Customization type", "Creation time", "Job" (link to the job).
+- **Model details:** "Model name", "Model ARN" (copy), "Status", "Base model" (catalog name), "Customization type", "Creation time", "KMS key" ("AWS owned key" without one), "Job" (link to the job). A copy shows "Copied from" (link to the source model) in the place of "Job", and neither of the next two containers: Bedrock returns no data and no hyperparameters for it.
 - **Data:** "Training data", "Validation data", "Output data" (S3 URIs with copy).
 - **Hyperparameters:** one value per hyperparameter, known ones first ("Epochs", "Batch size", "Learning rate", "Learning rate warmup steps", ...), other keys by name; "No hyperparameters." when there are none.
 - There is no "Open in playground": Converse refuses custom models (404).
-- **Delete:** a typed confirmation, title "Delete custom model?", text "Deleting `<name>` permanently removes the custom model. Its customization job stays listed. You can't undo this action.", field 'To confirm deletion, type "delete" in the field.', button "Delete". On success: flash "Custom model `<name>` deleted." and the Models tab.
+- **Delete:** a typed confirmation, title "Delete custom model?", text "Deleting `<name>` permanently removes the custom model. Its customization job stays listed. You can't undo this action.", field 'To confirm deletion, type "delete" in the field.', button "Delete". On success: flash "Custom model `<name>` deleted." and the list.
 
 ## Customization job details
 
@@ -145,7 +153,7 @@ With the toggle on (built without a capture, from the console's documented field
 
 ## Built without a capture
 
-The Jobs tab's empty state, the fine-tuning job form, both detail pages, the delete and stop dialogs, the Settings fields behind the logging toggle, and the refresh buttons.
+The list with models, the fine-tuning job form, both detail pages, the copy, delete and stop dialogs, the Settings fields behind the logging toggle, and the refresh buttons.
 
 ## Left out
 
@@ -155,7 +163,6 @@ The Jobs tab's empty state, the fine-tuning job form, both detail pages, the del
 | Distillation jobs                                                   | Not in the captures; a distillation job needs a teacher model and invocation logs or prompts that the emulator does not validate.                                                         |
 | Continued pre-training jobs                                         | The console's own banner retires them; the emulator refuses `CONTINUED_PRE_TRAINING` on Nova.                                                                                             |
 | Import a model (`CreateCustomModel`), Imported models               | `CreateCustomModel` from S3 answers "S3 URI not supported"; `ListImportedModels` is a stub.                                                                                               |
-| Copy model (`CreateModelCopyJob`)                                   | Works in the emulator but is not in the captures (gap).                                                                                                                                   |
 | Tags on custom models and jobs                                      | `jobTags` and `customModelTags` are accepted, but `ListTagsForResource` answers 404 for custom models and customization jobs, so tags could never be shown.                               |
 | Training and validation metrics                                     | The emulator returns none.                                                                                                                                                                |
 | KMS encryption and VPC settings of the fine-tuning form             | Not modelled by the emulator.                                                                                                                                                             |
@@ -172,6 +179,8 @@ From the write probe (`bedrock.md` "Write probe") and while building:
 - The training data object is not read or checked; hyperparameters are not validated (any key and value is accepted).
 - Stopping a job that has finished answers 400 `ValidationException` "model customization job `<job arn>` is Completed and is no longer active".
 - Get and Delete take the ARN or the name; deleting a custom model leaves its job listed, still pointing at the deleted model.
+- A copy job takes about three seconds. It names its target model from the start, but the model is listed, and Get finds it, only once the job has completed. A name in use answers 400 "targetModelName `<name>` is already used by a custom model in this account".
+- A copied model has the type `IMPORTED`, the source model's ARN as `baseModelArn` and the copy job's ARN as `jobArn`, without `jobName`. It stays when its source is deleted. Copy jobs stay listed like customization jobs.
 - `ListCustomModels` answers `baseModelName` with the model id (`amazon.nova-micro-v1:0`).
 - Jobs cannot be deleted (no API), so test jobs stay listed until the emulator restarts.
 - Invocation logging with CloudWatch Logs needs a log group and a role that both exist: a missing log group or an unknown role answers 400 "Failed to validate permissions for log group: `<name>`, with role: `<role arn>`". The S3 bucket is not checked (not even its name). `roleArn` is required with a CloudWatch destination, and `bucketName` with an S3 one.

@@ -1,13 +1,16 @@
 import {
   BedrockClient,
   ConflictException,
+  CreateModelCopyJobCommand,
   CreateModelCustomizationJobCommand,
   DeleteCustomModelCommand,
   DeleteModelInvocationLoggingConfigurationCommand,
   GetCustomModelCommand,
+  GetModelCopyJobCommand,
   GetModelCustomizationJobCommand,
   GetModelInvocationLoggingConfigurationCommand,
   ListCustomModelsCommand,
+  ListModelCopyJobsCommand,
   ListModelCustomizationJobsCommand,
   PutModelInvocationLoggingConfigurationCommand,
   ResourceNotFoundException,
@@ -96,6 +99,7 @@ describe('Bedrock customization routes', () => {
               status: 'Active',
               baseModelArn: BASE_MODEL_ARN,
               baseModelId: BASE_MODEL_ID,
+              copiedFromArn: null,
               customizationType: 'FINE_TUNING',
               creationTime: ENDED_AT.toISOString(),
             },
@@ -139,6 +143,7 @@ describe('Bedrock customization routes', () => {
           status: 'Active',
           baseModelArn: BASE_MODEL_ARN,
           baseModelId: BASE_MODEL_ID,
+          copiedFromArn: null,
           customizationType: 'FINE_TUNING',
           creationTime: ENDED_AT.toISOString(),
           jobArn: JOB_ARN,
@@ -147,6 +152,7 @@ describe('Bedrock customization routes', () => {
           trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
           validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
           outputDataS3Uri: 's3://lc-bucket/output/',
+          kmsKeyArn: null,
           failureMessage: null,
         },
       });
@@ -185,6 +191,90 @@ describe('Bedrock customization routes', () => {
       expect(bedrockMock.commandCalls(DeleteCustomModelCommand)[0]?.args[0].input).toEqual({
         modelIdentifier: MODEL_ARN,
       });
+    });
+  });
+
+  describe('model copies', () => {
+    const COPY_ARN = `arn:aws:bedrock:us-east-1:000000000000:custom-model/${BASE_MODEL_ID}/00000nf2wwnc`;
+    const COPY_JOB_ARN = 'arn:aws:bedrock:us-east-1:000000000000:model-copy-job/000003f2wwnc';
+    const COPY_JOB = {
+      jobArn: COPY_JOB_ARN,
+      status: 'InProgress' as const,
+      creationTime: CREATED_AT,
+      sourceAccountId: '000000000000',
+      sourceModelArn: MODEL_ARN,
+      sourceModelName: 'lc-model',
+      targetModelArn: COPY_ARN,
+      targetModelName: 'lc-copy',
+    };
+    const COPY_JOB_DTO = {
+      arn: COPY_JOB_ARN,
+      status: 'InProgress',
+      sourceModelArn: MODEL_ARN,
+      sourceModelName: 'lc-model',
+      targetModelArn: COPY_ARN,
+      targetModelName: 'lc-copy',
+      failureMessage: null,
+      creationTime: CREATED_AT.toISOString(),
+    };
+
+    it('should copy a custom model under a new name with its own key and answer 201', async () => {
+      const kmsKeyArn =
+        'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
+      bedrockMock.on(CreateModelCopyJobCommand).resolves({ jobArn: COPY_JOB_ARN });
+      bedrockMock.on(GetModelCopyJobCommand).resolves(COPY_JOB);
+
+      const response = await callRoute(
+        routes,
+        `/custom-models/${encodeURIComponent(MODEL_ARN)}/copy`,
+        'POST',
+        { targetModelName: 'lc-copy', kmsKeyArn },
+      );
+
+      expect(response).toEqual({ status: 201, body: { copyJob: COPY_JOB_DTO } });
+      expect(bedrockMock.commandCalls(CreateModelCopyJobCommand)[0]?.args[0].input).toEqual({
+        sourceModelArn: MODEL_ARN,
+        targetModelName: 'lc-copy',
+        modelKmsKeyId: kmsKeyArn,
+      });
+    });
+
+    it('should list every page of copy jobs', async () => {
+      bedrockMock
+        .on(ListModelCopyJobsCommand)
+        .resolvesOnce({ modelCopyJobSummaries: [COPY_JOB], nextToken: 'page-2' })
+        .resolvesOnce({ modelCopyJobSummaries: [] });
+
+      const { body } = await callRoute(routes, '/model-copy-jobs');
+
+      expect(body).toEqual({ copyJobs: [COPY_JOB_DTO] });
+      expect(bedrockMock.commandCalls(ListModelCopyJobsCommand)).toHaveLength(2);
+    });
+
+    it('should name the model a copy was made from and no customization job', async () => {
+      bedrockMock.on(GetCustomModelCommand).resolves({
+        modelArn: COPY_ARN,
+        modelName: 'lc-copy',
+        jobArn: COPY_JOB_ARN,
+        baseModelArn: MODEL_ARN,
+        creationTime: CREATED_AT,
+        customizationType: 'IMPORTED',
+      });
+
+      const { body } = await callRoute(routes, `/custom-models/${encodeURIComponent(COPY_ARN)}`);
+
+      expect(body).toMatchObject({
+        customModel: { baseModelId: BASE_MODEL_ID, copiedFromArn: MODEL_ARN, jobArn: null },
+      });
+    });
+
+    it('should refuse a name that Bedrock does not take', async () => {
+      const path = `/custom-models/${encodeURIComponent(MODEL_ARN)}/copy`;
+
+      const { status } = await callRoute(routes, path, 'POST', { targetModelName: 'two  spaces' });
+
+      expect(status).toBe(400);
+      expect(bedrockMock.commandCalls(CreateModelCopyJobCommand)).toHaveLength(0);
     });
   });
 

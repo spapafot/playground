@@ -77,7 +77,7 @@ export function CustomizationJobDetailPage() {
       <NotFoundState
         title="Customization job not found"
         message={`Customization job ${arnLastSegment(jobArn)} does not exist in the emulator.`}
-        backHref={customizationPaths.customModels('jobs')}
+        backHref={customizationPaths.customModels}
         backText="Go to Custom models"
       />
     );

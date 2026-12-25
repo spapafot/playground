@@ -15,6 +15,8 @@ import {
 import type { BedrockContext } from '../bedrock-context.js';
 
 const FOUNDATION_MODEL_MARKER = ':foundation-model/';
+const CUSTOM_MODEL_MARKER = ':custom-model/';
+const COPY_JOB_MARKER = ':model-copy-job/';
 
 export interface CustomModelSummaryDto {
   arn: string;
@@ -24,17 +26,21 @@ export interface CustomModelSummaryDto {
   baseModelArn: string | null;
   /** The model id of the base model ARN, to look its name up in the catalog. */
   baseModelId: string | null;
+  /** The custom model this one is a copy of. */
+  copiedFromArn: string | null;
   customizationType: string | null;
   creationTime: string | null;
 }
 
 export interface CustomModelDto extends CustomModelSummaryDto {
+  /** The customization job; null for a copy, which a copy job made. */
   jobArn: string | null;
   jobName: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
+  kmsKeyArn: string | null;
   failureMessage: string | null;
 }
 
@@ -77,11 +83,20 @@ export function toIsoString(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;
 }
 
-/** "amazon.nova-micro-v1:0" for arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0. */
+/**
+ * "amazon.nova-micro-v1:0" for arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0.
+ * The base model of a copy is a custom model, whose ARN names the foundation model before its id.
+ */
 export function baseModelIdOf(baseModelArn: string | undefined): string | null {
   if (!baseModelArn) return null;
-  const index = baseModelArn.indexOf(FOUNDATION_MODEL_MARKER);
-  return index === -1 ? baseModelArn : baseModelArn.slice(index + FOUNDATION_MODEL_MARKER.length);
+  const [, foundationModelId] = baseModelArn.split(FOUNDATION_MODEL_MARKER);
+  if (foundationModelId) return foundationModelId;
+  const [, customModel] = baseModelArn.split(CUSTOM_MODEL_MARKER);
+  return customModel?.split('/')[0] ?? baseModelArn;
+}
+
+function copiedFromArnOf(baseModelArn: string | undefined): string | null {
+  return baseModelArn?.includes(CUSTOM_MODEL_MARKER) ? baseModelArn : null;
 }
 
 function validationUris(config: ValidationDataConfig | undefined): string[] {
@@ -97,6 +112,7 @@ export function toCustomModelSummaryDto(model: CustomModelSummary): CustomModelS
     status: model.modelStatus ?? null,
     baseModelArn: model.baseModelArn ?? null,
     baseModelId: baseModelIdOf(model.baseModelArn),
+    copiedFromArn: copiedFromArnOf(model.baseModelArn),
     customizationType: model.customizationType ?? null,
     creationTime: toIsoString(model.creationTime),
   };
@@ -109,14 +125,16 @@ export function toCustomModelDto(model: GetCustomModelResponse): CustomModelDto 
     status: model.modelStatus ?? null,
     baseModelArn: model.baseModelArn ?? null,
     baseModelId: baseModelIdOf(model.baseModelArn),
+    copiedFromArn: copiedFromArnOf(model.baseModelArn),
     customizationType: model.customizationType ?? null,
     creationTime: toIsoString(model.creationTime),
-    jobArn: model.jobArn ?? null,
+    jobArn: model.jobArn && !model.jobArn.includes(COPY_JOB_MARKER) ? model.jobArn : null,
     jobName: model.jobName ?? null,
     hyperParameters: model.hyperParameters ?? {},
     trainingDataS3Uri: model.trainingDataConfig?.s3Uri ?? null,
     validationDataS3Uris: validationUris(model.validationDataConfig),
     outputDataS3Uri: model.outputDataConfig?.s3Uri ?? null,
+    kmsKeyArn: model.modelKmsKeyArn ?? null,
     failureMessage: model.failureMessage ?? null,
   };
 }

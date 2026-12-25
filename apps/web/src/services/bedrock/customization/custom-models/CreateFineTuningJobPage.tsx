@@ -117,7 +117,7 @@ export function CreateFineTuningJobPage() {
           <FormActions
             submitLabel={TITLE}
             isSubmitting={isCreatingRole || createJob.isPending}
-            onCancel={() => navigate(customizationPaths.customModels('jobs'))}
+            onCancel={() => navigate(customizationPaths.customModels)}
           />
         }
       >

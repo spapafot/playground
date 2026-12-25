@@ -129,7 +129,7 @@ Top-level pages (`apps/web/src/services/bedrock/bedrock-paths.ts`); each area sp
 | `/bedrock/inference-profiles`  | Inference profiles (`?tab=system` or `application`) | inference         |
 | `/bedrock/batch-inference`     | Batch inference                                     | inference         |
 | `/bedrock/prompt-routers`      | Prompt Routers (`?tab=configured` or `default`)     | inference         |
-| `/bedrock/custom-models`       | Custom models (`?tab=models` or `jobs`)             | customization     |
+| `/bedrock/custom-models`       | Custom models                                       | customization     |
 | `/bedrock/settings`            | Settings                                            | customization     |
 | `/bedrock/knowledge-bases`     | Knowledge Bases (KB)                                | knowledge-bases   |
 | `/bedrock/guardrails`          | Guardrails                                          | safeguards        |

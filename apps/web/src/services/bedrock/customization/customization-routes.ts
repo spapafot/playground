@@ -29,10 +29,6 @@ const SettingsPage = lazy(async () => ({
 const CUSTOM_MODELS_TITLE = 'Custom models';
 const CREATE_JOB_TITLE = 'Create fine-tuning job';
 const MODELS_CRUMB: Breadcrumb = { text: CUSTOM_MODELS_TITLE, href: bedrockPaths.customModels };
-const JOBS_CRUMB: Breadcrumb = {
-  text: CUSTOM_MODELS_TITLE,
-  href: customizationPaths.customModels('jobs'),
-};
 
 function modelArn(params: RouteParams): string {
   return params.modelArn ?? '';
@@ -77,7 +73,7 @@ export const customizationRoutes: ServiceRoute[] = [
     component: CustomizationJobDetailPage,
     pageTitle: (params) => arnLastSegment(jobArn(params)),
     breadcrumbs: (params) => [
-      JOBS_CRUMB,
+      MODELS_CRUMB,
       { text: arnLastSegment(jobArn(params)), href: customizationPaths.job(jobArn(params)) },
     ],
     breadcrumbGroup: CustomizationJobBreadcrumbs,
