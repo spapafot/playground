@@ -234,13 +234,15 @@ async function usePipelines(context, names) {
   await page.getByRole('heading', { level: 1, name: `Edit ${names.pipelineName}` }).waitFor();
   await page.getByText(/^Last refreshed:/).waitFor();
   await page.locator('.ace_editor').first().waitFor();
-  const configuration = await page
-    .locator('.ace_editor')
-    .first()
-    .evaluate((element) => element.env.editor.getValue());
+  const editor = page.locator('.ace_editor').first();
+  const configuration = await editor.evaluate((element) => element.env.editor.getValue());
   if (!configuration.includes('cloudwatch_logs')) {
     throw new Error(`Unexpected pipeline configuration: ${configuration}`);
   }
+  await editor.evaluate(
+    (element, value) => element.env.editor.setValue(value, 1),
+    `# Edited by the smoke test\n${configuration}`,
+  );
   await page.getByRole('button', { name: 'Save changes' }).click();
   await context.expectFlash(page, `Pipeline ${names.pipelineName} was updated.`);
   await page.waitForURL('**/cloudwatch/ingestion?tab=pipelines');
