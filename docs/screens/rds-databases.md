@@ -96,7 +96,7 @@ Left out:
   - "Networking": "Availability Zone", "VPC", "Subnet group", "Subnets", "Network type".
   - "Security": "VPC security groups" (`<id>` (`<status>`)), "Publicly accessible" ("Yes" / "No"), "Certificate authority", "DB instance certificate expiration date" (the server certificate's `ValidTill`; the console's "Certificate authority date" is left out, the emulator has no CA validity).
 - **"Connect from this machine" (convention, Playground only):** an info box under the columns with the endpoint and a ready-to-copy client command:
-  - PostgreSQL and Aurora PostgreSQL: `psql "host=<host> port=<port> dbname=<db name or postgres> user=<master user> sslmode=require"`, with the note that the emulator refuses unencrypted PostgreSQL logins and that `sslmode=verify-full sslrootcert=.emulator/9297/ca.pem` also checks the server certificate.
+  - PostgreSQL and Aurora PostgreSQL: `psql "host=<host> port=<port> dbname=<db name or postgres> user=<master user> sslmode=require"`, with the note that the emulator refuses unencrypted PostgreSQL logins. A second command, "To also check the certificate of the server, connect with:", ends in `sslmode=verify-full sslrootcert='<CA file>'`. The file is `caFile` of `GET /api/health`, the certificate that the emulator wrote on this computer; its path is quoted, because it can contain spaces.
   - MySQL, MariaDB and Aurora MySQL: `mysql -h <host> -P <port> -u <master user> -p`.
   - Oracle, SQL Server and Db2 (records only): "The emulator does not serve `<engine>`. It keeps this database as a record, and its endpoint does not accept connections."
   - No endpoint yet: the box is left out.

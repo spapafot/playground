@@ -43,6 +43,12 @@ describe('InstanceDetailsPage', () => {
         'psql "host=127.0.0.1 port=9300 dbname=postgres user=postgres sslmode=require"',
       ),
     ).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'psql "host=127.0.0.1 port=9300 dbname=postgres user=postgres sslmode=verify-full ' +
+          "sslrootcert='C:/My Files/emulator/9297/ca.pem'\"",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Monitoring' })).not.toBeInTheDocument();
   });
 
