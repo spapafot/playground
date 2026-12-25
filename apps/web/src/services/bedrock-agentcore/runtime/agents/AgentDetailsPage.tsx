@@ -272,11 +272,17 @@ export function AgentDetailsPage() {
                   Delete
                 </Button>
                 <Button
-                  variant="primary"
                   disabled={isGoing}
                   onClick={() => navigate(runtimePaths.updateAgent(runtime.id))}
                 >
                   Update agent
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={isGoing}
+                  onClick={() => navigate(runtimePaths.testAgent(runtime.id))}
+                >
+                  Test agent
                 </Button>
               </SpaceBetween>
             )

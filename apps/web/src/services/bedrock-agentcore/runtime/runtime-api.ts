@@ -2,11 +2,13 @@ import { request } from '../../../api/client';
 import { AGENTCORE_API_PATH } from '../agentcore-api';
 import { DEFAULT_ENDPOINT_NAME } from './runtime-format';
 import type {
+  AgentAnswer,
   AgentRuntime,
   AgentRuntimeEndpoint,
   AgentRuntimeSummary,
   CreateAgentRuntimeInput,
   CreateEndpointInput,
+  InvokeAgentInput,
   UpdateAgentRuntimeInput,
   UpdateEndpointInput,
 } from './runtime-types';
@@ -117,4 +119,20 @@ export async function updateAgentRuntimeEndpoint(
 
 export function deleteAgentRuntimeEndpoint(id: string, endpointName: string): Promise<void> {
   return request<void>(endpointApiPath(id, endpointName), { method: 'DELETE' });
+}
+
+export async function invokeAgent(id: string, input: InvokeAgentInput): Promise<AgentAnswer> {
+  const body = await request<{ answer: AgentAnswer }>(`${runtimeApiPath(id)}/invocations`, {
+    method: 'POST',
+    body: input,
+  });
+  return body.answer;
+}
+
+export function endAgentSession(id: string, sessionId: string, endpoint: string): Promise<void> {
+  const query = new URLSearchParams({ endpoint });
+  return request<void>(
+    `${runtimeApiPath(id)}/sessions/${encodeURIComponent(sessionId)}?${query.toString()}`,
+    { method: 'DELETE' },
+  );
 }

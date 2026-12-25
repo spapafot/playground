@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
 import { tagsSchema } from '../shared/tags-service.js';
+import { endAgentSession, invokeAgent } from './agent-invocations-service.js';
 import {
   createAgentRuntime,
   createAgentRuntimeEndpoint,
@@ -32,6 +33,8 @@ const MAX_ENTRY_POINT_PARTS = 2;
 const MAX_ENTRY_POINT_LENGTH = 128;
 const MAX_NETWORK_IDS = 16;
 const MIN_LIFECYCLE_SECONDS = 60;
+const MIN_SESSION_ID_LENGTH = 33;
+const MAX_SESSION_ID_LENGTH = 256;
 
 // AgentCore's rules: names for runtimes and endpoints, the ECR image URI and the role ARN
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
@@ -149,6 +152,20 @@ const updateEndpointSchema = z.object({
   description: z.string().min(1).max(MAX_ENDPOINT_DESCRIPTION_LENGTH).optional(),
 });
 
+const sessionIdSchema = z
+  .string()
+  .min(MIN_SESSION_ID_LENGTH, `Use at least ${MIN_SESSION_ID_LENGTH} characters`)
+  .max(MAX_SESSION_ID_LENGTH);
+
+const invocationSchema = z.object({
+  endpoint: nameSchema,
+  sessionId: sessionIdSchema,
+  payload: z.string().min(1),
+});
+
+const sessionParamsSchema = z.object({ id: z.string(), sessionId: sessionIdSchema });
+const sessionQuerySchema = z.object({ endpoint: nameSchema });
+
 /**
  * Agents: agent runtimes, their versions and their endpoints. Runtime ids
  * and endpoint names hold only letters, digits, "_" and "-", so they travel as plain segments.
@@ -218,6 +235,20 @@ export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
     await deleteAgentRuntimeEndpoint(context, c.req.param('id'), c.req.param('name'));
     return c.body(null, HTTP_NO_CONTENT);
   });
+
+  routes.post('/agent-runtimes/:id/invocations', validate('json', invocationSchema), async (c) =>
+    c.json({ answer: await invokeAgent(context, c.req.param('id'), c.req.valid('json')) }),
+  );
+  routes.delete(
+    '/agent-runtimes/:id/sessions/:sessionId',
+    validate('param', sessionParamsSchema),
+    validate('query', sessionQuerySchema),
+    async (c) => {
+      const { id, sessionId } = c.req.valid('param');
+      await endAgentSession(context, id, sessionId, c.req.valid('query').endpoint);
+      return c.body(null, HTTP_NO_CONTENT);
+    },
+  );
 
   return routes;
 };

@@ -183,6 +183,8 @@ function watchForProblems(page) {
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    // The tested agent has a container image, which the emulator does not start
+    if (response.status() === 400 && url.endsWith('/invocations')) return;
     // The emulator refuses to delete an agent with endpoints; the dialog handles that 409
     const method = response.request().method();
     if (response.status() === 409 && method === 'DELETE' && url === expectedConflictUrl) return;
@@ -388,6 +390,30 @@ async function updateAgent(page, agentId, imageUri) {
   await page.getByText(nextImage, { exact: true }).waitFor();
 }
 
+async function tagsAndTest(page) {
+  log('Manage tags');
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').fill('team');
+  await dialog.getByPlaceholder('Enter value').fill('support');
+  await screenshot(page, 'tags');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Tags updated.');
+  await page.getByRole('row', { name: /team support/ }).waitFor();
+
+  log('Test agent');
+  await page.getByRole('button', { name: 'Test agent' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Test agent' }).waitFor();
+  await expectTitle(page, 'Test agent | Amazon Bedrock AgentCore');
+  await page.getByRole('button', { name: 'Send' }).click();
+  // The emulator starts no container, so the agent's image cannot answer
+  await page.getByText('The agent did not answer').waitFor();
+  await screenshot(page, 'test');
+  await page.getByRole('link', { name: agentName }).click();
+  await page.getByRole('heading', { level: 1, name: agentName }).waitFor();
+}
+
 async function endpoints(page, agentId) {
   log('Add an endpoint on version 1');
   await page.getByRole('button', { name: 'Add endpoint' }).click();
@@ -474,7 +500,11 @@ async function deleteFromList(page, roleArn, imageUri) {
   log('Delete an agent from the list');
   const { agentRuntime } = await api(
     '/bedrock-agentcore/agent-runtimes',
-    jsonInit('POST', { name: listAgentName, containerUri: imageUri, roleArn }),
+    jsonInit('POST', {
+      name: listAgentName,
+      source: { type: 'CONTAINER', containerUri: imageUri },
+      roleArn,
+    }),
   );
   await waitUntil(
     'the list agent to be ready',
@@ -541,6 +571,7 @@ async function run() {
     await overview(page);
     const { agentId, roleArn } = await deployAgent(page, imageUri);
     await updateAgent(page, agentId, imageUri);
+    await tagsAndTest(page);
     await endpoints(page, agentId);
     await deleteFromDetails(page, agentId);
     await deleteFromList(page, roleArn, imageUri);

@@ -122,3 +122,18 @@ export interface UpdateEndpointInput {
   version?: string;
   description?: string;
 }
+
+export interface InvokeAgentInput {
+  endpoint: string;
+  sessionId: string;
+  /** The JSON text that the agent's code receives. */
+  payload: string;
+}
+
+export interface AgentAnswer {
+  sessionId: string;
+  contentType: string | null;
+  sizeInBytes: number;
+  /** Null for an answer that is no text, such as an image. */
+  text: string | null;
+}

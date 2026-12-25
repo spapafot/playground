@@ -88,7 +88,7 @@ Route `/bedrock-agentcore/agents/create`, side navigation closed. Breadcrumbs "A
 
 Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an older version). Breadcrumbs "Agents" > "<name>" (the id until the agent has loaded). Document title `<id> | Amazon Bedrock AgentCore | us-east-1`.
 
-- Title (h1) the agent name; actions "Delete", "Update agent" (primary).
+- Title (h1) the agent name; actions "Delete", "Update agent", "Test agent" (primary).
 - An older version shows an info alert "You are viewing version <n>. Version <latest> is the latest version." with the button "View latest version".
 - Container "Agent details", with a "Version" select in its header (the versions that the service lists, the latest first and marked "(latest)", each with its date), key-value pairs in 3 columns: "Name", "Agent runtime ID", "Agent runtime ARN" (copy), "Status", "Version", "Description", "Service role" (copy), "Workload identity ARN" (copy), "Created", "Last updated".
 - Container "Runtime configuration": "Container image URI" (copy), or "Code" (copy), "Object version", "Runtime" and "Entry point"; "Network mode" and, for a VPC, "Subnets" and "Security groups"; "Server protocol", "Idle session timeout", "Maximum lifetime"; "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)" with its URL, audiences, clients, scopes and required claims).
@@ -111,6 +111,16 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/update`, side navigation clo
 - Footer: "Cancel", "Update agent". Flash "Agent <name> updated to version <n>." and the details page.
 - Only what the user changed is sent, environment variables one by one, so a setting that the form does not have and a change made elsewhere stay. The source, the network and the inbound authorization are saved as a whole: if one of them was changed elsewhere meanwhile, the save is refused, "The agent changed since you opened this page" stands above the buttons, and the form holds the user's changes on top of the new version. The next save goes through. Without a change nothing is sent and the details page opens. If the agent was deleted meanwhile: "Nothing was saved. It was deleted since you opened this page."
 
+## Test agent (built without a capture)
+
+Route `/bedrock-agentcore/agents/<agent runtime id>/test`. Document title `Test agent | Amazon Bedrock AgentCore | us-east-1`.
+
+- Header "Test agent", "Send a request to an endpoint of the agent and read what it answers."; breadcrumbs "Agents" > `<agent>` > "Test agent".
+- Alert: "The emulator runs the code of agents that are deployed as Python code from Amazon S3. Agents from a container image or with Node.js code answer with an error." It is a warning for such an agent. For an agent with a JSON Web Token authorizer it adds "It does not ask for the JSON Web Token that this agent expects."
+- Container "Request": "Endpoint" (select, the endpoints with their live version), "Session ID" ("Requests with the same session ID belong to one session.", 33 to 256 characters, "New session" fills in a new one), "Payload" (JSON editor, "The JSON that your agent's code receives."). Buttons "Send" (primary) and "End session" (enabled once a request was sent with this session ID; it then fills in a new ID).
+- Container "Answer" with the link "View logs in CloudWatch" (the log group of the endpoint): "Content type", "Size", "Session ID" and the answer, JSON indented. An answer that is not text shows "The answer is not text, so it is not shown." A failure shows the message of the emulator under "The agent did not answer".
+- The answer is shown once it is complete; a stream is not shown while it arrives.
+
 ## Left out
 
 | Item                                                                       | Reason                                                                                                               |
@@ -118,7 +128,6 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/update`, side navigation clo
 | "Use a managed harness" / "Start with harness"                             | `ListHarnesses` is a stub (501): a harness could be created but never listed.                                        |
 | Overview "Observe your agents" / "View agent activity"                     | Observability is not built (feature state, no emulator operations).                                                  |
 | Overview "Explore all capabilities" / "Read the docs"                      | An external documentation link, not a Playground page.                                                               |
-| Invoke, test or chat with an agent (playground)                            | `InvokeAgentRuntime` is a stub (501).                                                                                |
 | Delete one version                                                         | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |
 | Request headers, file systems, hooks, ports, capacity provider of an agent | No fields; an update keeps what is stored.                                                                           |
 
@@ -130,6 +139,7 @@ Probed 2026-11-20 with the JS SDK (release 1.0.533), on top of the write probe i
 - **Names:** agent and endpoint names must match `[a-zA-Z][a-zA-Z0-9_]{0,47}` (400 `ValidationException` otherwise). A duplicate agent name answers 409 `ConflictException` ("an agent runtime named <name> already exists"); a duplicate endpoint name 409. The agent runtime id is `<name>-<10 characters>`; endpoint ids are `<name>-<10 characters>` too (DEFAULT: `DEFAULT-<10 characters>`).
 - **Validation on create and update:** the container URI must match the ECR pattern `(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)/<repository>(:<tag>)?(@<digest>)?`; the image is never pulled. The role must exist and trust `bedrock-agentcore.amazonaws.com`, otherwise 400 "Role validation failed for '<arn>'. Please verify that the role exists and its trust policy allows assumption by this service". Environment variable keys are not checked. Protocols HTTP, MCP, A2A and AGUI are all accepted.
 - **Source:** an agent from code needs an object that exists (400 otherwise) and an entry point of one or two parts. Python code runs when the agent is invoked, also a plain HTTP server on port 8080. A container image and Node.js code answer 424 ("this emulator starts no container", "holds no engine for it").
+- **Invocation:** the code runs anew for each request, so nothing stays in its memory between two requests of a session. An answer of an entry point is `application/json`, a generator is one `text/event-stream` body, and an async generator is refused. An error in the code answers 424 `RuntimeClientError`; its traceback is in the log group `/aws/bedrock-agentcore/runtimes/<id>-<endpoint>`. The authorizer and the server protocol change nothing: every request goes to `/invocations`.
 - **Network and lifecycle:** unknown subnets answer 400. Both lifecycle times must be 60 or more; the emulator does not check the upper limit or their order.
 - **Statuses:** a new agent is `CREATING` for about half a second, then `READY`. `GetAgentRuntime` returns `lifecycleConfiguration` (900 and 28800 seconds) and `workloadIdentityDetails` (a workload identity named after the runtime id).
 - **Update replaces the whole configuration:** fields left out of `UpdateAgentRuntime` (description, environment variables, protocol) are cleared on the new version, also the authorizer, the allowed headers, the file systems and the lifecycle. The API therefore reads the current version, puts the user's changes on top and sends everything else back as it is. Each update makes a new version (`UPDATING` > `READY`); a second update while `UPDATING` is accepted. Older versions stay readable with `agentRuntimeVersion` (an unknown version answers 404).

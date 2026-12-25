@@ -19,6 +19,7 @@ export const agentCorePaths = {
 /** Other services' pages, linked by path only so no service imports another's code. */
 export const externalPaths = {
   bedrockOverview: '/bedrock/overview',
+  logGroup: (name: string) => `/cloudwatch/log-groups/${encodeURIComponent(name)}`,
   bedrockKnowledgeBases: '/bedrock/knowledge-bases',
   bedrockKnowledgeBase: (id: string) => `/bedrock/knowledge-bases/${encodeURIComponent(id)}`,
 };
