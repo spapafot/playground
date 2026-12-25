@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useEditForm } from '../../../../../api/use-edit-form';
+import { ChangedElsewhereAlert } from '../../../../../components/ChangedElsewhereAlert';
 import { ChangedFieldsAlert } from '../../../../../components/ChangedFieldsAlert';
 import { useNotifications } from '../../../../../shell/notifications';
 import { isSameValue } from '../../../../../utils/changed-fields';
@@ -166,7 +167,12 @@ export function EditDataProtectionModal({
               }
             />
           </FormField>
-          {hasChanged && <ChangedFieldsAlert setting="The data protection policy" />}
+          {hasChanged && state && <ChangedFieldsAlert setting="The data protection policy" />}
+          {hasChanged && !state && (
+            <ChangedElsewhereAlert setting="The data protection policy">
+              The policy was deleted. Saving again creates a policy with these settings only.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </Modal>

@@ -245,7 +245,9 @@ export function EditTransformerModal({
           )}
           {hasChanged && (
             <ChangedElsewhereAlert setting="The transformer">
-              Saving again replaces the processors that are stored now.
+              {state
+                ? 'Saving again replaces the processors that are stored now.'
+                : 'The transformer was deleted. Saving again creates it with these processors.'}
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>

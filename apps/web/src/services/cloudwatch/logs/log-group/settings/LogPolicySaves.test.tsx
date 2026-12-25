@@ -89,6 +89,37 @@ describe('data protection policy edit', () => {
     ]);
   });
 
+  it('should create the policy again when it was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${POLICY_URL}`,
+        save: `PUT ${POLICY_URL}`,
+        before: { policy: createPolicy() },
+        after: { policy: null },
+        saved: { status: 200, body: { policy: createPolicy() } },
+      }),
+    );
+    const dialog = await openEditor(user, 'data-protection');
+    await user.click(within(dialog).getByRole('button', { name: /Managed data identifiers/ }));
+    await user.click(await screen.findByRole('option', { name: 'IP address' }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/The policy was deleted/)).toBeVisible();
+    expect(within(dialog).queryByText(/also covers/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(/^The data protection policy of .* was saved\.$/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)[1]).toEqual({
+      dataIdentifiers: ['EmailAddress', 'IpAddress'],
+      auditLogGroupName: null,
+      loaded: null,
+    });
+  });
+
   it('should send nothing when the policy is unchanged', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -131,6 +162,37 @@ describe('field index policy edit', () => {
 });
 
 describe('transformer edit', () => {
+  it('should create the transformer again when it was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const processors = [{ parseJSON: {} }];
+    const typed = [{ parseJSON: { source: '@message' } }];
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${TRANSFORMER_URL}`,
+        save: `PUT ${TRANSFORMER_URL}`,
+        before: { transformer: { processors, creationTime: null, lastModifiedTime: null } },
+        after: { transformer: null },
+      }),
+    );
+    const dialog = await openEditor(user, 'transformer');
+    await user.click(within(dialog).getByRole('button', { name: 'JSON' }));
+    const editor = await within(dialog).findByRole('textbox', { name: 'Processors' });
+    fireEvent.change(editor, { target: { value: JSON.stringify(typed) } });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText(/The transformer was deleted/)).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(/^The transformer of .* was saved\.$/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', TRANSFORMER_URL)[1]).toEqual({
+      processors: typed,
+      loaded: null,
+    });
+  });
+
   it('should keep the typed processors after a change elsewhere and save again', async () => {
     // Arrange
     const user = userEvent.setup();
