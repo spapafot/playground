@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { API, gateway, GATEWAY_ID } from '../tools/tools-test-data';
 import {
   createAssociatedGateway,
@@ -51,6 +51,7 @@ describe('PolicyPage', () => {
     renderApp(PAGE);
     const cells = await row(/lc_shop/);
     expect(cells.getByRole('link', { name: 'lc_shop' })).toHaveAttribute('href', ENGINE_PAGE);
+    expect(cells.getByText(ENGINE_ID)).toBeVisible();
     expect(cells.getByText('Active')).toBeVisible();
     expect(screen.getByText(NOT_ENFORCED)).toBeVisible();
     expect(document.title).toBe('Policy | Amazon Bedrock AgentCore | us-east-1');
@@ -68,6 +69,7 @@ describe('PolicyPage', () => {
 
     // Assert
     const dialog = within(await screen.findByRole('dialog', { name: 'Delete policy engine' }));
+    expect(dialog.getByText(new RegExp(`Its ID is ${ENGINE_ID}`))).toBeVisible();
     expect(await dialog.findByText(/It has 1 policy\. Delete them first/)).toBeVisible();
     expect(await dialog.findByText(/1 gateway names it and will go on naming it/)).toBeVisible();
   });
@@ -106,6 +108,52 @@ describe('PolicyEngineDetailsPage', () => {
     expect((await row(/lc_refunds/)).getByRole('link')).toHaveAttribute('href', POLICY_PAGE);
     expect((await row(/lc-agentcore-tools-gw/)).getByText('Enforce')).toBeVisible();
     expect(screen.getByText(NOT_ENFORCED)).toBeVisible();
+  });
+
+  it('should say that nothing was saved when the policy engine was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const gone = { status: 404, body: errorBody('ResourceNotFoundException', 'Not found') };
+    mockApi(
+      engineRoutes({
+        [POLICY_API.engine]: () => (isDeleted ? gone : { body: { policyEngine: createEngine() } }),
+        [`PATCH ${POLICY_API.engine}`]: gone,
+      }),
+    );
+    renderApp(ENGINE_PAGE);
+    await screen.findByText('The shop');
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0] as HTMLElement);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit policy engine' }));
+    isDeleted = true;
+
+    // Act
+    await user.type(dialog.getByRole('textbox'), ' of others');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Policy engine not found')).toBeVisible();
+    expect(
+      screen.getByText('Nothing was saved. It was deleted since you opened this page.'),
+    ).toBeVisible();
+  });
+
+  it('should show the reasons of a failed status only', async () => {
+    const statusReasons = ['Update initiated by user'];
+    mockApi(
+      engineRoutes({
+        [POLICY_API.engine]: { body: { policyEngine: createEngine({ statusReasons }) } },
+        [POLICY_API.policy]: {
+          body: { policy: createStoredPolicy({ status: 'UPDATE_FAILED', statusReasons }) },
+        },
+      }),
+    );
+    const enginePage = renderApp(ENGINE_PAGE);
+    expect(await screen.findByText('The shop')).toBeVisible();
+    expect(screen.queryByText('Update initiated by user')).toBeNull();
+    enginePage.unmount();
+    renderApp(POLICY_PAGE);
+    expect(await screen.findByText('Update initiated by user')).toBeVisible();
   });
 
   it('should save a description over one that was changed elsewhere, and name that one', async () => {
@@ -192,6 +240,29 @@ describe('AssociateGatewayModal', () => {
       { policyEngine, loaded: { policyEngine: null } },
       { policyEngine, loaded: { policyEngine: theirs } },
     ]);
+  });
+
+  it('should start from the stored mode and send nothing when it is left alone', async () => {
+    // Arrange: the row still says Enforce
+    const user = userEvent.setup();
+    const policyEngine = { arn: ENGINE_ARN, mode: 'LOG_ONLY' } as const;
+    const fetchMock = mockApi(
+      engineRoutes({
+        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ policyEngine }) } },
+      }),
+    );
+    renderApp(ENGINE_PAGE);
+    await user.click((await row(/lc-agentcore-tools-gw/)).getByRole('radio'));
+    await user.click(button('Edit enforcement mode'));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit enforcement mode' }));
+    await waitFor(() => expect(dialog.getByRole('radio', { name: /Log only/ })).toBeChecked());
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog', { name: 'Edit enforcement mode' })).toBeNull();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([]);
   });
 
   it('should change only the mode of an associated gateway', async () => {

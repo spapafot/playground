@@ -86,7 +86,7 @@ export function PolicyFormFields({
       >
         <FormField
           label="Cedar statement"
-          description="It has to name a gateway as its resource, or all of them with: resource is AgentCore::Gateway. The emulator does not check the rest of the statement."
+          description="Name a gateway as the resource, or all of them with: resource is AgentCore::Gateway. The emulator refuses only a statement for any resource and checks nothing else."
           constraintText={STATEMENT_CONSTRAINT}
           errorText={errors?.statement}
           stretch

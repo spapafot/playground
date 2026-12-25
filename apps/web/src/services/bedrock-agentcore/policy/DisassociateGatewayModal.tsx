@@ -11,8 +11,8 @@ import { useSetPolicyEngine } from './policy-queries';
 import type { AssociatedGateway, PolicyEngine } from './policy-types';
 
 interface DisassociateGatewayModalProps {
-  engine: Pick<PolicyEngine, 'arn' | 'name'>;
-  gateway: AssociatedGateway;
+  engine: Pick<PolicyEngine, 'arn' | 'name'> & { isDeleted?: boolean };
+  gateway: Pick<AssociatedGateway, 'id' | 'name'>;
   onDismiss: () => void;
 }
 
@@ -69,8 +69,10 @@ export function DisassociateGatewayModal({
       ) : (
         <SpaceBetween size="l">
           <span>
-            Take policy engine <b>{engine.name}</b> away from gateway <b>{gateway.name}</b>? The
-            policy engine and its policies stay.
+            Take policy engine <b>{engine.name}</b> away from gateway <b>{gateway.name}</b>?{' '}
+            {engine.isDeleted
+              ? 'The policy engine itself was deleted.'
+              : 'The policy engine and its policies stay.'}
           </span>
           {hasChanged && (
             <ChangedElsewhereAlert setting="The policy engine of the gateway">

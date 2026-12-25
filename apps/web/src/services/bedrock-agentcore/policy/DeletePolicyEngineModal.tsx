@@ -12,7 +12,10 @@ function countOf(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
 }
 
-/** Says what stands in the way, or what is left behind: the service checks only the policies. */
+/**
+ * Says what stands in the way, or what is left behind: the service checks only the policies. It
+ * also takes two policy engines of one name, so the dialog shows the ID.
+ */
 export function DeletePolicyEngineModal({
   engine,
   onDismiss,
@@ -30,6 +33,7 @@ export function DeletePolicyEngineModal({
       onDismiss={onDismiss}
       onDeleted={onDeleted}
     >
+      Its ID is {engine.id}.{' '}
       {policies.length > 0 &&
         `It has ${countOf(policies.length, 'policy', 'policies')}. Delete them first: a policy engine with policies can't be deleted. `}
       {gateways.length > 0 &&

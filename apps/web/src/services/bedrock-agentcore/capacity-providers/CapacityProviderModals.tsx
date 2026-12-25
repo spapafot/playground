@@ -20,7 +20,7 @@ interface DeleteCapacityProviderModalProps {
   onDeleted?: () => void;
 }
 
-/** The service keeps a capacity provider while any version of an agent names it. */
+/** The service keeps a capacity provider while any version of an agent names it. Names repeat. */
 export function DeleteCapacityProviderModal({
   provider,
   onDismiss,
@@ -38,6 +38,7 @@ export function DeleteCapacityProviderModal({
       onDismiss={onDismiss}
       onDeleted={onDeleted}
     >
+      Its ID is {provider.id}.{' '}
       {agentIds.length > 0 &&
         `Versions of these agents use it: ${agentIds.join(', ')}. Delete the agents first: a capacity provider in use can't be deleted.`}
     </DeleteResourceModal>

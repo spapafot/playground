@@ -24,6 +24,7 @@ import { formatList } from '../components/value-lists';
 import { formatSeconds } from '../runtime/runtime-format';
 import { runtimePaths } from '../runtime/runtime-paths';
 import { StatusCell } from '../tools/components/StatusCell';
+import { StatusReasons } from '../tools/components/StatusReasons';
 import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import {
   CAPACITY_LIMITATION,
@@ -165,7 +166,10 @@ export function CapacityProviderDetailsPage() {
     return (
       <SpaceBetween size="l">
         <Alert type="info">{CAPACITY_LIMITATION}</Alert>
-        {provider.statusReason && <Alert type="warning">{provider.statusReason}</Alert>}
+        <StatusReasons
+          status={provider.status}
+          reasons={provider.statusReason ? [provider.statusReason] : []}
+        />
         <ProviderDetails provider={provider} />
         <Infrastructure provider={provider} />
         <Volumes volumes={provider.volumes} />

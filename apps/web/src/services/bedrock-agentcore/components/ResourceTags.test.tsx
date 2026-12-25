@@ -70,6 +70,33 @@ describe('ResourceTags', () => {
     expect(getRequestBodies(fetchMock, 'PUT', TAGS)).toHaveLength(0);
   });
 
+  it('should say that nothing was saved when the resource was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const gone = { status: 404, body: errorBody('ResourceNotFoundException', 'Not found') };
+    mockAgentWithTags({
+      [API.runtime(RUNTIME_ID)]: () =>
+        isDeleted ? gone : { body: { agentRuntime: createRuntime() } },
+      [READ_TAGS]: () => (isDeleted ? gone : { body: { tags: { team: 'support' } } }),
+      [`PUT ${TAGS}`]: gone,
+    });
+    const dialog = await openDialog(user);
+    isDeleted = true;
+
+    // Act
+    fireEvent.change(within(dialog).getByDisplayValue('support'), { target: { value: 'sales' } });
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to update the tags of this agent')).toBeVisible();
+    expect(
+      screen.getByText('Nothing was saved. It was deleted since you opened this page.'),
+    ).toBeVisible();
+    expect(await screen.findByText('Agent not found')).toBeVisible();
+    expect(screen.queryByRole('dialog', { name: 'Manage tags' })).toBeNull();
+  });
+
   it('should keep the dialog and its tags open when the save is refused', async () => {
     // Arrange
     const user = userEvent.setup();

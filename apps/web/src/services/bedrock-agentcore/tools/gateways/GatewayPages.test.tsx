@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import type { JwtAuthorizer } from '../../components/jwt-authorizer';
 import {
   API,
@@ -429,6 +435,44 @@ describe('Gateway pages', () => {
         '/bedrock-agentcore/policy/lc_shop-abcdefghij',
       );
       expect(screen.getByText('Log only')).toBeVisible();
+      expect(screen.getByText(/enforces none of them/)).toBeVisible();
+    });
+
+    it('should take away a policy engine that was deleted', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const id = 'lc_gone-abcdefghij';
+      const policyEngine = {
+        arn: `arn:aws:bedrock-agentcore:us-east-1:000000000000:policy-engine/${id}`,
+        mode: 'ENFORCE',
+      } as const;
+      const fetchMock = mockApi({
+        [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
+        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ policyEngine }) } },
+        [`/api/bedrock-agentcore/policy-engines/${id}`]: {
+          status: 404,
+          body: errorBody('ResourceNotFoundException', 'Policy engine not found'),
+        },
+        [`PATCH ${API.gateway(GATEWAY_ID)}`]: { body: { gateway: gateway() } },
+      });
+      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      expect(await screen.findByText(`${id} (deleted)`)).toBeVisible();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Disassociate' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Disassociate gateway' }));
+      expect(dialog.getByText(/The policy engine itself was deleted/)).toBeVisible();
+      await user.click(dialog.getByRole('button', { name: 'Disassociate' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Gateway lc-agentcore-tools-gw no longer uses policy engine ${id}.`,
+        ),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([
+        { policyEngine: null, loaded: { policyEngine } },
+      ]);
     });
 
     it('should synchronize an MCP server target and not a Lambda one', async () => {

@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -17,6 +16,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { StatusCell } from '../tools/components/StatusCell';
+import { StatusReasons } from '../tools/components/StatusReasons';
 import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import { formatEnforcementMode } from './policy-format';
 import { policyPaths } from './policy-paths';
@@ -29,11 +29,7 @@ function PolicyDetails({ policy }: { policy: Policy }) {
   return (
     <SpaceBetween size="l">
       <PolicyLimitation />
-      {policy.statusReasons.length > 0 && (
-        <Alert type="warning" header="Status reasons">
-          {policy.statusReasons.join(' ')}
-        </Alert>
-      )}
+      <StatusReasons status={policy.status} reasons={policy.statusReasons} />
       <Container header={<Header variant="h2">Policy details</Header>}>
         <KeyValuePairs
           columns={3}

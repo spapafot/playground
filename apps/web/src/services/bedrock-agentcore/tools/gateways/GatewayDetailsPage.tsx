@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -15,14 +14,13 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
 import { ResourceTags } from '../../components/ResourceTags';
-import { formatPolicyEngineMode, policyEngineId } from '../../policy/policy-format';
-import { policyPaths } from '../../policy/policy-paths';
+import { GatewayPolicyEngineSection } from '../../policy/GatewayPolicyEngineSection';
 import { StatusCell } from '../components/StatusCell';
+import { StatusReasons } from '../components/StatusReasons';
 import { isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useGateway } from '../tools-queries';
@@ -46,17 +44,6 @@ function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
     { label: 'Service role', value: gateway.roleArn ?? EMPTY_VALUE },
   ];
   if (gateway.jwt) items.push(...jwtAuthorizerItems(gateway.jwt));
-  if (gateway.policyEngine) {
-    const { arn, mode } = gateway.policyEngine;
-    const engineId = policyEngineId(arn);
-    items.push(
-      {
-        label: 'Policy engine',
-        value: <RouterLink href={policyPaths.engine(engineId)}>{engineId}</RouterLink>,
-      },
-      { label: 'Policy enforcement mode', value: formatPolicyEngineMode(mode) },
-    );
-  }
   items.push(
     { label: 'Created', value: formatDateTime(gateway.createdAt) },
     { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },
@@ -92,14 +79,13 @@ export function GatewayDetailsPage() {
     if (isPending || !gateway) return <LoadingState text="Loading gateway" />;
     return (
       <SpaceBetween size="l">
-        {gateway.statusReasons.length > 0 && (
-          <Alert type="warning" header="Status reasons">
-            {gateway.statusReasons.join(' ')}
-          </Alert>
-        )}
+        <StatusReasons status={gateway.status} reasons={gateway.statusReasons} />
         <Container header={<Header variant="h2">Gateway details</Header>}>
           <KeyValuePairs columns={3} items={gatewayItems(gateway)} />
         </Container>
+        {gateway.policyEngine && (
+          <GatewayPolicyEngineSection gateway={gateway} policyEngine={gateway.policyEngine} />
+        )}
         <TargetsTable gatewayId={gateway.id} disabled={busy} />
         <ResourceTags arn={gateway.arn} resourceType="gateway" />
       </SpaceBetween>

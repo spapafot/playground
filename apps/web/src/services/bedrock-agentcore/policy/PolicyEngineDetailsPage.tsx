@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -17,6 +16,7 @@ import { formatDateTime } from '../../../utils/format';
 import { EditDescriptionModal } from '../components/EditDescriptionModal';
 import { ResourceTags } from '../components/ResourceTags';
 import { StatusCell } from '../tools/components/StatusCell';
+import { StatusReasons } from '../tools/components/StatusReasons';
 import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import { AssociatedGatewaysTable } from './AssociatedGatewaysTable';
 import { DeletePolicyEngineModal } from './DeletePolicyEngineModal';
@@ -89,11 +89,7 @@ export function PolicyEngineDetailsPage() {
     return (
       <SpaceBetween size="l">
         <PolicyLimitation />
-        {engine.statusReasons.length > 0 && (
-          <Alert type="warning" header="Status reasons">
-            {engine.statusReasons.join(' ')}
-          </Alert>
-        )}
+        <StatusReasons status={engine.status} reasons={engine.statusReasons} />
         <EngineDetails engine={engine} />
         <PoliciesTable engine={engine} />
         <AssociatedGatewaysTable engine={engine} />

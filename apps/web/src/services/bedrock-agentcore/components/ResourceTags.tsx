@@ -1,9 +1,9 @@
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { type ApiError, isNotFound } from '../../../api/client';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
@@ -21,6 +21,7 @@ import {
 } from '../../../utils/tags';
 import { getResourceTags, saveResourceTags, type TagsChange } from '../agentcore-api';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import { updateFailure } from './update-failure';
 
 interface ResourceTagsProps {
   arn: string;
@@ -32,10 +33,10 @@ type TagMap = Record<string, string>;
 
 function ManageTagsModal({
   arn,
+  resourceType,
   tags,
   onDismiss,
-}: {
-  arn: string;
+}: ResourceTagsProps & {
   tags: TagMap;
   onDismiss: () => void;
 }) {
@@ -44,6 +45,7 @@ function ManageTagsModal({
     (change: TagsChange) => saveResourceTags(arn, change),
     () => [agentCoreKeys.tags(arn)],
   );
+  const queryClient = useQueryClient();
   // The page reads the tags again meanwhile, and a tag added elsewhere is not one to remove
   const [loaded] = useState(tags);
   const [drafts, setDrafts] = useState(() => fromTagMap(editableTags(tags)));
@@ -64,6 +66,13 @@ function ManageTagsModal({
         onSuccess: () => {
           notify({ type: 'success', content: 'Tags updated.' });
           onDismiss();
+        },
+        onError: (error) => {
+          if (!isNotFound(error)) return;
+          notify(updateFailure(error, `the tags of this ${resourceType}`));
+          onDismiss();
+          // The page holds the resource under a key of its own, and says then that it is gone
+          void queryClient.invalidateQueries({ queryKey: agentCoreKeys.all });
         },
       },
     );
@@ -109,7 +118,14 @@ export function ResourceTags({ arn, resourceType }: ResourceTagsProps) {
         emptyDescription={`No tags associated with this ${resourceType}.`}
         actions={<Button onClick={() => setIsEditing(true)}>Manage tags</Button>}
       />
-      {isEditing && <ManageTagsModal arn={arn} tags={tags} onDismiss={() => setIsEditing(false)} />}
+      {isEditing && (
+        <ManageTagsModal
+          arn={arn}
+          resourceType={resourceType}
+          tags={tags}
+          onDismiss={() => setIsEditing(false)}
+        />
+      )}
     </>
   );
 }

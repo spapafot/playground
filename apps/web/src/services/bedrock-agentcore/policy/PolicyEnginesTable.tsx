@@ -27,6 +27,13 @@ const COLUMNS: TableProps.ColumnDefinition<PolicyEngine>[] = [
     width: 260,
   },
   {
+    id: 'id',
+    header: 'Policy engine ID',
+    cell: ({ id }) => id,
+    sortingField: 'id',
+    width: 260,
+  },
+  {
     id: 'description',
     header: 'Description',
     cell: ({ description }) => description ?? EMPTY_VALUE,

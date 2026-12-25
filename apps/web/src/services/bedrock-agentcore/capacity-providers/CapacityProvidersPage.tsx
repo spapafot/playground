@@ -24,6 +24,12 @@ const COLUMNS: TableProps.ColumnDefinition<CapacityProviderSummary>[] = [
     isRowHeader: true,
   },
   {
+    id: 'id',
+    header: 'Capacity provider ID',
+    cell: ({ id }) => id,
+    sortingField: 'id',
+  },
+  {
     id: 'status',
     header: 'Status',
     cell: ({ status }) => <StatusCell status={status} />,

@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { isChangedSinceOpened } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { describeFailure, useNotifications } from '../../../shell/notifications';
@@ -67,20 +68,26 @@ export function AssociateGatewayModal({ engine, gateway, onDismiss }: AssociateG
   const gateways = useGateways();
   const [engineArn, setEngineArn] = useState(engine?.arn ?? '');
   const [gatewayId, setGatewayId] = useState(gateway?.id ?? '');
-  const [mode, setMode] = useState<PolicyEngineMode>(gateway?.mode ?? 'LOG_ONLY');
+  const [chosenMode, setChosenMode] = useState<PolicyEngineMode | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const chosen = useGateway(gatewayId);
+  const stored = freshData(chosen);
+  const storedMode =
+    stored?.policyEngine?.arn === engineArn ? stored.policyEngine.mode : gateway?.mode;
+  // The row that opened the dialog can be older than the gateway, so its mode only fills the gap
+  const mode = chosenMode ?? storedMode ?? 'LOG_ONLY';
   const engineOptions = engine ? [toOption(engine)] : (engines.data ?? []).map(toOption);
   const gatewayOptions = (gateways.data ?? []).map(({ id, name }) => toOption({ id, name }));
-  const replaced = chosen.data && replacedText(chosen.data, engineArn);
+  const replaced = stored && replacedText(stored, engineArn);
   const { error } = setPolicyEngine;
   const hasChanged = isChangedSinceOpened(error);
 
   function save(): void {
     setHasSubmitted(true);
-    if (!engineArn || !chosen.data) return;
-    const { name, policyEngine } = chosen.data;
-    if (policyEngine?.arn === engineArn && policyEngine.mode === mode) {
+    if (!engineArn || !stored) return;
+    const { name, policyEngine } = stored;
+    const isUntouched = gateway !== undefined && chosenMode === null;
+    if (isUntouched || (policyEngine?.arn === engineArn && policyEngine.mode === mode)) {
       onDismiss();
       return;
     }
@@ -96,8 +103,7 @@ export function AssociateGatewayModal({ engine, gateway, onDismiss }: AssociateG
   }
 
   function failure() {
-    if (error && !hasChanged)
-      return updateFailure(error, `gateway ${chosen.data?.name ?? gatewayId}`);
+    if (error && !hasChanged) return updateFailure(error, `gateway ${stored?.name ?? gatewayId}`);
     return chosen.error ? describeFailure(chosen.error, 'Failed to load the gateway') : undefined;
   }
 
@@ -105,7 +111,7 @@ export function AssociateGatewayModal({ engine, gateway, onDismiss }: AssociateG
     <FormModal
       header={gateway ? 'Edit enforcement mode' : 'Associate Gateway'}
       saveLabel={gateway ? undefined : 'Associate'}
-      saving={setPolicyEngine.isPending || (gatewayId !== '' && chosen.isPending)}
+      saving={setPolicyEngine.isPending || (gatewayId !== '' && !stored && !chosen.error)}
       error={failure()}
       onSave={save}
       onDismiss={onDismiss}
@@ -154,7 +160,7 @@ export function AssociateGatewayModal({ engine, gateway, onDismiss }: AssociateG
             ariaLabel="Enforcement mode"
             value={mode}
             items={MODE_ITEMS}
-            onChange={({ detail }) => setMode(detail.value as PolicyEngineMode)}
+            onChange={({ detail }) => setChosenMode(detail.value as PolicyEngineMode)}
           />
         </FormField>
         {hasChanged && (

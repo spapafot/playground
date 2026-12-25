@@ -4,7 +4,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 import type { QueryKey, UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { type ApiError, isChangedSinceOpened } from '../../../api/client';
+import { type ApiError, isChangedSinceOpened, isNotFound } from '../../../api/client';
 import { useEditForm } from '../../../api/use-edit-form';
 import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormModal } from '../../../components/FormModal';
@@ -64,6 +64,8 @@ export function EditDescriptionModal<Resource extends Described>({
   const { description } = values;
   const label = `${resourceType.charAt(0).toUpperCase()}${resourceType.slice(1)}`;
   const { error } = saving;
+  const describeUpdateFailure = (failure: ApiError) =>
+    updateFailure(failure, `${resourceType} ${resource.name}`);
 
   function descriptionError(): string | null {
     if (opened.description && !description) return 'A description can be changed but not removed.';
@@ -84,7 +86,11 @@ export function EditDescriptionModal<Resource extends Described>({
           notify({ type: 'success', content: `${label} ${resource.name} updated.` });
           onDismiss();
         },
-        onError: (failure) => reloadAfter(failure),
+        onError: (failure) => {
+          // The page then says that the resource does not exist, and takes the dialog away
+          if (isNotFound(failure)) notify(describeUpdateFailure(failure));
+          else reloadAfter(failure);
+        },
       },
     );
   }
@@ -93,11 +99,7 @@ export function EditDescriptionModal<Resource extends Described>({
     <FormModal
       header={`Edit ${resourceType}`}
       saving={saving.isPending}
-      error={
-        error && !isChangedSinceOpened(error)
-          ? updateFailure(error, `${resourceType} ${resource.name}`)
-          : undefined
-      }
+      error={error && !isChangedSinceOpened(error) ? describeUpdateFailure(error) : undefined}
       onSave={save}
       onDismiss={onDismiss}
     >

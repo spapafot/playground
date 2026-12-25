@@ -71,6 +71,7 @@ describe('CapacityProvidersPage', () => {
     await user.click(button('Delete'));
     const dialog = within(await screen.findByRole('dialog', { name: 'Delete capacity provider' }));
     expect(await dialog.findByText(/agents use it: lc_agent-abcdefghij\./)).toBeVisible();
+    expect(dialog.getByText(new RegExp(`Its ID is ${PROVIDER_ID}`))).toBeVisible();
   });
 
   it('should edit the description, also after it was changed elsewhere', async () => {
