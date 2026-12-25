@@ -50,6 +50,47 @@ describe('the example code', () => {
     },
   );
 
+  /** The paths that the routes of the example answer. */
+  function routesIn(code: string): (string | undefined)[] {
+    return [...code.matchAll(/app\.(?:get|route)\(['"]([^'"]+)['"]/g)].map((match) => match[1]);
+  }
+
+  it.each([
+    ['nodejs', 'http://localhost:3000', ['/', '/login', '/logout']],
+    ['python', 'http://localhost:3000', ['/', '/login', '/logout']],
+    ['nodejs', 'https://a.example.com/', ['/', '/login', '/logout']],
+    ['python', 'http://localhost:3000/login', ['/', '/login', '/logout', '/start-sign-in']],
+    ['nodejs', 'http://localhost:3000/login', ['/', '/login', '/logout', '/start-sign-in']],
+    ['nodejs', 'http://localhost:3000/logout', ['/', '/login', '/logout', '/start-sign-out']],
+    ['python', 'http://localhost:3000/done', ['/', '/done', '/login', '/logout']],
+  ])('should serve each path once (%s, %s)', (platformId, returnUrl, paths) => {
+    const code = codeOf(createAppClientDetail({ callbackUrls: [returnUrl] }), platformId);
+
+    expect(routesIn(code).sort()).toEqual(paths);
+  });
+
+  it.each([
+    ['nodejs', 'if (request.query.state) return completeSignIn(request, response, next);'],
+    ['python', 'if "state" in request.args:\n        return callback()'],
+  ])('should end the sign-in on a home page that is the return URL (%s)', (platformId, line) => {
+    const home = createAppClientDetail({ callbackUrls: ['http://localhost:3000'] });
+
+    expect(codeOf(home, platformId)).toContain(line);
+    expect(codeOf(web, platformId)).not.toContain(line);
+  });
+
+  it('should ask for a return URL with a path of its own for Java', () => {
+    const textOf = (returnUrl: string) => {
+      const appClient = createAppClientDetail({ callbackUrls: [returnUrl] });
+      const java = platformsOf(appClient).find(({ id }) => id === 'java');
+      const steps = java?.steps(toGuideValues(POOL, appClient, CA_FILE));
+      return steps?.find(({ title }) => title === 'Add the security configuration')?.text;
+    };
+
+    expect(textOf('http://localhost:3000')).toContain('a return URL with a path of its own');
+    expect(textOf('http://localhost:3000/callback')).toBeUndefined();
+  });
+
   it('should have placeholders for what the client and the pool do not have', () => {
     const appClient = createAppClientDetail({
       callbackUrls: [],

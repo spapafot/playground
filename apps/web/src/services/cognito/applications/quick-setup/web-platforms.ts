@@ -12,6 +12,8 @@ const SIGN_IN_NOTE =
 const DEFAULT_PORT = '3000';
 const DEFAULT_CALLBACK_PATH = '/callback';
 
+const HOME_PATH = '/';
+
 /** The path and the port that the example has to serve for the return URL. */
 function returnRoute(returnUrl: string): { path: string; port: string } {
   if (!URL.canParse(returnUrl)) return { path: DEFAULT_CALLBACK_PATH, port: DEFAULT_PORT };
@@ -19,8 +21,31 @@ function returnRoute(returnUrl: string): { path: string; port: string } {
   return { path: pathname, port: port || DEFAULT_PORT };
 }
 
+interface ExampleRoutes {
+  /** The path of the return URL, or null when the home page is the return URL. */
+  callback: string | null;
+  signIn: string;
+  signOut: string;
+}
+
+/** A path can have one route only, and the return URL is the user's own choice. */
+function exampleRoutes(returnUrl: string): ExampleRoutes {
+  const { path } = returnRoute(returnUrl);
+  return {
+    callback: path === HOME_PATH ? null : path,
+    signIn: path === '/login' ? '/start-sign-in' : '/login',
+    signOut: path === '/logout' ? '/start-sign-out' : '/logout',
+  };
+}
+
+const HOME_AS_RETURN_URL_NODE = `  // The return URL is this page, and only the answer of the sign-in page has a state
+  if (request.query.state) return completeSignIn(request, response, next);
+
+`;
+
 function nodeCode(values: GuideValues): string {
-  const { path, port } = returnRoute(values.returnUrl);
+  const { port } = returnRoute(values.returnUrl);
+  const { callback, signIn, signOut } = exampleRoutes(values.returnUrl);
   return `const express = require('express');
 const session = require('express-session');
 const { Issuer, generators } = require('openid-client');
@@ -52,16 +77,30 @@ function escapeHtml(text) {
   return text.replace(/[&<>"']/g, (character) => \`&#\${character.charCodeAt(0)};\`);
 }
 
-app.get('/', (request, response) => {
-  const { user } = request.session;
+async function completeSignIn(request, response, next) {
+  try {
+    const { state, codeVerifier } = request.session;
+    const tokens = await client.callback(REDIRECT_URI, client.callbackParams(request), {
+      state,
+      code_verifier: codeVerifier,
+    });
+    request.session.user = await client.userinfo(tokens);
+    response.redirect('/');
+  } catch (error) {
+    next(error);
+  }
+}
+
+app.get('/', (request, response${callback ? '' : ', next'}) => {
+${callback ? '' : HOME_AS_RETURN_URL_NODE}  const { user } = request.session;
   response.send(
     user
-      ? \`Hello \${escapeHtml(user.email)}. <a href="/logout">Sign out</a>\`
-      : '<a href="/login">Sign in</a>',
+      ? \`Hello \${escapeHtml(user.email)}. <a href="${signOut}">Sign out</a>\`
+      : '<a href="${signIn}">Sign in</a>',
   );
 });
 
-app.get('/login', (request, response) => {
+app.get('${signIn}', (request, response) => {
   const state = generators.state();
   const codeVerifier = generators.codeVerifier();
   Object.assign(request.session, { state, codeVerifier });
@@ -75,21 +114,7 @@ app.get('/login', (request, response) => {
   );
 });
 
-app.get(${singleQuoted(path)}, async (request, response, next) => {
-  try {
-    const { state, codeVerifier } = request.session;
-    const tokens = await client.callback(REDIRECT_URI, client.callbackParams(request), {
-      state,
-      code_verifier: codeVerifier,
-    });
-    request.session.user = await client.userinfo(tokens);
-    response.redirect('/');
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get('/logout', (request, response) => {
+${callback ? `app.get(${singleQuoted(callback)}, completeSignIn);\n\n` : ''}app.get('${signOut}', (request, response) => {
   const query = new URLSearchParams({
     client_id: CLIENT_ID,
     logout_uri: ${singleQuoted(values.signOutUrl)},
@@ -101,8 +126,14 @@ app.listen(${port});
 `;
 }
 
+const HOME_AS_RETURN_URL_PYTHON = `    # The return URL is this page, and only the answer of the sign-in page has a state
+    if "state" in request.args:
+        return callback()
+`;
+
 function pythonCode(values: GuideValues): string {
-  const { path, port } = returnRoute(values.returnUrl);
+  const { port } = returnRoute(values.returnUrl);
+  const { callback, signIn, signOut } = exampleRoutes(values.returnUrl);
   return `import os
 from urllib.parse import urlencode
 
@@ -121,21 +152,20 @@ app.secret_key = os.environ["SESSION_SECRET"]
 
 @app.route("/")
 def index():
-    user = session.get("user")
+${callback ? '' : HOME_AS_RETURN_URL_PYTHON}    user = session.get("user")
     if user is None:
-        return '<a href="/login">Sign in</a>'
-    return f'Hello {escape(user["email"])}. <a href="/logout">Sign out</a>'
+        return '<a href="${signIn}">Sign in</a>'
+    return f'Hello {escape(user["email"])}. <a href="${signOut}">Sign out</a>'
 
 
-@app.route("/login")
+@app.route("${signIn}")
 def login():
     cognito = OAuth2Session(CLIENT_ID, redirect_uri=REDIRECT_URI, scope=SCOPE)
     url, session["state"] = cognito.authorization_url(f"{DOMAIN_URL}/oauth2/authorize")
     return redirect(url)
 
 
-@app.route(${literal(path)})
-def callback():
+${callback ? `@app.route(${literal(callback)})\n` : ''}def callback():
     cognito = OAuth2Session(CLIENT_ID, redirect_uri=REDIRECT_URI, state=session.pop("state", ""))
     cognito.fetch_token(
         f"{DOMAIN_URL}/oauth2/token",
@@ -147,7 +177,7 @@ def callback():
     return redirect("/")
 
 
-@app.route("/logout")
+@app.route("${signOut}")
 def logout():
     session.clear()
     query = urlencode({"client_id": CLIENT_ID, "logout_uri": ${literal(values.signOutUrl)}})
@@ -158,6 +188,9 @@ if __name__ == "__main__":
     app.run(port=${port})
 `;
 }
+
+/** Pages that the Java example or Spring Security itself serves. */
+const SPRING_PATHS = [HOME_PATH, '/login', '/logout'];
 
 function springConfiguration(values: GuideValues): string {
   return `server:
@@ -256,7 +289,13 @@ COGNITO_CLIENT_SECRET='<client secret>' SESSION_SECRET='<random text>' python ap
 implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'`,
       },
       { title: 'Configure the client in application.yml', code: springConfiguration(values) },
-      { title: 'Add the security configuration', code: springCode(values) },
+      {
+        title: 'Add the security configuration',
+        text: SPRING_PATHS.includes(returnRoute(values.returnUrl).path)
+          ? 'Spring Security takes every request to the return URL for the end of a sign-in, and this return URL is also a page of the application. Give the app client a return URL with a path of its own, such as /callback.'
+          : undefined,
+        code: springCode(values),
+      },
       {
         title: 'Start the application',
         text: 'The example reads the client secret from the environment.',
