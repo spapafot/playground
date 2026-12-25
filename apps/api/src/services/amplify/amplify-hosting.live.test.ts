@@ -546,6 +546,95 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     );
   });
 
+  it.each([
+    { action: 'Allow', name: 'lc-amp-foreign' },
+    { action: 'Count', name: 'lc-amp-foreign' },
+    { action: 'Allow', name: 'CountryProtection' },
+    { action: 'Count', name: 'CountryProtection' },
+  ] as const)(
+    'should not take a rule $name with the action $action for the country protection',
+    async ({ action, name }) => {
+      // Arrange
+      const isOwnRule = name === 'CountryProtection';
+      await send(`/apps/${appId}/firewall`, 'POST', {
+        source: 'NEW',
+        amplifyRecommended: false,
+        restrictDefaultDomain: true,
+        ipProtection: null,
+        countryProtection: null,
+      });
+      const { webAcl } = (await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`)).body
+        .firewall;
+      const webAclKey = { Name: webAcl?.name, Id: webAcl?.id, Scope: 'CLOUDFRONT' as const };
+      const readRules = async () =>
+        (await waf().send(new GetWebACLCommand(webAclKey))).WebACL?.Rules ?? [];
+      const before = await waf().send(new GetWebACLCommand(webAclKey));
+      const elsewhere: Rule = {
+        Name: name,
+        Priority: 9,
+        Action: { [action]: {} },
+        Statement: { GeoMatchStatement: { CountryCodes: ['DE'] } },
+        VisibilityConfig: before.WebACL?.VisibilityConfig,
+      };
+      await waf().send(
+        new UpdateWebACLCommand({
+          ...webAclKey,
+          LockToken: before.LockToken,
+          DefaultAction: before.WebACL?.DefaultAction,
+          VisibilityConfig: before.WebACL?.VisibilityConfig,
+          Rules: [...(before.WebACL?.Rules ?? []), elsewhere],
+        }),
+      );
+
+      // Act
+      const opened = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`);
+      const loaded = { webAclArn: webAcl?.arn, settings: opened.body.firewall.settings };
+      const saved = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`, 'PUT', {
+        source: 'NEW',
+        countryProtection: { action: 'BLOCK', countryCodes: ['FR'] },
+        loaded,
+      });
+      const outdated = await send(`/apps/${appId}/firewall`, 'PUT', {
+        source: 'NEW',
+        countryProtection: null,
+        loaded,
+      });
+      const savedRules = await readRules();
+      const switchedOff = await send(`/apps/${appId}/firewall`, 'PUT', {
+        source: 'NEW',
+        countryProtection: null,
+        loaded: { webAclArn: webAcl?.arn, settings: saved.body.firewall.settings },
+      });
+      const rulesAfterSwitchedOff = await readRules();
+      await send(`/apps/${appId}/firewall`, 'DELETE');
+      if (!isOwnRule) {
+        const { LockToken } = await waf().send(new GetWebACLCommand(webAclKey));
+        await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken }));
+      }
+
+      // Assert
+      expect(opened.body.firewall.settings.countryProtection).toBeNull();
+      expect(opened.body.firewall.rules).toContainEqual(
+        expect.objectContaining({ name, action, isOwnRule }),
+      );
+      expect(saved.body.firewall.settings.countryProtection).toEqual({
+        action: 'BLOCK',
+        countryCodes: ['FR'],
+      });
+      expect([saved.status, outdated.status, switchedOff.status]).toEqual([200, 409, 200]);
+      const countryRules = (rules: Rule[]) =>
+        rules
+          .filter((rule) => rule.Statement?.GeoMatchStatement)
+          .map((rule) => [rule.Name, rule.Action, rule.Statement?.GeoMatchStatement?.CountryCodes]);
+      const foreignRules = isOwnRule ? [] : [[name, { [action]: {} }, ['DE']]];
+      expect(countryRules(savedRules)).toEqual([
+        ...foreignRules,
+        ['CountryProtection', { Block: {} }, ['FR']],
+      ]);
+      expect(countryRules(rulesAfterSwitchedOff)).toEqual(foreignRules);
+    },
+  );
+
   it('should keep a rule and settings added in WAF when the firewall is edited', async () => {
     // Arrange
     await send(`/apps/${appId}/firewall`, 'POST', {

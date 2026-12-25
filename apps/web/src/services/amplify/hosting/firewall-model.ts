@@ -4,6 +4,7 @@ import type {
   Firewall,
   FirewallInput,
   FirewallListAction,
+  FirewallRule,
   FirewallSettings,
 } from './hosting-types';
 
@@ -194,6 +195,24 @@ export function reapplyFirewall(
     ['countryEnabled', 'countryAction', 'countryCodes'],
   ]);
   return { ...values, source: current.source, webAclArn: current.webAclArn };
+}
+
+/** The action of a rule that counts requests and lets them through, to test it. */
+const COUNT_ACTION = 'Count';
+const BLOCK_ACTION = 'Block';
+
+/**
+ * Says which rules look like a protection and are none: those that only count, and the ones of
+ * the switches that somebody gave another action in AWS WAF. Null when there are none.
+ */
+export function describeInactiveRules(rules: readonly FirewallRule[]): string | null {
+  const inactive = rules.filter(
+    ({ action, isOwnRule }) =>
+      action === COUNT_ACTION || (isOwnRule && action !== null && action !== BLOCK_ACTION),
+  );
+  if (inactive.length === 0) return null;
+  const names = inactive.map(({ name, action }) => `${name} (${action})`).join(', ');
+  return `These rules of the web ACL block nothing, because their action is not Block: ${names}.`;
 }
 
 export function describeProtection(

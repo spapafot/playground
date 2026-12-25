@@ -77,8 +77,8 @@ describe('FirewallPage', () => {
     expect(within(card).getByText(/192\.0\.2\.0\/24/)).toBeInTheDocument();
   });
 
-  it('should name the rules that only count requests', async () => {
-    const rule = { priority: 0, managedRuleGroup: null };
+  it('should name the rules that block nothing', async () => {
+    const rule = { priority: 0, managedRuleGroup: null, isOwnRule: true };
     mockApi({
       ...appRoutes(),
       [FIREWALL_PATH]: {
@@ -87,6 +87,8 @@ describe('FirewallPage', () => {
             ...ENABLED_FIREWALL,
             rules: [
               { ...rule, name: 'CountryProtection', action: 'Count' },
+              { ...rule, name: 'IpAddressProtection', action: 'Allow' },
+              { ...rule, name: 'office', action: 'Allow', isOwnRule: false },
               { ...rule, name: 'RestrictAmplifyAppDomain', action: 'Block' },
             ],
           },
@@ -98,7 +100,8 @@ describe('FirewallPage', () => {
 
     expect(
       await screen.findByText(
-        'These rules of the web ACL only count requests and block nothing: CountryProtection',
+        'These rules of the web ACL block nothing, because their action is not Block: ' +
+          'CountryProtection (Count), IpAddressProtection (Allow).',
       ),
     ).toBeInTheDocument();
   });

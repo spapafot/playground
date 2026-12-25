@@ -239,15 +239,21 @@ export function editFirewallRules(
   return rules;
 }
 
+const OWN_RULE_NAMES: ReadonlySet<string | undefined> = new Set([
+  ...AMPLIFY_RECOMMENDED_RULE_GROUPS.map((groupName) => recommendedRule(groupName).Name),
+  RESTRICT_DEFAULT_DOMAIN_RULE,
+  IP_PROTECTION_RULE,
+  COUNTRY_PROTECTION_RULE,
+]);
+
+/** Whether the rule has a name that Playground gives to the rule of a switch. */
+export function isOwnRule(rule: Rule): boolean {
+  return OWN_RULE_NAMES.has(rule.Name);
+}
+
 /** Whether somebody added rules to the web ACL that no switch of the form stands for. */
 export function hasOtherRules(rules: Rule[]): boolean {
-  const ownNames = new Set<string | undefined>([
-    ...AMPLIFY_RECOMMENDED_RULE_GROUPS.map((groupName) => recommendedRule(groupName).Name),
-    RESTRICT_DEFAULT_DOMAIN_RULE,
-    IP_PROTECTION_RULE,
-    COUNTRY_PROTECTION_RULE,
-  ]);
-  return rules.some((rule) => !ownNames.has(rule.Name));
+  return rules.some((rule) => !isOwnRule(rule));
 }
 
 function listActionOf(statement: Statement | undefined): FirewallListAction {

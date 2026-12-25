@@ -116,6 +116,8 @@ export interface FirewallRule {
   priority: number;
   action: string | null;
   managedRuleGroup: string | null;
+  /** The rule of a switch, by the name that Playground gives it. */
+  isOwnRule: boolean;
 }
 
 export interface Firewall {

@@ -203,8 +203,15 @@ describe('Amplify firewall routes', () => {
             priority: 0,
             action: 'Block',
             managedRuleGroup: null,
+            isOwnRule: true,
           },
-          { name: 'IpAddressProtection', priority: 1, action: 'Block', managedRuleGroup: null },
+          {
+            name: 'IpAddressProtection',
+            priority: 1,
+            action: 'Block',
+            managedRuleGroup: null,
+            isOwnRule: true,
+          },
         ],
       });
     });

@@ -30,6 +30,7 @@ import {
   editFirewallRules,
   hasOtherRules,
   isCountOnly,
+  isOwnRule,
   parseFirewallRules,
   splitAddresses,
   type CountryProtection,
@@ -73,6 +74,8 @@ export interface FirewallRuleDto {
   action: string | null;
   /** "AWS/<group name>" for a managed rule group. */
   managedRuleGroup: string | null;
+  /** The rule of a switch, by the name that Playground gives it. */
+  isOwnRule: boolean;
 }
 
 export interface FirewallDto {
@@ -197,6 +200,7 @@ function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
     priority: rule.Priority ?? 0,
     action: isCountOnly(rule) ? 'Count' : (Object.keys(rule.Action ?? {})[0] ?? null),
     managedRuleGroup: group ? `${group.VendorName}/${group.Name}` : null,
+    isOwnRule: isOwnRule(rule),
   };
 }
 

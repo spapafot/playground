@@ -38,6 +38,7 @@ import { AppPage, useAppIdParam, type AppPageContentProps } from './AppPage';
 import {
   allCountries,
   countryName,
+  describeInactiveRules,
   FIREWALL_DESCRIPTION,
   FIREWALL_ERROR_SOURCES,
   firewallDraft,
@@ -128,6 +129,7 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
   );
   const errors = showErrors ? draftErrors : {};
   const replaced = replacedFirewall(draft, stored);
+  const inactiveRules = describeInactiveRules(stored.rules);
 
   function submit(): void {
     setShowErrors(true);
@@ -193,7 +195,14 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
           ))}
         </SelectField>
       ) : (
-        <NewFirewallFields draft={draft} errors={errors} onChange={change} />
+        <>
+          {inactiveRules && stored.webAcl?.managedByPlayground && (
+            <Alert variation="warning">
+              {inactiveRules} A protection that you turn on and save here blocks.
+            </Alert>
+          )}
+          <NewFirewallFields draft={draft} errors={errors} onChange={change} />
+        </>
       )}
       <div className="pg-amh-cost">
         <Text as="strong" fontWeight="bold">
