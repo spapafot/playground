@@ -91,6 +91,28 @@ describe('the example code', () => {
     expect(codeOf(appClient, 'android')).toContain('appAuthRedirectScheme: "orders"');
   });
 
+  it.each(['react', 'angular', 'javascript'])(
+    'should take the used code out of the address, so a reload keeps the sign-in (%s)',
+    (platformId) => {
+      const appClient = createAppClientDetail({ hasClientSecret: false });
+
+      expect(codeOf(appClient, platformId)).toContain(
+        'window.history.replaceState({}, document.title,',
+      );
+    },
+  );
+
+  it.each([
+    ['android', '.setNonce(null)'],
+    ['ios', 'nonce: nil,'],
+  ])('should not ask the emulator for a nonce that it leaves out (%s)', (platformId, line) => {
+    const code = codeOf(createAppClientDetail({ hasClientSecret: false }), platformId);
+
+    expect(code).toContain(
+      `// The ID tokens of the emulator have no nonce. Leave this line out for AWS.\n    ${line}`,
+    );
+  });
+
   const machine = createAppClientDetail({ allowedOAuthFlows: ['client_credentials'] });
   it.each([
     ['the cURL request', machine, 'curl', '--cacert '],

@@ -37,6 +37,9 @@ import App from './App';
 
 const oidcConfig = {
 ${oidcClientSettings(values)}
+  // The code in the address works only once, so a reload must not send it again
+  onSigninCallback: () =>
+    window.history.replaceState({}, document.title, window.location.pathname),
 };
 
 createRoot(document.getElementById('root')).render(
@@ -73,61 +76,37 @@ export default function App() {
 `;
 }
 
-function angularCode(values: GuideValues): string {
-  return `import { Component, inject, OnInit } from '@angular/core';
+const ANGULAR_CODE = `import { Component, OnInit, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient } from '@angular/common/http';
-import { OidcSecurityService, provideAuth } from 'angular-auth-oidc-client';
+import type { IdTokenClaims } from 'oidc-client-ts';
+
+import { loadProfile, signIn, signOut } from './auth';
 
 @Component({
   selector: 'app-root',
   template: \`
-    @if (oidc.authenticated().isAuthenticated) {
-      <p>Hello {{ oidc.userData().userData?.email }}</p>
+    @if (profile(); as user) {
+      <p>Hello {{ user.email }}</p>
       <button (click)="signOut()">Sign out</button>
     } @else {
-      <button (click)="oidc.authorize()">Sign in</button>
+      <button (click)="signIn()">Sign in</button>
     }
   \`,
 })
 export class App implements OnInit {
-  protected readonly oidc = inject(OidcSecurityService);
+  protected readonly profile = signal<IdTokenClaims | undefined>(undefined);
+  protected readonly signIn = signIn;
+  protected readonly signOut = signOut;
 
-  ngOnInit(): void {
-    this.oidc.checkAuth().subscribe();
-  }
-
-  signOut(): void {
-    this.oidc.logoffLocal();
-    window.location.href = ${signOutUrlCode(values)};
+  async ngOnInit(): Promise<void> {
+    this.profile.set(await loadProfile());
   }
 }
 
-bootstrapApplication(App, {
-  providers: [
-    provideHttpClient(),
-    provideAuth({
-      config: {
-        authority: ${singleQuoted(values.issuer)},
-        authWellknownEndpoints: {
-          issuer: ${singleQuoted(values.issuer)},
-          jwksUri: ${singleQuoted(values.signingKeysUrl)},
-          authorizationEndpoint: ${singleQuoted(`${values.domainUrl}/oauth2/authorize`)},
-          tokenEndpoint: ${singleQuoted(`${values.domainUrl}/oauth2/token`)},
-          userInfoEndpoint: ${singleQuoted(`${values.domainUrl}/oauth2/userInfo`)},
-        },
-        clientId: ${singleQuoted(values.clientId)},
-        redirectUrl: ${singleQuoted(values.returnUrl)},
-        responseType: 'code',
-        scope: ${singleQuoted(values.scopes.join(' '))},
-      },
-    }),
-  ],
-});
+bootstrapApplication(App);
 `;
-}
 
-function javascriptCode(values: GuideValues): string {
+function authModuleCode(values: GuideValues): string {
   return `import { UserManager } from 'oidc-client-ts';
 
 const userManager = new UserManager({
@@ -138,10 +117,16 @@ export function signIn() {
   return userManager.signinRedirect();
 }
 
-/** Call this on the page of the return URL. */
-export async function completeSignIn() {
-  const user = await userManager.signinCallback();
-  return user.profile;
+/** Call this when the page opens. Gives the profile of the signed-in user, or undefined. */
+export async function loadProfile() {
+  const { search, pathname } = window.location;
+  if (new URLSearchParams(search).has('state')) {
+    await userManager.signinCallback();
+    // The code in the address works only once, so a reload must not send it again
+    window.history.replaceState({}, document.title, pathname);
+  }
+  const user = await userManager.getUser();
+  return user && !user.expired ? user.profile : undefined;
 }
 
 export async function signOut() {
@@ -167,10 +152,11 @@ export const BROWSER_PLATFORMS: readonly GuidePlatform[] = [
   {
     id: 'angular',
     label: 'Angular',
-    description: 'angular-auth-oidc-client.',
+    description: 'oidc-client-ts.',
     steps: (values) => [
-      { title: 'Install the package', code: 'npm install angular-auth-oidc-client' },
-      { title: 'Add the code to main.ts', code: angularCode(values) },
+      { title: 'Install the package', code: 'npm install oidc-client-ts' },
+      { title: 'Add the code to auth.ts', code: authModuleCode(values) },
+      { title: 'Add the code to main.ts', code: ANGULAR_CODE },
     ],
     emulatorNote: () => TOKEN_REQUEST_NOTE,
   },
@@ -180,7 +166,7 @@ export const BROWSER_PLATFORMS: readonly GuidePlatform[] = [
     description: 'oidc-client-ts.',
     steps: (values) => [
       { title: 'Install the package', code: 'npm install oidc-client-ts' },
-      { title: 'Add the code to auth.js', code: javascriptCode(values) },
+      { title: 'Add the code to auth.js', code: authModuleCode(values) },
     ],
     emulatorNote: () => TOKEN_REQUEST_NOTE,
   },

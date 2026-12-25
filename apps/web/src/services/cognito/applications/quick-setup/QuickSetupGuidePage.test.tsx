@@ -36,7 +36,9 @@ describe('QuickSetupGuidePage', () => {
     await user.click(screen.getByRole('radio', { name: /^Angular/ }));
 
     // Assert
-    expect(screen.getByLabelText('Add the code to main.ts')).toHaveTextContent('provideAuth');
+    expect(screen.getByLabelText('Add the code to main.ts')).toHaveTextContent(
+      'bootstrapApplication',
+    );
     expect(screen.getByRole('button', { name: 'Copy Login page URL' })).toBeVisible();
     expect(screen.queryByText('The example code is not complete')).not.toBeInTheDocument();
     expect(document.title).toBe(`Quick setup guide | ${TEST_POOL_ID} | Cognito | us-east-1`);

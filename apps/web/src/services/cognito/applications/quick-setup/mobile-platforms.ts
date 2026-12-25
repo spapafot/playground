@@ -27,7 +27,11 @@ fun startSignIn() {
     ${literal(values.clientId)},
     ResponseTypeValues.CODE,
     Uri.parse(${literal(values.returnUrl)}),
-  ).setScope(${literal(values.scopes.join(' '))}).build()
+  )
+    .setScope(${literal(values.scopes.join(' '))})
+    // The ID tokens of the emulator have no nonce. Leave this line out for AWS.
+    .setNonce(null)
+    .build()
   signIn.launch(authorizationService.getAuthorizationRequestIntent(request))
 }
 `;
@@ -50,6 +54,8 @@ func signIn(from viewController: UIViewController) {
     scopes: [${values.scopes.map(literal).join(', ')}],
     redirectURL: URL(string: ${literal(values.returnUrl)})!,
     responseType: OIDResponseTypeCode,
+    // The ID tokens of the emulator have no nonce. Leave this line out for AWS.
+    nonce: nil,
     additionalParameters: nil
   )
   authorizationFlow = OIDAuthState.authState(
