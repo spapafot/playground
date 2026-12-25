@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { IDENTITY_API } from '../../identity/identity-test-data';
 import {
   API,
   CLIENT_NAME,
@@ -14,6 +15,11 @@ import {
 } from '../identity-memory-test-data';
 
 const PAGE = '/bedrock-agentcore/outbound-auth';
+/** The page also lists the API keys and the workload identities. */
+const NO_IDENTITIES = {
+  [IDENTITY_API.apiKeys]: { body: { credentialProviders: [] } },
+  [IDENTITY_API.workloadIdentities]: { body: { workloadIdentities: [] } },
+};
 const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
 
 describe('Outbound Auth', () => {
@@ -21,6 +27,7 @@ describe('Outbound Auth', () => {
     it('should show the empty state, the token vault key and the document title', async () => {
       // Arrange
       mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: { body: { credentialProviders: [] } },
         [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
       });
@@ -40,6 +47,7 @@ describe('Outbound Auth', () => {
     it('should list each OAuth client with its type and provider', async () => {
       // Arrange
       mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: {
           body: {
             credentialProviders: [
@@ -72,6 +80,7 @@ describe('Outbound Auth', () => {
       // Arrange
       const user = userEvent.setup();
       mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: { body: { credentialProviders: [] } },
         [API.tokenVault]: { body: { tokenVault: TOKEN_VAULT } },
       });
@@ -93,6 +102,7 @@ describe('Outbound Auth', () => {
       const user = userEvent.setup();
       let isDeleted = false;
       const fetchMock = mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: () => ({
           body: { credentialProviders: isDeleted ? [] : [createOAuthClientSummary()] },
         }),
@@ -120,6 +130,7 @@ describe('Outbound Auth', () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: { body: { credentialProviders: [] } },
         [`GET ${API.tokenVault}`]: { body: { tokenVault: TOKEN_VAULT } },
         [`PUT ${API.tokenVault}`]: {
@@ -159,6 +170,7 @@ describe('Outbound Auth', () => {
       const otherKeyArn = `${KMS_KEY_ARN}-other`;
       const after = { ...TOKEN_VAULT, keyType: 'CustomerManagedKey', kmsKeyArn: otherKeyArn };
       const fetchMock = mockApi({
+        ...NO_IDENTITIES,
         [API.oauthClients]: { body: { credentialProviders: [] } },
         ...changedElsewhere({
           read: `GET ${API.tokenVault}`,

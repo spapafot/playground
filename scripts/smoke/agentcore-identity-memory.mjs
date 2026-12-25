@@ -38,6 +38,8 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 // OAuth client names allow hyphens; memory and batch evaluation names only underscores
 const clientName = `lc-agentcore-identity-memory-smoke-${suffix}`;
+const apiKeyName = `lc-agentcore-key-smoke-${suffix}`;
+const identityName = `lc-agentcore-identity-smoke-${suffix}`;
 const memoryName = `lc_agentcore_identity_memory_m${suffix}`;
 const evaluationName = `lc_agentcore_identity_memory_e${suffix}`;
 const stopEvaluationName = `lc_agentcore_identity_memory_s${suffix}`;
@@ -122,6 +124,8 @@ async function warmUp(page) {
     for (const warmUpPath of [
       '/bedrock-agentcore/outbound-auth',
       '/bedrock-agentcore/outbound-auth/oauth-clients/create',
+      '/bedrock-agentcore/outbound-auth/api-keys/create',
+      '/bedrock-agentcore/outbound-auth/workload-identities/create',
       '/bedrock-agentcore/memory',
       '/bedrock-agentcore/memory/create',
       '/bedrock-agentcore/knowledge-bases',
@@ -259,6 +263,58 @@ async function outboundAuth(page) {
   if (response.status !== 404)
     throw new Error(`The OAuth client still answers ${response.status}.`);
   clientCreated = false;
+}
+
+async function apiKeys(page) {
+  log('Add an API key, replace it and delete it');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock-agentcore/outbound-auth`,
+    page.getByRole('heading', { level: 2, name: /^Workload identities/ }),
+  );
+  await page.getByRole('button', { name: 'Add Outbound Auth' }).first().click();
+  await page.getByRole('menuitem', { name: 'API key' }).click();
+  await page.getByPlaceholder('Enter a name').fill(apiKeyName);
+  await page.getByPlaceholder('Enter the API key').fill('lc-smoke-key');
+  await screenshot(page, 'api-key-add');
+  await page.getByRole('button', { name: 'Add API key', exact: true }).click();
+  await expectFlash(page, `API key ${apiKeyName} added.`);
+  await page.getByText('API key secret ARN', { exact: true }).waitFor();
+  await screenshot(page, 'api-key-details');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `Edit ${apiKeyName}` }).waitFor();
+  await page.getByPlaceholder('Enter the API key').fill('lc-smoke-key-2');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `API key ${apiKeyName} updated.`);
+  if ((await page.content()).includes('lc-smoke-key')) throw new Error('The page holds the key.');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmTypedDelete(page, 'Delete API key');
+  await expectFlash(page, `API key ${apiKeyName} was deleted.`);
+}
+
+async function workloadIdentities(page) {
+  log('Create a workload identity, change its return URLs and delete it');
+  await page.getByRole('button', { name: 'Create workload identity' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Create workload identity' }).waitFor();
+  await page.getByPlaceholder('Enter a name').fill(identityName);
+  await page.getByPlaceholder('https://example.com/callback').fill('https://a.example.com/cb');
+  await screenshot(page, 'workload-identity-create');
+  await page.getByRole('button', { name: 'Create workload identity' }).click();
+  await expectFlash(page, `Workload identity ${identityName} created.`);
+  await page.getByText('https://a.example.com/cb', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit workload identity' });
+  await dialog.getByRole('textbox').fill('https://a.example.com/cb\nhttps://b.example.com/cb');
+  await screenshot(page, 'workload-identity-edit');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('https://b.example.com/cb', { exact: true }).waitFor();
+  await screenshot(page, 'workload-identity-details');
+  await page.getByRole('link', { name: 'Outbound Auth', exact: true }).first().click();
+  await page.getByRole('radio', { name: `Select ${identityName}` }).check();
+  await screenshot(page, 'workload-identities');
+  await page.getByRole('button', { name: 'Delete workload identity' }).click();
+  await confirmTypedDelete(page, 'Delete workload identity');
+  await expectFlash(page, `Workload identity ${identityName} was deleted.`);
 }
 
 async function memoryContents(page) {
@@ -461,6 +517,9 @@ async function evaluations(page) {
 }
 
 async function cleanUp() {
+  // Both deletes also answer 204 or 404 when a step has already deleted the resource
+  await fetch(`${AGENTCORE_API}/api-key-credential-providers/${apiKeyName}`, { method: 'DELETE' });
+  await fetch(`${AGENTCORE_API}/workload-identities/${identityName}`, { method: 'DELETE' });
   if (clientCreated) {
     await fetch(`${AGENTCORE_API}/oauth2-credential-providers/${clientName}`, { method: 'DELETE' });
     log(`Cleaned up OAuth client ${clientName}`);
@@ -499,6 +558,8 @@ async function run() {
   try {
     await warmUp(page);
     await outboundAuth(page);
+    await apiKeys(page);
+    await workloadIdentities(page);
     await memory(page);
     await knowledgeBases(page);
     await evaluations(page);

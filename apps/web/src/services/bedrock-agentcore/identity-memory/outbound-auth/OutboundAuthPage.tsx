@@ -11,13 +11,18 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
+import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { currentSelection } from '../../components/current-selection';
+import { identityPaths } from '../../identity/identity-paths';
+import { useApiKeys, useDeleteApiKey } from '../../identity/identity-queries';
+import { WorkloadIdentitiesTable } from '../../identity/WorkloadIdentitiesTable';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
 import { formatUtcOffset, formatVendor } from '../identity-memory-format';
@@ -28,49 +33,114 @@ import { TokenVaultContainer } from './TokenVaultContainer';
 import { matchCountText } from '../../../../utils/match-count';
 
 const ADD_LABEL = 'Add Outbound Auth';
-/** API key providers are left out (their list is a stub), so every row is an OAuth client. */
-const OAUTH_CLIENT_TYPE = 'OAuth client';
 
-function columns(): TableProps.ColumnDefinition<OAuthClientSummary>[] {
+type OutboundAuthType = 'OAuth client' | 'API key';
+
+interface OutboundAuth extends OAuthClientSummary {
+  type: OutboundAuthType;
+}
+
+const FORM_PATHS: Record<OutboundAuthType, string> = {
+  'OAuth client': identityMemoryPaths.addOAuthClient,
+  'API key': identityPaths.addApiKey,
+};
+
+function detailsPath({ type, name }: OutboundAuth): string {
+  return type === 'API key' ? identityPaths.apiKey(name) : identityMemoryPaths.oauthClient(name);
+}
+
+function editPath({ type, name }: OutboundAuth): string {
+  return type === 'API key'
+    ? identityPaths.editApiKey(name)
+    : identityMemoryPaths.editOAuthClient(name);
+}
+
+/** The OAuth clients and the API keys in one list. One kind still shows when the other fails. */
+function useOutboundAuth() {
+  const clients = useOAuthClients();
+  const apiKeys = useApiKeys();
+  const items: OutboundAuth[] = [
+    ...(clients.data ?? []).map((client) => ({ ...client, type: 'OAuth client' as const })),
+    ...(apiKeys.data ?? []).map((key) => ({ ...key, vendor: null, type: 'API key' as const })),
+  ];
+  return {
+    items,
+    error: clients.error ?? apiKeys.error,
+    isPending: clients.isPending || apiKeys.isPending,
+    isFetching: clients.isFetching || apiKeys.isFetching,
+    refetch: () => Promise.all([clients.refetch(), apiKeys.refetch()]),
+  };
+}
+
+function DeleteOutboundAuthModal({
+  auth,
+  onDismiss,
+}: {
+  auth: OutboundAuth;
+  onDismiss: () => void;
+}) {
+  const deleteClients = useDeleteOAuthClients();
+  const deleteApiKey = useDeleteApiKey();
+  if (auth.type === 'API key') {
+    return (
+      <DeleteResourceModal
+        resourceType="API key"
+        name={auth.name}
+        deletion={deleteApiKey}
+        variables={auth.name}
+        onDismiss={onDismiss}
+      />
+    );
+  }
+  return (
+    <DeleteResourcesModal
+      resources={[{ key: auth.name, name: auth.name }]}
+      labels={['OAuth client', 'OAuth clients']}
+      title="OAuth client"
+      isDeleting={deleteClients.isPending}
+      deleteResources={(names) => deleteClients.mutateAsync(names)}
+      onDismiss={onDismiss}
+    />
+  );
+}
+
+function columns(): TableProps.ColumnDefinition<OutboundAuth>[] {
   const offset = formatUtcOffset();
   return [
     {
       id: 'name',
       header: 'Name',
-      cell: (client) => (
-        <RouterLink href={identityMemoryPaths.oauthClient(client.name)}>{client.name}</RouterLink>
-      ),
+      cell: (auth) => <RouterLink href={detailsPath(auth)}>{auth.name}</RouterLink>,
       sortingField: 'name',
       isRowHeader: true,
     },
-    { id: 'arn', header: 'ARN', cell: (client) => client.arn, sortingField: 'arn' },
-    { id: 'type', header: 'Type', cell: () => OAUTH_CLIENT_TYPE },
+    { id: 'arn', header: 'ARN', cell: (auth) => auth.arn, sortingField: 'arn' },
+    { id: 'type', header: 'Type', cell: (auth) => auth.type, sortingField: 'type' },
     {
       id: 'provider',
       header: 'Provider',
-      cell: (client) => formatVendor(client.vendor),
+      cell: (auth) => (auth.vendor ? formatVendor(auth.vendor) : EMPTY_VALUE),
       sortingField: 'vendor',
     },
     {
       id: 'updatedAt',
       header: `Last updated (UTC${offset})`,
-      cell: (client) => formatDateTime(client.updatedAt),
+      cell: (auth) => formatDateTime(auth.updatedAt),
       sortingField: 'updatedAt',
     },
     {
       id: 'createdAt',
       header: `Created date (UTC${offset})`,
-      cell: (client) => formatDateTime(client.createdAt),
+      cell: (auth) => formatDateTime(auth.createdAt),
       sortingField: 'createdAt',
     },
   ];
 }
 
-function matchesClient(client: OAuthClientSummary, filteringText: string): boolean {
+function matchesAuth({ name, arn, type, vendor }: OutboundAuth, filteringText: string): boolean {
   const searchText = filteringText.trim().toLowerCase();
-  return [client.name, client.arn, formatVendor(client.vendor)].some((field) =>
-    field.toLowerCase().includes(searchText),
-  );
+  const provider = vendor ? formatVendor(vendor) : '';
+  return [name, arn, type, provider].some((field) => field.toLowerCase().includes(searchText));
 }
 
 function AuthPart({ createText, invokeText }: { createText: string; invokeText: string }) {
@@ -92,28 +162,36 @@ function AuthPart({ createText, invokeText }: { createText: string; invokeText: 
   );
 }
 
-/** Outbound Auth, from 10-outbound-auth.html: the OAuth clients and the token vault key. */
+/**
+ * Outbound Auth, from 10-outbound-auth.html: the OAuth clients, the API keys and the token vault
+ * key. The workload identities are built without a capture.
+ */
 export function OutboundAuthPage() {
   const navigate = useNavigate();
-  const { data: clients, error, isPending, isFetching, refetch } = useOAuthClients();
-  const deleteClients = useDeleteOAuthClients();
+  const { items: auths, error, isPending, isFetching, refetch } = useOutboundAuth();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
-  const [deletingClient, setDeletingClient] = useState<OAuthClientSummary | null>(null);
-
-  function openAddForm(): void {
-    navigate(identityMemoryPaths.addOAuthClient);
-  }
+  const [deletingAuth, setDeletingAuth] = useState<OutboundAuth | null>(null);
+  /** The same menu in the header and in the empty table. */
+  const addMenu = (variant: 'primary' | 'normal') => (
+    <ButtonDropdown
+      variant={variant}
+      items={Object.keys(FORM_PATHS).map((type) => ({ id: type, text: type }))}
+      onItemClick={({ detail }) => navigate(FORM_PATHS[detail.id as OutboundAuthType])}
+    >
+      {ADD_LABEL}
+    </ButtonDropdown>
+  );
 
   const { items, actions, collectionProps, filterProps, filteredItemsCount, paginationProps } =
-    useCollection(clients ?? [], {
+    useCollection(auths, {
       filtering: {
-        filteringFunction: matchesClient,
+        filteringFunction: matchesAuth,
         empty: (
           <EmptyState
             title="No Outbound Auth available"
             description=""
-            action={<Button onClick={openAddForm}>{ADD_LABEL}</Button>}
+            action={addMenu('normal')}
           />
         ),
         noMatch: (
@@ -128,9 +206,10 @@ export function OutboundAuthPage() {
         defaultState: { sortingColumn: { sortingField: 'createdAt' }, isDescending: true },
       },
       pagination: { pageSize },
-      selection: { trackBy: 'name' },
+      // An OAuth client and an API key can have the same name
+      selection: { trackBy: 'arn' },
     });
-  const [selected] = currentSelection(clients, collectionProps.selectedItems, ({ name }) => name);
+  const [selected] = currentSelection(auths, collectionProps.selectedItems, ({ arn }) => arn);
 
   return (
     <ContentLayout
@@ -177,17 +256,17 @@ export function OutboundAuthPage() {
           variant="container"
           resizableColumns
           selectionType="single"
-          trackBy="name"
+          trackBy="arn"
           loading={isPending}
           loadingText="Loading Outbound Auth"
           ariaLabels={{
             selectionGroupLabel: 'Outbound Auth selection',
-            itemSelectionLabel: (_selection, client) => `Select ${client.name}`,
+            itemSelectionLabel: (_selection, auth) => `Select ${auth.name}`,
             tableLabel: 'Outbound Auth',
           }}
           header={
             <Header
-              counter={`(${clients?.length ?? 0})`}
+              counter={`(${auths.length})`}
               info={<InfoLink topic="Outbound Auth" />}
               actions={
                 <SpaceBetween direction="horizontal" size="xs">
@@ -197,25 +276,16 @@ export function OutboundAuthPage() {
                     loading={isFetching && !isPending}
                     onClick={() => void refetch()}
                   />
-                  <Button disabled={!selected} onClick={() => setDeletingClient(selected ?? null)}>
+                  <Button disabled={!selected} onClick={() => setDeletingAuth(selected ?? null)}>
                     Delete
                   </Button>
                   <Button
                     disabled={!selected}
-                    onClick={() =>
-                      selected && navigate(identityMemoryPaths.editOAuthClient(selected.name))
-                    }
+                    onClick={() => selected && navigate(editPath(selected))}
                   >
                     Edit
                   </Button>
-                  {/* The console's menu also offers API keys, left out (their list is a stub) */}
-                  <ButtonDropdown
-                    variant="primary"
-                    items={[{ id: 'oauth-client', text: 'OAuth client' }]}
-                    onItemClick={openAddForm}
-                  >
-                    {ADD_LABEL}
-                  </ButtonDropdown>
+                  {addMenu('primary')}
                 </SpaceBetween>
               }
             >
@@ -239,18 +309,11 @@ export function OutboundAuthPage() {
             />
           }
         />
+        <WorkloadIdentitiesTable />
         <TokenVaultContainer />
       </SpaceBetween>
-      {deletingClient && (
-        <DeleteResourcesModal
-          resources={[{ key: deletingClient.name, name: deletingClient.name }]}
-          labels={['OAuth client', 'OAuth clients']}
-          title="OAuth client"
-          isDeleting={deleteClients.isPending}
-          deleteResources={(names) => deleteClients.mutateAsync(names)}
-          onDismiss={() => setDeletingClient(null)}
-          onDeleted={() => actions.setSelectedItems([])}
-        />
+      {deletingAuth && (
+        <DeleteOutboundAuthModal auth={deletingAuth} onDismiss={() => setDeletingAuth(null)} />
       )}
     </ContentLayout>
   );
