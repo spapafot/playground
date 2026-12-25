@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -40,6 +40,17 @@ describe('QuickSetupGuidePage', () => {
     expect(screen.getByRole('button', { name: 'Copy Login page URL' })).toBeVisible();
     expect(screen.queryByText('The example code is not complete')).not.toBeInTheDocument();
     expect(document.title).toBe(`Quick setup guide | ${TEST_POOL_ID} | Cognito | us-east-1`);
+  });
+
+  it('should name the certificate file of the emulator that Playground uses', async () => {
+    mockGuide({ allowedOAuthFlows: ['client_credentials'] });
+
+    renderApp(GUIDE_PATH);
+
+    const request = await screen.findByLabelText('Request an access token');
+    await waitFor(() => {
+      expect(request).toHaveTextContent("--cacert 'C:/My Files/emulator/9297/ca.pem'");
+    });
   });
 
   it('should say what the example code needs and where to set it', async () => {

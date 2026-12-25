@@ -33,7 +33,12 @@ export function platformsOf(appClient: GuideClient): readonly GuidePlatform[] {
   return [...BROWSER_PLATFORMS, ...MOBILE_PLATFORMS];
 }
 
-export function toGuideValues(pool: UserPoolDetail, appClient: GuideClient): GuideValues {
+/** `caFile` is unknown until the API has answered where the emulator keeps its files. */
+export function toGuideValues(
+  pool: UserPoolDetail,
+  appClient: GuideClient,
+  caFile: string | undefined,
+): GuideValues {
   const { port } = new URL(pool.openIdConfigurationUrl);
   const scopes = appClient.allowedOAuthScopes;
   return {
@@ -44,7 +49,7 @@ export function toGuideValues(pool: UserPoolDetail, appClient: GuideClient): Gui
     returnUrl: appClient.callbackUrls[0] ?? '<return URL>',
     signOutUrl: appClient.logoutUrls[0] ?? '<allowed sign-out URL>',
     scopes: scopes.length > 0 ? scopes : DEFAULT_SCOPES,
-    caCertificatePath: `~/.aws/emulator/${port}/ca.pem`,
+    caCertificatePath: caFile ?? "<path of the emulator's ca.pem>",
     emulatorPort: port,
   };
 }

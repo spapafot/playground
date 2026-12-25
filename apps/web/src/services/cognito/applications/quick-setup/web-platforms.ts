@@ -1,4 +1,10 @@
-import { type GuidePlatform, type GuideValues, literal, singleQuoted } from './guide-types';
+import {
+  type GuidePlatform,
+  type GuideValues,
+  literal,
+  shellQuoted,
+  singleQuoted,
+} from './guide-types';
 
 /** A redirect from the application counts as a request from another site. */
 const SIGN_IN_NOTE =
@@ -215,7 +221,7 @@ export const WEB_PLATFORMS: readonly GuidePlatform[] = [
       {
         title: 'Start the application',
         text: 'The example reads the client secret and a random session secret from the environment.',
-        code: `NODE_EXTRA_CA_CERTS=${values.caCertificatePath} \\
+        code: `NODE_EXTRA_CA_CERTS=${shellQuoted(values.caCertificatePath)} \\
 COGNITO_CLIENT_SECRET='<client secret>' SESSION_SECRET='<random text>' node app.js`,
       },
     ],
@@ -232,7 +238,7 @@ COGNITO_CLIENT_SECRET='<client secret>' SESSION_SECRET='<random text>' node app.
       {
         title: 'Start the application',
         text: 'The example reads the client secret and a random session secret from the environment.',
-        code: `REQUESTS_CA_BUNDLE=${values.caCertificatePath} \\
+        code: `REQUESTS_CA_BUNDLE=${shellQuoted(values.caCertificatePath)} \\
 COGNITO_CLIENT_SECRET='<client secret>' SESSION_SECRET='<random text>' python app.py`,
       },
     ],
@@ -254,7 +260,7 @@ implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'`,
       {
         title: 'Start the application',
         text: 'The example reads the client secret from the environment.',
-        code: `keytool -importcert -noprompt -alias emulator -file ${values.caCertificatePath} \\
+        code: `keytool -importcert -noprompt -alias emulator -file ${shellQuoted(values.caCertificatePath)} \\
   -keystore emulator.p12 -storetype PKCS12 -storepass changeit
 JAVA_TOOL_OPTIONS='-Djavax.net.ssl.trustStore=emulator.p12 -Djavax.net.ssl.trustStorePassword=changeit' \\
 COGNITO_CLIENT_SECRET='<client secret>' ./gradlew bootRun`,

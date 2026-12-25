@@ -12,6 +12,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useHealth } from '../../../../api/queries';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { InfoLink } from '../../../../components/InfoLink';
 import { JsonBlock } from '../../../../components/JsonBlock';
@@ -102,7 +103,8 @@ function ValueList({ values }: { values: GuideValues }) {
 function PlatformGuide({ pool, appClient }: GuideProps) {
   const platforms = platformsOf(appClient);
   const [platform, setPlatform] = useState<GuidePlatform | undefined>(platforms[0]);
-  const values = toGuideValues(pool, appClient);
+  const health = useHealth();
+  const values = toGuideValues(pool, appClient, health.data?.caFile);
   const note = platform?.emulatorNote?.(values);
   return (
     <Container

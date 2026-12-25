@@ -5,11 +5,13 @@ import { createAppClientDetail } from '../applications-test-data';
 import { platformsOf, toGuideValues } from './quick-setup-guide';
 
 const POOL = createUserPoolDetail({ domain: 'orders' });
+const CA_FILE = "C:/Ada's Files/emulator/9297/ca.pem";
+const QUOTED_CA_FILE = "'C:/Ada'\\''s Files/emulator/9297/ca.pem'";
 
 function codeOf(appClient: ReturnType<typeof createAppClientDetail>, platformId: string): string {
   const platform = platformsOf(appClient).find(({ id }) => id === platformId);
   if (!platform) throw new Error(`No platform ${platformId}`);
-  const steps = platform.steps(toGuideValues(POOL, appClient));
+  const steps = platform.steps(toGuideValues(POOL, appClient, CA_FILE));
   return steps.map((step) => step.code ?? '').join('\n');
 }
 
@@ -58,6 +60,7 @@ describe('the example code', () => {
     const values = toGuideValues(
       createUserPoolDetail({ domain: null, customDomain: null }),
       appClient,
+      undefined,
     );
 
     expect(values).toMatchObject({
@@ -65,6 +68,7 @@ describe('the example code', () => {
       returnUrl: '<return URL>',
       signOutUrl: '<allowed sign-out URL>',
       scopes: ['openid', 'email', 'phone'],
+      caCertificatePath: "<path of the emulator's ca.pem>",
     });
     expect(platformsOf(appClient)[0]?.steps(values)[1]?.code).toContain("app.get('/callback'");
   });
@@ -85,6 +89,18 @@ describe('the example code', () => {
     });
 
     expect(codeOf(appClient, 'android')).toContain('appAuthRedirectScheme: "orders"');
+  });
+
+  const machine = createAppClientDetail({ allowedOAuthFlows: ['client_credentials'] });
+  it.each([
+    ['the cURL request', machine, 'curl', '--cacert '],
+    ['Node.js without users', machine, 'nodejs', 'NODE_EXTRA_CA_CERTS='],
+    ['Python without users', machine, 'python', 'REQUESTS_CA_BUNDLE='],
+    ['Node.js', web, 'nodejs', 'NODE_EXTRA_CA_CERTS='],
+    ['Python', web, 'python', 'REQUESTS_CA_BUNDLE='],
+    ['Java', web, 'java', '-file '],
+  ])('should quote the path of the certificate for %s', (_case, appClient, platformId, option) => {
+    expect(codeOf(appClient, platformId)).toContain(`${option}${QUOTED_CA_FILE}`);
   });
 
   it('should ask for a token by the host name with cURL', () => {

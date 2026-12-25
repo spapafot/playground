@@ -1,4 +1,10 @@
-import { type GuidePlatform, type GuideValues, literal, singleQuoted } from './guide-types';
+import {
+  type GuidePlatform,
+  type GuideValues,
+  literal,
+  shellQuoted,
+  singleQuoted,
+} from './guide-types';
 
 /** cURL on Windows does not match an IP address with the names of a certificate. */
 function withHostName(url: string): string {
@@ -53,7 +59,7 @@ export const MACHINE_PLATFORMS: readonly GuidePlatform[] = [
       {
         title: 'Request an access token',
         code: `COGNITO_CLIENT_SECRET='<client secret>'
-curl --cacert ${values.caCertificatePath} \\
+curl --cacert ${shellQuoted(values.caCertificatePath)} \\
   --user "${values.clientId}:$COGNITO_CLIENT_SECRET" \\
   --data-urlencode 'grant_type=client_credentials' \\
   --data-urlencode 'scope=${values.scopes.join(' ')}' \\
@@ -71,7 +77,7 @@ curl --cacert ${values.caCertificatePath} \\
       { title: 'Add the code to token.mjs', code: nodeCode(values) },
       {
         title: 'Run it',
-        code: `NODE_EXTRA_CA_CERTS=${values.caCertificatePath} \\
+        code: `NODE_EXTRA_CA_CERTS=${shellQuoted(values.caCertificatePath)} \\
 COGNITO_CLIENT_SECRET='<client secret>' node token.mjs`,
       },
     ],
@@ -87,7 +93,7 @@ COGNITO_CLIENT_SECRET='<client secret>' node token.mjs`,
       { title: 'Add the code to token_request.py', code: pythonCode(values) },
       {
         title: 'Run it',
-        code: `REQUESTS_CA_BUNDLE=${values.caCertificatePath} \\
+        code: `REQUESTS_CA_BUNDLE=${shellQuoted(values.caCertificatePath)} \\
 COGNITO_CLIENT_SECRET='<client secret>' python token_request.py`,
       },
     ],
