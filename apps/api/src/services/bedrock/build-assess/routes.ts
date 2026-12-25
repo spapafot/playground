@@ -20,7 +20,9 @@ import {
   listBlueprintVersions,
   updateBlueprintSchema,
 } from './blueprints-service.js';
+import { arnSchema, dataAutomationNameSchema } from './data-automation-schemas.js';
 import { createEvaluationRoutes } from './evaluation-routes.js';
+import { createLibraryRoutes } from './library-routes.js';
 import {
   addBlueprintsToProject,
   createProject,
@@ -42,23 +44,11 @@ import {
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
-const MAX_DATA_AUTOMATION_NAME_LENGTH = 128;
 const MAX_PROJECT_DESCRIPTION_LENGTH = 300;
 const MAX_SCHEMA_LENGTH = 100_000;
-const MAX_ARN_LENGTH = 2048;
 const MAX_PROJECT_BLUEPRINTS = 40;
 
-// Bedrock Data Automation's pattern for project and blueprint names
-const DATA_AUTOMATION_NAME_PATTERN = /^[a-zA-Z0-9-_]+$/;
 const VERSION_PATTERN = /^[0-9]+$/;
-
-const dataAutomationNameSchema = z
-  .string()
-  .min(1)
-  .max(MAX_DATA_AUTOMATION_NAME_LENGTH)
-  .regex(DATA_AUTOMATION_NAME_PATTERN, 'Use letters, numbers, hyphens and underscores');
-
-const arnSchema = z.string().min(1).max(MAX_ARN_LENGTH).startsWith('arn:', 'Expected an ARN');
 
 const standardOutputSchema = z.object({
   document: z.object({
@@ -144,7 +134,7 @@ const copyStageSchema = z
 const createVersionSchema = z.object({ stage: blueprintStageSchema });
 
 /** The Data Automation resources that take tags, by the segment of their routes. */
-const TAGGED_RESOURCES = ['projects', 'blueprints'] as const;
+const TAGGED_RESOURCES = ['projects', 'blueprints', 'libraries'] as const;
 
 const versionParamSchema = z.object({
   arn: z.string().min(1),
@@ -248,6 +238,7 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
     });
   }
 
+  routes.route('/', createLibraryRoutes(context));
   routes.route('/', createEvaluationRoutes(context));
 
   return routes;

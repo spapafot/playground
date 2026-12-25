@@ -144,6 +144,7 @@ describe('Bedrock build-assess routes', () => {
               stage: 'DEVELOPMENT',
               type: 'ASYNC',
               status: 'COMPLETED',
+              libraryArn: null,
               createdAt: CREATED_AT.toISOString(),
               lastModifiedAt: MODIFIED_AT.toISOString(),
             },

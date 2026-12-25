@@ -10,7 +10,7 @@ import {
   UpdateDataAutomationProjectCommand,
   type UpdateDataAutomationProjectCommandInput,
 } from '@aws-sdk/client-bedrock-data-automation';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { arnResourceId, settledExceptNotFound, toIsoString } from './build-assess-format.js';
 import {
@@ -37,6 +37,8 @@ export interface ProjectSummaryDto {
   type: string | null;
   /** IN_PROGRESS for about a second after a create, update or delete, then COMPLETED. */
   status: string | null;
+  /** A project can use one library. */
+  libraryArn: string | null;
   createdAt: string | null;
   lastModifiedAt: string | null;
 }
@@ -62,6 +64,13 @@ export interface UpdateProjectInput extends Partial<ProjectInput> {
   loaded?: Partial<Pick<ProjectInput, 'standardOutput' | 'blueprintArns'>>;
 }
 
+export interface SetProjectLibraryInput {
+  /** null takes the library out of the project. */
+  libraryArn: string | null;
+  /** The library that the page showed. Another one that came since then is not replaced. */
+  loaded?: string | null;
+}
+
 function toBlueprintItemDto(item: BlueprintItem): ProjectBlueprintDto {
   const arn = item.blueprintArn ?? '';
   return {
@@ -70,6 +79,10 @@ function toBlueprintItemDto(item: BlueprintItem): ProjectBlueprintDto {
     stage: item.blueprintStage ?? null,
     version: item.blueprintVersion ?? null,
   };
+}
+
+function libraryArnOf(project: DataAutomationProject): string | null {
+  return project.dataAutomationLibraryConfiguration?.libraries?.[0]?.libraryArn ?? null;
 }
 
 export function toProjectDto(project: DataAutomationProject): ProjectDto {
@@ -82,6 +95,7 @@ export function toProjectDto(project: DataAutomationProject): ProjectDto {
     stage: project.projectStage ?? null,
     type: project.projectType ?? null,
     status: project.status ?? null,
+    libraryArn: libraryArnOf(project),
     createdAt: toIsoString(project.creationTime),
     lastModifiedAt: toIsoString(project.lastModifiedTime),
     standardOutput: fromStandardOutputConfiguration(project.standardOutputConfiguration),
@@ -98,6 +112,7 @@ function toSummaryDto(project: ProjectDto): ProjectSummaryDto {
     stage: project.stage,
     type: project.type,
     status: project.status,
+    libraryArn: project.libraryArn,
     createdAt: project.createdAt,
     lastModifiedAt: project.lastModifiedAt,
   };
@@ -254,6 +269,23 @@ export async function addBlueprintsToProject(
       ...blueprintArns,
     ]),
   });
+}
+
+export async function setProjectLibrary(
+  context: BedrockContext,
+  arn: string,
+  { libraryArn, loaded }: SetProjectLibraryInput,
+): Promise<ProjectDto> {
+  const current = await readProject(context, arn);
+  assertLoadedState(
+    `The library of project ${current.projectName ?? arnResourceId(arn)}`,
+    loaded,
+    libraryArnOf(current),
+  );
+  await saveProject(context, current, {
+    dataAutomationLibraryConfiguration: { libraries: libraryArn ? [{ libraryArn }] : [] },
+  });
+  return getProject(context, arn);
 }
 
 export async function deleteProject(context: BedrockContext, arn: string): Promise<void> {
