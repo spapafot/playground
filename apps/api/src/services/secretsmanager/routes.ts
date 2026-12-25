@@ -123,6 +123,7 @@ const rotationSchema = z.object({
   loaded: z
     .object({
       enabled: z.boolean(),
+      lambdaArn: z.string().nullable().optional(),
       automaticallyAfterDays: z.number().nullable(),
       scheduleExpression: z.string().nullable(),
       duration: z.string().nullable(),

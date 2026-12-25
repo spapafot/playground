@@ -26,8 +26,8 @@ const rotatingSecret: SecretDetail = createSecretDetail(SECRET_NAME, {
 });
 
 function loadedRotation({ rotation }: SecretDetail) {
-  const { enabled, automaticallyAfterDays, scheduleExpression, duration } = rotation;
-  return { enabled, automaticallyAfterDays, scheduleExpression, duration };
+  const { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration } = rotation;
+  return { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration };
 }
 
 function valueOf(label: string): string | null | undefined {
@@ -90,7 +90,12 @@ describe('Secret page Rotation tab', () => {
     const secretUrl = secretApiUrl(SECRET_NAME);
     const elsewhere: SecretDetail = {
       ...rotatingSecret,
-      rotation: { ...rotatingSecret.rotation, enabled: false, duration: null },
+      rotation: {
+        ...rotatingSecret.rotation,
+        enabled: false,
+        scheduleExpression: 'rate(8 hours)',
+        duration: '5h',
+      },
     };
     const fetchMock = mockApi(
       secretPageRoutes(rotatingSecret, {
@@ -118,6 +123,12 @@ describe('Secret page Rotation tab', () => {
     ).toBeInTheDocument();
     expect(every).toHaveValue(20);
     expect(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' })).toBeChecked();
+    // The window of the other schedule does not get mixed into the one of the user
+    expect(
+      within(dialog).getByText(
+        /Automatic rotation: off; Rotation schedule: rate\(8 hours\), window 5 hours;/,
+      ),
+    ).toBeInTheDocument();
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -125,7 +136,8 @@ describe('Secret page Rotation tab', () => {
     // Assert
     await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)[1]).toEqual({
-      rules: { scheduleExpression: 'rate(20 days)' },
+      lambdaArn: elsewhere.rotation.lambdaArn,
+      rules: { scheduleExpression: 'rate(20 days)', duration: '3h' },
       rotateImmediately: false,
       loaded: loadedRotation(elsewhere),
     });

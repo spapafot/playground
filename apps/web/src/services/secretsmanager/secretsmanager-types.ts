@@ -105,7 +105,7 @@ export interface RotationInput {
   /** What the form was opened with. */
   loaded?: Pick<
     SecretRotation,
-    'enabled' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
+    'enabled' | 'lambdaArn' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
   >;
 }
 

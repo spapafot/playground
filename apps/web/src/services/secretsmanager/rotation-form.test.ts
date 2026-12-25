@@ -141,6 +141,19 @@ describe('rotation form', () => {
     expect(changes?.rules).toEqual({ scheduleExpression: 'rate(36 hours)', duration: '2h' });
   });
 
+  it('should send all that the form shows when the user turns rotation on', () => {
+    // Arrange
+    const lambdaArn = 'arn:aws:lambda:us-east-1:000000000000:function:rotate';
+    const stored = rotation({ enabled: false, lambdaArn, automaticallyAfterDays: 30 });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, enabled: true });
+
+    // Assert
+    expect(changes).toMatchObject({ lambdaArn, rules: { automaticallyAfterDays: 30 } });
+  });
+
   it('should send only the function when nothing else changed, and nothing without a change', () => {
     // Arrange
     const stored = rotation({ automaticallyAfterDays: 30 });

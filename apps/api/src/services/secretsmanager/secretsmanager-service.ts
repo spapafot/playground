@@ -132,7 +132,8 @@ export interface RotationRulesInput {
 export type LoadedRotation = Pick<
   RotationDto,
   'enabled' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
->;
+> &
+  Partial<Pick<RotationDto, 'lambdaArn'>>;
 
 export interface RotationInput {
   /** Without it, the function stays. */
@@ -250,10 +251,19 @@ function currentVersionId(secret: DescribeSecretCommandOutput): string | null {
   return current?.[0] ?? null;
 }
 
-/** RotateSecret turns rotation on and replaces the rules. A new function alone replaces neither. */
-function rotationState(rotation: LoadedRotation, hasRules: boolean): Partial<LoadedRotation> {
-  const { enabled, automaticallyAfterDays, scheduleExpression, duration } = rotation;
-  return hasRules ? { enabled, automaticallyAfterDays, scheduleExpression, duration } : { enabled };
+/** What a save replaces: RotateSecret turns rotation on, and sets the function and the rules. */
+function replacedRotation(
+  { enabled, lambdaArn, ...rules }: LoadedRotation,
+  input: RotationInput,
+): Partial<LoadedRotation> {
+  const { automaticallyAfterDays, scheduleExpression, duration } = rules;
+  const isFunctionCompared = input.lambdaArn !== undefined && input.loaded?.lambdaArn !== undefined;
+  return {
+    enabled,
+    ...(isFunctionCompared && { lambdaArn }),
+    // The schedule and its window belong together
+    ...(input.rules && { automaticallyAfterDays, scheduleExpression, duration }),
+  };
 }
 
 function toRotationRules(rules: RotationRulesInput): RotationRulesType {
@@ -442,11 +452,10 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
   async function configureRotation(secretId: string, input: RotationInput): Promise<void> {
     if (input.loaded) {
       const current = toRotation(await describeSecret(secretId));
-      const hasRules = input.rules !== undefined;
       assertLoadedState(
         `The rotation of ${secretId}`,
-        rotationState(input.loaded, hasRules),
-        rotationState(current, hasRules),
+        replacedRotation(input.loaded, input),
+        replacedRotation(current, input),
       );
     }
     await getClient().send(

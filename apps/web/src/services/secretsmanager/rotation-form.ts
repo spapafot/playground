@@ -1,6 +1,7 @@
 import { EMPTY_VALUE } from '../../config';
 import { changedFields } from '../../utils/changed-fields';
 import { errorsOfChanges, reapplyFields } from '../../utils/edited-form';
+import { formatRotationSchedule, formatWindowDuration } from './secretsmanager-format';
 import type { RotationInput, SecretRotation } from './secretsmanager-types';
 
 export type ScheduleMode = 'builder' | 'expression';
@@ -153,6 +154,9 @@ export function validateRotationEdit(opened: RotationDraft, draft: RotationDraft
   });
 }
 
+/** The schedule and its window, which belong together: 5 hours do not fit "every 4 hours". */
+const RULES_FIELDS = [...SCHEDULE_FIELDS, 'windowHours'] as const;
+
 /** The new stored rotation with what the user changed between `opened` and `current`. */
 export function reapplyRotation(
   opened: RotationDraft,
@@ -161,10 +165,26 @@ export function reapplyRotation(
 ): RotationDraft {
   const hasEdits = Object.keys(changedFields(opened, current)).length > 0;
   return {
-    ...reapplyFields(opened, current, reopened, [SCHEDULE_FIELDS]),
+    ...reapplyFields(opened, current, reopened, [RULES_FIELDS]),
     // Every other field takes effect only while rotation is on
     ...(hasEdits && { enabled: current.enabled }),
   };
+}
+
+/** The stored settings that the next save replaces, such as "Rotation schedule: rate(5 days)". */
+export function replacedRotation(
+  rotation: SecretRotation,
+  { lambdaArn, rules }: RotationInput,
+): string[] {
+  const schedule = formatRotationSchedule(rotation);
+  const window = rotation.duration ? `, window ${formatWindowDuration(rotation.duration)}` : '';
+  return [
+    ...(rotation.enabled ? [] : ['Automatic rotation: off']),
+    ...(rules ? [`Rotation schedule: ${schedule}${window}`] : []),
+    ...(lambdaArn === undefined
+      ? []
+      : [`Lambda rotation function: ${rotation.lambdaArn ?? EMPTY_VALUE}`]),
+  ];
 }
 
 function storedSchedule(rotation: SecretRotation): RotationInput['rules'] | null {
@@ -175,8 +195,9 @@ function storedSchedule(rotation: SecretRotation): RotationInput['rules'] | null
 
 /**
  * The RotateSecret input for an edited rotation that is on, or null when nothing was changed. The
- * function and the rules are left out when they stay, and an untouched schedule goes back as it is
- * stored when only its window changed, as the rules are replaced together.
+ * function and the rules are left out when they stay, unless the save turns rotation on: that is a
+ * decision on all that the form shows. An untouched schedule goes back as it is stored when only
+ * its window changed, as the rules are replaced together.
  */
 export function toRotationChanges(
   rotation: SecretRotation,
@@ -187,18 +208,19 @@ export function toRotationChanges(
   const input = toRotationInput(draft);
   const isScheduleChanged = scheduleExpressionOf(opened) !== scheduleExpressionOf(draft);
   const isWindowChanged = opened.windowHours !== draft.windowHours;
+  const isTurnedOn = !opened.enabled;
   const stored = storedSchedule(rotation);
-  const { enabled, automaticallyAfterDays, scheduleExpression, duration } = rotation;
+  const { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration } = rotation;
   return {
-    ...(draft.lambdaArn !== opened.lambdaArn && { lambdaArn: draft.lambdaArn }),
-    ...((isScheduleChanged || isWindowChanged || !stored) && {
+    ...((draft.lambdaArn !== opened.lambdaArn || isTurnedOn) && { lambdaArn: draft.lambdaArn }),
+    ...((isScheduleChanged || isWindowChanged || isTurnedOn || !stored) && {
       rules:
         isScheduleChanged || !stored
           ? input.rules
           : { ...stored, ...(input.rules?.duration && { duration: input.rules.duration }) },
     }),
     rotateImmediately: draft.rotateImmediately,
-    loaded: { enabled, automaticallyAfterDays, scheduleExpression, duration },
+    loaded: { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration },
   };
 }
 

@@ -431,7 +431,36 @@ describe('createSecretsManagerService', () => {
       });
     });
 
+    it('should refuse a new function when somebody set another one', async () => {
+      // Arrange
+      smMock.on(DescribeSecretCommand).resolves({
+        RotationEnabled: true,
+        RotationLambdaARN: 'arn:aws:lambda:us-east-1:000000000000:function:elsewhere',
+      });
+
+      // Act
+      const save = service.configureRotation('app/db', {
+        lambdaArn: 'arn:aws:lambda:us-east-1:000000000000:function:mine',
+        rotateImmediately: false,
+        loaded: {
+          enabled: true,
+          lambdaArn: 'arn:aws:lambda:us-east-1:000000000000:function:first',
+          automaticallyAfterDays: null,
+          scheduleExpression: null,
+          duration: null,
+        },
+      });
+
+      // Assert
+      await expect(save).rejects.toMatchObject(CHANGED);
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(0);
+    });
+
     it.each([
+      [
+        'the window',
+        { RotationEnabled: true, RotationRules: { AutomaticallyAfterDays: 30, Duration: '5h' } },
+      ],
       ['the schedule', { RotationEnabled: true, RotationRules: { AutomaticallyAfterDays: 7 } }],
       ['the switch', { RotationEnabled: false, RotationRules: { AutomaticallyAfterDays: 30 } }],
     ])('should refuse new rotation rules when %s changed elsewhere', async (_part, secret) => {
