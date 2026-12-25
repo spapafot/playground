@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { s3Api } from '../s3-api';
-import { createWithServiceRole } from '../shared/new-service-role';
 import type { TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
@@ -75,13 +75,12 @@ type CreateFileSystemRequest = Omit<CreateFileSystemInput, 'roleArn'> & {
 
 export function useCreateFileSystem() {
   return useInvalidatingMutation(
-    async ({ role, ...input }: CreateFileSystemRequest) =>
-      createWithServiceRole(
-        role,
-        FILES_ROLE_SERVICE_ID,
-        (roleArn) => fileSystemsApi.create({ ...input, roleArn }),
-        () => checkBucketVersioning(input.bucketName),
-      ),
+    async ({ role, ...input }: CreateFileSystemRequest) => {
+      await checkBucketVersioning(input.bucketName);
+      return saveWithServiceRole(role, FILES_ROLE_SERVICE_ID, (roleArn) =>
+        fileSystemsApi.create({ ...input, roleArn }),
+      );
+    },
     [keys.lists],
   );
 }
