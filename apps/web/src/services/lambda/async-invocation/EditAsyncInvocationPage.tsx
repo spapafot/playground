@@ -4,12 +4,12 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
+import { FormQueryState } from '../components/QueryState';
 import { ResourceArnField } from '../components/ResourceArnField';
 import '../configuration/configuration.css';
 import { lambdaPaths } from '../lambda-paths';
@@ -53,6 +53,7 @@ function AsyncInvocationForm({
 }) {
   const mutation = useUpdateAsyncInvocation(functionName, qualifier);
   const [age, setAge] = useState(toEventAgeFields(settings.maximumEventAgeInSeconds));
+  const ageId = useId();
   const [retries, setRetries] = useState(String(settings.maximumRetryAttempts));
   const [deadLetterService, setDeadLetterService] = useState(
     deadLetterServiceOf(settings.deadLetterArn),
@@ -67,11 +68,11 @@ function AsyncInvocationForm({
   function getInput(): AsyncInvocationInput | undefined {
     setIsSubmitted(true);
     if (maximumEventAgeInSeconds === null || !isDeadLetterValid) return undefined;
-    return {
+    return changedFields<Required<AsyncInvocationInput>>(settings, {
       maximumEventAgeInSeconds,
       maximumRetryAttempts: Number(retries),
       deadLetterArn: deadLetterService === 'none' ? null : deadLetterArn,
-    };
+    });
   }
 
   return (
@@ -95,9 +96,11 @@ function AsyncInvocationForm({
             }
           >
             <div className="lambda-timeout-inputs">
-              {AGE_PARTS.map(({ key, unit }) => (
+              {AGE_PARTS.map(({ key, unit }, index) => (
                 <div key={key} className="lambda-unit-input">
                   <Input
+                    // The first part keeps the ID of the form field, which its label points at
+                    controlId={index === 0 ? undefined : `${ageId}-${key}`}
                     type="number"
                     value={age[key]}
                     ariaLabel={`Maximum age of event, ${key}`}
@@ -162,16 +165,16 @@ function AsyncInvocationForm({
 export function EditAsyncInvocationPage() {
   const { name: functionName = '' } = useParams();
   const qualifier = useQualifierParam();
-  const { data, error, isPending, refetch } = useAsyncInvocation(functionName, qualifier);
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="asynchronous invocation settings"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (isPending) return <LoadingState text="Loading asynchronous invocation settings" />;
-  return <AsyncInvocationForm functionName={functionName} qualifier={qualifier} settings={data} />;
+  const query = useAsyncInvocation(functionName, qualifier);
+  return (
+    <FormQueryState query={query} resourceLabel="asynchronous invocation settings">
+      {(settings) => (
+        <AsyncInvocationForm
+          functionName={functionName}
+          qualifier={qualifier}
+          settings={settings}
+        />
+      )}
+    </FormQueryState>
+  );
 }

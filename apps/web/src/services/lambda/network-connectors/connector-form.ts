@@ -14,6 +14,12 @@ const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/.+$/;
 /** "any" stands for a connector that serves both MicroVMs and Web Functions. */
 export type ResourceTypeChoice = ComputeResourceType | 'any';
 
+const COMPUTE_RESOURCES: Record<ResourceTypeChoice, string> = {
+  any: 'MicroVMs and Web Functions',
+  MicroVm: 'MicroVMs only',
+  WebFunction: 'Web Functions only',
+};
+
 export interface ConnectorSettingsDraft {
   vpc: VpcSelection;
   networkProtocol: NetworkProtocol;
@@ -53,6 +59,26 @@ export function toSettingsDraft(connector: NetworkConnectorDetail): ConnectorSet
     networkProtocol: connector.networkProtocol ?? 'IPv4',
     resourceType: connector.computeResourceType ?? 'any',
   };
+}
+
+/** The settings of a connector as its page showed them. */
+export function toEgressSettings({
+  subnetIds,
+  securityGroupIds,
+  networkProtocol,
+  computeResourceType,
+}: NetworkConnectorDetail): VpcEgressSettings {
+  return { subnetIds, securityGroupIds, networkProtocol, computeResourceType };
+}
+
+export function describeSettings(connector: NetworkConnectorDetail): string {
+  const { subnetIds, securityGroupIds, networkProtocol, computeResourceType } = connector;
+  return [
+    ...subnetIds,
+    ...securityGroupIds,
+    networkProtocol === 'DualStack' ? 'dual-stack addresses' : 'IPv4 addresses',
+    COMPUTE_RESOURCES[computeResourceType ?? 'any'],
+  ].join(', ');
 }
 
 export function validateSettings(draft: ConnectorSettingsDraft): ConnectorErrors {

@@ -17,6 +17,7 @@ const REFETCH_INTERVAL_MS = 2000;
 const TRANSIENT_STATES = new Set(['Creating', 'Enabling', 'Disabling', 'Updating', 'Deleting']);
 
 const mappingsKey = [...lambdaQueryKeys.all, 'event-source-mappings'] as const;
+export const mappingKey = (uuid: string) => [...mappingsKey, uuid] as const;
 const pushTriggersKey = (functionName: string, qualifier = '') =>
   [...lambdaQueryKeys.functionScope(functionName), 'push-triggers', qualifier] as const;
 
@@ -71,7 +72,7 @@ export function useAllEventSourceMappings() {
 /** One mapping with its filters, which the lists leave out when a KMS key encrypts them. */
 export function useEventSourceMapping(uuid: string) {
   return useQuery<EventSourceMapping, ApiError>({
-    queryKey: [...mappingsKey, uuid],
+    queryKey: mappingKey(uuid),
     queryFn: async () =>
       (
         await request<{ eventSourceMapping: EventSourceMapping }>(
@@ -128,14 +129,15 @@ export function useUpdateEventSourceMapping(uuid: string) {
   const invalidate = useInvalidateTriggers();
   return useMutation<EventSourceMapping, ApiError, UpdateEventSourceMappingInput>({
     mutationFn: (input) => lambdaApi.updateEventSourceMapping(uuid, input),
-    onSuccess: invalidate,
+    // The form needs the stored mapping after a refused save
+    onSettled: invalidate,
   });
 }
 
 export function useDeleteEventSourceMapping() {
   return useDeleteMutation<string>({
     mutationFn: (uuid) => lambdaApi.deleteEventSourceMapping(uuid),
-    detailKey: (uuid) => [...mappingsKey, uuid],
+    detailKey: mappingKey,
     refreshes: [lambdaQueryKeys.all],
   });
 }

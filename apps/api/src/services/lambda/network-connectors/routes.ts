@@ -21,6 +21,21 @@ const settingsSchema = z.object({
   networkProtocol: z.enum(['IPv4', 'DualStack']).nullable().default(null),
   computeResourceType: z.enum(['MicroVm', 'WebFunction']).nullable().default(null),
 });
+const loadedSettingsSchema = z.object({
+  subnetIds: z.array(z.string()),
+  securityGroupIds: z.array(z.string()),
+  networkProtocol: z.string().nullable(),
+  computeResourceType: z.string().nullable(),
+});
+/** What is left out stays as it is. */
+const updateSchema = z.object({
+  subnetIds: settingsSchema.shape.subnetIds.optional(),
+  securityGroupIds: settingsSchema.shape.securityGroupIds.optional(),
+  networkProtocol: z.enum(['IPv4', 'DualStack']).nullable().optional(),
+  computeResourceType: z.enum(['MicroVm', 'WebFunction']).nullable().optional(),
+  /** The settings that the page was opened with. */
+  loaded: loadedSettingsSchema.optional(),
+});
 const listSchema = z.object({
   /** Only the connectors that serve this compute resource type, alone or with the other. */
   serves: z.enum(['MicroVm', 'WebFunction']).optional(),
@@ -48,7 +63,7 @@ export function createNetworkConnectorsRoutes(context: LambdaContext): Hono {
     c.json({ networkConnector: await getNetworkConnector(context, c.req.param('name')) }),
   );
 
-  routes.put('/network-connectors/:name', validate('json', settingsSchema), async (c) => {
+  routes.put('/network-connectors/:name', validate('json', updateSchema), async (c) => {
     await updateNetworkConnector(context, c.req.param('name'), c.req.valid('json'));
     return c.body(null, 204);
   });

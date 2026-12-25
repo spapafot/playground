@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
-import { tagsSchema } from '../common-schemas.js';
+import { saveTagsSchema } from '../common-schemas.js';
 import type { RestApiService } from './rest-api-service.js';
 import {
   createMethodSchema,
@@ -32,8 +32,9 @@ export function createRestApiRoutes(service: RestApiService) {
     .get('/:apiId/tags', async (context) =>
       context.json({ tags: await service.getTags(context.req.param('apiId')) }),
     )
-    .put('/:apiId/tags', validate('json', tagsSchema), async (context) => {
-      await service.setTags(context.req.param('apiId'), context.req.valid('json').tags);
+    .put('/:apiId/tags', validate('json', saveTagsSchema), async (context) => {
+      const { tags, loaded } = context.req.valid('json');
+      await service.setTags(context.req.param('apiId'), tags, loaded);
       return context.body(null, 204);
     })
     .get('/:apiId/resources', async (context) =>

@@ -4,6 +4,7 @@ import {
   PutFunctionEventInvokeConfigCommand,
   UpdateFunctionConfigurationCommand,
 } from '@aws-sdk/client-lambda';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { getConfiguration, isAwsError, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -20,11 +21,10 @@ export interface AsyncInvocation {
   deadLetterArn: string | null;
 }
 
-export interface AsyncInvocationInput {
-  maximumRetryAttempts: number;
-  maximumEventAgeInSeconds: number;
-  deadLetterArn: string | null;
-}
+/** The settings to change; what is left out stays as it is. */
+export type AsyncInvocationInput = Partial<
+  Pick<AsyncInvocation, 'maximumRetryAttempts' | 'maximumEventAgeInSeconds' | 'deadLetterArn'>
+>;
 
 /** The asynchronous invocation settings, with Lambda's defaults for a function without any. */
 export async function getAsyncInvocation(
@@ -76,25 +76,39 @@ async function putEventInvokeConfig(
   );
 }
 
+async function setDeadLetterQueue(
+  context: LambdaContext,
+  functionName: string,
+  deadLetterArn: string | null,
+): Promise<void> {
+  await waitUntilReady(context, functionName);
+  await context.lambda().send(
+    new UpdateFunctionConfigurationCommand({
+      FunctionName: functionName,
+      // An empty ARN is how Lambda removes the dead-letter queue
+      DeadLetterConfig: { TargetArn: deadLetterArn ?? '' },
+    }),
+  );
+  await waitUntilReady(context, functionName);
+}
+
 export async function updateAsyncInvocation(
   context: LambdaContext,
   functionName: string,
   input: AsyncInvocationInput,
 ): Promise<AsyncInvocation> {
+  const { deadLetterArn, ...eventSettings } = input;
   const current = await getAsyncInvocation(context, functionName);
-  if (input.deadLetterArn !== current.deadLetterArn) {
-    await waitUntilReady(context, functionName);
-    await context.lambda().send(
-      new UpdateFunctionConfigurationCommand({
-        FunctionName: functionName,
-        // An empty ARN is how Lambda removes the dead-letter queue
-        DeadLetterConfig: { TargetArn: input.deadLetterArn ?? '' },
-      }),
-    );
-    await waitUntilReady(context, functionName);
-  }
   const settings = { ...current, ...input };
-  await putEventInvokeConfig(context, functionName, settings);
+  await withReportedRollback('The new dead-letter queue stays.', async (onFailure) => {
+    if (deadLetterArn !== undefined && deadLetterArn !== current.deadLetterArn) {
+      await setDeadLetterQueue(context, functionName, deadLetterArn);
+      onFailure(() => setDeadLetterQueue(context, functionName, current.deadLetterArn));
+    }
+    if (Object.keys(eventSettings).length > 0) {
+      await putEventInvokeConfig(context, functionName, settings);
+    }
+  });
   return settings;
 }
 

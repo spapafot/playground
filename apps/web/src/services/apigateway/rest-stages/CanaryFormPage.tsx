@@ -7,13 +7,18 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
-import { useSaveCanary } from './rest-stages-queries';
+import { restStageKey, useCreateCanary, useUpdateCanary } from './rest-stages-queries';
 import {
   buildCanaryInput,
+  canaryChanges,
   type CanaryFormValues,
+  describeCanary,
   hasRowErrors,
   percentError,
   toVariableRows,
@@ -28,31 +33,49 @@ const DEFAULT_PERCENT = '10';
 function CanaryForm({ apiId, stage }: LoadedStage) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-stages-canary-form');
-  const save = useSaveCanary(apiId, stage.name);
-  const existing = stage.canary;
+  const create = useCreateCanary(apiId, stage.name);
+  const update = useUpdateCanary(apiId, stage.name);
+  const {
+    state: { canary: existing },
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(restStageKey(apiId, stage.name), stage);
   const [values, setValues] = useState<CanaryFormValues>(() => ({
-    percentTraffic: existing ? String(existing.percentTraffic) : DEFAULT_PERCENT,
-    overrides: toVariableRows(existing?.stageVariableOverrides ?? {}),
+    percentTraffic: stage.canary ? String(stage.canary.percentTraffic) : DEFAULT_PERCENT,
+    overrides: toVariableRows(stage.canary?.stageVariableOverrides ?? {}),
   }));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const overrideErrors = validateVariableRows(values.overrides);
   const percentProblem = percentError(values.percentTraffic);
   const backHref = apigatewayPaths.restStage(apiId, stage.name, STAGE_TABS.canary);
 
+  function leave(success: string): void {
+    flash.reportSuccess(success);
+    navigate(backHref);
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (percentProblem || hasRowErrors(overrideErrors)) return;
-    save.mutate(buildCanaryInput(values, existing?.useStageCache ?? false), {
-      onSuccess: () => {
-        flash.reportSuccess(
-          existing
-            ? `Successfully updated the canary of stage ${stage.name}.`
-            : `Successfully created a canary for stage ${stage.name}.`,
-        );
-        navigate(backHref);
-      },
-      onError: (error) => flash.reportFailure(error, 'Failed to save the canary'),
+    const reportFailure = (error: ApiError) => {
+      if (!reloadAfter(error)) flash.reportFailure(error, 'Failed to save the canary');
+    };
+    if (!existing) {
+      create.mutate(buildCanaryInput(values), {
+        onSuccess: () => leave(`Successfully created a canary for stage ${stage.name}.`),
+        onError: reportFailure,
+      });
+      return;
+    }
+    const changes = canaryChanges(existing, values);
+    if (!changes) {
+      navigate(backHref);
+      return;
+    }
+    update.mutate(changes, {
+      onSuccess: () => leave(`Successfully updated the canary of stage ${stage.name}.`),
+      onError: reportFailure,
     });
   }
 
@@ -74,7 +97,7 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
         actions={
           <FormActions
             submitLabel={existing ? 'Save changes' : 'Create canary'}
-            isSubmitting={save.isPending}
+            isSubmitting={create.isPending || update.isPending}
             onCancel={() => navigate(backHref)}
           />
         }
@@ -116,6 +139,13 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
               empty="No overrides."
             />
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting={`The canary of stage ${stage.name}`}>
+              {existing
+                ? `${describeCanary(existing)} Saving again changes it to the settings above.`
+                : 'The stage has no canary now. Saving again creates one with the settings above.'}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

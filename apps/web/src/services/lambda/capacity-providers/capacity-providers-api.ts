@@ -39,6 +39,13 @@ export interface CapacityProviderScaling {
   targetCpuUtilization: number | null;
 }
 
+/** What is left out stays as it is. */
+export interface CapacityProviderScalingUpdate {
+  /** Null goes back to Lambda's default. */
+  maxVCpuCount?: number | null;
+  targetCpuUtilization?: number | null;
+}
+
 export interface CreateCapacityProviderInput extends CapacityProviderScaling {
   name: string;
   subnetIds: string[];
@@ -107,9 +114,9 @@ export function useCreateCapacityProvider(): UseMutationResult<
 
 export function useUpdateCapacityProvider(
   name: string,
-): UseMutationResult<unknown, ApiError, CapacityProviderScaling> {
-  return useProviderMutation((scaling: CapacityProviderScaling) =>
-    request<unknown>(providerPath(name), { method: 'PATCH', body: scaling }),
+): UseMutationResult<unknown, ApiError, CapacityProviderScalingUpdate> {
+  return useProviderMutation((changes: CapacityProviderScalingUpdate) =>
+    request<unknown>(providerPath(name), { method: 'PATCH', body: changes }),
   );
 }
 

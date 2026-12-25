@@ -14,7 +14,8 @@ export interface CreateModelInput {
   schema: string;
 }
 
+/** Only the fields that change. */
 export interface UpdateModelInput {
-  description: string;
-  schema: string;
+  description?: string;
+  schema?: string;
 }

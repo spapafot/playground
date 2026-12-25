@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { EditFunctionForm } from '../components/EditFunctionForm';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import { useFunctionCodeSigningConfig, useSetFunctionCodeSigningConfig } from './code-signing-api';
 import { CodeSigningConfigSelect } from './CodeSigningConfigSelect';
@@ -32,6 +32,7 @@ function CodeSigningForm({
       backPath={lambdaPaths.function(functionName, 'configure', 'codeSigning')}
       mutation={mutation}
       getInput={getInput}
+      openedWith={currentArn}
     >
       <Container header={<Header variant="h2">Code signing</Header>}>
         <CodeSigningConfigSelect
@@ -48,8 +49,8 @@ export function EditFunctionCodeSigningPage() {
   const { name: functionName = '' } = useParams();
   const query = useFunctionCodeSigningConfig(functionName);
   return (
-    <QueryState query={query} resourceLabel="code signing configuration">
+    <FormQueryState query={query} resourceLabel="code signing configuration">
       {(config) => <CodeSigningForm functionName={functionName} currentArn={config?.arn ?? ''} />}
-    </QueryState>
+    </FormQueryState>
   );
 }

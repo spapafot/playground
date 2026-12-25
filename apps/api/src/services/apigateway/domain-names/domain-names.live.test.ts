@@ -180,10 +180,14 @@ describeLive('custom domain names against the emulator', () => {
     );
     const mapped = await invokeDomain(domainName, certificate, '/v1/orders/hello');
     const unmapped = await invokeDomain(domainName, certificate, '/v2/hello');
-    await expectStatus(
-      await app.request(`${domainPath}/mappings/${mappings[0]?.id ?? ''}`, { method: 'DELETE' }),
-      204,
+    const mappingPath = `${domainPath}/mappings/${mappings[0]?.id ?? ''}`;
+    // Only the path changes, so the API and the stage stay
+    const { mappings: moved } = await readJson<{ mappings: ApiMapping[] }>(
+      await sendJson(mappingPath, 'PUT', { path: 'v2' }),
+      200,
     );
+    const afterMove = await invokeDomain(domainName, certificate, '/v2/hello');
+    await expectStatus(await app.request(mappingPath, { method: 'DELETE' }), 204);
     const afterDelete = await invokeDomain(domainName, certificate, '/v1/orders/hello');
 
     // Assert
@@ -198,6 +202,8 @@ describeLive('custom domain names against the emulator', () => {
     ]);
     expect(mapped).toMatchObject({ status: 200, body: 'hello' });
     expect(unmapped.status).toBe(UNMAPPED_STATUS);
+    expect(moved).toEqual([{ ...mappings[0], path: 'v2' }]);
+    expect(afterMove).toMatchObject({ status: 200, body: 'hello' });
     expect(afterDelete.status).toBe(UNMAPPED_STATUS);
   });
 
@@ -266,11 +272,16 @@ describeLive('custom domain names against the emulator', () => {
     const withoutClientCertificate = await invokeDomain(domainName, certificate, '/').catch(
       (error: unknown) => error,
     );
+    const refused = await sendJson(domainPath, 'PUT', {
+      mutualTls: null,
+      loaded: { mutualTls: { truststoreUri: truststore.uri, truststoreVersion: 'opened' } },
+    });
     const { domainName: afterUpdate } = await readJson<{ domainName: DomainNameDetail }>(
       await sendJson(domainPath, 'PUT', {
         certificateArn: certificate.arn,
         securityPolicy: 'TLS_1_2',
         mutualTls: null,
+        loaded: { mutualTls: domainName.mutualTls },
       }),
       200,
     );
@@ -285,6 +296,7 @@ describeLive('custom domain names against the emulator', () => {
     expect(withoutClientCertificate).toMatchObject({
       code: 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED',
     });
+    expect(refused.status).toBe(409);
     expect(afterUpdate.mutualTls).toBeNull();
     expect(afterTurningOff.status).toBe(200);
   });

@@ -9,6 +9,7 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import { type LoadedState, useLoadedState } from '../../../api/use-loaded-state';
 import { apigatewayKeys } from '../apigateway-queries';
 import type { AccessLogChange } from '../http-logging/http-logging-queries';
 import type { StageMetricsSource } from '../http-metrics/http-metrics-queries';
@@ -19,10 +20,12 @@ import type {
   CreateWebSocketModelInput,
   UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
-  RequestModelsInput,
+  SaveRequestModelsInput,
   UpdateWebSocketApiInput,
+  UpdateWebSocketRouteInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
+  WebSocketAuthorizerChanges,
   WebSocketAuthorizerInput,
   WebSocketModel,
   WebSocketRoute,
@@ -84,6 +87,22 @@ export function useWebSocketRoutes(apiId: string): UseQueryResult<WebSocketRoute
   });
 }
 
+/** The route that a dialog was opened with, or the stored one after a save that was refused. */
+export function useLoadedRoute<Opened extends WebSocketRoute | null>(
+  apiId: string,
+  route: Opened,
+): Pick<LoadedState<WebSocketRoute[]>, 'hasChanged' | 'reloadAfter'> & {
+  loadedRoute: WebSocketRoute | Opened;
+} {
+  const { state, hasChanged, reloadAfter } = useLoadedState<WebSocketRoute[]>(
+    webSocketKeys.routes(apiId),
+    route ? [route] : [],
+  );
+  const stored = state.find((item) => item.id === route?.id);
+  const loadedRoute: WebSocketRoute | Opened = stored ?? route;
+  return { loadedRoute, hasChanged, reloadAfter };
+}
+
 /** Route changes reach auto-deploy stages, so their deployment IDs move too. */
 function useRoutesMutation<Data, Variables>(
   apiId: string,
@@ -92,7 +111,8 @@ function useRoutesMutation<Data, Variables>(
   const queryClient = useQueryClient();
   return useMutation<Data, ApiError, Variables>({
     mutationFn,
-    onSuccess: () =>
+    // A dialog needs the stored route after a refused save
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: webSocketKeys.routes(apiId) }),
         queryClient.invalidateQueries({ queryKey: webSocketKeys.stages(apiId) }),
@@ -107,10 +127,10 @@ export function useCreateWebSocketRoute(apiId: string) {
 }
 
 export function useUpdateWebSocketRoute(apiId: string) {
-  return useRoutesMutation<
-    WebSocketRoute[],
-    { routeId: string; input: Omit<WebSocketRouteInput, 'routeKey'> }
-  >(apiId, ({ routeId, input }) => webSocketApi.updateRoute(apiId, routeId, input));
+  return useRoutesMutation<WebSocketRoute[], { routeId: string; input: UpdateWebSocketRouteInput }>(
+    apiId,
+    ({ routeId, input }) => webSocketApi.updateRoute(apiId, routeId, input),
+  );
 }
 
 export function useSetConnectAuthorization(apiId: string) {
@@ -121,7 +141,7 @@ export function useSetConnectAuthorization(apiId: string) {
 }
 
 export function useSetRequestModels(apiId: string) {
-  return useRoutesMutation<WebSocketRoute[], { routeId: string; input: RequestModelsInput }>(
+  return useRoutesMutation<WebSocketRoute[], { routeId: string; input: SaveRequestModelsInput }>(
     apiId,
     ({ routeId, input }) => webSocketApi.setRequestModels(apiId, routeId, input),
   );
@@ -186,7 +206,8 @@ function useAuthorizersMutation<Data, Variables>(
   const queryClient = useQueryClient();
   return useMutation<Data, ApiError, Variables>({
     mutationFn,
-    onSuccess: () =>
+    // The dialog needs the stored authorizer after a refused save
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: webSocketKeys.authorizers(apiId) }),
         queryClient.invalidateQueries({ queryKey: webSocketKeys.routes(apiId) }),
@@ -203,7 +224,7 @@ export function useCreateWebSocketAuthorizer(apiId: string) {
 export function useUpdateWebSocketAuthorizer(apiId: string) {
   return useAuthorizersMutation<
     WebSocketAuthorizer,
-    { authorizerId: string; input: WebSocketAuthorizerInput }
+    { authorizerId: string; input: WebSocketAuthorizerChanges }
   >(apiId, ({ authorizerId, input }) => webSocketApi.updateAuthorizer(apiId, authorizerId, input));
 }
 
@@ -250,6 +271,8 @@ export function useSaveWebSocketAccessLog(
   return useMutation<WebSocketStage[], ApiError, AccessLogChange>({
     mutationFn: ({ stageName, input }) => webSocketApi.setAccessLog(apiId, stageName, input),
     onSuccess: (stages) => queryClient.setQueryData(webSocketKeys.stages(apiId), stages),
+    // The dialog needs the stored settings after a refused save
+    onError: () => queryClient.invalidateQueries({ queryKey: webSocketKeys.stages(apiId) }),
   });
 }
 

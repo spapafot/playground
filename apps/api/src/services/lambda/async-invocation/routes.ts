@@ -10,11 +10,17 @@ const MAX_RETRY_ATTEMPTS = 2;
 const MIN_EVENT_AGE_SECONDS = 60;
 const MAX_EVENT_AGE_SECONDS = 21_600;
 
-const asyncInvocationSchema = z.object({
-  maximumRetryAttempts: z.number().int().min(0).max(MAX_RETRY_ATTEMPTS),
-  maximumEventAgeInSeconds: z.number().int().min(MIN_EVENT_AGE_SECONDS).max(MAX_EVENT_AGE_SECONDS),
-  deadLetterArn: arnSchema.nullable(),
-});
+const asyncInvocationSchema = z
+  .object({
+    maximumRetryAttempts: z.number().int().min(0).max(MAX_RETRY_ATTEMPTS),
+    maximumEventAgeInSeconds: z
+      .number()
+      .int()
+      .min(MIN_EVENT_AGE_SECONDS)
+      .max(MAX_EVENT_AGE_SECONDS),
+    deadLetterArn: arnSchema.nullable(),
+  })
+  .partial();
 
 const destinationKeySchema = z
   .object({

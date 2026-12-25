@@ -1,11 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useUpdateHttpStage } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
@@ -20,9 +18,15 @@ interface EditStageModalProps {
 export function EditStageModal({ apiId, stage, onDismiss }: EditStageModalProps) {
   const flash = useFormFlash('apigateway-http-api-edit-stage-modal');
   const updateStage = useUpdateHttpStage(apiId);
-  const [autoDeploy, setAutoDeploy] = useState(stage.autoDeploy);
+  // The stage can be read again while the dialog is open
+  const [opened] = useState(stage.autoDeploy);
+  const [autoDeploy, setAutoDeploy] = useState(opened);
 
   function save(): void {
+    if (autoDeploy === opened) {
+      onDismiss();
+      return;
+    }
     updateStage.mutate(
       { stageName: stage.name, autoDeploy },
       {
@@ -30,29 +34,18 @@ export function EditStageModal({ apiId, stage, onDismiss }: EditStageModalProps)
           flash.reportSuccess(`Successfully updated stage ${stage.name}.`);
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, `Failed to update stage ${stage.name}`),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={`Edit stage ${stage.name}`}
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={updateStage.isPending}
+      error={dialogFailure(updateStage.error, `Failed to update stage ${stage.name}`)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateStage.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label="Auto-deploy"
@@ -62,6 +55,6 @@ export function EditStageModal({ apiId, stage, onDismiss }: EditStageModalProps)
           Enable automatic deployment
         </Toggle>
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }

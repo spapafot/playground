@@ -91,25 +91,19 @@ export interface RuntimeSettingsInput {
   architecture?: string;
 }
 
-/** Runtime and handler are configuration; the architecture only changes with the code. */
+/**
+ * Runtime and handler are configuration; the architecture only changes with the code. When both
+ * change, one request saves them, so that a refused architecture undoes the rest.
+ */
 export function useUpdateRuntimeSettings(
   functionName: string,
 ): UseMutationResult<void, ApiError, RuntimeSettingsInput> {
-  return useFunctionMutation(
-    functionName,
-    async ({ runtime, handler, architecture }: RuntimeSettingsInput) => {
-      if (runtime !== undefined || handler !== undefined) {
-        await request<unknown>(`${functionApiPath(functionName)}/configuration`, {
-          method: 'PATCH',
-          body: { runtime, handler },
-        });
-      }
-      if (architecture !== undefined) {
-        await request<unknown>(`${functionApiPath(functionName)}/architecture`, {
-          method: 'PUT',
-          body: { architecture },
-        });
-      }
-    },
-  );
+  return useFunctionMutation(functionName, async (input: RuntimeSettingsInput) => {
+    const path = functionApiPath(functionName);
+    if (input.architecture === undefined) {
+      await request<unknown>(`${path}/configuration`, { method: 'PATCH', body: input });
+    } else {
+      await request<unknown>(`${path}/architecture`, { method: 'PUT', body: input });
+    }
+  });
 }

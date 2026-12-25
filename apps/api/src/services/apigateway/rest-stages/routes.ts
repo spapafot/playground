@@ -18,16 +18,17 @@ const ID_PATTERN = /^[A-Za-z0-9]+$/;
 export const REST_STAGES_BASE_PATH = '/rest-apis/:apiId/stages';
 export const REST_DEPLOYMENTS_BASE_PATH = '/rest-apis/:apiId/deployments';
 
-const variablesSchema = z.record(
-  z
-    .string()
-    .max(MAX_VARIABLE_NAME_LENGTH)
-    .regex(VARIABLE_NAME_PATTERN, 'Variable names use letters, numbers and _'),
-  z
-    .string()
-    .max(MAX_VARIABLE_VALUE_LENGTH)
-    .regex(VARIABLE_VALUE_PATTERN, 'Variable values use letters, numbers, spaces and -._~:/?#&=,'),
-);
+const variableName = z
+  .string()
+  .max(MAX_VARIABLE_NAME_LENGTH)
+  .regex(VARIABLE_NAME_PATTERN, 'Variable names use letters, numbers and _');
+const variableValue = z
+  .string()
+  .max(MAX_VARIABLE_VALUE_LENGTH)
+  .regex(VARIABLE_VALUE_PATTERN, 'Variable values use letters, numbers, spaces and -._~:/?#&=,');
+const variablesSchema = z.record(variableName, variableValue);
+/** A value for each new or changed variable, null for each removed one. */
+const variableChangesSchema = z.record(variableName, variableValue.nullable());
 
 export const createStageSchema = z.object({
   stageName: restStageName,
@@ -36,20 +37,24 @@ export const createStageSchema = z.object({
   variables: variablesSchema,
 });
 
+/** Only the settings that change, also inside the groups. Null turns a group off. */
 export const stageSettingsSchema = z.object({
-  description: z.string().max(MAX_DESCRIPTION_LENGTH),
-  tracingEnabled: z.boolean(),
-  clientCertificateId: z.string().regex(ID_PATTERN).nullable(),
-  logging: z.object({
-    level: z.enum(['OFF', 'ERROR', 'INFO']),
-    dataTrace: z.boolean(),
-    detailedMetrics: z.boolean(),
-  }),
-  throttling: z.object({
-    enabled: z.boolean(),
-    rateLimit: z.number().min(0),
-    burstLimit: z.number().int().min(0),
-  }),
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  tracingEnabled: z.boolean().optional(),
+  clientCertificateId: z.string().regex(ID_PATTERN).nullable().optional(),
+  logging: z
+    .object({
+      level: z.enum(['OFF', 'ERROR', 'INFO']),
+      dataTrace: z.boolean(),
+      detailedMetrics: z.boolean(),
+    })
+    .partial()
+    .optional(),
+  throttling: z
+    .object({ rateLimit: z.number().min(0), burstLimit: z.number().int().min(0) })
+    .partial()
+    .nullable()
+    .optional(),
   accessLog: z
     .object({
       destinationArn: z
@@ -62,14 +67,22 @@ export const stageSettingsSchema = z.object({
           'The format must include $context.requestId or $context.extendedRequestId',
         ),
     })
-    .nullable(),
+    .partial()
+    .nullable()
+    .optional(),
+  loaded: z.object({ throttling: z.boolean(), accessLog: z.boolean() }).partial().optional(),
 });
 
-export const canarySchema = z.object({
+export const newCanarySchema = z.object({
   percentTraffic: z.number().min(0).max(MAX_PERCENT),
   stageVariableOverrides: variablesSchema,
   useStageCache: z.boolean(),
 });
+
+/** Only the settings that change. */
+export const canarySchema = newCanarySchema
+  .extend({ stageVariableOverrides: variableChangesSchema })
+  .partial();
 
 const stageParams = z.object({ apiId: z.string().min(1), stageName: z.string().min(1) });
 const deploymentParams = z.object({ apiId: z.string().min(1), deploymentId: z.string().min(1) });
@@ -101,7 +114,7 @@ export function createRestStageRoutes(service: RestStagesService) {
     .put(
       '/:stageName/variables',
       validate('param', stageParams),
-      validate('json', z.object({ variables: variablesSchema })),
+      validate('json', z.object({ variables: variableChangesSchema })),
       async (context) => {
         const { apiId, stageName } = context.req.valid('param');
         const { variables } = context.req.valid('json');
@@ -120,13 +133,23 @@ export function createRestStageRoutes(service: RestStagesService) {
         });
       },
     )
+    .post(
+      '/:stageName/canary',
+      validate('param', stageParams),
+      validate('json', newCanarySchema),
+      async (context) => {
+        const { apiId, stageName } = context.req.valid('param');
+        const stage = await service.createCanary(apiId, stageName, context.req.valid('json'));
+        return context.json({ stage }, 201);
+      },
+    )
     .put(
       '/:stageName/canary',
       validate('param', stageParams),
       validate('json', canarySchema),
       async (context) => {
         const { apiId, stageName } = context.req.valid('param');
-        const stage = await service.saveCanary(apiId, stageName, context.req.valid('json'));
+        const stage = await service.updateCanary(apiId, stageName, context.req.valid('json'));
         return context.json({ stage });
       },
     )

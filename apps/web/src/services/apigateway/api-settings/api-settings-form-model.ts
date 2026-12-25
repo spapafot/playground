@@ -1,5 +1,11 @@
-import type { HttpApiSettingsInput, IpAddressType, RestApiSettingsInput } from './api-settings-api';
+import { changedFields } from '../../../utils/changed-fields';
 import type { HttpApiDetail, RestApiDetail } from '../apigateway-types';
+import type {
+  HttpApiSettingsInput,
+  IpAddressType,
+  RestApiSettingsChanges,
+  RestApiSettingsInput,
+} from './api-settings-api';
 
 const MAX_API_NAME_LENGTH = 128;
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -115,4 +121,30 @@ export function buildRestApiSettingsInput(values: RestApiSettingsValues): RestAp
       : null,
     binaryMediaTypes: values.binaryMediaTypes.map((type) => type.trim()),
   };
+}
+
+/** What the user changed since the form was opened, or null for nothing. */
+export function httpApiSettingsChanges(
+  opened: HttpApiDetail,
+  values: ApiSettingsValues,
+): Partial<HttpApiSettingsInput> | null {
+  const changes = changedFields(
+    buildHttpApiSettingsInput(httpApiSettingsValues(opened)),
+    buildHttpApiSettingsInput(values),
+  );
+  return Object.keys(changes).length === 0 ? null : changes;
+}
+
+export function restApiSettingsChanges(
+  opened: RestApiDetail,
+  values: RestApiSettingsValues,
+): RestApiSettingsChanges | null {
+  const changes = changedFields(
+    buildRestApiSettingsInput(restApiSettingsValues(opened)),
+    buildRestApiSettingsInput(values),
+  );
+  if (Object.keys(changes).length === 0) return null;
+  return changes.binaryMediaTypes
+    ? { ...changes, loaded: { binaryMediaTypes: opened.binaryMediaTypes } }
+    : changes;
 }

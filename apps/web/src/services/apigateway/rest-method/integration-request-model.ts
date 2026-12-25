@@ -1,4 +1,8 @@
-import type { RestMethodDetail } from '../apigateway-types';
+import { changedFields } from '../../../utils/changed-fields';
+import type { RestIntegrationSummary, RestMethodDetail } from '../apigateway-types';
+import { errorsOfEdits } from '../edit-errors';
+import { definedChanges, mapChanges } from '../map-changes';
+import { formatIntegrationSummary } from '../rest-api/rest-api-model';
 import {
   buildIntegrationInput,
   type IntegrationFormErrors,
@@ -9,8 +13,10 @@ import {
 } from './integration-form-model';
 import type {
   ContentHandling,
+  IntegrationBackend,
   IntegrationRequestInput,
   PassthroughBehavior,
+  UpdateIntegrationRequestInput,
 } from './rest-method-types';
 
 const INTEGRATION_REQUEST_PREFIX = 'integration.request.';
@@ -159,12 +165,31 @@ export function validateIntegrationRequest(
   };
 }
 
+/**
+ * The errors that stop a save. Other tools can store what the form does not allow, such as a
+ * function with a stage variable, so what the user left alone needs no check. The backend is the
+ * exception: it is saved as a whole, also when only one of its settings changes.
+ */
+export function integrationRequestErrors(
+  opened: IntegrationRequestValues,
+  values: IntegrationRequestValues,
+): IntegrationRequestErrors {
+  const errors = errorsOfEdits(validateIntegrationRequest, opened, values);
+  const backend = changedFields(buildIntegrationInput(opened), buildIntegrationInput(values));
+  if (Object.keys(backend).length === 0) return errors;
+  return { ...validateIntegration(values), ...errors, functionValue: errors.functionValue };
+}
+
 export function hasIntegrationRequestErrors(errors: IntegrationRequestErrors): boolean {
   const { path, querystring, header, templates, ...fields } = errors;
   return (
     Object.values(fields).some(Boolean) ||
     [...path, ...querystring, ...header, ...templates].some(Boolean)
   );
+}
+
+function templatesOf({ templates }: IntegrationRequestValues): Record<string, string> {
+  return Object.fromEntries(templates.map((row) => [row.contentType.trim(), row.template]));
 }
 
 export function buildIntegrationRequestInput(
@@ -177,15 +202,73 @@ export function buildIntegrationRequestInput(
         row.mappedFrom.trim();
     }
   }
-  const proxy = isProxyChoice(values);
   return {
     integration: buildIntegrationInput(values),
     timeoutInMillis: Number(values.timeoutMs),
     passthroughBehavior: values.passthroughBehavior,
     contentHandling: values.contentHandling === 'PASSTHROUGH' ? null : values.contentHandling,
     requestParameters,
-    requestTemplates: proxy
-      ? {}
-      : Object.fromEntries(values.templates.map((row) => [row.contentType.trim(), row.template])),
+    requestTemplates: isProxyChoice(values) ? {} : templatesOf(values),
   };
+}
+
+export function integrationBackendOf({
+  kind,
+  proxy,
+  httpMethod,
+  uri,
+  connectionId,
+  credentials,
+}: RestIntegrationSummary): IntegrationBackend {
+  return { kind, proxy, httpMethod, uri, connectionId, credentials };
+}
+
+/** For a save that was refused: what the method calls now, and with which role. */
+export function describeBackend(integration: RestIntegrationSummary): string {
+  const role = integration.credentials ? `, with the role ${integration.credentials}` : '';
+  return `${formatIntegrationSummary(integration)}, ${integration.uri ?? 'without an endpoint'}${role}`;
+}
+
+/**
+ * The values with the role that was set elsewhere for the same AWS service action, unless the user
+ * chose another one than the `previous` integration had. The next save then keeps that role.
+ */
+export function withStoredRole(
+  values: IntegrationRequestValues,
+  previous: RestIntegrationSummary | null,
+  stored: RestIntegrationSummary | null,
+): IntegrationRequestValues {
+  const isSameAction = stored?.kind === 'aws' && stored.uri === previous?.uri;
+  const isRoleUntouched = values.roleArn === (previous?.credentials ?? '');
+  return isSameAction && isRoleUntouched && stored.credentials
+    ? { ...values, roleArn: stored.credentials }
+    : values;
+}
+
+/**
+ * What the user changed since the form was opened, or null when that is nothing. A method without
+ * an integration takes everything, as the form then opens with values that are not stored.
+ */
+export function integrationRequestChanges(
+  method: RestMethodDetail,
+  values: IntegrationRequestValues,
+): UpdateIntegrationRequestInput | null {
+  const edited = buildIntegrationRequestInput(values);
+  if (!method.integration) return edited;
+  const openedValues = integrationRequestValuesFrom(method);
+  const opened = buildIntegrationRequestInput(openedValues);
+  const settingsOf = (input: IntegrationRequestInput) => ({
+    integration: input.integration,
+    timeoutInMillis: input.timeoutInMillis,
+    passthroughBehavior: input.passthroughBehavior,
+    contentHandling: input.contentHandling,
+  });
+  return definedChanges<UpdateIntegrationRequestInput>({
+    ...changedFields(settingsOf(opened), settingsOf(edited)),
+    requestParameters: mapChanges(opened.requestParameters, edited.requestParameters),
+    // The form hides the templates of a proxy integration, so they stay as they are
+    requestTemplates: isProxyChoice(values)
+      ? undefined
+      : mapChanges(templatesOf(openedValues), templatesOf(values)),
+  });
 }

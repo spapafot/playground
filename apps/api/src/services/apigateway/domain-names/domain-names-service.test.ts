@@ -15,10 +15,12 @@ import {
   ApiGatewayV2Client,
   CreateApiMappingCommand,
   CreateDomainNameCommand as CreateHttpDomainNameCommand,
+  GetApiMappingCommand,
   GetApiMappingsCommand,
   GetApisCommand,
   GetDomainNameCommand as GetHttpDomainNameCommand,
   GetDomainNamesCommand as GetHttpDomainNamesCommand,
+  UpdateApiMappingCommand,
   UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -336,6 +338,114 @@ describe('domain names', () => {
     });
   });
 
+  it('should keep the settings of an HTTP domain name that the save does not name', async () => {
+    // Arrange
+    const stored = {
+      CertificateArn: CERTIFICATE_ARN,
+      EndpointType: 'REGIONAL' as const,
+      SecurityPolicy: 'TLS_1_2' as const,
+      IpAddressType: 'dualstack' as const,
+      OwnershipVerificationCertificateArn: CERTIFICATE_ARN,
+    };
+    httpMock.on(GetHttpDomainNameCommand).resolves({
+      DomainName: 'web.example.com',
+      DomainNameConfigurations: [
+        {
+          ...stored,
+          ApiGatewayDomainName: '127.0.0.1:10601',
+          DomainNameStatus: 'AVAILABLE',
+          HostedZoneId: 'Z1UJRXOUMOOFQ8',
+        },
+      ],
+      MutualTlsAuthentication: { TruststoreUri: TRUSTSTORE_URI },
+    });
+    httpMock.on(UpdateHttpDomainNameCommand).resolves({});
+    httpMock.on(GetApiMappingsCommand).resolves({ Items: [] });
+    httpMock.on(GetApisCommand).resolves({ Items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/http/web.example.com', {
+      certificateArn: NEW_CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(httpMock.commandCalls(UpdateHttpDomainNameCommand)[0]?.args[0].input).toEqual({
+      DomainName: 'web.example.com',
+      DomainNameConfigurations: [{ ...stored, CertificateArn: NEW_CERTIFICATE_ARN }],
+    });
+    expect(s3Mock.commandCalls(GetObjectCommand)).toEqual([]);
+  });
+
+  it('should keep a newer security policy and mutual TLS of a REST domain name', async () => {
+    // Arrange
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'api.example.com',
+      endpointConfiguration: { types: ['REGIONAL'] },
+      regionalCertificateArn: CERTIFICATE_ARN,
+      securityPolicy: 'SecurityPolicy_TLS13_1_3_2025_09',
+      mutualTlsAuthentication: { truststoreUri: TRUSTSTORE_URI },
+      ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+    });
+    restMock.on(UpdateRestDomainNameCommand).resolves({});
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/rest/api.example.com', {
+      certificateArn: NEW_CERTIFICATE_ARN,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)[0]?.args[0].input).toEqual({
+      domainName: 'api.example.com',
+      patchOperations: [
+        { op: 'replace', path: '/regionalCertificateArn', value: NEW_CERTIFICATE_ARN },
+      ],
+    });
+  });
+
+  it('should refuse a truststore version when the truststore changed elsewhere', async () => {
+    // Arrange
+    const settings = { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' };
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'mtls.example.com',
+      endpointConfiguration: { types: ['REGIONAL'] },
+      mutualTlsAuthentication: settings,
+      ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+    });
+    restMock.on(UpdateRestDomainNameCommand).resolves({});
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+    httpMock.on(GetHttpDomainNameCommand).resolves({
+      DomainName: 'mtls.example.com',
+      MutualTlsAuthentication: { TruststoreUri: TRUSTSTORE_URI, TruststoreVersion: 'v1' },
+    });
+    httpMock.on(UpdateHttpDomainNameCommand).resolves({});
+    httpMock.on(GetApiMappingsCommand).resolves({ Items: [] });
+    httpMock.on(GetApisCommand).resolves({ Items: [] });
+    const truststoreUri = 's3://lc-apigw-truststores/opened.pem';
+    const save = async (kind: string, loaded: object) => {
+      const response = await send('PUT', `/domain-names/${kind}/mtls.example.com`, {
+        mutualTls: { truststoreUri, truststoreVersion: 'v2' },
+        loaded: { mutualTls: loaded },
+      });
+      return response.status;
+    };
+    const opened = { truststoreUri, truststoreVersion: null };
+
+    // Act
+    const refused = [await save('rest', opened), await save('http', opened)];
+    const saved = [await save('rest', settings), await save('http', settings)];
+
+    // Assert
+    expect(refused).toEqual([409, 409]);
+    expect(saved).toEqual([200, 200]);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)).toHaveLength(1);
+    expect(httpMock.commandCalls(UpdateHttpDomainNameCommand)).toHaveLength(1);
+  });
+
   it('should patch the truststore of a REST domain name that already uses mutual TLS', async () => {
     // Arrange
     restMock.on(GetRestDomainNameCommand).resolves({
@@ -464,6 +574,28 @@ describe('domain names', () => {
       domainNameId: 'abc123',
       patchOperations: [{ op: 'replace', path: '/policy', value: policy }],
     });
+  });
+
+  it('should refuse a resource policy built from an older one', async () => {
+    // Arrange
+    const loaded = '{"Version":"2012-10-17","Statement":[]}';
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'api.example.com',
+      domainNameId: 'abc123',
+      endpointConfiguration: { types: ['PRIVATE'] },
+      policy: '{"Version":"2012-10-17","Statement":[{"Effect":"Deny"}]}',
+    });
+
+    // Act
+    const response = await send('PUT', '/domain-names/rest/api.example.com%2Babc123/policy', {
+      policy: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow"}]}',
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)).toEqual([]);
   });
 
   it('should refuse a resource policy that is not a JSON object', async () => {
@@ -596,6 +728,88 @@ describe('API mappings', () => {
         { op: 'replace', path: '/basePath', value: '' },
       ],
     });
+  });
+
+  it('should keep the target that a REST mapping got elsewhere when only its path changes', async () => {
+    // Arrange
+    restMock.on(GetBasePathMappingsCommand).resolves({
+      items: [{ basePath: 'shop', restApiId: 'changed-elsewhere', stage: 'live' }],
+    });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+    restMock.on(UpdateBasePathMappingCommand).resolves({});
+
+    // Act
+    const response = await send('PUT', '/domain-names/rest/api.example.com/mappings/shop', {
+      path: 'store',
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(
+      restMock.commandCalls(UpdateBasePathMappingCommand)[0]?.args[0].input.patchOperations,
+    ).toEqual([{ op: 'replace', path: '/basePath', value: 'store' }]);
+  });
+
+  it('should keep the target that an HTTP mapping got elsewhere when only its path changes', async () => {
+    // Arrange
+    httpMock.on(GetApiMappingCommand).resolves({ ApiId: 'changed-elsewhere', Stage: 'live' });
+    httpMock.on(UpdateApiMappingCommand).resolves({});
+    httpMock.on(GetApiMappingsCommand).resolves({ Items: [] });
+    httpMock.on(GetApisCommand).resolves({ Items: [] });
+
+    // Act
+    const response = await send('PUT', '/domain-names/http/web.example.com/mappings/m1', {
+      path: 'v2',
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(httpMock.commandCalls(UpdateApiMappingCommand)[0]?.args[0].input).toEqual({
+      DomainName: 'web.example.com',
+      ApiMappingId: 'm1',
+      ApiId: 'changed-elsewhere',
+      ApiMappingKey: 'v2',
+    });
+  });
+
+  it.each(['rest', 'http'])(
+    'should refuse a target when the %s mapping got another one elsewhere',
+    async (kind) => {
+      // Arrange
+      restMock.on(GetBasePathMappingsCommand).resolves({
+        items: [{ basePath: 'shop', restApiId: 'changed-elsewhere', stage: 'live' }],
+      });
+      restMock.on(GetRestApisCommand).resolves({ items: [] });
+      httpMock.on(GetApiMappingCommand).resolves({ ApiId: 'changed-elsewhere', Stage: 'live' });
+
+      // Act
+      const response = await send('PUT', `/domain-names/${kind}/api.example.com/mappings/shop`, {
+        apiId: 'r1',
+        stage: 'prod',
+        loaded: { apiId: 'r1', stage: '' },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(restMock.commandCalls(UpdateBasePathMappingCommand)).toEqual([]);
+      expect(httpMock.commandCalls(UpdateApiMappingCommand)).toEqual([]);
+    },
+  );
+
+  it('should refuse a stage without its API and a REST mapping that is gone', async () => {
+    // Arrange
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+    const mapping = '/domain-names/rest/api.example.com/mappings/shop';
+
+    // Act
+    const stageOnly = await send('PUT', mapping, { stage: 'prod' });
+    const gone = await send('PUT', mapping, { path: 'store' });
+
+    // Assert
+    expect(stageOnly.status).toBe(400);
+    expect(gone.status).toBe(404);
+    expect(restMock.commandCalls(UpdateBasePathMappingCommand)).toEqual([]);
   });
 
   it('should delete the root REST mapping by its (none) base path', async () => {

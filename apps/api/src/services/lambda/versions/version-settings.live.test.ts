@@ -30,7 +30,7 @@ describeLive('Lambda settings of a published version against the live emulator',
 
   async function createQueueArn(): Promise<string> {
     const name = live.uniqueName();
-    await live.expectOk('/sqs/queues', 'POST', { name, type: 'standard' });
+    await live.expectOk('/sqs/queues', 'POST', { name });
     live.onCleanUp(() => live.send(`/sqs/queues/${name}`, 'DELETE'));
     const { options } = await live.expectOk<{ options: { arn: string; name: string }[] }>(
       '/lambda/resource-options/queues',

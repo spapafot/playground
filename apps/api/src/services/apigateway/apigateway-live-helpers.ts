@@ -47,6 +47,8 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { strToU8, zipSync } from 'fflate';
 import { expect } from 'vitest';
@@ -99,6 +101,15 @@ function clientConfig() {
     credentials: session.credentials,
     requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
   };
+}
+
+/** For settings that Playground does not offer, which a save has to keep. */
+export function restSdkClient(): APIGatewayClient {
+  return new APIGatewayClient(clientConfig());
+}
+
+export function httpSdkClient(): ApiGatewayV2Client {
+  return new ApiGatewayV2Client(clientConfig());
 }
 
 export function sendJson(path: string, method: string, body: unknown) {

@@ -23,6 +23,7 @@ import type { ServiceModule } from '../service-module.js';
 import { createArchiveDownloader } from './code/archive-download.js';
 import { countFunctions } from './functions/functions-service.js';
 import type { LambdaContext } from './lambda-context.js';
+import { withMissingResourceTexts } from './missing-resource.js';
 import { createLambdaRoutes } from './routes.js';
 import { createWebClient } from './web-functions/web-client.js';
 
@@ -36,7 +37,9 @@ export const lambdaModule: ServiceModule = {
     // Own clients under own keys: Lambda reads and connects other services' resources without
     // depending on their modules
     const context: LambdaContext = {
-      lambda: clients.provider('lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      lambda: clients.provider('lambda', (baseConfig) =>
+        withMissingResourceTexts(new LambdaClient(baseConfig)),
+      ),
       lambdaCore: clients.provider('lambda-core', (baseConfig) => new LambdaCoreClient(baseConfig)),
       lambdaWeb: clients.provider('lambda-web', (baseConfig) => createWebClient(baseConfig)),
       lambdaMicrovms: clients.provider(

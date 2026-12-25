@@ -1,13 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { apigatewayApi } from '../apigateway-api';
 import { validateRestStageName } from '../apigateway-format';
@@ -74,29 +74,18 @@ export function DeployApiModal({ apiId, onDismiss }: DeployApiModalProps) {
           onDismiss();
           await notifyDeployed(targetStageName);
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to deploy API'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Deploy API"
-      closeAriaLabel="Close dialog"
+      saveLabel="Deploy"
+      saving={deploy.isPending}
+      error={dialogFailure(deploy.error, 'Failed to deploy API')}
+      onSave={() => submit()}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={deploy.isPending} onClick={() => submit()}>
-              Deploy
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit} noValidate>
         <SpaceBetween size="m">
@@ -139,6 +128,6 @@ export function DeployApiModal({ apiId, onDismiss }: DeployApiModalProps) {
           </FormField>
         </SpaceBetween>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

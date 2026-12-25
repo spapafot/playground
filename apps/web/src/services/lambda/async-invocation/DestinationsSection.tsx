@@ -76,7 +76,8 @@ export function DestinationsSection({
     },
     selection: { trackBy: keyOf },
   });
-  const selected = collectionProps.selectedItems?.[0];
+  const selectedKeys = collectionProps.selectedItems?.map(keyOf) ?? [];
+  const selected = data?.find((destination) => selectedKeys.includes(keyOf(destination)));
 
   function confirmDelete({ condition, eventSourceMappingUuid }: FunctionDestination): void {
     deleteDestination.mutate(

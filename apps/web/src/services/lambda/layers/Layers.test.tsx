@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   ACCOUNT_ID,
@@ -155,7 +156,7 @@ describe('Function layers', () => {
     [`PATCH ${CONFIGURATION_URL}`]: { body: { function: detail } },
   };
 
-  it('should add the chosen version after the layers the function has', async () => {
+  it('should send only the added layer', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(routes);
@@ -173,7 +174,7 @@ describe('Function layers', () => {
       await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
-      { layers: [layerArn(1), `${layerArn(1)}0`, layerArn(2)] },
+      { addedLayer: layerArn(2) },
     ]);
   });
 
@@ -206,7 +207,40 @@ describe('Function layers', () => {
     // Assert
     await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
     expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
-      { layers: [`${layerArn(1)}0`] },
+      { layers: [`${layerArn(1)}0`], loaded: { layers: detail.layers } },
+    ]);
+  });
+
+  it('should keep the new order when the layers changed elsewhere, then save over them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newLayers = [{ arn: layerArn(3), codeSize: 10 }];
+    const fetchMock = mockApi({
+      ...routes,
+      ...changedElsewhere({
+        read: functionApiUrl(FUNCTION_NAME),
+        save: `PATCH ${CONFIGURATION_URL}`,
+        before: { function: detail },
+        after: { function: { ...detail, layers: newLayers } },
+        saved: { body: { function: detail } },
+      }),
+    });
+    renderApp(`${FUNCTION_PATH}/edit/layers`);
+    await user.click(await screen.findByRole('button', { name: `Remove ${layerArn(1)}` }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('The layers of the function changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: `Remove ${layerArn(1)}` })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
+      { layers: [`${layerArn(1)}0`], loaded: { layers: detail.layers } },
+      { layers: [`${layerArn(1)}0`], loaded: { layers: newLayers } },
     ]);
   });
 });

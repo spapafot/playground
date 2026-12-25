@@ -142,6 +142,6 @@ export function toCreateImageInput(
   return { ...toImageSettings(draft), name: draft.name, buildRole, tags };
 }
 
-export function toUpdateImageInput(draft: ImageSettingsDraft): UpdateImageInput {
+export function toUpdateImageInput(draft: ImageSettingsDraft): Omit<UpdateImageInput, 'loaded'> {
   return { ...toImageSettings(draft), buildRoleArn: draft.roleArn };
 }

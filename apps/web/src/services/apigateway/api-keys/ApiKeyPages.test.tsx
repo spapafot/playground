@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import type { ApiKey, ApiKeyDetail } from './api-keys-types';
 
@@ -203,8 +209,33 @@ describe('API key details page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated API key mobile.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${KEYS_API}/k1mobile`)).toEqual([
-      { name: 'mobile', description: 'Mobile app', enabled: false },
+      { enabled: false },
     ]);
+  });
+
+  it('should show a refused change in the Edit dialog and keep the typed name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockKeysApi({
+      [`PUT ${KEYS_API}/k1mobile`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'The name is refused.'),
+      },
+    });
+    renderApp('/apigateway/api-keys/k1mobile');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), '-2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Edit API key', {
+      header: 'Failed to update API key mobile',
+      message: 'The name is refused.',
+    });
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('mobile-2');
   });
 
   it('should offer only the plans the key is not in', async () => {

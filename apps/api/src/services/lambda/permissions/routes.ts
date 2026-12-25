@@ -24,6 +24,19 @@ const permissionFieldsSchema = z.object({
   sourceAccount: z.string().regex(ACCOUNT_ID_PATTERN, 'Enter a 12-digit account ID').optional(),
 });
 
+const replacePermissionSchema = permissionFieldsSchema.extend({
+  /** `editable` of the statement as GET answered it when the form opened. */
+  loaded: z
+    .object({
+      principalType: z.enum(['service', 'account']),
+      principal: z.string(),
+      action: z.string(),
+      sourceArn: z.string().nullable(),
+      sourceAccount: z.string().nullable(),
+    })
+    .optional(),
+});
+
 const addPermissionSchema = permissionFieldsSchema.extend({
   statementId: z
     .string()
@@ -58,7 +71,7 @@ export function createPermissionsRoutes(context: LambdaContext): Hono {
   routes.put(
     '/functions/:name/policy/statements/:sid',
     validate('query', qualifierQuerySchema),
-    validate('json', permissionFieldsSchema),
+    validate('json', replacePermissionSchema),
     async (c) => {
       const functionName = qualifiedFunctionName(
         c.req.param('name'),

@@ -10,7 +10,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
+import { apigatewayKeys } from '../apigateway-queries';
+import type { RestMethodDetail } from '../apigateway-types';
 import { useRestAuthorizers } from '../rest-authorizers/rest-authorizers-queries';
 import type { RestAuthorizer } from '../rest-authorizers/rest-authorizers-types';
 import { useFormFlash } from '../use-form-flash';
@@ -18,8 +22,11 @@ import {
   authorizerOptionValue,
   buildMethodRequestInput,
   formatAuthorizerType,
+  formatMethodAuthorization,
   hasMethodRequestErrors,
   isCognitoAuthorization,
+  loadedAuthorizationOf,
+  methodRequestChanges,
   type MethodRequestValues,
   methodRequestValuesFrom,
   REQUEST_VALIDATOR_OPTIONS,
@@ -61,12 +68,28 @@ function findOption(options: SelectProps.Options, value: string): SelectProps.Op
   return null;
 }
 
+/** For a save that was refused: the authorization that is stored now. */
+function describeAuthorization(method: RestMethodDetail, authorizers: RestAuthorizer[]): string {
+  const scopes = method.authorizationScopes.join(', ');
+  const current = formatMethodAuthorization(method, authorizers);
+  return scopes ? `It is now ${current} with the scopes ${scopes}.` : `It is now ${current}.`;
+}
+
 function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-method-edit-method-request-form');
   const authorizers = useRestAuthorizers(methodKey.apiId);
   const save = useUpdateMethodRequest(methodKey);
-  const [values, setValues] = useState<MethodRequestValues>(() => methodRequestValuesFrom(method));
+  const {
+    state: stored,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(
+    apigatewayKeys.restMethod(methodKey.apiId, methodKey.resourceId, methodKey.httpMethod),
+    method,
+  );
+  const [opened] = useState<MethodRequestValues>(() => methodRequestValuesFrom(method));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const authorizerList = authorizers.data ?? [];
   const errors = validateMethodRequest(values, authorizerList);
@@ -82,14 +105,25 @@ function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMethodRequestErrors(errors)) return;
-    save.mutate(buildMethodRequestInput(values, authorizerList), {
+    const changes = methodRequestChanges(
+      buildMethodRequestInput(opened, authorizerList),
+      buildMethodRequestInput(values, authorizerList),
+      loadedAuthorizationOf(stored),
+    );
+    if (!changes) {
+      navigate(returnHref);
+      return;
+    }
+    save.mutate(changes, {
       onSuccess: () => {
         flash.reportSuccess(
           `Successfully updated the method request of ${methodKey.httpMethod} ${path}.`,
         );
         navigate(returnHref);
       },
-      onError: (error) => flash.reportFailure(error, 'Failed to update the method request'),
+      onError: (error) => {
+        if (!reloadAfter(error)) flash.reportFailure(error, 'Failed to update the method request');
+      },
     });
   }
 
@@ -224,6 +258,12 @@ function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
               </ExpandableSection>
             </SpaceBetween>
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The authorization of this method">
+              {describeAuthorization(stored, authorizerList)} Saving again replaces it with the
+              authorization above.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

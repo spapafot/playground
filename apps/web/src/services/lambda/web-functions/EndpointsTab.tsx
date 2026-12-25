@@ -21,7 +21,8 @@ import { WebFunctionState } from './WebFunctionState';
 export function EndpointsTab({ webFunction }: { webFunction: WebFunctionDetail }) {
   const navigate = useNavigate();
   const deleteEndpoint = useDeleteWebEndpoint(webFunction.name);
-  const [selected, setSelected] = useState<WebEndpointSummary | null>(null);
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const selected = webFunction.endpoints.find((item) => item.name === selectedName) ?? null;
   const [deleting, setDeleting] = useState<WebEndpointSummary | null>(null);
   const { endpoints } = webFunction;
 
@@ -33,7 +34,7 @@ export function EndpointsTab({ webFunction }: { webFunction: WebFunctionDetail }
         variant="container"
         selectionType="single"
         selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0] ?? null)}
+        onSelectionChange={({ detail }) => setSelectedName(detail.selectedItems[0]?.name ?? null)}
         ariaLabels={{
           itemSelectionLabel: (_selection, item) => `Select ${item.name}`,
           selectionGroupLabel: 'Endpoint selection',
@@ -108,7 +109,7 @@ export function EndpointsTab({ webFunction }: { webFunction: WebFunctionDetail }
           mutation={deleteEndpoint}
           onDismiss={() => {
             setDeleting(null);
-            setSelected(null);
+            setSelectedName(null);
           }}
         />
       )}

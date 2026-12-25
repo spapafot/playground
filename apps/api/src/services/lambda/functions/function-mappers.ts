@@ -33,7 +33,7 @@ export interface FunctionVpc {
 }
 
 export interface FunctionFileSystem {
-  /** An EFS access point. */
+  /** An access point of EFS or S3 Files. */
   arn: string;
   localMountPath: string;
 }

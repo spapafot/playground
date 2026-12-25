@@ -1,5 +1,6 @@
 import {
   CreateEventSourceMappingCommand,
+  GetEventSourceMappingCommand,
   LambdaClient,
   ListEventSourceMappingsCommand,
   UpdateEventSourceMappingCommand,
@@ -25,6 +26,7 @@ beforeEach(() => {
 describe('event source mappings', () => {
   it('should send an empty ScalingConfig to turn maximum concurrency off', async () => {
     // Arrange
+    lambdaMock.on(GetEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
     lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1', State: 'Updating' });
 
     // Act
@@ -38,6 +40,7 @@ describe('event source mappings', () => {
 
   it('should turn off what an update sets to null and leave the rest out', async () => {
     // Arrange
+    lambdaMock.on(GetEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
     lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
 
     // Act
@@ -59,6 +62,46 @@ describe('event source mappings', () => {
       MetricsConfig: { Metrics: [] },
       FilterCriteria: { Filters: [] },
     });
+  });
+
+  it('should refuse new limits of the provisioned mode when they changed elsewhere', async () => {
+    // Arrange
+    lambdaMock.on(GetEventSourceMappingCommand).resolves({
+      UUID: 'uuid-1',
+      ProvisionedPollerConfig: { MinimumPollers: 3, MaximumPollers: 20 },
+    });
+    lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
+    const save = (loaded: { minimum: number; maximum: number }) =>
+      updateEventSourceMapping(context, 'uuid-1', {
+        provisionedPollers: { minimum: 2, maximum: 5 },
+        loaded: { provisionedPollers: loaded },
+      });
+
+    // Act and assert
+    await expect(save({ minimum: 1, maximum: 10 })).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+    });
+    expect(lambdaMock.commandCalls(UpdateEventSourceMappingCommand)).toHaveLength(0);
+    await save({ minimum: 3, maximum: 20 });
+    expect(lambdaMock.commandCalls(UpdateEventSourceMappingCommand)).toHaveLength(1);
+  });
+
+  it.each([
+    [true, ['EventCount', 'ErrorCount']],
+    [false, ['ErrorCount']],
+  ])('should keep the other metrics when event counts are set to %s', async (enabled, metrics) => {
+    // Arrange
+    lambdaMock
+      .on(GetEventSourceMappingCommand)
+      .resolves({ UUID: 'uuid-1', MetricsConfig: { Metrics: ['EventCount', 'ErrorCount'] } });
+    lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
+
+    // Act
+    await updateEventSourceMapping(context, 'uuid-1', { metricsEnabled: enabled });
+
+    // Assert
+    const input = lambdaMock.commandCalls(UpdateEventSourceMappingCommand)[0]?.args[0].input;
+    expect(input?.MetricsConfig).toEqual({ Metrics: metrics });
   });
 
   it('should name the queue and the credentials of an Amazon MQ broker', async () => {

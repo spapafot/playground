@@ -11,18 +11,20 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestApi } from '../apigateway-queries';
 import type { RestApiDetail } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
 import {
-  buildRestApiSettingsInput,
   hasApiSettingsErrors,
   MAX_COMPRESSION_SIZE,
+  restApiSettingsChanges,
   restApiSettingsValues,
   type RestApiSettingsValues,
   validateRestApiSettings,
@@ -138,6 +140,7 @@ function BinaryMediaTypes({ values, errors, onChange }: SectionProps) {
   );
 }
 
+/** `api` is as it was when the form was opened. */
 function EditRestApiSettingsForm({ api }: { api: RestApiDetail }) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-api-settings-edit-rest-api-settings-form');
@@ -156,10 +159,14 @@ function EditRestApiSettingsForm({ api }: { api: RestApiDetail }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasApiSettingsErrors(errors)) return;
-    const input = buildRestApiSettingsInput(values);
-    update.mutate(input, {
+    const changes = restApiSettingsChanges(api, values);
+    if (!changes) {
+      navigate(settingsHref);
+      return;
+    }
+    update.mutate(changes, {
       onSuccess: () => {
-        flash.reportSuccess(`Successfully updated the settings of ${input.name}.`);
+        flash.reportSuccess(`Successfully updated the settings of ${values.name.trim()}.`);
         navigate(settingsHref);
       },
       onError: (error) => flash.reportFailure(error, 'Failed to update the API settings'),
@@ -195,7 +202,17 @@ function EditRestApiSettingsForm({ api }: { api: RestApiDetail }) {
 /** Built without a capture: the settings UpdateRestApi changes in the emulator. */
 export function EditRestApiSettingsPage() {
   const apiId = useParams().apiId ?? '';
-  const { data: api, error, refetch } = useRestApi(apiId);
+  const query = useRestApi(apiId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
+  // A later read that fails leaves the form and what the user typed
+  if (openedWith) {
+    return (
+      <OpenedForm openedWith={openedWith}>
+        {(api) => <EditRestApiSettingsForm api={api} />}
+      </OpenedForm>
+    );
+  }
   if (isNotFound(error)) {
     return (
       <NotFoundState
@@ -209,6 +226,5 @@ export function EditRestApiSettingsPage() {
   if (error) {
     return <ResourceErrorAlert error={error} resourceLabel="API" onRetry={() => void refetch()} />;
   }
-  if (!api) return <LoadingState text="Loading API" />;
-  return <EditRestApiSettingsForm api={api} />;
+  return <LoadingState text="Loading API" />;
 }

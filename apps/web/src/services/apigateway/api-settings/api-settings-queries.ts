@@ -7,15 +7,15 @@ import {
   apiSettingsApi,
   type HttpApiExportInput,
   type HttpApiSettingsInput,
-  type RestApiSettingsInput,
+  type RestApiSettingsChanges,
 } from './api-settings-api';
 
 /** The list shows the names, so it refreshes with the API. */
 export function useUpdateHttpApi(
   apiId: string,
-): UseMutationResult<HttpApiDetail, ApiError, HttpApiSettingsInput> {
+): UseMutationResult<HttpApiDetail, ApiError, Partial<HttpApiSettingsInput>> {
   const queryClient = useQueryClient();
-  return useMutation<HttpApiDetail, ApiError, HttpApiSettingsInput>({
+  return useMutation<HttpApiDetail, ApiError, Partial<HttpApiSettingsInput>>({
     mutationFn: (input) => apiSettingsApi.updateHttpApi(apiId, input),
     onSuccess: () =>
       Promise.all([
@@ -27,9 +27,9 @@ export function useUpdateHttpApi(
 
 export function useUpdateRestApiSettings(
   apiId: string,
-): UseMutationResult<RestApiDetail, ApiError, RestApiSettingsInput> {
+): UseMutationResult<RestApiDetail, ApiError, RestApiSettingsChanges> {
   const queryClient = useQueryClient();
-  return useMutation<RestApiDetail, ApiError, RestApiSettingsInput>({
+  return useMutation<RestApiDetail, ApiError, RestApiSettingsChanges>({
     mutationFn: (input) => apiSettingsApi.updateRestApi(apiId, input),
     onSuccess: () =>
       Promise.all([

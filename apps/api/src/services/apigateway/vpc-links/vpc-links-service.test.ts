@@ -112,6 +112,20 @@ describe('REST VPC links', () => {
     });
   });
 
+  it('should leave the description alone when only the name changes', async () => {
+    // Arrange
+    restMock.on(UpdateRestVpcLinkCommand).resolves({ id: 'v1', name: 'renamed' });
+
+    // Act
+    await service.updateRestVpcLink('v1', { name: 'renamed' });
+
+    // Assert
+    expect(restMock.commandCalls(UpdateRestVpcLinkCommand)[0]?.args[0].input).toEqual({
+      vpcLinkId: 'v1',
+      patchOperations: [{ op: 'replace', path: '/name', value: 'renamed' }],
+    });
+  });
+
   it('should take one network load balancer only', () => {
     // Act
     const twoTargets = createRestVpcLinkSchema.safeParse({

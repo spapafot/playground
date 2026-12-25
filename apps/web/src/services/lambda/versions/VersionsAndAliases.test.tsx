@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionAlias,
   createFunctionDetail,
@@ -179,6 +179,54 @@ describe('AliasesTab', () => {
 
     // Assert
     expect(await screen.findByText('No aliases')).toBeInTheDocument();
+  });
+});
+
+describe('EditAliasPage', () => {
+  const ALIAS_URL = functionApiUrl(FUNCTION_NAME, '/aliases/live');
+
+  it('should send only the new description, not the version and the weights', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...versionRoutes(),
+      [ALIAS_URL]: { body: { alias: weightedAlias } },
+      [`PATCH ${ALIAS_URL}`]: { body: { alias: weightedAlias } },
+    });
+    renderApp(`${BASE_PATH}/aliases/live/edit`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Description' }), ' alias');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated alias live.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', ALIAS_URL)).toEqual([
+      { description: 'Production alias' },
+    ]);
+  });
+
+  it('should send a removed additional version as null', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...versionRoutes(),
+      [ALIAS_URL]: { body: { alias: weightedAlias } },
+      [`PATCH ${ALIAS_URL}`]: { body: { alias: weightedAlias } },
+    });
+    renderApp(`${BASE_PATH}/aliases/live/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^Additional version/ }));
+    await user.click(await screen.findByRole('option', { name: 'None' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully updated alias live.');
+    const { additionalVersionWeights } = weightedAlias;
+    expect(getRequestBodies(fetchMock, 'PATCH', ALIAS_URL)).toEqual([
+      { additionalVersion: null, loaded: { additionalVersionWeights } },
+    ]);
   });
 });
 

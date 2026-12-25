@@ -11,7 +11,6 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
-import type { StageSettingsInput } from './rest-stage-mappers.js';
 import { createRestStagesService } from './rest-stages-service.js';
 import { createRestStageRoutes } from './routes.js';
 
@@ -27,13 +26,20 @@ const PLAIN_STAGE: Stage = {
   tracingEnabled: false,
 };
 
-const UNCHANGED_SETTINGS: StageSettingsInput = {
-  description: '',
-  tracingEnabled: false,
-  clientCertificateId: null,
-  logging: { level: 'OFF', dataTrace: false, detailedMetrics: false },
-  throttling: { enabled: true, rateLimit: 100, burstLimit: 50 },
-  accessLog: null,
+const GUARDED_STAGE: Stage = {
+  ...PLAIN_STAGE,
+  description: 'Production',
+  tracingEnabled: true,
+  clientCertificateId: 'cert01',
+  methodSettings: {
+    '*/*': {
+      loggingLevel: 'ERROR',
+      metricsEnabled: true,
+      throttlingRateLimit: 100,
+      throttlingBurstLimit: 50,
+    },
+  },
+  accessLogSettings: { destinationArn: LOG_GROUP_ARN, format: '$context.requestId' },
 };
 
 function patchesSent() {
@@ -130,10 +136,9 @@ describe('REST stage settings', () => {
 
     // Act
     await service.updateSettings(API_ID, 'prod', {
-      ...UNCHANGED_SETTINGS,
       description: 'Production',
       tracingEnabled: true,
-      logging: { level: 'OFF', dataTrace: false, detailedMetrics: true },
+      logging: { level: 'OFF', detailedMetrics: true },
       accessLog: { destinationArn: LOG_GROUP_ARN, format: '$context.requestId' },
     });
 
@@ -157,10 +162,7 @@ describe('REST stage settings', () => {
     apiGatewayMock.on(UpdateStageCommand).resolves(PLAIN_STAGE);
 
     // Act
-    await service.updateSettings(API_ID, 'prod', {
-      ...UNCHANGED_SETTINGS,
-      throttling: { enabled: false, rateLimit: 100, burstLimit: 50 },
-    });
+    await service.updateSettings(API_ID, 'prod', { throttling: null, accessLog: null });
 
     // Assert
     expect(patchesSent()).toEqual([
@@ -178,13 +180,74 @@ describe('REST stage settings', () => {
     });
 
     // Act
-    await service.updateSettings(API_ID, 'prod', UNCHANGED_SETTINGS);
+    await service.updateSettings(API_ID, 'prod', {
+      description: '',
+      throttling: { rateLimit: 100, burstLimit: 50 },
+      accessLog: null,
+    });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
   });
 
-  it('should remove, change and add stage variables', async () => {
+  it('should keep the settings that the input leaves out, also inside a group', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(GUARDED_STAGE);
+    apiGatewayMock.on(UpdateStageCommand).resolves(GUARDED_STAGE);
+
+    // Act
+    await service.updateSettings(API_ID, 'prod', {
+      logging: { level: 'INFO' },
+      throttling: { burstLimit: 80 },
+      accessLog: { format: '{"id":"$context.requestId"}' },
+    });
+
+    // Assert
+    expect(patchesSent()).toEqual([
+      { op: 'replace', path: '/*/*/logging/loglevel', value: 'INFO' },
+      { op: 'replace', path: '/*/*/throttling/burstLimit', value: '80' },
+      { op: 'replace', path: '/accessLogSettings/format', value: '{"id":"$context.requestId"}' },
+    ]);
+  });
+
+  it.each([
+    [
+      'one limit when throttling was turned off since',
+      { throttling: { burstLimit: 80 } },
+      { '*/*': { throttlingRateLimit: -1, throttlingBurstLimit: -1 } },
+      'The throttling of the stage changed since you opened this page',
+    ],
+    [
+      'a log format when access logging was turned off since',
+      { accessLog: { format: '$context.requestId' } },
+      {},
+      'The access logging of the stage changed since you opened this page',
+    ],
+    [
+      'to turn throttling on over limits that were set since',
+      { throttling: { rateLimit: 9, burstLimit: 9 }, loaded: { throttling: false } },
+      { '*/*': { throttlingRateLimit: 100, throttlingBurstLimit: 50 } },
+      'The throttling of the stage changed since you opened this page',
+    ],
+    [
+      'a whole access log that replaced one turned off since',
+      {
+        accessLog: { destinationArn: LOG_GROUP_ARN, format: '$context.requestId' },
+        loaded: { accessLog: true },
+      },
+      {},
+      'The access logging of the stage changed since you opened this page',
+    ],
+  ])('should refuse %s', async (_case, input, methodSettings, message) => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves({ ...PLAIN_STAGE, methodSettings });
+
+    // Act and assert
+    await expect(service.updateSettings(API_ID, 'prod', input)).rejects.toThrow(message);
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
+  });
+
+  it('should remove, change and add stage variables and keep the others', async () => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves({
       ...PLAIN_STAGE,
@@ -193,7 +256,7 @@ describe('REST stage settings', () => {
     apiGatewayMock.on(UpdateStageCommand).resolves(PLAIN_STAGE);
 
     // Act
-    await service.updateVariables(API_ID, 'prod', { color: 'blue', size: 'small', shape: 'round' });
+    await service.updateVariables(API_ID, 'prod', { old: null, size: 'small', shape: 'round' });
 
     // Assert
     expect(patchesSent()).toEqual([
@@ -222,7 +285,7 @@ describe('REST stage canary', () => {
     apiGatewayMock.on(UpdateStageCommand).resolves(PLAIN_STAGE);
 
     // Act
-    await service.saveCanary(API_ID, 'prod', {
+    await service.createCanary(API_ID, 'prod', {
       percentTraffic: 10,
       stageVariableOverrides: { color: 'red' },
       useStageCache: false,
@@ -234,6 +297,57 @@ describe('REST stage canary', () => {
       { op: 'replace', path: '/canarySettings/useStageCache', value: 'false' },
       { op: 'replace', path: '/canarySettings/stageVariableOverrides/color', value: 'red' },
     ]);
+  });
+
+  it('should change only the given canary settings', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves({
+      ...PLAIN_STAGE,
+      canarySettings: {
+        percentTraffic: 30,
+        deploymentId: 'dep2',
+        stageVariableOverrides: { color: 'red', size: 'large' },
+        useStageCache: true,
+      },
+    });
+    apiGatewayMock.on(UpdateStageCommand).resolves(PLAIN_STAGE);
+
+    // Act
+    await service.updateCanary(API_ID, 'prod', { stageVariableOverrides: { color: null } });
+
+    // Assert
+    expect(patchesSent()).toEqual([
+      { op: 'remove', path: '/canarySettings/stageVariableOverrides/color' },
+    ]);
+  });
+
+  it('should not make a canary again that was promoted since the page was opened', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(PLAIN_STAGE);
+
+    // Act and assert
+    await expect(service.updateCanary(API_ID, 'prod', { percentTraffic: 20 })).rejects.toThrow(
+      'The canary of the stage changed since you opened this page',
+    );
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
+  });
+
+  it('should not write over a canary that was made since the page was opened', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves({
+      ...PLAIN_STAGE,
+      canarySettings: { percentTraffic: 5, deploymentId: 'dep2' },
+    });
+
+    // Act and assert
+    await expect(
+      service.createCanary(API_ID, 'prod', {
+        percentTraffic: 10,
+        stageVariableOverrides: {},
+        useStageCache: false,
+      }),
+    ).rejects.toThrow('The canary of the stage changed since you opened this page');
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
   });
 
   it('should promote the canary: its deployment and overrides move to the stage', async () => {
@@ -342,7 +456,6 @@ describe('REST stage routes', () => {
   it('should refuse an access log format without a request ID', async () => {
     // Act
     const response = await put('/prod/settings', {
-      ...UNCHANGED_SETTINGS,
       accessLog: { destinationArn: LOG_GROUP_ARN, format: '$context.status' },
     });
 

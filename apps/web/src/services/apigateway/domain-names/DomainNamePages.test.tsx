@@ -1,11 +1,18 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createApiSummary, createHttpStage, createRestStage } from '../apigateway-test-data';
 import type { CertificateOption } from '../../../components/certificate-options';
-import type { DomainNameDetail, DomainNameSummary } from './domain-names-types';
+import type { ApiMapping, DomainNameDetail, DomainNameSummary } from './domain-names-types';
 
 const DOMAIN_NAMES_API = '/api/apigateway/domain-names';
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c';
@@ -348,7 +355,108 @@ describe('Domain name details page', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/rest/api.example.com/mappings/shop`),
-    ).toEqual([{ apiId: 'shopid01', stage: 'prod', path: '' }]);
+    ).toEqual([
+      {
+        apiId: 'shopid01',
+        stage: 'prod',
+        path: '',
+        loaded: { apiId: 'shopid01', stage: 'dev' },
+      },
+    ]);
+  });
+
+  it('should keep the chosen stage when the mapping got another API, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
+    const [mapping] = restDetail.mappings as [ApiMapping];
+    const fetchMock = mockDomainNamesApi({
+      ...changedElsewhere({
+        read: detailPath,
+        save: `PUT ${detailPath}/mappings/shop`,
+        before: { domainName: { ...restDetail, mappings: [mapping] } },
+        after: {
+          domainName: {
+            ...restDetail,
+            mappings: [{ ...mapping, apiId: 'otherid01', apiName: 'other', stage: 'live' }],
+          },
+        },
+        saved: { body: { mappings: [mapping] } },
+      }),
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('radio', { name: /shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit API mapping' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit API mapping' }));
+    await user.click(dialog.getByRole('button', { name: /^Stage/ }));
+    await user.click(await dialog.findByRole('option', { name: 'prod' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/It is now stage live of other\./)).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: /^Stage/ })).toHaveTextContent('prod');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the API mapping shop.')).toBeVisible();
+    const target = { apiId: 'shopid01', stage: 'prod' };
+    expect(getRequestBodies(fetchMock, 'PUT', `${detailPath}/mappings/shop`)).toEqual([
+      { ...target, loaded: { apiId: 'shopid01', stage: 'dev' } },
+      { ...target, loaded: { apiId: 'otherid01', stage: 'live' } },
+    ]);
+  });
+
+  it('should rename a mapping that has no stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
+    const [mapping] = restDetail.mappings as [ApiMapping];
+    const fetchMock = mockDomainNamesApi({
+      [detailPath]: {
+        body: { domainName: { ...restDetail, mappings: [{ ...mapping, stage: '' }] } },
+      },
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('radio', { name: /shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit API mapping' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit API mapping' }));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Path' }), '-v2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the API mapping shop-v2.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${detailPath}/mappings/shop`)).toEqual([
+      { path: 'shop-v2' },
+    ]);
+  });
+
+  it('should send only the path of a mapping when its API and stage stay', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const mappingPath = `${DOMAIN_NAMES_API}/rest/api.example.com/mappings/shop`;
+    const fetchMock = mockDomainNamesApi({
+      [`PUT ${mappingPath}`]: {
+        status: 409,
+        body: errorBody('ConflictException', 'Base path already exists for this domain name'),
+      },
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('radio', { name: /shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit API mapping' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit API mapping' }));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Path' }), '-v2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Edit API mapping', {
+      header: 'Failed to update the API mapping',
+      message: 'Base path already exists for this domain name',
+    });
+    expect(getRequestBodies(fetchMock, 'PUT', mappingPath)).toEqual([{ path: 'shop-v2' }]);
   });
 
   it('should offer only HTTP APIs for an HTTP domain and refuse a bad path', async () => {
@@ -426,6 +534,7 @@ describe('Domain name details page', () => {
     const dialog = within(await screen.findByRole('dialog'));
 
     // Act
+    await user.type(dialog.getByRole('textbox', { name: /Truststore version/ }), 'v2');
     await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 
     // Assert
@@ -454,7 +563,107 @@ describe('Domain name details page', () => {
       await screen.findByText('Successfully updated domain name mtls.example.com.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/http/mtls.example.com`)).toEqual(
-      [{ certificateArn: CERTIFICATE_ARN, securityPolicy: 'TLS_1_2', mutualTls: null }],
+      [{ mutualTls: null, loaded: { mutualTls: mutualTlsDetail.mutualTls } }],
+    );
+  });
+
+  it('should keep the typed truststore version when the truststore changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/http/mtls.example.com`;
+    const elsewhere = {
+      truststoreUri: 's3://lc-apigw-truststores/new.pem',
+      truststoreVersion: '7',
+    };
+    const fetchMock = mockDomainNamesApi({
+      ...changedElsewhere({
+        read: detailPath,
+        save: `PUT ${detailPath}`,
+        before: { domainName: mutualTlsDetail },
+        after: { domainName: { ...mutualTlsDetail, mutualTls: elsewhere } },
+        saved: { body: { domainName: mutualTlsDetail } },
+      }),
+    });
+    renderApp('/apigateway/domain-names/http/mtls.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox', { name: /Truststore version/ }), 'v2');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/new\.pem in version 7 now/)).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: /Truststore version/ })).toHaveValue('v2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated domain name mtls.example.com.'),
+    ).toBeInTheDocument();
+    const typed = { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v2' };
+    expect(getRequestBodies(fetchMock, 'PUT', detailPath)).toEqual([
+      { mutualTls: typed, loaded: { mutualTls: mutualTlsDetail.mutualTls } },
+      { mutualTls: typed, loaded: { mutualTls: elsewhere } },
+    ]);
+  });
+
+  it('should keep a newer security policy that the edit dialog does not offer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newPolicyDetail = { ...restDetail, securityPolicy: 'SecurityPolicy_TLS13_1_3_2025_09' };
+    const otherArn = 'arn:aws:acm:us-east-1:000000000000:certificate/5e6f7a8b';
+    const updatePath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
+    const fetchMock = mockDomainNamesApi({
+      [updatePath]: { body: { domainName: newPolicyDetail } },
+      [`${DOMAIN_NAMES_API}/certificates`]: {
+        body: {
+          certificates: [
+            ...certificates,
+            { arn: otherArn, domainName: 'next.example.com', status: 'ISSUED' },
+          ],
+        },
+      },
+      [`PUT ${updatePath}`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'The certificate cannot be used.'),
+      },
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit domain name' }));
+
+    // Act
+    expect(
+      dialog.getByRole('radio', { name: 'SecurityPolicy_TLS13_1_3_2025_09 (current)' }),
+    ).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: /^ACM certificate/ }));
+    await user.click(await screen.findByRole('option', { name: /next\.example\.com/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Edit domain name', {
+      header: 'Failed to update domain name api.example.com',
+      message: 'The certificate cannot be used.',
+    });
+    expect(getRequestBodies(fetchMock, 'PUT', updatePath)).toEqual([{ certificateArn: otherArn }]);
+  });
+
+  it('should close the edit dialog without a request when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDomainNamesApi();
+    renderApp('/apigateway/domain-names/http/mtls.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit domain name' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Edit domain name' })).not.toBeInTheDocument(),
+    );
+    expect(getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/http/mtls.example.com`)).toEqual(
+      [],
     );
   });
 
@@ -482,7 +691,45 @@ describe('Domain name details page', () => {
       await screen.findByText('Successfully updated the resource policy of in.example.com.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${PRIVATE_DOMAIN_API}/policy`)).toEqual([
-      { policy: '{"Version":"2012-10-17"}' },
+      { policy: '{"Version":"2012-10-17"}', loaded: PRIVATE_POLICY },
+    ]);
+  });
+
+  it('should ask before it saves over a resource policy that changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typed = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow"}]}';
+    const changed = '{"Version":"2012-10-17","Statement":[{"Effect":"Deny"}]}';
+    const fetchMock = mockDomainNamesApi({
+      ...changedElsewhere({
+        read: PRIVATE_DOMAIN_API,
+        save: `PUT ${PRIVATE_DOMAIN_API}/policy`,
+        before: { domainName: privateDetail },
+        after: { domainName: { ...privateDetail, policy: changed } },
+        saved: { body: { domainName: { ...privateDetail, policy: typed } } },
+      }),
+    });
+    renderApp('/apigateway/domain-names/rest/in.example.com%2Babc123');
+    await user.click(await screen.findByRole('tab', { name: 'Resource policy' }));
+    await user.click(screen.getByRole('button', { name: 'Edit resource policy' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit resource policy' }));
+    fireEvent.change(dialog.getByLabelText('Resource policy'), { target: { value: typed } });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await dialog.findByText('The resource policy changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(dialog.getByLabelText('Resource policy')).toHaveValue(typed);
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('Successfully updated the resource policy of in.example.com.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PRIVATE_DOMAIN_API}/policy`)).toEqual([
+      { policy: typed, loaded: PRIVATE_POLICY },
+      { policy: typed, loaded: changed },
     ]);
   });
 

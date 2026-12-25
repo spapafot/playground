@@ -2,9 +2,11 @@ import {
   CreateWebFunctionRevisionCommand,
   DeleteWebFunctionRevisionCommand,
   GetWebFunctionRevisionCommand,
+  type GetWebFunctionRevisionResponse,
 } from '@aws-sdk/client-lambda-web';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
-import { toRevisionConfig, type RevisionSettings } from './web-functions-service.js';
+import { listRevisions, toRevisionConfig, type RevisionSettings } from './web-functions-service.js';
 import {
   toRevisionDetail,
   toRevisionSummary,
@@ -14,6 +16,8 @@ import {
 
 export interface CreateRevisionInput extends RevisionSettings {
   executionRoleArn: string;
+  /** The latest revision when the form opened, null for a function without one. */
+  loaded?: { latestRevisionId: string | null };
 }
 
 export async function getWebRevision(
@@ -27,16 +31,38 @@ export async function getWebRevision(
   return toRevisionDetail(revision);
 }
 
-/** Endpoints with automatic deployment start serving the new revision once it is active. */
+async function readLatestRevision(
+  context: LambdaContext,
+  functionName: string,
+): Promise<GetWebFunctionRevisionResponse | undefined> {
+  const [latest] = await listRevisions(context, functionName);
+  if (!latest) return undefined;
+  return context
+    .lambdaWeb()
+    .send(new GetWebFunctionRevisionCommand({ functionName, revisionId: latest.revisionId }));
+}
+
+/**
+ * The new revision starts from the latest one, so it keeps the settings that the form doesn't have:
+ * the KMS key, the logging and the concurrency of an environment. Endpoints with automatic
+ * deployment start serving it once it is active.
+ */
 export async function createWebRevision(
   context: LambdaContext,
   functionName: string,
   input: CreateRevisionInput,
 ): Promise<WebRevisionSummary> {
+  const latest = await readLatestRevision(context, functionName);
+  assertLoadedState(`The latest revision of ${functionName}`, input.loaded, {
+    latestRevisionId: latest?.revisionId ?? null,
+  });
+  const config = toRevisionConfig(input, input.executionRoleArn);
   const revision = await context.lambdaWeb().send(
     new CreateWebFunctionRevisionCommand({
       functionName,
-      ...toRevisionConfig(input, input.executionRoleArn),
+      ...config,
+      kmsKeyArn: latest?.kmsKeyArn,
+      serviceConfig: { ...latest?.serviceConfig, ...config.serviceConfig },
     }),
   );
   return toRevisionSummary(revision);

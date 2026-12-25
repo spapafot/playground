@@ -2,7 +2,14 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
 import type {
   BaseImage,
@@ -164,6 +171,35 @@ describe('MicroVM images', () => {
     ]);
   });
 
+  it('should send only the tags of the user and show a refused save in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsUrl = `/api/lambda/resource-tags/${encodeURIComponent(IMAGE_ARN)}`;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [tagsUrl]: { body: { tags: { team: 'vm', 'aws:x': '1' } } },
+      [`PUT ${tagsUrl}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The tag is not valid.'),
+      },
+    });
+    renderApp(`/lambda/microvm-images/${IMAGE}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: /value/i }), '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Manage tags', {
+      header: 'Failed to update the tags',
+      message: 'The tag is not valid.',
+    });
+    expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([
+      { tags: { team: 'vm2' }, loaded: { team: 'vm' } },
+    ]);
+  });
+
   it('should deactivate the selected version of an image', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -207,7 +243,42 @@ describe('MicroVM images', () => {
         environment: { GREETING: 'hi' },
         allOsCapabilities: false,
         buildRoleArn: BUILD_ROLE,
+        loaded: { latestVersion: '2.0' },
       },
+    ]);
+  });
+
+  it('should keep the form when a newer version exists, then build another one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      ...changedElsewhere({
+        read: IMAGE_URL,
+        save: `PUT ${IMAGE_URL}`,
+        before: { image },
+        after: { image: { ...image, versions: [version('3.0'), ...image.versions] } },
+      }),
+    });
+    renderApp('/lambda/microvm-images/greeter/update');
+    const description = await screen.findByRole('textbox', { name: 'Description' });
+    await user.clear(description);
+    await user.type(description, 'Mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Build new version' }));
+    expect(
+      await screen.findByText(`The latest version of ${IMAGE} changed since you opened this page`),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: '3.0' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Build new version' }));
+
+    // Assert
+    expect(await screen.findByText(`A new version of ${IMAGE} is building.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', IMAGE_URL)).toMatchObject([
+      { description: 'Mine', loaded: { latestVersion: '2.0' } },
+      { description: 'Mine', loaded: { latestVersion: '3.0' } },
     ]);
   });
 

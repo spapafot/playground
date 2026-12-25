@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createApiSummary, createRestStage } from '../apigateway-test-data';
 import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
@@ -250,13 +251,87 @@ describe('Usage plan details page', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([{ quota: null }]);
+  });
+
+  it('should open with the stored plan and send only the limit that changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = goldPlan;
+    const fetchMock = mockPlansApi({
+      [`${PLANS_API}/p1gold`]: () => ({ body: { usagePlan: stored } }),
+    });
+    renderApp('/apigateway/usage-plans/p1gold');
+    const edit = await screen.findByRole('button', { name: 'Edit' });
+    stored = { ...goldPlan, throttle: { rateLimit: 2, burstLimit: 4 }, quota: null };
+
+    // Act
+    await user.click(edit);
+    const burst = await screen.findByRole('textbox', { name: 'Burst' });
+    expect(burst).toHaveValue('4');
+    expect(screen.getByRole('checkbox', { name: 'Enable quota' })).not.toBeChecked();
+    await user.type(burst, '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([
+      { throttle: { burstLimit: 40 }, loaded: { throttle: true } },
+    ]);
+  });
+
+  it('should say what was turned off elsewhere, then save the typed limits with the other ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPlansApi({
+      ...changedElsewhere({
+        read: `${PLANS_API}/p1gold`,
+        save: `PUT ${PLANS_API}/p1gold`,
+        before: { usagePlan: goldPlan },
+        after: { usagePlan: { ...goldPlan, throttle: null, quota: null } },
+        saved: { body: { usagePlan: goldPlan } },
+      }),
+    });
+    renderApp('/apigateway/usage-plans/p1gold/edit');
+    const burst = await screen.findByRole('textbox', { name: 'Burst' });
+
+    // Act
+    await user.type(burst, '0');
+    await user.type(screen.getByRole('textbox', { name: 'Requests' }), '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(/Throttling is off now\. The quota is off now\./),
+    ).toBeInTheDocument();
+    expect(burst).toHaveValue('100');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([
       {
-        name: 'Gold',
-        description: 'Partners',
-        throttle: { rateLimit: 5, burstLimit: 10 },
-        quota: null,
+        throttle: { burstLimit: 100 },
+        quota: { limit: 1000 },
+        loaded: { throttle: true, quota: true },
+      },
+      {
+        throttle: { rateLimit: 5, burstLimit: 100 },
+        quota: { limit: 1000, period: 'DAY' },
+        loaded: { throttle: false, quota: false },
       },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPlansApi();
+    renderApp('/apigateway/usage-plans/p1gold/edit');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([]);
   });
 });

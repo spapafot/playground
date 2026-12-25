@@ -1,4 +1,4 @@
-import { errorBody, type mockApi } from './test-utils';
+import { errorBody, type mockApi, type MockApiResponse } from './test-utils';
 
 const HTTP_CONFLICT = 409;
 const HTTP_NO_CONTENT = 204;
@@ -13,7 +13,7 @@ interface ChangedElsewhereOptions {
   /** The answer after the change from elsewhere. */
   after: unknown;
   /** The answer to the second save. */
-  saved?: { status: number; body?: unknown };
+  saved?: MockApiResponse;
 }
 
 /**

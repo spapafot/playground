@@ -6,12 +6,17 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import {
+  CreateWebFunctionRevisionCommand,
+  GetWebFunctionRevisionCommand,
+} from '@aws-sdk/client-lambda-web';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive } from '../../../test/live-emulator.js';
 import { buildArchive } from '../code/code-archive.js';
 import { createLambdaLiveContext, LIVE_TEST_TIMEOUT_MS } from '../lambda-live-context.js';
+import { createWebClient } from './web-client.js';
 import type {
   WebEndpointDetail,
   WebFunctionDetail,
@@ -24,6 +29,7 @@ const s3 = live.client(
   'web-functions-s3',
   (config) => new S3Client({ ...config, forcePathStyle: true }),
 );
+const web = live.client('web', createWebClient);
 const connection = new EmulatorConnection(loadConfig());
 const bucket = live.uniqueName();
 const HTTP_OK = 200;
@@ -78,6 +84,7 @@ describeLive('Lambda Web Functions (live)', () => {
     async () => {
       const functionName = live.uniqueName();
       const path = `/lambda/web-functions/${functionName}`;
+      live.onCleanUp(() => live.deleteRolesOf(functionName));
       const { webFunction: created } = await live.expectOk<{ webFunction: WebFunctionSummary }>(
         '/lambda/web-functions',
         'POST',
@@ -180,11 +187,35 @@ describeLive('Lambda Web Functions (live)', () => {
         rateLimit: RATE_LIMIT,
         maxEnvironments: MAX_ENVIRONMENTS,
       });
+      const readEndpoint = async () =>
+        (await live.expectOk<{ endpoint: WebEndpointDetail }>(`${path}/endpoints/private`))
+          .endpoint;
+      await live.expectOk(`${path}/endpoints/private`, 'PUT', { description: 'Only this' });
+      expect(await readEndpoint()).toMatchObject({
+        authType: 'IamAuth',
+        description: 'Only this',
+        rateLimit: RATE_LIMIT,
+        maxEnvironments: MAX_ENVIRONMENTS,
+        revisionWeights: [{ revisionId, weight: 100 }],
+      });
+      await live.expectOk(`${path}/endpoints/private`, 'PUT', { description: '' });
+      expect((await readEndpoint()).description ?? '').toBe('');
+      // A split of the traffic that the page did not show is not replaced
+      const weights = [{ revisionId, weight: 100 }];
+      const refused = await live.send(`${path}/endpoints/private`, 'PUT', {
+        revisionWeights: weights,
+        loaded: { revisionWeights: [{ revisionId: 'opened-with-this', weight: 100 }] },
+      });
+      expect(refused).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      await live.expectOk(`${path}/endpoints/private`, 'PUT', {
+        revisionWeights: weights,
+        loaded: { revisionWeights: (await readEndpoint()).revisionWeights },
+      });
       // Clearing a limit in Edit endpoint removes it
       await live.expectOk(`${path}/endpoints/private`, 'PUT', {
-        authType: 'IamAuth',
-        autoDeploymentMode: 'Disabled',
-        revisionWeights: [{ revisionId, weight: 100 }],
         rateLimit: null,
         maxEnvironments: null,
       });
@@ -218,6 +249,11 @@ describeLive('Lambda Web Functions (live)', () => {
       await live.expectOk(`${path}/policy`, 'PUT', { policy });
       const saved = await live.expectOk<{ policy: string }>(`${path}/policy`);
       expect(JSON.parse(saved.policy)).toEqual(JSON.parse(policy));
+      const outdated = await live.send(`${path}/policy`, 'PUT', { policy, loaded: null });
+      expect(outdated).toMatchObject({
+        status: HTTP_CONFLICT,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
       await live.expectOk(`${path}/policy`, 'DELETE');
 
       await live.expectOk(`${path}/endpoints/private`, 'DELETE');
@@ -226,6 +262,77 @@ describeLive('Lambda Web Functions (live)', () => {
         '/lambda/web-functions',
       );
       expect(webFunctions.map((item) => item.name)).not.toContain(functionName);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the settings of the latest revision that the form does not have',
+    async () => {
+      // Arrange
+      const functionName = live.uniqueName();
+      const path = `/lambda/web-functions/${functionName}`;
+      const roleArn = await live.createRole('lambda.amazonaws.com');
+      await live.expectOk('/lambda/web-functions', 'POST', {
+        functionName,
+        s3Bucket: bucket,
+        s3Key: 'v1.zip',
+        runtime: 'nodejs24.x',
+        executionRole: { type: 'existing', roleArn },
+        endpoint: null,
+      });
+      live.onCleanUp(() => live.send(path, 'DELETE'));
+      const latestActive = () =>
+        live.waitFor('the latest revision to be active', async () => {
+          const { webFunction } = await live.expectOk<{ webFunction: WebFunctionDetail }>(path);
+          const [latest] = webFunction.revisions;
+          return latest?.state === 'Active' ? latest.revisionId : undefined;
+        });
+      const opened = await latestActive();
+      const kept = {
+        maxConcurrencyPerEnvironment: 5,
+        telemetryConfig: { loggingConfig: { logGroup: `/${functionName}/custom` } },
+      };
+      const { revisionId: madeElsewhere = '' } = await web.send(
+        new CreateWebFunctionRevisionCommand({
+          functionName,
+          buildConfig: {
+            codeConfig: { s3Object: { bucket, key: 'v1.zip' } },
+            runtimeConfig: { runtime: 'nodejs24.x' },
+          },
+          serviceConfig: { executionRoleArn: roleArn, timeoutSeconds: 30, ...kept },
+        }),
+      );
+      await live.waitFor('the other revision', async () => (await latestActive()) !== opened);
+      const settings = {
+        s3Bucket: bucket,
+        s3Key: 'v2.zip',
+        runtime: 'nodejs24.x',
+        executionRoleArn: roleArn,
+        environment: {},
+      };
+
+      // Act
+      const refused = await live.send(`${path}/revisions`, 'POST', {
+        ...settings,
+        loaded: { latestRevisionId: opened },
+      });
+      const { revision } = await live.expectOk<{ revision: { revisionId: string } }>(
+        `${path}/revisions`,
+        'POST',
+        { ...settings, loaded: { latestRevisionId: madeElsewhere } },
+      );
+
+      // Assert
+      const { serviceConfig, buildConfig } = await web.send(
+        new GetWebFunctionRevisionCommand({ functionName, revisionId: revision.revisionId }),
+      );
+      expect(refused).toMatchObject({
+        status: HTTP_CONFLICT,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(serviceConfig).toMatchObject(kept);
+      expect(buildConfig?.codeConfig?.s3Object?.key).toBe('v2.zip');
     },
     LIVE_TEST_TIMEOUT_MS,
   );

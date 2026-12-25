@@ -6,7 +6,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
   useCapacityProvider,
@@ -14,14 +14,15 @@ import {
   type CapacityProvider,
 } from './capacity-providers-api';
 import { ScalingFields } from './ScalingFields';
-import { toScaling, toScalingDraft, validateScaling } from './scaling-form';
+import { toScalingChanges, toScalingDraft, validateScaling } from './scaling-form';
 
 function EditScalingForm({ provider }: { provider: CapacityProvider }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateProvider = useUpdateCapacityProvider(provider.name);
-  const [scaling, setScaling] = useState(() => toScalingDraft(provider));
+  const [opened] = useState(() => toScalingDraft(provider));
+  const [scaling, setScaling] = useState(opened);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = validateScaling(scaling);
   const backPath = lambdaPaths.capacityProvider(provider.name);
@@ -30,7 +31,12 @@ function EditScalingForm({ provider }: { provider: CapacityProvider }) {
     event.preventDefault();
     setIsSubmitted(true);
     if (Object.keys(errors).length > 0) return;
-    updateProvider.mutate(toScaling(scaling), {
+    const changes = toScalingChanges(opened, scaling);
+    if (Object.keys(changes).length === 0) {
+      navigate(backPath);
+      return;
+    }
+    updateProvider.mutate(changes, {
       onSuccess: () => {
         notify({ type: 'success', content: `The capacity provider ${provider.name} was updated.` });
         navigate(backPath);
@@ -70,7 +76,7 @@ export function EditCapacityProviderPage() {
   const { provider: name = '' } = useParams();
   const query = useCapacityProvider(name);
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="capacity provider"
       notFound={{
@@ -80,6 +86,6 @@ export function EditCapacityProviderPage() {
       }}
     >
       {(provider) => <EditScalingForm provider={provider} />}
-    </QueryState>
+    </FormQueryState>
   );
 }

@@ -2,7 +2,14 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
 import type {
   WebEndpointDetail,
@@ -254,6 +261,71 @@ describe('WebFunctionDetailPage', () => {
     });
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeVisible();
   });
+
+  it('should keep the typed policy when it changed elsewhere, then replace it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [opened, changed, typed] = ['opened', 'changed', 'typed'].map((sid) =>
+      JSON.stringify({ Statement: [{ Sid: sid }] }),
+    ) as [string, string, string];
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      ...changedElsewhere({
+        read: `${FUNCTION_URL}/policy`,
+        save: `PUT ${FUNCTION_URL}/policy`,
+        before: { policy: opened },
+        after: { policy: changed },
+      }),
+    });
+    renderApp('/lambda/web-functions/shop?tab=permissions');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit resource-based policy' });
+    const editor = within(dialog).getByLabelText('Policy document');
+    fireEvent.change(editor, { target: { value: typed } });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(dialog).findByText(
+        'The resource-based policy changed since you opened this page',
+      ),
+    ).toBeVisible();
+    expect(within(dialog).getByLabelText('Policy document')).toHaveValue(typed);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`The resource-based policy of ${NAME} was saved.`);
+    expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/policy`)).toEqual([
+      { policy: typed, loaded: opened },
+      { policy: typed, loaded: changed },
+    ]);
+  });
+
+  it('should show a refused policy in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`${FUNCTION_URL}/policy`]: { body: { policy: null } },
+      [`PUT ${FUNCTION_URL}/policy`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The principal is not valid.'),
+      },
+    });
+    renderApp('/lambda/web-functions/shop?tab=permissions');
+    await user.click(await screen.findByRole('button', { name: 'Add policy' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Edit resource-based policy', {
+      header: 'Failed to save the policy',
+      message: 'The principal is not valid.',
+    });
+  });
 });
 
 describe('Web Function endpoints and revisions', () => {
@@ -322,7 +394,72 @@ describe('Web Function endpoints and revisions', () => {
     // Assert
     expect(await screen.findByText('The endpoint live was updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/endpoints/live`)).toEqual([
-      expect.objectContaining({ rateLimit: null, maxEnvironments: null }),
+      { rateLimit: null, maxEnvironments: null },
+    ]);
+  });
+
+  it('should send only the changed description of an endpoint', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`${FUNCTION_URL}/endpoints/live`]: { body: { endpoint } },
+      [`PUT ${FUNCTION_URL}/endpoints/live`]: { status: 204 },
+    });
+    renderApp('/lambda/web-functions/shop/endpoints/live/edit');
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Description' }), 'Shop');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The endpoint live was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/endpoints/live`)).toEqual([
+      { description: 'Shop' },
+    ]);
+  });
+
+  it('should keep the typed weights when the traffic moved elsewhere, then save them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const split = [
+      { revisionId: FIRST_REVISION, weight: 90 },
+      { revisionId: SECOND_REVISION, weight: 10 },
+    ];
+    const moved = [{ revisionId: SECOND_REVISION, weight: 100 }];
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      ...changedElsewhere({
+        read: `${FUNCTION_URL}/endpoints/live`,
+        save: `PUT ${FUNCTION_URL}/endpoints/live`,
+        before: { endpoint: { ...endpoint, revisionWeights: split } },
+        after: { endpoint: { ...endpoint, revisionWeights: moved } },
+      }),
+    });
+    renderApp('/lambda/web-functions/shop/endpoints/live/edit');
+    const [first, second] = await screen.findAllByRole('spinbutton', { name: /Weight/ });
+    fireEvent.change(first!, { target: { value: '80' } });
+    fireEvent.change(second!, { target: { value: '20' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(new RegExp(`They are now 100% to ${SECOND_REVISION}\\.`)),
+    ).toBeVisible();
+    expect(first).toHaveValue(80);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The endpoint live was updated.')).toBeVisible();
+    const typed = [
+      { revisionId: FIRST_REVISION, weight: 80 },
+      { revisionId: SECOND_REVISION, weight: 20 },
+    ];
+    expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/endpoints/live`)).toEqual([
+      { revisionWeights: typed, loaded: { revisionWeights: split } },
+      { revisionWeights: typed, loaded: { revisionWeights: moved } },
     ]);
   });
 
@@ -389,7 +526,44 @@ describe('Web Function endpoints and revisions', () => {
         timeoutSeconds: 60,
         environment: { STAGE: 'dev' },
         executionRoleArn: ROLE_ARN,
+        loaded: { latestRevisionId: SECOND_REVISION },
       },
+    ]);
+  });
+
+  it('should keep the form when a newer revision exists, then create the revision', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const thirdRevision = '00000000-0000-0000-0000-000000000003';
+    const newest = { ...detail.revisions[0]!, revisionId: thirdRevision };
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [`${FUNCTION_URL}/revisions/${SECOND_REVISION}`]: { body: { revision: latestRevision } },
+      ...changedElsewhere({
+        read: FUNCTION_URL,
+        save: `POST ${FUNCTION_URL}/revisions`,
+        before: { webFunction: detail },
+        after: { webFunction: { ...detail, revisions: [newest, ...detail.revisions] } },
+        saved: { status: 201, body: { revision: latestRevision } },
+      }),
+    });
+    renderApp('/lambda/web-functions/shop/revisions/create');
+    await user.type(await screen.findByRole('textbox', { name: 'Description' }), 'Mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create revision' }));
+    expect(
+      await screen.findByText('The latest revision changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: thirdRevision })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Create revision' }));
+
+    // Assert
+    expect(await screen.findByText(`A new revision of ${NAME} was created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', `${FUNCTION_URL}/revisions`)).toMatchObject([
+      { description: 'Mine', loaded: { latestRevisionId: SECOND_REVISION } },
+      { description: 'Mine', loaded: { latestRevisionId: thirdRevision } },
     ]);
   });
 
