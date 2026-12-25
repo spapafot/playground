@@ -33,6 +33,7 @@ import {
 import { toolsPaths } from '../tools-paths';
 import { useDeleteTarget, useSynchronizeTarget, useTarget } from '../tools-queries';
 import type { OutboundAuth, Target } from '../tools-types';
+import { isWithoutAuth } from './target-form';
 
 function configurationItems(target: Target): KeyValuePairsProps.Item[] {
   const configuration = target.configuration;
@@ -152,7 +153,7 @@ export function TargetDetailsPage() {
         </Container>
         <TargetConfiguration target={target} />
         <Container header={<Header variant="h2">Outbound Auth</Header>}>
-          {target.outboundAuth.length === 0 ? (
+          {target.outboundAuth.every((auth) => isWithoutAuth(target, auth)) ? (
             formatOutboundAuth('NONE')
           ) : (
             <SpaceBetween size="l">

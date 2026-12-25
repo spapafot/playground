@@ -6,20 +6,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
-import { ChangedAlert } from '../../components/ChangedAlert';
 import { updateFailure } from '../../components/update-failure';
-import { useRebasedForm } from '../../components/use-rebased-form';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { toolsKeys, useTarget, useUpdateTarget } from '../tools-queries';
 import type { Target } from '../tools-types';
 import {
-  rebaseTargetValues,
+  describeTarget,
+  reapplyTargetEdits,
   targetChanges,
   targetFormValues,
   validateTargetChanges,
@@ -31,14 +32,20 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateTarget = useUpdateTarget(gatewayId, target.id);
-  const { opened, values, change, replaced, reloadAfter } = useRebasedForm({
-    queryKey: toolsKeys.target(gatewayId, target.id),
-    openedWith: target,
-    toValues: targetFormValues,
-    rebase: rebaseTargetValues,
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(toolsKeys.target(gatewayId, target.id), target, targetFormValues, {
+    reapply: reapplyTargetEdits,
+    describe: describeTarget,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateTargetChanges(opened, values);
+  const errors = validateTargetChanges(values, firstOpened);
   const detailsPath = toolsPaths.target(gatewayId, target.id);
 
   function submit(event: FormEvent): void {
@@ -80,7 +87,7 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
             errors={hasSubmitted ? errors : null}
             stored={opened}
           />
-          <ChangedAlert setting="The target" replaced={replaced} />
+          {hasChanged && <ChangedFieldsAlert setting="The target" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

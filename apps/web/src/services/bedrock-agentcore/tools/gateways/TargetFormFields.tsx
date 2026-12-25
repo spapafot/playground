@@ -9,11 +9,9 @@ import Textarea from '@cloudscape-design/components/textarea';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { JsonEditor } from '../../../../components/JsonEditor';
-import { formatOutboundAuth, formatTargetType } from '../tools-format';
+import { formatTargetType } from '../tools-format';
 import type { ApiKeyLocation, Target, TargetType } from '../tools-types';
 import {
-  hasEditableAuth,
-  hasInlineSchema,
   isStoredType,
   type McpAuthType,
   type OpenApiAuthType,
@@ -42,7 +40,7 @@ function FixedSetting({ label, children }: { label: string; children: string }) 
 }
 
 function TargetConfigurationSection({ values, change, errors, stored }: TargetFormFieldsProps) {
-  const isInS3 = stored !== undefined && isStoredType(stored, values) && !hasInlineSchema(stored);
+  const isInS3 = values.isSchemaInS3;
   return (
     <Container header={<Header variant="h2">Target configuration</Header>}>
       <SpaceBetween size="l">
@@ -235,12 +233,12 @@ function ProviderFields({ values, change, errors }: TargetFormFieldsProps) {
 }
 
 function OutboundAuthSection(props: TargetFormFieldsProps) {
-  const { values, change, stored } = props;
-  if (stored && isStoredType(stored, values) && !hasEditableAuth(stored)) {
+  const { values, change } = props;
+  if (values.otherAuth !== null) {
     return (
       <Container header={<Header variant="h2">Outbound Auth configurations</Header>}>
         <FixedSetting label="Type">
-          {`${stored.outboundAuth.map(({ type }) => formatOutboundAuth(type)).join(', ')}. Playground has no form for it. It stays as it is.`}
+          {`${values.otherAuth}. Playground has no form for it. It stays as it is.`}
         </FixedSetting>
       </Container>
     );

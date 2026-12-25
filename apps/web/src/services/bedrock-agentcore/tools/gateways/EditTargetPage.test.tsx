@@ -62,6 +62,20 @@ function mockTarget(target: Target) {
   });
 }
 
+/** The target is changed elsewhere while its form is open. */
+function mockChangedTarget(opened: Target, changed: Target) {
+  return mockApi({
+    [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
+    ...changedElsewhere({
+      read: TARGET,
+      save: `PATCH ${TARGET}`,
+      before: { target: opened },
+      after: { target: changed },
+      saved: { status: 200, body: { target: changed } },
+    }),
+  });
+}
+
 async function openForm(): Promise<HTMLElement> {
   renderApp(`${DETAILS_PAGE}/edit`);
   return screen.findByRole('textbox', { name: 'Target name' });
@@ -200,16 +214,7 @@ describe('EditTargetPage', () => {
       description: 'Changed elsewhere',
       outboundAuth: [auth({ scopes: ['admin'] })],
     });
-    const fetchMock = mockApi({
-      [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
-      ...changedElsewhere({
-        read: TARGET,
-        save: `PATCH ${TARGET}`,
-        before: { target: openApiTarget() },
-        after: { target: changed },
-        saved: { status: 200, body: { target: changed } },
-      }),
-    });
+    const fetchMock = mockChangedTarget(openApiTarget(), changed);
     await openForm();
     const scopes = screen.getByRole('textbox', { name: 'Scopes' });
 
@@ -217,7 +222,7 @@ describe('EditTargetPage', () => {
     await user.clear(scopes);
     await user.type(scopes, 'read, write');
     await user.click(save());
-    await screen.findByText(/It now has: Scopes admin\. Saving again replaces that with yours\./);
+    expect(await screen.findByText('Scopes: admin')).toBeVisible();
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Scopes' })).toHaveValue('read, write');
@@ -231,6 +236,113 @@ describe('EditTargetPage', () => {
     ]);
   });
 
+  it('should save the endpoint that it shows with the new credentials, not one from elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const endpointTarget = (endpoint: string) =>
+      openApiTarget({
+        targetType: 'MCP_SERVER',
+        configuration: { ...NO_CONFIGURATION, type: 'MCP_SERVER', endpoint },
+      });
+    const opened = endpointTarget('https://seen.example.com/mcp');
+    const changed = endpointTarget('https://other.example.com/mcp');
+    const fetchMock = mockChangedTarget(opened, changed);
+    await openForm();
+    const provider = screen.getByRole('textbox', { name: 'OAuth credential provider ARN' });
+
+    // Act
+    await user.type(provider, '-2');
+    await user.click(save());
+    await screen.findByText('MCP endpoint: https://other.example.com/mcp');
+    expect(screen.getByRole('textbox', { name: 'MCP endpoint' })).toHaveValue(
+      'https://seen.example.com/mcp',
+    );
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    const outboundAuth = { type: 'OAUTH', providerArn: `${PROVIDER_ARN}-2`, scopes: ['read'] };
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET)).toEqual([
+      { outboundAuth, loaded: loadedFrom(opened) },
+      {
+        configuration: { type: 'MCP_SERVER', endpoint: 'https://seen.example.com/mcp' },
+        outboundAuth,
+        loaded: loadedFrom(changed),
+      },
+    ]);
+  });
+
+  it('should save the typed scopes over credentials that it has no fields for', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const changed = openApiTarget({ outboundAuth: [auth({ type: 'TOKEN_EXCHANGE' })] });
+    const fetchMock = mockChangedTarget(openApiTarget(), changed);
+    await openForm();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Scopes' }), ', write');
+    await user.click(save());
+    expect(await screen.findByText('Outbound Auth: Token exchange')).toBeVisible();
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET).at(-1)).toEqual({
+      outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read', 'write'] },
+      loaded: loadedFrom(changed),
+    });
+  });
+
+  it('should save the typed schema over one that was moved to S3', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const changed = openApiTarget({
+      configuration: { ...NO_CONFIGURATION, type: 'OPEN_API_SCHEMA' },
+    });
+    const fetchMock = mockChangedTarget(openApiTarget(), changed);
+    await openForm();
+
+    // Act
+    fireEvent.change(screen.getByLabelText('OpenAPI schema'), {
+      target: { value: '{"openapi":"3.1.0"}' },
+    });
+    await user.click(save());
+    expect(await screen.findByText('OpenAPI schema: An object in Amazon S3')).toBeVisible();
+    expect(screen.getByLabelText('OpenAPI schema')).toHaveValue('{"openapi":"3.1.0"}');
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET).at(-1)).toEqual({
+      configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.1.0"}' },
+      loaded: loadedFrom(changed),
+    });
+  });
+
+  it('should show the schema that replaced one in S3 elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const inS3 = openApiTarget({
+      configuration: { ...NO_CONFIGURATION, type: 'OPEN_API_SCHEMA' },
+    });
+    const fetchMock = mockChangedTarget(inS3, openApiTarget());
+    await openForm();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Scopes' }), ', write');
+    await user.click(save());
+    await screen.findByText(/changed since you opened this page/);
+    expect(screen.getByLabelText('OpenAPI schema')).toHaveValue('{\n  "openapi": "3.0.0"\n}');
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET).at(-1)).toEqual({
+      outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read', 'write'] },
+      loaded: loadedFrom(openApiTarget()),
+    });
+  });
+
   it('should save the whole target of the user when it was given another type elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -242,16 +354,7 @@ describe('EditTargetPage', () => {
       },
       outboundAuth: [],
     });
-    const fetchMock = mockApi({
-      [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
-      ...changedElsewhere({
-        read: TARGET,
-        save: `PATCH ${TARGET}`,
-        before: { target: openApiTarget() },
-        after: { target: changed },
-        saved: { status: 200, body: { target: changed } },
-      }),
-    });
+    const fetchMock = mockChangedTarget(openApiTarget(), changed);
     await openForm();
 
     // Act
@@ -259,9 +362,9 @@ describe('EditTargetPage', () => {
       target: { value: '{"openapi":"3.1.0"}' },
     });
     await user.click(save());
-    await screen.findByText(
-      /Target type MCP server; MCP endpoint https:\/\/mcp\.example\.com; Outbound auth No auth/,
-    );
+    expect(await screen.findByText('Target type: MCP server')).toBeVisible();
+    expect(screen.getByText('MCP endpoint: https://mcp.example.com')).toBeVisible();
+    expect(screen.getByText('Outbound Auth: No authorization')).toBeVisible();
     await user.click(save());
 
     // Assert

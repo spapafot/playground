@@ -190,6 +190,8 @@ describe('Target pages', () => {
         await screen.findByText('The MCP server did not respond to the tool discovery request.'),
       ).toBeVisible();
       expect(screen.getByText('https://mcp.example.com/mcp')).toBeVisible();
+      // The role is what the service stores for an MCP server without authorization
+      expect(screen.getByText('No authorization')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Synchronize' })).toBeEnabled();
     });
   });
