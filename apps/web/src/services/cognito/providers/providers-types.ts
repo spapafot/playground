@@ -21,8 +21,10 @@ export interface IdentityProviderSummary {
 }
 
 export interface IdentityProviderDetail extends IdentityProviderSummary {
-  /** Cognito's own keys (client_id, authorize_scopes, MetadataFile...), secrets included. */
+  /** Cognito's own keys (client_id, authorize_scopes, MetadataFile...) without the secrets. */
   providerDetails: Record<string, string>;
+  /** The secrets that Cognito holds: their keys, as the API gives no values. */
+  storedSecrets: ('client_secret' | 'private_key')[];
   /** User pool attribute to provider attribute, "username" included. */
   attributeMapping: Record<string, string>;
   idpIdentifiers: string[];
@@ -43,8 +45,10 @@ export interface IdentityProviderChanges {
   providerDetails?: Record<string, string | null>;
   attributeMapping?: Record<string, string>;
   idpIdentifiers?: string[];
-  /** The mapping and identifiers that the form was opened with, for those that changed. */
-  loaded?: Partial<Pick<IdentityProviderDetail, 'attributeMapping' | 'idpIdentifiers'>>;
+  /** What the form was opened with: the details with the mapping, and the identifiers. */
+  loaded?: Partial<
+    Pick<IdentityProviderDetail, 'providerDetails' | 'attributeMapping' | 'idpIdentifiers'>
+  >;
 }
 
 /** The triggers by their LambdaConfig member. */

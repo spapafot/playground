@@ -25,7 +25,7 @@ describe('QuickSetupGuidePage', () => {
   it('should show the sign-in page and the code of the chosen platform', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockGuide({ clientName: 'orders web', clientSecret: null });
+    mockGuide({ clientName: 'orders web', hasClientSecret: false });
     renderApp(GUIDE_PATH);
 
     // Act

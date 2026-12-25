@@ -81,8 +81,13 @@ describe('toAppClientDetail', () => {
     expect(detail.allowedOAuthScopes).toEqual([]);
   });
 
-  it('should answer null for a public client secret', () => {
-    expect(toAppClientDetail(createSdkClient({ ClientSecret: undefined })).clientSecret).toBeNull();
+  it('should say whether the client has a secret and never give it', () => {
+    const detail = toAppClientDetail(createSdkClient({ ClientSecret: 'client-secret-value' }));
+    const publicClient = toAppClientDetail(createSdkClient({ ClientSecret: undefined }));
+
+    expect(detail.hasClientSecret).toBe(true);
+    expect(JSON.stringify(detail)).not.toContain('client-secret-value');
+    expect(publicClient.hasClientSecret).toBe(false);
   });
 });
 

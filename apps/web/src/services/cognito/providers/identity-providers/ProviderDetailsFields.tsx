@@ -52,7 +52,15 @@ function ClientIdField({ state, errors, onChange, label }: FieldsProps & { label
 
 function ClientSecretField({ state, errors, onChange }: FieldsProps) {
   return (
-    <FormField label="Client secret" errorText={errors.clientSecret}>
+    <FormField
+      label="Client secret"
+      description={
+        state.hasStoredSecret
+          ? 'Leave this field empty to keep the current client secret.'
+          : undefined
+      }
+      errorText={errors.clientSecret}
+    >
       <Input
         type="password"
         value={state.clientSecret}
@@ -115,7 +123,10 @@ export function AppleProviderFields(props: FieldsProps) {
       </FormField>
       <FormField
         label="Private key"
-        description="Choose the .p8 key file from Apple, or paste its contents."
+        description={
+          'Choose the .p8 key file from Apple, or paste its contents.' +
+          (state.hasStoredSecret ? ' Leave the field empty to keep the current private key.' : '')
+        }
         errorText={errors.privateKey}
       >
         <SpaceBetween size="xs">

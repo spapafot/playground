@@ -316,6 +316,7 @@ async function editProviders(page) {
     page.getByRole('heading', { level: 1, name: 'Edit identity provider' }),
   );
   await page.getByLabel('Client ID', { exact: true }).fill('oidc-client-2');
+  await page.getByLabel('Client secret', { exact: true }).fill('oidc-secret-2');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Identity provider ${names.oidc} updated.`);
   await page.getByText('oidc-client-2').waitFor();

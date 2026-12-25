@@ -104,6 +104,13 @@ export const applicationsApi = {
   deleteAppClient: (poolId: string, clientId: string): Promise<void> =>
     request<void>(appClientPath(poolId, clientId), { method: 'DELETE' }),
 
+  getClientSecret: async (poolId: string, clientId: string): Promise<string | null> =>
+    (
+      await request<{ clientSecret: string | null }>(
+        `${appClientPath(poolId, clientId)}/client-secret`,
+      )
+    ).clientSecret,
+
   listClientSecrets: async (poolId: string, clientId: string): Promise<ClientSecretSummary[]> =>
     (
       await request<{ clientSecrets: ClientSecretSummary[] }>(

@@ -219,6 +219,7 @@ async function createWebClient(page) {
   await page.getByText('Authorization code grant').waitFor();
   await page.getByText('Choice-based sign-in').waitFor();
   await page.getByRole('button', { name: 'Show client secret' }).click();
+  await page.getByRole('button', { name: 'Copy Client secret' }).waitFor();
   await page.getByRole('button', { name: 'Hide client secret' }).waitFor();
   await screenshot(page, 'web-client-detail');
 }

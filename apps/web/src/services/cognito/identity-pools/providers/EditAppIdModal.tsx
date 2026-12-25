@@ -7,7 +7,7 @@ import { useNotifications } from '../../../../shell/notifications';
 import { AppIdFields } from '../fields/ProviderIdFields';
 import type { IdentityPoolDetail, SocialProviderKind } from '../identity-pool-types';
 import { identityPoolKeys, useUpdateAppId } from '../identity-pools-queries';
-import { validateAppId } from '../provider-form';
+import { type ProviderIdErrors, validateAppId } from '../provider-form';
 import { SOCIAL_PROVIDERS } from '../provider-sources';
 
 interface EditAppIdModalProps {
@@ -32,13 +32,19 @@ export function EditAppIdModal({ pool, kind, onDismiss }: EditAppIdModalProps) {
   const [values, setValues] = useState({ appId: loadedAppId, consumerSecret: '' });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { idLabel } = SOCIAL_PROVIDERS[kind];
-  const appIdError = validateAppId(kind, values.appId.trim());
+  const appId = values.appId.trim();
+  const consumerSecret = values.consumerSecret.trim();
+  const errors: ProviderIdErrors = {
+    appId: validateAppId(kind, appId),
+    consumerSecret:
+      kind === 'twitter' && appId !== loadedAppId && !consumerSecret
+        ? 'Enter the consumer secret that belongs to this consumer key.'
+        : undefined,
+  };
 
   function save(): void {
     setHasSubmitted(true);
-    if (appIdError) return;
-    const appId = values.appId.trim();
-    const consumerSecret = values.consumerSecret.trim();
+    if (errors.appId || errors.consumerSecret) return;
     if (appId === loadedAppId && !consumerSecret) {
       onDismiss();
       return;
@@ -70,7 +76,7 @@ export function EditAppIdModal({ pool, kind, onDismiss }: EditAppIdModalProps) {
       <AppIdFields
         kind={kind}
         values={values}
-        errors={hasSubmitted && appIdError ? { appId: appIdError } : {}}
+        errors={hasSubmitted ? errors : {}}
         secretDescription="Leave this field empty to keep the current consumer secret."
         secretPlaceholder="Enter a new consumer secret"
         onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}

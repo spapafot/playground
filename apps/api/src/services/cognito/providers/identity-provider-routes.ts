@@ -131,9 +131,10 @@ const samlSchema = z.object({
 const commonChanges = {
   attributeMapping: attributeMappingSchema.optional(),
   idpIdentifiers: idpIdentifiersSchema.optional(),
-  // The mapping and identifiers that the form was opened with
+  // What the form was opened with, as the provider's GET route answers it
   loaded: z
     .object({
+      providerDetails: z.record(z.string(), z.string()).optional(),
       attributeMapping: z.record(z.string(), z.string()).optional(),
       idpIdentifiers: z.array(z.string()).optional(),
     })

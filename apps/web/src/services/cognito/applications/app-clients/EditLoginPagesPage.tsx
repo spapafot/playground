@@ -102,8 +102,7 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
   const openedState = loginPagesFromDetail(appClient);
   const [state, setState] = useState<LoginPagesFormState>(openedState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const hasSecret = appClient.clientSecret !== null;
-  const validation = validateLoginPageChanges(openedState, state, hasSecret);
+  const validation = validateLoginPageChanges(openedState, state, appClient.hasClientSecret);
   const errors = hasSubmitted ? validation : NO_ERRORS;
   const detailPath = applicationsPaths.appClient(poolId, appClient.clientId);
   const failure = saveFailure(updateAppClient.error, 'Failed to update the login pages');

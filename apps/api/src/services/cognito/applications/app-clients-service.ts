@@ -172,16 +172,33 @@ export async function listAppClients(
   return appClients;
 }
 
+async function describeAppClient(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  clientId: string,
+): Promise<UserPoolClientType> {
+  const { UserPoolClient } = await client.send(
+    new DescribeUserPoolClientCommand({ UserPoolId: userPoolId, ClientId: clientId }),
+  );
+  if (!UserPoolClient) throw new Error(`DescribeUserPoolClient returned no client ${clientId}.`);
+  return UserPoolClient;
+}
+
 export async function getAppClient(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   clientId: string,
 ): Promise<AppClientDetail> {
-  const { UserPoolClient } = await client.send(
-    new DescribeUserPoolClientCommand({ UserPoolId: userPoolId, ClientId: clientId }),
-  );
-  if (!UserPoolClient) throw new Error(`DescribeUserPoolClient returned no client ${clientId}.`);
-  return toAppClientDetail(UserPoolClient);
+  return toAppClientDetail(await describeAppClient(client, userPoolId, clientId));
+}
+
+/** Null for a public client. Only "Show client secret" asks for it. */
+export async function getClientSecret(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  clientId: string,
+): Promise<string | null> {
+  return (await describeAppClient(client, userPoolId, clientId)).ClientSecret ?? null;
 }
 
 export async function createAppClient(

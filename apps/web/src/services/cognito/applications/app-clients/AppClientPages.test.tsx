@@ -306,19 +306,44 @@ describe('AppClientDetailPage', () => {
     expect(screen.getByText('Authorization code grant')).toBeInTheDocument();
   });
 
-  it('should hide the client secret until it is shown', async () => {
+  it('should load the client secret only when it is shown', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockDetail();
+    const secretUrl = applicationsApiUrls.shownSecret();
+    const fetchMock = mockDetail({
+      [secretUrl]: { body: { clientSecret: 'websecretvalue' } },
+    });
     renderApp(DETAIL_PAGE);
-    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
-    expect(screen.queryByText('websecretvalue')).not.toBeInTheDocument();
+    const showButton = await screen.findByRole('button', { name: 'Show client secret' });
+    expect(getRequestBodies(fetchMock, 'GET', secretUrl)).toHaveLength(0);
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Show client secret' }));
+    await user.click(showButton);
 
     // Assert
-    expect(screen.getByText('websecretvalue')).toBeInTheDocument();
+    expect(await screen.findByText('websecretvalue')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide client secret' }));
+    expect(screen.queryByText('websecretvalue')).not.toBeInTheDocument();
+  });
+
+  it('should say why the client secret could not be loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetail({
+      [applicationsApiUrls.shownSecret()]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The request is not valid.'),
+      },
+    });
+    renderApp(DETAIL_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Show client secret' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Failed to load the client secret: The request is not valid.'),
+    ).toBeVisible();
   });
 
   it('should add a second client secret and show its value once', async () => {
@@ -397,7 +422,7 @@ describe('AppClientDetailPage', () => {
     // Arrange
     mockDetail({
       [applicationsApiUrls.appClient()]: {
-        body: { appClient: createAppClientDetail({ clientSecret: null }) },
+        body: { appClient: createAppClientDetail({ hasClientSecret: false }) },
       },
     });
 

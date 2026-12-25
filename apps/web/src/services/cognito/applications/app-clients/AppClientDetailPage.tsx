@@ -5,6 +5,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -19,7 +20,7 @@ import { formatCognitoDateTime } from '../../cognito-format';
 import { useUserPool } from '../../cognito-queries';
 import { ClientThreatProtection } from '../../security/threat-protection/ClientThreatProtection';
 import { applicationsPaths } from '../applications-paths';
-import { useAppClient } from '../applications-queries';
+import { useAppClient, useClientSecret } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
 import { loginPageUrl } from '../login-urls';
 import { LoginPageAddress } from '../LoginPageAddress';
@@ -51,13 +52,30 @@ function ValueList({ values }: { values: readonly string[] }) {
   );
 }
 
-function ClientSecretValue({ secret }: { secret: string }) {
+/** The secret is read only while it is shown. */
+function ClientSecretValue({ poolId, clientId }: { poolId: string; clientId: string }) {
   const [isShown, setIsShown] = useState(false);
+  const secret = useClientSecret(poolId, clientId, isShown);
+
+  function renderSecret(): ReactNode {
+    if (!isShown) return SECRET_MASK;
+    if (secret.error) {
+      return (
+        <StatusIndicator type="error">
+          Failed to load the client secret: {secret.error.message}
+        </StatusIndicator>
+      );
+    }
+    return secret.data ? (
+      <CopyableValue label="Client secret" value={secret.data} />
+    ) : (
+      <StatusIndicator type="loading">Loading client secret</StatusIndicator>
+    );
+  }
+
   return (
     <SpaceBetween size="xxs">
-      <CopyableValue label="Client secret" value={secret}>
-        {isShown ? secret : SECRET_MASK}
-      </CopyableValue>
+      {renderSecret()}
       <Button variant="inline-link" onClick={() => setIsShown((shown) => !shown)}>
         {isShown ? 'Hide client secret' : 'Show client secret'}
       </Button>
@@ -81,8 +99,8 @@ function InformationContainer({
     },
     {
       label: 'Client secret',
-      value: appClient.clientSecret ? (
-        <ClientSecretValue secret={appClient.clientSecret} />
+      value: appClient.hasClientSecret ? (
+        <ClientSecretValue poolId={poolId} clientId={appClient.clientId} />
       ) : (
         EMPTY_VALUE
       ),
@@ -232,7 +250,7 @@ export function AppClientDetailPage() {
         {appClient && <LoginPagesContainer poolId={poolId} appClient={appClient} />}
         {appClient && <AttributePermissionsTable poolId={poolId} appClient={appClient} />}
         {appClient && <ClientThreatProtection poolId={poolId} clientId={clientId} />}
-        {appClient?.clientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
+        {appClient?.hasClientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
       </SpaceBetween>
     </ContentLayout>
   );

@@ -519,6 +519,15 @@ export async function updateProviderAppId(
   }
   // Twitter's secret belongs to its app ID, so one of them cannot go with a new other half
   assertLoadedState('The app ID of this identity provider', changes.loadedAppId, details.appId);
+  const isNewTwitterKey =
+    details.kind === 'twitter' && changes.appId !== undefined && changes.appId !== details.appId;
+  if (isNewTwitterKey && !changes.consumerSecret) {
+    throw requestError(
+      'InvalidParameterException',
+      'A new consumer key needs its own consumer secret.',
+      HTTP_BAD_REQUEST,
+    );
+  }
   const changed = toStoredDetails(
     { ...details, appId: changes.appId ?? details.appId, consumerSecret: changes.consumerSecret },
     pool.SupportedLoginProviders?.[SOCIAL_PROVIDER_DOMAINS.twitter],

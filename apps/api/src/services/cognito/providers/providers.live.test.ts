@@ -156,6 +156,8 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       });
 
       expect(apple.providerDetails).toMatchObject({ team_id: 'TEAMID1234', key_id: 'KEYID12345' });
+      expect(apple.providerDetails).not.toHaveProperty('private_key');
+      expect(apple.storedSecrets).toEqual(['private_key']);
     });
 
     it('should create an OIDC provider with manual endpoints and identifiers', async () => {
@@ -224,9 +226,10 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       const google = await getProvider('Google');
       expect(google.providerDetails).toMatchObject({
         client_id: 'gid2',
-        client_secret: 'gsecret2',
         authorize_scopes: 'openid',
       });
+      expect(google.providerDetails).not.toHaveProperty('client_secret');
+      expect(google.storedSecrets).toEqual(['client_secret']);
       expect(google.providerDetails.token_url).toMatch(/^https:\/\/www\.googleapis\.com/);
       expect(google.attributeMapping).toEqual({ username: 'sub', name: 'name' });
     });

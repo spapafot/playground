@@ -63,16 +63,29 @@ beforeEach(() => {
 describe('app client routes', () => {
   it('should answer 201 with the created client', async () => {
     cognitoMock.on(CreateUserPoolClientCommand).resolves({
-      UserPoolClient: { ClientId: 'abc', ClientName: 'lc-cog-apps-web' },
+      UserPoolClient: { ClientId: 'abc', ClientName: 'lc-cog-apps-web', ClientSecret: 'hidden' },
     });
 
     const response = await call(`${POOL_PATH}/app-clients`, 'POST', {
       clientName: 'lc-cog-apps-web',
-      generateSecret: false,
+      generateSecret: true,
     });
 
     expect(response.status).toBe(201);
-    expect(response.body).toMatchObject({ appClient: { clientId: 'abc', clientSecret: null } });
+    expect(response.body).toMatchObject({ appClient: { clientId: 'abc', hasClientSecret: true } });
+    expect(JSON.stringify(response.body)).not.toContain('hidden');
+  });
+
+  it('should answer the client secret only to its own route', async () => {
+    cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+      UserPoolClient: { ClientId: 'abc', ClientName: 'lc-cog-apps-web', ClientSecret: 'hidden' },
+    });
+
+    const detail = await call(`${POOL_PATH}/app-clients/abc`, 'GET');
+    const secret = await call(`${POOL_PATH}/app-clients/abc/client-secret`, 'GET');
+
+    expect(JSON.stringify(detail.body)).not.toContain('hidden');
+    expect(secret.body).toEqual({ clientSecret: 'hidden' });
   });
 
   it.each([

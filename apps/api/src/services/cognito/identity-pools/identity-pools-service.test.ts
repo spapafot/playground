@@ -216,12 +216,24 @@ describe('roles', () => {
 });
 
 describe('providers', () => {
-  it('should keep the Twitter secret when only the consumer key changes', async () => {
-    await updateProviderAppId(identity, POOL_ID, 'api.twitter.com', { appId: 'new' });
+  it('should refuse a new Twitter consumer key without its own secret', async () => {
+    const save = updateProviderAppId(identity, POOL_ID, 'api.twitter.com', { appId: 'new' });
+
+    await expect(save).rejects.toMatchObject({
+      message: 'A new consumer key needs its own consumer secret.',
+    });
+    expect(identityMock.commandCalls(UpdateIdentityPoolCommand)).toHaveLength(0);
+  });
+
+  it('should save a new Twitter consumer key with its secret', async () => {
+    await updateProviderAppId(identity, POOL_ID, 'api.twitter.com', {
+      appId: 'new',
+      consumerSecret: 'new-secret',
+    });
 
     expect(identityMock.commandCalls(UpdateIdentityPoolCommand)[0]?.args[0].input).toMatchObject({
       AllowClassicFlow: true,
-      SupportedLoginProviders: { 'api.twitter.com': 'new;secret' },
+      SupportedLoginProviders: { 'api.twitter.com': 'new;new-secret' },
       CognitoIdentityProviders: POOL.CognitoIdentityProviders,
     });
   });

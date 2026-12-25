@@ -27,8 +27,8 @@ export interface AppClientSummary {
 export interface AppClientDetail {
   clientId: string;
   clientName: string;
-  /** Null for a public client (single-page and mobile apps). */
-  clientSecret: string | null;
+  /** False for a public client (single-page and mobile apps). */
+  hasClientSecret: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
   explicitAuthFlows: string[];
@@ -89,7 +89,7 @@ export function toAppClientDetail(appClient: UserPoolClientType): AppClientDetai
   return {
     clientId: appClient.ClientId ?? '',
     clientName: appClient.ClientName ?? '',
-    clientSecret: appClient.ClientSecret ?? null,
+    hasClientSecret: Boolean(appClient.ClientSecret),
     creationDate: isoDate(appClient.CreationDate),
     lastModifiedDate: isoDate(appClient.LastModifiedDate),
     explicitAuthFlows: appClient.ExplicitAuthFlows ?? [],

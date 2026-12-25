@@ -37,6 +37,8 @@ export const applicationsKeys = {
   /** Its secrets sit under it, so invalidating a client refreshes them too. */
   appClient: (poolId: string, clientId: string) =>
     cognitoKeys.poolPart(poolId, 'app-clients', clientId),
+  clientSecret: (poolId: string, clientId: string) =>
+    cognitoKeys.poolPart(poolId, 'app-clients', clientId, 'client-secret'),
   clientSecrets: (poolId: string, clientId: string) =>
     cognitoKeys.poolPart(poolId, 'app-clients', clientId, 'secrets'),
   identityProviderOptions: (poolId: string) =>
@@ -68,6 +70,20 @@ export function useAppClient(
   return useQuery<AppClientDetail, ApiError>({
     queryKey: applicationsKeys.appClient(poolId, clientId),
     queryFn: () => applicationsApi.getAppClient(poolId, clientId),
+  });
+}
+
+/** Read only while the page shows it, and not kept afterwards. */
+export function useClientSecret(
+  poolId: string,
+  clientId: string,
+  isShown: boolean,
+): UseQueryResult<string | null, ApiError> {
+  return useQuery<string | null, ApiError>({
+    queryKey: applicationsKeys.clientSecret(poolId, clientId),
+    queryFn: () => applicationsApi.getClientSecret(poolId, clientId),
+    enabled: isShown,
+    gcTime: 0,
   });
 }
 

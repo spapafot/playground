@@ -6,7 +6,7 @@ import Input from '@cloudscape-design/components/input';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
@@ -45,6 +45,8 @@ interface IdentityProviderFormProps {
   poolId: string;
   mode: 'create' | 'edit';
   initialState: ProviderFormState;
+  /** For an edit: the provider as the form knows it, newer than what it was opened with. */
+  storedState?: ProviderFormState;
   /** Social types the pool already has: Cognito allows one provider of each. */
   takenTypes?: readonly string[];
   isSubmitting: boolean;
@@ -53,6 +55,8 @@ interface IdentityProviderFormProps {
   issuerError?: string;
   /** Why the last save was refused, when no field explains it. */
   failure?: FailureMessage;
+  /** Shown above the buttons. */
+  notice?: ReactNode;
   onSubmit: (state: ProviderFormState) => void;
   onCancel: () => void;
 }
@@ -116,11 +120,13 @@ export function IdentityProviderForm({
   poolId,
   mode,
   initialState,
+  storedState = initialState,
   takenTypes = [],
   isSubmitting,
   nameError,
   issuerError,
   failure,
+  notice,
   onSubmit,
   onCancel,
 }: IdentityProviderFormProps) {
@@ -130,7 +136,7 @@ export function IdentityProviderForm({
   const isEdit = mode === 'edit';
   const [openedState] = useState(initialState);
   const formErrors = isEdit
-    ? validateProviderChanges(openedState, state)
+    ? validateProviderChanges(openedState, state, storedState)
     : validateProviderForm(state);
   const validation = hasSubmitted ? formErrors : NO_FORM_ERRORS;
   const errors = {
@@ -257,13 +263,14 @@ export function IdentityProviderForm({
             <AttributeMappingEditor
               providerType={state.providerType}
               mappings={state.mappings}
-              usernameMapping={state.usernameMapping}
+              usernameMapping={storedState.usernameMapping}
               attributes={mappableAttributes(userPool.data?.schemaAttributes ?? [])}
               attributesLoading={userPool.isPending}
               errors={errors.mappings}
               onChange={(mappings) => update({ mappings })}
             />
           </Container>
+          {notice}
           {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>

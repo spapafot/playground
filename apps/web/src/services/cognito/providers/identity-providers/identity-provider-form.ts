@@ -43,6 +43,8 @@ export interface ProviderFormState {
   mappings: AttributeMappingRow[];
   /** The provider attribute Cognito maps to the user name; kept on save, shown read-only. */
   usernameMapping: string | null;
+  /** Whether Cognito holds a client secret or private key, which an empty field keeps. */
+  hasStoredSecret: boolean;
 }
 
 interface MappingErrors {
@@ -120,6 +122,7 @@ export function initialFormState(providerType: ProviderType = 'Google'): Provide
     identifiers: [],
     mappings: [],
     usernameMapping: null,
+    hasStoredSecret: false,
   };
 }
 
@@ -137,11 +140,9 @@ export function fromIdentityProvider(
     ...initialFormState(providerType),
     providerName: provider.providerName,
     clientId: value('client_id'),
-    clientSecret: value('client_secret'),
     authorizeScopes: value('authorize_scopes'),
     teamId: value('team_id'),
     keyId: value('key_id'),
-    privateKey: value('private_key'),
     attributesRequestMethod: details.attributes_request_method === 'POST' ? 'POST' : 'GET',
     setupMethod: hasEndpoints ? 'manual' : 'issuer',
     issuerUrl: value('oidc_issuer'),
@@ -157,6 +158,7 @@ export function fromIdentityProvider(
       .filter(([attribute]) => attribute !== USERNAME_ATTRIBUTE)
       .map(([userPoolAttribute, providerAttribute]) => ({ userPoolAttribute, providerAttribute })),
     usernameMapping: provider.attributeMapping[USERNAME_ATTRIBUTE] ?? null,
+    hasStoredSecret: provider.storedSecrets.length > 0,
   };
 }
 
@@ -276,12 +278,36 @@ export function validateProviderForm(state: ProviderFormState): ProviderFormErro
   };
 }
 
-/** The errors in what the user changed. Stored settings must not block another change. */
+/** A stored secret belongs to its client or key, so an empty field cannot keep it for another. */
+function validateKeptSecret(
+  stored: ProviderFormState,
+  edited: ProviderFormState,
+): Pick<ProviderFormErrors, 'clientSecret' | 'privateKey'> {
+  const isOther = (field: 'clientId' | 'teamId' | 'keyId') =>
+    edited[field].trim() !== stored[field];
+  if (!stored.hasStoredSecret) return {};
+  if (edited.providerType === 'SignInWithApple') {
+    const needsKey = !edited.privateKey.trim() && (isOther('teamId') || isOther('keyId'));
+    return needsKey
+      ? { privateKey: 'Enter the private key that belongs to this team ID and key ID.' }
+      : {};
+  }
+  return !edited.clientSecret.trim() && isOther('clientId')
+    ? { clientSecret: 'Enter the client secret that belongs to this client ID.' }
+    : {};
+}
+
+/**
+ * The errors in what the user changed. Stored settings must not block another change. `stored` is
+ * the provider as the form knows it, which is newer than `opened` after a change elsewhere.
+ */
 export function validateProviderChanges(
   opened: ProviderFormState,
   edited: ProviderFormState,
+  stored: ProviderFormState = opened,
 ): ProviderFormErrors {
-  const { identifiers, mappings, ...fields } = validateProviderForm(edited);
+  const { identifiers, mappings, ...formErrors } = validateProviderForm(edited);
+  const fields = { ...formErrors, clientSecret: undefined, privateKey: undefined };
   // Another way to set the provider up needs its fields, also those that are still empty
   const hasSameSetup =
     opened.setupMethod === edited.setupMethod && opened.metadataSource === edited.metadataSource;
@@ -290,6 +316,7 @@ export function validateProviderChanges(
   );
   return {
     ...(hasSameSetup ? errorsOfChanges(fields, { ...opened }, { ...edited }) : fields),
+    ...validateKeptSecret(stored, edited),
     identifiers: identifiers.map((error, index) =>
       opened.identifiers.includes(edited.identifiers[index] ?? '') ? undefined : error,
     ),
@@ -388,33 +415,49 @@ function toChangedDetails(
   return changes.length === 0 ? undefined : Object.fromEntries(changes);
 }
 
-/** What the user changed since the form was opened, or undefined for no change. */
+/** The details and the mapping: what the form shows and `from` does not have. */
+function toUnitChanges(
+  from: ProviderFormState,
+  edited: ProviderFormState,
+): Pick<IdentityProviderChanges, 'providerDetails' | 'attributeMapping'> | undefined {
+  const providerDetails = toChangedDetails(from, edited);
+  const mapping = changesSince(
+    { attributeMapping: toProviderInput(from).attributeMapping },
+    { attributeMapping: toProviderInput(edited).attributeMapping },
+  );
+  return providerDetails || mapping
+    ? { ...(providerDetails ? { providerDetails } : {}), ...mapping }
+    : undefined;
+}
+
+/**
+ * What the user changed since the form was opened, or undefined for no change. The details and
+ * the mapping are one unit: they go with `current`, the provider as the form knows it, and after a
+ * change elsewhere the whole unit becomes what the form shows.
+ */
 export function toProviderChanges(
   opened: ProviderFormState,
   edited: ProviderFormState,
+  current: IdentityProviderDetail,
 ): IdentityProviderChanges | undefined {
-  const providerDetails = toChangedDetails(opened, edited);
-  const { attributeMapping, idpIdentifiers } = toProviderInput(opened);
-  const editedInput = toProviderInput(edited);
-  const lists = changesSince(
-    { attributeMapping, idpIdentifiers },
-    {
-      attributeMapping: editedInput.attributeMapping,
-      idpIdentifiers: editedInput.idpIdentifiers,
-    },
+  const { providerType } = edited;
+  const unit =
+    toUnitChanges(opened, edited) &&
+    toUnitChanges(fromIdentityProvider(current, providerType), edited);
+  const { idpIdentifiers } = toProviderInput(opened);
+  const identifiers = changesSince(
+    { idpIdentifiers },
+    { idpIdentifiers: toProviderInput(edited).idpIdentifiers },
   );
-  if (!providerDetails && !lists) return undefined;
+  if (!unit && !identifiers) return undefined;
+  const { providerDetails, attributeMapping } = current;
   return {
-    providerType: edited.providerType,
-    ...(providerDetails ? { providerDetails } : {}),
-    ...(lists
-      ? {
-          ...lists,
-          loaded: {
-            ...(lists.attributeMapping ? { attributeMapping } : {}),
-            ...(lists.idpIdentifiers ? { idpIdentifiers } : {}),
-          },
-        }
-      : {}),
+    providerType,
+    ...unit,
+    ...identifiers,
+    loaded: {
+      ...(unit ? { providerDetails, attributeMapping } : {}),
+      ...(identifiers ? { idpIdentifiers } : {}),
+    },
   };
 }

@@ -257,6 +257,7 @@ async function addAndDeleteProvider(page) {
   await page.getByRole('button', { name: 'Edit identity provider details' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit Consumer key' });
   await dialog.getByRole('textbox', { name: 'Consumer key' }).fill('smoke-key-2');
+  await dialog.getByRole('textbox', { name: 'Consumer secret' }).fill('smoke-secret-2');
   await screenshot(page, 'edit-consumer-key');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, 'Consumer key updated.');

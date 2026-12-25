@@ -2,6 +2,8 @@ import Alert from '@cloudscape-design/components/alert';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
@@ -9,6 +11,7 @@ import { useNotifications } from '../../../../shell/notifications';
 import { EditFormLoader } from '../../EditFormLoader';
 import { providersPaths } from '../providers-paths';
 import {
+  providersKeys,
   useCreateIdentityProvider,
   useIdentityProvider,
   useIdentityProviders,
@@ -127,6 +130,10 @@ function EditIdentityProviderForm({
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateProvider = useUpdateIdentityProvider(poolId, provider.providerName);
+  const loaded = useLoadedState(
+    providersKeys.identityProvider(poolId, provider.providerName),
+    provider,
+  );
   const openedState = fromIdentityProvider(provider, providerType);
   const issuerError =
     providerType === 'OIDC'
@@ -138,12 +145,13 @@ function EditIdentityProviderForm({
   const detailPath = providersPaths.provider(poolId, provider.providerName);
 
   function save(state: ProviderFormState): void {
-    const changes = toProviderChanges(openedState, state);
+    const changes = toProviderChanges(openedState, state, loaded.state);
     if (!changes) {
       navigate(detailPath);
       return;
     }
     updateProvider.mutate(changes, {
+      onError: (error) => loaded.reloadAfter(error),
       onSuccess: () => {
         notify({
           type: 'success',
@@ -164,7 +172,16 @@ function EditIdentityProviderForm({
       failure={
         issuerError
           ? undefined
-          : dialogFailure(updateProvider.error, 'Failed to update identity provider')
+          : saveFailure(updateProvider.error, 'Failed to update identity provider')
+      }
+      storedState={fromIdentityProvider(loaded.state, providerType)}
+      notice={
+        loaded.hasChanged && (
+          <ChangedElsewhereAlert setting={`The identity provider ${provider.providerName}`}>
+            Save again to replace its settings and its attribute mapping with the ones on this page,
+            or cancel to see them. A secret that you do not enter here stays as it is.
+          </ChangedElsewhereAlert>
+        )
       }
       onSubmit={save}
       onCancel={() => navigate(detailPath)}

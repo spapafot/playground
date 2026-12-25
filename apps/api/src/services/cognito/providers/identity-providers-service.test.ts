@@ -9,8 +9,8 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   listIdentityProviders,
-  mergeAttributeMapping,
   mergeProviderDetails,
+  replaceAttributeMapping,
   toIdentityProviderDetail,
   toPemCertificate,
   updateIdentityProvider,
@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 describe('toIdentityProviderDetail', () => {
-  it('should map the provider with ISO dates and its details as stored', () => {
+  it('should map the provider with ISO dates and its details without the secret', () => {
     // Act
     const detail = toIdentityProviderDetail(createGoogleProvider());
 
@@ -58,10 +58,27 @@ describe('toIdentityProviderDetail', () => {
       providerType: 'Google',
       creationDate: '2026-11-20T10:00:00.000Z',
       lastModifiedDate: '2026-11-20T11:00:00.000Z',
-      providerDetails: expect.objectContaining({ client_secret: 'gsecret' }) as unknown,
+      providerDetails: {
+        client_id: 'gid',
+        authorize_scopes: 'profile email openid',
+        authorize_url: 'https://accounts.google.com/o/oauth2/v2/auth',
+        token_url: 'https://www.googleapis.com/oauth2/v4/token',
+      },
+      storedSecrets: ['client_secret'],
       attributeMapping: { username: 'sub', email: 'email' },
       idpIdentifiers: [],
     });
+  });
+
+  it('should name the private key of Sign in with Apple and not give it', () => {
+    const detail = toIdentityProviderDetail({
+      ProviderName: 'SignInWithApple',
+      ProviderType: 'SignInWithApple',
+      ProviderDetails: { client_id: 'com.example', key_id: 'KEY', private_key: 'pem' },
+    });
+
+    expect(detail.providerDetails).toEqual({ client_id: 'com.example', key_id: 'KEY' });
+    expect(detail.storedSecrets).toEqual(['private_key']);
   });
 
   it('should fill in empty values for a provider without details, mapping or dates', () => {
@@ -129,39 +146,24 @@ describe('mergeProviderDetails', () => {
   });
 });
 
-describe('mergeAttributeMapping', () => {
+describe('replaceAttributeMapping', () => {
   it('should keep the stored username mapping when the change leaves it out', () => {
     // Act
-    const merged = mergeAttributeMapping({ username: 'email', name: 'name' }, { email: 'email' });
+    const mapping = replaceAttributeMapping(
+      { username: 'email', name: 'name' },
+      { email: 'email' },
+    );
 
     // Assert
-    expect(merged).toEqual({ username: 'email', email: 'email' });
+    expect(mapping).toEqual({ username: 'email', email: 'email' });
   });
 
   it('should send the change as it is when the provider has no username mapping', () => {
     // Act
-    const merged = mergeAttributeMapping({ email: 'mail' }, { name: 'displayName' });
+    const mapping = replaceAttributeMapping({ email: 'mail' }, { name: 'displayName' });
 
     // Assert
-    expect(merged).toEqual({ name: 'displayName' });
-  });
-
-  it('should change only what the user changed since the form was opened', () => {
-    // Act
-    const merged = mergeAttributeMapping(
-      { username: 'sub', email: 'mail2', nickname: 'nick', name: 'name' },
-      { email: 'mail', name: 'displayName', gender: 'gender' },
-      { username: 'sub', email: 'mail', name: 'name', locale: 'locale' },
-    );
-
-    // Assert
-    expect(merged).toEqual({
-      username: 'sub',
-      email: 'mail2',
-      nickname: 'nick',
-      name: 'displayName',
-      gender: 'gender',
-    });
+    expect(mapping).toEqual({ name: 'displayName' });
   });
 });
 
@@ -281,34 +283,73 @@ describe('updateIdentityProvider', () => {
     });
   });
 
-  it('should keep the identifiers and the mapping that were changed elsewhere', async () => {
-    // Arrange
-    cognitoMock.on(DescribeIdentityProviderCommand).resolves({
-      IdentityProvider: createGoogleProvider({
-        AttributeMapping: { username: 'sub', email: 'email', nickname: 'nick' },
-        IdpIdentifiers: ['one', 'elsewhere'],
-      }),
-    });
-    cognitoMock
-      .on(UpdateIdentityProviderCommand)
-      .resolves({ IdentityProvider: createGoogleProvider() });
+  describe('with the state that the form was opened with', () => {
+    const { client_secret: secret, ...openedDetails } =
+      createGoogleProvider().ProviderDetails ?? {};
+    const openedMapping = { username: 'sub', email: 'email' };
+    const loaded = { providerDetails: openedDetails, attributeMapping: openedMapping };
 
-    // Act
-    await updateIdentityProvider(client, POOL_ID, 'Google', {
-      providerType: 'Google',
-      providerDetails: { client_id: 'gid2' },
-      attributeMapping: { email: 'email', name: 'name' },
-      idpIdentifiers: ['two'],
-      loaded: { attributeMapping: { email: 'email' }, idpIdentifiers: ['one'] },
+    function mockStored(overrides: Partial<IdentityProviderType>): void {
+      cognitoMock
+        .on(DescribeIdentityProviderCommand)
+        .resolves({ IdentityProvider: createGoogleProvider(overrides) });
+      cognitoMock
+        .on(UpdateIdentityProviderCommand)
+        .resolves({ IdentityProvider: createGoogleProvider() });
+    }
+
+    function sentInput() {
+      return cognitoMock.commandCalls(UpdateIdentityProviderCommand)[0]?.args[0].input;
+    }
+
+    it.each<[string, Partial<IdentityProviderType>]>([
+      ['mapping', { AttributeMapping: { ...openedMapping, nickname: 'nick' } }],
+      ['client', { ProviderDetails: { ...openedDetails, client_id: 'x', client_secret: 'y' } }],
+    ])('should refuse new scopes when the %s changed elsewhere', async (_case, stored) => {
+      mockStored(stored);
+
+      const update = updateIdentityProvider(client, POOL_ID, 'Google', {
+        providerType: 'Google',
+        providerDetails: { authorize_scopes: 'openid' },
+        loaded,
+      });
+
+      await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(sentInput()).toBeUndefined();
     });
 
-    // Assert
-    expect(cognitoMock.commandCalls(UpdateIdentityProviderCommand)[0]?.args[0].input).toEqual({
-      UserPoolId: POOL_ID,
-      ProviderName: 'Google',
-      ProviderDetails: { ...createGoogleProvider().ProviderDetails, client_id: 'gid2' },
-      AttributeMapping: { username: 'sub', email: 'email', nickname: 'nick', name: 'name' },
-      IdpIdentifiers: ['elsewhere', 'two'],
+    it('should keep a secret that was rotated and an identifier that was added elsewhere', async () => {
+      const details = { ...openedDetails, client_secret: 'rotated' };
+      mockStored({ ProviderDetails: details, IdpIdentifiers: ['one', 'elsewhere'] });
+
+      await updateIdentityProvider(client, POOL_ID, 'Google', {
+        providerType: 'Google',
+        providerDetails: { authorize_scopes: 'openid' },
+        idpIdentifiers: ['two'],
+        loaded: { ...loaded, idpIdentifiers: ['one'] },
+      });
+
+      expect(secret).toBe('gsecret');
+      expect(sentInput()).toMatchObject({
+        ProviderDetails: { ...details, authorize_scopes: 'openid' },
+        IdpIdentifiers: ['elsewhere', 'two'],
+      });
+    });
+
+    it('should refuse a new client ID that would go with the stored secret', async () => {
+      mockStored({});
+
+      const update = updateIdentityProvider(client, POOL_ID, 'Google', {
+        providerType: 'Google',
+        providerDetails: { client_id: 'gid2' },
+        loaded,
+      });
+
+      await expect(update).rejects.toMatchObject({
+        name: 'VALIDATION_ERROR',
+        message: 'A new client_id needs its own client_secret.',
+      });
+      expect(sentInput()).toBeUndefined();
     });
   });
 

@@ -10,7 +10,7 @@ import {
   type ProviderDescription,
   UpdateIdentityProviderCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import { ProvidersRequestError } from './providers-errors.js';
 
 /** ListIdentityProviders takes at most 60 per page. */
@@ -39,9 +39,19 @@ export interface IdentityProviderSummary {
   lastModifiedDate: string | null;
 }
 
+/** Each secret with the details that it belongs to: it does not work with another client or key. */
+const SECRET_OWNERS = {
+  client_secret: ['client_id'],
+  private_key: ['team_id', 'key_id'],
+} as const;
+type SecretKey = keyof typeof SECRET_OWNERS;
+const SECRET_KEYS = Object.keys(SECRET_OWNERS) as SecretKey[];
+
 export interface IdentityProviderDetail extends IdentityProviderSummary {
-  /** Cognito's own keys (client_id, authorize_scopes, MetadataFile...), secrets included. */
+  /** Cognito's own keys (client_id, authorize_scopes, MetadataFile...) without the secrets. */
   providerDetails: Record<string, string>;
+  /** The secrets that Cognito holds. No answer gives their values. */
+  storedSecrets: SecretKey[];
   /** User pool attribute to provider attribute. */
   attributeMapping: Record<string, string>;
   idpIdentifiers: string[];
@@ -63,8 +73,15 @@ export interface IdentityProviderChanges {
   /** Without "username": the stored username mapping is kept. */
   attributeMapping?: Record<string, string>;
   idpIdentifiers?: string[];
-  /** The mapping and identifiers that the form was opened with; without them they are replaced. */
-  loaded?: { attributeMapping?: Record<string, string>; idpIdentifiers?: string[] };
+  /**
+   * What the form was opened with, as the detail answers it. The details and the mapping are one
+   * unit, which must still be the same; the identifiers tell what the user changed in them.
+   */
+  loaded?: {
+    providerDetails?: Record<string, string>;
+    attributeMapping?: Record<string, string>;
+    idpIdentifiers?: string[];
+  };
 }
 
 function isoDate(date: Date | undefined): string | null {
@@ -82,10 +99,18 @@ export function toIdentityProviderSummary(
   };
 }
 
+function withoutSecrets(details: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(details).filter(([key]) => !Object.hasOwn(SECRET_OWNERS, key)),
+  );
+}
+
 export function toIdentityProviderDetail(provider: IdentityProviderType): IdentityProviderDetail {
+  const details = provider.ProviderDetails ?? {};
   return {
     ...toIdentityProviderSummary(provider),
-    providerDetails: provider.ProviderDetails ?? {},
+    providerDetails: withoutSecrets(details),
+    storedSecrets: SECRET_KEYS.filter((key) => details[key]),
     attributeMapping: provider.AttributeMapping ?? {},
     idpIdentifiers: provider.IdpIdentifiers ?? [],
   };
@@ -117,25 +142,32 @@ export function mergeProviderDetails(
   return merged;
 }
 
-/**
- * The stored mapping with only those attributes changed that the user mapped, edited or removed
- * since the form was opened with `loaded`. The username mapping stays unless the form sets one.
- */
-export function mergeAttributeMapping(
+/** The form's mapping. The username mapping, which it cannot change, stays unless it sets one. */
+export function replaceAttributeMapping(
   stored: Record<string, string>,
   desired: Record<string, string>,
-  loaded: Record<string, string> = stored,
 ): Record<string, string> {
-  const merged = { ...stored };
-  for (const attribute of Object.keys(loaded)) {
-    if (attribute !== USERNAME_ATTRIBUTE && !Object.hasOwn(desired, attribute)) {
-      delete merged[attribute];
+  const username = stored[USERNAME_ATTRIBUTE];
+  return { ...(username === undefined ? {} : { [USERNAME_ATTRIBUTE]: username }), ...desired };
+}
+
+/** Refuses a new client or key that would go with the stored secret of the old one. */
+function assertSecretsBelong(
+  stored: Record<string, string>,
+  changes: Record<string, string | null | undefined>,
+): void {
+  for (const secret of SECRET_KEYS) {
+    if (!stored[secret] || changes[secret]) continue;
+    const newOwners = SECRET_OWNERS[secret].filter(
+      (owner) => changes[owner] !== undefined && changes[owner] !== stored[owner],
+    );
+    if (newOwners.length > 0) {
+      throw new ProvidersRequestError(
+        'VALIDATION_ERROR',
+        `A new ${newOwners.join(' and ')} needs its own ${secret}.`,
+      );
     }
   }
-  for (const [attribute, source] of Object.entries(desired)) {
-    if (loaded[attribute] !== source) merged[attribute] = source;
-  }
-  return merged;
 }
 
 /** GetSigningCertificate answers the bare base64 DER; the console offers it as a .crt (PEM). */
@@ -224,6 +256,13 @@ export async function updateIdentityProvider(
   }
   const { providerDetails, attributeMapping, idpIdentifiers, loaded } = changes;
   const storedDetails = stored.ProviderDetails ?? {};
+  const storedMapping = stored.AttributeMapping ?? {};
+  if (providerDetails ?? attributeMapping) {
+    const subject = `The identity provider ${providerName}`;
+    assertLoadedState(subject, loaded?.providerDetails, withoutSecrets(storedDetails));
+    assertLoadedState(subject, loaded?.attributeMapping, storedMapping);
+  }
+  assertSecretsBelong(storedDetails, providerDetails ?? {});
   const details = mergeProviderDetails(storedDetails, providerDetails ?? {});
   const storedIdentifiers = stored.IdpIdentifiers ?? [];
   const { IdentityProvider } = await client.send(
@@ -232,12 +271,7 @@ export async function updateIdentityProvider(
       ProviderName: providerName,
       ProviderDetails: isDeepStrictEqual(details, storedDetails) ? undefined : details,
       AttributeMapping:
-        attributeMapping &&
-        mergeAttributeMapping(
-          stored.AttributeMapping ?? {},
-          attributeMapping,
-          loaded?.attributeMapping,
-        ),
+        attributeMapping && replaceAttributeMapping(storedMapping, attributeMapping),
       IdpIdentifiers:
         idpIdentifiers &&
         applyListEdit(

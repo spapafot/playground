@@ -23,6 +23,8 @@ const poolUrl = cognitoApiUrls.userPool(TEST_POOL_ID);
 export const applicationsApiUrls = {
   appClients: `${poolUrl}/app-clients`,
   appClient: (clientId: string = TEST_CLIENT_ID) => `${poolUrl}/app-clients/${clientId}`,
+  shownSecret: (clientId: string = TEST_CLIENT_ID) =>
+    `${poolUrl}/app-clients/${clientId}/client-secret`,
   clientSecrets: (clientId: string = TEST_CLIENT_ID) =>
     `${poolUrl}/app-clients/${clientId}/secrets`,
   clientSecret: (secretId: string, clientId: string = TEST_CLIENT_ID) =>
@@ -55,7 +57,7 @@ export function createAppClientDetail(overrides: Partial<AppClientDetail> = {}):
   return {
     clientId: TEST_CLIENT_ID,
     clientName: 'lc-cog-apps-web',
-    clientSecret: 'websecretvalue',
+    hasClientSecret: true,
     creationDate: CREATED_AT,
     lastModifiedDate: CREATED_AT,
     explicitAuthFlows: ['ALLOW_USER_AUTH', 'ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],

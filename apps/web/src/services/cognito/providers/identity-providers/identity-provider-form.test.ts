@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createGoogleProvider, createOidcProvider } from '../providers-test-data';
+import {
+  createGoogleProvider,
+  createOidcProvider,
+  createSamlProvider,
+} from '../providers-test-data';
+import type { IdentityProviderDetail, ProviderType } from '../providers-types';
 import {
   fromIdentityProvider,
   hasProviderFormErrors,
@@ -21,7 +26,8 @@ describe('fromIdentityProvider', () => {
     // Assert
     expect(state).toMatchObject({
       clientId: 'gid',
-      clientSecret: 'gsecret',
+      clientSecret: '',
+      hasStoredSecret: true,
       authorizeScopes: 'profile email openid',
       mappings: [{ userPoolAttribute: 'email', providerAttribute: 'email' }],
       usernameMapping: 'sub',
@@ -124,28 +130,59 @@ describe('toProviderInput', () => {
 });
 
 describe('toProviderChanges', () => {
+  /** The changes of a form that nobody else changed meanwhile. */
+  function changesOf(provider: IdentityProviderDetail, edits: Partial<ProviderFormState>) {
+    const opened = fromIdentityProvider(provider, provider.providerType as ProviderType);
+    return toProviderChanges(opened, { ...opened, ...edits }, provider);
+  }
+
   it('should give nothing for the state that the form was opened with', () => {
-    // Arrange
-    const opened = fromIdentityProvider(createGoogleProvider(), 'Google');
-
-    // Act
-    const changes = toProviderChanges(opened, { ...opened });
-
-    // Assert
-    expect(changes).toBeUndefined();
+    expect(changesOf(createGoogleProvider(), {})).toBeUndefined();
   });
 
-  it('should give only the changed detail and never a secret to compare with', () => {
+  it('should give the changed detail with the details and the mapping it belongs to', () => {
     // Arrange
-    const opened = fromIdentityProvider(createGoogleProvider(), 'Google');
+    const provider = createGoogleProvider();
 
     // Act
-    const changes = toProviderChanges(opened, { ...opened, clientSecret: 'new-secret' });
+    const changes = changesOf(provider, { clientSecret: 'new-secret' });
 
     // Assert
     expect(changes).toEqual({
       providerType: 'Google',
       providerDetails: { client_secret: 'new-secret' },
+      loaded: {
+        providerDetails: provider.providerDetails,
+        attributeMapping: provider.attributeMapping,
+      },
+    });
+  });
+
+  it('should give everything that the form shows after a change elsewhere', () => {
+    // Arrange
+    const provider = createGoogleProvider();
+    const opened = fromIdentityProvider(provider, 'Google');
+    const current = createGoogleProvider({
+      providerDetails: { ...provider.providerDetails, client_id: 'gid-elsewhere' },
+      attributeMapping: { username: 'sub', nickname: 'name' },
+    });
+
+    // Act
+    const changes = toProviderChanges(
+      opened,
+      { ...opened, authorizeScopes: 'openid', clientSecret: 'gsecret' },
+      current,
+    );
+
+    // Assert
+    expect(changes).toEqual({
+      providerType: 'Google',
+      providerDetails: { client_id: 'gid', client_secret: 'gsecret', authorize_scopes: 'openid' },
+      attributeMapping: { email: 'email' },
+      loaded: {
+        providerDetails: current.providerDetails,
+        attributeMapping: current.attributeMapping,
+      },
     });
   });
 
@@ -158,10 +195,9 @@ describe('toProviderChanges', () => {
       attributes_url: 'https://issuer.example.com/u',
       jwks_uri: 'https://issuer.example.com/j',
     });
-    const opened = fromIdentityProvider(provider, 'OIDC');
 
     // Act
-    const changes = toProviderChanges(opened, { ...opened, setupMethod: 'issuer' });
+    const changes = changesOf(provider, { setupMethod: 'issuer' });
 
     // Assert
     expect(changes?.providerDetails).toEqual({
@@ -174,35 +210,23 @@ describe('toProviderChanges', () => {
 
   it('should give only the new metadata source of a SAML provider', () => {
     // Arrange
-    const opened: ProviderFormState = {
-      ...initialFormState('SAML'),
-      metadataSource: 'url',
-      metadataUrl: 'https://idp.example.com/metadata',
-    };
+    const provider = createSamlProvider({
+      providerDetails: { MetadataURL: 'https://idp.example.com/metadata' },
+    });
 
     // Act
-    const changes = toProviderChanges(opened, {
-      ...opened,
-      metadataSource: 'file',
-      metadataFile: '<xml/>',
-    });
+    const changes = changesOf(provider, { metadataSource: 'file', metadataFile: '<xml/>' });
 
     // Assert
-    expect(changes).toEqual({
-      providerType: 'SAML',
-      providerDetails: { MetadataFile: '<xml/>' },
-    });
+    expect(changes?.providerDetails).toEqual({ MetadataFile: '<xml/>' });
   });
 
-  it('should send changed identifiers with those that the form was opened with', () => {
+  it('should send changed identifiers with only the opened ones to compare with', () => {
     // Arrange
-    const opened = { ...initialFormState('SAML'), identifiers: ['example.com'] };
+    const provider = createSamlProvider({ idpIdentifiers: ['example.com'] });
 
     // Act
-    const changes = toProviderChanges(opened, {
-      ...opened,
-      identifiers: ['example.com', 'example.org'],
-    });
+    const changes = changesOf(provider, { identifiers: ['example.com', 'example.org'] });
 
     // Assert
     expect(changes).toEqual({
@@ -244,14 +268,52 @@ describe('validateProviderChanges', () => {
   });
 });
 
+describe('the stored secret in validateProviderChanges', () => {
+  const google = fromIdentityProvider(createGoogleProvider(), 'Google');
+  const apple: ProviderFormState = {
+    ...initialFormState('SignInWithApple'),
+    clientId: 'com.example',
+    teamId: 'TEAM',
+    keyId: 'KEY',
+    hasStoredSecret: true,
+  };
+
+  it('should let an empty secret keep the stored one', () => {
+    const errors = validateProviderChanges(google, { ...google, authorizeScopes: 'openid' });
+
+    expect(hasProviderFormErrors(errors)).toBe(false);
+  });
+
+  it('should ask for the secret of another client ID', () => {
+    const errors = validateProviderChanges(google, { ...google, clientId: 'gid2' });
+
+    expect(errors.clientSecret).toBe('Enter the client secret that belongs to this client ID.');
+  });
+
+  it('should ask for the secret when the client ID changed elsewhere', () => {
+    const errors = validateProviderChanges(google, google, { ...google, clientId: 'elsewhere' });
+
+    expect(errors.clientSecret).toBe('Enter the client secret that belongs to this client ID.');
+  });
+
+  it('should ask for the private key of another Apple key, but not of another Services ID', () => {
+    const otherKey = validateProviderChanges(apple, { ...apple, keyId: 'KEY2' });
+    const otherService = validateProviderChanges(apple, { ...apple, clientId: 'com.other' });
+
+    expect(otherKey.privateKey).toBe(
+      'Enter the private key that belongs to this team ID and key ID.',
+    );
+    expect(otherService.privateKey).toBeUndefined();
+  });
+});
+
 describe('toDetailItems', () => {
   it('should mask secrets, call the Apple client ID its Services ID and skip the metadata', () => {
     // Act
-    const items = toDetailItems('SignInWithApple', {
-      private_key: 'key',
-      client_id: 'com.example',
-      MetadataFile: '<xml/>',
-      custom_key: 'value',
+    const items = toDetailItems({
+      providerType: 'SignInWithApple',
+      providerDetails: { client_id: 'com.example', MetadataFile: '<xml/>', custom_key: 'value' },
+      storedSecrets: ['private_key'],
     });
 
     // Assert

@@ -295,7 +295,10 @@ describeLive('Cognito identity pools (live)', () => {
       active: true,
       role: { mode: 'existing', roleArn: OTHER_ROLE_ARN },
     });
-    await save('PATCH', providerPath(id, 'api.twitter.com'), { appId: 'new-key' });
+    await save('PATCH', providerPath(id, 'api.twitter.com'), {
+      appId: 'new-key',
+      consumerSecret: 'new-secret',
+    });
     await save('PUT', `${id}/tags`, { tags: { team: 'one' }, loaded: { stage: 'test' } });
 
     expect(await readPool(id)).toEqual({

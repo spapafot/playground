@@ -29,8 +29,8 @@ export interface AppClientSummary {
 export interface AppClientDetail {
   clientId: string;
   clientName: string;
-  /** Null for a public client (single-page and mobile apps). */
-  clientSecret: string | null;
+  /** False for a public client (single-page and mobile apps). */
+  hasClientSecret: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
   explicitAuthFlows: string[];

@@ -636,9 +636,10 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       });
     });
 
-    it('should keep what was changed elsewhere in an identity provider', async () => {
+    it('should save an identity provider with its mapping as one unit', async () => {
       // Arrange
       const ProviderName = 'Google';
+      const path = `${poolId}/identity-providers/${ProviderName}`;
       const details = { client_id: 'id', client_secret: 'secret', authorize_scopes: 'openid' };
       await client.send(
         new CreateIdentityProviderCommand({
@@ -650,6 +651,30 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
           IdpIdentifiers: ['one'],
         }),
       );
+      const open = async () => {
+        const response = await app.request(`/api/cognito/user-pools/${path}`);
+        const text = await response.text();
+        expect(text).not.toMatch(/secret"?:|rotated/);
+        const { identityProvider } = JSON.parse(text) as {
+          identityProvider: Record<'providerDetails' | 'attributeMapping', Record<string, string>>;
+        };
+        const { providerDetails, attributeMapping } = identityProvider;
+        return { providerDetails, attributeMapping };
+      };
+      const read = async () =>
+        (
+          await client.send(
+            new DescribeIdentityProviderCommand({ UserPoolId: poolId, ProviderName }),
+          )
+        ).IdentityProvider;
+      const opened = await open();
+      const change = {
+        providerType: 'Google',
+        providerDetails: { authorize_scopes: 'openid email' },
+        idpIdentifiers: ['one', 'two'],
+      };
+
+      // Act: somebody else rotates the secret and changes the mapping and the identifiers
       await client.send(
         new UpdateIdentityProviderCommand({
           UserPoolId: poolId,
@@ -659,34 +684,28 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
           IdpIdentifiers: ['one', 'elsewhere'],
         }),
       );
-      const read = async () =>
-        (
-          await client.send(
-            new DescribeIdentityProviderCommand({ UserPoolId: poolId, ProviderName }),
-          )
-        ).IdentityProvider;
       const before = await read();
-
-      // Act
-      await save(
-        'PUT',
-        `${poolId}/identity-providers/${ProviderName}`,
-        {
-          providerType: 'Google',
-          providerDetails: { client_id: 'new-id' },
-          attributeMapping: { email: 'email', name: 'name' },
-          idpIdentifiers: ['one', 'two'],
-          loaded: { attributeMapping: { email: 'email' }, idpIdentifiers: ['one'] },
-        },
-        200,
-      );
+      const put = async (body: unknown) =>
+        (
+          await app.request(`/api/cognito/user-pools/${path}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        ).status;
+      const outdated = { ...change, loaded: { ...opened, idpIdentifiers: ['one'] } };
+      expect(await put(outdated)).toBe(409);
+      const loaded = { ...(await open()), idpIdentifiers: ['one'] };
+      // The stored secret belongs to the stored client ID
+      expect(await put({ ...change, providerDetails: { client_id: 'new-id' }, loaded })).toBe(400);
+      expect(await read()).toEqual(before);
+      await save('PUT', path, { ...change, loaded }, 200);
 
       // Assert
       expect(await read()).toEqual({
         ...before,
         LastModifiedDate: expect.any(Date) as Date,
-        ProviderDetails: { ...before?.ProviderDetails, client_id: 'new-id' },
-        AttributeMapping: { ...before?.AttributeMapping, name: 'name' },
+        ProviderDetails: { ...before?.ProviderDetails, authorize_scopes: 'openid email' },
         IdpIdentifiers: ['one', 'elsewhere', 'two'],
       });
       expect(before?.ProviderDetails?.client_secret).toBe('rotated');

@@ -106,15 +106,39 @@ describe('ProviderPage', () => {
     ]);
   });
 
+  const twitter: ConnectedProvider = {
+    ...GOOGLE_PROVIDER,
+    key: 'api.twitter.com',
+    kind: 'twitter',
+    appId: 'old-key',
+  };
+
+  it('should ask for the secret of a new Twitter consumer key', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${IDENTITY_POOL_URL}/providers/api.twitter.com`;
+    const fetchMock = mockApi({
+      [`GET ${IDENTITY_POOL_URL}`]: {
+        body: { identityPool: createIdentityPoolDetail({ providers: [twitter] }) },
+      },
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/providers/api.twitter.com`);
+    await user.click(await screen.findByRole('button', { name: 'Edit identity provider details' }));
+    await user.type(await screen.findByLabelText('Consumer key'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter the consumer secret that belongs to this consumer key.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([]);
+  });
+
   it('should ask again before a new Twitter secret goes to an app ID from elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    const twitter: ConnectedProvider = {
-      ...GOOGLE_PROVIDER,
-      key: 'api.twitter.com',
-      kind: 'twitter',
-      appId: 'old-key',
-    };
     const url = `${IDENTITY_POOL_URL}/providers/api.twitter.com`;
     const fetchMock = mockApi(
       changedElsewhere({

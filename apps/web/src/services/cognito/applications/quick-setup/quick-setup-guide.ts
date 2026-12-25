@@ -10,7 +10,7 @@ import { WEB_PLATFORMS } from './web-platforms';
 type GuideClient = Pick<
   AppClientDetail,
   | 'clientId'
-  | 'clientSecret'
+  | 'hasClientSecret'
   | 'callbackUrls'
   | 'logoutUrls'
   | 'allowedOAuthFlows'
@@ -29,7 +29,7 @@ export function isMachineClient(appClient: Pick<AppClientDetail, 'allowedOAuthFl
  */
 export function platformsOf(appClient: GuideClient): readonly GuidePlatform[] {
   if (isMachineClient(appClient)) return MACHINE_PLATFORMS;
-  if (appClient.clientSecret) return WEB_PLATFORMS;
+  if (appClient.hasClientSecret) return WEB_PLATFORMS;
   return [...BROWSER_PLATFORMS, ...MOBILE_PLATFORMS];
 }
 

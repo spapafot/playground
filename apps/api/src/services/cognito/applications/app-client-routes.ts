@@ -10,6 +10,7 @@ import {
   deleteAppClient,
   deleteClientSecret,
   getAppClient,
+  getClientSecret,
   listAppClients,
   listClientSecrets,
   listIdentityProviderOptions,
@@ -144,6 +145,10 @@ export function createAppClientRoutes(context: CognitoContext): Hono {
       const { poolId, clientId } = c.req.valid('param');
       await deleteAppClient(context.cognito(), poolId, clientId);
       return c.body(null, 204);
+    })
+    .get(`${clientPath}/client-secret`, validate('param', clientParamSchema), async (c) => {
+      const { poolId, clientId } = c.req.valid('param');
+      return c.json({ clientSecret: await getClientSecret(context.cognito(), poolId, clientId) });
     })
     .get(`${clientPath}/secrets`, validate('param', clientParamSchema), async (c) => {
       const { poolId, clientId } = c.req.valid('param');

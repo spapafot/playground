@@ -18,7 +18,7 @@ describe('platformsOf', () => {
     ['a client with a secret', createAppClientDetail(), ['nodejs', 'python', 'java']],
     [
       'a public client',
-      createAppClientDetail({ clientSecret: null }),
+      createAppClientDetail({ hasClientSecret: false }),
       ['react', 'angular', 'javascript', 'android', 'ios'],
     ],
     [
@@ -33,19 +33,18 @@ describe('platformsOf', () => {
 
 describe('the example code', () => {
   const web = createAppClientDetail({
-    clientSecret: 'websecretvalue',
     callbackUrls: ['http://localhost:4000/signed-in'],
   });
 
   it.each(['nodejs', 'python', 'java'])(
-    'should serve the return URL and not show the client secret (%s)',
+    'should serve the return URL and name the client secret without its value (%s)',
     (platformId) => {
       const code = codeOf(web, platformId);
 
       expect(code).toContain('4000');
       expect(code).toContain('/signed-in');
       expect(code).toContain('/orders');
-      expect(code).not.toContain('websecretvalue');
+      expect(code).toMatch(/<client secret>|CLIENT_SECRET/);
     },
   );
 
@@ -72,7 +71,7 @@ describe('the example code', () => {
 
   it('should escape a quote in a return URL', () => {
     const appClient = createAppClientDetail({
-      clientSecret: null,
+      hasClientSecret: false,
       callbackUrls: ["https://example.com/it's"],
     });
 
@@ -81,7 +80,7 @@ describe('the example code', () => {
 
   it('should register the scheme of a mobile return URL', () => {
     const appClient = createAppClientDetail({
-      clientSecret: null,
+      hasClientSecret: false,
       callbackUrls: ['orders://callback'],
     });
 
