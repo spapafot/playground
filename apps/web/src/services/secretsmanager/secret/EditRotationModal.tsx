@@ -1,17 +1,19 @@
 import { useState } from 'react';
 
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { RotationFields } from '../components/RotationFields';
 import {
   draftFromRotation,
   hasRotationErrors,
-  type RotationDraft,
-  toRotationInput,
-  validateRotationDraft,
+  reapplyRotation,
+  toRotationChanges,
+  validateRotationEdit,
 } from '../rotation-form';
 import { secretsManagerApi } from '../secretsmanager-api';
-import { useSecretsManagerMutation } from '../secretsmanager-queries';
-import type { SecretDetail } from '../secretsmanager-types';
+import { secretsManagerKeys, useSecretsManagerMutation } from '../secretsmanager-queries';
+import type { RotationInput, SecretDetail } from '../secretsmanager-types';
 import { SecretModal } from './SecretModal';
 
 interface EditRotationModalProps {
@@ -19,29 +21,36 @@ interface EditRotationModalProps {
   onDismiss: () => void;
 }
 
-/** The step 3 fields. On: RotateSecret with the new settings. Off: CancelRotateSecret. */
+/** The step 3 fields. On: RotateSecret with the changed settings. Off: CancelRotateSecret. */
 export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps) {
   const { notify } = useNotifications();
-  const [draft, setDraft] = useState<RotationDraft>(() => draftFromRotation(secret.rotation));
+  const form = useEditForm(
+    secretsManagerKeys.secret(secret.name),
+    secret,
+    ({ rotation }) => draftFromRotation(rotation),
+    reapplyRotation,
+  );
+  const { opened, values: draft } = form;
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = hasSubmitted ? validateRotationDraft(draft) : {};
+  const errors = hasSubmitted ? validateRotationEdit(opened, draft) : {};
   const saveRotation = useSecretsManagerMutation(
-    (next: RotationDraft) =>
-      next.enabled
-        ? secretsManagerApi.configureRotation(secret.name, toRotationInput(next))
+    (changes: RotationInput | null) =>
+      changes
+        ? secretsManagerApi.configureRotation(secret.name, changes)
         : secretsManagerApi.cancelRotation(secret.name),
     () => [secret.name],
   );
 
   function save(): void {
     setHasSubmitted(true);
-    if (hasRotationErrors(validateRotationDraft(draft))) return;
-    // Rotation that stays off needs no request
-    if (!draft.enabled && !secret.rotation.enabled) {
+    if (hasRotationErrors(validateRotationEdit(opened, draft))) return;
+    const changes = draft.enabled ? toRotationChanges(form.state.rotation, opened, draft) : null;
+    // Rotation that stays as it is needs no request
+    if (changes === null && draft.enabled === opened.enabled) {
       onDismiss();
       return;
     }
-    saveRotation.mutate(draft, {
+    saveRotation.mutate(changes, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -51,6 +60,7 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
         });
         onDismiss();
       },
+      onError: (error) => void form.reloadAfter(error),
     });
   }
 
@@ -64,7 +74,8 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
       onPrimary={save}
       onDismiss={onDismiss}
     >
-      <RotationFields draft={draft} onChange={setDraft} errors={errors} />
+      <RotationFields draft={draft} onChange={form.change} errors={errors} />
+      {form.hasChanged && <ChangedFieldsAlert setting="The rotation" />}
     </SecretModal>
   );
 }

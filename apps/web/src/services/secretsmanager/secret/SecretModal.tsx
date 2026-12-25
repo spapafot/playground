@@ -5,13 +5,16 @@ import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
-import { type ApiError, isUnsupported } from '../../../api/client';
+import { type ApiError, isChangedSinceOpened, isUnsupported } from '../../../api/client';
 
 interface SecretModalProps {
   header: string;
   primaryLabel: string;
   loading: boolean;
-  /** The failed request's error. It shows inside the modal, so what was entered is kept. */
+  /**
+   * The failed request's error. It shows inside the modal, so what was entered is kept. After a
+   * change made elsewhere the content shows a ChangedElsewhereAlert instead.
+   */
   error: ApiError | null;
   onPrimary: () => void;
   onDismiss: () => void;
@@ -56,6 +59,7 @@ export function SecretModal({
       <SpaceBetween size="m">
         {children}
         {error &&
+          !isChangedSinceOpened(error) &&
           (isUnsupported(error) ? (
             <Alert type="info" header="Not supported by the emulator">
               {error.message}

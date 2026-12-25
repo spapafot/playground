@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { secretsManagerPaths } from '../secretsmanager-paths';
 import { createSecretDetail, ROTATION_FUNCTION, secretApiUrl } from '../secretsmanager-test-data';
@@ -23,6 +24,11 @@ const rotatingSecret: SecretDetail = createSecretDetail(SECRET_NAME, {
     nextRotationDate: '2026-12-01T09:00:00.000Z',
   },
 });
+
+function loadedRotation({ rotation }: SecretDetail) {
+  const { enabled, automaticallyAfterDays, scheduleExpression, duration } = rotation;
+  return { enabled, automaticallyAfterDays, scheduleExpression, duration };
+}
 
 function valueOf(label: string): string | null | undefined {
   return screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
@@ -71,11 +77,74 @@ describe('Secret page Rotation tab', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
       {
-        lambdaArn: ROTATION_FUNCTION.functionArn,
         rules: { scheduleExpression: 'rate(20 days)', duration: '3h' },
         rotateImmediately: false,
+        loaded: loadedRotation(rotatingSecret),
       },
     ]);
+  });
+
+  it('should turn rotation on again with the typed schedule when it was turned off meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const secretUrl = secretApiUrl(SECRET_NAME);
+    const elsewhere: SecretDetail = {
+      ...rotatingSecret,
+      rotation: { ...rotatingSecret.rotation, enabled: false, duration: null },
+    };
+    const fetchMock = mockApi(
+      secretPageRoutes(rotatingSecret, {
+        ...changedElsewhere({
+          read: `GET ${secretUrl}`,
+          save: `PUT ${ROTATION_URL}`,
+          before: { secret: rotatingSecret },
+          after: { secret: elsewhere },
+        }),
+      }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const every = within(dialog).getByRole('spinbutton', { name: 'Every N days' });
+    await user.clear(every);
+    await user.type(every, '20');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await within(dialog).findByText('The rotation changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(every).toHaveValue(20);
+    expect(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' })).toBeChecked();
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+    expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)[1]).toEqual({
+      rules: { scheduleExpression: 'rate(20 days)' },
+      rotateImmediately: false,
+      loaded: loadedRotation(elsewhere),
+    });
+  });
+
+  it('should send nothing when the rotation was not changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(secretPageRoutes(rotatingSecret));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit rotation' })).toBeNull());
+    expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([]);
   });
 
   it('should turn automatic rotation off through CancelRotateSecret', async () => {

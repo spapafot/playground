@@ -23,7 +23,7 @@ export function OverviewTab({ secret, restrictions }: OverviewTabProps) {
         restrictions={restrictions}
         onSchedulingDeletionChange={setIsSchedulingDeletion}
       />
-      <SecretValueContainer secretName={secret.name} restrictions={restrictions} />
+      <SecretValueContainer secret={secret} restrictions={restrictions} />
       <SecretPermissionsContainer
         secret={secret}
         restrictions={restrictions}

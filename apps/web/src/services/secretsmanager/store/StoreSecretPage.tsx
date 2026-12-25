@@ -69,7 +69,7 @@ async function storeSecret({
 }: StoreSecretRequest): Promise<StoreSecretResult> {
   const created = await secretsManagerApi.createSecret(input);
   const policyError = policy
-    ? await failureMessage(() => secretsManagerApi.putPolicy(created.name, policy))
+    ? await failureMessage(() => secretsManagerApi.putPolicy(created.name, { policy }))
     : null;
   const rotationError = rotation
     ? await failureMessage(() => secretsManagerApi.configureRotation(created.name, rotation))

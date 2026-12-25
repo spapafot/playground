@@ -183,13 +183,22 @@ describeLive('Secrets Manager against the emulator', () => {
       // Arrange
       const name = uniqueName(PREFIX);
       await storeSecret(name, 'v1');
+      const loaded = { versionId: currentVersionId(await getSecret(name)) };
 
       // Act
-      const put = await sendJson('PUT', secretPath(name, '/value'), { secretString: 'v2' });
+      const put = await sendJson('PUT', secretPath(name, '/value'), {
+        secretString: 'v2',
+        loaded,
+      });
+      const outdated = await sendJson('PUT', secretPath(name, '/value'), {
+        secretString: 'v3',
+        loaded,
+      });
       const versionsResponse = await app.request(secretPath(name, '/versions'));
 
       // Assert
       expect(put.status).toBe(204);
+      expect(outdated.status).toBe(409);
       const { versions } = (await versionsResponse.json()) as { versions: SecretVersionDto[] };
       expect(versions.map((version) => version.stages).sort()).toEqual([
         ['AWSCURRENT'],
@@ -252,7 +261,8 @@ describeLive('Secrets Manager against the emulator', () => {
         policy: publicPolicy,
         secretId: name,
       });
-      const put = await sendJson('PUT', secretPath(name, '/policy'), { policy });
+      const put = await sendJson('PUT', secretPath(name, '/policy'), { policy, loaded: null });
+      const outdated = await sendJson('PUT', secretPath(name, '/policy'), { policy, loaded: null });
       const stored = await app.request(secretPath(name, '/policy'));
       const removed = await app.request(secretPath(name, '/policy'), { method: 'DELETE' });
       const afterDelete = await app.request(secretPath(name, '/policy'));
@@ -265,6 +275,7 @@ describeLive('Secrets Manager against the emulator', () => {
         validation: { valid: false, errors: [{ check: 'BlockPublicPolicyCheck' }] },
       });
       expect(put.status).toBe(204);
+      expect(outdated.status).toBe(409);
       const storedPolicy = ((await stored.json()) as { policy: string }).policy;
       expect(JSON.parse(storedPolicy)).toEqual(JSON.parse(policy));
       expect(removed.status).toBe(204);
@@ -432,9 +443,28 @@ describeLive('Secrets Manager against the emulator', () => {
         (secret) => currentVersionId(secret) !== currentVersionId(before),
       );
       const value = await app.request(secretPath(name, '/value'));
+      const loaded = rotated.rotation;
+      const newWindow = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: { automaticallyAfterDays: 30, duration: '2h' },
+        rotateImmediately: false,
+        loaded,
+      });
+      const windowed = await getSecret(name);
+      const outdated = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: { automaticallyAfterDays: 60 },
+        rotateImmediately: false,
+        loaded,
+      });
       const cancelled = await app.request(secretPath(name, '/rotation'), { method: 'DELETE' });
 
       // Assert
+      expect(newWindow.status).toBe(204);
+      expect(windowed.rotation).toMatchObject({
+        lambdaArn: functionArn,
+        automaticallyAfterDays: 30,
+        duration: '2h',
+      });
+      expect(outdated.status).toBe(409);
       expect(refused.status).toBe(400);
       expect(configured.status).toBe(204);
       expect(rotated.rotation).toMatchObject({

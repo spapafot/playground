@@ -26,17 +26,12 @@ import {
   paginateListSecretVersionIds,
   paginateListSecrets,
 } from '@aws-sdk/client-secrets-manager';
+import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
+import { saveTags, type TagsChange } from '../shared/save-tags.js';
 
 const MALFORMED_POLICY = 'MalformedPolicyDocumentException';
 const SYNTAX_CHECK = 'SyntaxCheck';
-/** Tags that AWS and its services add; users can neither set nor remove them. */
-export const RESERVED_TAG_PREFIX = 'aws:';
-
-/** AWS reserves the prefix in any letter case. */
-export function isReservedTagKey(key: string): boolean {
-  return key.toLowerCase().startsWith(RESERVED_TAG_PREFIX);
-}
-
+const CURRENT_STAGE = 'AWSCURRENT';
 export interface SecretSummary {
   arn: string;
   name: string;
@@ -133,10 +128,31 @@ export interface RotationRulesInput {
   duration?: string | undefined;
 }
 
+/** What a rotation save replaces, as the page showed it. */
+export type LoadedRotation = Pick<
+  RotationDto,
+  'enabled' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
+>;
+
 export interface RotationInput {
-  lambdaArn: string;
-  rules: RotationRulesInput;
+  /** Without it, the function stays. */
+  lambdaArn?: string;
+  /** All the rules, as RotateSecret replaces them together. Without them, they stay. */
+  rules?: RotationRulesInput;
   rotateImmediately: boolean;
+  loaded?: LoadedRotation;
+}
+
+export interface SecretValueInput {
+  secretString: string;
+  /** The version that the new value was made from. */
+  loaded?: { versionId: string | null };
+}
+
+export interface PolicyInput {
+  policy: string;
+  /** The policy that the editor was opened with, null for none. */
+  loaded?: string | null;
 }
 
 export type DeleteSecretInput = { force: true } | { force: false; recoveryWindowInDays: number };
@@ -227,17 +243,17 @@ export function toSecretVersion(entry: SecretVersionsListEntry): SecretVersionDt
   };
 }
 
-/** Removes and adds only the user's tags; reserved aws: tags are left as they are. */
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): { removedKeys: string[]; changedTags: Record<string, string> } {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !isReservedTagKey(key) && !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
-  };
+function currentVersionId(secret: DescribeSecretCommandOutput): string | null {
+  const current = Object.entries(secret.VersionIdsToStages ?? {}).find(([, stages]) =>
+    stages.includes(CURRENT_STAGE),
+  );
+  return current?.[0] ?? null;
+}
+
+/** RotateSecret turns rotation on and replaces the rules. A new function alone replaces neither. */
+function rotationState(rotation: LoadedRotation, hasRules: boolean): Partial<LoadedRotation> {
+  const { enabled, automaticallyAfterDays, scheduleExpression, duration } = rotation;
+  return hasRules ? { enabled, automaticallyAfterDays, scheduleExpression, duration } : { enabled };
 }
 
 function toRotationRules(rules: RotationRulesInput): RotationRulesType {
@@ -303,10 +319,12 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     };
   }
 
+  function describeSecret(secretId: string): Promise<DescribeSecretCommandOutput> {
+    return getClient().send(new DescribeSecretCommand({ SecretId: secretId }));
+  }
+
   async function getSecret(secretId: string): Promise<SecretDetail> {
-    return toSecretDetail(
-      await getClient().send(new DescribeSecretCommand({ SecretId: secretId })),
-    );
+    return toSecretDetail(await describeSecret(secretId));
   }
 
   async function updateSecret(secretId: string, input: UpdateSecretInput): Promise<void> {
@@ -352,7 +370,15 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     };
   }
 
-  async function putSecretValue(secretId: string, secretString: string): Promise<void> {
+  /** Compares the version only: the value itself is not read for it. */
+  async function putSecretValue(
+    secretId: string,
+    { secretString, loaded }: SecretValueInput,
+  ): Promise<void> {
+    if (loaded) {
+      const versionId = currentVersionId(await describeSecret(secretId));
+      assertLoadedState(`The value of ${secretId}`, loaded.versionId, versionId);
+    }
     await getClient().send(
       new PutSecretValueCommand({ SecretId: secretId, SecretString: secretString }),
     );
@@ -373,7 +399,11 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     return output.ResourcePolicy ?? null;
   }
 
-  async function putPolicy(secretId: string, policy: string): Promise<void> {
+  async function putPolicy(secretId: string, { policy, loaded }: PolicyInput): Promise<void> {
+    if (loaded !== undefined) {
+      const current = await getPolicy(secretId);
+      assertLoadedPolicy(`The resource policy of ${secretId}`, loaded, current);
+    }
     await getClient().send(
       new PutResourcePolicyCommand({
         SecretId: secretId,
@@ -410,11 +440,20 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
   }
 
   async function configureRotation(secretId: string, input: RotationInput): Promise<void> {
+    if (input.loaded) {
+      const current = toRotation(await describeSecret(secretId));
+      const hasRules = input.rules !== undefined;
+      assertLoadedState(
+        `The rotation of ${secretId}`,
+        rotationState(input.loaded, hasRules),
+        rotationState(current, hasRules),
+      );
+    }
     await getClient().send(
       new RotateSecretCommand({
         SecretId: secretId,
-        RotationLambdaARN: input.lambdaArn,
-        RotationRules: toRotationRules(input.rules),
+        ...(input.lambdaArn !== undefined && { RotationLambdaARN: input.lambdaArn }),
+        ...(input.rules && { RotationRules: toRotationRules(input.rules) }),
         RotateImmediately: input.rotateImmediately,
       }),
     );
@@ -446,19 +485,14 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     );
   }
 
-  async function setTags(secretId: string, tags: Record<string, string>): Promise<void> {
-    const secret = await getClient().send(new DescribeSecretCommand({ SecretId: secretId }));
-    const { removedKeys, changedTags } = diffTags(toTagMap(secret.Tags), tags);
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagResourceCommand({ SecretId: secretId, TagKeys: removedKeys }),
-      );
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
-        new TagResourceCommand({ SecretId: secretId, Tags: toTagList(changedTags) }),
-      );
-    }
+  async function setTags(secretId: string, change: TagsChange): Promise<void> {
+    const current = toTagMap((await describeSecret(secretId)).Tags);
+    await saveTags(current, change, {
+      remove: (keys) =>
+        getClient().send(new UntagResourceCommand({ SecretId: secretId, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagResourceCommand({ SecretId: secretId, Tags: toTagList(tags) })),
+    });
   }
 
   return {
