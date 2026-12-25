@@ -422,7 +422,7 @@ describe('TelemetryRuleFormPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Act
-    expect(await screen.findByText('Retention: 30 days')).toBeVisible();
+    expect(await screen.findByText('Retention: 1 month')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

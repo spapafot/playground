@@ -1,6 +1,11 @@
 import { type FieldTexts, keepStored, reapplyFields } from '../../../utils/edited-form';
 import { changedFields } from '../../../utils/changed-fields';
-import { NEVER_EXPIRE_VALUE, retentionToOptionValue } from '../logs/logs-format';
+import {
+  formatRetention,
+  NEVER_EXPIRE_VALUE,
+  optionValueToRetention,
+  retentionToOptionValue,
+} from '../logs/logs-format';
 import {
   DELIVERY_FIELDS,
   describeDelivery,
@@ -138,8 +143,7 @@ export function describeTelemetryRule(values: TelemetryRuleFormValues): FieldTex
     ...(hasDestination(values)
       ? {
           'Log group name': values.logGroupPattern,
-          Retention:
-            values.retention === NEVER_EXPIRE_VALUE ? 'Never expire' : `${values.retention} days`,
+          Retention: formatRetention(optionValueToRetention(values.retention)),
         }
       : {}),
     'Traffic type': isVpc ? values.trafficType : '',
