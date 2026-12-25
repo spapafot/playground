@@ -9,6 +9,16 @@ import { searchConsole, type FeatureResult } from './search-results';
 /** Keeps the list short for a text that matches almost every page, such as one letter. */
 const MAX_LISTED_FEATURES = 20;
 
+interface SearchOption extends AutosuggestProps.Option {
+  value: string;
+  path: string;
+}
+
+interface SearchOptionGroup {
+  label: string;
+  options: SearchOption[];
+}
+
 /**
  * Several results can lead to one path (a service and its first page, or a page that two services
  * link to), so the value of an option also names the group and the service.
@@ -17,13 +27,10 @@ function toOptionValue(group: 'service' | 'feature', serviceId: string, path: st
   return `${group}:${serviceId}:${path}`;
 }
 
-function toPath(optionValue: string): string {
-  return optionValue.slice(optionValue.indexOf('/'));
-}
-
-function toServiceOption(service: ServiceDefinition): AutosuggestProps.Option {
+function toServiceOption(service: ServiceDefinition): SearchOption {
   return {
     value: toOptionValue('service', service.id, service.homePath),
+    path: service.homePath,
     label: service.name,
     description: service.description,
     labelTag: service.fullName,
@@ -32,9 +39,10 @@ function toServiceOption(service: ServiceDefinition): AutosuggestProps.Option {
   };
 }
 
-function toFeatureOption({ text, href, service }: FeatureResult): AutosuggestProps.Option {
+function toFeatureOption({ text, href, service }: FeatureResult): SearchOption {
   return {
     value: toOptionValue('feature', service.id, href),
+    path: href,
     label: text,
     description: `${service.name} feature`,
     iconUrl: serviceIconUrl(service.icon),
@@ -42,7 +50,7 @@ function toFeatureOption({ text, href, service }: FeatureResult): AutosuggestPro
   };
 }
 
-function toOptions(searchText: string): AutosuggestProps.Options {
+function toOptions(searchText: string): SearchOptionGroup[] {
   const { services, features } = searchConsole(searchText);
   const featureCount =
     features.length > MAX_LISTED_FEATURES
@@ -62,10 +70,15 @@ export function ServiceSearch() {
   const [searchText, setSearchText] = useState('');
   const navigate = useNavigate();
   const options = toOptions(searchText);
+  const results = options.flatMap((group) => group.options);
 
-  function openResult(optionValue: string): void {
+  /** Without a chosen option, Enter hands over the typed text; it then opens the first result. */
+  function openResult(value: string): void {
+    const chosen = results.find((option) => option.value === value);
+    const result = chosen ?? (searchText.trim() ? results[0] : undefined);
+    if (!result) return;
     setSearchText('');
-    navigate(toPath(optionValue));
+    navigate(result.path);
   }
 
   return (

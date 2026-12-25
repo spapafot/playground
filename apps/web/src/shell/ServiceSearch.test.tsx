@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -8,6 +8,11 @@ import { searchConsole } from './search-results';
 
 function findSearch() {
   return screen.findByRole('combobox', { name: 'Search services and features' });
+}
+
+/** Cloudscape reads the key code, which user-event leaves out. */
+function pressEnter(input: HTMLElement): void {
+  fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
 }
 
 describe('ServiceSearch', () => {
@@ -58,6 +63,46 @@ describe('ServiceSearch', () => {
     expect(await screen.findByText('No queues')).toBeInTheDocument();
   });
 
+  it('should open the first result on Enter without a highlighted option', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ '/api/lambda/functions': { body: { functions: [] } } });
+    renderApp('/');
+    const search = await findSearch();
+
+    // Act
+    await user.type(search, 'lambda');
+    pressEnter(search);
+
+    // Assert
+    await waitFor(() => {
+      expect(document.title).toMatch(/\| Lambda \| us-east-1$/);
+    });
+    expect(search).toHaveValue('');
+  });
+
+  it.each(['zzzz', 'sqs/queues', '/sqs/queues', 'service:sqs:/sqs/queues', ''])(
+    'should stay on the page and keep the text on Enter after "%s"',
+    async (typed) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({});
+      renderApp('/');
+      const search = await findSearch();
+      const title = document.title;
+
+      // Act
+      await user.click(search);
+      if (typed) await user.keyboard(typed);
+      pressEnter(search);
+
+      // Assert
+      expect(document.title).toBe(title);
+      expect(screen.getByRole('heading', { level: 1, name: 'Console Home' })).toBeInTheDocument();
+      expect(search).toHaveValue(typed);
+    },
+  );
+
   it('should list only the services while nothing is typed', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -94,6 +139,15 @@ describe('ServiceSearch', () => {
 });
 
 describe('searchConsole', () => {
+  it.each(serviceRegistry.map((service) => [service.id, service] as const))(
+    'should find %s first by every name that the console shows for it',
+    (_id, service) => {
+      for (const name of [service.name, service.fullName, service.documentTitleName]) {
+        expect(searchConsole(name).services[0]?.id).toBe(service.id);
+      }
+    },
+  );
+
   it('should put features whose own name matches before those of a matching service', () => {
     const { features } = searchConsole('event');
     const nameMatches = features.map(({ text }) => /event/i.test(text));
