@@ -16,7 +16,8 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Missing values show "-". Delete confirmations follow the typed-confirmation pattern under "Delete confirmations".
 - Every action that the emulator answers with 501 shows the "Not supported by the emulator" info alert from DESIGN.md section 7.
 - Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of EventBridge:
-  - A save changes only the fields that the user changed. When one of these fields changed elsewhere since the form was opened, nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons. Fields that the user left alone then show their new values. A second save goes through.
+  - A save changes only the fields that the user changed. The other ones keep the values that they have by then. A single value, such as a description, replaces the stored one.
+  - A text, a list or a group of fields (an event pattern, the input of a target, its HTTP headers, the filters of a pipe) that changed on both sides is not replaced without asking: nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons. Fields that the user left alone then show their new values. A second save goes through.
   - Settings that Playground doesn't show stay as they are stored, such as the role of a rule or the ECS placement of a schedule.
   - An edit that takes several requests is undone when one of them fails.
   - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
