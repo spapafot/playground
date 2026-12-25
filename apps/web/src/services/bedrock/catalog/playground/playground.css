@@ -4,6 +4,16 @@
   overflow-wrap: anywhere;
 }
 
+/* The passages of a Knowledge Base query, numbered in order of relevance */
+.bedrock-chat-chunks {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.bedrock-chat-chunks > li + li {
+  margin-top: 12px;
+}
+
 /* The console names the page "Playground" for screen readers only */
 .bedrock-visually-hidden {
   position: absolute;

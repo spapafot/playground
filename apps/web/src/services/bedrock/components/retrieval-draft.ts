@@ -19,6 +19,9 @@ export const FILTER_OPERATORS = [
   'stringContains',
 ] as const;
 
+/** Operators that only a Knowledge Base with its own vector store takes. */
+export const UNMANAGED_OPERATORS: ReadonlySet<string> = new Set(['startsWith', 'stringContains']);
+
 const NUMBER_OPERATORS = new Set([
   'greaterThan',
   'greaterThanOrEquals',

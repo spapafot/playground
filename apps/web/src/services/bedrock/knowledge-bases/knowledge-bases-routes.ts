@@ -20,6 +20,9 @@ const KnowledgeBaseDetailsPage = lazy(async () => ({
 const EditKnowledgeBasePage = lazy(async () => ({
   default: (await import('./EditKnowledgeBasePage')).EditKnowledgeBasePage,
 }));
+const TestKnowledgeBasePage = lazy(async () => ({
+  default: (await import('./retrieval-test/TestKnowledgeBasePage')).TestKnowledgeBasePage,
+}));
 const AddDataSourcePage = lazy(async () => ({
   default: (await import('./AddDataSourcePage')).AddDataSourcePage,
 }));
@@ -91,6 +94,16 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     ],
     breadcrumbGroup: KnowledgeBaseBreadcrumbs,
     closesNavigation: true,
+  },
+  {
+    path: knowledgeBasesPaths.testPattern,
+    component: TestKnowledgeBasePage,
+    pageTitle: (params) => `Test | ${knowledgeBaseIdOf(params)} | ${DOCUMENT_TITLE}`,
+    breadcrumbs: (params) => [
+      ...knowledgeBaseCrumbs(params),
+      { text: 'Test', href: knowledgeBasesPaths.test(knowledgeBaseIdOf(params)) },
+    ],
+    breadcrumbGroup: KnowledgeBaseBreadcrumbs,
   },
   {
     path: knowledgeBasesPaths.addDataSourcePattern,

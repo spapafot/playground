@@ -15,16 +15,22 @@ import type { SearchType } from '../bedrock-types';
 import {
   FILTER_OPERATORS,
   hasRetrievalErrors,
+  UNMANAGED_OPERATORS,
   type RetrievalDraft,
   validateRetrievalDraft,
 } from './retrieval-draft';
 
 const OPERATOR_OPTIONS = FILTER_OPERATORS.map((value) => ({ value, label: value }));
+const MANAGED_OPERATOR_OPTIONS = OPERATOR_OPTIONS.filter(
+  ({ value }) => !UNMANAGED_OPERATORS.has(value),
+);
 const NO_OPERATOR = { value: '', label: '-' };
 const FILTER_COLUMNS = [{ colspan: 6 }, { colspan: 6 }];
 
 interface RetrievalConfigurationsModalProps {
   value: RetrievalDraft;
+  /** A managed Knowledge Base always runs a hybrid search and takes fewer filter operators. */
+  isManaged?: boolean;
   onChange: (value: RetrievalDraft) => void;
   onDismiss: () => void;
 }
@@ -35,11 +41,13 @@ interface RetrievalConfigurationsModalProps {
  */
 export function RetrievalConfigurationsModal({
   value,
+  isManaged = false,
   onChange,
   onDismiss,
 }: RetrievalConfigurationsModalProps) {
   // Not while the first filter is being typed: the form reports the errors when it is submitted
   const [showsErrors] = useState(() => hasRetrievalErrors(value));
+  const operatorOptions = isManaged ? MANAGED_OPERATOR_OPTIONS : OPERATOR_OPTIONS;
   const errors = showsErrors ? validateRetrievalDraft(value) : {};
 
   function change(changes: Partial<RetrievalDraft>): void {
@@ -61,43 +69,45 @@ export function RetrievalConfigurationsModal({
       }
     >
       <SpaceBetween size="l">
-        <ExpandableSection
-          variant="stacked"
-          defaultExpanded
-          headerText="Search Type"
-          headerDescription="Select search type to customize query strategy."
-        >
-          <SpaceBetween size="s">
-            <Toggle
-              checked={value.overridesSearch}
-              description="Default search chooses the best option between hybrid search and semantic search for your vector store for better accuracy."
-              onChange={({ detail }) => change({ overridesSearch: detail.checked })}
-            >
-              Override default search
-            </Toggle>
-            <FormField label="Choose your preferred option for searching your vector store:">
-              <RadioGroup
-                value={value.searchType}
-                items={[
-                  {
-                    value: 'HYBRID',
-                    label: 'Hybrid search (semantic & text)',
-                    description:
-                      'Combines relevancy scores from semantic and text search to provide greater accuracy.',
-                    disabled: !value.overridesSearch,
-                  },
-                  {
-                    value: 'SEMANTIC',
-                    label: 'Semantic search only',
-                    description: 'Uses vector embeddings to deliver relevant results.',
-                    disabled: !value.overridesSearch,
-                  },
-                ]}
-                onChange={({ detail }) => change({ searchType: detail.value as SearchType })}
-              />
-            </FormField>
-          </SpaceBetween>
-        </ExpandableSection>
+        {!isManaged && (
+          <ExpandableSection
+            variant="stacked"
+            defaultExpanded
+            headerText="Search Type"
+            headerDescription="Select search type to customize query strategy."
+          >
+            <SpaceBetween size="s">
+              <Toggle
+                checked={value.overridesSearch}
+                description="Default search chooses the best option between hybrid search and semantic search for your vector store for better accuracy."
+                onChange={({ detail }) => change({ overridesSearch: detail.checked })}
+              >
+                Override default search
+              </Toggle>
+              <FormField label="Choose your preferred option for searching your vector store:">
+                <RadioGroup
+                  value={value.searchType}
+                  items={[
+                    {
+                      value: 'HYBRID',
+                      label: 'Hybrid search (semantic & text)',
+                      description:
+                        'Combines relevancy scores from semantic and text search to provide greater accuracy.',
+                      disabled: !value.overridesSearch,
+                    },
+                    {
+                      value: 'SEMANTIC',
+                      label: 'Semantic search only',
+                      description: 'Uses vector embeddings to deliver relevant results.',
+                      disabled: !value.overridesSearch,
+                    },
+                  ]}
+                  onChange={({ detail }) => change({ searchType: detail.value as SearchType })}
+                />
+              </FormField>
+            </SpaceBetween>
+          </ExpandableSection>
+        )}
         <ExpandableSection
           variant="stacked"
           defaultExpanded
@@ -136,9 +146,9 @@ export function RetrievalConfigurationsModal({
                 <Select
                   placeholder="Select operator"
                   selectedOption={
-                    OPERATOR_OPTIONS.find((option) => option.value === value.filterOperator) ?? null
+                    operatorOptions.find((option) => option.value === value.filterOperator) ?? null
                   }
-                  options={[NO_OPERATOR, ...OPERATOR_OPTIONS]}
+                  options={[NO_OPERATOR, ...operatorOptions]}
                   onChange={({ detail }) =>
                     change({ filterOperator: detail.selectedOption.value || null })
                   }

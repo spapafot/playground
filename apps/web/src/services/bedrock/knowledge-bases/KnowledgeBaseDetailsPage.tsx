@@ -162,6 +162,12 @@ export function KnowledgeBaseDetailsPage() {
                   Delete
                 </Button>
                 <Button
+                  disabled={knowledgeBase.status === 'DELETING'}
+                  onClick={() => navigate(knowledgeBasesPaths.test(knowledgeBase.id))}
+                >
+                  Test
+                </Button>
+                <Button
                   variant="primary"
                   disabled={knowledgeBase.status === 'DELETING'}
                   onClick={() => navigate(knowledgeBasesPaths.edit(knowledgeBase.id))}

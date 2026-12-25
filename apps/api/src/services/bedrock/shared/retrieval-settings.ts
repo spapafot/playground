@@ -1,5 +1,6 @@
 import type {
   KnowledgeBaseVectorSearchConfiguration,
+  ManagedSearchConfiguration,
   RetrievalFilter,
 } from '@aws-sdk/client-bedrock-agent-runtime';
 import { z } from 'zod';
@@ -65,4 +66,12 @@ export function toVectorSearchConfiguration({
     overrideSearchType: searchType,
     filter: filter ? toRetrievalFilter(filter) : undefined,
   };
+}
+
+/** A managed knowledge base always searches by meaning and by text, so it takes no search type. */
+export function toManagedSearchConfiguration({
+  numberOfResults,
+  filter,
+}: RetrievalSettings): ManagedSearchConfiguration {
+  return { numberOfResults, filter: filter ? toRetrievalFilter(filter) : undefined };
 }

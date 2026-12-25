@@ -55,7 +55,7 @@ describe('KnowledgeBaseListPage', () => {
       ).toHaveTextContent('(2)');
       expect(screen.getByRole('heading', { level: 2, name: /How it works/ })).toBeInTheDocument();
       expect(screen.getByText('1. Create a KB')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
     });
 
     it('should filter the list by name', async () => {

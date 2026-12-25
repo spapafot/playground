@@ -183,6 +183,11 @@ export function KnowledgeBaseListPage() {
   const counter =
     selectedItems.length > 0 ? `(${selectedItems.length}/${totalCount})` : `(${totalCount})`;
 
+  function openTest(): void {
+    const [first] = selectedItems;
+    if (first) navigate(knowledgeBasesPaths.test(first.id));
+  }
+
   function runMoreAction(actionId: MoreActionId): void {
     const [first] = selectedItems;
     if (actionId === 'edit' && first) navigate(knowledgeBasesPaths.edit(first.id));
@@ -222,6 +227,9 @@ export function KnowledgeBaseListPage() {
               description="View and manage your KBs."
               actions={
                 <SpaceBetween direction="horizontal" size="xs">
+                  <Button disabled={selectedItems.length !== 1} onClick={openTest}>
+                    Test
+                  </Button>
                   <CreateKnowledgeBaseMenu variant="primary" />
                   <ButtonDropdown
                     variant="icon"

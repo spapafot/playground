@@ -2,7 +2,7 @@
 // Create Managed KB form (a new service role, the KB and its S3 data source), a sync and the data
 // source page with its sync history, adding and deleting a data source, editing the KB, its tags,
 // and deleting the KB from the list. Then the wizard for a KB with a vector store on Amazon S3
-// Vectors, its sync and the vectors in the new index. Needs the API, the web dev server and the emulator running.
+// Vectors, its sync, the new index in Amazon S3 and the Test page. Needs the API, the web dev server and the emulator running.
 // Everything it creates (KBs, roles, bucket, vector bucket) is deleted at the end.
 // Usage: node scripts/smoke/bedrock-knowledge-bases.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -362,6 +362,44 @@ async function syncVectorKnowledgeBase(page) {
   await page.getByRole('heading', { level: 1, name: indexName }).waitFor();
 }
 
+async function testKnowledgeBase(page) {
+  log('Test the Knowledge Base');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`,
+    page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }),
+  );
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }).waitFor();
+  await expectTitle(page, `Test | ${vectorKnowledgeBaseId} | Knowledge Base | Amazon Bedrock`);
+  const input = page.getByRole('textbox', { name: 'Enter your message here' });
+  await input.fill('Text about leave');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('button', { name: 'Show source details' }).click();
+  await page.getByRole('button', { name: 'Source chunk 1' }).click();
+  await page
+    .getByRole('link', { name: `s3://${bucketName}/docs/leave.txt` })
+    .first()
+    .waitFor();
+  await page.getByText('Score', { exact: true }).first().waitFor();
+  await screenshot(page, 'test-source-chunks');
+
+  await page.getByRole('checkbox', { name: /Generate responses/ }).check();
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog
+    .getByRole('option', { name: /Nova Lite/ })
+    .first()
+    .click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await input.fill('Text about leave');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByText('No language model runs in this emulator.').waitFor();
+  await page.getByRole('button', { name: '[1]' }).click();
+  await page.getByText('Source 1', { exact: true }).waitFor();
+  await screenshot(page, 'test-response');
+}
+
 async function deleteVectorKnowledgeBase() {
   if (vectorKnowledgeBaseId) {
     const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`;
@@ -414,6 +452,7 @@ async function run() {
     await deleteFromList(page);
     await createVectorKnowledgeBase(page);
     await syncVectorKnowledgeBase(page);
+    await testKnowledgeBase(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

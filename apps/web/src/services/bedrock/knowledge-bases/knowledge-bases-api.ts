@@ -6,9 +6,13 @@ import type {
   CreateKnowledgeBaseInput,
   DataSource,
   DataSourceWithSync,
+  GeneratedResponse,
+  GenerateResponseInput,
   IngestionJob,
   KnowledgeBase,
   KnowledgeBaseSummary,
+  RetrievedChunk,
+  RetrieveInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 
@@ -133,4 +137,22 @@ export async function stopIngestionJob(
     { method: 'POST', body: {} },
   );
   return response.ingestionJob;
+}
+
+export async function retrieveChunks(
+  knowledgeBaseId: string,
+  input: RetrieveInput,
+): Promise<RetrievedChunk[]> {
+  const path = `${knowledgeBasePath(knowledgeBaseId)}/retrieve`;
+  return (await request<{ chunks: RetrievedChunk[] }>(path, { method: 'POST', body: input }))
+    .chunks;
+}
+
+export async function generateResponse(
+  knowledgeBaseId: string,
+  input: GenerateResponseInput,
+): Promise<GeneratedResponse> {
+  const path = `${knowledgeBasePath(knowledgeBaseId)}/retrieve-and-generate`;
+  return (await request<{ response: GeneratedResponse }>(path, { method: 'POST', body: input }))
+    .response;
 }

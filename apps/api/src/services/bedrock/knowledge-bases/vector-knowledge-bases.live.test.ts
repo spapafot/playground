@@ -5,9 +5,12 @@ import type {
   IngestionJobDto,
   KnowledgeBaseDto,
 } from './knowledge-bases-service.js';
+import type { GeneratedResponseDto, RetrievedChunkDto } from './retrieval-service.js';
 
 const NAME_PREFIX = 'lc-br-vector';
 const MODEL_ARN = 'arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0';
+const TEXT_MODEL_ARN = 'arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0';
+const DOCUMENT_TEXT = 'Cats sleep for sixteen hours a day.';
 const POLL_INTERVAL_MS = 500;
 const POLL_ATTEMPTS = 30;
 const TEST_TIMEOUT_MS = 60_000;
@@ -51,7 +54,7 @@ async function createBucket(name: string): Promise<void> {
   await app.request(`/api/s3/buckets/${name}/object?key=${encodeURIComponent('docs/cats.txt')}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'text/plain' },
-    body: 'Cats sleep for sixteen hours a day.',
+    body: DOCUMENT_TEXT,
   });
 }
 
@@ -63,8 +66,9 @@ function deleteWithStore({ id, vectorStore }: KnowledgeBaseDto): void {
       async () => (await app.request(`/api/bedrock/knowledge-bases/${id}`)).status,
       (status) => status === 404,
     );
-    const bucketPath = `/api/s3/vector-buckets/${vectorStore?.vectorBucketName}`;
-    await send(`${bucketPath}/indexes/${vectorStore?.indexName}`, 'DELETE');
+    if (!vectorStore) return;
+    const bucketPath = `/api/s3/vector-buckets/${vectorStore.vectorBucketName}`;
+    await send(`${bucketPath}/indexes/${vectorStore.indexName}`, 'DELETE');
     await send(bucketPath, 'DELETE');
   });
 }
@@ -77,6 +81,27 @@ async function vectorBucketNames(): Promise<string[]> {
 afterAll(async () => {
   for (const cleanup of cleanups.reverse()) await cleanup();
 }, TEST_TIMEOUT_MS);
+
+/** Adds the bucket as a data source and waits until its documents are indexed. */
+async function syncDocuments(knowledgeBaseId: string, bucketName: string, settings = {}) {
+  const sourcesPath = `/api/bedrock/knowledge-bases/${knowledgeBaseId}/data-sources`;
+  const added = await send(sourcesPath, 'POST', {
+    name: 'docs',
+    s3Uri: `s3://${bucketName}/docs/`,
+    ...settings,
+  });
+  const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
+  const jobsPath = `${sourcesPath}/${dataSource.id}/ingestion-jobs`;
+  await poll(
+    async () => (await send(jobsPath, 'POST', {})).status,
+    (status) => status === 201,
+  );
+  const { ingestionJobs } = await poll(
+    () => readJson<{ ingestionJobs: IngestionJobDto[] }>(jobsPath),
+    (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
+  );
+  return { dataSource, ingestionJobs };
+}
 
 describeLive('Bedrock knowledge bases with a vector store against the emulator', () => {
   it(
@@ -99,22 +124,9 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       });
       const { knowledgeBase } = (await created.json()) as { knowledgeBase: KnowledgeBaseDto };
       deleteWithStore(knowledgeBase);
-      const sourcesPath = `/api/bedrock/knowledge-bases/${knowledgeBase.id}/data-sources`;
-      const added = await send(sourcesPath, 'POST', {
-        name: 'docs',
-        s3Uri: `s3://${name}/docs/`,
+      const { dataSource, ingestionJobs } = await syncDocuments(knowledgeBase.id, name, {
         chunking,
       });
-      const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
-      const jobsPath = `${sourcesPath}/${dataSource.id}/ingestion-jobs`;
-      await poll(
-        async () => (await send(jobsPath, 'POST', {})).status,
-        (status) => status === 201,
-      );
-      const { ingestionJobs } = await poll(
-        () => readJson<{ ingestionJobs: IngestionJobDto[] }>(jobsPath),
-        (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
-      );
 
       // Assert
       expect(created.status).toBe(201);
@@ -155,6 +167,68 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       // Assert
       expect(second.status).toBe(409);
       expect(await vectorBucketNames()).toEqual(before);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it.each([
+    { type: 'MANAGED' },
+    {
+      type: 'VECTOR',
+      embeddingModelArn: MODEL_ARN,
+      vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+    },
+  ])(
+    'should find the passages of a $type knowledge base and cite them in a response',
+    async (settings) => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      await createBucket(name);
+      const roleArn = await createRole(`${name}-role`);
+      const created = await send('/api/bedrock/knowledge-bases', 'POST', {
+        ...settings,
+        name,
+        roleArn,
+      });
+      const { knowledgeBase } = (await created.json()) as { knowledgeBase: KnowledgeBaseDto };
+      deleteWithStore(knowledgeBase);
+      const { dataSource } = await syncDocuments(knowledgeBase.id, name);
+      const path = `/api/bedrock/knowledge-bases/${knowledgeBase.id}`;
+      const query = 'How many hours do cats sleep?';
+      const ownSource = {
+        filter: {
+          key: 'x-amz-bedrock-kb-data-source-id',
+          operator: 'equals',
+          value: dataSource.id,
+        },
+      };
+
+      // Act
+      const retrieved = await send(`${path}/retrieve`, 'POST', { query, settings: ownSource });
+      const first = await send(`${path}/retrieve-and-generate`, 'POST', {
+        query,
+        modelArn: TEXT_MODEL_ARN,
+      });
+      const { response } = (await first.json()) as { response: GeneratedResponseDto };
+      const second = await send(`${path}/retrieve-and-generate`, 'POST', {
+        query,
+        modelArn: TEXT_MODEL_ARN,
+        sessionId: response.sessionId,
+      });
+
+      // Assert
+      const { chunks } = (await retrieved.json()) as { chunks: RetrievedChunkDto[] };
+      expect(chunks).toHaveLength(1);
+      expect(chunks[0]).toMatchObject({
+        text: DOCUMENT_TEXT,
+        source: `s3://${name}/docs/cats.txt`,
+      });
+      expect(chunks[0]?.score).toBeGreaterThan(0);
+      expect(response.text).toContain(DOCUMENT_TEXT);
+      expect(response.citations[0]?.sources[0]?.source).toBe(`s3://${name}/docs/cats.txt`);
+      expect((await second.json()) as unknown).toMatchObject({
+        response: { sessionId: response.sessionId },
+      });
     },
     TEST_TIMEOUT_MS,
   );

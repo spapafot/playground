@@ -1,3 +1,5 @@
+import type { RetrievalSettings } from '../bedrock-types';
+
 /** Shapes the knowledge-bases routes return (apps/api/src/services/bedrock/knowledge-bases). */
 
 export interface KnowledgeBaseSummary {
@@ -142,4 +144,30 @@ export interface CreateDataSourceInput {
   chunking?: ChunkingSettings;
   parsing?: ParsingSettings;
   kmsKeyArn?: string;
+}
+
+/** A passage that a query found. */
+export interface RetrievedChunk {
+  text: string;
+  /** The S3 URI, the web address or the document ID that the text comes from. */
+  source: string | null;
+  score: number | null;
+  metadata: Record<string, unknown>;
+}
+
+export interface GeneratedResponse {
+  sessionId: string;
+  text: string;
+  /** In the order of the response. */
+  citations: Array<{ text: string; sources: RetrievedChunk[] }>;
+}
+
+export interface RetrieveInput {
+  query: string;
+  settings: RetrievalSettings;
+}
+
+export interface GenerateResponseInput extends RetrieveInput {
+  modelArn: string;
+  sessionId?: string;
 }
