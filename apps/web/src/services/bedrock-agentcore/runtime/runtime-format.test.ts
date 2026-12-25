@@ -5,15 +5,9 @@ import {
   isTransitional,
   runtimeStatus,
   versionLabel,
-  versionNumbers,
 } from './runtime-format';
 
 describe('runtime-format', () => {
-  it('should list every version from the latest down to 1', () => {
-    expect(versionNumbers('3')).toEqual(['3', '2', '1']);
-    expect(versionNumbers('')).toEqual([]);
-  });
-
   it('should mark the latest version', () => {
     expect(versionLabel('3', '3')).toBe('Version 3 (latest)');
     expect(versionLabel('2', '3')).toBe('Version 2');

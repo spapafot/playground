@@ -36,6 +36,12 @@ export async function getAgentRuntime(id: string, version?: string): Promise<Age
     .agentRuntime;
 }
 
+/** The latest first. */
+export async function listAgentRuntimeVersions(id: string): Promise<AgentRuntimeSummary[]> {
+  return (await request<{ versions: AgentRuntimeSummary[] }>(`${runtimeApiPath(id)}/versions`))
+    .versions;
+}
+
 export async function createAgentRuntime(input: CreateAgentRuntimeInput): Promise<AgentRuntime> {
   const body = await request<{ agentRuntime: AgentRuntime }>(RUNTIMES_PATH, {
     method: 'POST',

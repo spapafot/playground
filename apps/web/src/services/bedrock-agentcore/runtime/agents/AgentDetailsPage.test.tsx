@@ -8,6 +8,7 @@ import {
   createDefaultEndpoint,
   createEndpoint,
   createRuntime,
+  createSummary,
   ENDPOINT_NAME,
   IMAGE_URI,
   IMAGE_URI_V2,
@@ -20,6 +21,9 @@ const PAGE = `/bedrock-agentcore/agents/${RUNTIME_ID}`;
 function mockDetailsApi(extra: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [API.runtime(RUNTIME_ID)]: { body: { agentRuntime: createRuntime() } },
+    [API.versions(RUNTIME_ID)]: {
+      body: { versions: [createSummary(), createSummary({ version: '1' })] },
+    },
     [API.version(RUNTIME_ID, '1')]: {
       body: {
         agentRuntime: createRuntime({
@@ -68,7 +72,7 @@ describe('AgentDetailsPage', () => {
     await user.click(await screen.findByRole('button', { name: /Version 2 \(latest\)/ }));
 
     // Act
-    await user.click(await screen.findByRole('option', { name: 'Version 1' }));
+    await user.click(await screen.findByRole('option', { name: /^Version 1/ }));
 
     // Assert
     expect(
@@ -93,7 +97,7 @@ describe('AgentDetailsPage', () => {
     await user.type(within(dialog).getByPlaceholderText('Enter endpoint name'), 'lc_staging');
     await user.type(within(dialog).getByPlaceholderText('Enter description'), 'Staging');
     await user.click(within(dialog).getByRole('button', { name: /Version 2/ }));
-    await user.click(await within(dialog).findByRole('option', { name: 'Version 1' }));
+    await user.click(await within(dialog).findByRole('option', { name: /^Version 1/ }));
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Add endpoint' }));
@@ -140,7 +144,7 @@ describe('AgentDetailsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Edit endpoint' }));
     const dialog = await screen.findByRole('dialog', { name: `Edit endpoint ${ENDPOINT_NAME}` });
     await user.click(within(dialog).getByRole('button', { name: /Version 1/ }));
-    await user.click(await within(dialog).findByRole('option', { name: 'Version 2 (latest)' }));
+    await user.click(await within(dialog).findByRole('option', { name: /^Version 2 \(latest\)/ }));
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));

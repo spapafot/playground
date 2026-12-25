@@ -52,6 +52,7 @@ function AgentDetails({
           actions={
             <VersionSelect
               ariaLabel="Version"
+              agentRuntimeId={runtime.id}
               value={runtime.version}
               latestVersion={latestVersion}
               onChange={onVersionChange}
@@ -137,10 +138,7 @@ function EnvironmentVariables({ runtime }: { runtime: AgentRuntime }) {
   );
 }
 
-/**
- * Built without a capture. ListAgentRuntimeVersions is a stub, so the version select offers 1
- * to the latest version and reads the chosen one with GetAgentRuntime.
- */
+/** Built without a capture. An older version is read once it is chosen. */
 export function AgentDetailsPage() {
   const { agentRuntimeId = '' } = useParams();
   const [searchParams] = useSearchParams();

@@ -11,6 +11,7 @@ import {
   getAgentRuntimeEndpoint,
   listAgentRuntimeEndpoints,
   listAgentRuntimes,
+  listAgentRuntimeVersions,
   NETWORK_MODES,
   SERVER_PROTOCOLS,
   updateAgentRuntime,
@@ -89,7 +90,7 @@ const updateEndpointSchema = z.object({
 });
 
 /**
- * Agents: agent runtimes, their versions (read one at a time) and their endpoints. Runtime ids
+ * Agents: agent runtimes, their versions and their endpoints. Runtime ids
  * and endpoint names hold only letters, digits, "_" and "-", so they travel as plain segments.
  */
 export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
@@ -115,6 +116,10 @@ export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
     await deleteAgentRuntime(context, c.req.param('id'));
     return c.body(null, HTTP_NO_CONTENT);
   });
+
+  routes.get('/agent-runtimes/:id/versions', async (c) =>
+    c.json({ versions: await listAgentRuntimeVersions(context, c.req.param('id')) }),
+  );
 
   routes.get('/agent-runtimes/:id/endpoints', async (c) =>
     c.json({ endpoints: await listAgentRuntimeEndpoints(context, c.req.param('id')) }),

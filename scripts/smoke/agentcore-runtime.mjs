@@ -380,7 +380,7 @@ async function updateAgent(page, agentId, imageUri) {
 
   log('View version 1');
   await page.getByRole('button', { name: /Version 2 \(latest\)/ }).click();
-  await page.getByRole('option', { name: 'Version 1', exact: true }).click();
+  await page.getByRole('option', { name: /^Version 1 / }).click();
   await page.getByText('You are viewing version 1. Version 2 is the latest version.').waitFor();
   await page.getByText(imageUri, { exact: true }).waitFor();
   await screenshot(page, 'version-1');
@@ -395,7 +395,7 @@ async function endpoints(page, agentId) {
   await dialog.getByPlaceholder('Enter endpoint name').fill(pinnedEndpointName);
   await dialog.getByPlaceholder('Enter description').fill('Pinned by the smoke test');
   await dialog.getByRole('button', { name: /Version 2/ }).click();
-  await dialog.getByRole('option', { name: 'Version 1', exact: true }).click();
+  await dialog.getByRole('option', { name: /^Version 1 / }).click();
   await dialog.getByRole('button', { name: 'Add endpoint' }).click();
   await expectFlash(page, `Endpoint ${pinnedEndpointName} added.`);
   await waitUntil(
@@ -411,7 +411,7 @@ async function endpoints(page, agentId) {
   await page.getByRole('button', { name: 'Edit endpoint' }).click();
   dialog = page.getByRole('dialog', { name: `Edit endpoint ${pinnedEndpointName}` });
   await dialog.getByRole('button', { name: /Version 1/ }).click();
-  await dialog.getByRole('option', { name: 'Version 2 (latest)' }).click();
+  await dialog.getByRole('option', { name: /^Version 2 \(latest\)/ }).click();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Endpoint ${pinnedEndpointName} updated.`);
   await waitUntil(

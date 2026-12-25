@@ -85,7 +85,7 @@ Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an olde
 
 - Title (h1) the agent name; actions "Delete", "Update agent" (primary).
 - An older version shows an info alert "You are viewing version <n>. Version <latest> is the latest version." with the button "View latest version".
-- Container "Agent details", with a "Version" select in its header ("Version <latest> (latest)", then every earlier version down to 1), key-value pairs in 3 columns: "Name", "Agent runtime ID", "Agent runtime ARN" (copy), "Status", "Version", "Description", "Service role" (copy), "Workload identity ARN" (copy), "Created", "Last updated".
+- Container "Agent details", with a "Version" select in its header (the versions that the service lists, the latest first and marked "(latest)", each with its date), key-value pairs in 3 columns: "Name", "Agent runtime ID", "Agent runtime ARN" (copy), "Status", "Version", "Description", "Service role" (copy), "Workload identity ARN" (copy), "Created", "Last updated".
 - Container "Runtime configuration": "Container image URI" (copy), "Network mode" ("Public"), "Server protocol", "Idle session timeout", "Maximum lifetime" (the lifecycle defaults the emulator returns, 15 minutes and 8 hours).
 - Table "Environment variables" (count): "Key", "Value"; empty "No environment variables" / "This version has no environment variables.".
 - Table "Endpoints" (count), description "The DEFAULT endpoint always serves the latest version.":
@@ -108,17 +108,16 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/update`, side navigation clo
 
 ## Left out
 
-| Item                                                                          | Reason                                                                                                                            |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| "Use a managed harness" / "Start with harness"                                | `ListHarnesses` is a stub (501): a harness could be created but never listed.                                                     |
-| Overview "Observe your agents" / "View agent activity"                        | Observability is not built (feature state, no emulator operations).                                                               |
-| Overview "Explore all capabilities" / "Read the docs"                         | An external documentation link, not a Playground page.                                                                            |
-| Invoke, test or chat with an agent (playground)                               | `InvokeAgentRuntime` is a stub (501).                                                                                             |
-| Version list from the service                                                 | `ListAgentRuntimeVersions` is a stub (501); the version select offers 1 to the current version, each read with `GetAgentRuntime`. |
-| Delete one version                                                            | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built.              |
-| VPC network mode                                                              | Needs subnets and security groups the agent runtime never uses in the emulator; only "Public" is offered.                         |
-| Code (S3 zip) artifacts                                                       | The task scope is container images; code configuration is not built.                                                              |
-| Authorizer, request headers, lifecycle, filesystems, capacity providers, tags | Not part of this build; the lifecycle defaults are shown read-only. Tag operations are stubs.                                     |
+| Item                                                                          | Reason                                                                                                               |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| "Use a managed harness" / "Start with harness"                                | `ListHarnesses` is a stub (501): a harness could be created but never listed.                                        |
+| Overview "Observe your agents" / "View agent activity"                        | Observability is not built (feature state, no emulator operations).                                                  |
+| Overview "Explore all capabilities" / "Read the docs"                         | An external documentation link, not a Playground page.                                                               |
+| Invoke, test or chat with an agent (playground)                               | `InvokeAgentRuntime` is a stub (501).                                                                                |
+| Delete one version                                                            | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |
+| VPC network mode                                                              | Needs subnets and security groups the agent runtime never uses in the emulator; only "Public" is offered.            |
+| Code (S3 zip) artifacts                                                       | The task scope is container images; code configuration is not built.                                                 |
+| Authorizer, request headers, lifecycle, filesystems, capacity providers, tags | Not part of this build; the lifecycle defaults are shown read-only. Tag operations are stubs.                        |
 
 ## Emulator behaviour
 
@@ -130,5 +129,6 @@ Probed 2026-11-20 with the JS SDK (release 1.0.533), on top of the write probe i
 - **Statuses:** a new agent is `CREATING` for about half a second, then `READY`. `GetAgentRuntime` returns `lifecycleConfiguration` (900 and 28800 seconds) and `workloadIdentityDetails` (a workload identity named after the runtime id).
 - **Update replaces the whole configuration:** fields left out of `UpdateAgentRuntime` (description, environment variables, protocol) are cleared on the new version, also the authorizer, the allowed headers, the file systems and the lifecycle. The API therefore reads the current version, puts the user's changes on top and sends everything else back as it is. Each update makes a new version (`UPDATING` > `READY`); a second update while `UPDATING` is accepted. Older versions stay readable with `agentRuntimeVersion` (an unknown version answers 404).
 - **Endpoints:** their responses carry epoch-second dates where the SDK expects RFC 3339 strings ("RFC-3339 date-times must be expressed as strings"), so the control client rewrites them for `CreateAgentRuntimeEndpoint`, `GetAgentRuntimeEndpoint`, `ListAgentRuntimeEndpoints` and `UpdateAgentRuntimeEndpoint` (`agentcore-clients.ts`). The runtime operations answer RFC 3339 strings. `CREATING` and `UPDATING` last about 3 seconds; an update while `CREATING` answers 409 "The endpoint is currently being modified by another operation. Current status: CREATING. Wait and try again." A new endpoint without a version targets the latest version; an unknown version answers 404. An update keeps the version or the description that it is not sent, and refuses an empty description (400). `liveVersion` follows `targetVersion` once the endpoint is `READY`. The DEFAULT endpoint moves to each new version by itself (`UPDATING`, target = the new version, then live).
+- **Versions:** `ListAgentRuntimeVersions` answers every version of an agent, in the order they were made.
 - **The emulator lets DEFAULT be updated and deleted** (AWS manages it); Playground does not offer either.
 - **Delete:** an agent with endpoints besides DEFAULT answers 409 "This agent has endpoints that must be deleted before the agent can be removed."; once those are deleted (they answer 404 at once) the agent can be deleted right away. A deleted agent stays listed and readable as `DELETING` for about 3 seconds, then answers 404.

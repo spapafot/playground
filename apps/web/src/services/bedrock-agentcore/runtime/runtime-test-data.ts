@@ -18,6 +18,7 @@ export const API = {
   runtime: (id: string) => `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}`,
   version: (id: string, version: string) =>
     `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}?version=${version}`,
+  versions: (id: string) => `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}/versions`,
   endpoints: (id: string) => `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}/endpoints`,
   endpoint: (id: string, name: string) =>
     `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}/endpoints/${encodeURIComponent(name)}`,

@@ -13,6 +13,7 @@ import {
   type GetAgentRuntimeResponse,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
+  ListAgentRuntimeVersionsCommand,
   type NetworkConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
@@ -306,7 +307,24 @@ export async function listAgentRuntimes(
   return runtimes;
 }
 
-/** The latest version, or the given one (ListAgentRuntimeVersions is a stub in the emulator). */
+/** Every version of one agent, the latest first. */
+export async function listAgentRuntimeVersions(
+  context: AgentCoreContext,
+  id: string,
+): Promise<AgentRuntimeSummaryDto[]> {
+  const versions: AgentRuntimeSummaryDto[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context
+      .control()
+      .send(new ListAgentRuntimeVersionsCommand({ agentRuntimeId: id, nextToken }));
+    versions.push(...(response.agentRuntimes ?? []).map(toAgentRuntimeSummaryDto));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return versions.sort((first, second) => Number(second.version) - Number(first.version));
+}
+
+/** The latest version, or the given one. */
 export async function getAgentRuntime(
   context: AgentCoreContext,
   id: string,

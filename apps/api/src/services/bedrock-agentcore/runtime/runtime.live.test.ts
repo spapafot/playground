@@ -136,6 +136,9 @@ describeLive('AgentCore agent runtimes (live)', () => {
       expect(first).toMatchObject({ version: '1', containerUri: IMAGE_V1, serverProtocol: 'MCP' });
       expect((await send(runtimePath(created.id, '?version=9'))).status).toBe(HTTP_NOT_FOUND);
 
+      const versions = await send(runtimePath(created.id, '/versions'));
+      expect(versions.body).toMatchObject({ versions: [{ version: '2' }, { version: '1' }] });
+
       const listed = await send(`${AGENTCORE_PATH}/agent-runtimes`);
       const runtimes = (listed.body as { agentRuntimes: AgentRuntimeSummaryDto[] }).agentRuntimes;
       expect(runtimes.find((runtime) => runtime.id === created.id)).toMatchObject({

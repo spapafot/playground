@@ -65,16 +65,6 @@ export function formatNetworkMode(mode: string | null): string {
   return NETWORK_MODE_LABELS[mode as NetworkMode] ?? mode;
 }
 
-/**
- * Every version from the latest down to 1. ListAgentRuntimeVersions is a stub in the emulator,
- * and versions are numbered from 1 without gaps.
- */
-export function versionNumbers(latestVersion: string): string[] {
-  const latest = Number(latestVersion);
-  if (!Number.isInteger(latest) || latest < 1) return [];
-  return Array.from({ length: latest }, (_value, index) => String(latest - index));
-}
-
 export function versionLabel(version: string, latestVersion: string): string {
   return version === latestVersion ? `Version ${version} (latest)` : `Version ${version}`;
 }

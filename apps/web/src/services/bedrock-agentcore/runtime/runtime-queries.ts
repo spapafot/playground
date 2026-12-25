@@ -11,6 +11,7 @@ import {
   getAgentRuntime,
   listAgentRuntimeEndpoints,
   listAgentRuntimes,
+  listAgentRuntimeVersions,
   updateAgentRuntime,
   updateAgentRuntimeEndpoint,
 } from './runtime-api';
@@ -34,6 +35,7 @@ export const runtimeKeys = {
   runtime: (id: string) => agentCoreKeys.resource('agent-runtimes', id),
   version: (id: string, version: string | undefined) =>
     [...agentCoreKeys.resource('agent-runtimes', id), 'version', version ?? 'latest'] as const,
+  versions: (id: string) => [...agentCoreKeys.resource('agent-runtimes', id), 'versions'] as const,
   endpoints: (id: string) =>
     [...agentCoreKeys.resource('agent-runtimes', id), 'endpoints'] as const,
 };
@@ -62,6 +64,15 @@ export function useAgentRuntime(
     queryFn: () => getAgentRuntime(id, version),
     enabled,
     refetchInterval: (query) => refreshWhileTransitional([query.state.data?.status ?? null]),
+  });
+}
+
+export function useAgentRuntimeVersions(
+  id: string,
+): UseQueryResult<AgentRuntimeSummary[], ApiError> {
+  return useQuery<AgentRuntimeSummary[], ApiError>({
+    queryKey: runtimeKeys.versions(id),
+    queryFn: () => listAgentRuntimeVersions(id),
   });
 }
 

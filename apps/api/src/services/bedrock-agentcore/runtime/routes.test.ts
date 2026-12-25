@@ -10,6 +10,7 @@ import {
   GetAgentRuntimeEndpointCommand,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
+  ListAgentRuntimeVersionsCommand,
   ResourceNotFoundException,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
@@ -166,6 +167,37 @@ describe('AgentCore runtime routes', () => {
       });
       const calls = controlMock.commandCalls(ListAgentRuntimesCommand);
       expect(calls.map((call) => call.args[0].input.nextToken)).toEqual([undefined, 'page-2']);
+    });
+
+    it('should list the versions of every page, the latest first', async () => {
+      // Arrange
+      const version = (agentRuntimeVersion: string) => ({
+        agentRuntimeArn: RUNTIME_ARN,
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeName: RUNTIME_NAME,
+        agentRuntimeVersion,
+        description: '',
+        lastUpdatedAt: UPDATED_AT,
+        status: 'READY' as const,
+      });
+      controlMock
+        .on(ListAgentRuntimeVersionsCommand)
+        .resolvesOnce({ agentRuntimes: [version('2'), version('9')], nextToken: 'page-2' })
+        .resolvesOnce({ agentRuntimes: [version('10')] });
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}/versions`);
+
+      // Assert
+      const { versions } = response.body as { versions: { version: string }[] };
+      expect(response.status).toBe(200);
+      expect(versions.map((entry) => entry.version)).toEqual(['10', '9', '2']);
+      expect(
+        controlMock.commandCalls(ListAgentRuntimeVersionsCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        { agentRuntimeId: RUNTIME_ID, nextToken: undefined },
+        { agentRuntimeId: RUNTIME_ID, nextToken: 'page-2' },
+      ]);
     });
 
     it('should create a container runtime and answer 201 with its first version', async () => {

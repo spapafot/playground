@@ -166,7 +166,12 @@ export function AddEndpointModal({
         errorText={hasSubmitted ? errors.description : null}
       />
       <FormField label="Version" description="The version of the agent the endpoint serves.">
-        <VersionSelect value={version} latestVersion={latestVersion} onChange={setVersion} />
+        <VersionSelect
+          agentRuntimeId={agentRuntimeId}
+          value={version}
+          latestVersion={latestVersion}
+          onChange={setVersion}
+        />
       </FormField>
     </EndpointFormModal>
   );
@@ -236,7 +241,12 @@ export function EditEndpointModal({
       onDismiss={onDismiss}
     >
       <FormField label="Version" description="The version of the agent the endpoint serves.">
-        <VersionSelect value={version} latestVersion={latestVersion} onChange={setVersion} />
+        <VersionSelect
+          agentRuntimeId={agentRuntimeId}
+          value={version}
+          latestVersion={latestVersion}
+          onChange={setVersion}
+        />
       </FormField>
       <DescriptionField
         value={description}
