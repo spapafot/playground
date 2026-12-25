@@ -1,5 +1,5 @@
 // Browser smoke test for the RDS backups area: Take snapshot (from the Snapshots page and from a
-// preselected link), the snapshot details with tags, Copy snapshot, Export to Amazon S3 with a
+// preselected link), the snapshot details with tags, Copy snapshot, Upgrade snapshot, Export to Amazon S3 with a
 // role and a KMS key created through the form, Exports in Amazon S3, Automated backups (Current
 // Region, and deleting a retained backup) and deleting snapshots. Needs the API, the web dev
 // server and the emulator running. It seeds two PostgreSQL instances, an Aurora PostgreSQL
@@ -34,6 +34,7 @@ import {
   DeleteDBSnapshotCommand,
   DescribeDBClustersCommand,
   DescribeDBClusterSnapshotsCommand,
+  DescribeDBEngineVersionsCommand,
   DescribeDBInstanceAutomatedBackupsCommand,
   DescribeDBInstancesCommand,
   DescribeDBSnapshotsCommand,
@@ -175,6 +176,15 @@ async function openPage(page, url, readyLocator) {
   }
 }
 
+/** The default version is the newest one, and its snapshots have nothing to upgrade to. */
+async function upgradableVersion() {
+  const { DBEngineVersions = [] } = await rds.send(
+    new DescribeDBEngineVersionsCommand({ Engine: 'postgres' }),
+  );
+  return DBEngineVersions.findLast(({ ValidUpgradeTarget }) => ValidUpgradeTarget?.length)
+    ?.EngineVersion;
+}
+
 async function seed() {
   log(`Seeding ${prefix}-*`);
   const instance = {
@@ -189,6 +199,7 @@ async function seed() {
     new CreateDBInstanceCommand({
       ...instance,
       DBInstanceIdentifier: names.postgres,
+      EngineVersion: await upgradableVersion(),
       Port: REQUESTED_PORT,
     }),
   );
@@ -315,6 +326,21 @@ async function copySnapshot(page) {
   await expectFlash(page, `Successfully started copying ${names.snapshot} to ${names.copy}.`);
   await snapshotRow(page, names.copy).getByText('Available', { exact: true }).waitFor();
   log('Copy snapshot made a copy');
+}
+
+async function upgradeSnapshot(page) {
+  await page.getByRole('link', { name: names.copy, exact: true }).click();
+  await page.getByRole('heading', { name: names.copy, level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Upgrade snapshot' }).click();
+  await page.getByRole('heading', { name: 'Upgrade snapshot', level: 1 }).waitFor();
+  await page.getByRole('button', { name: /^New engine version/ }).click();
+  await page.getByRole('option').first().click();
+  await screenshot(page, 'upgrade-snapshot');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Successfully started upgrading ${names.copy} to`);
+  await page.getByText('Available', { exact: true }).first().waitFor();
+  log('Upgrade snapshot moved the copy to a newer engine version');
 }
 
 async function exportSnapshot(page) {
@@ -546,6 +572,7 @@ async function run() {
     await takeSnapshots(page);
     await checkDetailsAndTags(page);
     await copySnapshot(page);
+    await upgradeSnapshot(page);
     await exportSnapshot(page);
     await automatedBackups(page);
     await deleteSnapshots(page);

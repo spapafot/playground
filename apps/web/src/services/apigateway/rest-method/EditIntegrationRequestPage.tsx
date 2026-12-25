@@ -14,7 +14,7 @@ import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayKeys } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { isProxyChoice } from './integration-form-model';
 import { IntegrationFields } from './IntegrationFields';
 import {

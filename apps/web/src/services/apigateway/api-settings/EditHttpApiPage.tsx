@@ -15,7 +15,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpApi } from '../apigateway-queries';
 import type { HttpApiDetail } from '../apigateway-types';
 import { HttpApiNotFound } from '../http-api/HttpApiLayout';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   type ApiSettingsValues,
   hasApiSettingsErrors,

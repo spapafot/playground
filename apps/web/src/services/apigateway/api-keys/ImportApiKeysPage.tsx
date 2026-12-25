@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useImportApiKeys } from './api-keys-queries';
 
 const CSV_ROWS = 10;

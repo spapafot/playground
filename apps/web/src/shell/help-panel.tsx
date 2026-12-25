@@ -6,6 +6,8 @@ interface HelpPanelContextValue {
    * another page; without content the panel shows the page's default help.
    */
   openHelpPanel: (content?: ReactNode) => void;
+  /** Opens the help of an "Info" link of a service page (src/shell/help-topics). */
+  openTopicHelp: (topic: string) => void;
 }
 
 export const HelpPanelContext = createContext<HelpPanelContextValue | null>(null);
@@ -21,8 +23,10 @@ export function useHelpPanel(): HelpPanelContextValue {
 export interface HelpPanelController {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
-  /** Content opened from an "Info" link, or null for the page's default help. */
+  /** Content that a page opened, or null for the page's default help. */
   topicContent: ReactNode;
+  /** Topic of the "Info" link that opened the panel, or null. */
+  topic: string | null;
   resetTopic: () => void;
   contextValue: HelpPanelContextValue;
 }
@@ -31,13 +35,26 @@ export interface HelpPanelController {
 export function useHelpPanelController(): HelpPanelController {
   const [isOpen, setIsOpen] = useState(false);
   const [topicContent, setTopicContent] = useState<ReactNode>(null);
+  const [topic, setTopic] = useState<string | null>(null);
 
   const openHelpPanel = useCallback((content?: ReactNode) => {
     setTopicContent(content ?? null);
+    setTopic(null);
     setIsOpen(true);
   }, []);
-  const resetTopic = useCallback(() => setTopicContent(null), []);
-  const contextValue = useMemo(() => ({ openHelpPanel }), [openHelpPanel]);
+  const openTopicHelp = useCallback((nextTopic: string) => {
+    setTopicContent(null);
+    setTopic(nextTopic);
+    setIsOpen(true);
+  }, []);
+  const resetTopic = useCallback(() => {
+    setTopicContent(null);
+    setTopic(null);
+  }, []);
+  const contextValue = useMemo(
+    () => ({ openHelpPanel, openTopicHelp }),
+    [openHelpPanel, openTopicHelp],
+  );
 
-  return { isOpen, setIsOpen, topicContent, resetTopic, contextValue };
+  return { isOpen, setIsOpen, topicContent, topic, resetTopic, contextValue };
 }

@@ -13,7 +13,7 @@ import type {
   AutoSnapshot,
   AutoSnapshotSetting,
   CreateInstancesInput,
-  FirewallRule,
+  FirewallEdit,
   FirewallRuleState,
   InstanceAccessInfo,
   InstanceAction,
@@ -150,11 +150,7 @@ export function useInstanceAction(): UseMutationResult<
   return useLightsailMutation(instancesApi.runAction, [lightsailQueryKeys.instances]);
 }
 
-export function usePutPorts(): UseMutationResult<
-  void,
-  ApiError,
-  { name: string; ports: FirewallRule[] }
-> {
+export function usePutPorts(): UseMutationResult<void, ApiError, FirewallEdit> {
   return useLightsailMutation(instancesApi.putPorts, [lightsailQueryKeys.instances]);
 }
 

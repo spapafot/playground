@@ -11,7 +11,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useAvailabilityZones } from '../../ec2/shared/network-queries';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { CREATE_VPC_MORE_MODE, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { useCreateVpc, useRunVpcWorkflow } from './create-vpc-api';
 import {

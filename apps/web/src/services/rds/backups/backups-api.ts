@@ -1,15 +1,16 @@
 import { request } from '../../../api/client';
-import type { ServiceRoleOption } from '../../../components/service-role';
 import { encode, RDS_API_PATH } from '../rds-api';
 import type { DatabaseKind } from '../rds-paths';
 import type {
   AutomatedBackup,
+  AutomatedBackupRef,
   CopySnapshotInput,
   CreateKmsKeyInput,
   ExportTask,
   KmsKey,
   Snapshot,
   StartExportTaskInput,
+  UpgradeTarget,
 } from './backups-types';
 
 /**
@@ -58,6 +59,21 @@ export const backupsApi = {
       })
     ).snapshot,
 
+  listUpgradeTargets: async (id: string): Promise<UpgradeTarget[]> =>
+    (
+      await request<{ upgradeTargets: UpgradeTarget[] }>(
+        `${snapshotsPath('instance')}/${encode(id)}/upgrade-targets`,
+      )
+    ).upgradeTargets,
+
+  upgradeSnapshot: async (id: string, engineVersion: string): Promise<Snapshot> =>
+    (
+      await request<{ snapshot: Snapshot }>(`${snapshotsPath('instance')}/${encode(id)}`, {
+        method: 'PATCH',
+        body: { engineVersion },
+      })
+    ).snapshot,
+
   deleteSnapshot: (kind: DatabaseKind, id: string): Promise<void> =>
     request<void>(`${snapshotsPath(kind)}/${encode(id)}`, { method: 'DELETE' }),
 
@@ -79,19 +95,10 @@ export const backupsApi = {
     (await request<{ automatedBackups: AutomatedBackup[] }>(`${RDS_API_PATH}/automated-backups`))
       .automatedBackups,
 
-  deleteInstanceAutomatedBackup: (resourceId: string): Promise<void> =>
-    request<void>(`${RDS_API_PATH}/automated-backups/instances/${encode(resourceId)}`, {
+  deleteAutomatedBackup: ({ kind, resourceId }: AutomatedBackupRef): Promise<void> =>
+    request<void>(`${RDS_API_PATH}/automated-backups/${kind}s/${encode(resourceId)}`, {
       method: 'DELETE',
     }),
-
-  /** Creates a role export.rds.amazonaws.com can assume, with write access to the bucket. */
-  createExportRole: async (roleName: string, bucketName: string): Promise<ServiceRoleOption> =>
-    (
-      await request<{ role: ServiceRoleOption }>(`${EXPORT_PICKERS_PATH}/service-roles`, {
-        method: 'POST',
-        body: { roleName, bucketName },
-      })
-    ).role,
 
   listKmsKeys: async (): Promise<KmsKey[]> =>
     (await request<{ keys: KmsKey[] }>(`${EXPORT_PICKERS_PATH}/kms-keys`)).keys,

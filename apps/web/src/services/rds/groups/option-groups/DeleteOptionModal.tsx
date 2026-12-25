@@ -80,6 +80,7 @@ export function DeleteOptionModal({
           <Multiselect
             controlId="delete-option-names"
             placeholder="Choose options"
+            deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
             options={options}
             selectedOptions={options.filter((option) => optionNames.includes(option.value))}
             onChange={({ detail }) =>

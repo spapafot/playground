@@ -11,6 +11,7 @@ import {
   GetLoadBalancersCommand,
   UpdateDomainEntryCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailTag,
@@ -68,8 +69,9 @@ export class DomainEntryNotFoundError extends Error {
   readonly name = 'NotFoundException';
   readonly $metadata = { httpStatusCode: HTTP_BAD_REQUEST };
 
-  constructor(domainName: string, entryId: string) {
-    super(`The DNS record ${entryId} does not exist in the DNS zone ${domainName}.`);
+  constructor(domainName: string, entry?: Pick<DomainEntrySummary, 'type' | 'name'>) {
+    const record = entry ? `The DNS record ${entry.type} ${entry.name}` : 'This DNS record';
+    super(`${record} does not exist in the DNS zone ${domainName}.`);
   }
 }
 
@@ -154,30 +156,42 @@ export async function createDomainEntry(
   );
 }
 
+/** `loaded` is the record as the user saw it, for the message when it is gone. */
 async function findEntry(
   context: LightsailContext,
   domainName: string,
   entryId: string,
+  loaded?: DomainEntrySummary,
 ): Promise<DomainEntrySummary> {
   const domain = await getDomain(context, domainName);
   const entry = domain.entries.find((candidate) => candidate.id === entryId);
-  if (!entry) throw new DomainEntryNotFoundError(domainName, entryId);
+  if (!entry) throw new DomainEntryNotFoundError(domainName, loaded);
   return entry;
+}
+
+/** The edited record, and the one that the form was opened with. */
+interface DomainEntryEdit {
+  entry: DomainEntryInput;
+  loaded?: DomainEntrySummary;
 }
 
 /**
  * UpdateDomainEntry replaces the record with this id; it needs the whole record. An id the zone
- * does not hold answers NotFoundException.
+ * does not hold answers NotFoundException, and a record that is no longer as `loaded` a 409.
  */
 export async function updateDomainEntry(
   context: LightsailContext,
   domainName: string,
   entryId: string,
-  input: DomainEntryInput,
+  { entry, loaded }: DomainEntryEdit,
 ): Promise<void> {
+  if (loaded) {
+    const current = await findEntry(context, domainName, entryId, loaded);
+    assertLoadedState(`The DNS record ${current.name}`, loaded, current);
+  }
   await context
     .lightsail()
-    .send(new UpdateDomainEntryCommand({ domainName, domainEntry: { id: entryId, ...input } }));
+    .send(new UpdateDomainEntryCommand({ domainName, domainEntry: { id: entryId, ...entry } }));
 }
 
 /**

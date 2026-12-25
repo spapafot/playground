@@ -42,6 +42,19 @@ function updateBranchInputs() {
   return amplifyMock.commandCalls(UpdateBranchCommand).map((call) => call.args[0].input);
 }
 
+/** The access control that a page was opened with, with branches of their own setting. */
+function loadedAccess(restrictedByBranch: Record<string, boolean>): AccessControlDto {
+  return {
+    allBranches: false,
+    appHasCredentials: false,
+    branches: Object.entries(restrictedByBranch).map(([branchName, restricted]) => ({
+      branchName,
+      restricted,
+      hasCredentials: restricted,
+    })),
+  };
+}
+
 beforeEach(() => {
   amplifyMock.reset();
   amplifyMock.on(UpdateAppCommand).resolves({});
@@ -151,6 +164,83 @@ describe('Amplify access control routes', () => {
       expect(updateBranchInputs()).toEqual([]);
     });
 
+    it('should leave the branches alone that the save does not name', async () => {
+      // Arrange: main was made restricted after the page was opened
+      givenApp();
+      givenBranches([
+        { branchName: 'main', enableBasicAuth: true, basicAuthCredentials: HASH },
+        { branchName: 'dev', enableBasicAuth: true, basicAuthCredentials: HASH },
+      ]);
+
+      // Act
+      const { status } = await call('PUT', {
+        allBranches: false,
+        branches: [{ branchName: 'dev', restricted: false }],
+        loaded: loadedAccess({ main: false, dev: true }),
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect(updateBranchInputs()).toEqual([
+        { appId: APP_ID, branchName: 'dev', enableBasicAuth: false },
+      ]);
+    });
+
+    it('should refuse a save when the app password or the saved branch changed', async () => {
+      // Arrange
+      const input = {
+        allBranches: false,
+        branches: [{ branchName: 'main', restricted: true, username: 'alice', password: 'pw' }],
+        loaded: loadedAccess({ main: false }),
+      };
+
+      // Act
+      givenApp({ enableBasicAuth: true, basicAuthCredentials: HASH });
+      givenBranches([{ branchName: 'main', enableBasicAuth: false }]);
+      const appChanged = await call('PUT', input);
+      givenApp();
+      givenBranches([{ branchName: 'main', enableBasicAuth: true, basicAuthCredentials: HASH }]);
+      const branchChanged = await call('PUT', input);
+
+      // Assert
+      for (const { status, body } of [appChanged, branchChanged]) {
+        expect(status).toBe(409);
+        expect(body?.error?.code).toBe('ChangedSinceOpened');
+      }
+      expect(amplifyMock.commandCalls(UpdateAppCommand)).toHaveLength(0);
+      expect(updateBranchInputs()).toEqual([]);
+    });
+
+    it('should keep the app password and undo the branches when one is refused', async () => {
+      // Arrange
+      givenApp({ enableBasicAuth: true, basicAuthCredentials: HASH });
+      givenBranches([
+        { branchName: 'main', enableBasicAuth: false, basicAuthCredentials: HASH },
+        { branchName: 'dev', enableBasicAuth: false },
+      ]);
+      amplifyMock
+        .on(UpdateBranchCommand, { branchName: 'dev' })
+        .rejects(new Error('Too many requests'));
+
+      // Act
+      const { status } = await call('PUT', {
+        allBranches: false,
+        branches: [
+          { branchName: 'main', restricted: true },
+          { branchName: 'dev', restricted: true, username: 'alice', password: 'pw' },
+        ],
+      });
+
+      // Assert
+      expect(status).toBe(500);
+      expect(amplifyMock.commandCalls(UpdateAppCommand)).toHaveLength(0);
+      expect(updateBranchInputs().at(-1)).toEqual({
+        appId: APP_ID,
+        branchName: 'main',
+        enableBasicAuth: false,
+      });
+    });
+
     it('should refuse a branch that does not exist', async () => {
       givenApp();
       givenBranches([{ branchName: 'main' }]);
@@ -230,6 +320,46 @@ describe('Amplify access control routes', () => {
       expect(updateBranchInputs()).toEqual([
         { appId: APP_ID, branchName: 'main', enableBasicAuth: false },
       ]);
+    });
+
+    it('should refuse to make a branch public that was restricted since', async () => {
+      // Arrange
+      givenApp({ enableBasicAuth: true, basicAuthCredentials: HASH });
+      givenBranches([{ branchName: 'main', enableBasicAuth: true, basicAuthCredentials: HASH }]);
+
+      // Act
+      const { status } = await call('PUT', {
+        allBranches: true,
+        setting: { restricted: false },
+        loaded: { ...loadedAccess({ main: false }), allBranches: true, appHasCredentials: true },
+      });
+
+      // Assert
+      expect(status).toBe(409);
+      expect(amplifyMock.commandCalls(UpdateAppCommand)).toHaveLength(0);
+      expect(updateBranchInputs()).toEqual([]);
+    });
+
+    it('should say that the app password is set when a branch keeps its own', async () => {
+      // Arrange
+      givenApp();
+      givenBranches([{ branchName: 'main', enableBasicAuth: true, basicAuthCredentials: HASH }]);
+      amplifyMock.on(UpdateBranchCommand).rejects(
+        Object.assign(new Error('Too many requests'), {
+          name: 'LimitExceededException',
+          $metadata: { httpStatusCode: 429 },
+        }),
+      );
+
+      // Act
+      const { body } = await call('PUT', {
+        allBranches: true,
+        setting: { restricted: true, username: 'team', password: 'secret' },
+      });
+
+      // Assert
+      expect(body?.error?.message).toContain('some branches still ask for their own password');
+      expect(amplifyMock.commandCalls(UpdateAppCommand)).toHaveLength(1);
     });
 
     it('should refuse an app-wide restriction when no credentials exist', async () => {

@@ -13,7 +13,7 @@ import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   buildCreateDomainNameInput,
   createDefaultDomainNameValues,

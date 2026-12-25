@@ -21,7 +21,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateIntegration, useHttpRoutes } from '../apigateway-queries';
 import type { IntegrationInput } from '../apigateway-types';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 type IntegrationType = 'lambda' | 'http';
 

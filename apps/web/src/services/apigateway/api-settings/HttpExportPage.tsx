@@ -13,7 +13,7 @@ import { useParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { useHttpStages } from '../apigateway-queries';
 import { HttpApiLayout } from '../http-api/HttpApiLayout';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useExportHttpApi } from './api-settings-queries';
 import { downloadTextFile } from '../../../utils/download-text-file';
 

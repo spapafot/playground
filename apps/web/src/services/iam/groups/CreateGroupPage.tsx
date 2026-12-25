@@ -8,7 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { PolicyPickerTable } from '../components/PolicyPickerTable';
 import { UserPickerTable } from '../components/UserPickerTable';
 import { iamPaths } from '../iam-paths';

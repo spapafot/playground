@@ -1666,6 +1666,14 @@
   color: var(--amplify-colors-font-secondary);
 }
 
+[data-amplify-theme='amplify-console'] .playground-amplify-stored-text pre {
+  max-height: 240px;
+  margin: var(--amplify-space-xs) 0 0;
+  overflow: auto;
+  font-family: monospace;
+  font-size: var(--amplify-font-sizes-small);
+}
+
 [data-amplify-theme='amplify-console'] .playground-amplify-error__body {
   display: flex;
   align-items: center;

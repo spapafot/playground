@@ -8,7 +8,7 @@ import type {
   ContainerServiceDetail,
   ContainerServiceSummary,
   CreateContainerServiceInput,
-  DeploymentInput,
+  CreateDeploymentInput,
   UpdateContainerServiceInput,
 } from './containers-types';
 
@@ -97,7 +97,7 @@ export function useDeleteContainerService(): UseMutationResult<void, ApiError, s
 export function useCreateDeployment(): UseMutationResult<
   ContainerServiceDetail,
   ApiError,
-  { name: string; deployment: DeploymentInput }
+  { name: string; deployment: CreateDeploymentInput }
 > {
   return useLightsailMutation(containersApi.createDeployment, [
     lightsailQueryKeys.containerServices,

@@ -1,6 +1,10 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  GetRoleCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   ListRolesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
@@ -17,13 +21,16 @@ import {
   CopyDBClusterSnapshotCommand,
   CopyDBSnapshotCommand,
   CreateDBSnapshotCommand,
+  DeleteDBClusterAutomatedBackupCommand,
   DeleteDBInstanceAutomatedBackupCommand,
   DeleteDBSnapshotCommand,
   DescribeDBClusterAutomatedBackupsCommand,
   DescribeDBClusterSnapshotsCommand,
+  DescribeDBEngineVersionsCommand,
   DescribeDBInstanceAutomatedBackupsCommand,
   DescribeDBSnapshotsCommand,
   DescribeExportTasksCommand,
+  ModifyDBSnapshotCommand,
   RDSClient,
   StartExportTaskCommand,
 } from '@aws-sdk/client-rds';
@@ -31,6 +38,7 @@ import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestRdsContext, rdsFault, withApiErrors } from '../rds-test-context.js';
+import { EXPORT_ROLE_DESCRIPTION } from './exports-service.js';
 import { createBackupsRoutes } from './routes.js';
 
 const rdsMock = mockClient(RDSClient);
@@ -225,6 +233,52 @@ describe('RDS backups routes', () => {
         TargetDBClusterSnapshotIdentifier: 'lc-rds-backups-copy',
         CopyTags: true,
         KmsKeyId: KEY_ARN,
+      });
+    });
+
+    it('should list the versions a snapshot can be upgraded to', async () => {
+      // Arrange
+      rdsMock
+        .on(DescribeDBSnapshotsCommand, { DBSnapshotIdentifier: 'lc-snap' })
+        .resolves({ DBSnapshots: [{ Engine: 'postgres', EngineVersion: '16.4' }] })
+        .on(DescribeDBEngineVersionsCommand, { Engine: 'postgres', EngineVersion: '16.4' })
+        .resolves({
+          DBEngineVersions: [
+            {
+              ValidUpgradeTarget: [
+                { EngineVersion: '16.13', IsMajorVersionUpgrade: false },
+                { EngineVersion: '17.4', IsMajorVersionUpgrade: true },
+              ],
+            },
+          ],
+        });
+
+      // Act
+      const response = await callRoute(routes(), '/db-snapshots/lc-snap/upgrade-targets');
+
+      // Assert
+      expect(response.body?.upgradeTargets).toEqual([
+        { version: '16.13', description: null, isMajorUpgrade: false },
+        { version: '17.4', description: null, isMajorUpgrade: true },
+      ]);
+    });
+
+    it('should upgrade a snapshot to the given version and change nothing else', async () => {
+      // Arrange
+      rdsMock.on(ModifyDBSnapshotCommand).resolves({
+        DBSnapshot: { DBSnapshotIdentifier: 'lc-snap', EngineVersion: '17.4', Status: 'upgrading' },
+      });
+
+      // Act
+      const response = await callRoute(routes(), '/db-snapshots/lc-snap', 'PATCH', {
+        engineVersion: '17.4',
+      });
+
+      // Assert
+      expect(response.body?.snapshot).toMatchObject({ id: 'lc-snap', status: 'upgrading' });
+      expect(rdsMock.commandCalls(ModifyDBSnapshotCommand)[0]?.args[0].input).toEqual({
+        DBSnapshotIdentifier: 'lc-snap',
+        EngineVersion: '17.4',
       });
     });
 
@@ -447,6 +501,24 @@ describe('RDS backups routes', () => {
       ).toEqual({ DbiResourceId: 'db-ABC' });
     });
 
+    it('should delete a retained cluster backup by its resource ID', async () => {
+      // Arrange
+      rdsMock.on(DeleteDBClusterAutomatedBackupCommand).resolves({});
+
+      // Act
+      const response = await callRoute(
+        routes(),
+        '/automated-backups/clusters/cluster-ABC',
+        'DELETE',
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(rdsMock.commandCalls(DeleteDBClusterAutomatedBackupCommand)[0]?.args[0].input).toEqual(
+        { DbClusterResourceId: 'cluster-ABC' },
+      );
+    });
+
     it('should answer 404 for a backup that is gone', async () => {
       // Arrange
       rdsMock
@@ -537,6 +609,35 @@ describe('RDS backups routes', () => {
         Action: expect.arrayContaining(['s3:GetBucketLocation', 's3:PutObject*']),
         Resource: ['arn:aws:s3:::lc-rds-backups-bucket', 'arn:aws:s3:::lc-rds-backups-bucket/*'],
       });
+    });
+
+    it('should delete a role that it made for an export, and no other one', async () => {
+      // Arrange
+      const role = { RoleName: 'lc-role', Arn: ROLE_ARN, Path: '/', RoleId: 'AROA1' };
+      iamMock.on(GetRoleCommand, { RoleName: 'lc-role' }).resolves({
+        Role: { ...role, CreateDate: CREATED, Description: EXPORT_ROLE_DESCRIPTION },
+      });
+      iamMock.on(GetRoleCommand, { RoleName: 'lc-other' }).resolves({
+        Role: { ...role, RoleName: 'lc-other', CreateDate: CREATED, Description: 'My role' },
+      });
+      iamMock
+        .on(ListRolePoliciesCommand)
+        .resolves({ PolicyNames: ['ExportPolicy'] })
+        .on(DeleteRolePolicyCommand)
+        .resolves({})
+        .on(DeleteRoleCommand)
+        .resolves({});
+
+      // Act
+      const other = await callRoute(routes(), '/export/service-roles/lc-other', 'DELETE');
+      const own = await callRoute(routes(), '/export/service-roles/lc-role', 'DELETE');
+
+      // Assert
+      expect(other.status).toBe(400);
+      expect(own.status).toBe(204);
+      expect(iamMock.commandCalls(DeleteRoleCommand).map((call) => call.args[0].input)).toEqual([
+        { RoleName: 'lc-role' },
+      ]);
     });
 
     it('should list only the enabled symmetric keys, with their aliases', async () => {

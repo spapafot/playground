@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { UNCHANGED, type Unchanged } from '../components/changed-values';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { endpointPaths } from '../vpc-paths';
 import { type EndpointPage, getPageBlocker } from './endpoint-pages';
 import type { EndpointSummary, UpdateEndpointInput } from './endpoints-api';

@@ -1,27 +1,15 @@
+import { readStoredServiceIds, storeServiceIds } from '../../shell/stored-service-ids';
+
 const STORAGE_KEY = 'playground.recentlyVisitedServices';
-const MAX_RECENT_SERVICES = 8;
+/** The Services menu lists this many. The Console Home widget has room for fewer. */
+const MAX_RECENT_SERVICES = 15;
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
-}
-
-/** Returns service ids, most recent first. Storage can be blocked or hold stale data. */
+/** Returns service ids, most recent first. */
 export function readRecentlyVisitedServiceIds(): string[] {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = stored ? JSON.parse(stored) : [];
-    return isStringArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return readStoredServiceIds(STORAGE_KEY);
 }
 
 export function recordServiceVisit(serviceId: string): void {
   const otherServiceIds = readRecentlyVisitedServiceIds().filter((id) => id !== serviceId);
-  const serviceIds = [serviceId, ...otherServiceIds].slice(0, MAX_RECENT_SERVICES);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(serviceIds));
-  } catch {
-    // Recently visited is a convenience; the console works without storage.
-  }
+  storeServiceIds(STORAGE_KEY, [serviceId, ...otherServiceIds].slice(0, MAX_RECENT_SERVICES));
 }

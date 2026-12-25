@@ -26,7 +26,7 @@ import { formatRouteAuthorization } from '../http-authorizers/http-authorizer-fo
 import { useHttpAuthorizers } from '../http-authorizers/http-authorizers-queries';
 import type { HttpAuthorizer } from '../http-authorizers/http-authorizers-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 function IntegrationCell({ integration }: { integration: HttpIntegration | undefined }) {

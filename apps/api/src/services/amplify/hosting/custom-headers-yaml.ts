@@ -70,6 +70,11 @@ function renderRule(rule: HeaderRule): string[] {
   return lines;
 }
 
+/** Whether the site can use the stored headers: the emulator ignores text that it cannot read. */
+export function areHeadersReadable(stored: string | undefined): boolean {
+  return !stored || parseStoredRules(stored) !== null;
+}
+
 /**
  * The app's custom headers as customHttp.yml. The emulator parses the YAML it is given and
  * stores the rules as JSON, so they are rendered back; text it could not parse is stored (and

@@ -17,7 +17,7 @@ import { formatValue } from '../../ec2/ec2-format';
 import { useSubnets } from '../../ec2/shared/network-queries';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { natGatewayPaths } from '../vpc-paths';
 import { ElasticIpField } from './ElasticIpField';
 import { validatePrivateAddress } from '../components/cidr';

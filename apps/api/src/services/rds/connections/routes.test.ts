@@ -1,5 +1,7 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
   IAMClient,
   ListRolesCommand,
   PutRolePolicyCommand,
@@ -11,16 +13,22 @@ import {
 } from '@aws-sdk/client-pi';
 import {
   CreateDBProxyCommand,
+  CreateDBProxyEndpointCommand,
   type DBProxy,
+  type DBProxyEndpoint,
   CreateIntegrationCommand,
   DeleteDBProxyCommand,
+  DeleteDBProxyEndpointCommand,
   DeleteIntegrationCommand,
   DescribeDBClustersCommand,
   DescribeDBProxiesCommand,
+  DescribeDBProxyEndpointsCommand,
+  DescribeDBProxyTargetGroupsCommand,
   DescribeDBProxyTargetsCommand,
   DescribeIntegrationsCommand,
   type Integration,
   ModifyDBProxyCommand,
+  ModifyDBProxyEndpointCommand,
   ModifyDBProxyTargetGroupCommand,
   ModifyIntegrationCommand,
   RDSClient,
@@ -411,29 +419,29 @@ describe('RDS connections routes', () => {
       ]);
     });
 
-    it('should send only the changed proxy settings and the target group pool', async () => {
+    it('should send only the changed proxy settings and the pool', async () => {
+      rdsMock.on(DescribeDBProxiesCommand).resolves({ DBProxies: [PROXY] });
+      rdsMock.on(DescribeDBProxyTargetGroupsCommand).resolves({
+        TargetGroups: [
+          {
+            TargetGroupName: 'default',
+            IsDefault: true,
+            ConnectionPoolConfig: { MaxConnectionsPercent: 100, MaxIdleConnectionsPercent: 40 },
+          },
+        ],
+      });
       rdsMock
         .on(ModifyDBProxyCommand)
         .resolves({ DBProxy: { ...PROXY, DBProxyName: 'lc-rds-renamed' } });
-      rdsMock
-        .on(ModifyDBProxyTargetGroupCommand)
-        .resolves({ DBProxyTargetGroup: { TargetGroupName: 'default' } });
+      rdsMock.on(ModifyDBProxyTargetGroupCommand).resolves({});
 
-      const proxy = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
         newName: 'lc-rds-renamed',
         requireTls: false,
+        connectionPool: { maxConnectionsPercent: 50 },
       });
-      const group = await callRoute(
-        routes(),
-        '/proxies/lc-rds-proxy/target-groups/default',
-        'PATCH',
-        {
-          maxConnectionsPercent: 50,
-        },
-      );
 
-      expect(proxy.status).toBe(200);
-      expect(group.status).toBe(200);
+      expect(response.status).toBe(200);
       expect(rdsMock.commandCalls(ModifyDBProxyCommand)[0]?.args[0].input).toEqual({
         DBProxyName: 'lc-rds-proxy',
         NewDBProxyName: 'lc-rds-renamed',
@@ -443,6 +451,128 @@ describe('RDS connections routes', () => {
         RoleArn: undefined,
         SecurityGroups: undefined,
         Auth: undefined,
+      });
+      // The emulator checks the idle connections against the maximum that it is sent
+      expect(rdsMock.commandCalls(ModifyDBProxyTargetGroupCommand)[0]?.args[0].input).toMatchObject(
+        {
+          DBProxyName: 'lc-rds-proxy',
+          TargetGroupName: 'default',
+          ConnectionPoolConfig: { MaxConnectionsPercent: 50, MaxIdleConnectionsPercent: 40 },
+        },
+      );
+    });
+
+    it('should refuse new maximum connections when somebody changed the idle ones', async () => {
+      rdsMock.on(DescribeDBProxiesCommand).resolves({ DBProxies: [PROXY] });
+      rdsMock.on(DescribeDBProxyTargetGroupsCommand).resolves({
+        TargetGroups: [
+          {
+            TargetGroupName: 'default',
+            IsDefault: true,
+            ConnectionPoolConfig: { MaxConnectionsPercent: 100, MaxIdleConnectionsPercent: 10 },
+          },
+        ],
+      });
+
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
+        requireTls: false,
+        connectionPool: { maxConnectionsPercent: 80 },
+        loaded: { poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 } },
+      });
+
+      expect(response.status).toBe(409);
+      expect(rdsMock.commandCalls(ModifyDBProxyTargetGroupCommand)).toHaveLength(0);
+      expect(rdsMock.commandCalls(ModifyDBProxyCommand)).toHaveLength(0);
+    });
+
+    it('should keep the secrets, groups and descriptions that the form does not know', async () => {
+      const otherArn = `${SECRET_ARN}-other`;
+      const newArn = `${SECRET_ARN}-new`;
+      const elsewhere = {
+        AuthScheme: 'SECRETS' as const,
+        SecretArn: otherArn,
+        Description: 'Added elsewhere',
+        IAMAuth: 'REQUIRED' as const,
+      };
+      const opened = { ...PROXY.Auth?.[0], Description: 'The first one' };
+      rdsMock.on(DescribeDBProxiesCommand).resolves({
+        DBProxies: [
+          {
+            ...PROXY,
+            Auth: [opened, elsewhere],
+            VpcSecurityGroupIds: ['sg-a', 'sg-elsewhere'],
+          },
+        ],
+      });
+      rdsMock.on(ModifyDBProxyCommand).resolves({ DBProxy: PROXY });
+
+      await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
+        auth: { secretArns: [SECRET_ARN, newArn] },
+        securityGroupIds: ['sg-a', 'sg-b'],
+        loaded: { secretArns: [SECRET_ARN], securityGroupIds: ['sg-a'] },
+      });
+
+      const input = rdsMock.commandCalls(ModifyDBProxyCommand)[0]?.args[0].input;
+      expect(input?.SecurityGroups).toEqual(['sg-a', 'sg-elsewhere', 'sg-b']);
+      expect(input?.Auth).toEqual([
+        opened,
+        elsewhere,
+        { AuthScheme: 'SECRETS', SecretArn: newArn, IAMAuth: 'DISABLED' },
+      ]);
+    });
+
+    it('should put the pool back when the proxy cannot be modified', async () => {
+      const stored = { MaxConnectionsPercent: 100, MaxIdleConnectionsPercent: 50 };
+      rdsMock.on(DescribeDBProxiesCommand).resolves({ DBProxies: [PROXY] });
+      rdsMock.on(DescribeDBProxyTargetGroupsCommand).resolves({
+        TargetGroups: [
+          { TargetGroupName: 'default', IsDefault: true, ConnectionPoolConfig: stored },
+        ],
+      });
+      rdsMock.on(ModifyDBProxyTargetGroupCommand).resolves({});
+      rdsMock
+        .on(ModifyDBProxyCommand)
+        .rejects(rdsFault('DBProxyAlreadyExistsFault', 400, 'The name is taken.'));
+
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', {
+        newName: 'lc-rds-taken',
+        connectionPool: { maxConnectionsPercent: 60 },
+      });
+
+      expect(response.body?.error).toMatchObject({ message: 'The name is taken.' });
+      const pools = rdsMock
+        .commandCalls(ModifyDBProxyTargetGroupCommand)
+        .map((call) => call.args[0].input.ConnectionPoolConfig);
+      expect(pools).toHaveLength(2);
+      expect(pools[1]).toMatchObject(stored);
+    });
+
+    it('should delete the new proxy and role again when the target is refused', async () => {
+      iamMock.on(CreateRoleCommand).resolves({
+        Role: {
+          RoleName: 'lc-rds-proxy-role',
+          Arn: ROLE_ARN,
+          Path: '/',
+          RoleId: 'id',
+          CreateDate: new Date(),
+        },
+      });
+      iamMock.on(PutRolePolicyCommand).resolves({});
+      iamMock.on(DeleteRolePolicyCommand).resolves({});
+      iamMock.on(DeleteRoleCommand).resolves({});
+      rdsMock.on(CreateDBProxyCommand).resolves({ DBProxy: PROXY });
+      rdsMock
+        .on(RegisterDBProxyTargetsCommand)
+        .rejects(rdsFault('DBInstanceNotFoundFault', 404, 'DBInstance lc-rds-pg not found.'));
+      rdsMock.on(DeleteDBProxyCommand).resolves({});
+
+      const response = await callRoute(routes(), '/proxies', 'POST', createProxyBody());
+
+      expect(response.status).toBe(404);
+      expect(rdsMock.commandCalls(DeleteDBProxyCommand)).toHaveLength(1);
+      expect(iamMock.commandCalls(DeleteRolePolicyCommand)).toHaveLength(1);
+      expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+        RoleName: 'lc-rds-proxy-role',
       });
     });
 
@@ -480,6 +610,127 @@ describe('RDS connections routes', () => {
           createdAt: '2026-11-21T08:00:00.000Z',
         },
       ]);
+    });
+  });
+
+  describe('proxy endpoints', () => {
+    const ENDPOINT: DBProxyEndpoint = {
+      DBProxyEndpointName: 'lc-rds-ro',
+      DBProxyEndpointArn: `arn:aws:rds:us-east-1:${ACCOUNT}:db-proxy-endpoint:lc-rds-ro`,
+      DBProxyName: 'lc-rds-proxy',
+      Status: 'available',
+      TargetRole: 'READ_ONLY',
+      IsDefault: false,
+      Endpoint: '0.0.0.0:9319',
+      VpcId: 'vpc-00000000000000001',
+      VpcSubnetIds: SUBNETS,
+      VpcSecurityGroupIds: ['sg-a', 'sg-elsewhere'],
+    };
+
+    it('should list the endpoints with an address that a client can dial', async () => {
+      // Arrange
+      rdsMock.on(DescribeDBProxyEndpointsCommand).resolves({ DBProxyEndpoints: [ENDPOINT] });
+
+      // Act
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints');
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body?.endpoints).toEqual([
+        expect.objectContaining({
+          name: 'lc-rds-ro',
+          targetRole: 'READ_ONLY',
+          isDefault: false,
+          endpoint: { address: '127.0.0.1', port: 9319 },
+        }),
+      ]);
+    });
+
+    it('should create an endpoint and leave out an empty list of groups', async () => {
+      // Arrange
+      rdsMock.on(CreateDBProxyEndpointCommand).resolves({ DBProxyEndpoint: ENDPOINT });
+
+      // Act
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints', 'POST', {
+        name: 'lc-rds-ro',
+        targetRole: 'READ_ONLY',
+        subnetIds: SUBNETS,
+        securityGroupIds: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(rdsMock.commandCalls(CreateDBProxyEndpointCommand)[0]?.args[0].input).toEqual({
+        DBProxyName: 'lc-rds-proxy',
+        DBProxyEndpointName: 'lc-rds-ro',
+        TargetRole: 'READ_ONLY',
+        VpcSubnetIds: SUBNETS,
+        VpcSecurityGroupIds: undefined,
+      });
+    });
+
+    it('should keep a group that was added elsewhere, and send no group for a new name', async () => {
+      // Arrange
+      rdsMock.on(DescribeDBProxyEndpointsCommand).resolves({ DBProxyEndpoints: [ENDPOINT] });
+      rdsMock.on(ModifyDBProxyEndpointCommand).resolves({ DBProxyEndpoint: ENDPOINT });
+      const path = '/proxies/lc-rds-proxy/endpoints/lc-rds-ro';
+
+      // Act
+      await callRoute(routes(), path, 'PATCH', {
+        securityGroupIds: ['sg-b'],
+        loaded: { securityGroupIds: ['sg-a'] },
+      });
+      await callRoute(routes(), path, 'PATCH', { newName: 'lc-rds-reader' });
+
+      // Assert
+      const inputs = rdsMock
+        .commandCalls(ModifyDBProxyEndpointCommand)
+        .map((call) => call.args[0].input);
+      expect(inputs).toEqual([
+        { DBProxyEndpointName: 'lc-rds-ro', VpcSecurityGroupIds: ['sg-elsewhere', 'sg-b'] },
+        { DBProxyEndpointName: 'lc-rds-ro', NewDBProxyEndpointName: 'lc-rds-reader' },
+      ]);
+    });
+
+    it('should refuse to leave an endpoint or a proxy without a security group', async () => {
+      const change = { securityGroupIds: [], loaded: { securityGroupIds: ['sg-a'] } };
+
+      const endpoint = await callRoute(
+        routes(),
+        '/proxies/lc-rds-proxy/endpoints/lc-rds-ro',
+        'PATCH',
+        change,
+      );
+      const proxy = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', change);
+
+      expect([endpoint.status, proxy.status]).toEqual([400, 400]);
+      expect(rdsMock.calls()).toHaveLength(0);
+    });
+
+    it('should delete an endpoint and refuse a name that RDS does not take', async () => {
+      // Arrange
+      rdsMock.on(DeleteDBProxyEndpointCommand).resolves({});
+
+      // Act
+      const deleted = await callRoute(
+        routes(),
+        '/proxies/lc-rds-proxy/endpoints/lc-rds-ro',
+        'DELETE',
+      );
+      const refused = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints', 'POST', {
+        name: '1-bad--',
+        targetRole: 'READ_WRITE',
+        subnetIds: SUBNETS,
+        securityGroupIds: [],
+      });
+
+      // Assert
+      expect(deleted.status).toBe(204);
+      expect(rdsMock.commandCalls(DeleteDBProxyEndpointCommand)[0]?.args[0].input).toEqual({
+        DBProxyEndpointName: 'lc-rds-ro',
+      });
+      expect(refused.status).toBe(400);
+      expect(rdsMock.commandCalls(CreateDBProxyEndpointCommand)).toHaveLength(0);
     });
   });
 
@@ -611,6 +862,20 @@ describe('RDS connections routes', () => {
         Description: 'Orders',
       });
       expect(deleted.status).toBe(204);
+    });
+
+    it('should refuse a new filter when somebody changed the stored one', async () => {
+      rdsMock
+        .on(DescribeIntegrationsCommand)
+        .resolves({ Integrations: [{ ...INTEGRATION, DataFilter: 'include: other.*.*' }] });
+
+      const response = await callRoute(routes(), '/integrations/lc-rds-int', 'PATCH', {
+        dataFilter: 'include: mine.*.*',
+        loaded: { dataFilter: null },
+      });
+
+      expect(response.status).toBe(409);
+      expect(rdsMock.commandCalls(ModifyIntegrationCommand)).toHaveLength(0);
     });
 
     it('should refuse a target shorter than an ARN', async () => {

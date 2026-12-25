@@ -9,7 +9,7 @@ import { FormModal } from '../../../components/FormModal';
 import { EMPTY_VALUE } from '../../../config';
 import { changedFields } from '../../../utils/changed-fields';
 import { errorsOfEdits } from '../edit-errors';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   type ApiMappingFormValues,
   hasApiMappingErrors,

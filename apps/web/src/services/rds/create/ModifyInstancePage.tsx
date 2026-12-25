@@ -1,3 +1,5 @@
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
@@ -9,10 +11,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
-import { useDbInstance } from '../rds-queries';
+import { PendingModifications } from '../databases/details/PendingModifications';
+import { rdsKeys, useDbInstance } from '../rds-queries';
 import type { DbInstance } from '../rds-types';
+import { ChangedDatabaseAlert } from './ChangedDatabaseAlert';
 import { useModifyDbInstance } from './create-queries';
-import { formFromInstance, hasErrors, validateDatabaseForm } from './database-form';
+import { formFromInstance, hasErrors, modifyErrors } from './database-form';
 import {
   BackupFields,
   DeletionProtectionField,
@@ -30,6 +34,7 @@ import {
 } from './fields/SettingsFields';
 import { LoadedResource } from './LoadedResource';
 import { diffInstance } from './modify-diff';
+import { loadedInstance, useModifyForm, withPendingValues } from './modify-form';
 import { ModifySummary } from './ModifySummary';
 import {
   ConnectivityContainer,
@@ -37,27 +42,27 @@ import {
   MonitoringContainer,
   StorageContainer,
 } from './sections/DatabaseSections';
-import { useDatabaseForm } from './use-database-form';
 import { useModifyStorageLimits } from './use-storage-limits';
 
 function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [initial] = useState(() => formFromInstance(instance));
-  const state = useDatabaseForm(() => initial);
-  const { form, errors, setErrors } = state;
+  const state = useModifyForm(rdsKeys.dbInstance(instance.id), instance, (database) =>
+    formFromInstance(withPendingValues(database)),
+  );
+  const { form, errors, setErrors, opened, database } = state;
   const storage = useModifyStorageLimits(instance.id, form);
   const modify = useModifyDbInstance();
   const [step, setStep] = useState<'edit' | 'summary'>('edit');
   const [applyImmediately, setApplyImmediately] = useState(false);
   const title = `Modify DB instance: ${instance.id}`;
   const detailsPath = rdsPaths.instance(instance.id);
-  const modifications = diffInstance(initial, form, storage.limits);
+  const modifications = diffInstance(opened, form, storage.limits);
 
   function next(event: FormEvent) {
     event.preventDefault();
-    const validation = validateDatabaseForm(form, {
+    const validation = modifyErrors(opened, form, {
       kind: 'instance',
       credentials: 'modify',
       storage: true,
@@ -76,7 +81,14 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
   function submit() {
     const id = modifications.request.newId ?? instance.id;
     modify.mutate(
-      { id: instance.id, request: { ...modifications.request, applyImmediately } },
+      {
+        id: instance.id,
+        request: {
+          ...modifications.request,
+          applyImmediately,
+          loaded: loadedInstance(withPendingValues(database)),
+        },
+      },
       {
         onSuccess: () => {
           notify({
@@ -87,10 +99,17 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
           });
           navigate(rdsPaths.instance(id));
         },
-        onError: (error) => reportError(error, `Failed to modify DB instance ${instance.id}`),
+        onError: (error) => {
+          if (state.reloadAfter(error)) return;
+          reportError(error, `Failed to modify DB instance ${instance.id}`);
+        },
       },
     );
   }
+
+  const changedAlert = state.hasChanged && (
+    <ChangedDatabaseAlert noun="DB instance" hasLostPassword={state.hasLostPassword} />
+  );
 
   if (step === 'summary') {
     return (
@@ -98,7 +117,8 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
         title={title}
         noun="DB instance"
         rows={modifications.rows}
-        maintenanceWindow={instance.preferredMaintenanceWindow}
+        maintenanceWindow={database.preferredMaintenanceWindow}
+        changedAlert={changedAlert}
         applyImmediately={applyImmediately}
         onApplyImmediatelyChange={setApplyImmediately}
         submitLabel="Modify DB instance"
@@ -111,6 +131,7 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
   }
 
   const props = { ...state, errors };
+  const hasPending = Object.keys(database.pendingModifiedValues).length > 0;
   return (
     <form onSubmit={next} noValidate>
       <Form
@@ -125,24 +146,39 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
         }
       >
         <SpaceBetween size="l">
+          {changedAlert}
+          {hasPending && (
+            <Alert type="info" header="This DB instance has pending modifications">
+              <SpaceBetween size="xs">
+                <Box variant="span" color="inherit">
+                  They wait for the maintenance window. The settings below show these values.
+                </Box>
+                <PendingModifications values={database.pendingModifiedValues} />
+              </SpaceBetween>
+            </Alert>
+          )}
           <Container header={<Header variant="h2">Settings</Header>}>
             <SpaceBetween size="l">
               <EngineVersionField
                 {...props}
                 label="DB engine version"
-                minimumVersion={instance.engineVersion}
+                minimumVersion={database.engineVersion}
               />
               <IdentifierField {...props} kind="instance" />
               <CredentialsFields
                 {...props}
                 mode="modify"
-                alreadyManaged={instance.masterUserSecret !== null}
+                alreadyManaged={database.masterUserSecret !== null}
               />
               <DatabaseAuthenticationField {...props} />
             </SpaceBetween>
           </Container>
           <InstanceConfigurationContainer {...props} template={null} />
-          <StorageContainer {...props} storage={storage} />
+          <StorageContainer
+            {...props}
+            storage={storage}
+            keepsAutoscaling={opened.storageAutoscaling && form.storageAutoscaling}
+          />
           <Container header={<Header variant="h2">Availability & durability</Header>}>
             <DeploymentField {...props} variant="radio" />
           </Container>

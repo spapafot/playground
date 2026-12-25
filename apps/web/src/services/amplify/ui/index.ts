@@ -35,8 +35,20 @@ export { SelectableCard, SelectableCardGroup } from './SelectableCard';
 export type { SelectableCardGroupProps, SelectableCardProps } from './SelectableCard';
 export { SidePanel } from './SidePanel';
 export type { SidePanelProps } from './SidePanel';
-export { ErrorState, LoadingState, UnsupportedState } from './States';
-export type { ErrorStateProps, LoadingStateProps, UnsupportedStateProps } from './States';
+export {
+  ChangedElsewhereWarning,
+  ErrorState,
+  LoadingState,
+  StoredText,
+  UnsupportedState,
+} from './States';
+export type {
+  ChangedElsewhereWarningProps,
+  ErrorStateProps,
+  LoadingStateProps,
+  StoredTextProps,
+  UnsupportedStateProps,
+} from './States';
 export { StatusLabel } from './StatusLabel';
 export type { StatusLabelProps, StatusLabelStatus } from './StatusLabel';
 export type { SortDirection, SortValue, TableSort } from './table-state';

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import {
   errorBody,
   getRequestBodies,
@@ -276,7 +277,44 @@ describe('BucketPage', () => {
         await screen.findByText(`Saved the access permissions of ${NAME}.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { accessRules: { getObject: 'public', allowPublicOverrides: false } },
+        {
+          accessRules: { getObject: 'public' },
+          loaded: { accessRules: testBucket().accessRules },
+        },
+      ]);
+    });
+
+    it('should make the bucket private again only after it said that somebody made it public', async () => {
+      // Arrange
+      const privateRules = { getObject: 'private' as const, allowPublicOverrides: false };
+      const publicRules = { getObject: 'public' as const, allowPublicOverrides: false };
+      const fetchMock = mockBucketPage(
+        testBucket(),
+        changedElsewhere({
+          read: bucketApi(NAME),
+          save: `PATCH ${bucketApi(NAME)}`,
+          before: { bucket: testBucket({ accessRules: privateRules }) },
+          after: { bucket: testBucket({ accessRules: publicRules }) },
+        }),
+      );
+      const user = await openTab('Permissions');
+      await user.click(await screen.findByRole('checkbox', { name: /Allow individual objects/ }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText(
+        /replaces what is stored now: all objects are public \(read-only\)\./,
+      );
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Saved the access permissions of ${NAME}.`);
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        { accessRules: { allowPublicOverrides: true }, loaded: { accessRules: privateRules } },
+        {
+          accessRules: { getObject: 'private', allowPublicOverrides: true },
+          loaded: { accessRules: publicRules },
+        },
       ]);
     });
 
@@ -405,7 +443,7 @@ describe('BucketPage', () => {
         await screen.findByText('Gave the account 123456789012 read-only access.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { readonlyAccessAccounts: ['123456789012'] },
+        { readonlyAccessAccounts: ['123456789012'], loaded: { readonlyAccessAccounts: [] } },
       ]);
     });
   });

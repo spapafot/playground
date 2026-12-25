@@ -5,6 +5,9 @@ import { z } from 'zod';
 const APP_ID_PATTERN = /^d[a-z0-9]{1,19}$/;
 const MAX_BRANCH_NAME_LENGTH = 255;
 const MAX_DOMAIN_NAME_LENGTH = 253;
+const MAX_EMAIL_LENGTH = 254;
+// The rule of the forms and of Amazon SNS. Zod's own is narrower: it refuses "a&b@example.com"
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** The pattern the emulator checks a domain name against (CreateDomainAssociation). */
 export const DOMAIN_NAME_PATTERN =
@@ -20,6 +23,11 @@ export const domainNameSchema = z
   .string()
   .max(MAX_DOMAIN_NAME_LENGTH)
   .regex(DOMAIN_NAME_PATTERN, 'Enter a domain name, such as example.com');
+
+export const emailSchema = z
+  .string()
+  .max(MAX_EMAIL_LENGTH)
+  .regex(EMAIL_PATTERN, 'Enter a valid email address.');
 
 export const appParamsSchema = z.object({ appId: appIdSchema });
 

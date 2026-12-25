@@ -113,6 +113,11 @@ export interface DeploymentInput {
   publicEndpoint?: PublicEndpointInput;
 }
 
+export interface CreateDeploymentInput extends DeploymentInput {
+  /** The version that the form started from, null for the first deployment. */
+  loadedVersion: number | null;
+}
+
 export interface CreateContainerServiceInput {
   serviceName: string;
   power: ContainerPowerName;
@@ -125,4 +130,6 @@ export interface UpdateContainerServiceInput {
   power?: ContainerPowerName;
   scale?: number;
   isDisabled?: boolean;
+  /** The capacity that the form was opened with. */
+  loaded?: Pick<ContainerServiceDetail, 'power' | 'scale'>;
 }

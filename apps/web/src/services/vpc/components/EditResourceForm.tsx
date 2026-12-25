@@ -8,7 +8,7 @@ import type { ApiError } from '../../../api/client';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { UNCHANGED, type Unchanged } from './changed-values';
-import { useFormFlash } from './use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 interface EditResourceFormProps<Input> {
   /** Groups the messages of the form, so a success replaces an earlier failure. */

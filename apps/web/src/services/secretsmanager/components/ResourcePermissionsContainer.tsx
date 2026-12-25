@@ -6,10 +6,12 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { ApiError } from '../../../api/client';
+import { isChangedSinceOpened } from '../../../api/client';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
+import { isSameJson } from '../../../utils/json';
 import { formatJsonForDisplay } from '../secret-value';
 import { secretsManagerApi } from '../secretsmanager-api';
 
@@ -22,8 +24,11 @@ interface ResourcePermissionsContainerProps {
   policy: string | null;
   /** The stored secret the policy is for; absent in the wizard, before the secret exists. */
   secretName?: string;
-  /** Called with a policy that passed ValidateResourcePolicy. A rejection shows in the editor. */
-  onSave: (policy: string) => Promise<void> | void;
+  /**
+   * Called with a policy that passed ValidateResourcePolicy, and the policy that it was made from.
+   * A rejection shows in the editor.
+   */
+  onSave: (policy: string, loaded: string | null) => Promise<void> | void;
   /** Removes the policy; the secret page confirms first. Hidden without a policy. */
   onRemove: () => void;
   removeLabel?: string;
@@ -32,6 +37,19 @@ interface ResourcePermissionsContainerProps {
   disabled?: boolean;
   /** Replaces the policy view, for example while the policy loads. */
   children?: React.ReactNode;
+}
+
+interface PolicyEdit {
+  text: string;
+  /** The policy that the editor was opened with. */
+  openedWith: string | null;
+  /** True once a save was refused because the policy was changed elsewhere too. */
+  hasChanged: boolean;
+}
+
+interface SaveFailure {
+  header: string;
+  messages: string[];
 }
 
 /**
@@ -49,32 +67,45 @@ export function ResourcePermissionsContainer({
   disabled = false,
   children,
 }: ResourcePermissionsContainerProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [edit, setEdit] = useState<PolicyEdit | null>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [saving, setSaving] = useState(false);
-  const editing = draft !== null;
 
   function startEditing(): void {
-    setDraft(policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE);
-    setErrors([]);
+    const text = policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE;
+    setEdit({ text, openedWith: policy, hasChanged: false });
+    setFailure(null);
   }
 
-  async function save(): Promise<void> {
-    if (draft === null) return;
+  async function save({ text, openedWith, hasChanged }: PolicyEdit): Promise<void> {
+    // The alert shows the policy that is stored now, so a second save may replace it
+    const loaded = hasChanged ? policy : openedWith;
+    if (loaded !== null && isSameJson(text, loaded)) {
+      setEdit(null);
+      return;
+    }
     setSaving(true);
+    setFailure(null);
     try {
-      const validation = await secretsManagerApi.validatePolicy(draft, secretName);
+      const validation = await secretsManagerApi.validatePolicy(text, secretName);
       if (!validation.valid) {
-        setErrors(validation.errors.map((error) => error.message));
+        setFailure({
+          header: 'The resource policy is not valid',
+          messages: validation.errors.map((error) => error.message),
+        });
         return;
       }
-      await onSave(draft);
-      setDraft(null);
-      setErrors([]);
+      await onSave(text, loaded);
+      setEdit(null);
     } catch (error) {
-      setErrors([
-        error instanceof ApiError || error instanceof Error ? error.message : String(error),
-      ]);
+      if (isChangedSinceOpened(error)) {
+        setEdit((current) => current && { ...current, hasChanged: true });
+        return;
+      }
+      setFailure({
+        header: 'Failed to save the resource policy',
+        messages: [error instanceof Error ? error.message : String(error)],
+      });
     } finally {
       setSaving(false);
     }
@@ -84,14 +115,14 @@ export function ResourcePermissionsContainer({
     <Header
       variant="h2"
       info={<InfoLink topic="Resource permissions" />}
-      description={editing ? undefined : DESCRIPTION}
+      description={edit ? undefined : DESCRIPTION}
       actions={
-        editing ? (
+        edit ? (
           <SpaceBetween direction="horizontal" size="xs">
-            <Button onClick={() => setDraft(null)} disabled={saving}>
+            <Button onClick={() => setEdit(null)} disabled={saving}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => void save()} loading={saving}>
+            <Button variant="primary" onClick={() => void save(edit)} loading={saving}>
               Save
             </Button>
           </SpaceBetween>
@@ -113,16 +144,24 @@ export function ResourcePermissionsContainer({
     </Header>
   );
 
-  if (editing) {
+  if (edit) {
     return (
       <Container header={header}>
         <SpaceBetween size="s">
           <Box variant="p">{DESCRIPTION}</Box>
-          <JsonEditor value={draft} onChange={setDraft} ariaLabel="Resource policy" validate />
-          {errors.length > 0 && (
-            <Alert type="error" header="The resource policy is not valid">
+          {edit.hasChanged && (
+            <ChangedPolicyAlert policyName="resource policy" storedPolicy={policy} />
+          )}
+          <JsonEditor
+            value={edit.text}
+            onChange={(text) => setEdit({ ...edit, text })}
+            ariaLabel="Resource policy"
+            validate
+          />
+          {failure && (
+            <Alert type="error" header={failure.header}>
               <ul>
-                {errors.map((message) => (
+                {failure.messages.map((message) => (
                   <li key={message}>{message}</li>
                 ))}
               </ul>

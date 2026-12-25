@@ -4,6 +4,7 @@ import type userEvent from '@testing-library/user-event';
 import type {
   Integration,
   Proxy,
+  ProxyEndpoint,
   ProxyTarget,
   ProxyTargetGroup,
   Secret,
@@ -99,6 +100,26 @@ export function createTarget(overrides: Partial<ProxyTarget> = {}): ProxyTarget 
     state: 'AVAILABLE',
     reason: null,
     description: null,
+    ...overrides,
+  };
+}
+
+export function createProxyEndpoint(
+  name: string,
+  overrides: Partial<ProxyEndpoint> = {},
+): ProxyEndpoint {
+  return {
+    name,
+    arn: `arn:aws:rds:us-east-1:${ACCOUNT}:db-proxy-endpoint:${name}`,
+    proxyName: 'lc-proxy',
+    status: 'available',
+    targetRole: 'READ_ONLY',
+    isDefault: false,
+    endpoint: { address: '127.0.0.1', port: 9319 },
+    vpcId: VPC_ID,
+    subnetIds: [SUBNET_A, SUBNET_B],
+    securityGroupIds: ['sg-a'],
+    createdAt: '2026-11-21T08:00:00.000Z',
     ...overrides,
   };
 }

@@ -93,7 +93,8 @@ export function useLambdaFunctions(): UseQueryResult<LambdaFunctionOption[], Api
 
 /**
  * A mutation that refreshes the lists, the dashboard count and everything about the secrets it
- * names once it succeeds. Pass the names the mutation changes (none for a create).
+ * names. It also does after a refusal, as the secret may have changed elsewhere. Pass the names
+ * the mutation changes (none for a create).
  */
 export function useSecretsManagerMutation<TVariables, TResult = void>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
@@ -102,7 +103,7 @@ export function useSecretsManagerMutation<TVariables, TResult = void>(
   const queryClient = useQueryClient();
   return useMutation<TResult, ApiError, TVariables>({
     mutationFn,
-    onSuccess: async (_result, variables) => {
+    onSettled: async (_result, _error, variables) => {
       const keys: QueryKey[] = [
         secretsManagerKeys.secretLists,
         queryKeys.services,

@@ -102,6 +102,7 @@ async function warmUp(page) {
       '/rds/subnet-groups/default',
       '/rds/parameter-groups/create',
       '/rds/parameter-groups/instance/default.postgres16',
+      '/rds/parameter-groups/compare',
       '/rds/option-groups/create',
       '/rds/option-groups',
     ]) {
@@ -230,6 +231,53 @@ async function copyParameterGroup(page) {
   log('Copied the parameter group with its changed value');
 }
 
+/** The changed group against the defaults of its family, picked on the two tabs of the list. */
+async function compareWithDefaults(page) {
+  const defaultGroup = `default.${PARAMETER_FAMILY}`;
+  await openPage(
+    page,
+    `${BASE_URL}/rds/parameter-groups?tab=default`,
+    page.getByPlaceholder('Filter by default parameter groups'),
+  );
+  await page.getByPlaceholder('Filter by default parameter groups').fill(defaultGroup);
+  await page
+    .getByRole('row')
+    .filter({ hasText: 'DB Parameter Group' })
+    .getByRole('checkbox', { name: `Select ${defaultGroup}`, exact: true })
+    .check();
+  await page.getByRole('tab', { name: 'Custom', exact: true }).click();
+  await page.getByPlaceholder('Filter by custom parameter groups').fill(names.parameterGroup);
+  await page.getByRole('checkbox', { name: `Select ${names.parameterGroup}` }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Compare' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Compare parameter groups' }).waitFor();
+  const comparison = page.getByRole('table', { name: 'Compared parameters' });
+  await comparison
+    .getByRole('row')
+    .filter({ hasText: PARAMETER_NAME })
+    .getByText(PARAMETER_VALUE, { exact: true })
+    .waitFor();
+  await screenshot(page, 'compare-parameter-groups');
+  await page.getByRole('checkbox', { name: 'Show only differences' }).uncheck();
+  await page.getByRole('button', { name: 'Next page' }).waitFor();
+  log('Compared the parameter group with the defaults of its family');
+}
+
+async function tagOptionGroup(page) {
+  await page.getByRole('tab', { name: 'Tags' }).click();
+  await page.getByText('This option group has no tags.').waitFor();
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByRole('textbox', { name: 'Key' }).fill('team');
+  await dialog.getByRole('textbox', { name: 'Value' }).fill('data');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Successfully updated the tags of ${names.optionGroup}.`);
+  await page.getByRole('row').filter({ hasText: 'team' }).getByText('data').waitFor();
+  await screenshot(page, 'option-group-tags');
+  log('Tagged the option group');
+}
+
 async function createOptionGroup(page) {
   await openPage(
     page,
@@ -346,7 +394,9 @@ async function main() {
     );
     await editParameter(page);
     await copyParameterGroup(page);
+    await compareWithDefaults(page);
     await createOptionGroup(page);
+    await tagOptionGroup(page);
     await deleteEverything(page);
   } catch (error) {
     problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);

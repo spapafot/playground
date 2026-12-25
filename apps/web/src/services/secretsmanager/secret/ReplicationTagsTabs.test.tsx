@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -158,8 +158,24 @@ describe('Secret page Tags tab', () => {
     // Assert
     expect(await screen.findByText(`Tags of secret ${SECRET_NAME} updated.`)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toEqual([
-      { tags: { env: 'dev', owner: '' } },
+      { tags: { env: 'dev', owner: '' }, loaded: tags },
     ]);
+  });
+
+  it('should close without a request when no tag was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME, { tags })));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'tags'));
+    await user.click(await screen.findByRole('button', { name: 'Edit tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit tags' })).toBeNull());
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toEqual([]);
   });
 
   it('should refuse a new tag key that starts with aws:', async () => {

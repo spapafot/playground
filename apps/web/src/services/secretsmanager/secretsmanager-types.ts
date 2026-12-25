@@ -97,9 +97,28 @@ export interface RotationRulesInput {
 }
 
 export interface RotationInput {
-  lambdaArn: string;
-  rules: RotationRulesInput;
+  /** Without it, the function stays. */
+  lambdaArn?: string;
+  /** All the rules, as they are replaced together. Without them, they stay. */
+  rules?: RotationRulesInput;
   rotateImmediately: boolean;
+  /** What the form was opened with. */
+  loaded?: Pick<
+    SecretRotation,
+    'enabled' | 'lambdaArn' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
+  >;
+}
+
+export interface SecretValueInput {
+  secretString: string;
+  /** The version that the new value was made from, never the old value itself. */
+  loaded: { versionId: string | null };
+}
+
+export interface PolicyInput {
+  policy: string;
+  /** The policy that the editor was opened with, null for none. */
+  loaded?: string | null;
 }
 
 export interface PolicyValidation {

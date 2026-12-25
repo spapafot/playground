@@ -54,6 +54,8 @@ describe('SnapshotsPage', () => {
       return mockApi({
         [API.instanceSnapshots]: { body: { snapshots: [instanceSnapshot] } },
         [API.clusterSnapshots]: { body: { snapshots: [clusterSnapshot] } },
+        [API.snapshot('instance', 'lc-snap')]: { body: { snapshot: instanceSnapshot } },
+        [API.upgradeTargets('lc-snap')]: { body: { upgradeTargets: [] } },
         [API.instances]: { body: { instances: [createInstance('lc-pg')] } },
         [API.clusters]: { body: { clusters: [] } },
         [`DELETE ${API.snapshot('instance', 'lc-snap')}`]: { status: 204 },
@@ -139,6 +141,41 @@ describe('SnapshotsPage', () => {
         'aria-disabled',
         'true',
       );
+    });
+
+    describe('Upgrade snapshot', () => {
+      async function openActions(snapshotName: string) {
+        const user = userEvent.setup();
+        mockSnapshots();
+        renderApp(PAGE);
+        await user.click(await screen.findByRole('checkbox', { name: `Select ${snapshotName}` }));
+        await user.click(screen.getByRole('button', { name: 'Actions' }));
+        return user;
+      }
+
+      it('should open the upgrade page of a DB instance snapshot', async () => {
+        // Arrange
+        const user = await openActions('lc-snap');
+
+        // Act
+        await user.click(screen.getByRole('menuitem', { name: 'Upgrade snapshot' }));
+
+        // Assert
+        expect(
+          await screen.findByRole('heading', { name: 'Upgrade snapshot' }),
+        ).toBeInTheDocument();
+      });
+
+      it('should be off for a DB cluster snapshot, with the reason', async () => {
+        // Act
+        await openActions('lc-clsnap');
+
+        // Assert
+        expect(screen.getByRole('menuitem', { name: /Upgrade snapshot/ })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      });
     });
   });
 

@@ -5,7 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useHealth } from '../../../../api/queries';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { formatEngine } from '../../rds-format';
-import { buildConnectInfo, type ConnectTarget, emulatorCaPath } from '../connect-commands';
+import { buildConnectInfo, type ConnectTarget } from '../connect-commands';
 
 const HEADER = 'Connect from this machine';
 
@@ -13,9 +13,9 @@ const HEADER = 'Connect from this machine';
  * Playground only (no console equivalent): the command a client on this machine runs to reach
  * the database's endpoint on the emulator.
  */
-export function ConnectBox({ target }: { target: ConnectTarget }) {
+export function ConnectBox({ target }: { target: Omit<ConnectTarget, 'caFile'> }) {
   const { data: health } = useHealth();
-  const info = buildConnectInfo(target);
+  const info = buildConnectInfo({ ...target, caFile: health?.caFile });
   if (!info) return null;
   if (info.kind === 'unserved') {
     return (
@@ -37,12 +37,18 @@ export function ConnectBox({ target }: { target: ConnectTarget }) {
           <Box variant="code">{info.command}</Box>
         </CopyableValue>
         {info.kind === 'postgres' && (
-          <Box variant="small">
-            The emulator refuses unencrypted PostgreSQL logins. To also check the server
-            certificate, use <Box variant="code">sslmode=verify-full</Box> with{' '}
-            <Box variant="code">sslrootcert={emulatorCaPath(health?.endpoint)}</Box> (in the AWS
-            Sandbox folder).
-          </Box>
+          <Box variant="small">The emulator refuses unencrypted PostgreSQL logins.</Box>
+        )}
+        {info.kind === 'postgres' && info.verifyingCommand && (
+          <SpaceBetween size="xs">
+            <Box variant="p">To also check the certificate of the server, connect with:</Box>
+            <CopyableValue
+              label="Connection command that checks the certificate"
+              value={info.verifyingCommand}
+            >
+              <Box variant="code">{info.verifyingCommand}</Box>
+            </CopyableValue>
+          </SpaceBetween>
         )}
       </SpaceBetween>
     </Alert>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { defaultStopSnapshotName, validateSnapshotName } from './actions/snapshot-name';
-import { buildConnectInfo, emulatorCaPath } from './connect-commands';
+import { buildConnectInfo } from './connect-commands';
 import { canModify, databaseActions } from './database-actions';
 import { buildDatabaseRows, rowKey } from './database-rows';
 import {
@@ -152,11 +152,15 @@ describe('buildConnectInfo', () => {
       endpoint: { address: '127.0.0.1', port: 9300 },
       databaseName: null,
       masterUsername: 'postgres',
+      caFile: "C:/Anna's Files/9297/ca.pem",
     });
 
     expect(info).toEqual({
       kind: 'postgres',
       command: 'psql "host=127.0.0.1 port=9300 dbname=postgres user=postgres sslmode=require"',
+      verifyingCommand:
+        'psql "host=127.0.0.1 port=9300 dbname=postgres user=postgres sslmode=verify-full ' +
+        "sslrootcert='C:/Anna\\'s Files/9297/ca.pem'\"",
     });
   });
 
@@ -167,6 +171,7 @@ describe('buildConnectInfo', () => {
         endpoint: { address: '127.0.0.1', port: 9301 },
         databaseName: 'app',
         masterUsername: 'admin',
+        caFile: undefined,
       });
 
       expect(info).toEqual({ kind: 'mysql', command: 'mysql -h 127.0.0.1 -P 9301 -u admin -p' });
@@ -174,7 +179,7 @@ describe('buildConnectInfo', () => {
   });
 
   it('should mark an engine the emulator does not serve and wait for an endpoint', () => {
-    const base = { databaseName: null, masterUsername: 'admin' };
+    const base = { databaseName: null, masterUsername: 'admin', caFile: undefined };
 
     expect(buildConnectInfo({ ...base, engine: 'oracle-ee', endpoint: null })).toEqual({
       kind: 'unserved',
@@ -182,9 +187,16 @@ describe('buildConnectInfo', () => {
     expect(buildConnectInfo({ ...base, engine: 'postgres', endpoint: null })).toBeNull();
   });
 
-  it('should point at the CA in the emulator port folder', () => {
-    expect(emulatorCaPath('https://127.0.0.1:9400')).toBe('.emulator/9400/ca.pem');
-    expect(emulatorCaPath(undefined)).toBe('.emulator/9297/ca.pem');
+  it('should leave out the command with the certificate while its file is unknown', () => {
+    const info = buildConnectInfo({
+      engine: 'aurora-postgresql',
+      endpoint: { address: '127.0.0.1', port: 9300 },
+      databaseName: 'app',
+      masterUsername: 'postgres',
+      caFile: undefined,
+    });
+
+    expect(info).toMatchObject({ kind: 'postgres', verifyingCommand: null });
   });
 });
 

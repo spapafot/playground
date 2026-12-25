@@ -17,11 +17,13 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
-  CustomRuleInput,
+  CustomHeaders,
+  CustomHeadersChange,
+  CustomRulesChange,
   Firewall,
   FirewallInput,
-  NotificationInput,
-  SubDomainInput,
+  NotificationsChange,
+  SubDomainsChange,
   WebAclSummary,
 } from './hosting-types';
 
@@ -68,8 +70,8 @@ export function useCustomDomains(appId: string): UseQueryResult<CustomDomain[], 
   });
 }
 
-export function useCustomHeaders(appId: string): UseQueryResult<string, ApiError> {
-  return useQuery<string, ApiError>({
+export function useCustomHeaders(appId: string): UseQueryResult<CustomHeaders, ApiError> {
+  return useQuery<CustomHeaders, ApiError>({
     queryKey: hostingQueryKeys.customHeaders(appId),
     queryFn: () => hostingApi.getCustomHeaders(appId),
   });
@@ -98,7 +100,10 @@ export function useWebAcls(
   });
 }
 
-/** A mutation of one app's Hosting data that refreshes the app and everything under it. */
+/**
+ * A mutation of one app's Hosting data that refreshes the app and everything under it. Also after a
+ * failure: a form whose save was refused then offers to save over the new state.
+ */
 function useAppMutation<Result, Input>(
   appId: string,
   mutationFn: (input: Input) => Promise<Result>,
@@ -106,7 +111,7 @@ function useAppMutation<Result, Input>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Input>({
     mutationFn,
-    onSuccess: () => invalidateAmplifyApp(queryClient, appId),
+    onSettled: () => invalidateAmplifyApp(queryClient, appId),
   });
 }
 
@@ -117,7 +122,7 @@ export function useUpdateAccessControl(appId: string) {
 }
 
 export function useUpdateNotifications(appId: string) {
-  return useAppMutation<BuildNotification[], NotificationInput[]>(appId, (input) =>
+  return useAppMutation<BuildNotification[], NotificationsChange>(appId, (input) =>
     hostingApi.updateNotifications(appId, input),
   );
 }
@@ -130,13 +135,13 @@ export function useCreateDomain(appId: string) {
 
 export interface UpdateDomainVariables {
   domainName: string;
-  subDomains: SubDomainInput[];
+  change: SubDomainsChange;
 }
 
 /** "Manage subdomains": UpdateDomainAssociation, a stub in the emulator today (501). */
 export function useUpdateDomain(appId: string) {
-  return useAppMutation<CustomDomain, UpdateDomainVariables>(appId, ({ domainName, subDomains }) =>
-    hostingApi.updateDomain(appId, domainName, subDomains),
+  return useAppMutation<CustomDomain, UpdateDomainVariables>(appId, ({ domainName, change }) =>
+    hostingApi.updateDomain(appId, domainName, change),
   );
 }
 
@@ -147,8 +152,8 @@ export function useDeleteDomain(appId: string) {
 }
 
 export function useUpdateCustomHeaders(appId: string) {
-  return useAppMutation<string, string>(appId, (customHeaders) =>
-    hostingApi.updateCustomHeaders(appId, customHeaders),
+  return useAppMutation<CustomHeaders, CustomHeadersChange>(appId, (change) =>
+    hostingApi.updateCustomHeaders(appId, change),
   );
 }
 
@@ -159,8 +164,8 @@ export function useUpdateCache(appId: string) {
 }
 
 export function useUpdateCustomRules(appId: string) {
-  return useAppMutation<AmplifyApp, CustomRuleInput[]>(appId, (customRules) =>
-    hostingApi.updateCustomRules(appId, customRules),
+  return useAppMutation<AmplifyApp, CustomRulesChange>(appId, (change) =>
+    hostingApi.updateCustomRules(appId, change),
   );
 }
 

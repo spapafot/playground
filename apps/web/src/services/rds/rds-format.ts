@@ -56,9 +56,19 @@ const SUCCESS_STATUSES = new Set([
   'ACTIVE',
   'COMPLETE',
 ]);
-const STOPPED_STATUSES = new Set(['stopped', 'retained', 'inactive', 'CANCELED', 'deleted']);
+const STOPPED_STATUSES = new Set([
+  'stopped',
+  'retained',
+  'inactive',
+  'CANCELED',
+  'cancelled',
+  'expired',
+  'retired',
+  'deleted',
+]);
 const ERROR_STATUSES = new Set([
   'failed',
+  'payment-failed',
   'incompatible-parameters',
   'incompatible-network',
   'incompatible-restore',

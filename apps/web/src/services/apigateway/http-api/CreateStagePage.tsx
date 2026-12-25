@@ -14,7 +14,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { validateHttpStageName } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateHttpStage } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 /** Built without a capture, from console conventions. */
 export function CreateStagePage() {

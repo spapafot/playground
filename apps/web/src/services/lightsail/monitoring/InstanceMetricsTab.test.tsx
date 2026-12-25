@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { INSTANCE_NAME, instanceApi, testInstanceDetail } from '../instances/instances-test-data';
 import { catalogRoutes } from '../lightsail-test-data';
 import {
@@ -107,6 +113,32 @@ describe('InstanceMetricsTab', () => {
     // Assert
     expect(within(dialog).getByText('Enter a number.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', ALARMS_API)).toHaveLength(0);
+  });
+
+  it('should keep the dialog with what was typed when the name is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = `There is already an alarm named ${ALARM_NAME}. Enter another name.`;
+    mockApi(
+      tabRoutes({
+        [`POST ${ALARMS_API}`]: {
+          status: 409,
+          body: errorBody('OperationFailureException', message),
+        },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Add alarm' }));
+    const dialog = await screen.findByRole('dialog');
+    const threshold = within(dialog).getByRole('spinbutton', { name: 'Threshold (percent)' });
+    await user.type(threshold, '80');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Create alarm' }));
+
+    // Assert
+    await expectErrorInDialog('Add alarm', { header: 'Failed to create the alarm', message });
+    expect(threshold).toHaveValue(80);
   });
 
   it('should add an email contact from the alarm dialog and return to it', async () => {

@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { UsagePlanApiSelect, UsagePlanStageSelect } from './ApiStageSelects';
 import {
   type ApiStageDraft,

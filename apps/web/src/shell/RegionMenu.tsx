@@ -1,19 +1,26 @@
 import { useCallback, useId, useState } from 'react';
 
 import { CaretIcon } from './CaretIcon';
-import { findRegionLocation, formatRegionName } from './regions';
+import { findRegionLocation, formatRegionName, GLOBAL_REGION_LABEL } from './regions';
 import { useDismissablePopup } from './use-dismissable-popup';
+
+interface RegionMenuProps {
+  regionCode: string;
+  /** Name of the open service when it is a global one, whose pages belong to no Region. */
+  globalServiceName?: string | undefined;
+}
 
 /**
  * Region selector of the top bar. The emulator serves a single Region, so the list is
- * read-only: it names the Region and explains why there is no other choice.
+ * read-only: it names the Region and explains why there is no other choice. On the pages of a
+ * global service it reads "Global", as in the console.
  */
-export function RegionMenu({ regionCode }: { regionCode: string }) {
+export function RegionMenu({ regionCode, globalServiceName }: RegionMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const close = useCallback(() => setIsOpen(false), []);
   const containerRef = useDismissablePopup<HTMLDivElement>(isOpen, close);
   const panelId = useId();
-  const regionName = formatRegionName(regionCode);
+  const label = globalServiceName ? GLOBAL_REGION_LABEL : formatRegionName(regionCode);
   const region = findRegionLocation(regionCode);
 
   return (
@@ -21,12 +28,12 @@ export function RegionMenu({ regionCode }: { regionCode: string }) {
       <button
         type="button"
         className="playground-top-nav-menu-trigger"
-        aria-label={`Regions (${regionName})`}
+        aria-label={`Regions (${label})`}
         aria-expanded={isOpen}
         aria-controls={panelId}
         onClick={() => setIsOpen((current) => !current)}
       >
-        <span>{regionName}</span>
+        <span>{label}</span>
         <CaretIcon />
       </button>
       {isOpen && (
@@ -44,6 +51,7 @@ export function RegionMenu({ regionCode }: { regionCode: string }) {
             </li>
           </ul>
           <p className="playground-region-menu-note">
+            {globalServiceName && `${globalServiceName} is a global service: it needs no Region. `}
             The emulator runs in this Region only, so there is no other Region to choose.
           </p>
         </div>

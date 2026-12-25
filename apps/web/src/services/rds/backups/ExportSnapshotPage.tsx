@@ -10,7 +10,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../api/client';
+import { isNotFound } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -31,7 +31,7 @@ import {
   parseS3Uri,
   validateExportId,
 } from './backups-format';
-import { useCreateExportRole, useSnapshot, useStartExportTask } from './backups-queries';
+import { useSnapshot, useStartExportTask } from './backups-queries';
 import type { Snapshot } from './backups-types';
 import { KmsKeySelect } from './components/KmsKeySelect';
 
@@ -52,7 +52,6 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const createRole = useCreateExportRole();
   const startExport = useStartExportTask();
   const [exportId, setExportId] = useState('');
   const [scope, setScope] = useState<DataScope>('all');
@@ -62,7 +61,6 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
   const [role, setRole] = useState<ServiceRoleChoice>({ mode: 'new', roleName: defaultRoleName });
   const [kmsKeyArn, setKmsKeyArn] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const isSubmitting = createRole.isPending || startExport.isPending;
   const detailsPath = rdsPaths.snapshot(snapshot.kind, snapshot.id);
 
   const location = parseS3Uri(s3Uri);
@@ -78,41 +76,35 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
   };
   const shown = (message: string | null) => (hasSubmitted ? message : null);
 
-  async function resolveRoleArn(bucketName: string): Promise<string> {
-    if (role.mode === 'existing') return role.roleArn ?? '';
-    const created = await createRole.mutateAsync({ roleName: role.roleName, bucketName });
-    // A retry after a failed export reuses the role instead of creating it again
-    setRole({ mode: 'existing', roleArn: created.arn });
-    return created.arn;
-  }
-
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some((message) => message !== null) || !location || !kmsKeyArn) {
       return;
     }
     const taskId = exportId.trim();
-    try {
-      const iamRoleArn = await resolveRoleArn(location.bucket);
-      await startExport.mutateAsync({
+    startExport.mutate(
+      {
         exportTaskId: taskId,
         sourceArn: snapshot.arn,
         s3Bucket: location.bucket,
         s3Prefix: location.prefix ?? undefined,
-        iamRoleArn,
+        role,
         kmsKeyId: kmsKeyArn,
         exportOnly: scope === 'partial' ? parseExportIdentifiers(identifiers) : undefined,
-      });
-      notify({ type: 'success', content: `Successfully started export task ${taskId}.` });
-      navigate(rdsPaths.exports);
-    } catch (error) {
-      reportError(error as ApiError, `Failed to export ${snapshot.id} to Amazon S3`);
-    }
+      },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Successfully started export task ${taskId}.` });
+          navigate(rdsPaths.exports);
+        },
+        onError: (error) => reportError(error, `Failed to export ${snapshot.id} to Amazon S3`),
+      },
+    );
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={
           <Header
@@ -125,7 +117,7 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
         actions={
           <FormActions
             submitLabel="Export to Amazon S3"
-            isSubmitting={isSubmitting}
+            isSubmitting={startExport.isPending}
             onCancel={() => navigate(detailsPath)}
           />
         }

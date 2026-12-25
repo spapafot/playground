@@ -15,7 +15,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { isSameJson } from '../../../utils/json';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
 import { isPolicyArn, policyNameFromArn } from '../iam-names';

@@ -17,7 +17,7 @@ import {
 } from '../usage-plans/usage-plans-queries';
 import type { UsagePlan } from '../usage-plans/usage-plans-types';
 import { formatQuota, formatThrottle } from '../usage-plans/usage-plan-format';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useApiKeyUsagePlans } from './api-keys-queries';
 
 interface KeyRef {

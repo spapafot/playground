@@ -14,7 +14,7 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 
 ## Shared chrome
 
-- Console browser titles read `<page> | IAM | Global` (IAM is a global service; the region selector shows "Global"). The Playground shell builds `<page> | IAM | us-east-1` and the region cannot be changed per service, so Playground titles end in `us-east-1`. Seen pages: `Dashboard`, `Roles`, `Create role`, `<role name>`, `Edit trust policy`, `Policies`, `Create policy`, `<policy name>`, `IAM users`, `Create user`, `<user name>`, `Create access key`, `IAM user groups`, `Create user group`, `<group name>`. Dialogs keep the page title.
+- Console browser titles read `<page> | IAM | Global` (IAM is a global service; the region selector shows "Global"). Playground titles read the same. Seen pages: `Dashboard`, `Roles`, `Create role`, `<role name>`, `Edit trust policy`, `Policies`, `Create policy`, `<policy name>`, `IAM users`, `Create user`, `<user name>`, `Create access key`, `IAM user groups`, `Create user group`, `<group name>`. Dialogs keep the page title.
 - Breadcrumb root "IAM". Every crumb but the last is a link.
   - IAM > Dashboard.
   - IAM > Roles [> `<role name>` [> Edit trust policy]] [> Create role].

@@ -18,7 +18,8 @@ interface EditDescriptionModalProps {
 
 export function EditDescriptionModal({ secret, onDismiss }: EditDescriptionModalProps) {
   const { notify } = useNotifications();
-  const [description, setDescription] = useState(secret.description);
+  const [opened] = useState(secret.description);
+  const [description, setDescription] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const update = useSecretsManagerMutation(
     (value: string) => secretsManagerApi.updateSecret(secret.name, { description: value }),
@@ -27,6 +28,10 @@ export function EditDescriptionModal({ secret, onDismiss }: EditDescriptionModal
   const tooLong = description.length > MAX_DESCRIPTION_LENGTH;
 
   function save(): void {
+    if (description === opened) {
+      onDismiss();
+      return;
+    }
     setHasSubmitted(true);
     if (tooLong) return;
     update.mutate(description, {

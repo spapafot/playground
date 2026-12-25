@@ -31,7 +31,7 @@ import {
 import type { HttpRouteSettings, HttpStage } from '../apigateway-types';
 import { StageMetricsCharts } from '../http-metrics/StageMetricsCharts';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 import {
   buildRouteSettingsTree,

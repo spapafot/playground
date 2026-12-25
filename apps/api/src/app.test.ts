@@ -26,6 +26,7 @@ describe('API when the emulator is not running', () => {
     expect(await response.json()).toMatchObject({
       status: 'disconnected',
       accountId: null,
+      userArn: null,
       region: 'us-east-1',
       caFile: expect.stringMatching(/\/9297\/ca\.pem$/) as string,
     });

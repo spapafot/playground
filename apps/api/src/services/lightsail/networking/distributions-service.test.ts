@@ -216,6 +216,157 @@ describe('distributions service', () => {
         },
       );
     });
+
+    describe('with the values that the form was opened with', () => {
+      const summary = toDistributionSummary(deployedDistribution, 'us-east-1');
+      const loaded = {
+        origin: { ...summary.origin },
+        cacheBehaviorSettings: { ...summary.cacheBehaviorSettings },
+        cacheBehaviors: summary.cacheBehaviors.map((behavior) => ({ ...behavior })),
+        defaultCacheBehavior: { behavior: 'cache' as const },
+      };
+
+      function mockStored(stored: Partial<LightsailDistribution> = {}): void {
+        lightsailMock
+          .on(GetDistributionsCommand)
+          .resolves({ distributions: [{ ...deployedDistribution, ...stored }] });
+        lightsailMock.on(UpdateDistributionCommand).resolves({});
+      }
+
+      const sentUpdate = () =>
+        lightsailMock.commandCalls(UpdateDistributionCommand)[0]?.args[0].input;
+
+      it('should add the settings that the user left alone, also those changed elsewhere', async () => {
+        // Arrange
+        mockStored({
+          cacheBehaviorSettings: {
+            ...deployedDistribution.cacheBehaviorSettings,
+            allowedHTTPMethods: 'GET,HEAD,OPTIONS',
+          },
+        });
+
+        // Act
+        await updateDistribution(context, 'lc-ls-net-cdn', {
+          cacheBehaviorSettings: { defaultTTL: 60 },
+          loaded,
+        });
+
+        // Assert
+        expect(sentUpdate()?.cacheBehaviorSettings).toEqual({
+          ...deployedDistribution.cacheBehaviorSettings,
+          allowedHTTPMethods: 'GET,HEAD,OPTIONS',
+          defaultTTL: 60,
+        });
+        expect(sentUpdate()?.cacheBehaviors).toBeUndefined();
+      });
+
+      it('should keep the response timeout and address type of an origin that stays', async () => {
+        // Arrange
+        const origin = {
+          ...deployedDistribution.origin,
+          responseTimeout: 55,
+          ipAddressType: 'ipv4',
+        } as const;
+        mockStored({ origin });
+
+        // Act
+        await updateDistribution(context, 'lc-ls-net-cdn', {
+          origin: { name: 'lc-ls-net-web', protocolPolicy: 'https-only' },
+          // The timeout changed elsewhere; the form does not show it
+          loaded: { origin: { ...loaded.origin, responseTimeout: 30 } },
+        });
+
+        // Assert
+        expect(sentUpdate()?.origin).toEqual({
+          name: 'lc-ls-net-web',
+          regionName: 'us-east-1',
+          protocolPolicy: 'https-only',
+          responseTimeout: 55,
+          ipAddressType: 'ipv4',
+        });
+      });
+
+      it('should not give a new origin the response timeout of the old one', async () => {
+        // Arrange
+        mockStored();
+
+        // Act
+        await updateDistribution(context, 'lc-ls-net-cdn', {
+          origin: { name: 'lc-ls-net-lb', protocolPolicy: 'http-only' },
+          loaded,
+        });
+
+        // Assert
+        expect(sentUpdate()?.origin?.responseTimeout).toBeUndefined();
+      });
+
+      it.each([
+        [
+          'the origin',
+          { origin: { ...deployedDistribution.origin, name: 'lc-ls-net-other' } },
+          { origin: { name: 'lc-ls-net-lb' } },
+        ],
+        [
+          'the overrides',
+          { cacheBehaviors: [] },
+          { cacheBehaviors: [{ path: 'images/*', behavior: 'cache' as const }] },
+        ],
+        [
+          'the same setting',
+          {
+            cacheBehaviorSettings: {
+              ...deployedDistribution.cacheBehaviorSettings,
+              forwardedHeaders: { option: 'all' as const },
+            },
+          },
+          {
+            cacheBehaviorSettings: {
+              forwardedHeaders: { option: 'none' as const, headersAllowList: [] },
+            },
+          },
+        ],
+        [
+          'the default behavior that an override differs from',
+          { defaultCacheBehavior: { behavior: 'dont-cache' as const } },
+          { cacheBehaviors: [{ path: 'images/*', behavior: 'dont-cache' as const }] },
+        ],
+        [
+          'the overrides of the default behavior',
+          { cacheBehaviors: [] },
+          { defaultCacheBehavior: { behavior: 'dont-cache' as const } },
+        ],
+        [
+          'the allowed methods of the cached ones',
+          {
+            cacheBehaviorSettings: {
+              ...deployedDistribution.cacheBehaviorSettings,
+              allowedHTTPMethods: 'GET,HEAD,OPTIONS,PUT,PATCH,POST,DELETE',
+            },
+          },
+          { cacheBehaviorSettings: { cachedHTTPMethods: 'GET,HEAD,OPTIONS' as const } },
+        ],
+        [
+          'a TTL next to the changed one',
+          {
+            cacheBehaviorSettings: {
+              ...deployedDistribution.cacheBehaviorSettings,
+              maximumTTL: 100,
+            },
+          },
+          { cacheBehaviorSettings: { defaultTTL: 500 } },
+        ],
+      ])('should refuse the save when %s changed elsewhere', async (_part, stored, update) => {
+        // Arrange
+        mockStored(stored);
+
+        // Act
+        const save = updateDistribution(context, 'lc-ls-net-cdn', { ...update, loaded });
+
+        // Assert
+        await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+        expect(lightsailMock.commandCalls(UpdateDistributionCommand)).toHaveLength(0);
+      });
+    });
   });
 
   describe('getLatestCacheReset', () => {

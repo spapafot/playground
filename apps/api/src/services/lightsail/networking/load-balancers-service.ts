@@ -16,6 +16,8 @@ import {
   type LoadBalancerTlsPolicy as SdkLoadBalancerTlsPolicy,
   UpdateLoadBalancerAttributeCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -207,11 +209,14 @@ export function toLoadBalancerTlsPolicy(policy: SdkLoadBalancerTlsPolicy): LoadB
   };
 }
 
+interface AttributeUpdate {
+  attributeName: LoadBalancerAttributeName;
+  attributeValue: string;
+}
+
 /** UpdateLoadBalancerAttribute takes one attribute per call, every value as text. */
-export function toAttributeUpdates(
-  attributes: LoadBalancerAttributesInput,
-): { attributeName: LoadBalancerAttributeName; attributeValue: string }[] {
-  const updates: { attributeName: LoadBalancerAttributeName; attributeValue: string }[] = [];
+export function toAttributeUpdates(attributes: LoadBalancerAttributesInput): AttributeUpdate[] {
+  const updates: AttributeUpdate[] = [];
   if (attributes.healthCheckPath !== undefined) {
     updates.push({ attributeName: 'HealthCheckPath', attributeValue: attributes.healthCheckPath });
   }
@@ -306,17 +311,43 @@ export async function detachInstances(
     .send(new DetachInstancesFromLoadBalancerCommand({ loadBalancerName, instanceNames }));
 }
 
-/** Applies the attributes one call at a time, in the order of toAttributeUpdates. */
+/**
+ * Applies the attributes one call at a time, in the order of toAttributeUpdates. When one is
+ * refused, those before it get their previous values back. The switch of session persistence and
+ * the duration of its cookie are one setting: `loaded` has to match both.
+ */
 export async function updateLoadBalancerAttributes(
   context: LightsailContext,
   loadBalancerName: string,
-  attributes: LoadBalancerAttributesInput,
+  { loaded, ...attributes }: LoadBalancerAttributesInput,
 ): Promise<void> {
-  for (const update of toAttributeUpdates(attributes)) {
-    await context
+  if (loaded) {
+    const { configurationOptions } = await getLoadBalancer(context, loadBalancerName);
+    assertLoadedState(`The session persistence of ${loadBalancerName}`, loaded, {
+      sessionStickinessEnabled: configurationOptions.sessionStickinessEnabled,
+      cookieDurationSeconds: configurationOptions.cookieDurationSeconds,
+    });
+  }
+  const updates = toAttributeUpdates(attributes);
+  const send = (update: AttributeUpdate) =>
+    context
       .lightsail()
       .send(new UpdateLoadBalancerAttributeCommand({ loadBalancerName, ...update }));
-  }
+  const previous =
+    updates.length > 1
+      ? (await context.lightsail().send(new GetLoadBalancerCommand({ loadBalancerName })))
+          .loadBalancer?.configurationOptions
+      : undefined;
+  await withReportedRollback(
+    `Check the settings of ${loadBalancerName}: part of the change was saved.`,
+    async (onFailure) => {
+      for (const update of updates) {
+        await send(update);
+        const attributeValue = previous?.[update.attributeName];
+        if (attributeValue !== undefined) onFailure(() => send({ ...update, attributeValue }));
+      }
+    },
+  );
 }
 
 export async function listTlsCertificates(

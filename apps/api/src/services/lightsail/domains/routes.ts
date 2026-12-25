@@ -37,19 +37,50 @@ const createDomainSchema = z.object({
   tags: tagsInputSchema.default([]),
 });
 
+const ENTRY_NAME_MESSAGE = 'Enter a domain name such as www.example.com';
+
 const domainEntrySchema = z
   .object({
     /** The full name: the zone itself (example.com) or a name under it (www.example.com). */
-    name: z
-      .string()
-      .trim()
-      .refine(isDomainEntryName, { message: 'Enter a domain name such as www.example.com' }),
+    name: z.string().trim().refine(isDomainEntryName, { message: ENTRY_NAME_MESSAGE }),
     type: z.enum(DOMAIN_ENTRY_TYPES),
     target: z.string().trim().min(1).max(MAX_ENTRY_TARGET_LENGTH),
     isAlias: z.boolean().default(false),
   })
   .superRefine((entry, context) => {
     const issue = domainEntryTargetIssue(entry.type, entry.target, entry.isAlias);
+    if (issue) context.addIssue({ code: 'custom', path: ['target'], message: issue });
+  });
+
+/** The record as the zone's GET route answered it when the form was opened. */
+const loadedDomainEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.string(),
+  target: z.string(),
+  isAlias: z.boolean(),
+});
+
+/**
+ * A name or target that the record has already passes even when the checks would refuse a new one,
+ * so that it does not block a change of the other.
+ */
+const updateDomainEntrySchema = z
+  .object({
+    name: z.string().trim().min(1),
+    type: z.enum(DOMAIN_ENTRY_TYPES),
+    target: z.string().trim().min(1).max(MAX_ENTRY_TARGET_LENGTH),
+    isAlias: z.boolean().default(false),
+    loaded: loadedDomainEntrySchema.optional(),
+  })
+  .superRefine(({ loaded, ...entry }, context) => {
+    if (entry.name !== loaded?.name && !isDomainEntryName(entry.name)) {
+      context.addIssue({ code: 'custom', path: ['name'], message: ENTRY_NAME_MESSAGE });
+    }
+    const isStoredTarget = entry.target === loaded?.target && entry.isAlias === loaded.isAlias;
+    const issue = isStoredTarget
+      ? null
+      : domainEntryTargetIssue(entry.type, entry.target, entry.isAlias);
     if (issue) context.addIssue({ code: 'custom', path: ['target'], message: issue });
   });
 
@@ -117,8 +148,9 @@ export function createDomainsRoutes(context: LightsailContext): Hono {
     return c.json({ entry }, 201);
   });
 
-  routes.put('/domains/:name/entries/:id', validate('json', domainEntrySchema), async (c) => {
-    await updateDomainEntry(context, c.req.param('name'), c.req.param('id'), c.req.valid('json'));
+  routes.put('/domains/:name/entries/:id', validate('json', updateDomainEntrySchema), async (c) => {
+    const { loaded, ...entry } = c.req.valid('json');
+    await updateDomainEntry(context, c.req.param('name'), c.req.param('id'), { entry, loaded });
     return c.body(null, 204);
   });
 

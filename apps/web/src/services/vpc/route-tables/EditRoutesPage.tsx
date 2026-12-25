@@ -15,7 +15,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { isSameValue } from '../components/changed-values';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';

@@ -7,12 +7,14 @@ import type {
   DatabaseType,
   EncryptionKey,
   LambdaFunctionOption,
+  PolicyInput,
   PolicyValidation,
   ReplicaRegionInput,
   RotationInput,
   SecretDetail,
   SecretSummary,
   SecretValue,
+  SecretValueInput,
   SecretVersion,
   UpdateSecretInput,
 } from './secretsmanager-types';
@@ -56,8 +58,8 @@ export const secretsManagerApi = {
   getSecretValue: async (name: string): Promise<SecretValue> =>
     (await request<{ value: SecretValue }>(secretApiPath(name, '/value'))).value,
 
-  putSecretValue: (name: string, secretString: string): Promise<void> =>
-    request<void>(secretApiPath(name, '/value'), { method: 'PUT', body: { secretString } }),
+  putSecretValue: (name: string, input: SecretValueInput): Promise<void> =>
+    request<void>(secretApiPath(name, '/value'), { method: 'PUT', body: input }),
 
   listVersions: async (name: string): Promise<SecretVersion[]> =>
     (await request<{ versions: SecretVersion[] }>(secretApiPath(name, '/versions'))).versions,
@@ -65,8 +67,8 @@ export const secretsManagerApi = {
   getPolicy: async (name: string): Promise<string | null> =>
     (await request<{ policy: string | null }>(secretApiPath(name, '/policy'))).policy,
 
-  putPolicy: (name: string, policy: string): Promise<void> =>
-    request<void>(secretApiPath(name, '/policy'), { method: 'PUT', body: { policy } }),
+  putPolicy: (name: string, input: PolicyInput): Promise<void> =>
+    request<void>(secretApiPath(name, '/policy'), { method: 'PUT', body: input }),
 
   deletePolicy: (name: string): Promise<void> =>
     request<void>(secretApiPath(name, '/policy'), { method: 'DELETE' }),
@@ -95,9 +97,11 @@ export const secretsManagerApi = {
   removeReplicas: (name: string, regions: string[]): Promise<void> =>
     request<void>(secretApiPath(name, '/replicas/remove'), { method: 'POST', body: { regions } }),
 
-  /** Replaces the user's tags; reserved aws: tags stay as they are. */
-  setTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(secretApiPath(name, '/tags'), { method: 'PUT', body: { tags } }),
+  /** Saves the difference between the two; reserved aws: tags stay as they are. */
+  setTags: (
+    name: string,
+    input: { tags: Record<string, string>; loaded: Record<string, string> },
+  ): Promise<void> => request<void>(secretApiPath(name, '/tags'), { method: 'PUT', body: input }),
 
   listEncryptionKeys: async (): Promise<EncryptionKey[]> =>
     (await request<{ keys: EncryptionKey[] }>(`${API_ROOT}/encryption-keys`)).keys,

@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createIntegration } from '../connections/connections-test-data';
+import { createAccountRecommendation } from '../operations/operations-test-data';
 import { createAuroraCluster } from './databases-test-data';
 
 const CLUSTER_ID = 'lc-apg';
@@ -66,6 +68,31 @@ describe('ClusterDetailsPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should have the integrations and the recommendations of the cluster on tabs', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCluster({
+      '/api/rds/integrations': {
+        body: { integrations: [createIntegration('lc-own', { sourceArn: cluster.arn })] },
+      },
+      '/api/rds/recommendations': {
+        body: {
+          recommendations: [
+            createAccountRecommendation('own', { resource: { kind: 'cluster', id: CLUSTER_ID } }),
+          ],
+        },
+      },
+    });
+    renderApp(`${DETAILS_PATH}?tab=zero-etl`);
+    expect(await screen.findByRole('link', { name: 'lc-own' })).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'Recommendations' }));
+
+    // Assert
+    expect(await screen.findByText('Deletion protection is turned off.')).toBeInTheDocument();
+  });
+
   it('should offer no Reboot and fail the cluster over', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -86,7 +113,7 @@ describe('ClusterDetailsPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${CLUSTER_API}/failover`)).toEqual([{}]);
   });
 
-  it('should delete the cluster with its instances without offering to retain backups', async () => {
+  it('should delete the cluster with its instances and offer to retain its backups', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockCluster({ [`DELETE ${CLUSTER_API}`]: { status: 204 } });
@@ -103,8 +130,7 @@ describe('ClusterDetailsPage', () => {
 
     // Act
     await user.click(dialog.getByRole('checkbox', { name: /Create final snapshot/ }));
-    // The emulator never keeps a retained cluster backup, so the option is not offered
-    expect(dialog.queryByRole('checkbox', { name: /Retain automated backups/ })).toBeNull();
+    expect(dialog.getByRole('checkbox', { name: /Retain automated backups/ })).not.toBeChecked();
     await user.click(
       dialog.getByRole('checkbox', { name: /I acknowledge that upon cluster deletion/ }),
     );

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
@@ -88,7 +89,7 @@ describe('EditNotificationsPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([]);
   });
 
-  it('should send the full list with null for all branches, then show the toast', async () => {
+  it('should send the rows with the opened ones, then show the toast', async () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
@@ -116,8 +117,70 @@ describe('EditNotificationsPage', () => {
           { branch: 'main', email: 'lead@example.com' },
           { branch: 'dev', email: 'dev@example.com' },
         ],
+        loaded: {
+          notifications: [
+            { branch: null, email: 'team@example.com' },
+            { branch: 'main', email: 'lead@example.com' },
+          ],
+        },
       },
     ]);
+  });
+
+  it('should add an edited email again only after it said that somebody removed it', async () => {
+    // Arrange
+    const [team, lead] = NOTIFICATIONS;
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: NOTIFICATIONS_PATH,
+        save: `PUT ${NOTIFICATIONS_PATH}`,
+        before: { notifications: [team, lead] },
+        after: { notifications: [team] },
+        saved: { body: { notifications: NOTIFICATIONS } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/notifications/edit`);
+    const branches = await screen.findAllByRole('combobox', { name: 'Branch' });
+    await user.clear(branches[1] as HTMLElement);
+    await user.type(branches[1] as HTMLElement, 'dev');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/Saving again adds lead@example\.com \(dev\)\./);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated notifications.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)[1]).toEqual({
+      notifications: [
+        { branch: null, email: 'team@example.com' },
+        { branch: 'dev', email: 'lead@example.com' },
+      ],
+      loaded: { notifications: [{ branch: null, email: 'team@example.com' }] },
+    });
+  });
+
+  it('should go back without a request when nothing was changed', async () => {
+    // Arrange: AWS accepts this address, the check of the form does not
+    const stored: BuildNotification[] = [
+      { branch: 'main', email: 'ops@localhost', status: 'Confirmed' },
+    ];
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [NOTIFICATIONS_PATH]: { body: { notifications: stored } },
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/notifications/edit`);
+    await screen.findByLabelText('Email');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('table', { name: 'Build notifications' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([]);
   });
 
   it('should reject a branch the app does not have', async () => {

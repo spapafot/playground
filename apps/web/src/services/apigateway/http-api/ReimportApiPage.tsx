@@ -14,7 +14,7 @@ import { JsonEditor } from '../../../components/JsonEditor';
 import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useReimportApi } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 const EDITOR_HEIGHT_PX = 360;

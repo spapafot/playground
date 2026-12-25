@@ -80,7 +80,8 @@ export function ProxiesPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  // The selection keeps the row it had when it was clicked; act on the proxy as it is now
+  const selected = proxies?.find(({ name }) => name === collectionProps.selectedItems?.[0]?.name);
 
   return (
     <SpaceBetween size="m">

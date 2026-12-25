@@ -138,6 +138,7 @@ function SourceScopeFields({ state, errors, onChange, sourceType, categories }: 
               state.sourceIds.includes(option.value ?? ''),
             )}
             placeholder={`Select ${names.noun}`}
+            deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
             filteringType="auto"
             empty={`No ${names.noun}`}
             onChange={({ detail }) =>
@@ -165,6 +166,7 @@ function SourceScopeFields({ state, errors, onChange, sourceType, categories }: 
               state.eventCategories.includes(option.value ?? ''),
             )}
             placeholder="Select event categories"
+            deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
             empty="No event categories"
             onChange={({ detail }) =>
               onChange({

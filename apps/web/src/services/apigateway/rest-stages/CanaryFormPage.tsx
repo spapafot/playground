@@ -12,7 +12,7 @@ import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { restStageKey, useCreateCanary, useUpdateCanary } from './rest-stages-queries';
 import {
   buildCanaryInput,

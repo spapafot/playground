@@ -18,6 +18,7 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { rdsPaths } from '../../rds-paths';
 import { DeleteGroupsModal } from '../components/DeleteGroupsModal';
+import { GroupTabs } from '../components/GroupTabs';
 import { formatCounter } from '../components/table-parts';
 import { formatValue, formatYesNo } from '../groups-format';
 import { useDeleteOptionGroup, useOptionGroup } from '../groups-queries';
@@ -155,12 +156,20 @@ export function OptionGroupDetailsPage() {
           ]}
         />
       </Container>
-      <OptionsTable
+      <GroupTabs
         group={details}
-        onDeleteOptions={(names) => {
-          setOptionNames(names);
-          setOpenModal('delete-option');
-        }}
+        isDefault={details.isDefault}
+        contentLabel="Options"
+        content={
+          <OptionsTable
+            group={details}
+            onDeleteOptions={(names) => {
+              setOptionNames(names);
+              setOpenModal('delete-option');
+            }}
+          />
+        }
+        noTagsText="This option group has no tags."
       />
       {openModal === 'copy' && (
         <CopyOptionGroupModal sourceName={details.name} onDismiss={() => setOpenModal(null)} />

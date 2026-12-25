@@ -156,7 +156,7 @@ function groupBreadcrumbs(params: RouteParams): Breadcrumb[] {
   return [GROUPS_BREADCRUMB, { text: groupName, href: iamPaths.group(groupName) }];
 }
 
-/** IAM is global in the console ("... | IAM | Global"); the shell always ends titles in the region. */
+/** IAM is a global service, so the shell ends its titles in "Global", as the console does. */
 export const iamService: ServiceDefinition = {
   id: 'iam',
   name: 'IAM',

@@ -16,7 +16,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteIntegration, useHttpIntegrations, useHttpRoutes } from '../apigateway-queries';
 import type { HttpIntegration } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 function TargetCell({ integration }: { integration: HttpIntegration }) {

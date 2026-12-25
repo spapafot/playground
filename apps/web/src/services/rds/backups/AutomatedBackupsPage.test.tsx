@@ -19,6 +19,7 @@ function mockBackups() {
       body: { automatedBackups: [ACTIVE, ACTIVE_CLUSTER, RETAINED, RETAINED_CLUSTER] },
     },
     [`DELETE /api/rds/automated-backups/instances/${RETAINED.resourceId}`]: { status: 204 },
+    [`DELETE /api/rds/automated-backups/clusters/${RETAINED_CLUSTER.resourceId}`]: { status: 204 },
   });
 }
 
@@ -89,20 +90,31 @@ describe('AutomatedBackupsPage', () => {
     ).toBe(true);
   });
 
-  it('should explain why a retained cluster backup cannot be deleted', async () => {
+  it('should delete a retained cluster backup', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockBackups();
+    const fetchMock = mockBackups();
     renderApp(`${PAGE}?tab=retained`);
     await user.click(await screen.findByRole('radio', { name: 'Select lc-gone-cluster' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/You can't restore the DB cluster from them/)).toBeInTheDocument();
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.type(dialog.getByRole('textbox'), 'delete me');
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
 
     // Assert
-    expect(screen.getByRole('menuitem', { name: /Delete/ })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    expect(
+      await screen.findByText('Successfully deleted the automated backups of lc-gone-cluster.'),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([input, init]) =>
+          String(input) === `/api/rds/automated-backups/clusters/${RETAINED_CLUSTER.resourceId}` &&
+          (init as RequestInit | undefined)?.method === 'DELETE',
+      ),
+    ).toBe(true);
   });
 });

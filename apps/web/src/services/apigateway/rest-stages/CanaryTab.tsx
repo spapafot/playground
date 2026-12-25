@@ -14,7 +14,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
 import { apigatewayPaths } from '../apigateway-paths';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import { useDeleteCanary, useDeployToCanary, usePromoteCanary } from './rest-stages-queries';
 import type { CanarySettings, RestStageDetail } from './rest-stages-types';

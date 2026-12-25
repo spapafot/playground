@@ -220,61 +220,141 @@ describe('RDS operations routes', () => {
       expect(rdsMock.commandCalls(CreateEventSubscriptionCommand)).toHaveLength(0);
     });
 
-    it('should always send the source type and sync the source ids on edit', async () => {
-      // Arrange
-      rdsMock
-        .on(DescribeEventSubscriptionsCommand)
-        .resolves({ EventSubscriptionsList: [subscription({ SourceIdsList: ['lc-a', 'lc-b'] })] });
-      rdsMock.on(ModifyEventSubscriptionCommand).resolves({});
-      rdsMock.on(RemoveSourceIdentifierFromSubscriptionCommand).resolves({});
-      rdsMock.on(AddSourceIdentifierToSubscriptionCommand).resolves({});
+    describe('PATCH /event-subscriptions/:name', () => {
+      const path = `/event-subscriptions/${SUBSCRIPTION_NAME}`;
 
-      // Act
-      const response = await callRoute(
-        routes(),
-        `/event-subscriptions/${SUBSCRIPTION_NAME}`,
-        'PATCH',
-        { ...validInput, sourceIds: ['lc-b', 'lc-c'], eventCategories: ['availability'] },
-      );
+      /** A stand-in for RDS: the calls change the subscription that the next read answers. */
+      function mockStoredSubscription(overrides: Partial<EventSubscription>): EventSubscription {
+        const stored = subscription(overrides);
+        rdsMock
+          .on(DescribeEventSubscriptionsCommand)
+          .callsFake(() => ({ EventSubscriptionsList: [{ ...stored }] }));
+        rdsMock.on(ModifyEventSubscriptionCommand).callsFake((input) => {
+          stored.SnsTopicArn = input.SnsTopicArn;
+          stored.SourceType = input.SourceType;
+          stored.EventCategoriesList = input.EventCategories;
+          stored.Enabled = input.Enabled;
+          return {};
+        });
+        rdsMock.on(RemoveSourceIdentifierFromSubscriptionCommand).callsFake((input) => {
+          stored.SourceIdsList = stored.SourceIdsList?.filter(
+            (sourceId) => sourceId !== input.SourceIdentifier,
+          );
+          return {};
+        });
+        rdsMock.on(AddSourceIdentifierToSubscriptionCommand).callsFake((input) => {
+          stored.SourceIdsList = [...(stored.SourceIdsList ?? []), input.SourceIdentifier];
+          return {};
+        });
+        return stored;
+      }
 
-      // Assert
-      expect(response.status).toBe(200);
-      expect(rdsMock.commandCalls(ModifyEventSubscriptionCommand)[0]?.args[0].input).toEqual({
-        SubscriptionName: SUBSCRIPTION_NAME,
-        SnsTopicArn: TOPIC_ARN,
-        SourceType: 'db-instance',
-        EventCategories: ['availability'],
-        Enabled: true,
+      it('should keep what changed elsewhere and send the source type every time', async () => {
+        // Arrange: the topic and one source changed after the form was opened
+        const stored = mockStoredSubscription({
+          SnsTopicArn: `${TOPIC_ARN}-new`,
+          SourceIdsList: ['lc-a', 'lc-b', 'lc-elsewhere'],
+          EventCategoriesList: ['backup'],
+        });
+
+        // Act
+        const response = await callRoute(routes(), path, 'PATCH', {
+          sourceIds: ['lc-b', 'lc-c'],
+          enabled: false,
+          loaded: {
+            sourceType: 'db-instance',
+            sourceIds: ['lc-a', 'lc-b'],
+            eventCategories: ['backup'],
+          },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(rdsMock.commandCalls(ModifyEventSubscriptionCommand)[0]?.args[0].input).toEqual({
+          SubscriptionName: SUBSCRIPTION_NAME,
+          SnsTopicArn: `${TOPIC_ARN}-new`,
+          SourceType: 'db-instance',
+          EventCategories: ['backup'],
+          Enabled: false,
+        });
+        expect(stored.SourceIdsList).toEqual(['lc-b', 'lc-elsewhere', 'lc-c']);
       });
-      const removed = rdsMock
-        .commandCalls(RemoveSourceIdentifierFromSubscriptionCommand)
-        .map((call) => call.args[0].input.SourceIdentifier);
-      const added = rdsMock
-        .commandCalls(AddSourceIdentifierToSubscriptionCommand)
-        .map((call) => call.args[0].input.SourceIdentifier);
-      expect(removed).toEqual(['lc-a']);
-      expect(added).toEqual(['lc-c']);
-    });
 
-    it('should replace every source id when the source type changes', async () => {
-      // Arrange
-      rdsMock
-        .on(DescribeEventSubscriptionsCommand)
-        .resolves({ EventSubscriptionsList: [subscription({ SourceIdsList: ['lc-same'] })] });
-      rdsMock.on(ModifyEventSubscriptionCommand).resolves({});
-      rdsMock.on(RemoveSourceIdentifierFromSubscriptionCommand).resolves({});
-      rdsMock.on(AddSourceIdentifierToSubscriptionCommand).resolves({});
+      it('should replace every source id when the source type changes', async () => {
+        const stored = mockStoredSubscription({ SourceIdsList: ['lc-same'] });
 
-      // Act
-      await callRoute(routes(), `/event-subscriptions/${SUBSCRIPTION_NAME}`, 'PATCH', {
-        ...validInput,
-        sourceType: 'db-cluster',
-        sourceIds: ['lc-same'],
+        await callRoute(routes(), path, 'PATCH', {
+          sourceType: 'db-cluster',
+          sourceIds: ['lc-same'],
+          eventCategories: [],
+          loaded: { sourceType: 'db-instance', sourceIds: ['lc-same'], eventCategories: [] },
+        });
+
+        expect(rdsMock.commandCalls(RemoveSourceIdentifierFromSubscriptionCommand)).toHaveLength(1);
+        expect(rdsMock.commandCalls(AddSourceIdentifierToSubscriptionCommand)).toHaveLength(1);
+        expect(stored).toMatchObject({ SourceType: 'db-cluster', SourceIdsList: ['lc-same'] });
       });
 
-      // Assert
-      expect(rdsMock.commandCalls(RemoveSourceIdentifierFromSubscriptionCommand)).toHaveLength(1);
-      expect(rdsMock.commandCalls(AddSourceIdentifierToSubscriptionCommand)).toHaveLength(1);
+      it.each([
+        {
+          change: 'another source type',
+          stored: { SourceType: 'db-cluster', SourceIdsList: ['lc-apg'] },
+          edit: { sourceIds: ['lc-a', 'lc-b'] },
+        },
+        {
+          change: 'all sources',
+          stored: { SourceIdsList: [] },
+          edit: { sourceIds: ['lc-a', 'lc-b'] },
+        },
+        {
+          change: 'other sources, and the user chose all of them',
+          stored: { SourceIdsList: ['lc-a', 'lc-c'] },
+          edit: { sourceIds: [] },
+        },
+        {
+          change: 'other categories, and the user chose another source type',
+          stored: { SourceIdsList: ['lc-a'], EventCategoriesList: ['backup'] },
+          edit: { sourceType: 'db-cluster', sourceIds: [], eventCategories: [] },
+        },
+      ])('should answer 409 when it changed to $change', async ({ stored, edit }) => {
+        mockStoredSubscription(stored);
+
+        const response = await callRoute(routes(), path, 'PATCH', {
+          ...edit,
+          loaded: { sourceType: 'db-instance', sourceIds: ['lc-a'], eventCategories: [] },
+        });
+
+        expect(response.status).toBe(409);
+        expect(response.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+        expect(rdsMock.commandCalls(ModifyEventSubscriptionCommand)).toHaveLength(0);
+      });
+
+      it('should put the subscription back when a source cannot be added', async () => {
+        const stored = mockStoredSubscription({ SourceIdsList: ['lc-a'] });
+        rdsMock
+          .on(AddSourceIdentifierToSubscriptionCommand, { SourceIdentifier: 'lc-gone' })
+          .rejects(rdsFault('SourceNotFoundFault', 404, 'Source lc-gone not found.'));
+
+        const response = await callRoute(routes(), path, 'PATCH', {
+          sourceIds: ['lc-gone'],
+          enabled: false,
+          loaded: { sourceType: 'db-instance', sourceIds: ['lc-a'], eventCategories: [] },
+        });
+
+        expect(response.status).toBe(404);
+        expect(stored).toMatchObject({ Enabled: true, SourceIdsList: ['lc-a'] });
+      });
+
+      it('should change the topic of a subscription without a source type', async () => {
+        mockStoredSubscription({ SourceType: undefined });
+
+        const response = await callRoute(routes(), path, 'PATCH', { enabled: false });
+
+        expect(response.status).toBe(200);
+        expect(
+          rdsMock.commandCalls(ModifyEventSubscriptionCommand)[0]?.args[0].input,
+        ).toMatchObject({ SourceType: undefined, EventCategories: undefined, Enabled: false });
+      });
     });
 
     it('should delete a subscription', async () => {

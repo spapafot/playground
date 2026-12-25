@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { catalogRoutes, testInstance } from '../../lightsail-test-data';
 import type { CertificateSummary } from '../../lightsail-types';
@@ -225,7 +226,123 @@ describe('DistributionPage', () => {
       ),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([
-      { origin: { name: 'lc-ls-net-lb', regionName: 'us-east-1', protocolPolicy: 'http-only' } },
+      {
+        origin: { name: 'lc-ls-net-lb', regionName: 'us-east-1', protocolPolicy: 'http-only' },
+        loaded: { origin: testDistribution().origin },
+      },
+    ]);
+  });
+
+  it('should keep the chosen protocol when the origin changed elsewhere, and save it then', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const before = testDistribution();
+    const origin = { ...testDistribution().origin!, name: 'lc-ls-other', responseTimeout: 55 };
+    const fetchMock = mockApi(
+      pageRoutes(
+        before,
+        changedElsewhere({
+          read: `GET ${distributionApi()}`,
+          save: `PATCH ${distributionApi()}`,
+          before: { distribution: before },
+          after: { distribution: { ...before, origin } },
+        }),
+      ),
+    );
+    renderApp(`${PAGE}?tab=origin`);
+    await screen.findByRole('heading', { name: 'Change origin' });
+    await choose(user, /^Origin protocol policy/, /^HTTPS only/);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The origin changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only\)\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Origin protocol policy/ })).toHaveTextContent(
+      'HTTPS only',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(
+      `The distribution ${DISTRIBUTION_NAME} now uses lc-ls-web-1 as its origin.`,
+    );
+    const input = { name: 'lc-ls-web-1', regionName: 'us-east-1', protocolPolicy: 'https-only' };
+    expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([
+      { origin: input, loaded: { origin: before.origin } },
+      { origin: input, loaded: { origin } },
+    ]);
+  });
+
+  it('should save the changed TTL, and after a change elsewhere also the TTL next to it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const before = testDistribution();
+    const after = testDistribution({
+      cacheBehaviorSettings: { ...before.cacheBehaviorSettings!, maximumTTL: 600 },
+      cacheBehaviors: [{ path: 'api/*', behavior: 'dont-cache' }],
+    });
+    const fetchMock = mockApi(
+      pageRoutes(
+        before,
+        changedElsewhere({
+          read: `GET ${distributionApi()}`,
+          save: `PATCH ${distributionApi()}`,
+          before: { distribution: before },
+          after: { distribution: after },
+        }),
+      ),
+    );
+    renderApp(`${PAGE}?tab=caching`);
+    const save = await screen.findByRole('button', { name: 'Save changes' });
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cache settings' }));
+    const defaultTtl = screen.getByRole('spinbutton', { name: /^Default TTL/ });
+    await user.clear(defaultTtl);
+    await user.type(defaultTtl, '300');
+
+    // Act
+    await user.click(save);
+
+    // Assert
+    expect(
+      await screen.findByText('The caching changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(defaultTtl).toHaveValue(300);
+    expect(await screen.findByRole('textbox', { name: 'Path 1' })).toHaveValue('api/*');
+    expect(
+      screen.getByText(
+        /replaces these: Default TTL \(seconds\): 86400; Maximum TTL \(seconds\): 600\./,
+      ),
+    ).toBeInTheDocument();
+
+    // Act
+    await user.click(save);
+
+    // Assert
+    await screen.findByText(`Saved the caching of ${DISTRIBUTION_NAME}.`);
+    const stored = ({
+      defaultCacheBehavior,
+      cacheBehaviorSettings,
+      cacheBehaviors,
+    }: DistributionSummary) => ({
+      defaultCacheBehavior,
+      cacheBehaviorSettings,
+      cacheBehaviors,
+    });
+    expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([
+      { cacheBehaviorSettings: { defaultTTL: 300 }, loaded: stored(before) },
+      {
+        cacheBehaviorSettings: { defaultTTL: 300, maximumTTL: 31_536_000 },
+        loaded: stored(after),
+      },
     ]);
   });
 
@@ -258,17 +375,12 @@ describe('DistributionPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([
       {
         defaultCacheBehavior: { behavior: 'dont-cache' },
-        cacheBehaviorSettings: {
-          defaultTTL: 86_400,
-          minimumTTL: 0,
-          maximumTTL: 31_536_000,
-          allowedHTTPMethods: 'GET,HEAD',
-          cachedHTTPMethods: 'GET,HEAD',
-          forwardedCookies: { option: 'none', cookiesAllowList: [] },
-          forwardedHeaders: { option: 'none', headersAllowList: [] },
-          forwardedQueryStrings: { option: false, queryStringsAllowList: [] },
-        },
         cacheBehaviors: [{ path: 'images/*', behavior: 'cache' }],
+        loaded: {
+          defaultCacheBehavior: testDistribution().defaultCacheBehavior,
+          cacheBehaviorSettings: testDistribution().cacheBehaviorSettings,
+          cacheBehaviors: [],
+        },
       },
     ]);
 

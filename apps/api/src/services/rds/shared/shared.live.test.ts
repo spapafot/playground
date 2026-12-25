@@ -135,6 +135,27 @@ describeLive('RDS shared routes (live)', () => {
     );
   });
 
+  it('should keep a tag that was added since the form was opened', async () => {
+    const { arn } = await getInstance(postgresId);
+    const saveTags = (body: Record<string, unknown>) =>
+      app.request('/api/rds/tags', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resourceArn: arn, ...body }),
+      });
+    const elsewhere = { key: 'elsewhere', value: '1' };
+    const mine = { key: 'mine', value: '2' };
+    await saveTags({ tags: [elsewhere] });
+
+    const response = await saveTags({ tags: [mine], loaded: [] });
+
+    expect(response.status).toBe(204);
+    const read = await app.request(`/api/rds/tags?resourceArn=${encodeURIComponent(arn)}`);
+    const { tags } = (await read.json()) as { tags: (typeof mine)[] };
+    expect(tags).toEqual(expect.arrayContaining([elsewhere, mine]));
+    expect(tags).toHaveLength(2);
+  });
+
   it('should list the default versions of the served engines', async () => {
     const response = await app.request('/api/rds/engine-versions?engine=postgres');
     const { versions } = (await response.json()) as {

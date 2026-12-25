@@ -16,7 +16,7 @@ import { FormActions } from '../../../components/FormActions';
 import { isSameValue } from '../components/changed-values';
 import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { networkAclPaths } from '../vpc-paths';
 import { EDIT_RULES_PAGES } from './network-acl-pages';
 import {

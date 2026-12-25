@@ -116,6 +116,11 @@ function ruleKey(rule: Pick<FirewallRow, 'protocol' | 'fromPort' | 'toPort'>): s
   return `${rule.protocol}:${rule.fromPort}:${rule.toPort}`;
 }
 
+/** One rule per protocol and port range: a table shows its sources together. */
+export function hasSamePorts(row: FirewallRow, other: FirewallRow): boolean {
+  return ruleKey(row) === ruleKey(other);
+}
+
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
@@ -131,6 +136,19 @@ export function rowsFor(rules: readonly FirewallRule[], family: FirewallFamily):
       aliases: family === 'ipv4' ? rule.cidrListAliases : [],
     }))
     .filter((row) => row.sources.length > 0 || row.aliases.length > 0);
+}
+
+/** A row of a table, with what tells it from the others once the rules are read again. */
+export interface KeyedFirewallRow extends FirewallRow {
+  key: string;
+}
+
+/** By content: a row that was changed elsewhere is another one, which the user has not chosen. */
+export function keyedRowsFor(
+  rules: readonly FirewallRule[],
+  family: FirewallFamily,
+): KeyedFirewallRow[] {
+  return rowsFor(rules, family).map((row) => ({ ...row, key: JSON.stringify(row) }));
 }
 
 /**

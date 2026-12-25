@@ -9,6 +9,8 @@ const CLUSTER_SNAPSHOTS = `${SNAPSHOTS}/clusters`;
 const SUBNET_GROUPS = `${RDS_BASE_PATH}/subnet-groups`;
 const PARAMETER_GROUPS = `${RDS_BASE_PATH}/parameter-groups`;
 const OPTION_GROUPS = `${RDS_BASE_PATH}/option-groups`;
+const RESERVED_INSTANCES = `${RDS_BASE_PATH}/reserved-instances`;
+const CAPACITY_RESERVATIONS = `${RDS_BASE_PATH}/capacity-reservations`;
 const EVENT_SUBSCRIPTIONS = `${RDS_BASE_PATH}/event-subscriptions`;
 const PROXIES = `${RDS_BASE_PATH}/proxies`;
 const ZERO_ETL = `${RDS_BASE_PATH}/zero-etl`;
@@ -67,11 +69,14 @@ export const rdsPaths = {
   restoreClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/restore`,
   copyInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/copy`,
   copyClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/copy`,
+  upgradeSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/upgrade`,
   exportInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/export`,
   exportClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/export`,
   snapshot: snapshotPath,
   restoreSnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/restore`,
   copySnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/copy`,
+  /** Only DB instance snapshots can be upgraded. */
+  upgradeSnapshot: (id: string) => `${snapshotPath('instance', id)}/upgrade`,
   exportSnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/export`,
   /** Take snapshot with the DB instance or cluster already chosen. */
   takeSnapshotOf: (kind: DatabaseKind, id: string) =>
@@ -89,6 +94,9 @@ export const rdsPaths = {
 
   parameterGroups: PARAMETER_GROUPS,
   createParameterGroup: `${PARAMETER_GROUPS}/create`,
+  compareParameterGroupsPattern: `${PARAMETER_GROUPS}/compare`,
+  compareParameterGroups: (kind: ParameterGroupKind, first: string, second: string) =>
+    `${PARAMETER_GROUPS}/compare?type=${kind}&first=${segment(first)}&second=${segment(second)}`,
   instanceParameterGroupPattern: `${PARAMETER_GROUPS}/instance/:name`,
   clusterParameterGroupPattern: `${PARAMETER_GROUPS}/cluster/:name`,
   editInstanceParameterGroupPattern: `${PARAMETER_GROUPS}/instance/:name/edit`,
@@ -101,6 +109,15 @@ export const rdsPaths = {
   createOptionGroup: `${OPTION_GROUPS}/create`,
   optionGroupPattern: `${OPTION_GROUPS}/:name`,
   optionGroup: (name: string) => `${OPTION_GROUPS}/${segment(name)}`,
+
+  reservedInstances: RESERVED_INSTANCES,
+  purchaseReservedInstance: `${RESERVED_INSTANCES}/purchase`,
+  reservedInstancePattern: `${RESERVED_INSTANCES}/:id`,
+  reservedInstance: (id: string) => `${RESERVED_INSTANCES}/${segment(id)}`,
+  capacityReservations: CAPACITY_RESERVATIONS,
+  createCapacityReservation: `${CAPACITY_RESERVATIONS}/create`,
+  capacityReservationPattern: `${CAPACITY_RESERVATIONS}/:id`,
+  capacityReservation: (id: string) => `${CAPACITY_RESERVATIONS}/${segment(id)}`,
 
   events: `${RDS_BASE_PATH}/events`,
   eventSubscriptions: EVENT_SUBSCRIPTIONS,
@@ -119,9 +136,16 @@ export const rdsPaths = {
   editProxyPattern: `${PROXIES}/:name/edit`,
   proxy: (name: string) => `${PROXIES}/${segment(name)}`,
   editProxy: (name: string) => `${PROXIES}/${segment(name)}/edit`,
+  createProxyEndpointPattern: `${PROXIES}/:name/endpoints/create`,
+  proxyEndpointPattern: `${PROXIES}/:name/endpoints/:endpointName`,
+  createProxyEndpoint: (proxyName: string) => `${PROXIES}/${segment(proxyName)}/endpoints/create`,
+  proxyEndpoint: (proxyName: string, name: string) =>
+    `${PROXIES}/${segment(proxyName)}/endpoints/${segment(name)}`,
 
   zeroEtl: ZERO_ETL,
   createIntegration: `${ZERO_ETL}/create`,
+  /** Create zero-ETL integration with the source database already chosen. */
+  createIntegrationFrom: (sourceArn: string) => `${ZERO_ETL}/create?source=${segment(sourceArn)}`,
   integrationPattern: `${ZERO_ETL}/:id`,
   integration: (id: string) => `${ZERO_ETL}/${segment(id)}`,
   editIntegrationPattern: `${ZERO_ETL}/:id/edit`,
