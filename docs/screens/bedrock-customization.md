@@ -97,6 +97,10 @@ Playground (conventions, the captured table is empty):
 
 Built without a capture, from the AWS user guide: a dialog "Copy model" with "Model name" (constraint "Up to 63 letters, numbers, hyphens and underscores. Start with a letter or number; use one hyphen or underscore at a time."), the checkbox "KMS key selection" that shows "Choose an AWS KMS key" ("This key will be used for model encryption instead of the default key.", texts of the fine-tuning form), and "Copy model". On success: flash "Copying `<name>` to `<new name>`.". The guide's "Destination Region" and tags are left out: Playground has one Region, and the emulator answers no tags for custom models. The guide names the running status "Copying".
 
+### What the emulator does not do
+
+Both create forms, the job page and the model page show the info box "In the emulator, a customization job reads no training data, trains nothing and writes no output, and its model can't be called."
+
 ## Create Fine-tuning job
 
 From a saved console page of 2026-12-24, before and after a model (Nova Micro) was chosen. h1 "Create Fine-tuning job" with "Info", description "Select the model you wish to fine-tune and submit your data location." Containers in this order:

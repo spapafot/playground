@@ -7,6 +7,7 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { JobForm } from '../../components/JobForm';
 import { ModelSelectField } from '../../components/ModelSelectField';
 import { S3LocationField } from '../../components/S3LocationField';
+import { NoTrainingAlert } from '../components/NoTrainingAlert';
 import { customizationPaths } from '../customization-paths';
 import {
   CustomModelFields,
@@ -48,6 +49,7 @@ export function CreateFineTuningJobPage() {
       errorText={errorText}
       onSubmit={create}
     >
+      <NoTrainingAlert />
       <JobConfigurationContainer
         {...common}
         description="Enter a name to identify the training job necessary to pre-train and create a new model."

@@ -14,6 +14,7 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { NoTrainingAlert } from '../components/NoTrainingAlert';
 import {
   DataContainer,
   HyperparametersContainer,
@@ -39,6 +40,7 @@ function JobContent({ job }: { job: CustomizationJob }) {
   const baseModels = useBaseModels();
   return (
     <SpaceBetween size="l">
+      <NoTrainingAlert />
       {job.status === 'Failed' && (
         <Alert type="error" header="The job failed">
           {job.failureMessage ?? 'The emulator gave no reason.'}

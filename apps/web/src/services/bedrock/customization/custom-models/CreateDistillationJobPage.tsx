@@ -2,6 +2,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 
 import { JobForm } from '../../components/JobForm';
+import { NoTrainingAlert } from '../components/NoTrainingAlert';
 import { customizationPaths } from '../customization-paths';
 import {
   CustomModelFields,
@@ -41,6 +42,7 @@ export function CreateDistillationJobPage() {
       errorText={errorText}
       onSubmit={create}
     >
+      <NoTrainingAlert />
       <JobConfigurationContainer
         {...common}
         description="Enter a name to identify the training job necessary to distill and create a new model."

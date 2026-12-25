@@ -15,6 +15,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { NoTrainingAlert } from '../components/NoTrainingAlert';
 import { DataContainer, HyperparametersContainer } from '../components/CustomizationDetails';
 import { StatusCell } from '../../components/StatusCell';
 import { useBaseModels } from '../components/use-base-models';
@@ -35,6 +36,7 @@ function ModelContent({ model }: { model: CustomModel }) {
   const baseModels = useBaseModels();
   return (
     <SpaceBetween size="l">
+      <NoTrainingAlert />
       {model.failureMessage && (
         <Alert type="error" header="The model failed">
           {model.failureMessage}
