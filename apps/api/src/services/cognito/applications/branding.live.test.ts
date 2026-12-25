@@ -14,6 +14,7 @@ const CERTIFICATE_ARN =
   'arn:aws:acm:us-east-1:000000000000:certificate/11111111-1111-1111-1111-111111111111';
 const OTHER_CERTIFICATE_ARN = CERTIFICATE_ARN.replace(/1$/, '2');
 /** One transparent pixel. */
+const LARGE_IMAGE_BYTES = 900_000;
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const SVG_BASE64 = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
@@ -116,7 +117,8 @@ describeLive('Cognito branding (live)', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('should change the settings and images of a style one by one', async () => {
+  /** The path of a new style; an app client can have only one. */
+  async function createStyle(): Promise<string> {
     const client = await send('POST', '/app-clients', {
       clientName: uniqueName(PREFIX),
       generateSecret: false,
@@ -124,9 +126,51 @@ describeLive('Cognito branding (live)', () => {
     const { appClient } = client.body as { appClient: { clientId: string } };
     const created = await send('POST', '/managed-login/styles', { clientId: appClient.clientId });
     const { style } = created.body as { style: { managedLoginBrandingId: string } };
-    const stylePath = `/managed-login/styles/${style.managedLoginBrandingId}`;
-    const readStyle = async () =>
-      ((await send('GET', stylePath)).body as { style: StyleDetail }).style;
+    return `/managed-login/styles/${style.managedLoginBrandingId}`;
+  }
+
+  async function readStyleAt(stylePath: string): Promise<StyleDetail> {
+    return ((await send('GET', stylePath)).body as { style: StyleDetail }).style;
+  }
+
+  it('should remove an image from a style with more images than one request takes', async () => {
+    // Arrange: 2 x 900 kB, over the 2 MB that Cognito takes in one request
+    const stylePath = await createStyle();
+    const settings = { componentClasses: { buttons: { borderRadius: 20 } } };
+    await send('PATCH', stylePath, { settings });
+    const largeImage = Buffer.concat([
+      Buffer.from(PNG_BASE64, 'base64'),
+      Buffer.alloc(LARGE_IMAGE_BYTES),
+    ]).toString('base64');
+    for (const category of ['FORM_LOGO', 'PAGE_BACKGROUND']) {
+      await send('PUT', `${stylePath}/assets/${category}/LIGHT`, {
+        extension: 'PNG',
+        image: largeImage,
+      });
+    }
+    await send('PUT', `${stylePath}/assets/PAGE_HEADER_LOGO/LIGHT`, {
+      extension: 'PNG',
+      image: PNG_BASE64,
+    });
+
+    // Act
+    const removed = await send('DELETE', `${stylePath}/assets/PAGE_HEADER_LOGO/LIGHT`);
+
+    // Assert
+    const style = await readStyleAt(stylePath);
+    expect(removed.status).toBe(204);
+    expect(style.settings).toMatchObject(settings);
+    const ownImages = style.assets.filter(({ image }) => image !== null);
+    expect(ownImages.map(({ category }) => category).sort()).toEqual([
+      'FORM_LOGO',
+      'PAGE_BACKGROUND',
+    ]);
+    expect(ownImages.every(({ image }) => image === largeImage)).toBe(true);
+  });
+
+  it('should change the settings and images of a style one by one', async () => {
+    const stylePath = await createStyle();
+    const readStyle = () => readStyleAt(stylePath);
     const ownImages = (detail: StyleDetail) =>
       detail.assets
         .filter((asset) => asset.image !== null)

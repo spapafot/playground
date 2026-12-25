@@ -185,17 +185,22 @@ export async function deleteStyleAsset(
   }
   const hasSettings = Object.keys(stored.Settings ?? {}).length > 0;
 
+  // One request takes 2 MB, which two uploaded images can exceed, so each one goes on its own
   async function putBack(images: AssetType[]): Promise<void> {
-    if (!hasSettings && images.length === 0) return;
-    await client.send(
-      new UpdateManagedLoginBrandingCommand({
-        UserPoolId: userPoolId,
-        ManagedLoginBrandingId: styleId,
-        UseCognitoProvidedValues: false,
-        Settings: hasSettings ? stored.Settings : undefined,
-        Assets: images.length > 0 ? images : undefined,
-      }),
-    );
+    const parts = [
+      ...(hasSettings ? [{ Settings: stored.Settings }] : []),
+      ...images.map((image) => ({ Assets: [image] })),
+    ];
+    for (const part of parts) {
+      await client.send(
+        new UpdateManagedLoginBrandingCommand({
+          UserPoolId: userPoolId,
+          ManagedLoginBrandingId: styleId,
+          UseCognitoProvidedValues: false,
+          ...part,
+        }),
+      );
+    }
   }
 
   await withRollback(async (onFailure) => {

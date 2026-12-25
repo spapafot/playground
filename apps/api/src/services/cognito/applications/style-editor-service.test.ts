@@ -150,13 +150,19 @@ describe('deleteStyleAsset', () => {
 
     expect(sentUpdates()).toEqual([
       { ...styleKeys, UseCognitoProvidedValues: true },
-      {
-        ...styleKeys,
-        UseCognitoProvidedValues: false,
-        Settings: SETTINGS,
-        Assets: [DARK_LOGO],
-      },
+      { ...styleKeys, UseCognitoProvidedValues: false, Settings: SETTINGS },
+      { ...styleKeys, UseCognitoProvidedValues: false, Assets: [DARK_LOGO] },
     ]);
+  });
+
+  it('should send each remaining image in a request of its own', async () => {
+    const background = { ...LIGHT_LOGO, Category: 'PAGE_BACKGROUND' };
+    const header = { ...LIGHT_LOGO, Category: 'PAGE_HEADER_LOGO' };
+    styleHas({ Assets: [LIGHT_LOGO, background, header] as unknown as (typeof LIGHT_LOGO)[] });
+
+    await deleteStyleAsset(client, POOL_ID, STYLE_ID, lightLogo);
+
+    expect(sentUpdates().map(({ Assets }) => Assets)).toEqual([undefined, [background], [header]]);
   });
 
   it('should only reset a style that has nothing else', async () => {
@@ -191,7 +197,10 @@ describe('deleteStyleAsset', () => {
       'No connection',
     );
 
-    expect(sentUpdates().at(-1)).toMatchObject({ Settings: SETTINGS, Assets: [LIGHT_LOGO] });
+    expect(sentUpdates().slice(-2)).toMatchObject([
+      { Settings: SETTINGS },
+      { Assets: [LIGHT_LOGO] },
+    ]);
   });
 
   it('should refuse an image that Cognito provides as not found', async () => {
