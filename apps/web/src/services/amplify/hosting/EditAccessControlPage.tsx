@@ -97,7 +97,9 @@ function AccessForm({ appId, openedWith }: AccessFormProps) {
     change,
     hasChanged,
     reloadAfter,
-  } = useEditForm(hostingQueryKeys.access(appId), openedWith, accessDraft, reapplyAccess);
+  } = useEditForm(hostingQueryKeys.access(appId), openedWith, accessDraft, {
+    reapply: reapplyAccess,
+  });
   const [showErrors, setShowErrors] = useState(false);
 
   const rows = draft.allBranches ? [draft.app] : draft.branches;

@@ -13,6 +13,7 @@ import { formatDateTime } from '../../../utils/format';
 import { ManagedTags } from '../components/ManagedTags';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
+import { validateScheduleGroupTags } from '../eventbridge-tags';
 import { DEFAULT_GROUP_REASON } from './ScheduleGroupsPage';
 import {
   useDeleteScheduleGroup,
@@ -81,6 +82,7 @@ export function ScheduleGroupPage() {
                       resourceLabel={`schedule group ${name}`}
                       tags={group.tags}
                       saving={savingTags}
+                      validate={validateScheduleGroupTags}
                     />
                   ),
                 },

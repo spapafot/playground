@@ -16,7 +16,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import type { TagsChange } from '../shared/tags-change.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 
 const NO_INSTANCE_ERROR = 'AccessGrantsInstanceNotExistsError';
 const NO_POLICY_ERROR = 'AccessGrantsInstanceResourcePolicyNotExists';

@@ -48,6 +48,17 @@ export const pipeTargetSchema = z
     }
   });
 
+/** The target that a page was opened with. It is only compared, so nothing is refused. */
+export const loadedPipeTargetSchema = z.object({
+  arn: z.string(),
+  inputTemplate: z.string().optional(),
+  waitsForResponse: z.boolean().optional(),
+  sqsMessageGroupId: z.string().optional(),
+  sqsMessageDeduplicationId: z.string().optional(),
+  kinesisPartitionKey: z.string().optional(),
+  event: z.object({ source: z.string().optional(), detailType: z.string().optional() }).optional(),
+});
+
 export type PipeEnrichmentInput = z.infer<typeof pipeEnrichmentSchema>;
 export type PipeTargetInput = z.infer<typeof pipeTargetSchema>;
 

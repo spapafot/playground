@@ -1,3 +1,5 @@
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { resourceNameFromArn } from '../eventbridge-format';
 import {
   buildCreateConnectionInput,
   type ConnectionFormErrors,
@@ -75,6 +77,37 @@ export function apiDestinationToFormValues(
     httpMethod: destination.httpMethod as ApiDestinationHttpMethod,
     rateLimitPerSecond: destination.rateLimitPerSecond?.toString() ?? '',
     connectionArn: destination.connectionArn,
+  };
+}
+
+/** The user's changes, put into the API destination as somebody else saved it meanwhile. */
+export function reapplyApiDestinationEdits(
+  opened: ApiDestinationFormValues,
+  current: ApiDestinationFormValues,
+  reopened: ApiDestinationFormValues,
+): ApiDestinationFormValues {
+  // The credentials of the connection are for the endpoint
+  return reapplyFields(opened, current, reopened, [
+    ['endpoint', 'httpMethod', 'connectionChoice', 'connectionArn', 'newConnection'],
+  ]);
+}
+
+/** ".../connection/<name>/<ID>" */
+function connectionNameFromArn(arn: string): string {
+  return arn.split('/')[1] ?? resourceNameFromArn(arn);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeApiDestination(values: ApiDestinationFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    'API destination endpoint': values.endpoint,
+    'HTTP method': values.httpMethod,
+    'Invocation rate limit per second': values.rateLimitPerSecond,
+    Connection:
+      values.connectionChoice === 'new'
+        ? `${values.newConnection.name} (new)`
+        : connectionNameFromArn(values.connectionArn),
   };
 }
 

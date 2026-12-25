@@ -14,6 +14,11 @@ export interface PasswordPolicy {
   passwordReusePrevention: number | null;
 }
 
+export interface PasswordPolicyEdit extends PasswordPolicy {
+  /** The policy that the page was opened with; null for the IAM default. */
+  loaded: PasswordPolicy | null;
+}
+
 /** v1Token: valid only in the Regions enabled by default. v2Token: valid in every Region. */
 export type GlobalEndpointTokenVersion = 'v1Token' | 'v2Token';
 
@@ -32,8 +37,8 @@ export const accountSettingsApi = {
   getPasswordPolicy: async (): Promise<PasswordPolicy | null> =>
     (await request<{ passwordPolicy: PasswordPolicy | null }>('/iam/password-policy'))
       .passwordPolicy,
-  updatePasswordPolicy: (policy: PasswordPolicy): Promise<void> =>
-    request<void>('/iam/password-policy', { method: 'PUT', body: policy }),
+  updatePasswordPolicy: (edit: PasswordPolicyEdit): Promise<void> =>
+    request<void>('/iam/password-policy', { method: 'PUT', body: edit }),
   deletePasswordPolicy: (): Promise<void> =>
     request<void>('/iam/password-policy', { method: 'DELETE' }),
   getStsSettings: async (): Promise<StsSettings> =>

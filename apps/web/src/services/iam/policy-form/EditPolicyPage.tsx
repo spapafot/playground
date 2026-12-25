@@ -8,15 +8,20 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useFormFlash } from '../components/use-form-flash';
+import { isSameJson } from '../../../utils/json';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
 import { isPolicyArn, policyNameFromArn } from '../iam-names';
 import { iamPaths } from '../iam-paths';
-import { useCreatePolicyVersion, usePolicy } from '../iam-queries';
+import { iamQueryKeys, useCreatePolicyVersion, usePolicy } from '../iam-queries';
+import type { PolicyDetail } from '../iam-types';
 import {
   type EditorMode,
   POLICY_WIZARD_I18N,
@@ -27,18 +32,15 @@ import { PolicyEditorContainer } from './PolicyEditorContainer';
 
 const HTTP_BAD_REQUEST = 400;
 
-interface EditPolicyWizardProps {
-  policyArn: string;
-  initialDocument: string;
-}
-
 /** Saving creates a new policy version, as the console's edit does (built without a capture). */
-function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps) {
+function EditPolicyWizard({ policy }: { policy: PolicyDetail }) {
+  const policyArn = policy.arn;
   const navigate = useNavigate();
   const flash = useFormFlash('iam-edit-policy');
   const createVersion = useCreatePolicyVersion(policyArn);
   const policyName = policyNameFromArn(policyArn);
-  const [document, setDocument] = useState(initialDocument);
+  const opened = useLoadedState(iamQueryKeys.policy(policyArn), policy);
+  const [document, setDocument] = useState(() => formatPolicyDocument(policy.document));
   const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [setAsDefault, setSetAsDefault] = useState(true);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
@@ -61,14 +63,21 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
   }
 
   function save(): void {
+    if (isSameJson(document, opened.state.document)) {
+      navigate(policyPath);
+      return;
+    }
+    const { defaultVersionId } = opened.state;
     createVersion.mutate(
-      { document, setAsDefault },
+      // A version that does not become the default one undoes nothing
+      { document, setAsDefault, loaded: setAsDefault ? { defaultVersionId } : undefined },
       {
         onSuccess: (version) => {
           flash.reportSuccess(`Policy ${policyName} updated with version ${version.versionId}.`);
           navigate(policyPath);
         },
         onError: (error) => {
+          if (opened.reloadAfter(error)) return;
           flash.reportFailure(error, 'Failed to update policy');
           if (error.status === HTTP_BAD_REQUEST) {
             setRejection({ document, message: error.message });
@@ -121,6 +130,9 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
                   </Checkbox>
                 </FormField>
               </Container>
+              {opened.hasChanged && (
+                <ChangedPolicyAlert policyName="policy" storedPolicy={opened.state.document} />
+              )}
             </SpaceBetween>
           ),
         },
@@ -131,8 +143,11 @@ function EditPolicyWizard({ policyArn, initialDocument }: EditPolicyWizardProps)
 
 export function EditPolicyPage() {
   const { arn: policyArn = '' } = useParams();
-  const { data: policy, error, isPending, refetch } = usePolicy(policyArn);
+  const query = usePolicy(policyArn);
+  const policy = freshData(query);
+  if (policy) return <EditPolicyWizard policy={policy} />;
 
+  const { error, refetch } = query;
   if (isNotFound(error) || !isPolicyArn(policyArn)) {
     return (
       <NotFoundState
@@ -148,12 +163,5 @@ export function EditPolicyPage() {
       <ResourceErrorAlert error={error} resourceLabel="policy" onRetry={() => void refetch()} />
     );
   }
-  if (isPending) return <LoadingState text="Loading policy" />;
-
-  return (
-    <EditPolicyWizard
-      policyArn={policyArn}
-      initialDocument={formatPolicyDocument(policy.document)}
-    />
-  );
+  return <LoadingState text="Loading policy" />;
 }

@@ -14,7 +14,8 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACCOUNT_ID, createTestContext, REGION } from '../eventbridge-test-context.js';
-import { getBusLogging, setBusLogDelivery } from './bus-logging.js';
+import { withRollback } from '../../shared/with-rollback.js';
+import { type BusLoggingInput, getBusLogging, setBusLogDelivery } from './bus-logging.js';
 
 const BUS_ARN = `arn:aws:events:${REGION}:${ACCOUNT_ID}:event-bus/orders.bus`;
 const LOG_GROUP_ARN = `arn:aws:logs:${REGION}:${ACCOUNT_ID}:log-group:/aws/vendedlogs/events/orders`;
@@ -54,6 +55,11 @@ function mockDelivery(name: string): void {
   });
 }
 
+/** Runs the change as the routes do, with the steps back when it fails. */
+function setLogDelivery(logging: BusLoggingInput | undefined): Promise<void> {
+  return withRollback((onFailure) => setBusLogDelivery(context, BUS_ARN, logging, onFailure));
+}
+
 describe('event bus logging', () => {
   beforeEach(() => {
     logsMock.reset();
@@ -91,7 +97,7 @@ describe('event bus logging', () => {
 
   it('should connect the bus to the log group with a valid delivery name', async () => {
     // Act
-    await setBusLogDelivery(context, BUS_ARN, {
+    await setLogDelivery({
       level: 'ERROR',
       includesDetail: false,
       logGroupName: '/aws/vendedlogs/events/orders',
@@ -114,7 +120,7 @@ describe('event bus logging', () => {
   it('should leave the delivery alone when nothing about it changes', async () => {
     mockDelivery('EventBusLogs-orders-bus-12345678');
 
-    await setBusLogDelivery(context, BUS_ARN, {
+    await setLogDelivery({
       level: 'TRACE',
       includesDetail: false,
       logGroupName: '/aws/vendedlogs/events/orders',
@@ -124,12 +130,50 @@ describe('event bus logging', () => {
     expect(logsMock.commandCalls(CreateDeliveryCommand)).toHaveLength(0);
   });
 
+  it('should put the old delivery back when the new one is refused', async () => {
+    // Arrange
+    const name = 'EventBusLogs-orders-bus-12345678';
+    mockDelivery(name);
+    logsMock.on(CreateDeliveryCommand).rejectsOnce(new Error('Too many deliveries')).resolves({});
+
+    // Act
+    const change = setLogDelivery({
+      level: 'INFO',
+      includesDetail: false,
+      logGroupName: '/aws/vendedlogs/events/other',
+    });
+
+    // Assert
+    await expect(change).rejects.toThrow('Too many deliveries');
+    expect(logsMock.commandCalls(PutDeliverySourceCommand).at(-1)?.args[0].input).toMatchObject({
+      name,
+      resourceArn: BUS_ARN,
+      logType: 'INFO_LOGS',
+    });
+    expect(
+      logsMock.commandCalls(PutDeliveryDestinationCommand).at(-1)?.args[0].input,
+    ).toMatchObject({
+      name,
+      deliveryDestinationConfiguration: { destinationResourceArn: LOG_GROUP_ARN },
+    });
+    expect(logsMock.commandCalls(CreateDeliveryCommand).at(-1)?.args[0].input).toMatchObject({
+      deliverySourceName: name,
+      deliveryDestinationArn: `${DESTINATION_ARN_PREFIX}${name}`,
+    });
+  });
+
+  it('should make no log group for records that go somewhere else', async () => {
+    await setLogDelivery({ level: 'TRACE', includesDetail: false });
+
+    expect(logsMock.calls()).toHaveLength(0);
+  });
+
   it('should remove its own source and destination, but not those with another name', async () => {
     // Act
     mockDelivery('EventBusLogs-orders-bus-12345678');
-    await setBusLogDelivery(context, BUS_ARN, undefined);
+    await setLogDelivery(undefined);
     mockDelivery('made-by-hand');
-    await setBusLogDelivery(context, BUS_ARN, undefined);
+    await setLogDelivery(undefined);
 
     // Assert
     expect(logsMock.commandCalls(DeleteDeliveryCommand)).toHaveLength(2);

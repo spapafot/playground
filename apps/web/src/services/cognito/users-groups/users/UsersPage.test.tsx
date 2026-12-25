@@ -214,6 +214,28 @@ describe('UsersPage', () => {
       expect(getRequestBodies(fetchMock, 'POST', stopUrl)).toHaveLength(1);
     });
 
+    it('should link a job that has started to its log stream', async () => {
+      const started = createTestImportJob({
+        jobId: 'import-Started001',
+        jobName: 'started',
+        status: 'Succeeded',
+        startDate: '2026-11-20T10:01:00.000Z',
+      });
+      mockUsersApi({
+        [usersGroupsApiUrls.importJobs()]: {
+          body: { importJobs: [started, createTestImportJob()] },
+        },
+      });
+
+      renderApp(USERS_PATH);
+
+      const logGroup = `/aws/cognito/userpools/${TEST_POOL_ID}/lc-cog-test-pool`;
+      const links = await screen.findAllByRole('link', { name: 'View logs' });
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        `/cloudwatch/log-groups/${encodeURIComponent(logGroup)}/streams/${encodeURIComponent('import-Started001/started')}`,
+      ]);
+    });
+
     it('should show the counts, "-" for the logs and the password hashing algorithm', async () => {
       mockUsersApi({
         [usersGroupsApiUrls.importJobs()]: {

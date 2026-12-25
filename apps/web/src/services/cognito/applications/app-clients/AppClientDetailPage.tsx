@@ -5,7 +5,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
@@ -16,9 +16,13 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCognitoDateTime } from '../../cognito-format';
+import { useUserPool } from '../../cognito-queries';
+import { ClientThreatProtection } from '../../security/threat-protection/ClientThreatProtection';
 import { applicationsPaths } from '../applications-paths';
 import { useAppClient } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
+import { loginPageUrl } from '../login-urls';
+import { LoginPageAddress } from '../LoginPageAddress';
 import {
   authFlowLabel,
   formatEnabled,
@@ -27,10 +31,12 @@ import {
   identityProviderLabel,
   oauthFlowLabel,
 } from './app-client-options';
+import { AttributePermissionsTable } from './AttributePermissionsTable';
 import { ClientSecretsTable } from './ClientSecretsTable';
+import { ClientSecretValue } from './ClientSecretValue';
+import { EditButton } from './EditButton';
 
 const DETAIL_COLUMNS = 3;
-const SECRET_MASK = '•'.repeat(24);
 
 function ValueList({ values }: { values: readonly string[] }) {
   if (values.length === 0) return <>{EMPTY_VALUE}</>;
@@ -42,29 +48,6 @@ function ValueList({ values }: { values: readonly string[] }) {
         </Box>
       ))}
     </SpaceBetween>
-  );
-}
-
-function ClientSecretValue({ secret }: { secret: string }) {
-  const [isShown, setIsShown] = useState(false);
-  return (
-    <SpaceBetween size="xxs">
-      <CopyableValue label="Client secret" value={secret}>
-        {isShown ? secret : SECRET_MASK}
-      </CopyableValue>
-      <Button variant="inline-link" onClick={() => setIsShown((shown) => !shown)}>
-        {isShown ? 'Hide client secret' : 'Show client secret'}
-      </Button>
-    </SpaceBetween>
-  );
-}
-
-function EditButton({ href, label }: { href: string; label: string }) {
-  const navigate = useNavigate();
-  return (
-    <Button ariaLabel={label} onClick={() => navigate(href)}>
-      Edit
-    </Button>
   );
 }
 
@@ -84,8 +67,8 @@ function InformationContainer({
     },
     {
       label: 'Client secret',
-      value: appClient.clientSecret ? (
-        <ClientSecretValue secret={appClient.clientSecret} />
+      value: appClient.hasClientSecret ? (
+        <ClientSecretValue poolId={poolId} clientId={appClient.clientId} />
       ) : (
         EMPTY_VALUE
       ),
@@ -138,6 +121,8 @@ function LoginPagesContainer({
   poolId: string;
   appClient: AppClientDetail;
 }) {
+  const { data: pool } = useUserPool(poolId);
+  const loginUrl = pool ? loginPageUrl(pool, appClient) : null;
   return (
     <Container
       header={
@@ -175,6 +160,9 @@ function LoginPagesContainer({
             label: 'OpenID Connect scopes',
             value: <ValueList values={appClient.allowedOAuthScopes} />,
           },
+          ...(loginUrl
+            ? [{ label: 'Login page URL', value: <LoginPageAddress url={loginUrl} /> }]
+            : []),
         ]}
       />
     </Container>
@@ -183,6 +171,7 @@ function LoginPagesContainer({
 
 /** Built without a capture, from the console's app client sections. */
 export function AppClientDetailPage() {
+  const navigate = useNavigate();
   const { poolId = '', clientId = '' } = useParams();
   const { data: appClient, error, isPending, refetch } = useAppClient(poolId, clientId);
 
@@ -200,7 +189,18 @@ export function AppClientDetailPage() {
   return (
     <ContentLayout
       header={
-        <Header variant="h1" info={<InfoLink topic="App client" />}>
+        <Header
+          variant="h1"
+          info={<InfoLink topic="App client" />}
+          actions={
+            <Button
+              disabled={!appClient}
+              onClick={() => navigate(applicationsPaths.quickSetupGuide(poolId, clientId))}
+            >
+              View quick setup guide
+            </Button>
+          }
+        >
           App client: {appClient?.clientName ?? clientId}
         </Header>
       }
@@ -216,7 +216,9 @@ export function AppClientDetailPage() {
         {isPending && <LoadingState text="Loading app client" />}
         {appClient && <InformationContainer poolId={poolId} appClient={appClient} />}
         {appClient && <LoginPagesContainer poolId={poolId} appClient={appClient} />}
-        {appClient?.clientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
+        {appClient && <AttributePermissionsTable poolId={poolId} appClient={appClient} />}
+        {appClient && <ClientThreatProtection poolId={poolId} clientId={clientId} />}
+        {appClient?.hasClientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
       </SpaceBetween>
     </ContentLayout>
   );

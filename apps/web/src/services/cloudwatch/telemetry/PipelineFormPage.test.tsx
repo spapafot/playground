@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { cloudwatchApiUrls } from '../cloudwatch-test-data';
 import { DEFAULT_PIPELINE_CONFIGURATION } from './PipelineFormPage';
@@ -202,6 +203,43 @@ describe('PipelineFormPage', () => {
     // Assert
     expect(await screen.findByText('The pipeline could not be tested')).toBeVisible();
     expect(screen.getByText('The pipeline configuration is not valid.')).toBeVisible();
+  });
+
+  it('should keep the typed configuration when it was changed elsewhere and save again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = telemetryApiUrls.pipeline('app-logs');
+    const opened = createPipeline('app-logs');
+    const elsewhere = `${opened.configuration}# elsewhere`;
+    const typed = `${opened.configuration}# mine`;
+    const fetchMock = mockApi({
+      ...baseRoutes(),
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { pipeline: opened },
+        after: { pipeline: { ...opened, configuration: elsewhere } },
+        saved: { status: 200, body: { pipeline: opened } },
+      }),
+    });
+    renderApp('/cloudwatch/ingestion/pipelines/app-logs/edit');
+    const editor = await screen.findByRole('textbox', { name: 'Pipeline configuration' });
+    fireEvent.change(editor, { target: { value: typed } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The pipeline changed since you opened this page'),
+    ).toBeVisible();
+    expect(editor).toHaveValue(typed);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Pipeline app-logs was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { configuration: typed, loaded: opened.configuration },
+      { configuration: typed, loaded: elsewhere },
+    ]);
   });
 
   it('should validate without saving the pipeline it edits', async () => {

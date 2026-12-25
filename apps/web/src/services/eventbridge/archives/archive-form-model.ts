@@ -1,3 +1,4 @@
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
 import type { ArchiveDetail, ArchiveSettingsInput, CreateArchiveInput } from './archive-types';
 import { customKeyError } from '../components/custom-key';
@@ -81,11 +82,17 @@ function patternError({ filtersEvents, eventPattern }: ArchiveFormValues): strin
   return parseJsonObject(eventPattern) ? undefined : 'Enter the event pattern as a JSON object.';
 }
 
+const RETENTION_FIELDS = ['keepsForever', 'retentionDays'] as const;
+const PATTERN_FIELDS = ['filtersEvents', 'eventPattern'] as const;
+const KEY_FIELDS = ['usesCustomKey', 'kmsKeyIdentifier'] as const;
+
+/** What an archive holds since it was `opened` always passes. */
 export function validateArchiveForm(
   values: ArchiveFormValues,
   mode: 'create' | 'edit',
+  opened?: ArchiveFormValues,
 ): ArchiveFormErrors {
-  return {
+  const errors: ArchiveFormErrors = {
     name:
       mode === 'create' && !NAME_PATTERN.test(values.name.trim())
         ? `Enter a name. ${ARCHIVE_NAME_CONSTRAINT}`
@@ -98,6 +105,30 @@ export function validateArchiveForm(
     retentionDays: retentionError(values),
     eventPattern: patternError(values),
     kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyIdentifier),
+  };
+  return errorsOfChanges(errors, values, opened, {
+    retentionDays: RETENTION_FIELDS,
+    eventPattern: PATTERN_FIELDS,
+    kmsKey: KEY_FIELDS,
+  });
+}
+
+/** The user's changes, put into the archive as somebody else saved it meanwhile. */
+export function reapplyArchiveEdits(
+  opened: ArchiveFormValues,
+  current: ArchiveFormValues,
+  reopened: ArchiveFormValues,
+): ArchiveFormValues {
+  return reapplyFields(opened, current, reopened, [RETENTION_FIELDS, PATTERN_FIELDS, KEY_FIELDS]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeArchive(values: ArchiveFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    'Retention period': values.keepsForever ? 'Indefinite' : `${values.retentionDays} days`,
+    'Event pattern': values.filtersEvents ? values.eventPattern : 'No event filtering',
+    'AWS KMS key': values.usesCustomKey ? values.kmsKeyIdentifier : 'AWS owned key',
   };
 }
 

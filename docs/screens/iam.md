@@ -14,7 +14,7 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 
 ## Shared chrome
 
-- Console browser titles read `<page> | IAM | Global` (IAM is a global service; the region selector shows "Global"). The Playground shell builds `<page> | IAM | us-east-1` and the region cannot be changed per service, so Playground titles end in `us-east-1`. Seen pages: `Dashboard`, `Roles`, `Create role`, `<role name>`, `Edit trust policy`, `Policies`, `Create policy`, `<policy name>`, `IAM users`, `Create user`, `<user name>`, `Create access key`, `IAM user groups`, `Create user group`, `<group name>`. Dialogs keep the page title.
+- Console browser titles read `<page> | IAM | Global` (IAM is a global service; the region selector shows "Global"). Playground titles read the same. Seen pages: `Dashboard`, `Roles`, `Create role`, `<role name>`, `Edit trust policy`, `Policies`, `Create policy`, `<policy name>`, `IAM users`, `Create user`, `<user name>`, `Create access key`, `IAM user groups`, `Create user group`, `<group name>`. Dialogs keep the page title.
 - Breadcrumb root "IAM". Every crumb but the last is a link.
   - IAM > Dashboard.
   - IAM > Roles [> `<role name>` [> Edit trust policy]] [> Create role].
@@ -35,6 +35,12 @@ Capture limitations, not features: the first set shows "Access denied" (flash on
 - Page header pattern: h1 + "Info" link on list and detail pages and most wizard steps. Lists: h1 with grey counter "(n)" and the description under it. Detail pages: h1 = resource name, actions on the right, no description.
 - Tables: text filter placeholder "Search", numbered pagination, preferences cog, refresh icon button left of the actions. Most tables are multi selection (checkboxes). Policy rows have an expand toggle (preview of the policy JSON) and, for AWS managed policies, an orange cube icon before the name (left out: not in the official AWS icon package).
 - Dates: details use `August 08, 2026, 16:53 (UTC+03:00)` (month name, 2-digit day, 24h, offset, no seconds); lists use relative times such as `3 months ago`, `96 days ago`.
+- Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of IAM:
+  - A trust policy and the criteria of an archive rule are replaced as a whole. When one changed since the form was opened, nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons, for a policy with "Stored policy" below it. A second save goes through.
+  - Edit policy compares the default version: a new default version is refused when another version became the default since.
+  - Edit role summary, the password policy and the thumbprints save only what the user changed. Password expiration, its days and the administrator reset count as one, and the warning names the stored values that the next save replaces. The last thumbprint is never removed, also when another one was removed elsewhere.
+  - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
+  - A save without a change sends nothing and goes back or closes the dialog.
 
 ### Playground routes
 

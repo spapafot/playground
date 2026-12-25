@@ -8,13 +8,18 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
-import type { UserPoolDetail } from '../../cognito-types';
+import { cognitoKeys } from '../../cognito-queries';
+import type { EmailSender, UserPoolDetail } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
-import type { EmailSettings } from '../authentication-types';
+import type { EmailChange, EmailSettings } from '../authentication-types';
 import { optionalText, validateEmailAddress } from '../authentication-validation';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { EMAIL_PROVIDER_LABELS } from './methods-format';
@@ -40,50 +45,95 @@ function validateConfigurationSet(value: string): string | undefined {
   return 'Up to 64 letters, numbers, hyphens (-) and underscores (_).';
 }
 
+function senderOf(pool: UserPoolDetail): EmailSender {
+  const { sendingAccount, sourceArn, from, configurationSet } = pool.emailConfiguration;
+  return { sendingAccount, sourceArn, from, configurationSet };
+}
+
 function EmailForm({ pool }: { pool: UserPoolDetail }) {
   const email = pool.emailConfiguration;
   const from = parseFromAddress(email.from, email.sourceArn);
+  const storedFromAddress = email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '';
   const returnPath = cognitoPaths.section(pool.id, 'authenticationMethods');
   const [sendingAccount, setSendingAccount] = useState<SendingAccount>(email.sendingAccount);
-  const [fromAddress, setFromAddress] = useState(
-    email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '',
-  );
+  const [fromAddress, setFromAddress] = useState(storedFromAddress);
   const [senderName, setSenderName] = useState(from.senderName ?? '');
   const [replyTo, setReplyTo] = useState(email.replyToEmailAddress ?? '');
   const [configurationSet, setConfigurationSet] = useState(email.configurationSet ?? '');
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setEmail, {
+  const loaded = useLoadedState(cognitoKeys.userPool(pool.id), pool);
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setEmail, {
     poolId: pool.id,
     returnPath,
     successMessage: `Email configuration for user pool ${pool.name} updated.`,
     failureHeader: 'Failed to update the email configuration',
+    onRefused: loaded.reloadAfter,
   });
 
   const isSes = sendingAccount === 'DEVELOPER';
-  const errors: EmailFormErrors = {
+  const allErrors: EmailFormErrors = {
     fromAddress: isSes ? validateEmailAddress(fromAddress, true) : undefined,
     senderName: isSes ? validateSenderName(senderName) : undefined,
     replyTo: validateEmailAddress(replyTo, false),
     configurationSet: isSes ? validateConfigurationSet(configurationSet) : undefined,
   };
+  // Another sending account needs its fields, also those that are still empty
+  const errors: EmailFormErrors =
+    sendingAccount === email.sendingAccount
+      ? errorsOfChanges(
+          allErrors,
+          {
+            fromAddress: storedFromAddress,
+            senderName: from.senderName ?? '',
+            replyTo: email.replyToEmailAddress ?? '',
+            configurationSet: email.configurationSet ?? '',
+          },
+          { fromAddress, senderName, replyTo, configurationSet },
+        )
+      : allErrors;
   const shownErrors: EmailFormErrors = hasSubmitted ? errors : {};
 
-  function toSettings(): EmailSettings {
-    const replyToEmailAddress = optionalText(replyTo);
-    if (!isSes) return { sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress };
-    return {
-      sendingAccount: 'DEVELOPER',
-      fromEmailAddress: fromAddress.trim(),
-      fromSenderName: optionalText(senderName),
-      replyToEmailAddress,
-      configurationSet: optionalText(configurationSet),
+  /** The parts of the sender belong together, so a save goes with the one it was made from. */
+  function toSenderChanges(): EmailChange | undefined {
+    const opened: Partial<EmailSettings> = {
+      sendingAccount: email.sendingAccount,
+      fromEmailAddress: storedFromAddress,
+      fromSenderName: from.senderName,
+      configurationSet: email.configurationSet,
     };
+    const edited: Partial<EmailSettings> = {
+      sendingAccount,
+      ...(isSes && {
+        fromEmailAddress: fromAddress.trim(),
+        fromSenderName: optionalText(senderName),
+        configurationSet: optionalText(configurationSet),
+      }),
+    };
+    const changes = changesSince(opened, edited);
+    if (!changes) return undefined;
+    if (!loaded.hasChanged) return { ...changes, loaded: senderOf(pool) };
+    return {
+      ...edited,
+      // A pool with only an identity has no address to send
+      fromEmailAddress: edited.fromEmailAddress || undefined,
+      ...(isSes && email.sourceArn ? { sourceArn: email.sourceArn } : {}),
+      loaded: senderOf(loaded.state),
+    };
+  }
+
+  function toChanges(): EmailChange | undefined {
+    const replyToChange = changesSince<Partial<EmailSettings>>(
+      { replyToEmailAddress: email.replyToEmailAddress },
+      { replyToEmailAddress: optionalText(replyTo) },
+    );
+    const senderChanges = toSenderChanges();
+    return replyToChange || senderChanges ? { ...replyToChange, ...senderChanges } : undefined;
   }
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== undefined)) return;
-    submit(toSettings());
+    submit(toChanges());
   }
 
   return (
@@ -91,6 +141,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit email"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Email</Header>}>
@@ -174,6 +225,12 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
           )}
         </SpaceBetween>
       </Container>
+      {loaded.hasChanged && (
+        <ChangedElsewhereAlert setting="The email sender">
+          Save again to replace the email provider, the FROM address with its name and SES identity,
+          and the configuration set with the ones on this page, or cancel to see them.
+        </ChangedElsewhereAlert>
+      )}
     </SettingsForm>
   );
 }
@@ -181,6 +238,6 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
 export function EditEmailPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</PoolSettingsContent>
+    <OpenedPoolSettings poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</OpenedPoolSettings>
   );
 }

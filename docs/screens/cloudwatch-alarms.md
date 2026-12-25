@@ -66,7 +66,7 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 - The alarm page's "Edit" opens the same wizard at `/cloudwatch/alarms/<name>/edit` with every setting filled in. Breadcrumbs: CloudWatch > Alarms > `<name>` > Edit; title "Edit <name>".
 - "Alarm name" is disabled ("The name of an alarm cannot be changed."); the Tags container is not shown (tags are edited on the alarm page). Clearing the description removes it. The last step's primary is "Update alarm"; success returns to the alarm page with "Successfully updated alarm <name>."
 - Metric math alarms open with the Math expression container filled in: the first metric of the expression is the alarm's metric, the others are listed with their IDs and statistics. Alarms on a Metrics Insights query open with "Metrics Insights query" selected and the query in the SQL editor (the builder cannot read SQL). Alarms on other metric math the wizard cannot show (such as a band over an expression made outside Playground) are not opened: an info alert "Playground can't edit this alarm" says so, with a link back to the alarm.
-- A save of a metric or math alarm sends the settings that the wizard opened with as well (`loaded`). The API reads the alarm again and changes only what the user edited, so a change made elsewhere meanwhile stays. When the edit no longer fits the alarm (its condition became an anomaly detection band, or its periods changed), it answers 409 `ChangedSinceOpened`. Another metric drops the unit of the old one.
+- A save of any alarm sends the settings that the wizard opened with as well (`loaded`). The API reads the alarm again and changes only what the user edited, so a change made elsewhere meanwhile stays. When what the alarm watches, its condition, its datapoints or its rule was edited and changed elsewhere too, or the edit no longer fits the alarm (its condition became an anomaly detection band), it answers 409 `ChangedSinceOpened`, and the last step shows the warning of [cloudwatch.md](cloudwatch.md) "Shared chrome". Settings without a field stay: the action configuration, the low sample count setting of a percentile, the evaluation interval, and the labels, units and accounts of the queries of a math alarm. A statistic the wizard doesn't offer stays selected. Another metric drops the unit of the old one.
 - The evaluation window and the warm-up open as the alarm has them. An edit that leaves either out clears it, as PutMetricAlarm does.
 - Anomaly detection alarms open with "Anomaly detection" selected, their band condition and width.
 - Log alarms open the wizard with "Logs" selected and the query, log groups, schedule, time range and role (as an existing role) filled in.
@@ -82,7 +82,7 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 - Container "Name and description" ("Alarm name", "Alarm description - optional") and "Tags", as in Create alarm.
 - Errors: "Add at least one condition.", "Choose an alarm.", "Use the rule editor for alarm names with double quotes.", "Enter a rule.", "Enter an alarm name.", the taken-name error, and the emulator's refusal of a rule (for example an alarm that does not exist) in a flash.
 - Success opens the new alarm's page with "Successfully created alarm <name>."
-- Edit: the alarm page's "Edit" opens this form with the rule (in the builder when it fits, else in the editor), actions and suppressor filled in; name disabled, no Tags container, primary "Update composite alarm".
+- Edit: the alarm page's "Edit" opens this form with the rule (in the builder when it fits, else in the editor), actions and suppressor filled in; name disabled, no Tags container, primary "Update composite alarm". A rule that the user left alone is saved as it is stored.
 
 ## Alarm detail (built without a capture)
 
@@ -116,7 +116,7 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 ### Edit mute rule (built without a capture)
 
 - The mute rule page's "Edit" opens the same form at `/cloudwatch/alarm-mute-rules/<name>/edit` with every setting filled in. Breadcrumbs: CloudWatch > Alarms > Mute rules > `<name>` > Edit; title "Edit <name> | Mute rules". Header h1 "Edit <name>".
-- "Name" is disabled ("The name of a mute rule cannot be changed."). Saving sends every setting, so a cleared description or date is removed. Footer "Cancel" (back to the rule) and primary "Save changes"; success returns to the rule page with "Successfully updated mute rule <name>."
+- "Name" is disabled ("The name of a mute rule cannot be changed."). A cleared description or date is removed. A duration that is not in whole minutes stays as it is while the duration is not changed. Footer "Cancel" (back to the rule) and primary "Save changes"; success returns to the rule page with "Successfully updated mute rule <name>."
 
 ## Mute rule page (built without a capture)
 
@@ -137,7 +137,7 @@ Code: `apps/web/src/services/cloudwatch/alarms/` and `apps/api/src/services/clou
 
 Probed with the SDK against the running emulator; Playground is built around these. The older alarm findings (evaluation on the whole minute, missing data, history items, SNS delivery) are in [cloudwatch.md](cloudwatch.md) "Metrics, alarms and dashboards".
 
-- **Editing:** PutMetricAlarm on an existing name replaces every setting; leaving out the description clears it. Tags stay. PutCompositeAlarm works the same way for composite alarms.
+- **Editing:** PutMetricAlarm on an existing name replaces every setting; leaving out the description clears it. Tags stay. PutCompositeAlarm works the same way for composite alarms. Every extended statistic is stored as given, such as `tm99`, `IQM` or `PR(10:20)`.
 - **Lambda actions** (`arn:aws:lambda:<region>:<account>:function:<name>`): the alarm invokes the function only when the function's resource-based policy allows `lambda.alarms.cloudwatch.amazonaws.com` with the alarm's ARN as source; otherwise the history shows "Failed to execute action". With the statement, the function gets an event with `source: "aws.cloudwatch"`, `alarmArn` and `alarmData`. Playground adds the statement before the put and removes it if the put fails.
 - **EC2 actions** (`arn:aws:automate:<region>:ec2:stop|terminate|reboot|recover`, also the older `arn:aws:swf:...:action/actions/AWS_EC2.InstanceId.<Verb>/1.0` form): refused unless the metric has an `InstanceId` dimension ("Invalid use of EC2 action..."). A missing instance shows as a failed action in the history.
 - **Auto Scaling actions** (scaling policy ARNs): the policy runs (desired capacity changes, with a scaling activity). DescribePolicies keeps `Alarms` empty. A malformed ARN is refused; a well-formed ARN of a policy that does not exist is accepted.

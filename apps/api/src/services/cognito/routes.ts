@@ -2,8 +2,11 @@ import { Hono } from 'hono';
 import { createApplicationsRoutes } from './applications/routes.js';
 import { createAuthenticationRoutes } from './authentication/routes.js';
 import type { CognitoAreaRoutes, CognitoContext } from './cognito-context.js';
+import { createIdentityPoolRoutes } from './identity-pools/routes.js';
 import { createPoolsRoutes } from './pools/routes.js';
 import { createProvidersRoutes } from './providers/routes.js';
+import { createReplicaRoutes } from './replicas/routes.js';
+import { createSecurityRoutes } from './security/routes.js';
 import { createUserPoolRoutes } from './user-pool-routes.js';
 import { createUsersGroupsRoutes } from './users-groups/routes.js';
 
@@ -18,6 +21,9 @@ const AREA_ROUTES: readonly CognitoAreaRoutes[] = [
   createApplicationsRoutes,
   createAuthenticationRoutes,
   createProvidersRoutes,
+  createSecurityRoutes,
+  createReplicaRoutes,
+  createIdentityPoolRoutes,
   createUserPoolRoutes,
 ];
 

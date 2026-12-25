@@ -105,6 +105,39 @@ describe('telemetry routes', () => {
     expect(services.rules.createRule).not.toHaveBeenCalled();
   });
 
+  it('should let the user add the tag key that the opened rule has none for', async () => {
+    // Arrange
+    const { routes, services } = createApp();
+    const settingsWith = (tagKeys: string[]) => ({
+      ...ruleSettings,
+      destination: {
+        ...ruleSettings.destination,
+        vpcFlowLogs: {
+          trafficType: 'ALL',
+          maxAggregationInterval: 600,
+          logFormat: '${version} ${instance-tag}',
+          tagFields: [{ resourceType: 'instance', tagKeys }],
+        },
+      },
+    });
+    const loaded = settingsWith(['']);
+
+    // Act
+    const refused = await send(routes, '/telemetry/rules', 'POST', { ...loaded, name: 'vpc-logs' });
+    const saved = await send(routes, '/telemetry/rules/vpc-logs', 'PUT', {
+      ...settingsWith(['Name']),
+      loaded,
+    });
+
+    // Assert
+    expect([refused.status, saved.status]).toEqual([400, 200]);
+    expect(services.rules.updateRule).toHaveBeenCalledWith(
+      'vpc-logs',
+      settingsWith(['Name']),
+      loaded,
+    );
+  });
+
   it('should refuse a retention period CloudWatch Logs does not have', async () => {
     // Arrange
     const { routes } = createApp();
@@ -238,11 +271,10 @@ describe('telemetry routes', () => {
     await send(routes, '/telemetry/otel-enrichment', 'PUT', { running: false });
 
     // Assert
-    expect(services.setup.startOTelEnrichment).toHaveBeenCalledWith({
-      enableTagEnrichment: true,
-      includeFilters: [],
-      excludeFilters: [],
-    });
+    expect(services.setup.startOTelEnrichment).toHaveBeenCalledWith(
+      { enableTagEnrichment: true, includeFilters: [], excludeFilters: [] },
+      undefined,
+    );
     expect(services.setup.stopOTelEnrichment).toHaveBeenCalledOnce();
   });
 });

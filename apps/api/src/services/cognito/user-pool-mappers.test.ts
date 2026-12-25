@@ -25,6 +25,7 @@ describe('toUserPoolDetail', () => {
       mfaConfiguration: 'OFF',
       allowedFirstAuthFactors: ['PASSWORD'],
       deviceConfiguration: null,
+      threatProtection: { standardAuthMode: 'OFF', customAuthMode: 'OFF' },
       smsConfiguration: null,
       issuerType: 'ORIGINAL',
       keyConfiguration: { keyType: 'AWS_OWNED_KEY', kmsKeyArn: null },

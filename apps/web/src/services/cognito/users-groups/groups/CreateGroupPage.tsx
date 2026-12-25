@@ -1,11 +1,14 @@
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useCreateGroup } from '../users-groups-queries';
 import {
@@ -25,7 +28,6 @@ export function CreateGroupPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createGroup = useCreateGroup(poolId);
   const [form, setForm] = useState<GroupForm>(EMPTY_GROUP_FORM);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -38,6 +40,11 @@ export function CreateGroupPage() {
         ? rejectedName.message
         : validationErrors.groupName,
   };
+
+  const failure = dialogFailure(
+    createGroup.error?.status === HTTP_CONFLICT ? null : createGroup.error,
+    'Failed to create group',
+  );
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -52,9 +59,7 @@ export function CreateGroupPage() {
       onError: (error) => {
         if (error.status === HTTP_CONFLICT) {
           setRejectedName({ name: input.groupName, message: error.message });
-          return;
         }
-        reportError(error, 'Failed to create group');
       },
     });
   }
@@ -71,15 +76,18 @@ export function CreateGroupPage() {
           />
         }
       >
-        <Container header={<Header variant="h2">Group information</Header>}>
-          <GroupFormFields
-            form={form}
-            errors={errors}
-            showGroupName
-            allowNoRole
-            onChange={(changes) => setForm((current) => ({ ...current, ...changes }))}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Group information</Header>}>
+            <GroupFormFields
+              form={form}
+              errors={errors}
+              showGroupName
+              allowNoRole
+              onChange={(changes) => setForm((current) => ({ ...current, ...changes }))}
+            />
+          </Container>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );

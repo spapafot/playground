@@ -17,6 +17,11 @@ export interface SaveQueryInput {
   logGroupNames: string[];
 }
 
+/** A saved query as a tab opened or saved it. The tab's changes are the difference from it. */
+export interface OpenedSavedQuery extends SaveQueryInput {
+  id: string;
+}
+
 export const savedQueriesApi = {
   list: async (): Promise<SavedQuery[]> => {
     const body = await request<{ queryDefinitions: SavedQuery[] }>(SAVED_QUERIES_PATH);
@@ -31,10 +36,11 @@ export const savedQueriesApi = {
     return body.queryDefinition;
   },
 
-  update: (id: string, input: SaveQueryInput): Promise<void> =>
+  /** Saves what changed since `loaded`, the query as it was opened. */
+  update: (id: string, input: SaveQueryInput, loaded: SaveQueryInput): Promise<void> =>
     request<void>(`${SAVED_QUERIES_PATH}/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: input,
+      body: { ...input, loaded },
     }),
 
   remove: (id: string): Promise<void> =>

@@ -1,3 +1,4 @@
+import type { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import {
   CognitoIdentityProviderClient,
   CreateIdentityProviderCommand,
@@ -10,6 +11,8 @@ import {
   UpdateUserPoolCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
 import { mockClient } from 'aws-sdk-client-mock';
 import { Hono } from 'hono';
@@ -35,12 +38,17 @@ const OIDC_DETAILS = {
 };
 
 const cognitoMock = mockClient(CognitoIdentityProviderClient);
+const lambdaMock = mockClient(LambdaClient);
 const cognito = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+const lambda = new LambdaClient({ region: 'us-east-1' });
 
 function createApp(): Hono {
   const context: CognitoContext = {
     cognito: () => cognito,
+    cognitoIdentity: () => ({}) as CognitoIdentityClient,
     iam: () => ({}) as IAMClient,
+    lambda: () => lambda,
+    wafv2: () => ({}) as WAFV2Client,
     emulatorHttp: () => ({}) as NodeHttpHandler,
     emulatorEndpoint: 'https://127.0.0.1:9297',
   };
@@ -263,6 +271,7 @@ describe('Lambda trigger routes', () => {
       },
     });
     cognitoMock.on(UpdateUserPoolCommand).resolves({});
+    lambdaMock.on(AddPermissionCommand).resolves({});
   }
 
   it('should answer 204 after saving a versioned pre token generation trigger', async () => {
@@ -285,7 +294,17 @@ describe('Lambda trigger routes', () => {
 
   it.each([
     ['an unknown trigger', 'PreSignIn', { lambdaArn: FUNCTION_ARN }],
-    ['a custom sender', 'CustomEmailSender', { lambdaArn: FUNCTION_ARN }],
+    ['a custom sender without a KMS key', 'CustomEmailSender', { lambdaArn: FUNCTION_ARN }],
+    [
+      'a KMS key by its ID',
+      'CustomEmailSender',
+      { lambdaArn: FUNCTION_ARN, kmsKeyArn: '11111111-2222-3333-4444-555555555555' },
+    ],
+    [
+      'a KMS key for a trigger that uses none',
+      'PreSignUp',
+      { lambdaArn: FUNCTION_ARN, kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/k' },
+    ],
     ['a value that is not an ARN', 'PreSignUp', { lambdaArn: 'lc-cog-prov-fn' }],
     ['an unknown version', 'PreTokenGeneration', { lambdaArn: FUNCTION_ARN, lambdaVersion: 'V4' }],
     ['no version for pre token generation', 'PreTokenGeneration', { lambdaArn: FUNCTION_ARN }],

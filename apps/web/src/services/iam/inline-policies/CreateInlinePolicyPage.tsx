@@ -9,9 +9,9 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { iamPaths } from '../iam-paths';
-import { usePrincipalPolicies, usePutInlinePolicy } from '../iam-queries';
+import { useCreateInlinePolicy, usePrincipalPolicies } from '../iam-queries';
 import type { PrincipalKind } from '../iam-types';
 import {
   DEFAULT_POLICY_DOCUMENT,
@@ -25,6 +25,7 @@ import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { validateInlinePolicyName } from './inline-policy-model';
 
 const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
 const PERMISSIONS_TAB_ID = 'permissions';
 const NAME_CONSTRAINT = "Maximum 128 characters. Use alphanumeric and '+=,.@-_' characters.";
 
@@ -34,13 +35,14 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
   const navigate = useNavigate();
   const flash = useFormFlash(`iam-create-inline-policy-${kind}`);
   const policies = usePrincipalPolicies(kind, name);
-  const putInlinePolicy = usePutInlinePolicy(kind, name);
+  const createPolicy = useCreateInlinePolicy(kind, name);
   const [document, setDocument] = useState(DEFAULT_POLICY_DOCUMENT);
   const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [policyName, setPolicyName] = useState('');
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   const [rejectedDocument, setRejectedDocument] = useState<{ value: string; message: string }>();
+  const [rejectedName, setRejectedName] = useState<{ value: string; message: string }>();
   const principalPath = iamPaths.principal(kind, name, PERMISSIONS_TAB_ID);
   const takenNames = (policies.data ?? [])
     .filter((policy) => policy.type === 'Customer inline' && policy.viaGroupName === null)
@@ -52,9 +54,12 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
       : validatedSteps.has(STEP_INDEX.permissions)
         ? validateDocument(document, editorMode)
         : undefined;
-  const nameError = validatedSteps.has(STEP_INDEX.review)
-    ? validateInlinePolicyName(policyName, takenNames, name)
-    : undefined;
+  const nameError =
+    rejectedName?.value === policyName.trim()
+      ? rejectedName.message
+      : validatedSteps.has(STEP_INDEX.review)
+        ? validateInlinePolicyName(policyName, takenNames, name)
+        : undefined;
 
   function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
     if (requestedStepIndex > activeStepIndex) {
@@ -72,7 +77,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
     }
     if (validateInlinePolicyName(policyName, takenNames, name) !== undefined) return;
     const trimmedName = policyName.trim();
-    putInlinePolicy.mutate(
+    createPolicy.mutate(
       { policyName: trimmedName, document },
       {
         onSuccess: () => {
@@ -80,6 +85,11 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
           navigate(principalPath);
         },
         onError: (error) => {
+          // The name was given to another policy since the page listed them
+          if (error.status === HTTP_CONFLICT) {
+            setRejectedName({ value: trimmedName, message: error.message });
+            return;
+          }
           flash.reportFailure(error, 'Failed to create policy');
           if (error.status === HTTP_BAD_REQUEST) {
             setRejectedDocument({ value: document, message: error.message });
@@ -152,7 +162,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
       activeStepIndex={activeStepIndex}
       i18nStrings={POLICY_WIZARD_I18N}
       submitButtonText="Create policy"
-      isLoadingNextStep={putInlinePolicy.isPending}
+      isLoadingNextStep={createPolicy.isPending}
       onNavigate={({ detail }) => navigateTo(detail)}
       onCancel={() => navigate(principalPath)}
       onSubmit={submit}

@@ -94,8 +94,23 @@ describe('query definitions service', () => {
     });
   });
 
-  it('should update by ID and answer 404 for an ID that does not exist', async () => {
+  it('should answer 404 when updating an ID that does not exist', async () => {
     // Arrange
+    logsMock.on(DescribeQueryDefinitionsCommand).resolves({ queryDefinitions: [] });
+
+    // Act
+    const result = service.updateSavedQuery(QUERY_ID, input);
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ $metadata: { httpStatusCode: 404 } });
+    expect(logsMock.commandCalls(PutQueryDefinitionCommand)).toHaveLength(0);
+  });
+
+  it('should answer 404 when the query is deleted during an update', async () => {
+    // Arrange
+    logsMock
+      .on(DescribeQueryDefinitionsCommand)
+      .resolves({ queryDefinitions: [{ queryDefinitionId: QUERY_ID, name: 'errors' }] });
     logsMock
       .on(PutQueryDefinitionCommand)
       .rejects(serviceError('ResourceNotFoundException', 'Query definition id is invalid.'));
@@ -105,9 +120,57 @@ describe('query definitions service', () => {
 
     // Assert
     await expect(result).rejects.toMatchObject({ $metadata: { httpStatusCode: 404 } });
-    expect(logsMock.commandCalls(PutQueryDefinitionCommand)[0]?.args[0].input).toMatchObject({
-      queryDefinitionId: QUERY_ID,
+  });
+
+  it('should save only the edited fields and keep the language and the parameters', async () => {
+    // Arrange
+    const parameters = [{ name: 'level', defaultValue: 'ERROR' }];
+    logsMock.on(DescribeQueryDefinitionsCommand).resolves({
+      queryDefinitions: [
+        {
+          queryDefinitionId: QUERY_ID,
+          name: 'renamed-elsewhere',
+          queryString: input.queryString,
+          logGroupNames: ['orders', 'added-elsewhere'],
+          queryLanguage: 'CWLI',
+          parameters,
+        },
+      ],
     });
+    logsMock.on(PutQueryDefinitionCommand).resolves({ queryDefinitionId: QUERY_ID });
+
+    // Act
+    await service.updateSavedQuery(
+      QUERY_ID,
+      { ...input, queryString: 'fields @message', logGroupNames: ['orders', 'mine'] },
+      input,
+    );
+
+    // Assert
+    expect(logsMock.commandCalls(PutQueryDefinitionCommand)[0]?.args[0].input).toEqual({
+      queryDefinitionId: QUERY_ID,
+      name: 'renamed-elsewhere',
+      queryString: 'fields @message',
+      logGroupNames: ['orders', 'added-elsewhere', 'mine'],
+      queryLanguage: 'CWLI',
+      parameters,
+    });
+  });
+
+  it('should refuse to replace a query text that was changed elsewhere', async () => {
+    // Arrange
+    logsMock.on(DescribeQueryDefinitionsCommand).resolves({
+      queryDefinitions: [
+        { ...input, queryDefinitionId: QUERY_ID, queryString: 'fields @elsewhere' },
+      ],
+    });
+
+    // Act
+    const save = service.updateSavedQuery(QUERY_ID, { ...input, queryString: 'mine' }, input);
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(logsMock.commandCalls(PutQueryDefinitionCommand)).toHaveLength(0);
   });
 
   it('should answer 404 when deleting a saved query that does not exist', async () => {

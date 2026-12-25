@@ -74,11 +74,19 @@ const streamSettings = z
     path: ['filters'],
   });
 
+const updateStreamSchema = streamSettings.and(
+  // The settings that the form was opened with: the save then changes only what differs from them
+  z.object({ loaded: streamSettings.optional() }),
+);
+
 const createStreamSchema = streamSettings.and(
   z.object({ name: metricStreamName, tags: tagsSchema.optional() }),
 );
 const stateSchema = z.object({ running: z.boolean() });
-const tagsBodySchema = z.object({ tags: tagsSchema });
+const tagsBodySchema = z.object({
+  tags: tagsSchema,
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 
 export function createMetricStreamsRoutes(service: MetricStreamsService) {
   return new Hono()
@@ -91,14 +99,12 @@ export function createMetricStreamsRoutes(service: MetricStreamsService) {
     .get('/metric-streams/:name', async (context) =>
       context.json({ stream: await service.getStream(context.req.param('name')) }),
     )
-    .put('/metric-streams/:name', validate('json', streamSettings), async (context) =>
-      context.json({
-        stream: await service.updateStream({
-          ...context.req.valid('json'),
-          name: context.req.param('name'),
-        }),
-      }),
-    )
+    .put('/metric-streams/:name', validate('json', updateStreamSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({
+        stream: await service.updateStream(context.req.param('name'), settings, loaded),
+      });
+    })
     .delete('/metric-streams/:name', async (context) => {
       await service.deleteStream(context.req.param('name'));
       return context.body(null, 204);
@@ -108,7 +114,7 @@ export function createMetricStreamsRoutes(service: MetricStreamsService) {
       return context.body(null, 204);
     })
     .put('/metric-streams/:name/tags', validate('json', tagsBodySchema), async (context) => {
-      await service.setTags(context.req.param('name'), context.req.valid('json').tags);
+      await service.setTags(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     });
 }

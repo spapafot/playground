@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createMetricStreamValues,
   firehoseStreamName,
+  reapplyMetricStreamEdits,
   toCreateMetricStreamInput,
   toMetricStreamValues,
   validateMetricStream,
@@ -140,5 +141,32 @@ describe('metric stream model', () => {
   it('should name the Firehose stream of an ARN', () => {
     expect(firehoseStreamName(FIREHOSE_ARN)).toBe('lc-metrics');
     expect(firehoseStreamName('unexpected')).toBe('unexpected');
+  });
+});
+
+describe('reapplyMetricStreamEdits', () => {
+  const role = { mode: 'existing' as const, roleArn: 'arn:aws:iam::000000000000:role/a' };
+  const otherRole = { mode: 'existing' as const, roleArn: 'arn:aws:iam::000000000000:role/b' };
+  const statistics = [{ namespace: 'AWS/SQS', metricName: 'Age', statistics: 'tm99' }];
+  const opened = values({ firehoseArn: 'firehose-a', role, outputFormat: 'opentelemetry1.0' });
+
+  it('should keep the role with the delivery stream that the user chose', () => {
+    const current = { ...opened, firehoseArn: 'firehose-b' };
+    const reopened = { ...opened, role: otherRole, additionalStatistics: statistics };
+
+    expect(reapplyMetricStreamEdits(opened, current, reopened)).toEqual({
+      ...current,
+      additionalStatistics: statistics,
+    });
+  });
+
+  it('should keep the statistics with the output format that the user chose', () => {
+    const current: MetricStreamFormValues = { ...opened, outputFormat: 'json' };
+    const reopened = { ...opened, role: otherRole, additionalStatistics: statistics };
+
+    expect(reapplyMetricStreamEdits(opened, current, reopened)).toEqual({
+      ...current,
+      role: otherRole,
+    });
   });
 });

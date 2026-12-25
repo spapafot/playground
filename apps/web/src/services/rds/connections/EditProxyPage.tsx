@@ -56,7 +56,7 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
     connectionsKeys.proxyToModify(openedWith.proxy.name),
     openedWith,
     openedValues,
-    reapplyProxy,
+    { reapply: reapplyProxy },
   );
   const { proxy } = state;
   const changes = proxyChanges(state, opened, values);

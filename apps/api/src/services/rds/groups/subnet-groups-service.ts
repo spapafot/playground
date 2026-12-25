@@ -101,7 +101,11 @@ async function mergeSubnetGroupEdit(
 ): Promise<Omit<SubnetGroupInput, 'name'>> {
   const { description, subnets } = await getSubnetGroup(context, name);
   const current = { description, subnetIds: subnets.map((subnet) => subnet.id) };
-  return mergeEdit(current, edited, loaded, { lists: ['subnetIds'] });
+  return mergeEdit(
+    'The subnet group',
+    { current, edited, loaded },
+    { lists: { subnetIds: { fewest: 1 } } },
+  );
 }
 
 export interface ModifySubnetGroupInput extends SubnetGroupInput {

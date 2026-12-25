@@ -1,14 +1,15 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { TagsChange } from '../eventbridge-types';
 import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { isPipeInTransition } from './pipe-state';
-import type { PipeDetail, PipeInput, PipeSummary } from './pipe-types';
+import type { PipeDetail, PipeEdit, PipeSummary } from './pipe-types';
 import { pipesApi } from './pipes-api';
 
 const TRANSITION_REFRESH_MS = 1000;
 
-const pipeKeys = {
+export const pipeKeys = {
   all: ['eventbridge', 'pipes'] as const,
   lists: ['eventbridge', 'pipes', 'list'] as const,
   list: (sourceArn?: string) => ['eventbridge', 'pipes', 'list', sourceArn ?? null] as const,
@@ -39,10 +40,7 @@ export function useCreatePipe() {
 }
 
 export function useUpdatePipe(name: string) {
-  return useRefreshingMutation(
-    (input: PipeInput) => pipesApi.updatePipe(name, input),
-    pipeKeys.all,
-  );
+  return useRefreshingMutation((edit: PipeEdit) => pipesApi.updatePipe(name, edit), pipeKeys.all);
 }
 
 export function useSetPipeRunning() {
@@ -60,7 +58,7 @@ export function useDeletePipe() {
 
 export function useSetPipeTags(name: string) {
   return useRefreshingMutation(
-    (tags: Record<string, string>) => pipesApi.setTags(name, tags),
+    (change: TagsChange) => pipesApi.setTags(name, change),
     pipeKeys.all,
   );
 }

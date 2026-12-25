@@ -1,4 +1,8 @@
-import type { PipeSourceParameters, UpdatePipeSourceParameters } from '@aws-sdk/client-pipes';
+import type {
+  FilterCriteria,
+  PipeSourceParameters,
+  UpdatePipeSourceParameters,
+} from '@aws-sdk/client-pipes';
 import { z } from 'zod';
 import { MAX_ARN_LENGTH, MAX_EVENT_PATTERN_LENGTH } from '../schemas.js';
 
@@ -40,8 +44,27 @@ export const pipeFiltersSchema = z
   .array(z.string().min(1).max(MAX_EVENT_PATTERN_LENGTH))
   .max(MAX_FILTERS);
 
+/** The settings that a page was opened with. They are only compared, so nothing is refused. */
+export const loadedPipeSourceSchema = z.object({
+  batchSize: z.number().optional(),
+  batchingWindowInSeconds: z.number().optional(),
+  stream: z
+    .object({
+      startingPosition: z.enum(['LATEST', 'TRIM_HORIZON', 'AT_TIMESTAMP']),
+      startingAt: z.string().optional(),
+      maximumRecordAgeInSeconds: z.number(),
+      maximumRetryAttempts: z.number(),
+      parallelizationFactor: z.number(),
+      splitsFailedBatches: z.boolean(),
+      deadLetterQueueArn: z.string().optional(),
+    })
+    .optional(),
+});
+
 export type PipeSourceSettingsInput = z.infer<typeof pipeSourceSettingsSchema>;
 type StreamSettingsInput = z.infer<typeof streamSettingsSchema>;
+/** EventBridge has a batch size of its own for a pipe without one. */
+export type PipeSourceChange = Partial<PipeSourceSettingsInput>;
 
 export interface PipeSourceSettings {
   batchSize: number | null;
@@ -90,7 +113,7 @@ export function toPipeFilters(parameters: PipeSourceParameters | undefined): str
 }
 
 /** UpdatePipe keeps what it isn't sent, so every setting is named, an empty one included. */
-function streamParameters(settings: PipeSourceSettingsInput, stream: StreamSettingsInput) {
+function streamParameters(settings: PipeSourceChange, stream: StreamSettingsInput) {
   return {
     BatchSize: settings.batchSize,
     MaximumBatchingWindowInSeconds: settings.batchingWindowInSeconds,
@@ -104,27 +127,28 @@ function streamParameters(settings: PipeSourceSettingsInput, stream: StreamSetti
   };
 }
 
+export function toFilterCriteria(filters: string[]): FilterCriteria {
+  return { Filters: filters.map((Pattern) => ({ Pattern })) };
+}
+
 /** What can change after the pipe exists: everything except where a stream starts. */
 export function toUpdatedSourceParameters(
   kind: PipeSourceKind,
-  settings: PipeSourceSettingsInput,
-  filters: string[],
+  settings: PipeSourceChange,
 ): UpdatePipeSourceParameters {
-  const FilterCriteria = { Filters: filters.map((Pattern) => ({ Pattern })) };
   if (kind === 'sqs') {
     return {
-      FilterCriteria,
       SqsQueueParameters: {
         BatchSize: settings.batchSize,
         MaximumBatchingWindowInSeconds: settings.batchingWindowInSeconds,
       },
     };
   }
-  if (!settings.stream) return { FilterCriteria };
+  if (!settings.stream) return {};
   const parameters = streamParameters(settings, settings.stream);
-  if (kind === 'kinesis') return { FilterCriteria, KinesisStreamParameters: parameters };
-  if (kind === 'dynamodb') return { FilterCriteria, DynamoDBStreamParameters: parameters };
-  return { FilterCriteria };
+  if (kind === 'kinesis') return { KinesisStreamParameters: parameters };
+  if (kind === 'dynamodb') return { DynamoDBStreamParameters: parameters };
+  return {};
 }
 
 export function toCreatedSourceParameters(
@@ -132,11 +156,11 @@ export function toCreatedSourceParameters(
   settings: PipeSourceSettingsInput,
   filters: string[],
 ): PipeSourceParameters {
-  const { KinesisStreamParameters, DynamoDBStreamParameters, FilterCriteria, SqsQueueParameters } =
-    toUpdatedSourceParameters(kind, settings, filters);
+  const { KinesisStreamParameters, DynamoDBStreamParameters, SqsQueueParameters } =
+    toUpdatedSourceParameters(kind, settings);
   const { stream } = settings;
   return {
-    FilterCriteria,
+    FilterCriteria: toFilterCriteria(filters),
     SqsQueueParameters,
     KinesisStreamParameters: KinesisStreamParameters && {
       ...KinesisStreamParameters,

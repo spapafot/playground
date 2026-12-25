@@ -35,10 +35,13 @@ export function createMetricFilterRoutes(service: MetricFiltersService) {
       '/log-groups/:name/metric-filters/:filter',
       validate('json', updateMetricFilterSchema),
       async (context) => {
-        const metricFilter = await service.updateMetricFilter(context.req.param('name'), {
-          ...context.req.valid('json'),
-          name: context.req.param('filter'),
-        });
+        const { loaded, ...edited } = context.req.valid('json');
+        const metricFilter = await service.updateMetricFilter(
+          context.req.param('name'),
+          context.req.param('filter'),
+          edited,
+          loaded,
+        );
         return context.json({ metricFilter });
       },
     )

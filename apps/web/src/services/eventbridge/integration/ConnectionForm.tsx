@@ -3,7 +3,7 @@ import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { CustomKeyField } from '../components/CustomKeyField';
@@ -20,36 +20,36 @@ const NO_ERRORS: ConnectionFormErrors = {};
 const SECRET_PLACEHOLDER = 'Unchanged';
 
 interface ConnectionFormProps {
-  initialValues: ConnectionFormValues;
-  /** True on Edit connection, where the name is fixed and secrets start empty. */
-  isEdit: boolean;
+  values: ConnectionFormValues;
+  /** What Edit connection opened with: there the name is fixed and secrets start empty. */
+  opened: ConnectionFormValues | null;
+  onChange: (changes: Partial<ConnectionFormValues>) => void;
+  /** Shown above the fields. */
+  notice?: ReactNode;
   isSaving: boolean;
-  onSubmit: (values: ConnectionFormValues) => void;
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 /** Built without a capture. Create connection and Edit connection. */
 export function ConnectionForm({
-  initialValues,
-  isEdit,
+  values,
+  opened,
+  onChange,
+  notice,
   isSaving,
   onSubmit,
   onCancel,
 }: ConnectionFormProps) {
-  const [values, setValues] = useState(initialValues);
+  const isEdit = opened !== null;
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const initial = isEdit ? initialValues : null;
-  const errors = hasSubmitted ? validateConnectionForm(values, initial) : NO_ERRORS;
-
-  function change(changes: Partial<ConnectionFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
+  const errors = hasSubmitted ? validateConnectionForm(values, opened) : NO_ERRORS;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!hasFormErrors(validateConnectionForm(values, initial))) onSubmit(values);
+    if (!hasFormErrors(validateConnectionForm(values, opened))) onSubmit();
   }
 
   return (
@@ -65,12 +65,13 @@ export function ConnectionForm({
         }
       >
         <SpaceBetween size="l">
+          {notice}
           <Container header={<Header variant="h2">Connection details</Header>}>
             <ConnectionNameFields
               values={values}
               errors={errors}
               isNameFixed={isEdit}
-              onChange={change}
+              onChange={onChange}
             />
           </Container>
           <Container
@@ -94,7 +95,7 @@ export function ConnectionForm({
                 values={values}
                 errors={errors}
                 secretPlaceholder={isEdit ? SECRET_PLACEHOLDER : undefined}
-                onChange={change}
+                onChange={onChange}
               />
             </SpaceBetween>
           </Container>
@@ -112,8 +113,8 @@ export function ConnectionForm({
               usesCustomKey={values.usesCustomKey}
               value={values.kmsKeyIdentifier}
               errorText={errors.kmsKey}
-              onUsesCustomKeyChange={(usesCustomKey) => change({ usesCustomKey })}
-              onChange={(kmsKeyIdentifier) => change({ kmsKeyIdentifier })}
+              onUsesCustomKeyChange={(usesCustomKey) => onChange({ usesCustomKey })}
+              onChange={(kmsKeyIdentifier) => onChange({ kmsKeyIdentifier })}
             />
           </Container>
         </SpaceBetween>

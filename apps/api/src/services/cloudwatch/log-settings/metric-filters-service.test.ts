@@ -87,7 +87,7 @@ describe('metric filters service', () => {
   it('should answer not found when an edited filter no longer exists', async () => {
     logsMock.on(DescribeMetricFiltersCommand).resolves({ metricFilters: [] });
 
-    await expect(service.updateMetricFilter(GROUP_NAME, INPUT)).rejects.toMatchObject({
+    await expect(service.updateMetricFilter(GROUP_NAME, 'errors', INPUT)).rejects.toMatchObject({
       $metadata: { httpStatusCode: 404 },
     });
   });

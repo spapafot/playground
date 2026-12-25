@@ -29,6 +29,25 @@ describe('archive-rule-model', () => {
       expect(errors).toEqual({ 1: { key: 'Use each property once.' } });
     });
 
+    it('should accept a property with two operators that the stored rule has', () => {
+      // Arrange
+      const stored = [
+        { key: 'resourceType', operator: 'eq' as const, values: ['AWS::S3::Bucket'] },
+        { key: 'resourceType', operator: 'exists' as const, values: ['true'] },
+      ];
+
+      // Act
+      const kept = validateCriteria(toDrafts(stored), stored);
+      const added = validateCriteria(
+        [...toDrafts(stored), { key: 'resourceType', operator: 'neq', values: 'AWS::IAM::Role' }],
+        stored,
+      );
+
+      // Assert
+      expect(kept).toEqual({});
+      expect(added).toEqual({ 2: { key: 'Use each property once.' } });
+    });
+
     it('should accept only true or false for public access and exists', () => {
       // Act
       const errors = validateCriteria([
@@ -57,6 +76,21 @@ describe('archive-rule-model', () => {
     expect(criteria.map(formatCriterion)).toEqual([
       'AWS account equals 111122223333 or 444455556666',
       'Error exists: false',
+    ]);
+  });
+
+  it('should keep the values of a stored criterion that was not edited', () => {
+    // Arrange
+    const stored = [{ key: 'resource', operator: 'eq' as const, values: ['a,b', 'c'] }];
+    const [draft] = toDrafts(stored);
+
+    // Act
+    const criteria = toCriteria([draft!, { ...draft!, operator: 'neq' }], stored);
+
+    // Assert
+    expect(criteria).toEqual([
+      ...stored,
+      { key: 'resource', operator: 'neq', values: ['a', 'b', 'c'] },
     ]);
   });
 

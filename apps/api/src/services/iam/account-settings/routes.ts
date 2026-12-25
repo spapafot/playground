@@ -41,6 +41,24 @@ const passwordPolicySchema = z.object({
   passwordReusePrevention: z.number().int().min(1).max(MAX_REMEMBERED_PASSWORDS).nullable(),
 });
 
+const updatePasswordPolicySchema = passwordPolicySchema.extend({
+  /** The policy that the page was opened with, null for the IAM default. */
+  loaded: z
+    .object({
+      minimumPasswordLength: z.number(),
+      requireUppercaseCharacters: z.boolean(),
+      requireLowercaseCharacters: z.boolean(),
+      requireNumbers: z.boolean(),
+      requireSymbols: z.boolean(),
+      maxPasswordAge: z.number().nullable(),
+      hardExpiry: z.boolean(),
+      allowUsersToChangePassword: z.boolean(),
+      passwordReusePrevention: z.number().nullable(),
+    })
+    .nullable()
+    .optional(),
+});
+
 const stsSettingsSchema = z.object({
   globalEndpointTokenVersion: z.enum(['v1Token', 'v2Token']),
 });
@@ -59,8 +77,9 @@ export function createAccountSettingsRoutes(context: IamContext): Hono {
   routes.get('/password-policy', async (c) =>
     c.json({ passwordPolicy: await getPasswordPolicy(context) }),
   );
-  routes.put('/password-policy', validate('json', passwordPolicySchema), async (c) => {
-    await updatePasswordPolicy(context, c.req.valid('json'));
+  routes.put('/password-policy', validate('json', updatePasswordPolicySchema), async (c) => {
+    const { loaded, ...policy } = c.req.valid('json');
+    await updatePasswordPolicy(context, policy, loaded);
     return c.body(null, 204);
   });
   routes.delete('/password-policy', async (c) => {

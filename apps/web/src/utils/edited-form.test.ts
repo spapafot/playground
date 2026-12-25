@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { errorsOfChanges, reapplyEntries, reapplyFields } from './edited-form';
+import {
+  errorsOfChanges,
+  keepStored,
+  reapplyEntries,
+  reapplyFields,
+  replacedValues,
+} from './edited-form';
 
 describe('reapplyFields', () => {
   it('should keep what the user changed and take over the rest', () => {
@@ -26,6 +32,47 @@ describe('reapplyFields', () => {
     );
 
     expect(values).toEqual({ usesKey: true, key: 'mine', name: 'b' });
+  });
+});
+
+describe('keepStored', () => {
+  const stored = { duration: 'PT120M', days: 2, target: { age: 90, input: 'a' }, list: ['b', 'a'] };
+  const opened = { duration: 'PT2H', days: 2, target: { age: 60, input: 'a' }, list: ['a', 'b'] };
+
+  it('should keep the stored spelling of every setting that the user left alone', () => {
+    const edited = { ...opened, days: 3, target: { ...opened.target, input: 'mine' } };
+
+    expect(keepStored(stored, opened, edited)).toEqual({
+      ...stored,
+      days: 3,
+      target: { age: 90, input: 'mine' },
+    });
+  });
+
+  it('should add and clear settings as the user did', () => {
+    interface Settings {
+      name: string;
+      note?: string;
+      color?: string;
+    }
+    const before: Settings = { name: 'a', note: 'old' };
+
+    const settings = keepStored(before, before, { name: 'a', color: 'red' });
+
+    expect(settings).toEqual({ name: 'a', note: undefined, color: 'red' });
+  });
+});
+
+describe('replacedValues', () => {
+  it('should name what changed elsewhere and what the form does not show', () => {
+    const opened = { Name: 'a', Size: '1', Color: 'red', Note: 'old' };
+    const stored = { Name: 'b', Size: '2', Color: 'red' };
+    const shown = { Name: 'b', Size: '3', Color: 'blue', Note: 'mine' };
+
+    expect(replacedValues(opened, stored, shown)).toEqual([
+      { label: 'Size', text: '2' },
+      { label: 'Note', text: '' },
+    ]);
   });
 });
 

@@ -9,11 +9,17 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
-import { ApiError } from '../../../../api/client';
+import { ApiError, isChangedSinceOpened } from '../../../../api/client';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
+import { dialogFailure } from '../../../../components/dialog-failure';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import type { MetricSeries } from '../../../../components/MetricChart';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import {
+  useNotifications,
+  useReportError,
+  type FailureMessage,
+} from '../../../../shell/notifications';
 import {
   graphTimeWindow,
   relativeRange,
@@ -28,6 +34,7 @@ import {
   metricQueriesQueryKeys,
   useCreateSavedMetricQuery,
   useDeleteSavedMetricQuery,
+  useRenameSavedMetricQuery,
   useSavedMetricQueries,
   useUpdateSavedMetricQuery,
 } from './metric-queries-queries';
@@ -51,6 +58,14 @@ type OpenModal =
   | { kind: 'delete'; id: string; path: string }
   | null;
 
+/** The saved query in the editor, with the expression as it was opened or last saved. */
+interface OpenedQuery {
+  id: string;
+  expression: string;
+  /** True after a refused save: `expression` is then the one that somebody else saved. */
+  hasChanged?: boolean;
+}
+
 const DEFAULT_RANGE = relativeRange('3h');
 /** GetMetricData ids start with a lower-case letter; a single series is labelled with it. */
 const RESULT_ID = 'query';
@@ -66,6 +81,11 @@ function toApiError(error: unknown): ApiError {
     : new ApiError(0, 'UNKNOWN_ERROR', error instanceof Error ? error.message : String(error));
 }
 
+/** Why a dialog's save failed. A taken name shows on the name field instead. */
+function saveFailure(error: ApiError | null, header: string): FailureMessage | undefined {
+  return error?.status === HTTP_CONFLICT ? undefined : dialogFailure(error, header);
+}
+
 /** Metrics > Query Studio (built without a capture): Metrics Insights SQL with saved queries. */
 export function QueryStudioPage() {
   const queryClient = useQueryClient();
@@ -76,6 +96,7 @@ export function QueryStudioPage() {
   const savedQueries = useSavedMetricQueries();
   const createQuery = useCreateSavedMetricQuery();
   const updateQuery = useUpdateSavedMetricQuery();
+  const renameQuery = useRenameSavedMetricQuery();
   const deleteQuery = useDeleteSavedMetricQuery();
   const [mode, setMode] = useState<EditorMode>('builder');
   const [builder, setBuilder] = useState<InsightsQuery>(createInsightsQuery);
@@ -85,7 +106,7 @@ export function QueryStudioPage() {
   const [range, setRange] = useState<GraphTimeRange>(DEFAULT_RANGE);
   const [ranSql, setRanSql] = useState<string | null>(null);
   const [ranLabel, setRanLabel] = useState('Result');
-  const [openedId, setOpenedId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<OpenedQuery | null>(null);
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const [refusedPaths, setRefusedPaths] = useState<string[]>([]);
 
@@ -94,7 +115,7 @@ export function QueryStudioPage() {
     () => savedQueries.data?.filter((saved) => saved.type === SQL_TYPE),
     [savedQueries.data],
   );
-  const openedQuery = sqlQueries?.find((saved) => saved.id === openedId);
+  const openedQuery = sqlQueries?.find((saved) => saved.id === opened?.id);
   const builderErrors = hasCheckedBuilder ? validateInsightsQuery(builder) : {};
   const period = graphTimeWindow(range).period;
   const runQueries = useMemo<MetricExpressionQuery[]>(
@@ -143,7 +164,7 @@ export function QueryStudioPage() {
     setMode(next);
   }
 
-  async function readDefinition(id: string): Promise<MetricQueryDefinition> {
+  function fetchDefinition(id: string): Promise<MetricQueryDefinition> {
     return queryClient.fetchQuery({
       queryKey: metricQueriesQueryKeys.query(id),
       queryFn: () => metricQueriesApi.getQuery(id),
@@ -152,37 +173,66 @@ export function QueryStudioPage() {
 
   async function openSaved(saved: MetricQuerySummary): Promise<void> {
     try {
-      const definition = await readDefinition(saved.id);
+      const definition = await fetchDefinition(saved.id);
       setEditorSql(definition.expression);
       setEditorError(null);
       setMode('editor');
-      setOpenedId(definition.id);
+      setOpened({ id: definition.id, expression: definition.expression });
       runSql(definition.expression, 'Result');
     } catch (error) {
       reportError(toApiError(error), `Failed to open query ${saved.path}`);
     }
   }
 
+  /** The dialogs open without the error of an earlier try. */
+  function openSaveDialog(expression: string): void {
+    createQuery.reset();
+    setOpenModal({ kind: 'save', expression });
+  }
+
+  function openRenameDialog({ id, path }: MetricQuerySummary): void {
+    renameQuery.reset();
+    setOpenModal({ kind: 'rename', id, path });
+  }
+
+  /** Goes on from the stored query, so that a second save replaces it on purpose. */
+  async function takeOverStoredQuery(id: string, path: string): Promise<void> {
+    try {
+      const { expression } = await fetchDefinition(id);
+      setOpened({ id, expression, hasChanged: true });
+    } catch (error) {
+      reportError(toApiError(error), `Failed to save query ${path}`);
+    }
+  }
+
   function save(): void {
     const sql = readSql();
     if (sql === null) return;
-    if (!openedQuery) {
-      setOpenModal({ kind: 'save', expression: sql });
+    if (!opened || !openedQuery) {
+      openSaveDialog(sql);
       return;
     }
-    const path = openedQuery.path;
+    if (sql === opened.expression) return;
+    const { id, path } = openedQuery;
+    const loaded = { path, expression: opened.expression, type: SQL_TYPE };
     updateQuery.mutate(
-      { id: openedQuery.id, input: { path, expression: sql, type: SQL_TYPE } },
+      { id, input: { path, expression: sql, type: SQL_TYPE }, loaded },
       {
-        onSuccess: () => notify({ type: 'success', content: `Query ${path} was saved.` }),
-        onError: (error) => reportError(error, `Failed to save query ${path}`),
+        onSuccess: () => {
+          setOpened({ id, expression: sql });
+          notify({ type: 'success', content: `Query ${path} was saved.` });
+        },
+        onError: (error) => {
+          if (isChangedSinceOpened(error)) void takeOverStoredQuery(id, path);
+          else reportError(error, `Failed to save query ${path}`);
+        },
       },
     );
   }
 
   function saveAs(): void {
     const sql = readSql();
-    if (sql !== null) setOpenModal({ kind: 'save', expression: sql });
+    if (sql !== null) openSaveDialog(sql);
   }
 
   function refusePath(path: string): void {
@@ -195,36 +245,33 @@ export function QueryStudioPage() {
       {
         onSuccess: (definition) => {
           notify({ type: 'success', content: `Query ${definition.path} was saved.` });
-          setOpenedId(definition.id);
+          setOpened({ id: definition.id, expression });
           setOpenModal(null);
         },
         onError: (error) => {
           if (error.status === HTTP_CONFLICT) refusePath(path);
-          else reportError(error, `Failed to save query ${path}`);
         },
       },
     );
   }
 
-  async function rename(id: string, oldPath: string, path: string): Promise<void> {
-    try {
-      const definition = await readDefinition(id);
-      updateQuery.mutate(
-        { id, input: { path, expression: definition.expression, type: SQL_TYPE } },
-        {
-          onSuccess: () => {
-            notify({ type: 'success', content: `Query ${oldPath} was renamed to ${path}.` });
-            setOpenModal(null);
-          },
-          onError: (error) => {
-            if (error.status === HTTP_CONFLICT) refusePath(path);
-            else reportError(error, `Failed to rename query ${oldPath}`);
-          },
-        },
-      );
-    } catch (error) {
-      reportError(toApiError(error), `Failed to rename query ${oldPath}`);
+  function rename(id: string, oldPath: string, path: string): void {
+    if (path === oldPath) {
+      setOpenModal(null);
+      return;
     }
+    renameQuery.mutate(
+      { id, oldPath, path },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Query ${oldPath} was renamed to ${path}.` });
+          setOpenModal(null);
+        },
+        onError: (error) => {
+          if (error.status === HTTP_CONFLICT) refusePath(path);
+        },
+      },
+    );
   }
 
   function takenPaths(ownPath?: string): string[] {
@@ -256,7 +303,7 @@ export function QueryStudioPage() {
               actions={
                 <SpaceBetween direction="horizontal" size="xs">
                   {openedQuery && <Button onClick={saveAs}>Save as new query</Button>}
-                  <Button loading={updateQuery.isPending && !openModal} onClick={save}>
+                  <Button loading={updateQuery.isPending} onClick={save}>
                     Save
                   </Button>
                   <Button variant="primary" onClick={run}>
@@ -312,6 +359,11 @@ export function QueryStudioPage() {
                 />
               </FormField>
             )}
+            {openedQuery && opened?.hasChanged && (
+              <ChangedElsewhereAlert setting="The query">
+                Saving again replaces the query that is stored now. Save as new query keeps both.
+              </ChangedElsewhereAlert>
+            )}
           </SpaceBetween>
         </Container>
 
@@ -336,9 +388,9 @@ export function QueryStudioPage() {
 
         <SavedQueriesTable
           query={{ ...savedQueries, data: sqlQueries }}
-          openedId={openedId}
+          openedId={opened?.id ?? null}
           onOpen={(saved) => void openSaved(saved)}
-          onRename={(saved) => setOpenModal({ kind: 'rename', id: saved.id, path: saved.path })}
+          onRename={openRenameDialog}
           onDelete={(saved) => setOpenModal({ kind: 'delete', id: saved.id, path: saved.path })}
         />
       </SpaceBetween>
@@ -350,6 +402,7 @@ export function QueryStudioPage() {
           initialPath=""
           takenPaths={takenPaths()}
           isSubmitting={createQuery.isPending}
+          failure={saveFailure(createQuery.error, 'Failed to save query')}
           onSubmit={(path) => createSaved(path, openModal.expression)}
           onDismiss={() => setOpenModal(null)}
         />
@@ -360,8 +413,9 @@ export function QueryStudioPage() {
           submitLabel="Rename"
           initialPath={openModal.path}
           takenPaths={takenPaths(openModal.path)}
-          isSubmitting={updateQuery.isPending}
-          onSubmit={(path) => void rename(openModal.id, openModal.path, path)}
+          isSubmitting={renameQuery.isPending}
+          failure={saveFailure(renameQuery.error, `Failed to rename query ${openModal.path}`)}
+          onSubmit={(path) => rename(openModal.id, openModal.path, path)}
           onDismiss={() => setOpenModal(null)}
         />
       )}
@@ -373,7 +427,7 @@ export function QueryStudioPage() {
           variables={openModal.id}
           onDismiss={() => setOpenModal(null)}
           onDeleted={() => {
-            if (openModal.id === openedId) setOpenedId(null);
+            if (openModal.id === opened?.id) setOpened(null);
           }}
         />
       )}

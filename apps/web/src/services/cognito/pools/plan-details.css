@@ -1,0 +1,83 @@
+/* The plan comparison: Cloudscape's Table cannot tint a column or put a bar on top of it. */
+.playground-cognito-plans {
+  overflow-x: auto;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border);
+  border-radius: 16px;
+}
+
+.playground-cognito-plans table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.playground-cognito-plans col:first-child {
+  width: 40%;
+}
+
+.playground-cognito-plans thead tr {
+  /* A definite height lets the plan heads fill their cells, so both buttons sit at the bottom. */
+  height: 1px;
+}
+
+.playground-cognito-plans th,
+.playground-cognito-plans td {
+  padding: 12px 24px;
+  font-weight: normal;
+  text-align: center;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.playground-cognito-plans tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.playground-cognito-plans tr > :first-child {
+  text-align: start;
+  vertical-align: top;
+}
+
+.playground-cognito-plans th[scope='col'] {
+  height: inherit;
+  padding: 0;
+}
+
+.playground-cognito-plans-other {
+  background: var(--playground-color-background-page);
+}
+
+.playground-cognito-plans-current {
+  background: var(--playground-color-background-selected);
+}
+
+.playground-cognito-plans-head {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+}
+
+.playground-cognito-plans-bar {
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 8px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.playground-cognito-plans-current .playground-cognito-plans-bar {
+  color: var(--playground-color-background-surface);
+  background: var(--playground-color-accent);
+}
+
+.playground-cognito-plans-head-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 40px 12px;
+}

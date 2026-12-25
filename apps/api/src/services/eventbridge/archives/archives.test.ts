@@ -67,6 +67,46 @@ describe('archives and replays', () => {
     });
   });
 
+  it('should send only the settings that changed since the form was opened', async () => {
+    eventBridgeMock
+      .on(DescribeArchiveCommand)
+      .resolves({ ArchiveArn: ARCHIVE_ARN, EventPattern: '{ "source": [ "a" ] }' });
+    eventBridgeMock.on(UpdateArchiveCommand).resolves({ ArchiveArn: ARCHIVE_ARN });
+    const loaded = { description: 'Orders', eventPattern: '{"source":["a"]}', retentionDays: 5 };
+
+    await updateArchive(
+      context,
+      'orders-archive',
+      { description: 'All orders', retentionDays: 5 },
+      loaded,
+    );
+
+    const input = eventBridgeMock.commandCalls(UpdateArchiveCommand)[0]?.args[0].input;
+    expect(input).toEqual({
+      ArchiveName: 'orders-archive',
+      Description: 'All orders',
+      EventPattern: '',
+    });
+    expect(input?.RetentionDays).toBeUndefined();
+  });
+
+  it('should refuse to replace an event pattern that was changed elsewhere', async () => {
+    eventBridgeMock
+      .on(DescribeArchiveCommand)
+      .resolves({ ArchiveArn: ARCHIVE_ARN, EventPattern: '{"source":["elsewhere"]}' });
+    const loaded = { eventPattern: '{"source":["a"]}', retentionDays: 5 };
+
+    const update = updateArchive(
+      context,
+      'orders-archive',
+      { ...loaded, eventPattern: '{"source":["mine"]}' },
+      loaded,
+    );
+
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(eventBridgeMock.commandCalls(UpdateArchiveCommand)).toHaveLength(0);
+  });
+
   it('should replay to the bus the archive belongs to', async () => {
     // Arrange
     eventBridgeMock

@@ -80,6 +80,13 @@ export interface TelemetryRuleDetail extends TelemetryRuleSummary {
   settings: TelemetryRuleSettings;
 }
 
+/** Only what differs between the two is saved. */
+export interface TelemetryRuleEdit {
+  settings: TelemetryRuleSettings;
+  /** The settings that the form was opened with. */
+  loaded: TelemetryRuleSettings;
+}
+
 export interface CreateTelemetryRuleInput extends TelemetryRuleSettings {
   name: string;
 }
@@ -141,11 +148,18 @@ export interface OTelEnrichment {
   lastUpdated: string | null;
 }
 
+export type LoadedOTelEnrichment = Pick<
+  OTelEnrichment,
+  'status' | 'enableTagEnrichment' | 'includeFilters' | 'excludeFilters'
+>;
+
 export interface OTelEnrichmentInput {
   running: boolean;
   enableTagEnrichment?: boolean;
   includeFilters?: MetricSelector[];
   excludeFilters?: MetricSelector[];
+  /** What the dialog was opened with: the API refuses a save that was built from an old state. */
+  loaded?: LoadedOTelEnrichment;
 }
 
 /** AES256 (Amazon S3 managed keys) or aws:kms (an AWS KMS key). */

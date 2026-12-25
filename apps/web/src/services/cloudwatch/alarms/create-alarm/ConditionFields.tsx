@@ -4,6 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
+import { useId } from 'react';
 
 import {
   ANOMALY_COMPARISON_OPERATORS,
@@ -145,6 +146,8 @@ export function EvaluationFields({
   onChange,
   labels = DATAPOINT_LABELS,
 }: ConditionFieldsProps & { labels?: EvaluationLabels }) {
+  // A FormField gives its ID to every control in it
+  const evaluationPeriodsId = useId();
   return (
     <ExpandableSection headerText="Additional configuration" defaultExpanded>
       <SpaceBetween size="l">
@@ -158,13 +161,16 @@ export function EvaluationFields({
               value={values.datapointsToAlarmText}
               inputMode="numeric"
               ariaLabel={labels.alarmAriaLabel}
+              ariaLabelledby=""
               onChange={({ detail }) => onChange({ datapointsToAlarmText: detail.value })}
             />
             <span>out of</span>
             <Input
+              controlId={evaluationPeriodsId}
               value={values.evaluationPeriodsText}
               inputMode="numeric"
               ariaLabel={labels.evaluateAriaLabel}
+              ariaLabelledby=""
               onChange={({ detail }) => onChange({ evaluationPeriodsText: detail.value })}
             />
           </div>

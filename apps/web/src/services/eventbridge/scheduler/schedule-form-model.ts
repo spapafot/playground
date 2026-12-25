@@ -9,6 +9,7 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
+import { type FieldTexts, keepStored, reapplyFields } from '../../../utils/edited-form';
 import {
   buildCron,
   buildRate,
@@ -27,16 +28,21 @@ import {
   type DeliverySettingsDraft,
   type DeliverySettingsErrors,
   deliverySettingsToDraft,
+  describeDelivery,
   validateDeliverySettings,
 } from '../targets/delivery-settings';
+import { keepStoredTarget } from '../targets/keep-stored-target';
 import {
   buildScheduleTarget,
+  describeScheduleTarget,
   EMPTY_SCHEDULE_TARGET,
   type ScheduleTargetDraft,
   scheduleTargetToDraft,
-  validateScheduleTarget,
+  storedScheduleTarget,
+  validateScheduleTargetChanges,
 } from './schedule-target-model';
-import type { ScheduleDetail, ScheduleInput } from './scheduler-types';
+import { formatRoleChoice } from '../service-roles/format-role-choice';
+import type { ScheduleDetail, ScheduleEdit, ScheduleInput } from './scheduler-types';
 import {
   browserTimeZone,
   buildOneTimeExpression,
@@ -150,6 +156,44 @@ export function scheduleToFormValues(schedule: ScheduleDetail): ScheduleFormValu
   };
 }
 
+/** The user's changes, put into the schedule as somebody else saved it meanwhile. */
+export function reapplyScheduleEdits(
+  opened: ScheduleFormValues,
+  current: ScheduleFormValues,
+  reopened: ScheduleFormValues,
+): ScheduleFormValues {
+  return reapplyFields(opened, current, reopened, [
+    // The hours of the expression and the dates are in the time zone of the schedule
+    ['pattern', 'runAt', 'cron', 'rate', 'timeZone', 'startAt', 'endAt'],
+    // The role may call only the target, and the other settings are for it
+    ['target', 'delivery', 'role'],
+    ['usesCustomKey', 'kmsKeyArn'],
+  ]);
+}
+
+function formatTyped({ date, time }: DateTimeValue): string {
+  return `${date} ${time}`.trim();
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeSchedule(values: ScheduleFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    'Schedule expression': buildScheduleExpression(values),
+    'Time zone': values.timeZone,
+    'Flexible time window':
+      values.flexibleWindow === FLEXIBLE_WINDOW_OFF ? 'Off' : `${values.flexibleWindow} minutes`,
+    'Start date and time': formatTyped(values.startAt),
+    'End date and time': formatTyped(values.endAt),
+    ...describeScheduleTarget(values.target),
+    ...describeDelivery(values.delivery),
+    'Schedule state': values.enabled ? 'Enabled' : 'Disabled',
+    'Action after completion': values.deletesAfterCompletion ? 'Delete' : 'None',
+    'AWS KMS key': values.kmsKeyArn || 'AWS owned key',
+    'Execution role': formatRoleChoice(values.role),
+  };
+}
+
 export function buildScheduleExpression(values: ScheduleFormValues): string {
   if (values.pattern === 'one-time') return buildOneTimeExpression(values.runAt);
   return values.pattern === 'rate' ? buildRate(values.rate) : buildCron(values.cron);
@@ -204,12 +248,17 @@ function isFree(errors: object): boolean {
   return Object.values(errors).every((error) => error === undefined);
 }
 
-export function isScheduleStepValid(stepIndex: number, values: ScheduleFormValues): boolean {
+/** What a schedule holds since it was `opened` always passes. */
+export function isScheduleStepValid(
+  stepIndex: number,
+  values: ScheduleFormValues,
+  opened?: ScheduleFormValues,
+): boolean {
   switch (stepIndex) {
     case SCHEDULE_STEP.pattern:
       return isFree(validateSchedulePattern(values));
     case SCHEDULE_STEP.target:
-      return isFree(validateScheduleTarget(values.target));
+      return isFree(validateScheduleTargetChanges(values.target, opened?.target));
     case SCHEDULE_STEP.settings: {
       const errors = validateScheduleSettings(values);
       return errors.role === null && errors.kmsKey === undefined && isFree(errors.delivery);
@@ -249,5 +298,38 @@ export function buildScheduleInput(values: ScheduleFormValues, roleArn: string):
       roleArn,
       ...buildDeliverySettings(values.delivery),
     },
+  };
+}
+
+/** The settings of a stored schedule, in the shape that a save takes. */
+function storedScheduleInput(schedule: ScheduleDetail): ScheduleInput {
+  return {
+    description: schedule.description ?? undefined,
+    scheduleExpression: schedule.scheduleExpression,
+    timeZone: schedule.timeZone,
+    startAt: schedule.startAt ?? undefined,
+    endAt: schedule.endAt ?? undefined,
+    flexibleWindowMinutes: schedule.flexibleWindowMinutes,
+    state: schedule.state,
+    actionAfterCompletion: schedule.actionAfterCompletion,
+    kmsKeyArn: schedule.kmsKeyArn ?? undefined,
+    target: storedScheduleTarget(schedule.target),
+  };
+}
+
+/** The edit that `input` makes. `opened` are the values that `schedule` filled the form with. */
+export function buildScheduleEdit(
+  input: ScheduleInput,
+  opened: ScheduleFormValues,
+  schedule: ScheduleDetail,
+): ScheduleEdit {
+  const loaded = storedScheduleInput(schedule);
+  const openedInput = buildScheduleInput(opened, schedule.target.roleArn);
+  return {
+    input: {
+      ...keepStored(loaded, openedInput, input),
+      target: keepStoredTarget(loaded.target, openedInput.target, input.target),
+    },
+    loaded,
   };
 }

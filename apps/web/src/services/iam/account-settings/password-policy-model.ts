@@ -1,3 +1,4 @@
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import type { PasswordPolicy } from './account-settings-api';
 
 export const MIN_PASSWORD_LENGTH = 6;
@@ -51,6 +52,38 @@ export function toPasswordPolicyForm(policy: PasswordPolicy | null): PasswordPol
     allowUsersToChangePassword: policy?.allowUsersToChangePassword ?? false,
     preventReuse: policy?.passwordReusePrevention != null,
     rememberedPasswords: String(policy?.passwordReusePrevention ?? CUSTOM_DEFAULT_REMEMBERED),
+  };
+}
+
+/** The user's changes, put into the policy as somebody else saved it meanwhile. */
+export function reapplyPasswordPolicyEdits(
+  opened: PasswordPolicyForm,
+  current: PasswordPolicyForm,
+  reopened: PasswordPolicyForm,
+): PasswordPolicyForm {
+  // A policy that was deleted meanwhile is saved again as the form shows it
+  if (reopened.mode === 'default') return current;
+  return reapplyFields(opened, current, reopened, [
+    ['expirePasswords', 'maxPasswordAge', 'hardExpiry'],
+    ['preventReuse', 'rememberedPasswords'],
+  ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describePasswordPolicyForm(form: PasswordPolicyForm): FieldTexts {
+  const yesOrNo = (isRequired: boolean) => (isRequired ? 'Yes' : 'No');
+  return {
+    'Password minimum length': form.minimumLength,
+    'Uppercase letter': yesOrNo(form.requireUppercase),
+    'Lowercase letter': yesOrNo(form.requireLowercase),
+    Number: yesOrNo(form.requireNumbers),
+    'Non-alphanumeric character': yesOrNo(form.requireSymbols),
+    'Expire passwords in day(s)': form.expirePasswords ? form.maxPasswordAge : '',
+    'Password expiration requires administrator reset': yesOrNo(
+      form.expirePasswords && form.hardExpiry,
+    ),
+    'Allow users to change their own password': yesOrNo(form.allowUsersToChangePassword),
+    'Remember password(s)': form.preventReuse ? form.rememberedPasswords : '',
   };
 }
 

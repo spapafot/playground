@@ -77,7 +77,7 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
       return entry ? draftFromEntry(entry, zoneName) : emptyRecordDraft();
     },
     // A name and what it resolves to are one statement, so the record stays as the user sees it
-    (_opened, current) => current,
+    { reapply: (_opened, current) => current },
   );
   const { values: draft, change } = form;
   const [isSubmitted, setSubmitted] = useState(false);

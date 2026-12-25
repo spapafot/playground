@@ -36,7 +36,7 @@ interface MappingRow {
 }
 
 function ProviderInformation({ provider }: { provider: IdentityProviderDetail }) {
-  const details = toDetailItems(provider.providerType, provider.providerDetails);
+  const details = toDetailItems(provider);
   return (
     <Container
       header={

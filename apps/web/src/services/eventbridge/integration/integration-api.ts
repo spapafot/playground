@@ -1,13 +1,13 @@
 import { request } from '../../../api/client';
 import type {
   ApiDestinationDetail,
-  ApiDestinationSettingsInput,
+  ApiDestinationEdit,
   ApiDestinationSummary,
   ConnectionDetail,
+  ConnectionEdit,
   ConnectionSummary,
   CreateApiDestinationInput,
   CreateConnectionInput,
-  UpdateConnectionInput,
 } from './integration-types';
 
 const CONNECTIONS_PATH = '/eventbridge/connections';
@@ -31,8 +31,8 @@ export const integrationApi = {
   createConnection: (input: CreateConnectionInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(CONNECTIONS_PATH, { method: 'POST', body: input }),
 
-  updateConnection: (name: string, input: UpdateConnectionInput): Promise<{ arn: string }> =>
-    request<{ arn: string }>(connectionPath(name), { method: 'PUT', body: input }),
+  updateConnection: (name: string, edit: ConnectionEdit): Promise<{ arn: string }> =>
+    request<{ arn: string }>(connectionPath(name), { method: 'PUT', body: edit }),
 
   deauthorizeConnection: (name: string): Promise<void> =>
     request<void>(`${connectionPath(name)}/deauthorize`, { method: 'POST' }),
@@ -51,11 +51,8 @@ export const integrationApi = {
   createApiDestination: (input: CreateApiDestinationInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(API_DESTINATIONS_PATH, { method: 'POST', body: input }),
 
-  updateApiDestination: (
-    name: string,
-    settings: ApiDestinationSettingsInput,
-  ): Promise<{ arn: string }> =>
-    request<{ arn: string }>(apiDestinationPath(name), { method: 'PUT', body: settings }),
+  updateApiDestination: (name: string, edit: ApiDestinationEdit): Promise<{ arn: string }> =>
+    request<{ arn: string }>(apiDestinationPath(name), { method: 'PUT', body: edit }),
 
   deleteApiDestination: (name: string): Promise<void> =>
     request<void>(apiDestinationPath(name), { method: 'DELETE' }),

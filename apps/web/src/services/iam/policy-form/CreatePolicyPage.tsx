@@ -11,7 +11,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { iamPaths } from '../iam-paths';
 import { useCreatePolicy } from '../iam-queries';

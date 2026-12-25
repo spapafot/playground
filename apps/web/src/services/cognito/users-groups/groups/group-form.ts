@@ -1,3 +1,4 @@
+import { changesSince } from '../../changes-since';
 import type { CognitoGroup, CreateGroupInput, UpdateGroupInput } from '../users-groups-types';
 
 const MAX_GROUP_NAME_LENGTH = 128;
@@ -102,11 +103,16 @@ export function toCreateGroupInput(form: GroupForm): CreateGroupInput {
   };
 }
 
-export function toUpdateGroupInput(form: GroupForm): UpdateGroupInput {
+function toUpdateGroupInput(form: GroupForm): UpdateGroupInput {
   const precedence = toPrecedence(form.precedence);
   return {
     description: form.description.trim(),
     ...(form.roleArn ? { roleArn: form.roleArn } : {}),
     ...(precedence === undefined ? {} : { precedence }),
   };
+}
+
+/** What the user changed since the form was opened with this group. */
+export function toGroupChanges(group: CognitoGroup, form: GroupForm): UpdateGroupInput | undefined {
+  return changesSince(toUpdateGroupInput(toGroupForm(group)), toUpdateGroupInput(form));
 }

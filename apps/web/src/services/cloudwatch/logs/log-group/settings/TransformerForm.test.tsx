@@ -58,6 +58,7 @@ describe('transformer form', () => {
     expect(getRequestBodies(fetchMock, 'PUT', TRANSFORMER_URL)).toEqual([
       {
         processors: [{ parseJSON: {} }, { addKeys: { entries: [{ key: 'env', value: 'prod' }] } }],
+        loaded: null,
       },
     ]);
   });

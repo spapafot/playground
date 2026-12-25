@@ -37,12 +37,9 @@ function EditForm({ openedWith }: { openedWith: EventSubscription }) {
     change,
     hasChanged,
     reloadAfter,
-  } = useEditForm(
-    operationsKeys.subscription(name),
-    openedWith,
-    formFromSubscription,
-    reapplySubscription,
-  );
+  } = useEditForm(operationsKeys.subscription(name), openedWith, formFromSubscription, {
+    reapply: reapplySubscription,
+  });
   const replaced = replacedSettings(values, stored);
 
   function submit(): void {

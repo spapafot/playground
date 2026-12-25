@@ -19,6 +19,7 @@ import { applicationsPaths } from '../applications-paths';
 import { useAppClients } from '../applications-queries';
 import type { AppClientSummary } from '../applications-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { findSelectedRow } from '../../selected-row';
 import { DeleteAppClientModal } from './DeleteAppClientModal';
 import { matchCountText } from '../../../../utils/match-count';
 
@@ -94,7 +95,7 @@ export function AppClientListPage() {
 
   if (isNotFound(error)) return <PoolNotFoundState poolId={poolId} />;
 
-  const [selectedClient] = collectionProps.selectedItems ?? [];
+  const selectedClient = findSelectedRow(appClients, collectionProps.selectedItems, 'clientId');
 
   return (
     <ContentLayout

@@ -29,7 +29,7 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
     secretsManagerKeys.secret(secret.name),
     secret,
     ({ rotation }) => draftFromRotation(rotation),
-    reapplyRotation,
+    { reapply: reapplyRotation },
   );
   const { opened, values: draft } = form;
   const [hasSubmitted, setHasSubmitted] = useState(false);

@@ -113,7 +113,9 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
     change,
     hasChanged,
     reloadAfter,
-  } = useEditForm(hostingQueryKeys.firewall(appId), openedWith, firewallDraft, reapplyFirewall);
+  } = useEditForm(hostingQueryKeys.firewall(appId), openedWith, firewallDraft, {
+    reapply: reapplyFirewall,
+  });
   const isNew = stored.webAcl === null;
   const [showErrors, setShowErrors] = useState(false);
   const webAcls = useWebAcls(appId, draft.source === 'EXISTING');

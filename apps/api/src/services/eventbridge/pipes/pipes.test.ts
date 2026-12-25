@@ -39,6 +39,7 @@ const pipesMock = mockClient(PipesClient);
 const logsMock = mockClient(CloudWatchLogsClient);
 const dynamodbMock = mockClient(DynamoDBClient);
 const routes = createPipeRoutes(createTestContext());
+routes.onError((error) => Response.json({ error: error.name }, { status: 409 }));
 
 function send(method: string, path: string, body?: unknown) {
   return routes.request(path, {
@@ -163,6 +164,130 @@ describe('PUT /pipes/:name', () => {
     ).toMatchObject({
       EventBridgeEventBusParameters: { Time: '$.time', Source: 'my.orders' },
     });
+  });
+});
+
+describe('PUT /pipes/:name since the pipe was opened', () => {
+  const S3_DESTINATION = { BucketName: 'logs', BucketOwner: ACCOUNT_ID, Prefix: 'pipes/' };
+  const STORED = {
+    Source: QUEUE_ARN,
+    SourceParameters: {
+      FilterCriteria: { Filters: [{ Pattern: '{"a":[1]}' }] },
+      SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 30 },
+    },
+    Target: BUS_ARN,
+    TargetParameters: {
+      EventBridgeEventBusParameters: { Source: 'my.orders', DetailType: 'Elsewhere' },
+    },
+    RoleArn: `${ROLE_ARN}-elsewhere`,
+    LogConfiguration: { Level: 'ERROR' as const, S3LogDestination: S3_DESTINATION },
+  };
+
+  /** What the settings of the form say. */
+  const OPENED = {
+    RoleArn: ROLE_ARN,
+    TargetParameters: {
+      EventBridgeEventBusParameters: { Source: 'my.orders', DetailType: '$.body.type' },
+    },
+  };
+
+  it('should send only the changed settings, on top of the stored ones', async () => {
+    // Arrange: the enrichment, the filter, the target and the role changed meanwhile
+    pipesMock.on(DescribePipeCommand).resolves({ ...STORED, Enrichment: FUNCTION_ARN });
+
+    // Act
+    const response = await send('PUT', '/pipes/orders', {
+      ...SETTINGS,
+      description: 'Mine',
+      source: { ...SETTINGS.source, batchSize: 7 },
+      loaded: { ...SETTINGS, source: { batchSize: 5, batchingWindowInSeconds: 30 }, filters: [] },
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input).toEqual({
+      Name: 'orders',
+      Description: 'Mine',
+      RoleArn: `${ROLE_ARN}-elsewhere`,
+      SourceParameters: {
+        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 1 },
+      },
+    });
+  });
+
+  it.each([
+    ['filters that were changed elsewhere', { filters: ['{"a":[2]}'] }, {}],
+    [
+      'other logs than the ones that were switched on elsewhere',
+      { logging: { level: 'INFO', includesExecutionData: false, logGroupName: '/mine' } },
+      {},
+    ],
+    [
+      'settings for a target that is another one by now',
+      { target: { ...SETTINGS.target, arn: BUS_ARN, inputTemplate: '<$.body>' } },
+      { Target: `${BUS_ARN}-two` },
+    ],
+    [
+      'an input template that was changed elsewhere',
+      { target: { ...SETTINGS.target, inputTemplate: '<$.body>' } },
+      { TargetParameters: { ...STORED.TargetParameters, InputTemplate: '<$.elsewhere>' } },
+    ],
+    [
+      'another target when the input template of the old one was changed elsewhere',
+      { target: { arn: `${QUEUE_ARN}-two` } },
+      { TargetParameters: { ...OPENED.TargetParameters, InputTemplate: '<$.elsewhere>' } },
+    ],
+    [
+      'another target when the role was changed elsewhere',
+      { target: { arn: `${QUEUE_ARN}-two` } },
+      { TargetParameters: OPENED.TargetParameters },
+    ],
+    [
+      'an input template of the target when an enrichment was added elsewhere',
+      { target: { ...SETTINGS.target, inputTemplate: '<$.body>' } },
+      { ...OPENED, Enrichment: FUNCTION_ARN },
+    ],
+    [
+      'a batch size when the batching window was changed elsewhere',
+      { source: { ...SETTINGS.source, batchSize: 100 } },
+      {},
+    ],
+  ])('should refuse %s', async (_case, edited, stored) => {
+    // Arrange
+    pipesMock.on(DescribePipeCommand).resolves({ ...STORED, ...stored });
+    const loaded = { ...SETTINGS, filters: [] };
+
+    // Act
+    const response = await send('PUT', '/pipes/orders', { ...loaded, ...edited, loaded });
+
+    // Assert
+    expect(await response.json()).toEqual({ error: 'ChangedSinceOpened' });
+    expect(pipesMock.commandCalls(UpdatePipeCommand)).toHaveLength(0);
+  });
+
+  it('should keep the bucket of the logs and make no log group for them', async () => {
+    // Arrange
+    pipesMock.on(DescribePipeCommand).resolves(STORED);
+    const loaded = {
+      ...SETTINGS,
+      filters: [],
+      logging: { level: 'ERROR', includesExecutionData: false },
+    };
+
+    // Act
+    await send('PUT', '/pipes/orders', {
+      ...loaded,
+      logging: { level: 'INFO', includesExecutionData: false },
+      loaded,
+    });
+
+    // Assert
+    expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input.LogConfiguration).toEqual({
+      Level: 'INFO',
+      IncludeExecutionData: [],
+      S3LogDestination: S3_DESTINATION,
+    });
+    expect(logsMock.calls()).toHaveLength(0);
   });
 });
 

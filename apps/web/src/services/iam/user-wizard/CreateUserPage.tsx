@@ -3,7 +3,7 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { usePasswordPolicy } from '../account-settings/account-settings-queries';
 import { iamPaths } from '../iam-paths';
 import { useCreateUser } from '../iam-queries';

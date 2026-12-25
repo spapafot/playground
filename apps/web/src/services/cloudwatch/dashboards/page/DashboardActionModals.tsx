@@ -1,10 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { parseDashboardBody } from '../dashboard-body';
 import { replaceFavoriteDashboard } from '../dashboard-favorites';
-import { takenNameError } from '../dashboard-name';
+import { nameDialogFailure, takenNameError } from '../dashboard-name';
 import { DashboardNameModal } from '../DashboardNameModal';
 import { useCreateDashboard, useRenameDashboard } from '../dashboards-queries';
 import { DeleteDashboardsModal } from '../DeleteDashboardsModal';
@@ -33,7 +33,6 @@ export function DashboardActionModals({
 }: DashboardActionModalsProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createDashboard = useCreateDashboard();
   const renameDashboard = useRenameDashboard();
 
@@ -49,6 +48,7 @@ export function DashboardActionModals({
             createDashboard.variables &&
             takenNameError(createDashboard.error, createDashboard.variables.name)
           }
+          failure={nameDialogFailure(createDashboard.error, 'Failed to save dashboard')}
           onNameChange={() => createDashboard.reset()}
           onDismiss={onDismiss}
           onSubmit={(newName) =>
@@ -62,11 +62,6 @@ export function DashboardActionModals({
                   });
                   onDismiss();
                   navigate(cloudwatchPaths.dashboard(dashboard.name));
-                },
-                onError: (error) => {
-                  if (!takenNameError(error, newName)) {
-                    reportError(error, `Failed to save dashboard ${newName}`);
-                  }
                 },
               },
             )
@@ -84,6 +79,7 @@ export function DashboardActionModals({
             renameDashboard.variables &&
             takenNameError(renameDashboard.error, renameDashboard.variables.newName)
           }
+          failure={nameDialogFailure(renameDashboard.error, `Failed to rename dashboard ${name}`)}
           onNameChange={() => renameDashboard.reset()}
           onDismiss={onDismiss}
           onSubmit={(newName) => {
@@ -102,11 +98,6 @@ export function DashboardActionModals({
                   });
                   onDismiss();
                   navigate(cloudwatchPaths.dashboard(dashboard.name), { replace: true });
-                },
-                onError: (error) => {
-                  if (!takenNameError(error, newName)) {
-                    reportError(error, `Failed to rename dashboard ${name}`);
-                  }
                 },
               },
             );

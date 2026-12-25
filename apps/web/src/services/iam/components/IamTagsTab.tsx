@@ -9,6 +9,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { EMPTY_VALUE } from '../../../config';
 import { fromTagMap } from '../../../utils/tags';
+import type { TagsChange } from '../iam-types';
 import { ManageTagsModal } from './ManageTagsModal';
 
 const TAGS_DESCRIPTION =
@@ -17,8 +18,8 @@ const TAGS_DESCRIPTION =
 
 interface IamTagsTabProps {
   tags: Readonly<Record<string, string>>;
-  /** Saves the complete new tag set, for example useSetRoleTags(roleName). */
-  saveTags: UseMutationResult<void, ApiError, Record<string, string>>;
+  /** For example useSetRoleTags(roleName). */
+  saveTags: UseMutationResult<void, ApiError, TagsChange>;
 }
 
 /**

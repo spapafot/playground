@@ -37,21 +37,24 @@ export function useLookupTable(name: string): UseQueryResult<LookupTable, ApiErr
 export interface SaveLookupTableVariables {
   name: string;
   input: LookupTableInput;
+  /** The settings that the form was opened with; absent for a new table. */
+  loaded?: LookupTableInput;
 }
 
-/** Creates a table, or replaces the description and content of an existing one. */
+/** Creates a table, or saves the changes of an existing one. */
 export function useSaveLookupTable(
   isNew: boolean,
 ): UseMutationResult<LookupTable, ApiError, SaveLookupTableVariables> {
   const queryClient = useQueryClient();
   return useMutation<LookupTable, ApiError, SaveLookupTableVariables>({
-    mutationFn: ({ name, input }) =>
-      isNew ? lookupTablesApi.create(name, input) : lookupTablesApi.update(name, input),
+    mutationFn: ({ name, input, loaded }) =>
+      isNew ? lookupTablesApi.create(name, input) : lookupTablesApi.update(name, input, loaded),
     onSuccess: (table) => {
       queryClient.setQueryData(lookupTableKeys.detail(table.name), table);
     },
+    // With the edited table: after a refused save, its form takes over the new content
     onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: lookupTableKeys.all, exact: true });
+      await queryClient.invalidateQueries({ queryKey: lookupTableKeys.all });
     },
   });
 }

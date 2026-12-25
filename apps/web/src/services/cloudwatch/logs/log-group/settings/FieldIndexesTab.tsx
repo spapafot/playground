@@ -76,7 +76,10 @@ export function FieldIndexesTab({ logGroupName }: { logGroupName: string }) {
           <KeyValuePairs
             columns={3}
             items={[
-              { label: 'Indexed fields', value: policy.fields.join(', ') },
+              {
+                label: 'Indexed fields',
+                value: [...policy.fields, ...policy.typedFields].join(', '),
+              },
               { label: 'Source', value: SOURCE_LABELS[policy.source] ?? policy.source },
               { label: 'Last updated', value: formatDateTime(policy.lastUpdateTime) },
             ]}
@@ -122,7 +125,7 @@ export function FieldIndexesTab({ logGroupName }: { logGroupName: string }) {
       {openModal === 'edit' && (
         <EditIndexPolicyModal
           logGroupName={logGroupName}
-          fields={ownsPolicy ? (policy?.fields ?? []) : []}
+          policy={ownsPolicy ? policy : null}
           onDismiss={() => setOpenModal(null)}
         />
       )}

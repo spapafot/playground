@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { createLogGroupSummary, LAMBDA_GROUP_NAME, logsApiUrls } from '../logs-test-data';
 
 const LIST_PATH = '/cloudwatch/log-groups';
@@ -254,6 +260,58 @@ describe('LogGroupListPage', () => {
       expect(
         getRequestBodies(fetchMock, 'PUT', `${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/retention`),
       ).toEqual([{ retentionInDays: 14 }]);
+    });
+
+    it('should close without a request when the period stays the same', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [logsApiUrls.logGroups]: { body: { logGroups: [ordersGroup] } },
+      });
+      renderApp(LIST_PATH);
+      await user.click(
+        await screen.findByRole('link', { name: `Edit retention setting of ${ordersGroup.name}` }),
+      );
+      const dialog = await screen.findByRole('dialog');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(
+        getRequestBodies(fetchMock, 'PUT', `${logsApiUrls.logGroup(ordersGroup.name)}/retention`),
+      ).toEqual([]);
+    });
+
+    it('should keep the dialog open with the reason when the change is refused', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup] } },
+        [`PUT ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}/retention`]: {
+          status: 400,
+          body: errorBody('InvalidParameterException', 'The period is not allowed.'),
+        },
+      });
+      renderApp(LIST_PATH);
+      await user.click(
+        await screen.findByRole('link', {
+          name: `Edit retention setting of ${LAMBDA_GROUP_NAME}`,
+        }),
+      );
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: /Never expire/ }));
+      await user.click(await screen.findByRole('option', { name: '2 weeks' }));
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await expectErrorInDialog('Retention setting', {
+        header: `Failed to update the retention of ${LAMBDA_GROUP_NAME}`,
+        message: 'The period is not allowed.',
+      });
     });
   });
 });

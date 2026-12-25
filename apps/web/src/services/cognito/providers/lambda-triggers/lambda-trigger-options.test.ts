@@ -30,7 +30,7 @@ describe('toTriggerRows', () => {
   it('should leave out LambdaConfig members it does not know', () => {
     // Act
     const rows = toTriggerRows([
-      { trigger: 'InboundFederation', lambdaArn: ARN, lambdaVersion: 'V1_0' },
+      { trigger: 'SomethingNew', lambdaArn: ARN, lambdaVersion: 'V1_0' },
     ]);
 
     // Assert

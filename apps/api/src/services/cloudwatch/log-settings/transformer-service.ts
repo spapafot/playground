@@ -5,6 +5,7 @@ import {
   PutTransformerCommand,
   TestTransformerCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { type LogSettingsClients, describeLogGroup, toIsoTime } from './log-settings-clients.js';
 
 export interface Transformer {
@@ -36,7 +37,16 @@ export function createTransformerService(clients: LogSettingsClients) {
     };
   }
 
-  async function putTransformer(logGroupName: string, processors: Processor[]): Promise<void> {
+  /** `loaded` is the list of processors that the form was opened with, null for none. */
+  async function putTransformer(
+    logGroupName: string,
+    processors: Processor[],
+    loaded?: Processor[] | null,
+  ): Promise<void> {
+    if (loaded !== undefined) {
+      const current = await getTransformer(logGroupName);
+      assertLoadedState(`The transformer of ${logGroupName}`, loaded, current?.processors ?? null);
+    }
     await clients.logs().send(
       new PutTransformerCommand({
         logGroupIdentifier: logGroupName,

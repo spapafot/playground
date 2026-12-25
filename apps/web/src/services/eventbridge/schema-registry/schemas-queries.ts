@@ -8,12 +8,14 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { invalidateEventBridge } from '../eventbridge-queries';
+import type { TagsChange } from '../eventbridge-types';
 import type {
   CodeBindingLanguage,
   CodeBindingStatus,
   CreateRegistryInput,
   CreateSchemaInput,
   RegistryDetail,
+  RegistrySettings,
   RegistrySummary,
   SchemaDetail,
   SchemaSummary,
@@ -24,13 +26,16 @@ import { schemasApi } from './schemas-api';
 const CODE_BINDING_REFRESH_MS = 500;
 const CODE_BINDING_IN_PROGRESS = 'CREATE_IN_PROGRESS';
 
-const schemaKeys = {
+export const schemaKeys = {
   registries: ['eventbridge', 'schema-registries'] as const,
   registry: (registryName: string) => ['eventbridge', 'schema-registries', registryName] as const,
   schemas: (registryName: string) =>
     ['eventbridge', 'schema-registries', registryName, 'schemas'] as const,
   schema: (registryName: string, schemaName: string) =>
     ['eventbridge', 'schema-registries', registryName, 'schemas', schemaName] as const,
+  /** Without a version, the latest one. */
+  schemaVersion: (registryName: string, schemaName: string, version = 'latest') =>
+    ['eventbridge', 'schema-registries', registryName, 'schemas', schemaName, version] as const,
   codeBinding: (registryName: string, schemaName: string, language: string, version: string) =>
     [
       'eventbridge',
@@ -84,7 +89,7 @@ export function useFetchSchema(): (
   const queryClient = useQueryClient();
   return (registryName, schemaName) =>
     queryClient.fetchQuery<SchemaDetail, ApiError>({
-      queryKey: [...schemaKeys.schema(registryName, schemaName), 'latest'],
+      queryKey: schemaKeys.schemaVersion(registryName, schemaName),
       queryFn: () => schemasApi.getSchema(registryName, schemaName, undefined),
     });
 }
@@ -95,7 +100,7 @@ export function useSchema(
   version: string | undefined,
 ): UseQueryResult<SchemaDetail, ApiError> {
   return useQuery<SchemaDetail, ApiError>({
-    queryKey: [...schemaKeys.schema(registryName, schemaName), version ?? 'latest'],
+    queryKey: schemaKeys.schemaVersion(registryName, schemaName, version),
     queryFn: () => schemasApi.getSchema(registryName, schemaName, version),
     enabled: registryName !== '' && schemaName !== '',
   });
@@ -128,7 +133,8 @@ function useSchemaMutation<Variables, Result>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: (_result, variables) =>
+    // After a refused save too: the form then takes over the new state
+    onSettled: (_result, _error, variables) =>
       invalidateEventBridge(queryClient, deletedKey ? [deletedKey(variables)] : []),
   });
 }
@@ -138,14 +144,9 @@ export function useCreateRegistry() {
 }
 
 export function useUpdateRegistry(registryName: string) {
-  return useSchemaMutation((description: string | undefined) =>
-    schemasApi.updateRegistry(registryName, description),
-  );
-}
-
-export function useSetRegistryTags(registryName: string) {
-  return useSchemaMutation((tags: Record<string, string>) =>
-    schemasApi.setRegistryTags(registryName, tags),
+  return useSchemaMutation(
+    ({ settings, loaded }: { settings: RegistrySettings; loaded: RegistrySettings }) =>
+      schemasApi.updateRegistry(registryName, settings, loaded),
   );
 }
 
@@ -167,8 +168,8 @@ export function useUpdateSchema(registryName: string, schemaName: string) {
 }
 
 export function useSetSchemaTags(registryName: string, schemaName: string) {
-  return useSchemaMutation((tags: Record<string, string>) =>
-    schemasApi.setSchemaTags(registryName, schemaName, tags),
+  return useSchemaMutation((change: TagsChange) =>
+    schemasApi.setSchemaTags(registryName, schemaName, change),
   );
 }
 

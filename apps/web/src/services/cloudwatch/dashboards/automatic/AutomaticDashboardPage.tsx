@@ -7,14 +7,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { namespaceLabel } from '../../metrics/metrics-model';
 import { useMetrics } from '../../metrics/metrics-queries';
 import { relativeRange, type GraphTimeRange } from '../../time-range/graph-time-range';
 import { GraphTimeRangeControl } from '../../time-range/GraphTimeRangeControl';
 import { parseWidgets } from '../dashboard-body';
-import { takenNameError } from '../dashboard-name';
+import { nameDialogFailure, takenNameError } from '../dashboard-name';
 import { DashboardGrid } from '../DashboardGrid';
 import { DashboardNameModal } from '../DashboardNameModal';
 import { automaticDashboardsPath } from '../dashboard-list-tabs';
@@ -33,7 +33,6 @@ export function AutomaticDashboardPage() {
   const namespace = useParams().namespace ?? '';
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const metricsQuery = useMetrics();
   const createDashboard = useCreateDashboard();
   const refresh = useDashboardRefresh();
@@ -69,6 +68,12 @@ export function AutomaticDashboardPage() {
     );
   }
 
+  function openSaveAs(): void {
+    // Without the error of an earlier try
+    createDashboard.reset();
+    setIsSavingAs(true);
+  }
+
   const label = namespaceLabel(namespace);
   return (
     <SpaceBetween size="l">
@@ -83,7 +88,7 @@ export function AutomaticDashboardPage() {
               onAutoRefreshChange={refresh.setAutoRefreshId}
               onRefresh={refresh.refresh}
             />
-            <Button onClick={() => setIsSavingAs(true)}>Save dashboard as</Button>
+            <Button onClick={openSaveAs}>Save dashboard as</Button>
           </SpaceBetween>
         }
       >
@@ -100,6 +105,7 @@ export function AutomaticDashboardPage() {
             createDashboard.variables &&
             takenNameError(createDashboard.error, createDashboard.variables.name)
           }
+          failure={nameDialogFailure(createDashboard.error, 'Failed to save dashboard')}
           onNameChange={() => createDashboard.reset()}
           onDismiss={() => setIsSavingAs(false)}
           onSubmit={(name) =>
@@ -112,11 +118,6 @@ export function AutomaticDashboardPage() {
                     content: `Successfully saved dashboard ${dashboard.name}.`,
                   });
                   navigate(cloudwatchPaths.dashboard(dashboard.name));
-                },
-                onError: (error) => {
-                  if (!takenNameError(error, name)) {
-                    reportError(error, `Failed to save dashboard ${name}`);
-                  }
                 },
               },
             )

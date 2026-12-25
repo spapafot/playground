@@ -1,3 +1,4 @@
+import { changedFields } from '../../../../utils/changed-fields';
 import type { AppClientDetail, AppClientSettings, OAuthFlow } from '../applications-types';
 import {
   OPENID_SCOPE,
@@ -77,6 +78,37 @@ export function validateLoginPages(
     logoutUrlItems: state.logoutUrls.map(validateAppUrl),
     oauthFlows: validateFlows(state, hasSecret),
     scopes: validateScopes(state),
+  };
+}
+
+function urlErrorsOfChanges(
+  errors: LoginPagesErrors['callbackUrlItems'],
+  urls: readonly string[],
+  openedUrls: readonly string[],
+): LoginPagesErrors['callbackUrlItems'] {
+  return errors.map((error, index) => (openedUrls.includes(urls[index] ?? '') ? undefined : error));
+}
+
+/** The errors in what the user changed. Stored settings must not block another change. */
+export function validateLoginPageChanges(
+  opened: LoginPagesFormState,
+  edited: LoginPagesFormState,
+  hasSecret: boolean,
+): LoginPagesErrors {
+  const errors = validateLoginPages(edited, hasSecret);
+  const changes = changedFields(opened, edited);
+  const hasNewFlows = changes.oauthFlows !== undefined;
+  const hasNewScopes = changes.standardScopes !== undefined || changes.customScopes !== undefined;
+  return {
+    callbackUrls: hasNewFlows || changes.callbackUrls ? errors.callbackUrls : undefined,
+    callbackUrlItems: urlErrorsOfChanges(
+      errors.callbackUrlItems,
+      edited.callbackUrls,
+      opened.callbackUrls,
+    ),
+    logoutUrlItems: urlErrorsOfChanges(errors.logoutUrlItems, edited.logoutUrls, opened.logoutUrls),
+    oauthFlows: hasNewFlows ? errors.oauthFlows : undefined,
+    scopes: hasNewFlows || hasNewScopes ? errors.scopes : undefined,
   };
 }
 

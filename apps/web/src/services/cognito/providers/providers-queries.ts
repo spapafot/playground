@@ -10,7 +10,7 @@ import type {
   IdentityProviderSummary,
   LambdaFunctionOption,
   LambdaTriggerAttachment,
-  RemovableTrigger,
+  LambdaTriggerName,
 } from './providers-types';
 
 export const providersKeys = {
@@ -89,15 +89,20 @@ export function useDeleteIdentityProvider(poolId: string) {
 
 export function useSetLambdaTrigger(poolId: string) {
   return useCognitoMutation(
-    ({ trigger, attachment }: { trigger: RemovableTrigger; attachment: LambdaTriggerAttachment }) =>
-      providersApi.setLambdaTrigger(poolId, trigger, attachment),
+    ({
+      trigger,
+      attachment,
+    }: {
+      trigger: LambdaTriggerName;
+      attachment: LambdaTriggerAttachment;
+    }) => providersApi.setLambdaTrigger(poolId, trigger, attachment),
     () => [cognitoKeys.userPool(poolId)],
   );
 }
 
 export function useRemoveLambdaTrigger(poolId: string) {
   return useCognitoMutation(
-    (trigger: RemovableTrigger) => providersApi.removeLambdaTrigger(poolId, trigger),
+    (trigger: LambdaTriggerName) => providersApi.removeLambdaTrigger(poolId, trigger),
     () => [cognitoKeys.userPool(poolId)],
   );
 }

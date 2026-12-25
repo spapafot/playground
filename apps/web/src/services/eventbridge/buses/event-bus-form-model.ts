@@ -1,9 +1,12 @@
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import {
   chosenLogGroupName,
+  LOG_LEVEL_LABELS,
   type LoggingDraft,
   logGroupNameError,
   NO_LOGGING,
+  toLoggingDraft,
 } from '../components/logging-draft';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
@@ -72,14 +75,33 @@ export function eventBusToFormValues(eventBus: EventBusDetail): EventBusFormValu
       usesDeadLetterQueue: deadLetterQueueArn !== null,
       deadLetterQueueArn: deadLetterQueueArn ?? '',
     },
-    logging: logging
-      ? {
-          level: logging.level,
-          includesData: logging.includesDetail,
-          logGroupName: logging.logGroupName ?? '',
-        }
-      : NO_LOGGING,
+    logging: toLoggingDraft(logging, logging?.includesDetail ?? false),
     tags: fromTagMap(eventBus.tags),
+  };
+}
+
+/** The user's changes, put into the event bus as somebody else saved it meanwhile. */
+export function reapplyEventBusEdits(
+  opened: EventBusFormValues,
+  current: EventBusFormValues,
+  reopened: EventBusFormValues,
+): EventBusFormValues {
+  return reapplyFields(opened, current, reopened, [['usesCustomKey', 'kmsKeyIdentifier']]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeEventBus(values: EventBusFormValues): FieldTexts {
+  const { deadLetterQueue, logging } = values;
+  const logGroupName = chosenLogGroupName(logging, suggestedEventBusLogGroup(values));
+  return {
+    Description: values.description,
+    'AWS KMS key': values.usesCustomKey ? values.kmsKeyIdentifier : 'AWS owned key',
+    'Dead-letter queue': deadLetterQueue.usesDeadLetterQueue
+      ? deadLetterQueue.deadLetterQueueArn
+      : '',
+    'Log level': LOG_LEVEL_LABELS[logging.level],
+    'Event detail in the log': logging.includesData ? 'Included' : '',
+    'CloudWatch log group': (logging.level !== 'OFF' && logGroupName) || '',
   };
 }
 

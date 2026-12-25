@@ -47,7 +47,7 @@ const createDashboardSchema = z.object({
 });
 
 // Saving leaves the JSON check to CloudWatch, which answers with its own validation message
-const saveDashboardSchema = z.object({ body: boundedBody });
+const saveDashboardSchema = z.object({ body: boundedBody, loaded: z.string().optional() });
 const renameDashboardSchema = z.object({ newName: dashboardName });
 
 export function createDashboardsRoutes(service: DashboardsService) {
@@ -61,14 +61,12 @@ export function createDashboardsRoutes(service: DashboardsService) {
     .get('/dashboards/:name', async (context) =>
       context.json({ dashboard: await service.getDashboard(context.req.param('name')) }),
     )
-    .put('/dashboards/:name', validate('json', saveDashboardSchema), async (context) =>
-      context.json({
-        validationMessages: await service.saveDashboard(
-          context.req.param('name'),
-          context.req.valid('json').body,
-        ),
-      }),
-    )
+    .put('/dashboards/:name', validate('json', saveDashboardSchema), async (context) => {
+      const { body, loaded } = context.req.valid('json');
+      return context.json({
+        validationMessages: await service.saveDashboard(context.req.param('name'), body, loaded),
+      });
+    })
     .post('/dashboards/:name/rename', validate('json', renameDashboardSchema), async (context) =>
       context.json({
         dashboard: await service.renameDashboard(

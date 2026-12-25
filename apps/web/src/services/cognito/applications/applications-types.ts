@@ -29,8 +29,8 @@ export interface AppClientSummary {
 export interface AppClientDetail {
   clientId: string;
   clientName: string;
-  /** Null for a public client (single-page and mobile apps). */
-  clientSecret: string | null;
+  /** False for a public client (single-page and mobile apps). */
+  hasClientSecret: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
   explicitAuthFlows: string[];
@@ -44,12 +44,16 @@ export interface AppClientDetail {
   supportedIdentityProviders: string[];
   allowedOAuthFlows: OAuthFlow[];
   allowedOAuthScopes: string[];
+  /** Null while no list is set: the client then has access to every attribute of the pool. */
+  readAttributes: string[] | null;
+  writeAttributes: string[] | null;
 }
 
-/** What the create and edit pages send; a missing member keeps its value. */
+/** The settings of the create and edit forms. */
 export interface AppClientSettings {
   clientName?: string;
-  explicitAuthFlows?: ExplicitAuthFlow[];
+  /** ExplicitAuthFlow, or an older flow that the client has already. */
+  explicitAuthFlows?: string[];
   tokenValidity?: TokenValidities;
   authSessionValidityMinutes?: number;
   enableTokenRevocation?: boolean;
@@ -59,6 +63,29 @@ export interface AppClientSettings {
   supportedIdentityProviders?: string[];
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
+  readAttributes?: string[];
+  writeAttributes?: string[];
+}
+
+/** loaded: what the form was opened with, of the settings that it changes. */
+export type LoadedClientSettings = Partial<
+  Record<
+    | 'explicitAuthFlows'
+    | 'callbackUrls'
+    | 'logoutUrls'
+    | 'supportedIdentityProviders'
+    | 'allowedOAuthFlows'
+    | 'allowedOAuthScopes'
+    | 'readAttributes'
+    | 'writeAttributes',
+    string[]
+  >
+> & { tokenValidity?: Partial<TokenValidities> };
+
+/** What an edit page sends. */
+export interface AppClientChanges extends Omit<AppClientSettings, 'tokenValidity'> {
+  tokenValidity?: Partial<TokenValidities>;
+  loaded?: LoadedClientSettings;
 }
 
 export interface CreateAppClientInput extends AppClientSettings {
@@ -91,6 +118,14 @@ export interface ResourceServer {
   scopes: ResourceServerScope[];
 }
 
+/** What the edit page sends: the changed settings only. */
+export interface ResourceServerChanges {
+  name?: string;
+  scopes?: ResourceServerScope[];
+  /** The scopes that the form was opened with. */
+  loadedScopes?: ResourceServerScope[];
+}
+
 /** 1 is the classic hosted UI, 2 is managed login. */
 export type ManagedLoginVersion = 1 | 2;
 export type IssuerType = 'ORIGINAL' | 'UPDATED';
@@ -102,6 +137,24 @@ export interface PoolDomain {
   status: string | null;
 }
 
+export interface CustomDomain {
+  /** The full name, such as auth.example.com. */
+  domain: string;
+  certificateArn: string | null;
+  managedLoginVersion: ManagedLoginVersion;
+  status: string | null;
+  /** The CloudFront name that the DNS alias record of the domain points to. */
+  aliasTarget: string | null;
+}
+
+export interface CreateCustomDomainInput {
+  domain: string;
+  certificateArn: string;
+  managedLoginVersion: ManagedLoginVersion;
+}
+
+export type CustomDomainChanges = Partial<Omit<CreateCustomDomainInput, 'domain'>>;
+
 export interface ManagedLoginStyle {
   managedLoginBrandingId: string;
   clientId: string;
@@ -109,6 +162,37 @@ export interface ManagedLoginStyle {
   useCognitoProvidedValues: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
+}
+
+/** Nested objects with colors, sizes, switches and choices, as Cognito stores them. */
+export type StyleSettings = Record<string, unknown>;
+
+export interface StyleAssetKey {
+  category: string;
+  colorMode: string;
+  /** The identity provider of a button icon; null for the icon of every other provider. */
+  resourceId: string | null;
+}
+
+export interface StyleAsset extends StyleAssetKey {
+  extension: string;
+  /** Base64 of an image of this style; null for one that Cognito provides. */
+  image: string | null;
+}
+
+export interface StyleDetail {
+  managedLoginBrandingId: string;
+  useCognitoProvidedValues: boolean;
+  creationDate: string | null;
+  lastModifiedDate: string | null;
+  /** Complete: Cognito's defaults with the changes of this style. */
+  settings: StyleSettings;
+  assets: StyleAsset[];
+}
+
+export interface StyleImageUpload extends StyleAssetKey {
+  extension: string;
+  file: File;
 }
 
 export interface TermsDocument {
@@ -132,6 +216,7 @@ export interface CreateTermsInput {
 
 export interface UiCustomization {
   css: string;
+  hasLogo: boolean;
   lastModifiedDate: string | null;
   /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
   requiresDomain: boolean;

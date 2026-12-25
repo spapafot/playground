@@ -19,7 +19,6 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createLogsService,
-  diffTags,
   taggableLogGroupArn,
   toFilteredLogEvent,
   toLogEvent,
@@ -156,19 +155,6 @@ describe('stream and event mappers', () => {
 
     // Assert
     expect(mapped).toMatchObject({ id: 'e-1', logStreamName: STREAM_NAME, message: 'x' });
-  });
-});
-
-describe('diffTags', () => {
-  it('should list removed keys and only the tags that are new or changed', () => {
-    // Act
-    const changes = diffTags(
-      { team: 'a', env: 'dev', keep: 'x' },
-      { env: 'prod', keep: 'x', new: '' },
-    );
-
-    // Assert
-    expect(changes).toEqual({ removedKeys: ['team'], changedTags: { env: 'prod', new: '' } });
   });
 });
 
@@ -377,7 +363,7 @@ describe('createLogsService', () => {
       logsMock.on(TagResourceCommand).resolves({});
 
       // Act
-      await service.setTags(GROUP_NAME, { env: 'prod' });
+      await service.setTags(GROUP_NAME, { tags: { env: 'prod' } });
 
       // Assert
       expect(logsMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
@@ -390,13 +376,29 @@ describe('createLogsService', () => {
       });
     });
 
+    it('should keep a tag that was added since the page loaded', async () => {
+      // Arrange
+      logsMock.on(DescribeLogGroupsCommand).resolves({ logGroups: [describedGroup(GROUP_NAME)] });
+      logsMock.on(ListTagsForResourceCommand).resolves({ tags: { env: 'dev', cost: '7' } });
+
+      // Act
+      await service.setTags(GROUP_NAME, { tags: { env: 'prod' }, loaded: { env: 'dev' } });
+
+      // Assert
+      expect(logsMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+      expect(logsMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceArn: GROUP_ARN,
+        tags: { env: 'prod' },
+      });
+    });
+
     it('should make no tag calls when the tags did not change', async () => {
       // Arrange
       logsMock.on(DescribeLogGroupsCommand).resolves({ logGroups: [describedGroup(GROUP_NAME)] });
       logsMock.on(ListTagsForResourceCommand).resolves({ tags: { env: 'dev' } });
 
       // Act
-      await service.setTags(GROUP_NAME, { env: 'dev' });
+      await service.setTags(GROUP_NAME, { tags: { env: 'dev' } });
 
       // Assert
       expect(logsMock.commandCalls(UntagResourceCommand)).toHaveLength(0);

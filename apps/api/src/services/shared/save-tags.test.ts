@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { saveTags } from './save-tags.js';
+import { applyTagsChange, saveTags } from './save-tags.js';
 
 function tagCalls() {
   return { remove: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue({}) };
@@ -39,5 +39,27 @@ describe('saveTags', () => {
     // Assert
     await expect(save).rejects.toThrow('refused');
     expect(calls.set).toHaveBeenLastCalledWith({ old: 'x' });
+  });
+});
+
+describe('applyTagsChange', () => {
+  it('should save a tag that the user edited, also when it was removed elsewhere', () => {
+    // Act
+    const tags = applyTagsChange({}, { tags: { team: 'b' }, loaded: { team: 'a' } });
+
+    // Assert
+    expect(tags).toEqual({ team: 'b' });
+  });
+
+  it('should leave the tags alone that the user did not touch', () => {
+    // Arrange: elsewhere "old" was removed, "team" changed and "added" added
+    const current = { team: 'elsewhere', added: '1' };
+    const loaded = { team: 'a', old: 'x' };
+
+    // Act
+    const tags = applyTagsChange(current, { tags: { ...loaded, mine: 'new' }, loaded });
+
+    // Assert
+    expect(tags).toEqual({ team: 'elsewhere', added: '1', mine: 'new' });
   });
 });

@@ -190,6 +190,28 @@ describe('RuleListPage', () => {
       ).toHaveLength(1);
     });
 
+    it('should offer the opposite change once the selected rule was disabled', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let rule = patternRule;
+      mockApi({
+        [BUSES_API_PATH]: { body: { eventBuses } },
+        [DEFAULT_RULES_API_PATH]: () => ({ body: { rules: [rule] } }),
+        [`POST ${ruleApiPath('default', 'order-created')}/disable`]: () => {
+          rule = { ...patternRule, state: 'DISABLED' };
+          return { status: 204 };
+        },
+      });
+      renderApp(RULES_PATH);
+      await selectRules(user, ['order-created']);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Disable' }));
+
+      // Assert
+      expect(await screen.findByRole('button', { name: 'Enable' })).toBeEnabled();
+    });
+
     it('should enable a single disabled rule and name it in the flash', async () => {
       // Arrange
       const user = userEvent.setup();

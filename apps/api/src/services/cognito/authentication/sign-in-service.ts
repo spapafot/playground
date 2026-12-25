@@ -1,10 +1,13 @@
 import {
   type AcrLevelConfigType,
+  type AuthFactorType,
   type CognitoIdentityProviderClient,
-  GetUserPoolMfaConfigCommand,
+  type GetUserPoolMfaConfigResponse,
   type RecoveryOptionNameType,
   type RecoveryOptionType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
+import { given } from '../given.js';
 import { updateMfaConfig, updateUserPool } from '../user-pool-update.js';
 
 /** Choice-based sign-in factors. SOFTWARE_TOKEN is an MFA factor only, so it is not offered. */
@@ -14,11 +17,14 @@ export type FirstAuthFactor = (typeof FIRST_AUTH_FACTORS)[number];
 export const MFA_ENFORCEMENTS = ['OFF', 'OPTIONAL', 'ON'] as const;
 export type MfaEnforcement = (typeof MFA_ENFORCEMENTS)[number];
 
-/** SMS MFA is not a choice: the emulator offers it whenever the pool has an SMS configuration. */
+/**
+ * A setting that is left out stays as it is. SMS MFA is not a choice: the emulator offers it
+ * whenever the pool has an SMS configuration.
+ */
 export interface MfaSettings {
-  enforcement: MfaEnforcement;
-  authenticatorApps: boolean;
-  email: boolean;
+  enforcement?: MfaEnforcement;
+  authenticatorApps?: boolean;
+  email?: boolean;
 }
 
 export const DEVICE_TRACKING_MODES = ['off', 'always', 'opt-in'] as const;
@@ -26,8 +32,8 @@ export type DeviceTrackingMode = (typeof DEVICE_TRACKING_MODES)[number];
 
 export interface DeviceTrackingSettings {
   mode: DeviceTrackingMode;
-  /** Not on the console's form; the pool's current value is sent back. */
-  challengeRequiredOnNewDevice: boolean;
+  /** Not on the console's form; the pool's current value stays when it is left out. */
+  challengeRequiredOnNewDevice?: boolean;
 }
 
 export const RECOVERY_DELIVERY_METHODS = [
@@ -43,8 +49,8 @@ export type AccountRecoverySettings =
 
 export const ACR_LEVELS = ['1', '2', '3', '4'] as const;
 export type AcrLevel = (typeof ACR_LEVELS)[number];
-/** A level without a value keeps the default, urn:cognito:loa:<level>. */
-export type AcrLevelValues = Partial<Record<AcrLevel, string>>;
+/** Null puts a level back to the default, urn:cognito:loa:<level>. A level left out stays. */
+export type AcrLevelValues = Partial<Record<AcrLevel, string | null>>;
 
 const MECHANISMS_BY_METHOD: Record<RecoveryDeliveryMethod, RecoveryOptionNameType[]> = {
   'email-only': ['verified_email'],
@@ -53,32 +59,58 @@ const MECHANISMS_BY_METHOD: Record<RecoveryDeliveryMethod, RecoveryOptionNameTyp
   'sms-then-email': ['verified_phone_number', 'verified_email'],
 };
 
+/** `loaded` are the factors that the form was opened with; without them, `factors` replace all. */
 export async function setSignInFactors(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   factors: FirstAuthFactor[],
+  loaded?: string[],
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, {
-    Policies: { SignInPolicy: { AllowedFirstAuthFactors: factors } },
+  await updateUserPool(client, userPoolId, ({ Policies }) => {
+    const current = Policies?.SignInPolicy?.AllowedFirstAuthFactors ?? [];
+    return {
+      Policies: {
+        SignInPolicy: {
+          AllowedFirstAuthFactors: applyListEdit(
+            current,
+            loaded ?? current,
+            factors,
+          ) as AuthFactorType[],
+        },
+      },
+    };
   });
 }
 
+function toMfaSettings(current: GetUserPoolMfaConfigResponse): Required<MfaSettings> {
+  return {
+    enforcement: current.MfaConfiguration ?? 'OFF',
+    authenticatorApps: current.SoftwareTokenMfaConfiguration?.Enabled === true,
+    email: current.EmailMfaConfiguration !== undefined,
+  };
+}
+
+/** `loaded` are the settings that the form was opened with: MFA needs at least one method. */
 export async function setMfa(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   settings: MfaSettings,
+  loaded?: MfaSettings,
 ): Promise<void> {
-  // Turning MFA off keeps the methods, so turning it on again starts from them
-  if (settings.enforcement === 'OFF') {
-    await updateMfaConfig(client, userPoolId, { MfaConfiguration: 'OFF' });
-    return;
-  }
-  const current = await client.send(new GetUserPoolMfaConfigCommand({ UserPoolId: userPoolId }));
-  await updateMfaConfig(client, userPoolId, {
-    MfaConfiguration: settings.enforcement,
-    SoftwareTokenMfaConfiguration: { Enabled: settings.authenticatorApps },
-    // An empty configuration turns email MFA on with Cognito's default message
-    EmailMfaConfiguration: settings.email ? (current.EmailMfaConfiguration ?? {}) : undefined,
+  const { enforcement, authenticatorApps, email } = settings;
+  await updateMfaConfig(client, userPoolId, (current) => {
+    assertLoadedState('Multi-factor authentication', loaded, toMfaSettings(current));
+    return {
+      ...given({
+        MfaConfiguration: enforcement,
+        SoftwareTokenMfaConfiguration:
+          authenticatorApps === undefined ? undefined : { Enabled: authenticatorApps },
+      }),
+      // An empty configuration turns email MFA on with Cognito's default message, none turns it off
+      ...(email === undefined
+        ? {}
+        : { EmailMfaConfiguration: email ? (current.EmailMfaConfiguration ?? {}) : undefined }),
+    };
   });
 }
 
@@ -87,15 +119,18 @@ export async function setDeviceTracking(
   userPoolId: string,
   settings: DeviceTrackingSettings,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, {
+  await updateUserPool(client, userPoolId, ({ DeviceConfiguration }) => ({
     DeviceConfiguration:
       settings.mode === 'off'
         ? undefined
         : {
-            ChallengeRequiredOnNewDevice: settings.challengeRequiredOnNewDevice,
+            ChallengeRequiredOnNewDevice:
+              settings.challengeRequiredOnNewDevice ??
+              DeviceConfiguration?.ChallengeRequiredOnNewDevice ??
+              false,
             DeviceOnlyRememberedOnUserPrompt: settings.mode === 'opt-in',
           },
-  });
+  }));
 }
 
 export function toRecoveryMechanisms(settings: AccountRecoverySettings): RecoveryOptionType[] {
@@ -118,12 +153,14 @@ export async function setAccountRecovery(
 
 export function toAcrConfiguration(
   values: AcrLevelValues,
+  current: Readonly<Record<string, AcrLevelConfigType>> = {},
 ): Record<string, AcrLevelConfigType> | undefined {
-  const configuration: Record<string, AcrLevelConfigType> = {};
+  const configuration: Record<string, AcrLevelConfigType> = { ...current };
   for (const level of ACR_LEVELS) {
     const value = values[level];
     // AWS keys the map Level1 to Level4; emulator releases up to 1.0.553 accepted any key
     if (value) configuration[`Level${level}`] = { AcrValue: value };
+    else if (value === null) delete configuration[`Level${level}`];
   }
   // Leaving AcrConfiguration out puts every level back to its default
   return Object.keys(configuration).length > 0 ? configuration : undefined;
@@ -134,5 +171,7 @@ export async function setAcrConfiguration(
   userPoolId: string,
   values: AcrLevelValues,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, { AcrConfiguration: toAcrConfiguration(values) });
+  await updateUserPool(client, userPoolId, ({ AcrConfiguration }) => ({
+    AcrConfiguration: toAcrConfiguration(values, AcrConfiguration),
+  }));
 }

@@ -69,12 +69,13 @@ describe('lookup table routes', () => {
     const body = { description: 'Codes', tableBody: TABLE_BODY };
 
     // Act
-    const updated = await send(routes, '/lookup-tables/codes', 'PUT', body);
+    const loaded = { description: '', tableBody: 'code' };
+    const updated = await send(routes, '/lookup-tables/codes', 'PUT', { ...body, loaded });
     const deleted = await send(routes, '/lookup-tables/codes', 'DELETE');
 
     // Assert
     expect([updated.status, deleted.status]).toEqual([200, 204]);
-    expect(service.updateLookupTable).toHaveBeenCalledWith('codes', body);
+    expect(service.updateLookupTable).toHaveBeenCalledWith('codes', body, loaded);
     expect(service.deleteLookupTable).toHaveBeenCalledWith('codes');
   });
 

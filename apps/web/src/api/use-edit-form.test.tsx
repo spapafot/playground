@@ -23,7 +23,14 @@ function renderEditForm() {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   const toValues = ({ state, pattern }: Rule) => ({ state, pattern });
-  const { result } = renderHook(() => useEditForm(QUERY_KEY, OPENED, toValues), { wrapper });
+  const describeRule = ({ state, pattern }: Omit<Rule, 'name'>) => ({
+    State: state,
+    Pattern: pattern,
+  });
+  const { result } = renderHook(
+    () => useEditForm(QUERY_KEY, OPENED, toValues, { describe: describeRule }),
+    { wrapper },
+  );
   return { result, queryClient };
 }
 
@@ -43,6 +50,23 @@ describe('useEditForm', () => {
     expect(result.current.hasChanged).toBe(true);
     expect(result.current.opened).toEqual({ state: 'DISABLED', pattern: '{"a":[1]}' });
     expect(result.current.values).toEqual({ state: 'DISABLED', pattern: '{"source":["mine"]}' });
+  });
+
+  it('should name the stored values that the next save replaces', () => {
+    // Arrange
+    const { result, queryClient } = renderEditForm();
+    act(() => result.current.change({ pattern: '{"source":["mine"]}' }));
+    expect(result.current.replaced).toEqual([]);
+    queryClient.setQueryData(QUERY_KEY, { ...OPENED, state: 'DISABLED', pattern: '{"a":[1]}' });
+
+    // Act
+    act(() => {
+      result.current.reloadAfter(new ApiError(HTTP_CONFLICT, 'ChangedSinceOpened', 'Changed.'));
+    });
+
+    // Assert: the state is taken over, so nothing is lost there
+    expect(result.current.replaced).toEqual([{ label: 'Pattern', text: '{"a":[1]}' }]);
+    expect(result.current.firstOpened).toEqual({ state: 'ENABLED', pattern: '{}' });
   });
 
   it('should keep the opened values after any other failure', () => {

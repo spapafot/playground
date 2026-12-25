@@ -12,14 +12,24 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { iamPaths } from '../iam-paths';
 import type { ArchiveRule, CriterionOperator } from './access-analyzer-api';
-import { CRITERION_OPERATOR_OPTIONS, CRITERION_PROPERTY_OPTIONS } from './access-analyzer-format';
 import {
+  CRITERION_OPERATOR_OPTIONS,
+  CRITERION_PROPERTY_OPTIONS,
+  formatCriterion,
+  formatCriterionProperty,
+} from './access-analyzer-format';
+import {
+  accessAnalyzerQueryKeys,
   useArchiveRule,
   useCreateArchiveRule,
   useUpdateArchiveRule,
@@ -50,9 +60,16 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   const creation = useCreateArchiveRule(analyzerName);
   const update = useUpdateArchiveRule(analyzerName, rule?.ruleName ?? '');
   const isEdit = rule !== undefined;
+  const opened = useLoadedState(
+    accessAnalyzerQueryKeys.archiveRule(analyzerName, rule?.ruleName ?? ''),
+    rule,
+  );
+  const storedCriteria = opened.state?.criteria;
   const [ruleName, setRuleName] = useState('');
+  // The rows come from these, also after the rule was changed elsewhere
+  const [openedCriteria] = useState(rule?.criteria);
   const [drafts, setDrafts] = useState<CriterionDraft[]>(
-    rule ? toDrafts(rule.criteria) : [EMPTY_CRITERION],
+    openedCriteria ? toDrafts(openedCriteria) : [EMPTY_CRITERION],
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [nameApiError, setNameApiError] = useState<string | null>(null);
@@ -60,8 +77,9 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   const [archivingAction, setArchivingAction] = useState<boolean | null>(null);
   const nameError =
     hasSubmitted && !isEdit ? validateAccessAnalyzerName(ruleName, 'rule name') : null;
-  const criteriaErrors = hasSubmitted ? validateCriteria(drafts) : {};
+  const criteriaErrors = hasSubmitted ? validateCriteria(drafts, openedCriteria) : {};
   const backPath = iamPaths.analyzer(analyzerName);
+  const rulesPath = iamPaths.analyzer(analyzerName, 'archive-rules');
   const isSaving = creation.isPending || update.isPending;
 
   function changeDraft(index: number, change: Partial<CriterionDraft>): void {
@@ -72,6 +90,7 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   }
 
   function onFailed(error: ApiError): void {
+    if (opened.reloadAfter(error)) return;
     if (!isEdit && error.status === HTTP_CONFLICT) {
       setNameApiError(error.message);
       return;
@@ -89,20 +108,29 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
       type: 'success',
       content: `Archive rule ${name} ${isEdit ? 'saved' : 'created'}.${archived}`,
     });
-    navigate(iamPaths.analyzer(analyzerName, 'archive-rules'));
+    navigate(rulesPath);
   }
 
   function save(archiveActiveFindings: boolean): void {
     setHasSubmitted(true);
     const hasNameError = !isEdit && validateAccessAnalyzerName(ruleName, 'rule name') !== null;
-    if (hasNameError || Object.keys(validateCriteria(drafts)).length > 0) return;
+    const hasCriteriaErrors = Object.keys(validateCriteria(drafts, openedCriteria)).length > 0;
+    if (hasNameError || hasCriteriaErrors) return;
+    const input = { criteria: toCriteria(drafts, openedCriteria), archiveActiveFindings };
+    // The other button archives the findings, also with a rule that stays as it is
+    if (!archiveActiveFindings && isSameValue(input.criteria, storedCriteria)) {
+      navigate(rulesPath);
+      return;
+    }
     setArchivingAction(archiveActiveFindings);
-    const input = { criteria: toCriteria(drafts), archiveActiveFindings };
-    if (rule) {
-      update.mutate(input, {
-        onSuccess: () => onSaved(rule.ruleName, archiveActiveFindings),
-        onError: onFailed,
-      });
+    if (rule && storedCriteria) {
+      update.mutate(
+        { ...input, loaded: { criteria: storedCriteria } },
+        {
+          onSuccess: () => onSaved(rule.ruleName, archiveActiveFindings),
+          onError: onFailed,
+        },
+      );
       return;
     }
     creation.mutate(
@@ -202,8 +230,9 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
                       ariaLabel={`Property ${index + 1}`}
                       placeholder="Choose a property"
                       selectedOption={
-                        CRITERION_PROPERTY_OPTIONS.find((option) => option.value === draft.key) ??
-                        null
+                        draft.key
+                          ? { value: draft.key, label: formatCriterionProperty(draft.key) }
+                          : null
                       }
                       options={CRITERION_PROPERTY_OPTIONS}
                       onChange={({ detail }) =>
@@ -245,6 +274,12 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
               ]}
             />
           </Container>
+          {opened.hasChanged && (
+            <ChangedElsewhereAlert setting="The archive rule">
+              Saving again replaces the criteria that are stored now:{' '}
+              {(storedCriteria ?? []).map(formatCriterion).join('; ')}.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
@@ -260,7 +295,11 @@ export function CreateArchiveRulePage() {
 /** Edit archive rule. Built without a capture. */
 export function EditArchiveRulePage() {
   const { name = '', rule: ruleName = '' } = useParams();
-  const { data: rule, error, isPending, refetch } = useArchiveRule(name, ruleName);
+  const query = useArchiveRule(name, ruleName);
+  const rule = freshData(query);
+  if (rule) return <ArchiveRuleForm analyzerName={name} rule={rule} />;
+
+  const { error, refetch } = query;
   if (isNotFound(error)) {
     return (
       <NotFoundState
@@ -280,6 +319,5 @@ export function EditArchiveRulePage() {
       />
     );
   }
-  if (isPending) return <LoadingState text="Loading archive rule" />;
-  return <ArchiveRuleForm key={rule.ruleName} analyzerName={name} rule={rule} />;
+  return <LoadingState text="Loading archive rule" />;
 }

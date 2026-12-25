@@ -6,7 +6,13 @@ import type {
 } from '@aws-sdk/client-eventbridge';
 import { z } from 'zod';
 import { MAX_ARN_LENGTH } from '../schemas.js';
-import { ecsTaskSchema, type EcsTask, toEcsParameters, toEcsTask } from '../targets/ecs-task.js';
+import {
+  ecsTaskSchema,
+  type EcsTask,
+  loadedEcsTaskSchema,
+  toEcsParameters,
+  toEcsTask,
+} from '../targets/ecs-task.js';
 import { isFifoQueueArn, type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 
 const TARGET_ID_PATTERN = /^[\w.-]{1,64}$/;
@@ -116,6 +122,37 @@ export const ruleTargetSchema = z
     }
   });
 
+/** A target as the page was opened with it: the shape alone, as it is only compared. */
+export const loadedRuleTargetSchema = z.object({
+  id: z.string(),
+  arn: z.string(),
+  roleArn: z.string().optional(),
+  input: z
+    .discriminatedUnion('type', [
+      z.object({ type: z.literal('path'), path: z.string() }),
+      z.object({ type: z.literal('constant'), text: z.string() }),
+      z.object({
+        type: z.literal('transformer'),
+        paths: z.record(z.string(), z.string()),
+        template: z.string(),
+      }),
+    ])
+    .optional(),
+  sqsMessageGroupId: z.string().optional(),
+  kinesisPartitionKeyPath: z.string().optional(),
+  ecsTask: loadedEcsTaskSchema.optional(),
+  http: z
+    .object({
+      pathParameters: z.array(z.string()),
+      headers: z.record(z.string(), z.string()),
+      queryStrings: z.record(z.string(), z.string()),
+    })
+    .optional(),
+  maximumRetryAttempts: z.number().optional(),
+  maximumEventAgeInSeconds: z.number().optional(),
+  deadLetterQueueArn: z.string().optional(),
+});
+
 export type RuleTargetInput = z.infer<typeof ruleTargetSchema>;
 export type RuleTargetWithId = RuleTargetInput & { id: string };
 export type TargetInput = z.infer<typeof targetInputSchema>;
@@ -171,6 +208,24 @@ export function toRuleTarget(target: Target): RuleTarget {
     maximumRetryAttempts: target.RetryPolicy?.MaximumRetryAttempts ?? MAX_RETRY_ATTEMPTS,
     maximumEventAgeInSeconds: target.RetryPolicy?.MaximumEventAgeInSeconds ?? MAX_EVENT_AGE_SECONDS,
     deadLetterQueueArn: target.DeadLetterConfig?.Arn ?? null,
+  };
+}
+
+/** A stored target as an edit of it is sent, to compare the two. */
+export function toTargetSettings(target: Target): RuleTargetWithId {
+  const { id, arn, ...settings } = toRuleTarget(target);
+  return {
+    id,
+    arn,
+    roleArn: settings.roleArn ?? undefined,
+    input: settings.input ?? undefined,
+    sqsMessageGroupId: settings.sqsMessageGroupId ?? undefined,
+    kinesisPartitionKeyPath: settings.kinesisPartitionKeyPath ?? undefined,
+    ecsTask: settings.ecsTask ?? undefined,
+    http: settings.http ?? undefined,
+    maximumRetryAttempts: settings.maximumRetryAttempts,
+    maximumEventAgeInSeconds: settings.maximumEventAgeInSeconds,
+    deadLetterQueueArn: settings.deadLetterQueueArn ?? undefined,
   };
 }
 

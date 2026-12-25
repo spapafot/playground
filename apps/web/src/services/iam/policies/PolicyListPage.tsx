@@ -114,7 +114,9 @@ export function PolicyListPage() {
       selection: { trackBy: 'arn' },
     });
 
-  const selectedPolicy = collectionProps.selectedItems?.[0];
+  // The selection keeps the row as it was, so the policy is looked up in the current list
+  const selectedArn = collectionProps.selectedItems?.[0]?.arn;
+  const selectedPolicy = policies?.find(({ arn }) => arn === selectedArn);
   // AWS managed policies cannot be deleted
   const canDelete = selectedPolicy?.type === 'Customer managed';
   const deleteLockedReason = selectedPolicy && protectedReasons.policy(selectedPolicy.arn);

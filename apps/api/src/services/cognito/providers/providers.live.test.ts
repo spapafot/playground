@@ -1,13 +1,17 @@
 import {
+  AdminCreateUserCommand,
   CognitoIdentityProviderClient,
   CreateUserPoolCommand,
   DeleteUserPoolCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { CreateKeyCommand, KMSClient, ScheduleKeyDeletionCommand } from '@aws-sdk/client-kms';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../../test/live-lambda.js';
 import type { UserPoolDetail } from '../user-pool-mappers.js';
 import type {
   IdentityProviderDetail,
@@ -16,8 +20,6 @@ import type {
 
 const PREFIX = 'lc-cog-prov';
 const MINIMUM_PASSWORD_LENGTH = 12;
-const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-prov-live';
-const OTHER_FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-prov-live-2';
 const SAML_METADATA =
   '<?xml version="1.0"?><md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" ' +
   'entityID="https://idp.example.com"><md:IDPSSODescriptor ' +
@@ -154,6 +156,8 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       });
 
       expect(apple.providerDetails).toMatchObject({ team_id: 'TEAMID1234', key_id: 'KEYID12345' });
+      expect(apple.providerDetails).not.toHaveProperty('private_key');
+      expect(apple.storedSecrets).toEqual(['private_key']);
     });
 
     it('should create an OIDC provider with manual endpoints and identifiers', async () => {
@@ -222,9 +226,10 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       const google = await getProvider('Google');
       expect(google.providerDetails).toMatchObject({
         client_id: 'gid2',
-        client_secret: 'gsecret2',
         authorize_scopes: 'openid',
       });
+      expect(google.providerDetails).not.toHaveProperty('client_secret');
+      expect(google.storedSecrets).toEqual(['client_secret']);
       expect(google.providerDetails.token_url).toMatch(/^https:\/\/www\.googleapis\.com/);
       expect(google.attributeMapping).toEqual({ username: 'sub', name: 'name' });
     });
@@ -309,15 +314,45 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
   });
 
   describe('Lambda triggers', () => {
+    const lambda = createLiveLambdaHelpers(app);
+    const functionName = uniqueName(`${PREFIX}-fn`);
+    const otherFunctionName = uniqueName(`${PREFIX}-fn2`);
+    let functionArn = '';
+    let otherFunctionArn = '';
+    let kmsKeyArn = '';
+    const config = loadConfig();
+    const kms = new ClientFactory(config, new EmulatorConnection(config)).provider(
+      'cognito-live-kms',
+      (base) => new KMSClient(base),
+    );
+
+    beforeAll(async () => {
+      functionArn = await lambda.createLoggingFunction(functionName);
+      otherFunctionArn = await lambda.createLoggingFunction(otherFunctionName);
+      const { KeyMetadata } = await kms().send(new CreateKeyCommand({ Description: PREFIX }));
+      kmsKeyArn = KeyMetadata?.Arn ?? '';
+    }, LAMBDA_LIVE_TEST_TIMEOUT_MS);
+
+    afterAll(async () => {
+      await lambda.deleteLoggingFunction(functionName);
+      await lambda.deleteLoggingFunction(otherFunctionName);
+      await kms().send(
+        new ScheduleKeyDeletionCommand({ KeyId: kmsKeyArn, PendingWindowInDays: 7 }),
+      );
+    });
+
     it('should add a trigger and keep the other pool settings', async () => {
       const response = await send('PUT', '/lambda-triggers/PreSignUp', {
-        lambdaArn: FUNCTION_ARN,
+        lambdaArn: functionArn,
       });
 
       expect(response.status).toBe(204);
+      expect(await lambda.functionStatementIds(functionName)).toEqual([
+        `playground-cognito-${poolId}`,
+      ]);
       const pool = await getPool();
       expect(pool.lambdaTriggers).toEqual([
-        { trigger: 'PreSignUp', lambdaArn: FUNCTION_ARN, lambdaVersion: null },
+        { trigger: 'PreSignUp', lambdaArn: functionArn, lambdaVersion: null },
       ]);
       expect(pool.passwordPolicy.minimumLength).toBe(MINIMUM_PASSWORD_LENGTH);
       expect(pool.tags).toEqual({ team: 'providers' });
@@ -325,7 +360,7 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
 
     it('should add a V2 pre token generation trigger next to the first one', async () => {
       const response = await send('PUT', '/lambda-triggers/PreTokenGeneration', {
-        lambdaArn: FUNCTION_ARN,
+        lambdaArn: functionArn,
         lambdaVersion: 'V2_0',
       });
 
@@ -333,8 +368,8 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       const pool = await getPool();
       expect(pool.lambdaTriggers).toEqual(
         expect.arrayContaining([
-          { trigger: 'PreSignUp', lambdaArn: FUNCTION_ARN, lambdaVersion: null },
-          { trigger: 'PreTokenGenerationConfig', lambdaArn: FUNCTION_ARN, lambdaVersion: 'V2_0' },
+          { trigger: 'PreSignUp', lambdaArn: functionArn, lambdaVersion: null },
+          { trigger: 'PreTokenGenerationConfig', lambdaArn: functionArn, lambdaVersion: 'V2_0' },
         ]),
       );
       expect(pool.lambdaTriggers).toHaveLength(2);
@@ -342,7 +377,7 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
 
     it('should edit the pre token generation trigger to another function and V1', async () => {
       const response = await send('PUT', '/lambda-triggers/PreTokenGeneration', {
-        lambdaArn: OTHER_FUNCTION_ARN,
+        lambdaArn: otherFunctionArn,
         lambdaVersion: 'V1_0',
       });
 
@@ -350,14 +385,14 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       const pool = await getPool();
       expect(pool.lambdaTriggers).toContainEqual({
         trigger: 'PreTokenGenerationConfig',
-        lambdaArn: OTHER_FUNCTION_ARN,
+        lambdaArn: otherFunctionArn,
         lambdaVersion: 'V1_0',
       });
     });
 
     it('should refuse a pre token generation trigger without a version', async () => {
       const response = await send('PUT', '/lambda-triggers/PreTokenGeneration', {
-        lambdaArn: FUNCTION_ARN,
+        lambdaArn: functionArn,
       });
 
       expect(response.status).toBe(400);
@@ -369,9 +404,50 @@ describeLive('Cognito providers and Lambda triggers (live)', () => {
       expect(response.status).toBe(204);
       const pool = await getPool();
       expect(pool.lambdaTriggers).toEqual([
-        { trigger: 'PreSignUp', lambdaArn: FUNCTION_ARN, lambdaVersion: null },
+        { trigger: 'PreSignUp', lambdaArn: functionArn, lambdaVersion: null },
       ]);
       expect(pool.passwordPolicy.minimumLength).toBe(MINIMUM_PASSWORD_LENGTH);
+    });
+
+    it(
+      'should hand the code of a new user to a custom email sender',
+      async () => {
+        // Arrange
+        await send('DELETE', '/lambda-triggers/PreSignUp');
+        const saved = await send('PUT', '/lambda-triggers/CustomEmailSender', {
+          lambdaArn: functionArn,
+          kmsKeyArn,
+          loaded: [],
+          loadedKmsKeyArn: null,
+        });
+        expect(saved.status).toBe(204);
+
+        // Act
+        await client.send(
+          new AdminCreateUserCommand({
+            UserPoolId: poolId,
+            Username: 'sender@example.com',
+            DesiredDeliveryMediums: ['EMAIL'],
+            UserAttributes: [{ Name: 'email', Value: 'sender@example.com' }],
+          }),
+        );
+
+        // Assert
+        expect((await getPool()).lambdaKmsKeyId).toBe(kmsKeyArn);
+        expect(
+          await lambda.waitForLogMessage(functionName, 'CustomEmailSender_AdminCreateUser'),
+        ).toBe(true);
+      },
+      LAMBDA_LIVE_TEST_TIMEOUT_MS,
+    );
+
+    it('should refuse a function that does not exist', async () => {
+      const response = await send('PUT', '/lambda-triggers/PostConfirmation', {
+        lambdaArn: `${functionArn}-gone`,
+      });
+
+      expect(response.status).toBe(404);
+      expect((await getPool()).lambdaTriggers).toHaveLength(1);
     });
 
     it('should answer 404 when removing a trigger the pool does not have', async () => {

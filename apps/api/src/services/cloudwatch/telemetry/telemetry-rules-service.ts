@@ -12,6 +12,8 @@ import {
   type TelemetryType,
   UpdateTelemetryRuleCommand,
 } from '@aws-sdk/client-observabilityadmin';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertNotChangedByBoth, assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
 import {
   type LogDestinationSettings,
   type RuleDeliverySettings,
@@ -29,6 +31,16 @@ export interface TelemetryRuleSettings extends RuleDeliverySettings {
   destination: LogDestinationSettings | null;
   selectionCriteria: string;
 }
+
+/** Texts, lists and groups of settings, which a save replaces as a whole. */
+const REPLACED_FIELDS = [
+  'sourceTypes',
+  'selectionCriteria',
+  'logTypes',
+  'loadBalancerLogging',
+  'wafLogging',
+  'cloudTrailEventSelectors',
+] as const satisfies readonly (keyof TelemetryRuleSettings)[];
 
 export interface TelemetryRuleSummaryDto {
   name: string;
@@ -110,6 +122,46 @@ export function toTelemetryRule(
   };
 }
 
+/**
+ * What the user changed between `loaded`, the settings that the form was opened with, and
+ * `edited`, on top of the rule as it is now. The types of the resource and the telemetry say which
+ * other settings there are, so a new type takes them all from the form. It is refused when any of
+ * them was changed elsewhere, as is every edit when the type was.
+ */
+function mergeRuleEdit(
+  name: string,
+  current: TelemetryRuleSettings,
+  edited: TelemetryRuleSettings,
+  loaded: TelemetryRuleSettings | undefined,
+): TelemetryRuleSettings {
+  if (!loaded) return edited;
+  const subject = `The enablement rule ${name}`;
+  const edit = { current, edited, loaded };
+  if (!hasSameType(loaded, edited)) {
+    const everyField = Object.keys(edited) as Array<keyof TelemetryRuleSettings>;
+    assertNotChangedByBoth(subject, edit, [everyField]);
+    return edited;
+  }
+  if (!hasSameType(loaded, current)) throw changedSinceOpenedError(subject);
+  assertSameSwitch(subject, edit, 'destination');
+  if (current.destination && edited.destination && loaded.destination) {
+    assertNotChangedByBoth(
+      subject,
+      {
+        current: current.destination,
+        edited: edited.destination,
+        loaded: loaded.destination,
+      },
+      ['vpcFlowLogs'],
+    );
+  }
+  return mergeEdit(subject, edit, { units: REPLACED_FIELDS, nested: ['destination'] });
+}
+
+function hasSameType(first: TelemetryRuleSettings, second: TelemetryRuleSettings): boolean {
+  return first.resourceType === second.resourceType && first.telemetryType === second.telemetryType;
+}
+
 /** Enablement rules: telemetry rules of this account (the organization's rules are stubs). */
 export function createTelemetryRulesService(getClient: () => ObservabilityAdminClient) {
   async function getRule(name: string): Promise<TelemetryRuleDetail> {
@@ -136,8 +188,13 @@ export function createTelemetryRulesService(getClient: () => ObservabilityAdminC
       return getRule(name);
     },
 
-    async updateRule(name: string, settings: TelemetryRuleSettings): Promise<TelemetryRuleDetail> {
+    async updateRule(
+      name: string,
+      edited: TelemetryRuleSettings,
+      loaded?: TelemetryRuleSettings,
+    ): Promise<TelemetryRuleDetail> {
       const current = await getClient().send(new GetTelemetryRuleCommand({ RuleIdentifier: name }));
+      const settings = mergeRuleEdit(name, toSettings(current.TelemetryRule), edited, loaded);
       await getClient().send(
         new UpdateTelemetryRuleCommand({
           RuleIdentifier: name,

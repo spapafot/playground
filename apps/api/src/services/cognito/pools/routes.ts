@@ -17,9 +17,9 @@ import {
   listUserPoolTags,
   PROVISIONED_LIMIT_CATEGORIES,
   renameUserPool,
-  replaceUserPoolTags,
   setDeletionProtection,
   setFeaturePlan,
+  setUserPoolTags,
   setUpApplication,
 } from './pools-service.js';
 
@@ -70,6 +70,8 @@ const tagsSchema = z.object({
     .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
       message: `A user pool can have at most ${MAX_TAG_COUNT} tags`,
     }),
+  // The tags that the form was opened with
+  loaded: z.record(z.string(), z.string()).optional(),
 });
 const categoryParamSchema = z.object({ category: z.enum(PROVISIONED_LIMIT_CATEGORIES) });
 
@@ -89,7 +91,7 @@ export function createPoolsRoutes(context: CognitoContext): Hono {
       return c.json(result, HTTP_CREATED);
     })
     .delete('/user-pools/:poolId', validate('param', poolParamSchema), async (c) => {
-      await deleteUserPool(context.cognito(), c.req.valid('param').poolId);
+      await deleteUserPool(context.cognito(), context.wafv2(), c.req.valid('param').poolId);
       return c.body(null, 204);
     })
     .patch(
@@ -139,11 +141,8 @@ export function createPoolsRoutes(context: CognitoContext): Hono {
       validate('param', poolParamSchema),
       validate('json', tagsSchema),
       async (c) => {
-        await replaceUserPoolTags(
-          context.cognito(),
-          c.req.valid('param').poolId,
-          c.req.valid('json').tags,
-        );
+        const { tags, loaded } = c.req.valid('json');
+        await setUserPoolTags(context.cognito(), c.req.valid('param').poolId, tags, loaded);
         return c.body(null, 204);
       },
     )

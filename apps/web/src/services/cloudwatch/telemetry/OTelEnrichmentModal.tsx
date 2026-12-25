@@ -1,14 +1,16 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import {
   toSelectorRows,
   toSelectors,
@@ -16,8 +18,8 @@ import {
   validateSelectorRows,
   type SelectorRow,
 } from './otel-enrichment-form';
-import { useSetOTelEnrichment } from './telemetry-queries';
-import type { OTelEnrichment } from './telemetry-types';
+import { telemetryQueryKeys, useSetOTelEnrichment } from './telemetry-queries';
+import type { LoadedOTelEnrichment, OTelEnrichment } from './telemetry-types';
 
 interface SelectorEditorProps {
   label: string;
@@ -81,6 +83,15 @@ function SelectorEditor({ label, description, rows, errors, onChange }: Selector
   );
 }
 
+function loadedEnrichment({
+  status,
+  enableTagEnrichment,
+  includeFilters,
+  excludeFilters,
+}: OTelEnrichment): LoadedOTelEnrichment {
+  return { status, enableTagEnrichment, includeFilters, excludeFilters };
+}
+
 interface OTelEnrichmentModalProps {
   current: OTelEnrichment;
   onDismiss: () => void;
@@ -88,10 +99,14 @@ interface OTelEnrichmentModalProps {
 
 /** Turns OTel enrichment on, or changes its settings while it runs. */
 export function OTelEnrichmentModal({ current, onDismiss }: OTelEnrichmentModalProps) {
-  const isRunning = current.status === 'Running';
+  const { state, hasChanged, reloadAfter } = useLoadedState(
+    telemetryQueryKeys.otelEnrichment,
+    current,
+  );
+  // The dialog keeps its title and its buttons when enrichment is turned on or off elsewhere
+  const [isRunning] = useState(current.status === 'Running');
   const setEnrichment = useSetOTelEnrichment();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [enableTagEnrichment, setEnableTagEnrichment] = useState(
     isRunning ? current.enableTagEnrichment : true,
   );
@@ -106,13 +121,18 @@ export function OTelEnrichmentModal({ current, onDismiss }: OTelEnrichmentModalP
     setHasSubmitted(true);
     const rowErrors = [...validateSelectorRows(include), ...validateSelectorRows(exclude)];
     if (rowErrors.some((error) => error !== null) || tooManySelectors(include, exclude)) return;
+    const { status, ...loadedSettings } = loadedEnrichment(state);
+    const settings = {
+      enableTagEnrichment,
+      includeFilters: toSelectors(include),
+      excludeFilters: toSelectors(exclude),
+    };
+    if (status === 'Running' && isSameValue(settings, loadedSettings)) {
+      onDismiss();
+      return;
+    }
     setEnrichment.mutate(
-      {
-        running: true,
-        enableTagEnrichment,
-        includeFilters: toSelectors(include),
-        excludeFilters: toSelectors(exclude),
-      },
+      { running: true, ...settings, loaded: { status, ...loadedSettings } },
       {
         onSuccess: () => {
           notify({
@@ -121,29 +141,23 @@ export function OTelEnrichmentModal({ current, onDismiss }: OTelEnrichmentModalP
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to turn on OTel enrichment'),
+        onError: (error) => reloadAfter(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={isRunning ? 'Edit OTel enrichment' : 'Turn on OTel enrichment'}
+      saveLabel={isRunning ? 'Save changes' : 'Turn on'}
+      saving={setEnrichment.isPending}
+      error={saveFailure(
+        setEnrichment.error,
+        isRunning ? 'Failed to update OTel enrichment' : 'Failed to turn on OTel enrichment',
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setEnrichment.isPending} onClick={save}>
-              {isRunning ? 'Save changes' : 'Turn on'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <Checkbox
@@ -168,7 +182,12 @@ export function OTelEnrichmentModal({ current, onDismiss }: OTelEnrichmentModalP
           onChange={setExclude}
         />
         {countError !== null && <Box color="text-status-error">{countError}</Box>}
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="OTel enrichment">
+            Saving again turns it on with your settings.
+          </ChangedElsewhereAlert>
+        )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

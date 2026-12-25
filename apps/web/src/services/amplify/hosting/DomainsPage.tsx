@@ -272,9 +272,11 @@ function ManageSubdomainsDialog({
     (domains) => ({
       rows: subDomainDrafts(domains.find((domain) => domain.domainName === domainName)),
     }),
-    (before, current, reopened) => ({
-      rows: reapplySubDomains(before.rows, current.rows, reopened.rows),
-    }),
+    {
+      reapply: (before, current, reopened) => ({
+        rows: reapplySubDomains(before.rows, current.rows, reopened.rows),
+      }),
+    },
   );
   const [showErrors, setShowErrors] = useState(false);
   const branchList = branches.data ?? [];

@@ -46,7 +46,8 @@ const createLogGroupSchema = z.object({
 
 const retentionSchema = z.object({ retentionInDays: retentionInDays.nullable() });
 const deletionProtectionSchema = z.object({ enabled: z.boolean() });
-const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
+const tagMap = z.record(z.string().min(1), z.string());
+const tagsSchema = z.object({ tags: tagMap, loaded: tagMap.optional() });
 const createLogStreamSchema = z.object({ name: logStreamName });
 
 /** Query values arrive as text; times are epoch milliseconds. */
@@ -117,7 +118,7 @@ export function createLogsRoutes(service: LogsService) {
       },
     )
     .put('/log-groups/:name/tags', validate('json', tagsSchema), async (context) => {
-      await service.setTags(context.req.param('name'), context.req.valid('json').tags);
+      await service.setTags(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .get('/log-groups/:name/streams', validate('query', listLogStreamsQuery), async (context) =>

@@ -1,3 +1,4 @@
+import type { FieldTexts } from '../../../utils/edited-form';
 import { arnError } from './arn-error';
 
 const MAX_TASK_COUNT = 10;
@@ -65,6 +66,17 @@ export function buildEcsTask(draft: EcsTaskDraft): EcsTask {
     taskCount: Number(draft.taskCount.trim()),
     subnets: splitIds(draft.subnets),
     securityGroups: splitIds(draft.securityGroups),
+  };
+}
+
+export function describeEcsTask(draft: EcsTaskDraft): FieldTexts {
+  return {
+    'Task definition': draft.taskDefinitionArn,
+    Count: draft.taskCount,
+    'Launch type': draft.launchType ? LAUNCH_TYPE_LABELS[draft.launchType] : '',
+    Subnets: draft.subnets,
+    'Security groups': draft.securityGroups,
+    'Public IP address': draft.assignPublicIp ? 'Assigned' : '',
   };
 }
 

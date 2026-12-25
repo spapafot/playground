@@ -10,6 +10,7 @@ import {
   deleteIdentityProvider,
   getIdentityProvider,
   listIdentityProviders,
+  MAX_THUMBPRINTS,
   removeAudience,
   replaceSamlMetadata,
   setIdentityProviderTags,
@@ -23,7 +24,6 @@ const MIN_METADATA_LENGTH = 1000;
 const MAX_METADATA_LENGTH = 10_000_000;
 const MAX_URL_LENGTH = 255;
 const MAX_AUDIENCE_LENGTH = 255;
-const MAX_THUMBPRINTS = 5;
 const MAX_PRIVATE_KEY_LENGTH = 16_384;
 const PRIVATE_KEY_ID_LENGTH = 22;
 
@@ -66,6 +66,12 @@ const samlEncryptionSchema = z.object({
   removePrivateKey: z.string().length(PRIVATE_KEY_ID_LENGTH).optional(),
 });
 
+const thumbprintsSchema = z.object({
+  thumbprints: thumbprints.min(1),
+  /** The list that the dialog was opened with: only the difference is saved. */
+  loaded: z.array(z.string()).optional(),
+});
+
 /** Provider ARNs hold "/" and ":", so the web encodes them into one path segment. */
 export function createIdentityProviderRoutes(context: IamContext): Hono {
   return new Hono()
@@ -86,7 +92,7 @@ export function createIdentityProviderRoutes(context: IamContext): Hono {
       return c.body(null, 204);
     })
     .put('/identity-providers/:arn/tags', validate('json', tagsBodySchema), async (c) => {
-      await setIdentityProviderTags(context, c.req.param('arn'), c.req.valid('json').tags);
+      await setIdentityProviderTags(context, c.req.param('arn'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .put(
@@ -121,12 +127,9 @@ export function createIdentityProviderRoutes(context: IamContext): Hono {
       await removeAudience(context, c.req.param('arn'), c.req.param('audience'));
       return c.body(null, 204);
     })
-    .put(
-      '/identity-providers/:arn/thumbprints',
-      validate('json', z.object({ thumbprints: thumbprints.min(1) })),
-      async (c) => {
-        await setThumbprints(context, c.req.param('arn'), c.req.valid('json').thumbprints);
-        return c.body(null, 204);
-      },
-    );
+    .put('/identity-providers/:arn/thumbprints', validate('json', thumbprintsSchema), async (c) => {
+      const { thumbprints: edited, loaded } = c.req.valid('json');
+      await setThumbprints(context, c.req.param('arn'), edited, loaded);
+      return c.body(null, 204);
+    });
 }

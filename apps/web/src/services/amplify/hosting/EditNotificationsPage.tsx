@@ -182,9 +182,11 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
     hostingQueryKeys.notifications(appId),
     openedWith,
     (notifications) => ({ rows: initialRows(notifications) }),
-    (opened, current, reopened) => ({
-      rows: reapplyRows(opened.rows, current.rows, reopened.rows),
-    }),
+    {
+      reapply: (opened, current, reopened) => ({
+        rows: reapplyRows(opened.rows, current.rows, reopened.rows),
+      }),
+    },
   );
   const [showErrors, setShowErrors] = useState(false);
 

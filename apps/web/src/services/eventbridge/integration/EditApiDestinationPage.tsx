@@ -1,16 +1,21 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
-  type ApiDestinationFormValues,
   apiDestinationToFormValues,
   buildApiDestinationSettings,
+  describeApiDestination,
+  reapplyApiDestinationEdits,
 } from './api-destination-form-model';
 import { ApiDestinationForm } from './ApiDestinationForm';
-import { useApiDestination, useUpdateApiDestination } from './integration-queries';
+import { integrationKeys, useApiDestination, useUpdateApiDestination } from './integration-queries';
 import type { ApiDestinationDetail } from './integration-types';
 import { useDestinationConnection } from './use-destination-connection';
 
@@ -18,30 +23,47 @@ function EditForm({ destination }: { destination: ApiDestinationDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const connection = useDestinationConnection();
   const updateApiDestination = useUpdateApiDestination(destination.name);
-  // Read once: a refetch after saving must not reset what the user is editing
-  const [initialValues] = useState(() => apiDestinationToFormValues(destination));
+  const { opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
+    integrationKeys.apiDestination(destination.name),
+    destination,
+    apiDestinationToFormValues,
+    { reapply: reapplyApiDestinationEdits, describe: describeApiDestination },
+  );
+  const connection = useDestinationConnection(change);
   const openDetails = () => navigate(eventbridgePaths.apiDestination(destination.name));
 
-  async function save(values: ApiDestinationFormValues): Promise<void> {
+  async function save(): Promise<void> {
     const connectionArn = await connection.resolveConnectionArn(values);
     if (connectionArn === null) return;
-    updateApiDestination.mutate(buildApiDestinationSettings(values, connectionArn), {
+    const settings = buildApiDestinationSettings(values, connectionArn);
+    const loaded = buildApiDestinationSettings(opened, opened.connectionArn);
+    if (isSameValue(settings, loaded)) {
+      openDetails();
+      return;
+    }
+    const edit = { ...settings, loaded };
+    updateApiDestination.mutate(edit, {
       onSuccess: () => {
         notify({ type: 'success', content: `API destination ${destination.name} was saved.` });
         openDetails();
       },
-      onError: (error) => reportError(error, 'Failed to save API destination'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save API destination');
+      },
     });
   }
 
   return (
     <ApiDestinationForm
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
       isEdit
+      notice={
+        hasChanged && <ChangedFieldsAlert setting="The API destination" replaced={replaced} />
+      }
       isSaving={connection.isPending || updateApiDestination.isPending}
-      onSubmit={(values) => void save(values)}
+      onSubmit={() => void save()}
       onCancel={openDetails}
     />
   );
@@ -52,7 +74,8 @@ export function EditApiDestinationPage() {
   const query = useApiDestination(name);
 
   // The form brings its own heading
-  if (query.data) return <EditForm destination={query.data} />;
+  const destination = freshData(query);
+  if (destination) return <EditForm destination={destination} />;
   return (
     <ResourcePage
       resourceType="API destination"
@@ -61,7 +84,7 @@ export function EditApiDestinationPage() {
       backHref={eventbridgePaths.apiDestinations}
       backText="API destinations"
     >
-      {() => null}
+      {() => <LoadingState text="Loading API destination" />}
     </ResourcePage>
   );
 }

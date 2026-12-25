@@ -110,6 +110,11 @@ export function isAnomalyComparisonOperator(value: string): value is AnomalyComp
   return ANOMALY_COMPARISON_OPERATORS.some((operator) => operator.value === value);
 }
 
+/** "Lower than the band", as the condition of an anomaly detection alarm is called in the form. */
+export function anomalyConditionLabel(operator: AnomalyComparisonOperator): string {
+  return ANOMALY_COMPARISON_OPERATORS.find(({ value }) => value === operator)?.label ?? operator;
+}
+
 export function comparisonSymbol(operator: string): string {
   return COMPARISON_OPERATORS.find((candidate) => candidate.value === operator)?.symbol ?? operator;
 }

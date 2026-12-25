@@ -19,7 +19,7 @@ import {
   toS3Tags,
   type TagMap,
 } from '../shared/s3-area-common.js';
-import { applyTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { applyTagsChange, type TagsChange } from '../../shared/save-tags.js';
 import {
   readDashboardSettings,
   toStorageLensConfiguration,

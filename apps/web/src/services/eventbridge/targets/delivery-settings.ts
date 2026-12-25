@@ -1,3 +1,4 @@
+import type { FieldTexts } from '../../../utils/edited-form';
 import { arnError } from './arn-error';
 
 const SECONDS_PER_MINUTE = 60;
@@ -69,6 +70,15 @@ export function validateDeliverySettings(draft: DeliverySettingsDraft): Delivery
     if (queueError) errors.deadLetterQueueArn = queueError;
   }
   return errors;
+}
+
+export function describeDelivery(draft: DeliverySettingsDraft): FieldTexts {
+  const age = readAgeMinutes(draft);
+  return {
+    'Maximum age of event': age === null ? '' : formatEventAge(age * SECONDS_PER_MINUTE),
+    'Retry attempts': draft.retryAttempts,
+    'Dead-letter queue': draft.usesDeadLetterQueue ? draft.deadLetterQueueArn : '',
+  };
 }
 
 /** Call it only with a draft that has no errors. */

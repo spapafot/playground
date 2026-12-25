@@ -1,10 +1,12 @@
 import { API_BASE_PATH, request } from '../../../api/client';
+import type { TagsChange } from '../eventbridge-types';
 import type {
   CodeBindingLanguage,
   CodeBindingStatus,
   CreateRegistryInput,
   CreateSchemaInput,
   RegistryDetail,
+  RegistrySettings,
   RegistrySummary,
   SchemaDetail,
   SchemaSummary,
@@ -47,11 +49,13 @@ export const schemasApi = {
   createRegistry: (input: CreateRegistryInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(REGISTRIES_PATH, { method: 'POST', body: input }),
 
-  updateRegistry: (registryName: string, description: string | undefined): Promise<void> =>
-    request<void>(registryPath(registryName), { method: 'PUT', body: { description } }),
-
-  setRegistryTags: (registryName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${registryPath(registryName)}/tags`, { method: 'PUT', body: { tags } }),
+  /** Saves what changed since `loaded`. */
+  updateRegistry: (
+    registryName: string,
+    settings: RegistrySettings,
+    loaded: RegistrySettings,
+  ): Promise<void> =>
+    request<void>(registryPath(registryName), { method: 'PUT', body: { ...settings, loaded } }),
 
   deleteRegistry: (registryName: string): Promise<void> =>
     request<void>(registryPath(registryName), { method: 'DELETE' }),
@@ -90,15 +94,8 @@ export const schemasApi = {
       body: input,
     }),
 
-  setSchemaTags: (
-    registryName: string,
-    schemaName: string,
-    tags: Record<string, string>,
-  ): Promise<void> =>
-    request<void>(`${schemaPath(registryName, schemaName)}/tags`, {
-      method: 'PUT',
-      body: { tags },
-    }),
+  setSchemaTags: (registryName: string, schemaName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${schemaPath(registryName, schemaName)}/tags`, { method: 'PUT', body: change }),
 
   deleteSchema: (registryName: string, schemaName: string): Promise<void> =>
     request<void>(schemaPath(registryName, schemaName), { method: 'DELETE' }),
