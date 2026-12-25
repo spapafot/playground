@@ -16,6 +16,7 @@ import {
   UpdateBucketCommand,
 } from '@aws-sdk/client-lightsail';
 import type { MetricPoint, MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -99,10 +100,11 @@ export interface CreateBucketInput {
 }
 
 export interface UpdateBucketInput {
-  accessRules?: BucketAccessRules;
+  accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
-  /** Replaces the whole list; an empty list removes every account. */
   readonlyAccessAccounts?: string[];
+  /** The accounts that the edit started from. Without them the list replaces the current one. */
+  loaded?: { readonlyAccessAccounts: string[] };
 }
 
 export interface MetricWindow {
@@ -243,17 +245,26 @@ export async function deleteBucket(
     .send(new DeleteBucketCommand({ bucketName, forceDelete: forceDelete || undefined }));
 }
 
+/** UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list. */
 export async function updateBucket(
   context: LightsailContext,
   bucketName: string,
-  changes: UpdateBucketInput,
+  { loaded, ...changes }: UpdateBucketInput,
 ): Promise<void> {
+  const readonlyAccessAccounts =
+    changes.readonlyAccessAccounts && loaded
+      ? applyListEdit(
+          (await getBucket(context, bucketName)).readonlyAccessAccounts,
+          loaded.readonlyAccessAccounts,
+          changes.readonlyAccessAccounts,
+        )
+      : changes.readonlyAccessAccounts;
   await context.lightsail().send(
     new UpdateBucketCommand({
       bucketName,
       accessRules: changes.accessRules,
       versioning: changes.versioning,
-      readonlyAccessAccounts: changes.readonlyAccessAccounts,
+      readonlyAccessAccounts,
     }),
   );
 }

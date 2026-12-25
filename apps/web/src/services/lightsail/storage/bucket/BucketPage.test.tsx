@@ -276,8 +276,36 @@ describe('BucketPage', () => {
         await screen.findByText(`Saved the access permissions of ${NAME}.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { accessRules: { getObject: 'public', allowPublicOverrides: false } },
+        { accessRules: { getObject: 'public' } },
       ]);
+    });
+
+    it('should save only the access rule that the user changed', async () => {
+      // Arrange
+      let bucket = testBucket();
+      const fetchMock = mockBucketPage(testBucket(), {
+        [bucketApi(NAME)]: () => ({ body: { bucket } }),
+        [`PATCH ${bucketApi(NAME)}`]: () => {
+          bucket = testBucket({ accessRules: { getObject: 'public', allowPublicOverrides: true } });
+          return { status: 204 };
+        },
+      });
+      const user = await openTab('Permissions');
+
+      // Act
+      await user.click(await screen.findByRole('checkbox', { name: /Allow individual objects/ }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Saved the access permissions of ${NAME}.`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        { accessRules: { allowPublicOverrides: true } },
+      ]);
+      // The bucket was made public elsewhere meanwhile, which the section shows after the save
+      expect(screen.getByRole('radio', { name: /All objects are public/ })).toBeChecked();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
     it('should show a new access key secret once and forget it on close', async () => {
@@ -405,7 +433,7 @@ describe('BucketPage', () => {
         await screen.findByText('Gave the account 123456789012 read-only access.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { readonlyAccessAccounts: ['123456789012'] },
+        { readonlyAccessAccounts: ['123456789012'], loaded: { readonlyAccessAccounts: [] } },
       ]);
     });
   });

@@ -7,15 +7,16 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { InstanceSelect } from '../../components/InstanceSelect';
+import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useSetResourceAccess, useUpdateBucket } from '../storage-queries';
-import type { BucketAccessRules, BucketResourceAccess, BucketSummary } from '../storage-types';
+import type { BucketResourceAccess, BucketSummary } from '../storage-types';
 import { AccessKeysSection } from './AccessKeysSection';
 
 const ACCOUNT_ID_PATTERN = /^\d{12}$/;
@@ -24,25 +25,25 @@ const MAX_READONLY_ACCOUNTS = 10;
 const ACCESS_STATES = new Set(['running', 'stopped']);
 
 function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
-  const [draft, setDraft] = useState<BucketAccessRules>(bucket.accessRules);
+  const {
+    values: draft,
+    change,
+    changes,
+    isChanged,
+    markSaved,
+  } = useStoredForm(bucket.accessRules);
   const updateBucket = useUpdateBucket();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const isChanged =
-    draft.getObject !== bucket.accessRules.getObject ||
-    draft.allowPublicOverrides !== bucket.accessRules.allowPublicOverrides;
-
-  // A refetch after the save shows the stored rules again
-  useEffect(() => {
-    setDraft(bucket.accessRules);
-  }, [bucket.accessRules]);
 
   function save(): void {
     updateBucket.mutate(
-      { name: bucket.name, changes: { accessRules: draft } },
+      { name: bucket.name, changes: { accessRules: changes } },
       {
-        onSuccess: () =>
-          notify({ type: 'success', content: `Saved the access permissions of ${bucket.name}.` }),
+        onSuccess: () => {
+          markSaved(draft);
+          notify({ type: 'success', content: `Saved the access permissions of ${bucket.name}.` });
+        },
         onError: (error) => reportError(error, `Failed to save the access of ${bucket.name}`),
       },
     );
@@ -74,11 +75,12 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
           ariaLabel="Bucket access"
           value={draft.getObject}
           onChange={({ detail }) =>
-            setDraft({
-              getObject: detail.value === 'public' ? 'public' : 'private',
-              // Overrides only apply to a private bucket
-              allowPublicOverrides: detail.value === 'public' ? false : draft.allowPublicOverrides,
-            })
+            change(
+              detail.value === 'public'
+                ? // Overrides only apply to a private bucket
+                  { getObject: 'public', allowPublicOverrides: false }
+                : { getObject: 'private' },
+            )
           }
           items={[
             {
@@ -98,9 +100,7 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
           <FormField label="Individual object access">
             <Checkbox
               checked={draft.allowPublicOverrides}
-              onChange={({ detail }) =>
-                setDraft({ ...draft, allowPublicOverrides: detail.checked })
-              }
+              onChange={({ detail }) => change({ allowPublicOverrides: detail.checked })}
               description="Lets you make individual objects public (read-only) while the bucket stays private."
             >
               Allow individual objects to be made public
@@ -246,7 +246,10 @@ function CrossAccountSection({ bucket }: { bucket: BucketSummary }) {
 
   function save(readonlyAccessAccounts: string[], message: string, onDone: () => void): void {
     updateBucket.mutate(
-      { name: bucket.name, changes: { readonlyAccessAccounts } },
+      {
+        name: bucket.name,
+        changes: { readonlyAccessAccounts, loaded: { readonlyAccessAccounts: accounts } },
+      },
       {
         onSuccess: () => {
           notify({ type: 'success', content: message });
