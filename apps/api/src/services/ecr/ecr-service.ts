@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import {
   BatchDeleteImageCommand,
@@ -22,6 +21,7 @@ import {
   paginateDescribeImages,
   paginateDescribeRepositories,
 } from '@aws-sdk/client-ecr';
+import { type SessionFiles, sessionFiles } from '../../emulator/session-files.js';
 import { getResourceMetrics, type MetricSeries, type MetricWindow } from '../shared/metric-data.js';
 import { diffTags } from '../shared/tags.js';
 
@@ -116,13 +116,10 @@ export interface DeleteImagesResult {
 }
 
 /** What the push commands need: the registry and the emulator's own CLI files. */
-export interface RegistryInfo {
+export interface RegistryInfo extends SessionFiles {
   host: string;
   endpoint: string;
   region: string;
-  configFile: string;
-  credentialsFile: string;
-  caFile: string;
 }
 
 export interface EcrServiceOptions {
@@ -209,10 +206,6 @@ export function toSdkTagMutability(input: TagMutabilityInput) {
       filter,
     })),
   };
-}
-
-function toForwardSlashes(filePath: string): string {
-  return filePath.replaceAll('\\', '/');
 }
 
 function isPolicyNotFound(error: unknown): boolean {
@@ -434,14 +427,11 @@ export function createEcrService(options: EcrServiceOptions) {
   }
 
   function getRegistry(): RegistryInfo {
-    const sessionDirectory = options.emulatorSessionDirectory;
     return {
       host: registryHost,
       endpoint: options.emulatorEndpoint,
       region: options.region,
-      configFile: toForwardSlashes(path.join(sessionDirectory, 'config')),
-      credentialsFile: toForwardSlashes(path.join(sessionDirectory, 'emulator_credentials')),
-      caFile: toForwardSlashes(path.join(sessionDirectory, 'ca.pem')),
+      ...sessionFiles(options.emulatorSessionDirectory),
     };
   }
 

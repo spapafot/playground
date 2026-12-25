@@ -4,6 +4,8 @@ export interface Health {
   status: ConnectionStatus;
   endpoint: string;
   region: string;
+  /** The emulator's CA certificate on this computer, for the commands that a page shows. */
+  caFile: string;
   accountId: string | null;
   error: string | null;
 }
