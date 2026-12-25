@@ -39,6 +39,14 @@ export interface OAuthClient extends OAuthClientSummary {
   authorizationServerMetadata: AuthorizationServerMetadata | null;
   callbackUrl: string | null;
   clientSecretArn: string | null;
+  /** MANAGED, or EXTERNAL for a secret that the user keeps in Secrets Manager. */
+  clientSecretSource: string | null;
+  /** The key of an external secret that holds the client secret. */
+  clientSecretJsonKey: string | null;
+  /** False when a save can leave the secret out: an external one, or a client without one. */
+  needsClientSecret: boolean;
+  /** Settings of a custom provider that no form has, by their SDK name. */
+  otherSettings: string[];
 }
 
 export interface OAuthClientConfigInput {
@@ -56,6 +64,21 @@ export interface OAuthClientConfigInput {
 
 export interface CreateOAuthClientInput extends OAuthClientConfigInput {
   name: string;
+}
+
+/** The client ID, the secret and the provider belong together, so a save sends all of them. */
+export interface UpdateOAuthClientInput extends Omit<
+  OAuthClientConfigInput,
+  'vendor' | 'clientId' | 'clientSecret'
+> {
+  /** An OAuthVendor, or the vendor that the client already has. */
+  vendor: string;
+  /** Left out for a custom provider that has none. */
+  clientId?: string;
+  /** Left out for a client that keeps its secret. */
+  clientSecret?: string;
+  /** From the client that the form was opened with. */
+  loaded: Pick<OAuthClient, 'updatedAt'>;
 }
 
 export type TokenVaultKeyType = 'ServiceManagedKey' | 'CustomerManagedKey';

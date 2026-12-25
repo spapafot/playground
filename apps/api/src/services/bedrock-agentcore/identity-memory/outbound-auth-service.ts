@@ -1,5 +1,8 @@
 import {
   CreateOauth2CredentialProviderCommand,
+  type CredentialProviderVendorType,
+  type CustomOauth2ProviderConfigInput,
+  type CustomOauth2ProviderConfigOutput,
   DeleteOauth2CredentialProviderCommand,
   GetOauth2CredentialProviderCommand,
   type GetOauth2CredentialProviderResponse,
@@ -13,8 +16,13 @@ import {
   SetTokenVaultCMKCommand,
   UpdateOauth2CredentialProviderCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { withoutKeys } from '../shared/without-keys.js';
 import { listOf, toIsoString } from './identity-memory-format.js';
+
+const HTTP_BAD_REQUEST = 400;
+const DISCOVERY_PATH = /\/\.well-known\/openid-configuration$/;
 
 /** The vendors with their own configuration member, plus Custom (discovery URL or metadata). */
 export const OAUTH_VENDORS = [
@@ -56,6 +64,14 @@ export interface OAuthClientDto extends OAuthClientSummaryDto {
   authorizationServerMetadata: AuthorizationServerMetadataDto | null;
   callbackUrl: string | null;
   clientSecretArn: string | null;
+  /** MANAGED, or EXTERNAL for a secret that the user keeps in Secrets Manager. */
+  clientSecretSource: string | null;
+  /** The key of an external secret that holds the client secret. */
+  clientSecretJsonKey: string | null;
+  /** False when a save can leave the secret out: an external one, or a client without one. */
+  needsClientSecret: boolean;
+  /** Settings of a custom provider without a field of their own, by their SDK name. */
+  otherSettings: string[];
 }
 
 export interface AuthorizationServerMetadataInput {
@@ -79,6 +95,21 @@ export interface CreateOAuthClientInput extends OAuthClientConfigInput {
   name: string;
 }
 
+/** The client ID, the secret and the provider belong together, so a save sends all of them. */
+export interface UpdateOAuthClientInput extends Omit<
+  OAuthClientConfigInput,
+  'vendor' | 'clientId' | 'clientSecret'
+> {
+  /** One of OAUTH_VENDORS, or the vendor that the client already has. */
+  vendor: string;
+  /** Only a custom provider can do without one. */
+  clientId?: string;
+  /** Left out for a client that keeps its secret (see needsClientSecret). */
+  clientSecret?: string;
+  /** From the client that the page was opened with. Every save gives a client a new date. */
+  loaded?: { updatedAt: string | null };
+}
+
 export interface TokenVaultDto {
   id: string;
   keyType: string | null;
@@ -91,12 +122,14 @@ export interface SetTokenVaultKeyInput {
   kmsKeyArn?: string;
 }
 
-interface ConfigOutputMember {
-  clientId?: string;
-  oauthDiscovery?: Oauth2Discovery;
-}
+type ConfigOutputMember = Partial<CustomOauth2ProviderConfigOutput>;
 
-/** Every vendor member of the output union has the same shape: a client id and the discovery. */
+/** These prove who the client is without a client secret. */
+const METHODS_WITHOUT_SECRET: readonly string[] = ['PRIVATE_KEY_JWT', 'AWS_IAM_ID_TOKEN_JWT'];
+/** The authorization server metadata that has no field of its own. */
+const OTHER_METADATA_KEYS = ['responseTypes', 'tokenEndpointAuthMethods'] as const;
+
+/** Every vendor member of the output union has a client id and the discovery; Custom has more. */
 function readConfigOutput(output: Oauth2ProviderConfigOutput | undefined): ConfigOutputMember {
   if (!output) return {};
   const member = Object.entries(output).find(([key]) => key !== '$unknown')?.[1];
@@ -126,6 +159,33 @@ export function toOAuthClientSummaryDto(item: Oauth2CredentialProviderItem): OAu
   };
 }
 
+function hasExternalSecret(client: GetOauth2CredentialProviderResponse): boolean {
+  return client.clientSecretSource === 'EXTERNAL';
+}
+
+function needsClientSecret(
+  client: GetOauth2CredentialProviderResponse,
+  config: ConfigOutputMember,
+): boolean {
+  const method = config.clientAuthenticationMethod ?? '';
+  return !hasExternalSecret(client) && !METHODS_WITHOUT_SECRET.includes(method);
+}
+
+/** What a custom provider holds besides the client ID and its authorization server. */
+function customSettings(config: ConfigOutputMember) {
+  return withoutKeys(config, ['clientId', 'oauthDiscovery']);
+}
+
+function otherSettingNames(config: ConfigOutputMember): string[] {
+  const metadata = config.oauthDiscovery?.authorizationServerMetadata;
+  return [
+    ...Object.entries(customSettings(config))
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key),
+    ...OTHER_METADATA_KEYS.filter((key) => listOf(metadata?.[key]).length > 0),
+  ];
+}
+
 export function toOAuthClientDto(response: GetOauth2CredentialProviderResponse): OAuthClientDto {
   const config = readConfigOutput(response.oauth2ProviderConfigOutput);
   return {
@@ -141,19 +201,51 @@ export function toOAuthClientDto(response: GetOauth2CredentialProviderResponse):
     authorizationServerMetadata: toMetadataDto(config.oauthDiscovery),
     callbackUrl: response.callbackUrl ?? null,
     clientSecretArn: response.clientSecretArn?.secretArn ?? null,
+    clientSecretSource: response.clientSecretSource ?? null,
+    clientSecretJsonKey: response.clientSecretJsonKey ?? null,
+    needsClientSecret: needsClientSecret(response, config),
+    otherSettings: otherSettingNames(config),
   };
 }
 
-function customDiscovery(input: OAuthClientConfigInput): Oauth2Discovery {
+type ProviderInput = Omit<UpdateOAuthClientInput, 'loaded'>;
+type ClientSecretMembers = Pick<
+  CustomOauth2ProviderConfigInput,
+  'clientSecret' | 'clientSecretConfig' | 'clientSecretSource'
+>;
+
+function customDiscovery(input: ProviderInput, stored?: Oauth2Discovery): Oauth2Discovery {
   if (input.authorizationServerMetadata) {
-    return { authorizationServerMetadata: input.authorizationServerMetadata };
+    return {
+      authorizationServerMetadata: {
+        ...stored?.authorizationServerMetadata,
+        ...input.authorizationServerMetadata,
+      },
+    };
   }
   return { discoveryUrl: input.discoveryUrl ?? '' };
 }
 
+/** The authorization server of a vendor without a member of its own, as Get answered it. */
+function includedServer(discovery: Oauth2Discovery | undefined) {
+  const metadata = discovery?.authorizationServerMetadata;
+  if (!metadata) return { issuer: discovery?.discoveryUrl?.replace(DISCOVERY_PATH, '') };
+  return {
+    issuer: metadata.issuer,
+    authorizationEndpoint: metadata.authorizationEndpoint,
+    tokenEndpoint: metadata.tokenEndpoint,
+  };
+}
+
 /** The configuration member the vendor needs; another member answers 400. */
-export function toProviderConfigInput(input: OAuthClientConfigInput): Oauth2ProviderConfigInput {
-  const credentials = { clientId: input.clientId, clientSecret: input.clientSecret };
+function toProviderConfigInput(
+  input: ProviderInput,
+  secret: ClientSecretMembers,
+  /** The configuration that is changed: what a form does not have stays in it. */
+  stored: ConfigOutputMember = {},
+): Oauth2ProviderConfigInput {
+  // The emulator refuses a missing client ID where a vendor needs one
+  const credentials = { clientId: input.clientId, ...secret };
   switch (input.vendor) {
     case 'GoogleOauth2':
       return { googleOauth2ProviderConfig: credentials };
@@ -171,9 +263,43 @@ export function toProviderConfigInput(input: OAuthClientConfigInput): Oauth2Prov
       return { linkedinOauth2ProviderConfig: credentials };
     case 'CustomOauth2':
       return {
-        customOauth2ProviderConfig: { ...credentials, oauthDiscovery: customDiscovery(input) },
+        customOauth2ProviderConfig: {
+          ...customSettings(stored),
+          ...credentials,
+          oauthDiscovery: customDiscovery(input, stored.oauthDiscovery),
+        },
+      };
+    default:
+      return {
+        includedOauth2ProviderConfig: { ...credentials, ...includedServer(stored.oauthDiscovery) },
       };
   }
+}
+
+function invalidInput(message: string): Error {
+  return Object.assign(new Error(message), {
+    name: 'ValidationException',
+    $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
+  });
+}
+
+/** An update without a secret stores an empty one, so a managed secret must be entered again. */
+function toUpdatedSecret(
+  input: UpdateOAuthClientInput,
+  stored: GetOauth2CredentialProviderResponse | null,
+): ClientSecretMembers {
+  if (input.clientSecret) return { clientSecret: input.clientSecret };
+  if (stored && hasExternalSecret(stored)) {
+    return {
+      clientSecretSource: 'EXTERNAL',
+      clientSecretConfig: {
+        secretId: stored.clientSecretArn?.secretArn,
+        jsonKey: stored.clientSecretJsonKey,
+      },
+    };
+  }
+  if (stored && !toOAuthClientDto(stored).needsClientSecret) return {};
+  throw invalidInput('Enter the client secret. AgentCore does not keep the one it has.');
 }
 
 export async function listOAuthClients(
@@ -208,23 +334,35 @@ export async function createOAuthClient(
     new CreateOauth2CredentialProviderCommand({
       name: input.name,
       credentialProviderVendor: input.vendor,
-      oauth2ProviderConfigInput: toProviderConfigInput(input),
+      oauth2ProviderConfigInput: toProviderConfigInput(input, { clientSecret: input.clientSecret }),
     }),
   );
   return getOAuthClient(context, input.name);
 }
 
-/** UpdateOauth2CredentialProvider takes the whole configuration, the secret included. */
+/** UpdateOauth2CredentialProvider clears what it is not sent, the secret included. */
 export async function updateOAuthClient(
   context: AgentCoreContext,
   name: string,
-  input: OAuthClientConfigInput,
+  input: UpdateOAuthClientInput,
 ): Promise<OAuthClientDto> {
+  const current = await context.control().send(new GetOauth2CredentialProviderCommand({ name }));
+  const isSameVendor = input.vendor === current.credentialProviderVendor;
+  if (!isSameVendor && !(OAUTH_VENDORS as readonly string[]).includes(input.vendor)) {
+    throw invalidInput(`${input.vendor} is not a provider that this client can change to.`);
+  }
+  assertLoadedState(`OAuth client ${name}`, input.loaded, {
+    updatedAt: toIsoString(current.lastUpdatedTime),
+  });
   await context.control().send(
     new UpdateOauth2CredentialProviderCommand({
       name,
-      credentialProviderVendor: input.vendor,
-      oauth2ProviderConfigInput: toProviderConfigInput(input),
+      credentialProviderVendor: input.vendor as CredentialProviderVendorType,
+      oauth2ProviderConfigInput: toProviderConfigInput(
+        input,
+        toUpdatedSecret(input, isSameVendor ? current : null),
+        isSameVendor ? readConfigOutput(current.oauth2ProviderConfigOutput) : {},
+      ),
     }),
   );
   return getOAuthClient(context, name);

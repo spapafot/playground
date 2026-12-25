@@ -4,13 +4,17 @@ import {
   type CreateAgentRuntimeRequest,
   CreateGatewayCommand,
   type CreateGatewayRequest,
+  CreateOauth2CredentialProviderCommand,
   type CustomClaimValidationType,
+  type CustomOauth2ProviderConfigInput,
   DeleteAgentRuntimeCommand,
   DeleteAgentRuntimeEndpointCommand,
   DeleteGatewayCommand,
+  DeleteOauth2CredentialProviderCommand,
   GetAgentRuntimeCommand,
   GetAgentRuntimeEndpointCommand,
   GetGatewayCommand,
+  GetOauth2CredentialProviderCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
@@ -21,6 +25,7 @@ import {
   underscoreName,
   waitFor,
 } from './agentcore-live-helpers.js';
+import type { OAuthClientDto } from './identity-memory/outbound-auth-service.js';
 import type { GatewayDto } from './tools/gateways-service.js';
 
 const HTTP_OK = 200;
@@ -233,6 +238,71 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
         expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
       } finally {
         await control.send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }));
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the settings of a custom OAuth client and refuse an outdated save',
+    async () => {
+      // Arrange
+      const control = liveControlClient();
+      const name = uniqueName('lc-ac-saves');
+      const metadata = {
+        issuer: 'https://idp.example.com',
+        authorizationEndpoint: 'https://idp.example.com/authorize',
+        tokenEndpoint: 'https://idp.example.com/token',
+      };
+      const hiddenMetadata = {
+        responseTypes: ['code'],
+        tokenEndpointAuthMethods: ['client_secret_post'],
+      };
+      const settings: Partial<CustomOauth2ProviderConfigInput> = {
+        clientAuthenticationMethod: 'CLIENT_SECRET_POST',
+        onBehalfOfTokenExchangeConfig: { grantType: 'TOKEN_EXCHANGE' },
+        tokenRefreshConfig: { refreshBeforeExpirySeconds: 120 },
+      };
+      await control.send(
+        new CreateOauth2CredentialProviderCommand({
+          name,
+          credentialProviderVendor: 'CustomOauth2',
+          oauth2ProviderConfigInput: {
+            customOauth2ProviderConfig: {
+              clientId: 'client-1',
+              clientSecret: 'first-secret',
+              oauthDiscovery: { authorizationServerMetadata: { ...metadata, ...hiddenMetadata } },
+              ...settings,
+            },
+          },
+        }),
+      );
+      const path = `/oauth2-credential-providers/${name}`;
+      const edited = {
+        vendor: 'CustomOauth2',
+        clientId: 'client-2',
+        clientSecret: 'second-secret',
+        authorizationServerMetadata: metadata,
+      };
+      try {
+        const { updatedAt } = (await sendLive(path)).body?.credentialProvider as OAuthClientDto;
+
+        // Act
+        const saved = await sendLive(path, 'PUT', { ...edited, loaded: { updatedAt } });
+        const after = await control.send(new GetOauth2CredentialProviderCommand({ name }));
+        const refused = await sendLive(path, 'PUT', { ...edited, loaded: { updatedAt } });
+
+        // Assert
+        expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+        expect(after.oauth2ProviderConfigOutput?.customOauth2ProviderConfig).toMatchObject({
+          clientId: 'client-2',
+          oauthDiscovery: { authorizationServerMetadata: { ...metadata, ...hiddenMetadata } },
+          ...settings,
+        });
+        expect(refused.status).toBe(HTTP_CONFLICT);
+        expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      } finally {
+        await control.send(new DeleteOauth2CredentialProviderCommand({ name }));
       }
     },
     TEST_TIMEOUT_MS,

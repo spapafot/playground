@@ -32,10 +32,10 @@ import type {
   KnowledgeBaseSummary,
   Memory,
   OAuthClient,
-  OAuthClientConfigInput,
   OAuthClientSummary,
   TokenVault,
   UpdateMemoryInput,
+  UpdateOAuthClientInput,
 } from './identity-memory-types';
 
 const OUTBOUND_AUTH_KEY = agentCoreKeys.area('outbound-auth');
@@ -77,7 +77,7 @@ export function useCreateOAuthClient() {
 
 export function useUpdateOAuthClient(name: string) {
   return useAgentCoreMutation(
-    (input: OAuthClientConfigInput) => updateOAuthClient(name, input),
+    (input: UpdateOAuthClientInput) => updateOAuthClient(name, input),
     () => [identityMemoryKeys.oauthClients],
   );
 }
