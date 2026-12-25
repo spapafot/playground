@@ -1,8 +1,14 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
 
 const api = createHttpApiDetail();
@@ -59,8 +65,63 @@ describe('HttpApiDetailPage', () => {
       await screen.findByText(`Successfully updated the tags of ${api.name}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/tags`)).toEqual([
-      { tags: { env: 'dev' } },
+      { tags: { env: 'dev' }, loaded: { env: 'dev', team: 'core' } },
     ]);
+  });
+
+  it('should keep the typed tags in the dialog when the save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { api } },
+      [`${API_PATH}/stages`]: { body: { stages: [] } },
+      [`${API_PATH}/tags`]: { body: { tags: { env: 'dev', 'aws:cloudformation:stack': 'app' } } },
+      [`PUT ${API_PATH}/tags`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'Invalid tag value'),
+      },
+    });
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    const value = within(dialog).getByDisplayValue('dev');
+    await user.clear(value);
+    await user.type(value, 'prod');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Manage tags', {
+      header: 'Failed to update tags',
+      message: 'Invalid tag value',
+    });
+    expect(within(dialog).getByDisplayValue('prod')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/tags`)).toEqual([
+      { tags: { env: 'prod' }, loaded: { env: 'dev' } },
+    ]);
+  });
+
+  it('should close the tags dialog without a request when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { api } },
+      [`${API_PATH}/stages`]: { body: { stages: [] } },
+      [`${API_PATH}/tags`]: { body: { tags: { env: 'dev' } } },
+    });
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Manage tags' })).not.toBeInTheDocument(),
+    );
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/tags`)).toEqual([]);
   });
 
   it('should show a not-found state for an API that does not exist', async () => {

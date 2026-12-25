@@ -94,7 +94,10 @@ function ProvisionedConcurrencyTable({
     },
     selection: { trackBy: 'qualifier' },
   });
-  const selected = collectionProps.selectedItems?.[0];
+  // The collection keeps a selected row as it was, also after another page changed or removed it
+  const selected = configs.find(
+    ({ qualifier }) => qualifier === collectionProps.selectedItems?.[0]?.qualifier,
+  );
 
   function confirmRemove(qualifier: string): void {
     deleteConfig.mutate(qualifier, {

@@ -53,7 +53,11 @@ const createImageSchema = imageSettingsSchema.extend({
   buildRole: roleChoiceSchema,
   tags: tagsSchema.default({}),
 });
-const updateImageSchema = imageSettingsSchema.extend({ buildRoleArn: roleArnSchema });
+const updateImageSchema = imageSettingsSchema.extend({
+  buildRoleArn: roleArnSchema,
+  /** The latest version when the form opened, whose settings it started from. */
+  loaded: z.object({ latestVersion: z.string().min(1) }).optional(),
+});
 const versionStatusSchema = z.object({ status: z.enum(['ACTIVE', 'INACTIVE']) });
 const runSchema = z.object({
   imageName: z.string().regex(NAME_PATTERN),

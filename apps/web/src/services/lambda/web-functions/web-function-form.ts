@@ -157,6 +157,6 @@ export function toCreateWebFunctionInput(
 export function toCreateRevisionInput(
   draft: RevisionDraft,
   executionRoleArn: string,
-): CreateRevisionInput {
+): Omit<CreateRevisionInput, 'loaded'> {
   return { ...toRevisionSettings(draft), executionRoleArn };
 }

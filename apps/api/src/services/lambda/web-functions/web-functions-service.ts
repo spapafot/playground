@@ -80,7 +80,7 @@ export async function listWebFunctions(context: LambdaContext): Promise<WebFunct
   return functions;
 }
 
-async function listRevisions(
+export async function listRevisions(
   context: LambdaContext,
   functionName: string,
 ): Promise<WebRevisionSummary[]> {

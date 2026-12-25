@@ -2,8 +2,10 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { isNotFound, type ApiError } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 
 /** What a page shows when its resource does not exist, as the function pages do. */
@@ -40,7 +42,20 @@ export function ResourceNotFound({
   );
 }
 
-/** The loading and error states of a section or form that needs its data first. */
+/**
+ * QueryState for a form that edits what it loads: it opens with data that was read after the page
+ * appeared, and keeps that state and the typed values when the data is read again.
+ */
+export function FormQueryState<Data>(props: QueryStateProps<Data>) {
+  const openedWith = freshData(props.query);
+  if (openedWith !== undefined) {
+    return <OpenedForm openedWith={openedWith}>{props.children}</OpenedForm>;
+  }
+  if (props.query.error) return <QueryState {...props} />;
+  return <LoadingState text={`Loading ${props.resourceLabel}`} />;
+}
+
+/** The loading and error states of a section that needs its data first. */
 export function QueryState<Data>({
   query,
   resourceLabel,

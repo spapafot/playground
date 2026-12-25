@@ -13,7 +13,9 @@ import {
   type UsagePlan as UsagePlanShape,
 } from '@aws-sdk/client-api-gateway';
 import { GetApisCommand } from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 import { restResourceArn, setRestResourceTags } from '../rest-resource-tags.js';
 
 export const QUOTA_PERIODS = ['DAY', 'WEEK', 'MONTH'] as const;
@@ -27,7 +29,11 @@ export interface UsagePlanThrottle {
 export interface UsagePlanQuota {
   limit: number;
   period: QuotaPeriod | null;
+  /** On which day of the week or month the period begins, 0 for the first one. */
+  offset: number;
 }
+
+const DAY_OFFSET_LIMITS: Record<QuotaPeriod, number> = { DAY: 0, WEEK: 6, MONTH: 27 };
 
 export interface UsagePlanStage {
   apiId: string;
@@ -69,6 +75,16 @@ export interface UsagePlanSettings {
   quota: { limit: number; period: QuotaPeriod } | null;
 }
 
+/** Only the settings that change, also inside the limits. */
+export interface UpdateUsagePlanInput {
+  name?: string;
+  description?: string;
+  throttle?: Partial<UsagePlanThrottle> | null;
+  quota?: { limit?: number; period?: QuotaPeriod } | null;
+  /** Whether the plan had each limit when the form was opened, to refuse a save from an older one. */
+  loaded?: { throttle?: boolean; quota?: boolean };
+}
+
 export interface CreateUsagePlanInput extends UsagePlanSettings {
   apiStages: { apiId: string; stage: string }[];
   tags: Record<string, string>;
@@ -90,6 +106,7 @@ export function toUsagePlan(plan: UsagePlanShape, apis: UsagePlanApis): UsagePla
       ? {
           limit: plan.quota.limit ?? 0,
           period: isQuotaPeriod(plan.quota.period) ? plan.quota.period : null,
+          offset: plan.quota.offset ?? 0,
         }
       : null,
     apiStages: (plan.apiStages ?? []).map((apiStage) => {
@@ -109,41 +126,48 @@ function stageValue(apiStage: { apiId: string; stage: string }): string {
   return `${apiStage.apiId}:${apiStage.stage}`;
 }
 
-/** Only the settings that changed; limits always go in pairs, as one alone resets the other. */
-export function usagePlanPatches(current: UsagePlan, input: UsagePlanSettings): PatchOperation[] {
-  const patches: PatchOperation[] = [];
-  if (input.name !== current.name) {
-    patches.push({ op: 'replace', path: '/name', value: input.name });
-  }
-  if (input.description !== (current.description ?? '')) {
-    patches.push({ op: 'replace', path: '/description', value: input.description });
-  }
-  if (!input.throttle && current.throttle) {
-    patches.push({ op: 'remove', path: '/throttle' });
-  }
-  if (
-    input.throttle &&
-    (input.throttle.rateLimit !== current.throttle?.rateLimit ||
-      input.throttle.burstLimit !== current.throttle.burstLimit)
-  ) {
-    patches.push(
-      { op: 'replace', path: '/throttle/rateLimit', value: String(input.throttle.rateLimit) },
-      { op: 'replace', path: '/throttle/burstLimit', value: String(input.throttle.burstLimit) },
-    );
-  }
-  if (!input.quota && current.quota) {
-    patches.push({ op: 'remove', path: '/quota' });
-  }
-  if (
-    input.quota &&
-    (input.quota.limit !== current.quota?.limit || input.quota.period !== current.quota.period)
-  ) {
-    patches.push(
-      { op: 'replace', path: '/quota/limit', value: String(input.quota.limit) },
-      { op: 'replace', path: '/quota/period', value: input.quota.period },
-    );
-  }
-  return patches;
+/**
+ * Null removes the limits. A single limit goes on top of the stored ones, so it is refused when
+ * those were removed since the page was opened.
+ */
+function limitPatches<Limits extends object>(
+  setting: 'throttle' | 'quota',
+  current: Limits | null,
+  wanted: Partial<Limits> | null | undefined,
+  wasSet: boolean | undefined,
+): PatchOperation[] {
+  if (wanted === undefined) return [];
+  if (wanted === null) return current ? [{ op: 'remove', path: `/${setting}` }] : [];
+  const subject = `The ${setting} limits of the usage plan`;
+  assertLoadedState(subject, wasSet, current !== null);
+  const changes = Object.entries(wanted);
+  if (!current && changes.length === 1) throw changedSinceOpenedError(subject);
+  const stored = new Map<string, unknown>(Object.entries(current ?? {}));
+  return changes.flatMap(([name, value]) =>
+    replaceWhenChanged(`/${setting}/${name}`, String(stored.get(name) ?? ''), String(value)),
+  );
+}
+
+/**
+ * The page does not show the offset, and API Gateway refuses a period that is too short for the
+ * stored one. It checks each operation, so this one goes before the period.
+ */
+function offsetPatches(
+  current: UsagePlanQuota | null,
+  wanted: UpdateUsagePlanInput['quota'],
+): PatchOperation[] {
+  if (!current || !wanted?.period || current.offset <= DAY_OFFSET_LIMITS[wanted.period]) return [];
+  return [{ op: 'replace', path: '/quota/offset', value: '0' }];
+}
+
+export function usagePlanPatches(current: UsagePlan, input: UpdateUsagePlanInput) {
+  return [
+    ...replaceWhenChanged('/name', current.name, input.name),
+    ...replaceWhenChanged('/description', current.description ?? '', input.description),
+    ...limitPatches('throttle', current.throttle, input.throttle, input.loaded?.throttle),
+    ...offsetPatches(current.quota, input.quota),
+    ...limitPatches('quota', current.quota, input.quota, input.loaded?.quota),
+  ];
 }
 
 /** Today in UTC as GetUsage takes it. */
@@ -207,7 +231,7 @@ export function createUsagePlansService(
 
   async function updateUsagePlan(
     usagePlanId: string,
-    input: UsagePlanSettings,
+    input: UpdateUsagePlanInput,
   ): Promise<UsagePlan> {
     const patchOperations = usagePlanPatches(await getUsagePlan(usagePlanId), input);
     if (patchOperations.length > 0) {
@@ -313,11 +337,13 @@ export function createUsagePlansService(
   async function setUsagePlanTags(
     usagePlanId: string,
     tags: Record<string, string>,
+    loaded?: Record<string, string>,
   ): Promise<void> {
     await setRestResourceTags(
       context.rest(),
       restResourceArn(context.region, `/usageplans/${usagePlanId}`),
       tags,
+      loaded,
     );
   }
 

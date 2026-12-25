@@ -28,6 +28,12 @@ const aliasFieldsSchema = z.object({
     .optional(),
 });
 
+/** Only what changes; an additional version of null takes the second version off the alias. */
+const updateAliasSchema = aliasFieldsSchema.partial().extend({
+  additionalVersion: aliasFieldsSchema.shape.additionalVersion.nullable(),
+  loaded: z.object({ additionalVersionWeights: z.record(z.string(), z.number()) }).optional(),
+});
+
 const createAliasSchema = aliasFieldsSchema.extend({
   name: z
     .string()
@@ -75,7 +81,7 @@ export function createVersionsRoutes(context: LambdaContext): Hono {
 
   routes.patch(
     '/functions/:name/aliases/:alias',
-    validate('json', aliasFieldsSchema),
+    validate('json', updateAliasSchema),
     async (c) => {
       const { name, alias } = c.req.param();
       return c.json({ alias: await updateAlias(context, name, alias, c.req.valid('json')) });

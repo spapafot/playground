@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { functionSettingsSchema } from '../functions/function-settings.js';
 import { arnSchema, qualifierQuerySchema } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
@@ -44,6 +45,8 @@ const deployCodeSchema = z
       .max(MAX_CHANGED_FILES)
       .default([]),
     deletedPaths: z.array(z.string().min(1)).max(MAX_CHANGED_FILES).default([]),
+    /** The package that the editor was opened with. */
+    loaded: z.object({ codeSha256: z.string() }).optional(),
   })
   .refine(
     ({ files, renamedPaths, deletedPaths }) =>
@@ -51,7 +54,10 @@ const deployCodeSchema = z
     'Send at least one change',
   );
 
-const architectureSchema = z.object({ architecture: z.enum(['x86_64', 'arm64']) });
+/** A runtime and handler that were edited together with the architecture. */
+const architectureSchema = functionSettingsSchema
+  .pick({ runtime: true, handler: true })
+  .extend({ architecture: z.enum(['x86_64', 'arm64']) });
 
 const runtimeManagementSchema = z.discriminatedUnion('updateRuntimeOn', [
   z.object({ updateRuntimeOn: z.enum(['Auto', 'FunctionUpdate']) }),
@@ -93,11 +99,7 @@ export function createCodeRoutes(context: LambdaContext): Hono {
 
   routes.put('/functions/:name/architecture', validate('json', architectureSchema), async (c) =>
     c.json({
-      function: await updateArchitecture(
-        context,
-        c.req.param('name'),
-        c.req.valid('json').architecture,
-      ),
+      function: await updateArchitecture(context, c.req.param('name'), c.req.valid('json')),
     }),
   );
 

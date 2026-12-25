@@ -7,9 +7,10 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DialogError } from '../../../components/DialogError';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
-import { useFormFlash } from '../use-form-flash';
 import { type IdentitySourceRow, testableSources } from './authorizer-form-model';
 import { useTestAuthorizer } from './rest-authorizers-queries';
 import type {
@@ -89,16 +90,13 @@ interface TestAuthorizerModalProps {
 
 /** Built without a capture: the console's "Test authorizer" with one value per source. */
 export function TestAuthorizerModal({ apiId, authorizer, onDismiss }: TestAuthorizerModalProps) {
-  const flash = useFormFlash('apigateway-rest-authorizers-test-authorizer-modal');
   const test = useTestAuthorizer(apiId, authorizer.id);
   const sources = testableSources(authorizer);
   const [values, setValues] = useState<string[]>(() => sources.map(() => ''));
+  const failure = dialogFailure(test.error, `Failed to test authorizer ${authorizer.name}`);
 
   function runTest(): void {
-    test.mutate(buildTestInput(sources, values), {
-      onError: (error) =>
-        flash.reportFailure(error, `Failed to test authorizer ${authorizer.name}`),
-    });
+    test.mutate(buildTestInput(sources, values));
   }
 
   return (
@@ -137,6 +135,7 @@ export function TestAuthorizerModal({ apiId, authorizer, onDismiss }: TestAuthor
             />
           </FormField>
         ))}
+        {failure && <DialogError error={failure} />}
         {test.data && <TestResult result={test.data} />}
       </SpaceBetween>
     </Modal>

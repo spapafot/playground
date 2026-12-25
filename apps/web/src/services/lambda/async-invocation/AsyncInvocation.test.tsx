@@ -67,6 +67,10 @@ describe('EditAsyncInvocationPage', () => {
     });
     renderApp(`${BASE_PATH}/edit/asynchronous-invocation`);
     const hours = await screen.findByRole('spinbutton', { name: 'Maximum age of event, hours' });
+    const ageIds = screen
+      .getAllByRole('spinbutton', { name: /^Maximum age of event/ })
+      .map(({ id }) => id);
+    expect(new Set(ageIds).size).toBe(3);
 
     // Act
     await user.clear(hours);
@@ -82,7 +86,7 @@ describe('EditAsyncInvocationPage', () => {
       await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toEqual([
-      { maximumEventAgeInSeconds: 3600, maximumRetryAttempts: 2, deadLetterArn: null },
+      { maximumEventAgeInSeconds: 3600 },
     ]);
   });
 
@@ -103,7 +107,7 @@ describe('EditAsyncInvocationPage', () => {
 
     // Assert
     await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
-    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toMatchObject([
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toEqual([
       { deadLetterArn: FAILED_ARN },
     ]);
   });

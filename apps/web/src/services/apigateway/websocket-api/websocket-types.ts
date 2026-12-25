@@ -17,6 +17,14 @@ export interface WebSocketRouteInput {
   twoWay: boolean;
 }
 
+/** Only what changes in a route; the route key stays. */
+export interface UpdateWebSocketRouteInput {
+  integration?: WebSocketIntegrationInput;
+  twoWay?: boolean;
+  /** The integration that the dialog was opened with. */
+  loaded?: WebSocketIntegration | null;
+}
+
 export interface WebSocketIntegration {
   id: string;
   type: 'lambda' | 'http' | 'mock' | 'other';
@@ -55,6 +63,11 @@ export interface RequestModelsInput {
   models: { key: string; modelName: string }[];
 }
 
+export interface SaveRequestModelsInput extends RequestModelsInput {
+  /** What the dialog was opened with. */
+  loaded: Pick<WebSocketRoute, 'modelSelectionExpression' | 'requestModels'>;
+}
+
 /** A JSON schema (draft 4) that messages are checked against. */
 export interface WebSocketModel {
   id: string;
@@ -71,9 +84,10 @@ export interface CreateWebSocketModelInput {
   schema: string;
 }
 
+/** Only what changes. */
 export interface UpdateWebSocketModelInput {
-  description: string;
-  schema: string;
+  description?: string;
+  schema?: string;
 }
 
 /** A Lambda REQUEST authorizer, the only kind WebSocket APIs have. */
@@ -92,12 +106,20 @@ export interface WebSocketAuthorizerInput {
   identitySources: string[];
 }
 
+/** Only the settings that change. */
+export type WebSocketAuthorizerChanges = Partial<WebSocketAuthorizerInput> & {
+  /** The stored identity sources; the API refuses new ones when those are other ones by now. */
+  loaded?: { identitySources: string[] };
+};
+
 export type ConnectAuthorizationType = 'NONE' | 'AWS_IAM' | 'CUSTOM';
 
 export interface ConnectAuthorizationInput {
   authorizationType: ConnectAuthorizationType;
   authorizerId: string | null;
   apiKeyRequired: boolean;
+  /** What the dialog was opened with. */
+  loaded: Pick<WebSocketRoute, 'authorizationType' | 'authorizerId' | 'apiKeyRequired'>;
 }
 
 export interface WebSocketApiDetail {
@@ -132,11 +154,12 @@ export interface CreateWebSocketApiInput {
   stage: { name: string; autoDeploy: boolean } | null;
 }
 
+/** Only the settings that change. */
 export interface UpdateWebSocketApiInput {
-  name: string;
-  description: string;
-  routeSelectionExpression: string;
-  apiKeySelectionExpression: string;
+  name?: string;
+  description?: string;
+  routeSelectionExpression?: string;
+  apiKeySelectionExpression?: string;
 }
 
 export interface CreateWebSocketStageInput {

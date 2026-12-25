@@ -24,6 +24,11 @@ export const accessLogSchema = z.object({
     ),
 });
 
+/** With the settings that the dialog was opened with, null for access logging that was off. */
+export const saveAccessLogSchema = accessLogSchema.extend({
+  loaded: z.object({ destinationArn: z.string(), format: z.string() }).nullable().optional(),
+});
+
 const stageParams = z.object({ apiId: z.string().min(1), stageName: z.string().min(1) });
 
 export function createHttpLoggingRoutes(service: HttpLoggingService) {
@@ -31,7 +36,7 @@ export function createHttpLoggingRoutes(service: HttpLoggingService) {
     .put(
       '/',
       validate('param', stageParams),
-      validate('json', accessLogSchema),
+      validate('json', saveAccessLogSchema),
       async (context) => {
         const { apiId, stageName } = context.req.valid('param');
         const stage = await service.updateAccessLog(apiId, stageName, context.req.valid('json'));

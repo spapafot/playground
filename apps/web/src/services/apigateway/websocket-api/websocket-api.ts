@@ -1,13 +1,14 @@
 import { request } from '../../../api/client';
-import type { AccessLogInput } from '../http-logging/http-logging-api';
+import type { SaveAccessLogInput } from '../http-logging/http-logging-api';
 import type {
   ConnectAuthorizationInput,
   CreateWebSocketApiInput,
   CreateWebSocketModelInput,
   UpdateWebSocketModelInput,
   CreateWebSocketStageInput,
-  RequestModelsInput,
+  SaveRequestModelsInput,
   UpdateWebSocketApiInput,
+  UpdateWebSocketRouteInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
   WebSocketAuthorizerInput,
@@ -57,7 +58,7 @@ export const webSocketApi = {
   updateRoute: async (
     apiId: string,
     routeId: string,
-    input: Omit<WebSocketRouteInput, 'routeKey'>,
+    input: UpdateWebSocketRouteInput,
   ): Promise<WebSocketRoute[]> =>
     (
       await request<{ routes: WebSocketRoute[] }>(
@@ -83,7 +84,7 @@ export const webSocketApi = {
   setRequestModels: async (
     apiId: string,
     routeId: string,
-    input: RequestModelsInput,
+    input: SaveRequestModelsInput,
   ): Promise<WebSocketRoute[]> =>
     (
       await request<{ routes: WebSocketRoute[] }>(
@@ -131,7 +132,7 @@ export const webSocketApi = {
   updateAuthorizer: async (
     apiId: string,
     authorizerId: string,
-    input: WebSocketAuthorizerInput,
+    input: Partial<WebSocketAuthorizerInput>,
   ): Promise<WebSocketAuthorizer> =>
     (
       await request<{ authorizer: WebSocketAuthorizer }>(
@@ -146,7 +147,7 @@ export const webSocketApi = {
   setAccessLog: async (
     apiId: string,
     stageName: string,
-    input: AccessLogInput | null,
+    input: SaveAccessLogInput | null,
   ): Promise<WebSocketStage[]> =>
     (
       await request<{ stages: WebSocketStage[] }>(webSocketAccessLogPath(apiId, stageName), {

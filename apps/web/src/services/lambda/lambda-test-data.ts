@@ -112,6 +112,7 @@ export function createFunctionCode(overrides: Partial<FunctionCode> = {}): Funct
     editable: true,
     unavailableReason: null,
     sourceKmsKeyArn: null,
+    codeSha256: 'AHUBQJ3o8llK1mvAms/XhXNozeGWdn1lJvTiOdvqpQc=',
     ...overrides,
   };
 }

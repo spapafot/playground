@@ -17,6 +17,12 @@ export interface RestApiSettingsInput extends HttpApiSettingsInput {
   binaryMediaTypes: string[];
 }
 
+/** Only the settings that change. */
+export type RestApiSettingsChanges = Partial<RestApiSettingsInput> & {
+  /** The media types that the form was opened with: one added elsewhere since then stays. */
+  loaded?: { binaryMediaTypes: string[] };
+};
+
 export interface HttpApiExportInput {
   outputType: 'JSON' | 'YAML';
   /** Null exports the latest changes. */
@@ -25,7 +31,10 @@ export interface HttpApiExportInput {
 }
 
 export const apiSettingsApi = {
-  updateHttpApi: async (apiId: string, input: HttpApiSettingsInput): Promise<HttpApiDetail> =>
+  updateHttpApi: async (
+    apiId: string,
+    input: Partial<HttpApiSettingsInput>,
+  ): Promise<HttpApiDetail> =>
     (await request<{ api: HttpApiDetail }>(httpApiApiPath(apiId), { method: 'PUT', body: input }))
       .api,
   exportHttpApi: async (apiId: string, input: HttpApiExportInput): Promise<string> => {
@@ -39,7 +48,7 @@ export const apiSettingsApi = {
     );
     return body.definition;
   },
-  updateRestApi: async (apiId: string, input: RestApiSettingsInput): Promise<RestApiDetail> =>
+  updateRestApi: async (apiId: string, input: RestApiSettingsChanges): Promise<RestApiDetail> =>
     (
       await request<{ restApi: RestApiDetail }>(`${restApiApiPath(apiId)}/settings`, {
         method: 'PUT',

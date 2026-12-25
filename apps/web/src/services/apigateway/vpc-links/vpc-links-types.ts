@@ -38,4 +38,10 @@ export interface CreateHttpVpcLinkInput {
   tags: Record<string, string>;
 }
 
+/** Only the fields that change. An HTTP link has no description. */
+export interface VpcLinkChanges {
+  name?: string;
+  description?: string;
+}
+
 export type VpcLinkKind = 'rest' | 'http';

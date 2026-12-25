@@ -2,11 +2,13 @@ import { request } from '../../../api/client';
 import { restApiApiPath } from '../apigateway-api';
 import type { RestMethodDetail } from '../apigateway-types';
 import type {
-  IntegrationRequestInput,
   IntegrationResponseInput,
   MethodKey,
-  MethodRequestInput,
   MethodResponseInput,
+  UpdateIntegrationRequestInput,
+  UpdateIntegrationResponseInput,
+  UpdateMethodRequestInput,
+  UpdateMethodResponseInput,
 } from './rest-method-types';
 
 function methodPath({ apiId, resourceId, httpMethod }: MethodKey): string {
@@ -26,13 +28,13 @@ async function sendMethod(
 }
 
 export const restMethodApi = {
-  updateMethodRequest: (key: MethodKey, input: MethodRequestInput) =>
+  updateMethodRequest: (key: MethodKey, input: UpdateMethodRequestInput) =>
     sendMethod(`${methodPath(key)}/method-request`, 'PUT', input),
-  updateIntegrationRequest: (key: MethodKey, input: IntegrationRequestInput) =>
+  updateIntegrationRequest: (key: MethodKey, input: UpdateIntegrationRequestInput) =>
     sendMethod(`${methodPath(key)}/integration-request`, 'PUT', input),
   createMethodResponse: (key: MethodKey, statusCode: string, input: MethodResponseInput) =>
     sendMethod(`${methodPath(key)}/method-responses`, 'POST', { statusCode, ...input }),
-  updateMethodResponse: (key: MethodKey, statusCode: string, input: MethodResponseInput) =>
+  updateMethodResponse: (key: MethodKey, statusCode: string, input: UpdateMethodResponseInput) =>
     sendMethod(
       `${methodPath(key)}/method-responses/${encodeURIComponent(statusCode)}`,
       'PUT',
@@ -50,7 +52,7 @@ export const restMethodApi = {
   updateIntegrationResponse: (
     key: MethodKey,
     statusCode: string,
-    input: IntegrationResponseInput,
+    input: UpdateIntegrationResponseInput,
   ) =>
     sendMethod(
       `${methodPath(key)}/integration-responses/${encodeURIComponent(statusCode)}`,

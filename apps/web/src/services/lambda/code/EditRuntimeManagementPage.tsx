@@ -6,9 +6,9 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { EditFunctionForm } from '../components/EditFunctionForm';
+import { EditFunctionForm, type UnchangedInput } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
 import {
@@ -37,9 +37,13 @@ function RuntimeManagementForm({ functionDetail, current }: RuntimeManagementFor
   const isManual = updateRuntimeOn === 'Manual';
   const isArnValid = !isManual || RUNTIME_VERSION_PATTERN.test(runtimeVersionArn);
 
-  function getInput(): RuntimeManagementInput | undefined {
+  function getInput(): RuntimeManagementInput | UnchangedInput | undefined {
     setIsSubmitted(true);
     if (!isArnValid) return undefined;
+    const isUnchanged =
+      updateRuntimeOn === current.updateRuntimeOn &&
+      (!isManual || runtimeVersionArn === current.runtimeVersionArn);
+    if (isUnchanged) return {};
     return isManual ? { updateRuntimeOn, runtimeVersionArn } : { updateRuntimeOn };
   }
 
@@ -103,9 +107,9 @@ function RuntimeManagementForm({ functionDetail, current }: RuntimeManagementFor
 function LoadedForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const query = useRuntimeManagement(functionDetail.functionName);
   return (
-    <QueryState query={query} resourceLabel="runtime management configuration">
+    <FormQueryState query={query} resourceLabel="runtime management configuration">
       {(current) => <RuntimeManagementForm functionDetail={functionDetail} current={current} />}
-    </QueryState>
+    </FormQueryState>
   );
 }
 

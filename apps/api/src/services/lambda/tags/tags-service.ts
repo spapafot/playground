@@ -66,11 +66,14 @@ export async function setResourceTags(
   context: LambdaContext,
   resourceArn: string,
   tags: Record<string, string>,
+  /** The tags that the page was opened with. */
+  loaded?: Record<string, string>,
 ): Promise<void> {
   const operations = tagOperations(context, resourceArn);
-  const diff = diffTags(await operations.list(), tags);
-  if (diff.removedKeys.length > 0) await operations.untag(diff.removedKeys);
+  const diff = diffTags(await operations.list(), tags, loaded);
+  // A refused tag stops the save before any other tag is gone
   if (Object.keys(diff.changedTags).length > 0) await operations.tag(diff.changedTags);
+  if (diff.removedKeys.length > 0) await operations.untag(diff.removedKeys);
 }
 
 async function functionArn(context: LambdaContext, functionName: string): Promise<string> {
@@ -88,6 +91,7 @@ export async function setFunctionTags(
   context: LambdaContext,
   functionName: string,
   tags: Record<string, string>,
+  loaded?: Record<string, string>,
 ): Promise<void> {
-  await setResourceTags(context, await functionArn(context, functionName), tags);
+  await setResourceTags(context, await functionArn(context, functionName), tags, loaded);
 }

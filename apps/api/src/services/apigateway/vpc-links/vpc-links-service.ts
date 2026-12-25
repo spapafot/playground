@@ -104,12 +104,13 @@ export function createVpcLinksService(context: ApigatewayContext) {
 
   async function updateRestVpcLink(
     vpcLinkId: string,
-    input: { name: string; description: string },
+    changes: { name?: string; description?: string },
   ): Promise<RestVpcLink> {
-    const patchOperations: PatchOperation[] = [
-      { op: 'replace', path: '/name', value: input.name },
-      { op: 'replace', path: '/description', value: input.description },
-    ];
+    const patchOperations: PatchOperation[] = Object.entries(changes).map(([field, value]) => ({
+      op: 'replace',
+      path: `/${field}`,
+      value,
+    }));
     return toRestVpcLink(
       await context.rest().send(new UpdateRestVpcLinkCommand({ vpcLinkId, patchOperations })),
     );

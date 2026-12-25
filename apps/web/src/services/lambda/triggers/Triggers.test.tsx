@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventSourceMapping,
@@ -176,7 +177,7 @@ describe('TriggersSection', () => {
 });
 
 describe('EditTriggerPage', () => {
-  it('should save every poller setting and go back to the triggers', async () => {
+  it('should save only the changed setting and go back to the triggers', async () => {
     // Arrange
     const user = userEvent.setup();
     const url = `${MAPPINGS_URL}/${mapping.uuid}`;
@@ -196,18 +197,41 @@ describe('EditTriggerPage', () => {
 
     // Assert
     expect(await screen.findByText('The trigger orders was successfully updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([{ batchSize: 5 }]);
+  });
+
+  it('should keep the typed pollers when the provisioned mode changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${MAPPINGS_URL}/${mapping.uuid}`;
+    const opened = { minimum: 1, maximum: 10 };
+    const elsewhere = { minimum: 3, maximum: 20 };
+    const fetchMock = mockTriggers([], {
+      ...changedElsewhere({
+        read: url,
+        save: `PATCH ${url}`,
+        before: { eventSourceMapping: { ...mapping, provisionedPollers: opened } },
+        after: { eventSourceMapping: { ...mapping, provisionedPollers: elsewhere } },
+        saved: { body: { eventSourceMapping: mapping } },
+      }),
+    });
+    renderApp(`/lambda/event-source-mappings/${mapping.uuid}/edit`);
+    const maximum = await screen.findByRole('spinbutton', { name: 'Maximum event pollers' });
+    await user.clear(maximum);
+    await user.type(maximum, '5');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/It has 3 to 20 event pollers now/)).toBeVisible();
+    expect(maximum).toHaveValue(5);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The trigger orders was successfully updated.')).toBeVisible();
+    const typed = { minimum: 1, maximum: 5 };
     expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([
-      {
-        enabled: true,
-        batchSize: 5,
-        maximumBatchingWindowInSeconds: 0,
-        filterPatterns: [],
-        kmsKeyArn: null,
-        maximumConcurrency: null,
-        reportBatchItemFailures: false,
-        metricsEnabled: false,
-        provisionedPollers: null,
-      },
+      { provisionedPollers: typed, loaded: { provisionedPollers: opened } },
+      { provisionedPollers: typed, loaded: { provisionedPollers: elsewhere } },
     ]);
   });
 });

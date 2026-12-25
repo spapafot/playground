@@ -2,14 +2,14 @@ import { request } from '../../api/client';
 import type {
   AccountSettings,
   ApiSummary,
-  CorsInput,
+  CorsChanges,
   CreateHttpApiInput,
   CreateHttpStageInput,
   CreateMethodInput,
   CreateRestApiInput,
   CreateRouteInput,
-  Deployment,
   DeployRestApiInput,
+  Deployment,
   HttpApiDetail,
   HttpIntegration,
   HttpRoute,
@@ -22,6 +22,7 @@ import type {
   RestResource,
   RestStage,
   RouteSettingsInput,
+  SaveTagsInput,
   TaggableApiKind,
   TestInvokeInput,
   TestInvokeResult,
@@ -78,10 +79,10 @@ export const apigatewayApi = {
   },
 
   /** Replaces the whole tag set of the API; an empty object removes every tag. */
-  setApiTags: (kind: TaggableApiKind, apiId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(apiTagsApiPath(kind, apiId), { method: 'PUT', body: { tags } }),
+  setApiTags: (kind: TaggableApiKind, apiId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(apiTagsApiPath(kind, apiId), { method: 'PUT', body: input }),
 
-  updateCors: async (apiId: string, input: CorsInput): Promise<HttpApiDetail> => {
+  updateCors: async (apiId: string, input: CorsChanges): Promise<HttpApiDetail> => {
     const body = await request<{ api: HttpApiDetail }>(`${httpApiApiPath(apiId)}/cors`, {
       method: 'PUT',
       body: input,
@@ -116,7 +117,6 @@ export const apigatewayApi = {
     return body.route;
   },
 
-  /** Answers with the route, which has a new ID after its integration was detached. */
   updateRoute: async (apiId: string, routeId: string, input: UpdateRouteInput) => {
     const body = await request<{ route: HttpRoute }>(
       `${httpApiApiPath(apiId)}/routes/${encodeURIComponent(routeId)}`,

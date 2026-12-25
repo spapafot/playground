@@ -92,7 +92,16 @@ const createEventSourceMappingSchema = settingsSchema.extend({
   tags: tagsSchema.optional(),
 });
 
-const updateEventSourceMappingSchema = settingsSchema.partial();
+const updateEventSourceMappingSchema = settingsSchema.partial().extend({
+  /** The filters and the provisioned mode as the form showed them. */
+  loaded: z
+    .object({
+      filterPatterns: z.array(z.string()),
+      provisionedPollers: z.object({ minimum: z.number(), maximum: z.number() }).nullable(),
+    })
+    .partial()
+    .optional(),
+});
 
 /** Event source mappings: of one function, of one event source, or all of them. */
 export function createTriggersRoutes(context: LambdaContext): Hono {

@@ -8,6 +8,7 @@ import {
   ListTagsCommand,
   RunMicrovmCommand,
   TagResourceCommand,
+  UpdateMicrovmImageCommand,
 } from '@aws-sdk/client-lambda-microvms';
 import { mockClient } from 'aws-sdk-client-mock';
 import { apiError } from '../lambda-common.js';
@@ -199,6 +200,74 @@ describe('Lambda MicroVM routes', () => {
       [{ port: SERVER_PORT }],
       [{ allPorts: {} }],
     ]);
+  });
+
+  describe('a new version', () => {
+    const INTERNET_ARN = `arn:aws:lambda:${TEST_REGION}:aws:network-connector:aws-network-connector:INTERNET_EGRESS`;
+    const SECOND_CONNECTOR_ARN = `${CONNECTOR_ARN}2`;
+    const KEPT = {
+      logging: { cloudWatch: { logGroup: '/greeter' } },
+      hooks: { port: 9000, microvmHooks: { run: 'ENABLED' as const } },
+      cpuConfigurations: [{ architecture: 'ARM_64' as const }],
+    };
+    const SETTINGS = {
+      baseImageArn: BASE_IMAGE_ARN,
+      codeUri: 's3://code/server-v2.zip',
+      buildRoleArn: TEST_ROLE_ARN,
+    };
+
+    function useVersions(egressNetworkConnectors: string[]): void {
+      microvmsMock.on(ListMicrovmImageVersionsCommand).resolves({
+        items: [versionItem('1.0'), { ...versionItem('2.0'), ...KEPT, egressNetworkConnectors }],
+      });
+      microvmsMock.on(UpdateMicrovmImageCommand).resolves({} as never);
+    }
+
+    it.each([
+      ['the same connector', CONNECTOR_ARN, [CONNECTOR_ARN, SECOND_CONNECTOR_ARN]],
+      ['another connector', `${CONNECTOR_ARN}3`, [`${CONNECTOR_ARN}3`, SECOND_CONNECTOR_ARN]],
+      ['the internet', undefined, undefined],
+    ])('should keep what the form does not have, with %s', async (_choice, arn, expected) => {
+      useVersions([CONNECTOR_ARN, SECOND_CONNECTOR_ARN]);
+
+      const response = await callRoute(routes, `/microvm-images/${IMAGE}`, 'PUT', {
+        ...SETTINGS,
+        networkConnectorArn: arn,
+        loaded: { latestVersion: '2.0' },
+      });
+
+      expect(response.status).toBe(204);
+      const input = microvmsMock.commandCalls(UpdateMicrovmImageCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({ codeArtifact: { uri: SETTINGS.codeUri }, ...KEPT });
+      expect(input?.egressNetworkConnectors).toEqual(expected);
+    });
+
+    it('should replace the internet egress with the chosen connector', async () => {
+      useVersions([INTERNET_ARN]);
+
+      await callRoute(routes, `/microvm-images/${IMAGE}`, 'PUT', {
+        ...SETTINGS,
+        networkConnectorArn: CONNECTOR_ARN,
+      });
+
+      const input = microvmsMock.commandCalls(UpdateMicrovmImageCommand)[0]?.args[0].input;
+      expect(input?.egressNetworkConnectors).toEqual([CONNECTOR_ARN]);
+    });
+
+    it('should be refused when the form started from an older version', async () => {
+      useVersions([]);
+
+      const response = await callRoute(routes, `/microvm-images/${IMAGE}`, 'PUT', {
+        ...SETTINGS,
+        loaded: { latestVersion: '1.0' },
+      });
+
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(microvmsMock.commandCalls(UpdateMicrovmImageCommand)).toHaveLength(0);
+    });
   });
 
   it('should tag a MicroVM image with the MicroVM tagging operations', async () => {

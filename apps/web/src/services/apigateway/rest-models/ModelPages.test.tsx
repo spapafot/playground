@@ -20,7 +20,7 @@ const petModel: RestModel = {
   schema: PET_SCHEMA,
 };
 
-function mockModelApi() {
+function mockModelApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
     [MODELS_API_PATH]: { body: { models: [petModel] } },
@@ -30,6 +30,7 @@ function mockModelApi() {
       status: 409,
       body: errorBody('ConflictException', 'Cannot delete model Pet, is referenced in a method.'),
     },
+    ...overrides,
   });
 }
 
@@ -120,7 +121,7 @@ describe('Model form page', () => {
     expect(getRequestBodies(fetchMock, 'POST', MODELS_API_PATH)).toHaveLength(0);
   });
 
-  it('should save the description and schema of an existing model', async () => {
+  it('should save only the description when the schema did not change', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockModelApi();
@@ -134,10 +135,49 @@ describe('Model form page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated model Pet.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${MODELS_API_PATH}/Pet`)).toEqual([
-      {
-        description: '',
-        schema: JSON.stringify(JSON.parse(PET_SCHEMA), null, 2),
-      },
+      { description: '' },
     ]);
+  });
+
+  it('should open with the stored model and keep its schema when the description changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = petModel;
+    const fetchMock = mockModelApi({
+      [MODELS_API_PATH]: () => ({ body: { models: [stored] } }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: /Pet/ }));
+    stored = { ...petModel, description: 'A pet', schema: '{"type":"object","required":["id"]}' };
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const description = await screen.findByRole('textbox', { name: /^Description/ });
+    expect(description).toHaveValue('A pet');
+    expect(
+      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Model schema' }).value,
+    ).toMatch(/required/);
+    await user.type(description, ' of the shop');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated model Pet.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${MODELS_API_PATH}/Pet`)).toEqual([
+      { description: 'A pet of the shop' },
+    ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockModelApi();
+    renderApp(`${PAGE}/Pet/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('radio', { name: /Pet/ })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${MODELS_API_PATH}/Pet`)).toEqual([]);
   });
 });

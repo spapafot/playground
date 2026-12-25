@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isLambdaFunctionArn } from '../shared/lambda-permission.js';
+import { hasStageVariable } from './lambda-permission.js';
 
 const MAX_API_NAME_LENGTH = 128;
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -37,9 +38,13 @@ export const description = z.string().max(MAX_DESCRIPTION_LENGTH).optional();
 export const ipAddressType = z.enum(['ipv4', 'dualstack']);
 export const routeMethod = z.enum(ROUTE_METHODS);
 export const httpUrl = z.string().regex(HTTP_URL_PATTERN, 'Enter an http:// or https:// URL');
+/** An integration that is saved again can have a function with a stage variable. */
 export const lambdaArn = z
   .string()
-  .refine(isLambdaFunctionArn, 'Enter a Lambda function ARN (arn:aws:lambda:...:function:...)');
+  .refine(
+    (value) => isLambdaFunctionArn(value) || hasStageVariable(value),
+    'Enter a Lambda function ARN (arn:aws:lambda:...:function:...)',
+  );
 
 export const tagsSchema = z.object({
   tags: z
@@ -47,4 +52,9 @@ export const tagsSchema = z.object({
     .refine((tags) => Object.keys(tags).length <= MAX_TAGS, {
       message: `An API can have up to ${MAX_TAGS} tags`,
     }),
+});
+
+export const saveTagsSchema = tagsSchema.extend({
+  /** The tags that the page was opened with, so that only the user's changes are saved. */
+  loaded: z.record(z.string(), z.string()).optional(),
 });

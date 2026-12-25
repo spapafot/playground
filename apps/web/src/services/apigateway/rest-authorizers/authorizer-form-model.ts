@@ -1,5 +1,12 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { functionNameFromArn, toFunctionArn, validateFunction } from '../apigateway-format';
-import type { AuthorizerInput, RestAuthorizer, RestAuthorizerType } from './rest-authorizers-types';
+import { definedChanges } from '../map-changes';
+import type {
+  AuthorizerChanges,
+  AuthorizerInput,
+  RestAuthorizer,
+  RestAuthorizerType,
+} from './rest-authorizers-types';
 
 const MAX_NAME_LENGTH = 128;
 const MAX_TTL_SECONDS = 3600;
@@ -214,6 +221,49 @@ export function buildAuthorizerInput(
       : (existing?.resultTtlInSeconds ?? DEFAULT_TTL_SECONDS),
     providerArns: lambda ? [] : values.userPoolArns,
   };
+}
+
+/**
+ * What the user changed since the form was opened, or null for nothing. API Gateway gets the
+ * permission again only for another function, or when the role that replaced it goes. Caching and
+ * its identity sources go together when the `stored` authorizer lacks what the other one needs.
+ */
+export function authorizerChanges(
+  opened: RestAuthorizer,
+  values: AuthorizerFormValues,
+  stored: RestAuthorizer,
+): AuthorizerChanges | null {
+  const edited = buildAuthorizerInput(values, opened);
+  const changes: AuthorizerChanges = changedFields(
+    buildAuthorizerInput(authorizerValuesFrom(opened), opened),
+    edited,
+  );
+  if (Object.keys(changes).length === 0) return null;
+  if (changes.resultTtlInSeconds && !stored.identitySource) {
+    changes.identitySource = edited.identitySource;
+  }
+  if (changes.identitySource === '' && stored.resultTtlInSeconds) {
+    changes.resultTtlInSeconds = edited.resultTtlInSeconds;
+  }
+  const loaded = definedChanges({
+    providerArns: changes.providerArns && opened.providerArns,
+    identitySource: changes.identitySource === undefined ? undefined : stored.identitySource,
+  });
+  return {
+    ...changes,
+    ...(changes.functionArn && edited.grantPermission && { grantPermission: true }),
+    ...(loaded && { loaded }),
+  };
+}
+
+/** For a save that was refused: the identity sources and the caching that are stored now. */
+export function describeIdentity(stored: RestAuthorizer): string {
+  const identity = stored.identitySource
+    ? `The identity sources are ${stored.identitySource} now`
+    : 'It has no identity sources now';
+  return stored.resultTtlInSeconds
+    ? `${identity}, with a TTL of ${stored.resultTtlInSeconds} seconds.`
+    : `${identity}, without caching.`;
 }
 
 export function formatAuthorizerTarget(authorizer: RestAuthorizer): string {

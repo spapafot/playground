@@ -15,6 +15,7 @@ import {
   TEST_FUNCTION_NAME,
   withApiErrors,
 } from '../lambda-test-context.js';
+import { apiError } from '../lambda-common.js';
 import { createTagsRoutes } from './routes.js';
 
 const lambdaMock = mockClient(LambdaClient);
@@ -60,6 +61,36 @@ describe('function tags', () => {
       'stage',
     ]);
     expect(lambdaMock.commandCalls(TagResourceCommand)).toHaveLength(0);
+  });
+
+  it('should keep what was changed elsewhere since the page was opened', async () => {
+    lambdaMock.on(ListTagsCommand).resolves({
+      Tags: { team: 'payments', stage: 'dev', added: 'elsewhere', 'aws:cloudformation:x': '1' },
+    });
+
+    const response = await callRoute(routes, PATH, 'PUT', {
+      tags: { team: 'orders', owner: 'me' },
+      loaded: { team: 'orders', stage: 'dev' },
+    });
+
+    expect(response.status).toBe(204);
+    expect(lambdaMock.commandCalls(TagResourceCommand)[0]?.args[0].input.Tags).toEqual({
+      owner: 'me',
+    });
+    expect(lambdaMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.TagKeys).toEqual([
+      'stage',
+    ]);
+  });
+
+  it('should remove nothing when the new tags are refused', async () => {
+    lambdaMock
+      .on(TagResourceCommand)
+      .rejects(apiError('InvalidParameterValueException', 400, 'Bad tag'));
+
+    const response = await callRoute(routes, PATH, 'PUT', { tags: { owner: 'me' } });
+
+    expect(response.status).toBe(400);
+    expect(lambdaMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
   });
 
   it('should refuse a reserved key', async () => {

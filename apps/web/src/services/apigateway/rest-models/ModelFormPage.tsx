@@ -8,11 +8,14 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { changedFields } from '../../../utils/changed-fields';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
 import {
@@ -31,6 +34,7 @@ const SCHEMA_EDITOR_HEIGHT = 360;
 interface ModelFormProps {
   apiId: string;
   models: RestModel[];
+  /** As it was when the form was opened, or null for a new model. */
   existing: RestModel | null;
 }
 
@@ -39,12 +43,13 @@ function ModelForm({ apiId, models, existing }: ModelFormProps) {
   const flash = useFormFlash('apigateway-rest-models-model-form');
   const create = useCreateModel(apiId);
   const update = useUpdateModel(apiId, existing?.name ?? '');
-  const [values, setValues] = useState<ModelFormValues>(() => ({
+  const [opened] = useState<ModelFormValues>(() => ({
     name: existing?.name ?? '',
     description: existing?.description ?? '',
     contentType: existing?.contentType ?? 'application/json',
     schema: existing ? formatSchema(existing.schema) : DEFAULT_MODEL_SCHEMA,
   }));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const takenNames = existing ? [] : models.map((model) => model.name);
   const errors = validateModel(values, takenNames);
@@ -67,10 +72,15 @@ function ModelForm({ apiId, models, existing }: ModelFormProps) {
       navigate(listHref);
     };
     if (existing) {
-      update.mutate(
-        { description: values.description, schema: values.schema },
-        { onSuccess, onError: (error) => flash.reportFailure(error, 'Failed to update the model') },
-      );
+      const changes = changedFields(opened, values);
+      if (Object.keys(changes).length === 0) {
+        navigate(listHref);
+        return;
+      }
+      update.mutate(changes, {
+        onSuccess,
+        onError: (error) => flash.reportFailure(error, 'Failed to update the model'),
+      });
       return;
     }
     create.mutate(
@@ -154,17 +164,15 @@ function ModelForm({ apiId, models, existing }: ModelFormProps) {
   );
 }
 
-function ModelFormContent({ apiId, modelName }: { apiId: string; modelName?: string }) {
-  const { data: models, error, isPending, refetch } = useRestModels(apiId);
-  if (error) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="models" onRetry={() => void refetch()} />
-    );
-  }
-  if (isPending) return <LoadingState text="Loading models" />;
-  const existing =
-    modelName === undefined ? null : (models.find((model) => model.name === modelName) ?? null);
-  if (modelName !== undefined && !existing) {
+interface EditModelProps {
+  apiId: string;
+  modelName: string;
+  models: RestModel[];
+}
+
+function EditModel({ apiId, modelName, models }: EditModelProps) {
+  const existing = models.find((model) => model.name === modelName);
+  if (!existing) {
     return (
       <NotFoundState
         title="Model not found"
@@ -175,6 +183,29 @@ function ModelFormContent({ apiId, modelName }: { apiId: string; modelName?: str
     );
   }
   return <ModelForm apiId={apiId} models={models} existing={existing} />;
+}
+
+function ModelFormContent({ apiId, modelName }: { apiId: string; modelName?: string }) {
+  const query = useRestModels(apiId);
+  const { data: models, error, refetch } = query;
+  const openedWith = freshData(query);
+  if (modelName === undefined && models) {
+    return <ModelForm apiId={apiId} models={models} existing={null} />;
+  }
+  // A later read that fails leaves the form and what the user typed
+  if (modelName !== undefined && openedWith) {
+    return (
+      <OpenedForm openedWith={openedWith}>
+        {(opened) => <EditModel apiId={apiId} modelName={modelName} models={opened} />}
+      </OpenedForm>
+    );
+  }
+  if (error) {
+    return (
+      <ResourceErrorAlert error={error} resourceLabel="models" onRetry={() => void refetch()} />
+    );
+  }
+  return <LoadingState text="Loading models" />;
 }
 
 /** Built without a capture: Create model and Edit model. */

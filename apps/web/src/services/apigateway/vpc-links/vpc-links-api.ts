@@ -4,6 +4,7 @@ import type {
   CreateRestVpcLinkInput,
   HttpVpcLink,
   RestVpcLink,
+  VpcLinkChanges,
   VpcLinkKind,
   VpcLinkNetwork,
 } from './vpc-links-types';
@@ -35,21 +36,15 @@ export const vpcLinksApi = {
         body: input,
       })
     ).vpcLink,
-  updateRest: async (
+  update: async (
+    kind: VpcLinkKind,
     vpcLinkId: string,
-    input: { name: string; description: string },
-  ): Promise<RestVpcLink> =>
+    changes: VpcLinkChanges,
+  ): Promise<RestVpcLink | HttpVpcLink> =>
     (
-      await request<{ vpcLink: RestVpcLink }>(linkPath('rest', vpcLinkId), {
+      await request<{ vpcLink: RestVpcLink | HttpVpcLink }>(linkPath(kind, vpcLinkId), {
         method: 'PATCH',
-        body: input,
-      })
-    ).vpcLink,
-  updateHttp: async (vpcLinkId: string, input: { name: string }): Promise<HttpVpcLink> =>
-    (
-      await request<{ vpcLink: HttpVpcLink }>(linkPath('http', vpcLinkId), {
-        method: 'PATCH',
-        body: input,
+        body: changes,
       })
     ).vpcLink,
   remove: (kind: VpcLinkKind, vpcLinkId: string): Promise<void> =>

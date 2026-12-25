@@ -88,16 +88,29 @@ describeLive('Lambda network connectors (live)', () => {
       expect(await names('WebFunction')).toContain(name);
       expect(await names('MicroVm')).not.toContain(name);
 
+      // Lambda takes the settings as a whole: what the save does not name stays
       await live.expectOk(path, 'PUT', {
-        ...settings,
         subnetIds: subnetIds.slice(0, 1),
         computeResourceType: null,
+        loaded: settings,
+      });
+      const outdated = await live.send(path, 'PUT', {
+        networkProtocol: 'DualStack',
+        loaded: settings,
+      });
+      expect(outdated).toMatchObject({
+        status: HTTP_CONFLICT,
+        body: { error: { code: 'ChangedSinceOpened' } },
       });
       const { networkConnector: updated } = await live.expectOk<{
         networkConnector: NetworkConnectorDetail;
       }>(path);
       expect(updated.subnetIds).toEqual(subnetIds.slice(0, 1));
-      expect(updated.computeResourceType).toBeNull();
+      expect(updated).toMatchObject({
+        securityGroupIds: settings.securityGroupIds,
+        networkProtocol: settings.networkProtocol,
+        computeResourceType: null,
+      });
       expect(updated.versions.map((version) => version.version)).toEqual([2, 1]);
 
       const { networkConnectors } = await live.expectOk<{

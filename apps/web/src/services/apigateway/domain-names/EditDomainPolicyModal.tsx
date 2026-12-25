@@ -1,12 +1,12 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { FormModal } from '../../../components/FormModal';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { useFormFlash } from '../use-form-flash';
-import { useSetDomainNamePolicy } from './domain-names-queries';
+import { domainNameKeys, useSetDomainNamePolicy } from './domain-names-queries';
 import type { DomainNameDetail } from './domain-names-types';
 
 function isJsonObject(text: string): boolean {
@@ -30,6 +30,12 @@ export function EditDomainPolicyModal({
 }) {
   const flash = useFormFlash('apigateway-domain-names-edit-domain-policy-modal');
   const setPolicy = useSetDomainNamePolicy(domain.key);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(domainNameKeys.detail('rest', domain.key), domain);
+  const [openedWith] = useState(initialPolicy);
   const [policy, setPolicyText] = useState(initialPolicy);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const policyError = isJsonObject(policy) ? undefined : 'Enter the policy as a JSON object.';
@@ -37,43 +43,44 @@ export function EditDomainPolicyModal({
   function save(): void {
     setHasSubmitted(true);
     if (policyError) return;
-    setPolicy.mutate(policy, {
+    if (policy === openedWith && !hasChanged) {
+      onDismiss();
+      return;
+    }
+    const input = { policy, loaded: loaded.policy };
+    setPolicy.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(`Successfully updated the resource policy of ${domain.domainName}.`);
         onDismiss();
       },
-      onError: (error) =>
-        flash.reportFailure(error, `Failed to update the resource policy of ${domain.domainName}`),
+      onError: (error) => void reloadAfter(error),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Edit resource policy"
-      closeAriaLabel="Close dialog"
+      saving={setPolicy.isPending}
+      error={saveFailure(
+        setPolicy.error,
+        `Failed to update the resource policy of ${domain.domainName}`,
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setPolicy.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <JsonEditor
-        value={policy}
-        ariaLabel="Resource policy"
-        errorText={hasSubmitted ? policyError : undefined}
-        validate
-        onChange={setPolicyText}
-      />
-    </Modal>
+      <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedPolicyAlert policyName="resource policy" storedPolicy={loaded.policy} />
+        )}
+        <JsonEditor
+          value={policy}
+          ariaLabel="Resource policy"
+          errorText={hasSubmitted ? policyError : undefined}
+          validate
+          onChange={setPolicyText}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }

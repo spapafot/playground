@@ -1,19 +1,20 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { request, type ApiError } from '../../../api/client';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
+import { editableTags, fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
 import { lambdaQueryKeys } from '../lambda-queries';
+import type { SaveTagsInput, TagMap } from '../settings/function-tags-api';
 import { QueryState } from './QueryState';
-
-type TagMap = Record<string, string>;
 
 const tagsPath = (arn: string) => `/lambda/resource-tags/${encodeURIComponent(arn)}`;
 const tagsKey = (arn: string) => [...lambdaQueryKeys.all, 'resource-tags', arn] as const;
@@ -27,54 +28,53 @@ interface ManageTagsModalProps {
 function ManageTagsModal({ resourceArn, tags, onDismiss }: ManageTagsModalProps) {
   const queryClient = useQueryClient();
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [drafts, setDrafts] = useState(() => fromTagMap(tags));
+  const [allTags] = useState(tags);
+  const loaded = editableTags(allTags);
+  const [drafts, setDrafts] = useState(() => fromTagMap(loaded));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const keyErrors = validateTags(drafts);
-  const setTags = useMutation<void, ApiError, TagMap>({
-    mutationFn: (newTags) =>
-      request<void>(tagsPath(resourceArn), { method: 'PUT', body: { tags: newTags } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: tagsKey(resourceArn) }),
+  const setTags = useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => request<void>(tagsPath(resourceArn), { method: 'PUT', body: input }),
+    // Also after a failure, which may have saved a part
+    onSettled: () => queryClient.invalidateQueries({ queryKey: tagsKey(resourceArn) }),
   });
 
   function save(): void {
     setIsSubmitted(true);
     if (keyErrors.some(Boolean)) return;
-    setTags.mutate(toTagMap(drafts), {
+    const changes = changedFields({ tags: loaded }, { tags: toTagMap(drafts) });
+    if (!changes.tags) {
+      onDismiss();
+      return;
+    }
+    const input = { tags: changes.tags, loaded };
+    setTags.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully updated the tags.' });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update the tags'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={setTags.isPending}
+      error={dialogFailure(setTags.error, 'Failed to update the tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setTags.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <TagsEditor
-        tags={drafts}
-        keyErrors={isSubmitted ? keyErrors : undefined}
-        onChange={setDrafts}
-      />
-    </Modal>
+      <SpaceBetween size="l">
+        <ReservedTags tags={allTags} />
+        <TagsEditor
+          tags={drafts}
+          keyErrors={isSubmitted ? keyErrors : undefined}
+          onChange={setDrafts}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }
 

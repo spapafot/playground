@@ -95,16 +95,12 @@ export const createRouteSchema = z.object({
   integrationId: z.string().min(1).optional(),
 });
 
-export const updateRouteSchema = z
-  .object({
-    method: routeMethod.optional(),
-    path: routePath.optional(),
-    integrationId: z.string().min(1).nullable().optional(),
-  })
-  .refine(
-    (input) => (input.method === undefined) === (input.path === undefined),
-    'Send the method and the path together',
-  );
+/** Only what changes. */
+export const updateRouteSchema = z.object({
+  method: routeMethod.optional(),
+  path: routePath.optional(),
+  integrationId: z.string().min(1).nullable().optional(),
+});
 
 export const createIntegrationSchema = integrationInput;
 
@@ -129,17 +125,28 @@ export const CORS_METHODS = [
 const corsValue = z.string().trim().min(1).max(MAX_CORS_VALUE_LENGTH);
 const corsValues = z.array(corsValue).max(MAX_CORS_VALUES);
 
+const loadedCorsValues = z.array(z.string()).optional();
+
+/** Only the settings that change. */
 export const corsSchema = z
   .object({
-    allowOrigins: corsValues,
-    allowHeaders: corsValues,
-    allowMethods: z.array(z.enum(CORS_METHODS)).max(CORS_METHODS.length),
-    exposeHeaders: corsValues,
-    maxAge: z.number().int().min(0).max(MAX_CORS_MAX_AGE_SECONDS),
-    allowCredentials: z.boolean(),
+    allowOrigins: corsValues.optional(),
+    allowHeaders: corsValues.optional(),
+    allowMethods: z.array(z.enum(CORS_METHODS)).max(CORS_METHODS.length).optional(),
+    exposeHeaders: corsValues.optional(),
+    maxAge: z.number().int().min(0).max(MAX_CORS_MAX_AGE_SECONDS).optional(),
+    allowCredentials: z.boolean().optional(),
+    loaded: z
+      .object({
+        allowOrigins: loadedCorsValues,
+        allowHeaders: loadedCorsValues,
+        allowMethods: loadedCorsValues,
+        exposeHeaders: loadedCorsValues,
+      })
+      .optional(),
   })
   // The emulator answers 400 for this too; checking here names the field
-  .refine((cors) => !(cors.allowCredentials && cors.allowOrigins.includes('*')), {
+  .refine((cors) => !(cors.allowCredentials && cors.allowOrigins?.includes('*')), {
     path: ['allowCredentials'],
     message: 'Credentials cannot be allowed when every origin (*) is allowed',
   });
@@ -149,12 +156,17 @@ export const reimportApiSchema = z.object({
   failOnWarnings: z.boolean(),
 });
 
+/** Only what changes: one limit, both, or null for no throttling. */
 export const routeSettingsSchema = z.object({
   throttling: z
-    .object({ burstLimit: z.number().int().min(0), rateLimit: z.number().min(0) })
+    .object({
+      burstLimit: z.number().int().min(0).optional(),
+      rateLimit: z.number().min(0).optional(),
+    })
     .nullable()
     .optional(),
   detailedMetricsEnabled: z.boolean().optional(),
+  loaded: z.object({ throttling: z.boolean() }).optional(),
 });
 
 export const routeKeySettingsSchema = routeSettingsSchema.extend({

@@ -4,11 +4,14 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { InfoLink } from '../../../components/InfoLink';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
 import { lambdaPaths } from '../lambda-paths';
-import { useUpdateConfiguration } from '../lambda-queries';
+import { lambdaQueryKeys, useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, UpdateConfigurationInput } from '../lambda-types';
 import {
   isVpcSelectionValid,
@@ -21,12 +24,22 @@ import { VpcFields } from './VpcFields';
 function VpcForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const { functionName } = functionDetail;
   const mutation = useUpdateConfiguration(functionName);
-  const [selection, setSelection] = useState(toVpcSelection(functionDetail.vpc));
+  const {
+    state: { vpc: loadedVpc },
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(lambdaQueryKeys.function(functionName), functionDetail);
+  const [selection, setSelection] = useState(toVpcSelection(loadedVpc));
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   function getInput(): UpdateConfigurationInput | undefined {
     setIsSubmitted(true);
-    return isVpcSelectionValid(selection) ? { vpc: toVpcInput(selection) } : undefined;
+    if (!isVpcSelectionValid(selection)) return undefined;
+    const { vpc } = changedFields(
+      { vpc: toVpcInput(toVpcSelection(loadedVpc)) },
+      { vpc: toVpcInput(selection) },
+    );
+    return vpc === undefined ? {} : { vpc, loaded: { vpc: loadedVpc } };
   }
 
   return (
@@ -36,6 +49,17 @@ function VpcForm({ functionDetail }: { functionDetail: FunctionDetail }) {
       backPath={lambdaPaths.function(functionName, 'configure', 'vpc')}
       mutation={mutation}
       getInput={getInput}
+      reloadAfter={reloadAfter}
+      notice={
+        hasChanged && (
+          <ChangedElsewhereAlert setting="The VPC settings of the function">
+            {loadedVpc
+              ? `It now uses ${[loadedVpc.vpcId, ...loadedVpc.subnetIds, ...loadedVpc.securityGroupIds].join(', ')}.`
+              : 'It is not connected to a VPC now.'}{' '}
+            Saving again replaces that with your choice.
+          </ChangedElsewhereAlert>
+        )
+      }
     >
       <Container
         header={

@@ -6,9 +6,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { ResourceLink } from '../components/ResourceLink';
 import { lambdaPaths } from '../lambda-paths';
 import { useQualifierParam } from '../qualifier-param';
@@ -20,11 +22,11 @@ import {
   POLLER_CAPABILITIES,
   type PollerDraft,
   pollerSourceOf,
+  toPollerChanges,
   toPollerDraft,
-  toPollerUpdate,
   validatePoller,
 } from './poller-form';
-import { useEventSourceMapping, useUpdateEventSourceMapping } from './triggers-api';
+import { mappingKey, useEventSourceMapping, useUpdateEventSourceMapping } from './triggers-api';
 
 interface EditMappingFormProps {
   mapping: EventSourceMapping;
@@ -32,11 +34,22 @@ interface EditMappingFormProps {
   backPath: string;
 }
 
+function describeProvisionedMode({ provisionedPollers }: EventSourceMapping): string {
+  return provisionedPollers
+    ? `It has ${provisionedPollers.minimum} to ${provisionedPollers.maximum} event pollers now.`
+    : 'It is off now.';
+}
+
 function EditMappingForm({ mapping, title, backPath }: EditMappingFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateMapping = useUpdateEventSourceMapping(mapping.uuid);
+  const {
+    state: stored,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(mappingKey(mapping.uuid), mapping);
   const [draft, setDraft] = useState<PollerDraft>(() => toPollerDraft(mapping));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const source = pollerSourceOf(mapping.eventSourceArn);
@@ -56,12 +69,19 @@ function EditMappingForm({ mapping, title, backPath }: EditMappingFormProps) {
     event.preventDefault();
     setIsSubmitted(true);
     if (hasErrors(errors)) return;
-    updateMapping.mutate(toPollerUpdate(draft, capabilities), {
+    const changes = toPollerChanges(mapping, draft, capabilities, stored);
+    if (Object.keys(changes).length === 0) {
+      navigate(backPath);
+      return;
+    }
+    updateMapping.mutate(changes, {
       onSuccess: () => {
         notify({ type: 'success', content: `The trigger ${name} was successfully updated.` });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, 'Failed to update the trigger'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to update the trigger');
+      },
     });
   }
 
@@ -77,17 +97,24 @@ function EditMappingForm({ mapping, title, backPath }: EditMappingFormProps) {
           />
         }
       >
-        <Container header={<Header variant="h2">Trigger configuration</Header>}>
-          <SpaceBetween size="l">
-            <ResourceLink arn={mapping.eventSourceArn ?? ''} />
-            <PollerFields
-              capabilities={capabilities}
-              draft={draft}
-              errors={isSubmitted ? errors : {}}
-              onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
-            />
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Trigger configuration</Header>}>
+            <SpaceBetween size="l">
+              <ResourceLink arn={mapping.eventSourceArn ?? ''} />
+              <PollerFields
+                capabilities={capabilities}
+                draft={draft}
+                errors={isSubmitted ? errors : {}}
+                onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
+              />
+            </SpaceBetween>
+          </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The provisioned mode of this trigger">
+              {describeProvisionedMode(stored)} Saving again replaces that with yours.
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -99,7 +126,7 @@ export function EditTriggerPage() {
   const qualifier = useQualifierParam();
   const query = useEventSourceMapping(uuid);
   return (
-    <QueryState query={query} resourceLabel="trigger">
+    <FormQueryState query={query} resourceLabel="trigger">
       {(mapping) => (
         <EditMappingForm
           mapping={mapping}
@@ -107,7 +134,7 @@ export function EditTriggerPage() {
           backPath={lambdaPaths.configuration(functionName, 'triggers', qualifier)}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }
 
@@ -116,7 +143,7 @@ export function EditEventSourceMappingPage() {
   const { uuid = '' } = useParams();
   const query = useEventSourceMapping(uuid);
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="event source mapping"
       notFound={{
@@ -132,6 +159,6 @@ export function EditEventSourceMappingPage() {
           backPath={lambdaPaths.eventSourceMapping(uuid)}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }

@@ -60,16 +60,32 @@ export interface MutualTlsInput {
   truststoreVersion?: string;
 }
 
+/** Only the settings that change. */
 export interface UpdateDomainNameInput {
-  certificateArn: string;
-  securityPolicy: SecurityPolicy;
+  certificateArn?: string | null;
+  /** The dialog offers two; a newer stored one is never sent, only kept. */
+  securityPolicy?: string | null;
   /** null turns mutual TLS off. */
-  mutualTls: MutualTlsInput | null;
+  mutualTls?: MutualTlsInput | null;
   ownershipVerificationCertificateArn?: string;
+  /** With new mutual TLS settings: the stored ones, which the API refuses to replace by others. */
+  loaded?: Pick<DomainNameSummary, 'mutualTls'>;
 }
 
 export interface ApiMappingInput {
   apiId: string;
   stage: string;
   path: string;
+}
+
+/** Only what changes in a mapping. */
+export type ApiMappingChanges = Partial<ApiMappingInput> & {
+  /** The stored target; the API refuses a new one when that is another one by now. */
+  loaded?: { apiId: string; stage: string };
+};
+
+export interface SavePolicyInput {
+  policy: string;
+  /** The policy that the dialog was opened with. */
+  loaded: string | null;
 }

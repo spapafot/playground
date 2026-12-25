@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionCode,
@@ -64,7 +65,53 @@ describe('CodeTab', () => {
       await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', CODE_URL)).toEqual([
-      { files: [{ path: 'index.mjs', content: 'export const handler = async () => 2;' }] },
+      {
+        files: [{ path: 'index.mjs', content: 'export const handler = async () => 2;' }],
+        loaded: { codeSha256: createFunctionCode().codeSha256 },
+      },
+    ]);
+  });
+
+  it('should keep the edited file when other code was deployed meanwhile, then deploy it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newCode = 'export const handler = async () => 2;';
+    const deployed = createFunctionCode();
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      ...changedElsewhere({
+        read: CODE_URL,
+        save: `PUT ${CODE_URL}`,
+        before: { code: deployed },
+        after: { code: createFunctionCode({ files: [], codeSha256: 'deployed-elsewhere' }) },
+        saved: { body: { function: detail } },
+      }),
+    });
+    renderApp(DETAIL_PATH);
+    const editor = await screen.findByLabelText('Code editor for index.mjs');
+    fireEvent.change(editor, { target: { value: newCode } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Deploy (Ctrl+Shift+U)' }));
+    expect(
+      await screen.findByText('The code of the function changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Code editor for index.mjs')).toHaveValue(newCode);
+    await user.click(screen.getByRole('button', { name: 'Deploy (Ctrl+Shift+U)' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', CODE_URL)).toEqual([
+      {
+        files: [{ path: 'index.mjs', content: newCode }],
+        loaded: { codeSha256: createFunctionCode().codeSha256 },
+      },
+      {
+        files: [{ path: 'index.mjs', content: newCode }],
+        loaded: { codeSha256: 'deployed-elsewhere' },
+      },
     ]);
   });
 

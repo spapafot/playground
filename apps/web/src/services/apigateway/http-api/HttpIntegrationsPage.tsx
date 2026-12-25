@@ -96,7 +96,8 @@ function IntegrationsTable({ apiId }: { apiId: string }) {
     },
     selection: { trackBy: 'id' },
   });
-  const selectedIntegration = collectionProps.selectedItems?.[0];
+  const selectedId = collectionProps.selectedItems?.[0]?.id;
+  const selectedIntegration = integrations.data?.find((item) => item.id === selectedId);
   const attachedRouteKeys = deletingIntegration
     ? (routeKeysByIntegration.get(deletingIntegration.id) ?? [])
     : [];

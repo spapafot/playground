@@ -7,6 +7,12 @@ import { useFunctionMutation } from '../use-function-mutation';
 
 export type TagMap = Record<string, string>;
 
+export interface SaveTagsInput {
+  tags: TagMap;
+  /** The tags that the page was opened with. */
+  loaded: TagMap;
+}
+
 export function useFunctionTags(functionName: string): UseQueryResult<TagMap, ApiError> {
   return useQuery<TagMap, ApiError>({
     queryKey: [...lambdaQueryKeys.functionScope(functionName), 'tags'],
@@ -15,11 +21,11 @@ export function useFunctionTags(functionName: string): UseQueryResult<TagMap, Ap
   });
 }
 
-/** Saves the full set of tags. */
+/** Saves what differs from the tags that the page was opened with. */
 export function useSetFunctionTags(
   functionName: string,
-): UseMutationResult<void, ApiError, TagMap> {
-  return useFunctionMutation(functionName, (tags: TagMap) =>
-    request<void>(`${functionApiPath(functionName)}/tags`, { method: 'PUT', body: { tags } }),
+): UseMutationResult<void, ApiError, SaveTagsInput> {
+  return useFunctionMutation(functionName, (input: SaveTagsInput) =>
+    request<void>(`${functionApiPath(functionName)}/tags`, { method: 'PUT', body: input }),
   );
 }

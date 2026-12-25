@@ -1,17 +1,20 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
+import { apigatewayKeys } from '../apigateway-queries';
 import type { HttpRoute } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
 import {
   buildRouteAuthorization,
   formatAuthorizerKind,
+  formatRouteAuthorization,
   IAM_AUTHORIZATION,
   NO_AUTHORIZATION,
   routeAuthorizationChoice,
@@ -49,6 +52,13 @@ function buildOptions(authorizers: readonly HttpAuthorizer[]): SelectProps.Optio
   ];
 }
 
+/** For a save that was refused: the authorization that is stored now. */
+function describeAuthorization(route: HttpRoute, authorizers: readonly HttpAuthorizer[]): string {
+  const scopes = route.authorizationScopes.join(', ');
+  const current = formatRouteAuthorization(route, authorizers);
+  return scopes ? `It is now ${current} with the scopes ${scopes}.` : `It is now ${current}.`;
+}
+
 /** Built without a capture: the console attaches authorizers from a panel next to the route tree. */
 export function RouteAuthorizationModal({
   apiId,
@@ -58,8 +68,17 @@ export function RouteAuthorizationModal({
 }: RouteAuthorizationModalProps) {
   const flash = useFormFlash('apigateway-http-authorizers-route-authorization-modal');
   const setAuthorization = useSetRouteAuthorization(apiId);
-  const [choice, setChoice] = useState(() => routeAuthorizationChoice(route));
-  const [scopes, setScopes] = useState(route.authorizationScopes.join('\n'));
+  const { state, hasChanged, reloadAfter } = useLoadedState<HttpRoute[]>(
+    apigatewayKeys.httpRoutes(apiId),
+    [route],
+  );
+  const stored = state.find((item) => item.id === route.id) ?? route;
+  const [opened] = useState(() => ({
+    choice: routeAuthorizationChoice(route),
+    scopes: route.authorizationScopes.join('\n'),
+  }));
+  const [choice, setChoice] = useState(opened.choice);
+  const [scopes, setScopes] = useState(opened.scopes);
   const options = buildOptions(authorizers);
   const flatOptions = options.flatMap((option) =>
     'options' in option ? option.options : [option],
@@ -67,39 +86,47 @@ export function RouteAuthorizationModal({
   const chosenAuthorizer = authorizers.find((authorizer) => authorizer.id === choice);
 
   function save(): void {
+    const loaded = buildRouteAuthorization(opened.choice, opened.scopes, authorizers);
+    const edited = buildRouteAuthorization(choice, scopes, authorizers);
+    if (!hasChanged && Object.keys(changedFields(loaded, edited)).length === 0) {
+      onDismiss();
+      return;
+    }
+    const { authorizationType, authorizerId, authorizationScopes } = stored;
+    const input = {
+      ...edited,
+      loaded: { authorizationType, authorizerId, scopes: authorizationScopes },
+    };
     setAuthorization.mutate(
-      { routeId: route.id, input: buildRouteAuthorization(choice, scopes, authorizers) },
+      { routeId: route.id, input },
       {
         onSuccess: () => {
           flash.reportSuccess(`Successfully updated the authorization of ${route.routeKey}.`);
           onDismiss();
         },
-        onError: (error) =>
-          flash.reportFailure(error, `Failed to update the authorization of ${route.routeKey}`),
+        onError: (error) => void reloadAfter(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={`Edit authorization of ${route.routeKey}`}
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={setAuthorization.isPending}
+      error={saveFailure(
+        setAuthorization.error,
+        `Failed to update the authorization of ${route.routeKey}`,
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setAuthorization.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting={`The authorization of ${route.routeKey}`}>
+            {describeAuthorization(stored, authorizers)} Saving again replaces it with yours.
+          </ChangedElsewhereAlert>
+        )}
         <FormField
           label="Authorization"
           description="How API Gateway checks a caller before it calls the route's integration."
@@ -129,6 +156,6 @@ export function RouteAuthorizationModal({
           </FormField>
         )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

@@ -150,6 +150,22 @@ describe('HttpStagesPage', () => {
     ]);
   });
 
+  it('should send nothing when auto-deploy did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStagesApi();
+    renderApp(`${STAGES_PATH}?stage=dev`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${STAGES_API_PATH}/dev`)).toEqual([]);
+  });
+
   it('should delete the chosen stage and ask for a stage again', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -5,11 +5,13 @@ import { apigatewayKeys } from '../apigateway-queries';
 import type { RestMethodDetail } from '../apigateway-types';
 import { restMethodApi } from './rest-method-api';
 import type {
-  IntegrationRequestInput,
   IntegrationResponseInput,
   MethodKey,
-  MethodRequestInput,
   MethodResponseInput,
+  UpdateIntegrationRequestInput,
+  UpdateIntegrationResponseInput,
+  UpdateMethodRequestInput,
+  UpdateMethodResponseInput,
 } from './rest-method-types';
 
 /** Every method edit answers the saved method, which replaces the cached one. */
@@ -27,6 +29,11 @@ function useMethodMutation<Input>(
       );
       await queryClient.invalidateQueries({ queryKey: apigatewayKeys.restResources(key.apiId) });
     },
+    // The form needs the stored method after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({
+        queryKey: apigatewayKeys.restMethod(key.apiId, key.resourceId, key.httpMethod),
+      }),
   });
 }
 
@@ -46,34 +53,42 @@ function useMethodDelete(
 }
 
 export function useUpdateMethodRequest(key: MethodKey) {
-  return useMethodMutation<MethodRequestInput>(key, (input) =>
+  return useMethodMutation<UpdateMethodRequestInput>(key, (input) =>
     restMethodApi.updateMethodRequest(key, input),
   );
 }
 
 export function useUpdateIntegrationRequest(key: MethodKey) {
-  return useMethodMutation<IntegrationRequestInput>(key, (input) =>
+  return useMethodMutation<UpdateIntegrationRequestInput>(key, (input) =>
     restMethodApi.updateIntegrationRequest(key, input),
   );
 }
 
-export function useSaveMethodResponse(key: MethodKey, existingStatusCode: string | null) {
+export function useCreateMethodResponse(key: MethodKey) {
   return useMethodMutation<{ statusCode: string; input: MethodResponseInput }>(
     key,
-    ({ statusCode, input }) =>
-      existingStatusCode === null
-        ? restMethodApi.createMethodResponse(key, statusCode, input)
-        : restMethodApi.updateMethodResponse(key, existingStatusCode, input),
+    ({ statusCode, input }) => restMethodApi.createMethodResponse(key, statusCode, input),
   );
 }
 
-export function useSaveIntegrationResponse(key: MethodKey, existingStatusCode: string | null) {
+export function useUpdateMethodResponse(key: MethodKey) {
+  return useMethodMutation<{ statusCode: string; input: UpdateMethodResponseInput }>(
+    key,
+    ({ statusCode, input }) => restMethodApi.updateMethodResponse(key, statusCode, input),
+  );
+}
+
+export function useCreateIntegrationResponse(key: MethodKey) {
   return useMethodMutation<{ statusCode: string; input: IntegrationResponseInput }>(
     key,
-    ({ statusCode, input }) =>
-      existingStatusCode === null
-        ? restMethodApi.createIntegrationResponse(key, statusCode, input)
-        : restMethodApi.updateIntegrationResponse(key, existingStatusCode, input),
+    ({ statusCode, input }) => restMethodApi.createIntegrationResponse(key, statusCode, input),
+  );
+}
+
+export function useUpdateIntegrationResponse(key: MethodKey) {
+  return useMethodMutation<{ statusCode: string; input: UpdateIntegrationResponseInput }>(
+    key,
+    ({ statusCode, input }) => restMethodApi.updateIntegrationResponse(key, statusCode, input),
   );
 }
 

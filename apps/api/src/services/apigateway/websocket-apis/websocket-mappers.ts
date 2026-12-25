@@ -31,6 +31,14 @@ export interface WebSocketRouteInput {
   twoWay: boolean;
 }
 
+/** Only what changes in a route; the route key stays. */
+export interface UpdateWebSocketRouteInput {
+  integration?: WebSocketIntegrationInput;
+  twoWay?: boolean;
+  /** The integration that the dialog was opened with, to refuse a save from an older one. */
+  loaded?: WebSocketIntegration | null;
+}
+
 export interface WebSocketIntegration {
   id: string;
   type: 'lambda' | 'http' | 'mock' | 'other';
@@ -148,7 +156,7 @@ export function toWebSocketIntegration(
 }
 
 /** "integrations/<id>" to the integration ID. */
-export function integrationIdOf(route: Route): string | null {
+export function integrationIdOf(route: Pick<Route, 'Target'>): string | null {
   const [kind, id] = (route.Target ?? '').split('/');
   return kind === 'integrations' && id ? id : null;
 }

@@ -26,6 +26,11 @@ const INTEGRATION_TYPE_OPTIONS: { value: IntegrationType; label: string; descrip
     description: 'Answer with a fixed response, without a backend.',
   },
 ];
+const CURRENT_INTEGRATION_OPTION = {
+  value: 'other',
+  label: 'Current integration',
+  description: 'This dialog cannot change it. Choose another type to replace it.',
+} as const;
 // A WebSocket message is forwarded with one concrete method, so ANY does not apply
 const METHOD_OPTIONS = ROUTE_METHODS.filter((method) => method !== 'ANY').map((method) => ({
   value: method,
@@ -48,9 +53,12 @@ export function RouteIntegrationFields({
   onChange,
 }: RouteIntegrationFieldsProps) {
   const integration = route.integration;
-  const typeOptions = allowsMock(route.routeKey)
-    ? INTEGRATION_TYPE_OPTIONS
-    : INTEGRATION_TYPE_OPTIONS.filter((option) => option.value !== 'mock');
+  const typeOptions = [
+    ...(integration.type === 'other' ? [CURRENT_INTEGRATION_OPTION] : []),
+    ...INTEGRATION_TYPE_OPTIONS.filter(
+      (option) => option.value !== 'mock' || allowsMock(route.routeKey),
+    ),
+  ];
 
   function changeIntegration(changes: Partial<IntegrationDraft>): void {
     onChange({ integration: { ...integration, ...changes } });

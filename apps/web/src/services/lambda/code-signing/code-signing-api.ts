@@ -32,6 +32,11 @@ export type CodeSigningConfigInput = Pick<
   'description' | 'signingProfileVersionArns' | 'untrustedArtifactPolicy'
 >;
 
+/** Only what changed. A new list of profiles comes with the one that the form opened with. */
+export interface UpdateCodeSigningConfigInput extends Partial<CodeSigningConfigInput> {
+  loaded?: Pick<CodeSigningConfig, 'signingProfileVersionArns'>;
+}
+
 export interface CreateCodeSigningConfigInput extends CodeSigningConfigInput {
   tags: Record<string, string>;
 }
@@ -90,8 +95,8 @@ export function useCreateCodeSigningConfig(): UseMutationResult<
 
 export function useUpdateCodeSigningConfig(
   arn: string,
-): UseMutationResult<unknown, ApiError, CodeSigningConfigInput> {
-  return useConfigMutation((input: CodeSigningConfigInput) =>
+): UseMutationResult<unknown, ApiError, UpdateCodeSigningConfigInput> {
+  return useConfigMutation((input: UpdateCodeSigningConfigInput) =>
     request<unknown>(configPath(arn), { method: 'PUT', body: input }),
   );
 }

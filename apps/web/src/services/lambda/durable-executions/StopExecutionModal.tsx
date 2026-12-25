@@ -1,4 +1,5 @@
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { useStopDurableExecution } from './durable-executions-api';
 
@@ -15,7 +16,6 @@ export function StopExecutionModal({
   onDismiss,
 }: StopExecutionModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const stop = useStopDurableExecution(functionName);
 
   function confirm(): void {
@@ -27,8 +27,6 @@ export function StopExecutionModal({
         });
         onDismiss();
       },
-      onError: (error) =>
-        reportError(error, `Failed to stop the durable execution ${execution.name}`),
     });
   }
 
@@ -37,6 +35,7 @@ export function StopExecutionModal({
       title="Stop durable execution"
       confirmLabel="Stop"
       loading={stop.isPending}
+      error={dialogFailure(stop.error, `Failed to stop the durable execution ${execution.name}`)}
       onConfirm={confirm}
       onDismiss={onDismiss}
     >

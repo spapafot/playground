@@ -9,9 +9,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { EditFunctionForm } from '../components/EditFunctionForm';
+import { EditFunctionForm, type UnchangedInput } from '../components/EditFunctionForm';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths, QUALIFIER_SEARCH_PARAM } from '../lambda-paths';
 import { useAliases, useVersions } from '../lambda-queries';
 import '../configuration/configuration.css';
@@ -21,6 +20,7 @@ import {
   useSetRecursiveLoop,
   useSetReservedConcurrency,
   type FunctionConcurrency,
+  type ProvisionedConcurrencyInput,
   type RecursiveLoop,
 } from './concurrency-api';
 
@@ -40,17 +40,11 @@ function WithConcurrency({
   functionName: string;
   children: (concurrency: FunctionConcurrency) => ReactNode;
 }) {
-  const { data, error, isPending, refetch } = useConcurrency(functionName);
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="concurrency settings"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  return isPending ? <LoadingState text="Loading concurrency settings" /> : <>{children(data)}</>;
+  return (
+    <FormQueryState query={useConcurrency(functionName)} resourceLabel="concurrency settings">
+      {children}
+    </FormQueryState>
+  );
 }
 
 /** The most this function can reserve: what is free now plus what it already holds. */
@@ -92,6 +86,7 @@ function ConcurrencyForm({
       backPath={backPathOf(functionName)}
       mutation={mutation}
       getInput={getInput}
+      openedWith={concurrency.reserved}
     >
       <Container header={<Header variant="h2">Concurrency</Header>}>
         <SpaceBetween size="l">
@@ -154,6 +149,7 @@ function RecursiveLoopForm({
       backPath={backPathOf(functionName)}
       mutation={mutation}
       getInput={() => recursiveLoop}
+      openedWith={concurrency.recursiveLoop}
     >
       <Container header={<Header variant="h2">Recursive loop detection</Header>}>
         <SpaceBetween size="l">
@@ -207,9 +203,10 @@ function ProvisionedConcurrencyForm({
   const versions = useVersions(functionName);
   const aliases = useAliases(functionName);
   const [qualifier, setQualifier] = useState(editedQualifier ?? '');
-  const [count, setCount] = useState(
-    String(concurrency.provisioned.find((item) => item.qualifier === qualifier)?.requested ?? ''),
-  );
+  const editedCount = concurrency.provisioned.find(
+    (item) => item.qualifier === editedQualifier,
+  )?.requested;
+  const [count, setCount] = useState(String(editedCount ?? ''));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const isCountValid = WHOLE_NUMBER_PATTERN.test(count) && Number(count) > 0;
   const options: SelectProps.Options = [
@@ -225,9 +222,10 @@ function ProvisionedConcurrencyForm({
     },
   ].filter((group) => group.options.length > 0);
 
-  function getInput() {
+  function getInput(): ProvisionedConcurrencyInput | UnchangedInput | undefined {
     setIsSubmitted(true);
     if (!qualifier || !isCountValid) return undefined;
+    if (Number(count) === editedCount) return {};
     return { qualifier, concurrentExecutions: Number(count) };
   }
 
