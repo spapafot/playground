@@ -242,8 +242,6 @@ async function changeCustomDomains(page) {
   await addDialog.getByRole('button', { name: 'Add assignment' }).click();
   await addDialog.getByText(/is not valid for this domain/).waitFor();
   await domainField.fill(`www.${zoneName}`);
-  // The open suggestions cover the button
-  await page.getByRole('option').last().click();
   await addDialog.getByRole('button', { name: 'Add assignment' }).click();
   await expectFlash(page, `Added www.${zoneName} to ${serviceName}.`);
   await page.getByRole('button', { name: `Remove www.${zoneName}` }).waitFor();

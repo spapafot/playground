@@ -7,6 +7,7 @@ import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
+  lateRoute,
   mockApi,
   renderApp,
 } from '../../../../test/test-utils';
@@ -300,6 +301,37 @@ describe('InstancePage', () => {
       expect(
         within(screen.getByRole('dialog', { name: 'Add rule' })).getByText('No IPv6 address'),
       ).toBeVisible();
+    });
+
+    it('should report a deleted IPv4 rule when the instance turned IPv6-only elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let ipAddressType = 'dualstack';
+      mockApi(
+        pageRoutes(undefined, {
+          [instanceApi()]: () => ({
+            body: { instance: testInstanceDetail({ ipAddressType }) },
+          }),
+          [`PUT ${instanceApi(INSTANCE_NAME, '/ports')}`]: () => {
+            ipAddressType = 'ipv6';
+            return { status: 204 };
+          },
+          // The table goes away while the save still waits for the rules
+          [instanceApi(INSTANCE_NAME, '/ports')]: lateRoute({
+            body: { ports: defaultFirewall.map((rule) => ({ ...rule, state: 'open' })) },
+          }),
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      const table = await screen.findByRole('table', { name: 'IPv4 firewall' });
+      await user.click(await within(table).findByRole('radio', { name: /^Select SSH/ }));
+
+      // Act
+      await user.click(screen.getAllByRole('button', { name: 'Delete' })[0]!);
+
+      // Assert
+      expect(await screen.findByText(`Deleted the SSH rule of ${INSTANCE_NAME}.`)).toBeVisible();
+      expect(screen.queryByRole('table', { name: 'IPv4 firewall' })).not.toBeInTheDocument();
     });
 
     it('should add an IPv4 rule and keep the IPv6 sources of the other rules', async () => {

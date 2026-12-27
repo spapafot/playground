@@ -126,6 +126,9 @@ export function AddDomainModal({ service, onDismiss }: CustomDomainModalProps) {
     services: services.data ?? [service],
   });
   const isLoading = certificates.isPending || services.isPending;
+  const names = assignableNames(certificate);
+  // The list lies over the button that saves, so it goes away once a whole name is typed
+  const suggestions = names.includes(domainName) ? [] : names;
 
   function save(): void {
     setSubmitted(true);
@@ -178,8 +181,8 @@ export function AddDomainModal({ service, onDismiss }: CustomDomainModalProps) {
           <Autosuggest
             value={typedDomain}
             onChange={({ detail }) => setTypedDomain(detail.value)}
-            options={assignableNames(certificate).map((name) => ({ value: name }))}
-            enteredTextLabel={(text) => `Use: "${text}"`}
+            options={suggestions.map((name) => ({ value: name }))}
+            hideEnteredTextOption
             placeholder="www.example.com"
             empty="No domain names to suggest"
           />

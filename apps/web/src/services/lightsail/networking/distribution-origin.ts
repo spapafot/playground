@@ -77,6 +77,25 @@ export function canReachInstance(
   return !(types.has('ipv4') && types.has('ipv6'));
 }
 
+/**
+ * How a distribution reaches another instance. An instance with one kind of address is reached on
+ * that one only. A type that only the previous instance asked for goes away with it: `isChosen`
+ * says that the user picked the type.
+ */
+export function ipAddressTypeForInstance(
+  ipAddressType: OriginIpAddressType | null,
+  {
+    from,
+    to,
+    isChosen,
+  }: { from: OriginIpAddressType | null; to: OriginIpAddressType | null; isChosen: boolean },
+): OriginIpAddressType | null {
+  const isFromInstance = !isChosen && ipAddressType === 'ipv6' && from === 'ipv6';
+  // Not null, with which the API keeps the type that is stored
+  const wanted = isFromInstance ? DEFAULT_IP_ADDRESS_TYPE : ipAddressType;
+  return canReachInstance(wanted, to) ? wanted : to;
+}
+
 export function originIpAddressTypeOption(ipAddressType: string | null) {
   const value = ipAddressType ?? DEFAULT_IP_ADDRESS_TYPE;
   return ORIGIN_IP_ADDRESS_TYPE_OPTIONS.find((option) => option.value === value) ?? null;
