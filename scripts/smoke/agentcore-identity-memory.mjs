@@ -333,7 +333,8 @@ async function memoryContents(page) {
   log('Memory records: the strategy makes one from the event');
   await waitForApi(`/memories/${memoryId}/records`, (body) => body?.records.length === 1);
   await page.getByRole('tab', { name: 'Memory records' }).click();
-  await page.getByRole('row', { name: /USER: I like green tea/ }).waitFor();
+  // Older releases of the emulator put a note and the role before the message
+  await page.getByRole('row', { name: /I like green tea.*\/user-1\// }).waitFor();
 
   log('Memory records: create, change, search and delete one');
   await page.getByRole('button', { name: 'Create memory record' }).click();
@@ -488,8 +489,8 @@ async function evaluations(page) {
       name: stopEvaluationName,
       evaluatorIds: ['Builtin.Helpfulness'],
       serviceNames: ['lc_agent.DEFAULT'],
-    }),
       logGroupNamePrefixes: ['/aws/bedrock-agentcore/'],
+    }),
   );
   evaluationIds.push(toStop.id);
   await openPage(

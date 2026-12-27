@@ -84,7 +84,7 @@ export function MemoryRecordsTab({ memory }: { memory: Memory }) {
         key={isRanked ? 'ranked' : 'all'}
         title="Memory records"
         variant="container"
-        description="Long-term memory. A strategy makes records from the events of a session within seconds. The emulator runs no language model, so they repeat the messages."
+        description="Long-term memory. A strategy makes records from the events of a session within seconds. The emulator runs no language model, so they repeat what the user wrote."
         query={records}
         isSelectable
         getKey={({ id }) => id}
