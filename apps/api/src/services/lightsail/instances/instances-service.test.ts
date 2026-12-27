@@ -8,6 +8,7 @@ import {
   GetOperationsForResourceCommand,
   type Instance,
   LightsailClient,
+  SetIpAddressTypeCommand,
 } from '@aws-sdk/client-lightsail';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -17,6 +18,7 @@ import {
   createInstances,
   type CreateInstancesInput,
   listOperations,
+  setInstanceIpAddressType,
   toInstanceAccessInfo,
   toInstanceDetail,
   toSdkPortInfo,
@@ -366,6 +368,68 @@ describe('createInstances', () => {
       $metadata: { httpStatusCode: 400 },
     });
     expect(lightsailMock.commandCalls(CreateInstancesCommand)).toHaveLength(0);
+  });
+});
+
+describe('setInstanceIpAddressType', () => {
+  const sentTypes = () =>
+    lightsailMock.commandCalls(SetIpAddressTypeCommand).map((call) => call.args[0].input);
+
+  beforeEach(() => {
+    mockCatalogs();
+    lightsailMock.on(SetIpAddressTypeCommand).resolves({});
+  });
+
+  it.each([
+    ['dualstack', 'ipv4', undefined],
+    ['ipv4', 'dualstack', undefined],
+    ['dualstack', 'ipv6', true],
+    ['ipv6', 'dualstack', true],
+  ] as const)(
+    'should change %s to %s and accept a new plan only when needed',
+    async (from, to, accepts) => {
+      // Arrange
+      lightsailMock
+        .on(GetInstanceCommand)
+        .resolves({ instance: { ...runningInstance, ipAddressType: from } });
+
+      // Act
+      await setInstanceIpAddressType(context, 'web', { ipAddressType: to, loaded: from });
+
+      // Assert
+      expect(sentTypes()).toEqual([
+        {
+          resourceType: 'Instance',
+          resourceName: 'web',
+          ipAddressType: to,
+          acceptBundleUpdate: accepts,
+        },
+      ]);
+    },
+  );
+
+  it('should refuse a type that was changed elsewhere, and IPv6-only for an app that needs IPv4', async () => {
+    // Arrange
+    lightsailMock.on(GetBlueprintsCommand).resolves({
+      blueprints: [
+        { blueprintId: 'wordpress', name: 'WordPress', group: 'wordpress', type: 'app' },
+      ],
+    });
+    lightsailMock
+      .on(GetInstanceCommand)
+      .resolves({ instance: { ...runningInstance, blueprintId: 'wordpress' } });
+
+    // Act
+    const outdated = setInstanceIpAddressType(context, 'web', {
+      ipAddressType: 'dualstack',
+      loaded: 'ipv4',
+    });
+    const incompatible = setInstanceIpAddressType(context, 'web', { ipAddressType: 'ipv6' });
+
+    // Assert
+    await expect(outdated).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    await expect(incompatible).rejects.toThrow("WordPress isn't compatible");
+    expect(sentTypes()).toEqual([]);
   });
 });
 

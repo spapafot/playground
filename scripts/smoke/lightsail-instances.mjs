@@ -1,8 +1,8 @@
 // Browser smoke test for the Lightsail instances area. Needs the API, the web dev server and the
 // emulator. It creates an instance in the form, opens every tab of the instance page, attaches
-// and detaches a static IP, adds a firewall rule, stops, starts and deletes the instance, and
-// creates and deletes a key pair on the SSH keys page. Everything it makes is deleted again
-// through the API, also when a step fails.
+// and detaches a static IP, adds a firewall rule, changes the networking type and back, stops,
+// starts and deletes the instance, and creates and deletes a key pair on the SSH keys page.
+// Everything it makes is deleted again through the API, also when a step fails.
 // Usage: node scripts/smoke/lightsail-instances.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -222,6 +222,33 @@ async function stopStartAndDelete(page) {
   log('Deleted the instance');
 }
 
+async function changeNetworkingType(page) {
+  const steps = page.getByRole('heading', { level: 1, name: 'Change networking type' });
+  await openPage(page, `${BASE_URL}${instancePath}/networking-type`, steps);
+  await page.getByRole('radio', { name: /^IPv6-only/, checked: true }).waitFor();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('heading', { name: 'Attached resources' }).waitFor();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText('Dual-stack to IPv6-only').waitFor();
+  await screenshot(page, 'networking-type-confirm');
+  await page.getByRole('button', { name: 'Confirm changes', exact: true }).click();
+  await expectFlash(page, `Changed the networking type of ${instanceName} to IPv6-only.`);
+  await page.getByText('IPv6-only', { exact: true }).waitFor();
+
+  await openPage(page, `${BASE_URL}${instancePath}/networking-type`, steps);
+  await page.getByRole('radio', { name: /^Dual-stack/, checked: true }).waitFor();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm changes', exact: true }).click();
+  await expectFlash(page, `Changed the networking type of ${instanceName} to Dual-stack.`);
+
+  await page.getByText('IPv6 networking', { exact: true }).last().click();
+  await expectFlash(page, `Turned off IPv6 networking for ${instanceName}.`);
+  await page.getByText('IPv4-only', { exact: true }).waitFor();
+  await screenshot(page, 'networking-ipv4-only');
+  log('Changed the networking type to IPv6-only and back, and turned IPv6 off');
+}
+
 async function createAndDeleteKeyPair(page) {
   await openPage(
     page,
@@ -275,6 +302,7 @@ async function main() {
     await createInstanceInForm(page);
     await checkTabs(page);
     await checkNetworking(page);
+    await changeNetworkingType(page);
     await stopStartAndDelete(page);
     await createAndDeleteKeyPair(page);
   } catch (error) {

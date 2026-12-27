@@ -16,6 +16,7 @@ import type {
   InstanceAccessInfo,
   InstanceAction,
   InstanceDetail,
+  InstanceIpAddressType,
   InstanceOperation,
   InstanceSnapshotSummary,
   KeyPairSummary,
@@ -137,6 +138,17 @@ export function useInstanceAction(): UseMutationResult<
   { name: string; action: InstanceAction }
 > {
   return useLightsailMutation(instancesApi.runAction, [lightsailQueryKeys.instances]);
+}
+
+/** `loaded` is the type that the page shows, `Type` the types that it changes to. */
+export function useSetInstanceIpAddressType<Type extends InstanceIpAddressType>(
+  loaded: string | null,
+): UseMutationResult<void, ApiError, { name: string; ipAddressType: Type }> {
+  return useLightsailMutation(
+    (change: { name: string; ipAddressType: Type }) =>
+      instancesApi.setIpAddressType({ ...change, loaded }),
+    [lightsailQueryKeys.instances],
+  );
 }
 
 export function usePutPorts(): UseMutationResult<void, ApiError, FirewallEdit> {

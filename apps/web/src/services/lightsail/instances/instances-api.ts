@@ -8,6 +8,7 @@ import type {
   InstanceAccessInfo,
   InstanceAction,
   InstanceDetail,
+  InstanceIpAddressTypeChange,
   InstanceOperation,
   InstanceSnapshotSummary,
   KeyPairSummary,
@@ -38,6 +39,9 @@ export const instancesApi = {
   },
   runAction: async ({ name, action }: { name: string; action: InstanceAction }): Promise<void> => {
     await request<void>(instancePath(name, `/${action}`), { method: 'POST' });
+  },
+  setIpAddressType: async ({ name, ...change }: InstanceIpAddressTypeChange): Promise<void> => {
+    await request<void>(instancePath(name, '/ip-address-type'), { method: 'PUT', body: change });
   },
   getAccessDetails: async (name: string): Promise<InstanceAccessInfo> =>
     (await request<{ accessDetails: InstanceAccessInfo }>(instancePath(name, '/access-details')))

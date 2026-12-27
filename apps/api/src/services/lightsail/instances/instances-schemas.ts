@@ -89,6 +89,12 @@ export const putPortsSchema = z.object({
   loaded: z.array(loadedFirewallRuleSchema).optional(),
 });
 
+export const instanceIpAddressTypeSchema = z.object({
+  ipAddressType: z.enum(['ipv4', 'dualstack', 'ipv6']),
+  /** The type that the page showed. */
+  loaded: z.string().nullable().optional(),
+});
+
 export const createInstanceSnapshotSchema = z.object({
   snapshotName: resourceNameSchema,
   tags: tagsInputSchema.default([]),

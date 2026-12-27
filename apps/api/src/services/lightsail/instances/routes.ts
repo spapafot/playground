@@ -16,6 +16,7 @@ import {
 import {
   createInstanceSnapshotSchema,
   createInstancesSchema,
+  instanceIpAddressTypeSchema,
   putPortsSchema,
 } from './instances-schemas.js';
 import {
@@ -28,6 +29,7 @@ import {
   listOperations,
   putPublicPorts,
   rebootInstance,
+  setInstanceIpAddressType,
   startInstance,
   stopInstance,
 } from './instances-service.js';
@@ -100,6 +102,14 @@ function instanceRoutes(context: LightsailContext): Hono {
       await putPublicPorts(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
+    .put(
+      '/instances/:name/ip-address-type',
+      validate('json', instanceIpAddressTypeSchema),
+      async (c) => {
+        await setInstanceIpAddressType(context, c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
     .get('/instances/:name/operations', async (c) =>
       c.json({ operations: await listOperations(context, c.req.param('name')) }),
     )

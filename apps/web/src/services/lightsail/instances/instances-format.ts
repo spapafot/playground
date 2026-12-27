@@ -64,8 +64,8 @@ export function formatBlueprint(instance: Pick<InstanceSummary, 'blueprintName' 
 
 const IP_ADDRESS_TYPES: Record<string, string> = {
   dualstack: 'Dual-stack',
-  ipv4: 'IPv4 only',
-  ipv6: 'IPv6 only',
+  ipv4: 'IPv4-only',
+  ipv6: 'IPv6-only',
 };
 
 /** The network type as the console names it: dualstack -> "Dual-stack". */

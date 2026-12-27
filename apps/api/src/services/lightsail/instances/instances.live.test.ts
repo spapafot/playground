@@ -196,6 +196,40 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(refused.status).toBe(400);
   });
 
+  it('should turn IPv6 off and on, and change to IPv6-only and back', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    await createInstance({
+      instanceNames: [name],
+      availabilityZone: 'us-east-1a',
+      blueprintId: 'debian_12',
+      bundleId: 'nano_3_0',
+    });
+    await waitForState(name, 'running');
+    const change = async (ipAddressType: string, loaded: string) =>
+      (await send(`/instances/${name}/ip-address-type`, 'PUT', { ipAddressType, loaded })).status;
+    const readTypes = async () => {
+      const { ipAddressType, publicIpAddress, ipv6Addresses } = await getInstance(name);
+      return [ipAddressType, publicIpAddress !== null, ipv6Addresses.length > 0];
+    };
+
+    // Act
+    const statuses = [await change('ipv4', 'dualstack')];
+    const ipv4Only = await readTypes();
+    statuses.push(await change('ipv6', 'ipv4'));
+    const ipv6Only = await readTypes();
+    const outdated = await change('ipv4', 'dualstack');
+    statuses.push(await change('dualstack', 'ipv6'));
+    const dualStack = await readTypes();
+
+    // Assert
+    expect(statuses).toEqual([204, 204, 204]);
+    expect(outdated).toBe(409);
+    expect(ipv4Only).toEqual(['ipv4', true, false]);
+    expect(ipv6Only).toEqual(['ipv6', false, true]);
+    expect(dualStack).toEqual(['dualstack', true, true]);
+  });
+
   it('should replace the firewall, read access details and switch automatic snapshots', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);

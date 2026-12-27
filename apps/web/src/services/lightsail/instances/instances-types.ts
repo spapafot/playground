@@ -93,6 +93,16 @@ export interface CreateInstancesInput {
   snapshotTimeOfDay?: string;
 }
 
+/** ipv4: IPv6 is off. ipv6: no IPv4 address. */
+export type InstanceIpAddressType = 'ipv4' | 'dualstack' | 'ipv6';
+
+export interface InstanceIpAddressTypeChange {
+  name: string;
+  ipAddressType: InstanceIpAddressType;
+  /** The type that the page showed, so that a change made elsewhere is not undone. */
+  loaded: string | null;
+}
+
 export type InstanceAction = 'start' | 'stop' | 'reboot';
 
 export interface KeyPairSummary {

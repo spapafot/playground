@@ -28,7 +28,8 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | SSH keys                                        | Page    | Built      | Works    | Create (downloads the .pem), upload (pasted ssh-rsa text, no file picker), download default key, delete       |
 | Instance page - Connect                         | Tab     | Partial    | Partial  | "Connect using your own SSH client" details only; no browser SSH or RDP (the emulator runs no instance OS)    |
 | Instance page - Metrics                         | Tab     | Built      | Partial  | Charts and alarms; the emulator answers one zero datapoint per call                                           |
-| Instance page - Networking                      | Tab     | Built      | Works    | Static IP attach/detach, IPv4 and IPv6 firewall rules (PutInstancePublicPorts). Turning IPv6 off is not built |
+| Instance page - Networking                      | Tab     | Built      | Works    | Static IP attach/detach, IPv4 and IPv6 firewall rules (PutInstancePublicPorts), a switch for IPv6 (on or off) |
+| Change networking type                          | Page    | Built      | Works    | Dual-stack or IPv6-only; the emulator keeps the plan and its price, where AWS changes both                    |
 | Instance page - Storage                         | Tab     | Built      | Works    | Attach / detach additional disks; detach waits for the emulator to let go (about 0.5 s)                       |
 | Instance page - Snapshots                       | Tab     | Built      | Works    | Manual snapshots; automatic snapshots on/off with the time, history, keep one, delete one                     |
 | Instance page - Tags, History, Delete           | Tab     | Built      | Works    | History from GetOperationsForResource                                                                         |

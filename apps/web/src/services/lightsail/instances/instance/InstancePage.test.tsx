@@ -173,6 +173,40 @@ describe('InstancePage', () => {
       ]);
     });
 
+    it('should turn IPv6 off', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const typePath = instanceApi(INSTANCE_NAME, '/ip-address-type');
+      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${typePath}`]: { status: 204 } }));
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Act
+      await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Turned off IPv6 networking for ${INSTANCE_NAME}.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', typePath)).toEqual([
+        { ipAddressType: 'ipv4', loaded: 'dualstack' },
+      ]);
+    });
+
+    it('should offer no static IP and no IPv6 switch for an IPv6-only instance', async () => {
+      // Arrange
+      mockApi(pageRoutes(testInstanceDetail({ ipAddressType: 'ipv6', publicIpAddress: null })));
+
+      // Act
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Assert
+      expect(await screen.findByRole('checkbox', { name: 'IPv6 networking' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Attach static IP' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
     it('should show the attached static IP with Detach', async () => {
       // Arrange
       mockApi(

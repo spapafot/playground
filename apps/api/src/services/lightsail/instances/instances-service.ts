@@ -17,6 +17,7 @@ import {
   type PortInfo,
   PutInstancePublicPortsCommand,
   RebootInstanceCommand,
+  SetIpAddressTypeCommand,
   StartInstanceCommand,
   StopInstanceCommand,
 } from '@aws-sdk/client-lightsail';
@@ -38,7 +39,12 @@ import {
   toTags,
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
-import { isIpv6Only, planProblem, snapshotSizeProblem } from './instance-plan.js';
+import {
+  ipv6OnlyBlueprintProblem,
+  isIpv6Only,
+  planProblem,
+  snapshotSizeProblem,
+} from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
 import { LightsailRequestError } from './lightsail-request-error.js';
 
@@ -408,6 +414,45 @@ export async function getPortStates(
 ): Promise<FirewallRuleState[]> {
   const output = await context.lightsail().send(new GetInstancePortStatesCommand({ instanceName }));
   return (output.portStates ?? []).map(toFirewallRuleState);
+}
+
+export interface InstanceIpAddressTypeInput {
+  /** ipv4 (IPv6 is off), dualstack or ipv6 (no IPv4 address). */
+  ipAddressType: 'ipv4' | 'dualstack' | 'ipv6';
+  loaded?: string | null;
+}
+
+/**
+ * Changes which public addresses the instance has. A change to or from ipv6 is a change of the
+ * plan on AWS, which the request has to accept; the emulator asks for that too but keeps the plan.
+ * It refuses ipv6 while a static IP is attached.
+ */
+export async function setInstanceIpAddressType(
+  context: LightsailContext,
+  instanceName: string,
+  { ipAddressType, loaded }: InstanceIpAddressTypeInput,
+): Promise<void> {
+  const instance = await getInstance(context, instanceName);
+  assertLoadedState(`The networking type of ${instanceName}`, loaded, instance.ipAddressType);
+  if (ipAddressType === 'ipv6') {
+    const blueprints = await listBlueprints(context);
+    const blueprint = blueprints.find(({ blueprintId }) => blueprintId === instance.blueprintId);
+    if (blueprint && !blueprint.supportsIpv6Only) {
+      throw new LightsailRequestError(
+        'InvalidInputException',
+        ipv6OnlyBlueprintProblem(blueprint.name),
+      );
+    }
+  }
+  const changesPlan = ipAddressType === 'ipv6' || instance.ipAddressType === 'ipv6';
+  await context.lightsail().send(
+    new SetIpAddressTypeCommand({
+      resourceType: 'Instance',
+      resourceName: instanceName,
+      ipAddressType,
+      acceptBundleUpdate: changesPlan || undefined,
+    }),
+  );
 }
 
 const SOURCE_FIELDS = ['cidrs', 'ipv6Cidrs', 'cidrListAliases'] as const;
