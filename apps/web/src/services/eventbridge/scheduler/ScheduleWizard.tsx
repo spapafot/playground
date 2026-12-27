@@ -1,8 +1,8 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard from '@cloudscape-design/components/wizard';
 import { type ReactNode, useState } from 'react';
 
 import { type ApiError, isChangedSinceOpened } from '../../../api/client';
+import { FormWizard } from '../../../components/FormWizard';
 import { useReportError } from '../../../shell/notifications';
 import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
@@ -110,7 +110,7 @@ export function ScheduleWizard({
   }
 
   return (
-    <Wizard
+    <FormWizard
       activeStepIndex={activeStepIndex}
       i18nStrings={WIZARD_I18N_STRINGS}
       submitButtonText={mode === 'create' ? 'Create schedule' : 'Save schedule'}
