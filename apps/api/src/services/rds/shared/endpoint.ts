@@ -2,12 +2,12 @@
  * The emulator opens each served database engine (and each proxy) on its own listener. Up to
  * release 1.0.553 it published the address it bound inside the container: 0.0.0.0, a wildcard no
  * client can dial, so Playground shows the emulator's own host instead. docker-compose.yml
- * publishes the listener port range on loopback. Since 1.0.1111 it publishes 127.0.0.1, and an
- * Aurora reader endpoint carries its own port in the address ("127.0.0.1:9304"), which differs
- * from the cluster's (writer) port. Since 1.0.1166 Aurora cluster endpoints are AWS-style names
- * under .localhost ("<cluster>.cluster-<id>.us-east-1.rds.localhost") on the cluster port. Only
- * browsers resolve such names (Node and database clients on Windows answer ENOTFOUND), so they are
- * shown as the emulator's host as well.
+ * publishes the listener port range on loopback. Since 1.0.1111 it publishes 127.0.0.1. From
+ * 1.0.1166 to 1.0.1341 Aurora cluster endpoints were AWS-style names under .localhost
+ * ("<cluster>.cluster-<id>.us-east-1.rds.localhost") on the cluster port. Only browsers resolve
+ * such names (Node and database clients on Windows answer ENOTFOUND), so they are shown as the
+ * emulator's host as well. Since 1.0.1407 the writer and the reader endpoint of a cluster each
+ * carry a port in the address ("127.0.0.1:9304"), and the cluster's own port is the requested one.
  */
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', '[::]']);
 const LOOPBACK_DOMAIN = '.localhost';
