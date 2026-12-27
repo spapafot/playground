@@ -63,8 +63,10 @@ export function AssociateElasticIpPage() {
     description: instance.name ?? undefined,
     tags: [formatStateLabel(instance.state), instance.availabilityZone ?? ''].filter(Boolean),
   }));
-  const interfaceOptions: SelectProps.Option[] = (networkInterfaces.data ?? []).map(
-    (networkInterface) => ({
+  const interfaceOptions: SelectProps.Option[] = (networkInterfaces.data ?? [])
+    // The interface of a NAT gateway or an endpoint gets its address from its service
+    .filter(({ requesterManaged }) => !requesterManaged)
+    .map((networkInterface) => ({
       value: networkInterface.networkInterfaceId,
       label: networkInterface.networkInterfaceId,
       description: networkInterface.description || networkInterface.name || undefined,
@@ -72,8 +74,7 @@ export function AssociateElasticIpPage() {
         networkInterface.privateIpAddress ?? '',
         networkInterface.availabilityZone ?? '',
       ].filter(Boolean),
-    }),
-  );
+    }));
   const chosenInterface = networkInterfaces.data?.find(
     (networkInterface) => networkInterface.networkInterfaceId === networkInterfaceId,
   );

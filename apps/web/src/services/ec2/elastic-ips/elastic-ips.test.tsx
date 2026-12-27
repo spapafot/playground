@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { InstanceOption } from '../network-interfaces/network-interface-types';
+import { createNetworkInterface } from '../network-interfaces/network-interfaces-test-data';
 import { changeSeenByListFirst } from '../row-loss-test-utils';
 import { elasticIpPaths } from './elastic-ip-paths';
 import type { ElasticIpSummary } from './elastic-ip-types';
@@ -227,6 +228,37 @@ describe('Elastic IP addresses', () => {
       expect(getRequestBodies(fetchMock, 'POST', associateApi)).toEqual([
         { instanceId: INSTANCE_ID, privateIpAddress: '172.31.0.6', allowReassociation: true },
       ]);
+    });
+
+    it('should not offer the interface of a NAT gateway', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [`${ELASTIC_IPS_API}/${ALLOCATION_ID}`]: { body: { address: address() } },
+        '/api/ec2/network-interfaces/instance-options': { body: { instances: [] } },
+        '/api/ec2/network-interfaces': {
+          body: {
+            networkInterfaces: [
+              createNetworkInterface({ networkInterfaceId: 'eni-0000000000000000a' }),
+              createNetworkInterface({
+                networkInterfaceId: 'eni-0000000000000000b',
+                interfaceType: 'nat_gateway',
+                requesterManaged: true,
+              }),
+            ],
+          },
+        },
+      });
+      renderApp(elasticIpPaths.associate(ALLOCATION_ID));
+      await user.click(await screen.findByRole('radio', { name: 'Network interface' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: /^Network interface/ }));
+
+      // Assert
+      const options = await screen.findAllByRole('option');
+      expect(options).toHaveLength(1);
+      expect(options[0]).toHaveTextContent('eni-0000000000000000a');
     });
   });
 
