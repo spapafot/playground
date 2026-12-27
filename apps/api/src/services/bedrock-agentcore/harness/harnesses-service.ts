@@ -6,6 +6,8 @@ import {
   GetGatewayCommand,
   GetHarnessCommand,
   type Harness,
+  type HarnessEnvironmentProvider,
+  type HarnessEnvironmentProviderRequest,
   type HarnessMemoryConfiguration,
   type HarnessModelConfiguration,
   type HarnessSummary,
@@ -16,6 +18,20 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import {
+  type NetworkInput,
+  toNetworkConfiguration,
+  toVpcDto,
+  type VpcDto,
+} from '../shared/network.js';
+import {
+  type HarnessHookDto,
+  type HarnessSkillDto,
+  toHook,
+  toHookDto,
+  toSkill,
+  toSkillDto,
+} from './harness-extensions.js';
 
 export interface HarnessSummaryDto {
   id: string;
@@ -56,7 +72,12 @@ export interface HarnessDto extends HarnessSummaryDto {
   tools: HarnessToolDto[];
   /** The names of the tools the agent may use; "*" for every tool. */
   allowedTools: string[];
+  skills: HarnessSkillDto[];
+  hooks: HarnessHookDto[];
   memory: HarnessMemoryDto | null;
+  networkMode: string | null;
+  /** Set in network mode VPC. */
+  vpc: VpcDto | null;
   maxIterations: number | null;
   maxTokens: number | null;
   timeoutSeconds: number | null;
@@ -87,7 +108,10 @@ export interface CreateHarnessInput {
   modelId: string;
   systemPrompt?: string;
   tools: HarnessToolInput[];
+  skills: HarnessSkillDto[];
+  hooks: HarnessHookDto[];
   memory: HarnessMemoryInput;
+  network: NetworkInput;
   maxIterations?: number;
   maxTokens?: number;
   timeoutSeconds?: number;
@@ -105,12 +129,25 @@ export interface UpdateHarnessInput {
   modelId?: string;
   systemPrompt?: string;
   tools?: HarnessToolChanges;
+  /** The whole list. */
+  skills?: HarnessSkillDto[];
+  /** The whole list. */
+  hooks?: HarnessHookDto[];
   memory?: HarnessMemoryInput;
+  network?: NetworkInput;
   maxIterations?: number;
   maxTokens?: number;
   timeoutSeconds?: number;
-  /** The texts and choices that the page was opened with, as the harness route answers them. */
-  loaded?: { model?: unknown; systemPrompt?: string; memory?: unknown };
+  /** The settings that the page was opened with, as the harness route answers them. */
+  loaded?: {
+    model?: unknown;
+    systemPrompt?: string;
+    skills?: unknown;
+    hooks?: unknown;
+    memory?: unknown;
+    /** The network mode with the VPC. */
+    network?: unknown;
+  };
 }
 
 function toHarnessSummaryDto(harness: Harness | HarnessSummary): HarnessSummaryDto {
@@ -174,6 +211,7 @@ function toMemoryDto(memory: HarnessMemoryConfiguration | undefined): HarnessMem
 }
 
 export function toHarnessDto(harness: Harness): HarnessDto {
+  const network = harness.environment?.agentCoreRuntimeEnvironment?.networkConfiguration;
   return {
     ...toHarnessSummaryDto(harness),
     roleArn: harness.executionRoleArn ?? null,
@@ -181,7 +219,11 @@ export function toHarnessDto(harness: Harness): HarnessDto {
     systemPrompt: (harness.systemPrompt ?? []).map((block) => block.text ?? '').join('\n\n'),
     tools: (harness.tools ?? []).map(toToolDto),
     allowedTools: harness.allowedTools ?? [],
+    skills: (harness.skills ?? []).map(toSkillDto),
+    hooks: (harness.hooks ?? []).map(toHookDto),
     memory: toMemoryDto(harness.memory),
+    networkMode: network?.networkMode ?? null,
+    vpc: toVpcDto(network),
     maxIterations: harness.maxIterations ?? null,
     maxTokens: harness.maxTokens ?? null,
     timeoutSeconds: harness.timeoutSeconds ?? null,
@@ -259,6 +301,22 @@ function toMemoryConfiguration(
   }
 }
 
+/** The session times and file systems go along: the service resets those that it is not sent. */
+function toEnvironment(
+  network: NetworkInput,
+  stored?: HarnessEnvironmentProvider,
+): HarnessEnvironmentProviderRequest {
+  const { lifecycleConfiguration, filesystemConfigurations, networkConfiguration } =
+    stored?.agentCoreRuntimeEnvironment ?? {};
+  return {
+    agentCoreRuntimeEnvironment: {
+      lifecycleConfiguration,
+      filesystemConfigurations,
+      networkConfiguration: toNetworkConfiguration(network, networkConfiguration),
+    },
+  };
+}
+
 function toSystemPrompt(text: string | undefined) {
   if (text === undefined) return undefined;
   return text ? [{ text }] : [];
@@ -302,13 +360,36 @@ export async function createHarness(
       model: { bedrockModelConfig: { modelId: input.modelId } },
       systemPrompt: toSystemPrompt(input.systemPrompt),
       tools: await toTools(context, input.tools),
+      skills: input.skills.map(toSkill),
+      hooks: input.hooks.map(toHook),
       memory: toMemoryConfiguration(input.memory),
+      environment: toEnvironment(input.network),
       maxIterations: input.maxIterations,
       maxTokens: input.maxTokens,
       timeoutSeconds: input.timeoutSeconds,
     }),
   );
   return toHarnessDto(harness as Harness);
+}
+
+/** A setting is refused when it is not the one any more that the page was opened with. */
+function assertOpenedHarness(
+  { name, model, systemPrompt, skills, hooks, memory, networkMode, vpc }: HarnessDto,
+  { loaded, ...input }: UpdateHarnessInput,
+): void {
+  if (input.modelId) {
+    // A model of another provider comes with a key and an address, which would be lost
+    assertLoadedState(`The model of harness ${name}`, loaded?.model, model);
+  }
+  if (input.systemPrompt !== undefined) {
+    assertLoadedState(`The system prompt of harness ${name}`, loaded?.systemPrompt, systemPrompt);
+  }
+  if (input.skills) assertLoadedState(`The skills of harness ${name}`, loaded?.skills, skills);
+  if (input.hooks) assertLoadedState(`The hooks of harness ${name}`, loaded?.hooks, hooks);
+  if (input.memory) assertLoadedState(`The memory of harness ${name}`, loaded?.memory, memory);
+  if (input.network) {
+    assertLoadedState(`The network of harness ${name}`, loaded?.network, { networkMode, vpc });
+  }
 }
 
 /** The next version of the harness. The service keeps every setting that is not sent. */
@@ -318,21 +399,7 @@ export async function updateHarness(
   input: UpdateHarnessInput,
 ): Promise<HarnessDto> {
   const current = await readHarness(context, id);
-  const { name, model, systemPrompt, memory } = toHarnessDto(current);
-  if (input.modelId) {
-    // A model of another provider comes with a key and an address, which would be lost
-    assertLoadedState(`The model of harness ${name}`, input.loaded?.model, model);
-  }
-  if (input.systemPrompt !== undefined) {
-    assertLoadedState(
-      `The system prompt of harness ${name}`,
-      input.loaded?.systemPrompt,
-      systemPrompt,
-    );
-  }
-  if (input.memory) {
-    assertLoadedState(`The memory of harness ${name}`, input.loaded?.memory, memory);
-  }
+  assertOpenedHarness(toHarnessDto(current), input);
   const tools = input.tools && (await withToolChanges(context, current.tools ?? [], input.tools));
   const { harness } = await context.control().send(
     new UpdateHarnessCommand({
@@ -343,9 +410,12 @@ export async function updateHarness(
         : undefined,
       systemPrompt: toSystemPrompt(input.systemPrompt),
       tools,
+      skills: input.skills?.map(toSkill),
+      hooks: input.hooks?.map(toHook),
       memory: input.memory && {
         optionalValue: toMemoryConfiguration(input.memory, current.memory),
       },
+      environment: input.network && toEnvironment(input.network, current.environment),
       maxIterations: input.maxIterations,
       maxTokens: input.maxTokens,
       timeoutSeconds: input.timeoutSeconds,

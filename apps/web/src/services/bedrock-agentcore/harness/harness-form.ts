@@ -1,12 +1,21 @@
 import { changedFields } from '../../../utils/changed-fields';
 import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
+  describeNetwork,
+  type NetworkValues,
+  networkValues,
+  PUBLIC_NETWORK,
+  toNetwork,
+  validateNetwork,
+} from '../components/network-values';
+import {
   describeServiceRole,
   type ServiceRoleChoice,
   serviceRoleError,
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import type { VpcErrors } from '../components/vpc-values';
 import { formatModel, resourceId } from './harness-format';
 import type {
   CreateHarnessInput,
@@ -16,6 +25,22 @@ import type {
   HarnessToolInput,
   UpdateHarnessInput,
 } from './harness-types';
+import {
+  describeHook,
+  type HookErrors,
+  type HookValues,
+  hookValues,
+  toHook,
+  validateHooks,
+} from './hook-values';
+import {
+  describeSkill,
+  type SkillErrors,
+  type SkillValues,
+  skillValues,
+  toSkill,
+  validateSkills,
+} from './skill-values';
 
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreHarnessRole';
 export const NAME_CONSTRAINT =
@@ -43,6 +68,9 @@ export interface HarnessFormValues {
   memoryType: HarnessMemoryType;
   /** For an existing memory. */
   memoryArn: string;
+  skills: SkillValues[];
+  hooks: HookValues[];
+  network: NetworkValues;
   role: ServiceRoleChoice;
   maxIterations: string;
   maxTokens: string;
@@ -52,7 +80,13 @@ export interface HarnessFormValues {
 
 export type HarnessFormErrors = Partial<
   Record<'name' | 'modelId' | 'memoryArn' | 'role' | LimitField, string>
->;
+> & {
+  /** One entry per skill. */
+  skills?: SkillErrors[];
+  /** One entry per hook. */
+  hooks?: HookErrors[];
+  network?: VpcErrors;
+};
 
 type LimitField = 'maxIterations' | 'maxTokens' | 'timeout';
 
@@ -65,6 +99,9 @@ export function newHarnessValues(defaultRoleName: string): HarnessFormValues {
     toolKeys: [],
     memoryType: 'MANAGED',
     memoryArn: '',
+    skills: [],
+    hooks: [],
+    network: PUBLIC_NETWORK,
     role: { mode: 'new', roleName: defaultRoleName },
     maxIterations: String(DEFAULT_MAX_ITERATIONS),
     maxTokens: '',
@@ -83,6 +120,9 @@ export function harnessValuesFrom(harness: Harness): HarnessFormValues {
     toolKeys: [...new Set(harness.tools.map(({ key }) => key))],
     memoryType: harness.memory?.type ?? 'DISABLED',
     memoryArn: harness.memory?.type === 'EXISTING' ? (harness.memory.arn ?? '') : '',
+    skills: harness.skills.map(skillValues),
+    hooks: harness.hooks.map(hookValues),
+    network: networkValues(harness),
     role: { mode: 'existing', roleArn: harness.roleArn },
     maxIterations: String(harness.maxIterations ?? ''),
     maxTokens: String(harness.maxTokens ?? ''),
@@ -94,7 +134,12 @@ function limitError(text: string): string | undefined {
   return POSITIVE_NUMBER_PATTERN.test(text) ? undefined : 'Enter a whole number of 1 or more.';
 }
 
-export function validateHarness(values: HarnessFormValues): HarnessFormErrors {
+/** A skill or hook that `stored` has is not checked. */
+export function validateHarness(
+  values: HarnessFormValues,
+  stored?: HarnessFormValues,
+): HarnessFormErrors {
+  const network = validateNetwork(values.network);
   return {
     name: values.name
       ? NAME_PATTERN.test(values.name)
@@ -104,6 +149,9 @@ export function validateHarness(values: HarnessFormValues): HarnessFormErrors {
     modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
     memoryArn:
       values.memoryType === 'EXISTING' && !values.memoryArn ? 'Choose a memory.' : undefined,
+    skills: validateSkills(values.skills, stored?.skills),
+    hooks: validateHooks(values.hooks, stored?.hooks),
+    network: Object.values(network).some(Boolean) ? network : undefined,
     role: serviceRoleError(values.role) ?? undefined,
     maxIterations: limitError(values.maxIterations),
     maxTokens: values.maxTokens ? limitError(values.maxTokens) : undefined,
@@ -118,7 +166,7 @@ export function validateHarnessChanges(
   values: HarnessFormValues,
   firstOpened: HarnessFormValues,
 ): HarnessFormErrors {
-  const errors = errorsOfChanges(validateHarness(values), values, firstOpened, {
+  const errors = errorsOfChanges(validateHarness(values, firstOpened), values, firstOpened, {
     memoryArn: MEMORY_FIELDS,
   });
   const hasNoLimit = firstOpened.maxTokens !== '' && values.maxTokens === '';
@@ -148,7 +196,10 @@ export function toCreateInput(values: HarnessFormValues): WithRole<CreateHarness
     modelId: values.modelId.trim(),
     systemPrompt: values.systemPrompt,
     tools: values.toolKeys.map(toTool),
+    skills: values.skills.map(toSkill),
+    hooks: values.hooks.map(toHook),
     memory: toMemory(values),
+    network: toNetwork(values.network),
     maxIterations: Number(values.maxIterations),
     ...(values.maxTokens ? { maxTokens: Number(values.maxTokens) } : {}),
     timeoutSeconds: Number(values.timeout),
@@ -165,20 +216,27 @@ export function harnessChanges(
   const add = values.toolKeys.filter((key) => !openedValues.toolKeys.includes(key)).map(toTool);
   const remove = openedValues.toolKeys.filter((key) => !values.toolKeys.includes(key));
   // The ARN counts only with an existing memory, so another type alone decides the rest
-  const { memory } = changedFields(
-    { memory: toMemory(openedValues) },
-    { memory: toMemory(values) },
+  const { memory, network } = changedFields(
+    { memory: toMemory(openedValues), network: toNetwork(openedValues.network) },
+    { memory: toMemory(values), network: toNetwork(values.network) },
   );
+  const { networkMode, vpc } = opened;
   const loaded = {
     ...(changed.modelId !== undefined ? { model: opened.model } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: opened.systemPrompt } : {}),
+    ...(changed.skills ? { skills: opened.skills } : {}),
+    ...(changed.hooks ? { hooks: opened.hooks } : {}),
     ...(memory ? { memory: opened.memory } : {}),
+    ...(network ? { network: { networkMode, vpc } } : {}),
   };
   return {
     ...(changed.modelId !== undefined ? { modelId: values.modelId.trim() } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: values.systemPrompt } : {}),
     ...(add.length + remove.length > 0 ? { tools: { add, remove } } : {}),
+    ...(changed.skills ? { skills: values.skills.map(toSkill) } : {}),
+    ...(changed.hooks ? { hooks: values.hooks.map(toHook) } : {}),
     ...(memory ? { memory } : {}),
+    ...(network ? { network } : {}),
     ...(changed.role ? { role: changed.role } : {}),
     ...(changed.maxIterations !== undefined ? { maxIterations: Number(values.maxIterations) } : {}),
     ...(changed.maxTokens !== undefined ? { maxTokens: Number(values.maxTokens) } : {}),
@@ -187,7 +245,10 @@ export function harnessChanges(
   };
 }
 
-/** The user's changes in a harness that was changed elsewhere while the form was open. */
+/**
+ * The user's changes in a harness that was changed elsewhere while the form was open. The skills,
+ * the hooks and the network are one value each, so they stay in one piece.
+ */
 export function reapplyHarnessEdits(
   opened: HarnessFormValues,
   current: HarnessFormValues,
@@ -213,6 +274,9 @@ export function describeHarness(values: HarnessFormValues): FieldTexts {
     'System prompt': values.systemPrompt,
     Memory: MEMORY_LABELS[values.memoryType],
     'Memory resource': values.memoryType === 'EXISTING' ? resourceId(values.memoryArn) : '',
+    Skills: values.skills.map((skill) => describeSkill(toSkill(skill))).join('; '),
+    Hooks: values.hooks.map((hook) => describeHook(toHook(hook))).join('; '),
+    ...describeNetwork(values.network),
     'Service role': describeServiceRole(values.role),
     'Maximum iterations': values.maxIterations,
     'Maximum tokens': values.maxTokens,

@@ -24,8 +24,10 @@ export interface InvokeHarnessInput {
 
 export type HarnessAnswerPartDto =
   | { type: 'TEXT'; text: string }
-  /** A tool that the caller must run; `input` is its JSON text. */
-  | { type: 'TOOL_USE'; toolUseId: string; name: string; input: string };
+  /** `input` is JSON text. The caller must run the tool, unless a hook denied it (`isDenied`). */
+  | { type: 'TOOL_USE'; toolUseId: string; name: string; input: string; isDenied: boolean }
+  /** What a Lambda hook of the harness decided. */
+  | { type: 'HOOK'; name: string; event: string; decision: string | null; reason: string | null };
 
 export interface HarnessAnswerDto {
   parts: HarnessAnswerPartDto[];
@@ -47,7 +49,16 @@ function toContent({ text, toolResults = [] }: InvokeHarnessInput): HarnessConte
   ];
 }
 
-/** Puts the answer together from the events of the stream, which also repeats the tool results. */
+/**
+ * The harness itself answers a tool request that a hook denied, and asks the model again. The
+ * stream also repeats the results of the caller, whose requests are in an earlier answer.
+ */
+function markDenied(parts: HarnessAnswerPartDto[], toolUseId: string | undefined): void {
+  const request = parts.find((part) => part.type === 'TOOL_USE' && part.toolUseId === toolUseId);
+  if (request?.type === 'TOOL_USE') request.isDenied = true;
+}
+
+/** Puts the answer together from the events of the stream. */
 async function readAnswer(
   stream: AsyncIterable<InvokeHarnessStreamOutput>,
 ): Promise<HarnessAnswerDto> {
@@ -65,7 +76,20 @@ async function readAnswer(
       answer.inputTokens = event.metadata.usage?.inputTokens ?? null;
       answer.outputTokens = event.metadata.usage?.outputTokens ?? null;
     }
-    if (!isAssistant) continue;
+    if (event.hookEvent) {
+      const { name, type, decision, reason } = event.hookEvent;
+      answer.parts.push({
+        type: 'HOOK',
+        name: name ?? '',
+        event: type?.toUpperCase() ?? '',
+        decision: decision ?? null,
+        reason: reason ?? null,
+      });
+    }
+    if (!isAssistant) {
+      markDenied(answer.parts, event.contentBlockStart?.start?.toolResult?.toolUseId);
+      continue;
+    }
     const toolUse = event.contentBlockStart?.start?.toolUse;
     if (toolUse) {
       part = {
@@ -73,6 +97,7 @@ async function readAnswer(
         toolUseId: toolUse.toolUseId ?? '',
         name: toolUse.name ?? '',
         input: '',
+        isDenied: false,
       };
       answer.parts.push(part);
     }

@@ -17,6 +17,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { formatDurationWithUnit } from '../../../utils/duration';
 import { agentCorePaths } from '../agentcore-paths';
+import { networkItems } from '../components/network-values';
 import { formatList } from '../components/value-lists';
 import { RuntimeStatus } from '../runtime/components/RuntimeStatus';
 import { isTransitional } from '../runtime/runtime-format';
@@ -30,8 +31,10 @@ import {
 } from './harness-format';
 import { harnessPaths } from './harness-paths';
 import { useHarness } from './harness-queries';
-import type { Harness, HarnessTool } from './harness-types';
+import type { Harness, HarnessHook, HarnessSkill, HarnessTool } from './harness-types';
 import { HarnessNotFound } from './HarnessNotFound';
+import { FAILURE_MODE_LABELS, HOOK_EVENT_LABELS, HOOK_TARGET_LABELS } from './hook-values';
+import { SKILL_TYPE_LABELS, skillCredentials, skillLocation } from './skill-values';
 import './harness-chat.css';
 
 function copyable(label: string, value: string | null) {
@@ -121,6 +124,67 @@ function ToolsTable({ tools }: { tools: HarnessTool[] }) {
   );
 }
 
+function SkillsTable({ skills }: { skills: HarnessSkill[] }) {
+  return (
+    <Table
+      items={skills}
+      variant="container"
+      wrapLines
+      ariaLabels={{ tableLabel: 'Skills' }}
+      header={<Header counter={`(${skills.length})`}>Skills</Header>}
+      empty={<EmptyState title="No skills" description="This harness has no skills." />}
+      columnDefinitions={[
+        { id: 'source', header: 'Source', cell: ({ type }) => SKILL_TYPE_LABELS[type] },
+        { id: 'location', header: 'Location', cell: skillLocation, isRowHeader: true },
+        {
+          id: 'credentials',
+          header: 'API key',
+          cell: (skill) => skillCredentials(skill) ?? EMPTY_VALUE,
+        },
+      ]}
+    />
+  );
+}
+
+function HooksTable({ hooks }: { hooks: HarnessHook[] }) {
+  return (
+    <Table
+      items={hooks}
+      variant="container"
+      wrapLines
+      ariaLabels={{ tableLabel: 'Hooks' }}
+      header={<Header counter={`(${hooks.length})`}>Hooks</Header>}
+      empty={<EmptyState title="No hooks" description="This harness has no hooks." />}
+      columnDefinitions={[
+        { id: 'name', header: 'Name', cell: ({ name }) => name, isRowHeader: true },
+        { id: 'event', header: 'Event', cell: ({ event }) => HOOK_EVENT_LABELS[event] },
+        {
+          id: 'target-type',
+          header: 'Target type',
+          cell: ({ target }) => HOOK_TARGET_LABELS[target.type],
+        },
+        { id: 'target', header: 'Target', cell: ({ target }) => target.arn },
+        {
+          id: 'timeout',
+          header: 'Function timeout',
+          cell: ({ target }) =>
+            target.type === 'LAMBDA' && target.timeoutSeconds
+              ? formatDurationWithUnit(target.timeoutSeconds).toLowerCase()
+              : EMPTY_VALUE,
+        },
+        {
+          id: 'failure-mode',
+          header: 'Without a decision',
+          cell: ({ target }) =>
+            target.type === 'LAMBDA' && target.failureMode
+              ? FAILURE_MODE_LABELS[target.failureMode]
+              : EMPTY_VALUE,
+        },
+      ]}
+    />
+  );
+}
+
 /** Built without a capture. */
 export function HarnessDetailsPage() {
   const { harnessId = '' } = useParams();
@@ -168,6 +232,11 @@ export function HarnessDetailsPage() {
           <HarnessDetails harness={harness} />
           <AgentLoop harness={harness} />
           <ToolsTable tools={harness.tools} />
+          <SkillsTable skills={harness.skills} />
+          <HooksTable hooks={harness.hooks} />
+          <Container header={<Header variant="h2">Network</Header>}>
+            <KeyValuePairs columns={3} items={networkItems(harness)} />
+          </Container>
         </SpaceBetween>
       ) : error ? (
         <ResourceErrorAlert error={error} resourceLabel="harness" onRetry={() => void refetch()} />

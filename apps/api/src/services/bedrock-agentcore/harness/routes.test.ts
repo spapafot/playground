@@ -12,6 +12,8 @@ import {
   GetGatewayCommand,
   GetHarnessCommand,
   type Harness,
+  type HarnessHook,
+  type HarnessSkill,
   type HarnessTool,
   ListHarnessesCommand,
   UpdateHarnessCommand,
@@ -49,6 +51,59 @@ const GATEWAY_TOOL = {
   name: GATEWAY_ID,
   config: { agentCoreGateway: { gatewayArn: GATEWAY_ARN } },
 };
+
+const API_KEY_ARN = `${ARN_PREFIX}:token-vault/default/apikeycredentialprovider/lc-git`;
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
+const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:lc-topic';
+const EVENT_BUS_ARN = 'arn:aws:events:us-east-1:000000000000:event-bus/lc-bus';
+
+/** Each kind of skill as the service has it, and as the route answers and takes it. */
+const SKILLS: [HarnessSkill, object][] = [
+  [{ s3: { uri: 's3://lc-skills/sum/' } }, { type: 'S3', uri: 's3://lc-skills/sum/' }],
+  [
+    {
+      git: {
+        url: 'https://git.example.com/skills.git',
+        path: 'sum',
+        auth: { credentialArn: API_KEY_ARN, username: 'lc' },
+      },
+    },
+    {
+      type: 'GIT',
+      url: 'https://git.example.com/skills.git',
+      path: 'sum',
+      credentialArn: API_KEY_ARN,
+      username: 'lc',
+    },
+  ],
+  [{ path: '/opt/skills' }, { type: 'PATH', path: '/opt/skills' }],
+  [{ awsSkills: {} }, { type: 'AWS', paths: [] }],
+  [{ awsSkills: { paths: ['core-skills/*'] } }, { type: 'AWS', paths: ['core-skills/*'] }],
+];
+
+const GUARD = { arn: FUNCTION_ARN, timeoutSeconds: 5, failureMode: 'allow' } as const;
+const HOOKS: [HarnessHook, object][] = [
+  [
+    { beforeInvocation: { name: 'guard', target: { lambda: GUARD } } },
+    { name: 'guard', event: 'BEFORE_INVOCATION', target: { type: 'LAMBDA', ...GUARD } },
+  ],
+  [
+    { afterInvocation: { name: 'log', target: { sns: { arn: TOPIC_ARN } } } },
+    { name: 'log', event: 'AFTER_INVOCATION', target: { type: 'SNS', arn: TOPIC_ARN } },
+  ],
+  [
+    { beforeToolCall: { name: 'ask', target: { eventBridge: { arn: EVENT_BUS_ARN } } } },
+    {
+      name: 'ask',
+      event: 'BEFORE_TOOL_CALL',
+      target: { type: 'EVENT_BRIDGE', arn: EVENT_BUS_ARN },
+    },
+  ],
+  [
+    { afterToolCall: { name: 'check', target: { lambda: GUARD } } },
+    { name: 'check', event: 'AFTER_TOOL_CALL', target: { type: 'LAMBDA', ...GUARD } },
+  ],
+];
 
 const HARNESS: Harness = {
   harnessId: HARNESS_ID,
@@ -119,8 +174,27 @@ describe('AgentCore harness routes', () => {
         { key: 'inline_function:weather', name: 'weather', arn: null },
       ],
       memory: { type: 'EXISTING', arn: MEMORY_ARN },
+      skills: [],
+      hooks: [],
+      networkMode: 'PUBLIC',
+      vpc: null,
       maxTokens: null,
       truncationStrategy: 'summarization',
+    });
+  });
+
+  it('should answer every kind of skill and hook', async () => {
+    controlMock.on(GetHarnessCommand).resolves({
+      harness: {
+        ...HARNESS,
+        skills: SKILLS.map(([skill]) => skill),
+        hooks: HOOKS.map(([hook]) => hook),
+      },
+    });
+    const { body } = await callRoute(routes, PAGE);
+    expect(body?.harness).toMatchObject({
+      skills: SKILLS.map(([, skill]) => skill),
+      hooks: HOOKS.map(([, hook]) => hook),
     });
   });
 
@@ -147,10 +221,45 @@ describe('AgentCore harness routes', () => {
       model: { bedrockModelConfig: { modelId: MODEL_ID } },
       systemPrompt: [{ text: 'You help.' }],
       tools: [{ type: 'agentcore_browser', name: 'browser' }, GATEWAY_TOOL],
+      skills: [],
+      hooks: [],
       memory: { disabled: {} },
+      environment: {
+        agentCoreRuntimeEnvironment: { networkConfiguration: { networkMode: 'PUBLIC' } },
+      },
       maxIterations: 10,
       maxTokens: undefined,
       timeoutSeconds: undefined,
+    });
+  });
+
+  it('should create a harness with skills, hooks and a VPC', async () => {
+    // Arrange
+    controlMock.on(CreateHarnessCommand).resolves({ harness: HARNESS });
+
+    // Act
+    const response = await callRoute(routes, '/harnesses', 'POST', {
+      name: 'support',
+      roleArn: ROLE_ARN,
+      modelId: MODEL_ID,
+      skills: SKILLS.map(([, skill]) => skill),
+      hooks: HOOKS.map(([, hook]) => hook),
+      network: { mode: 'VPC', subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
+    });
+
+    // Assert
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(controlMock.commandCalls(CreateHarnessCommand)[0]?.args[0].input).toMatchObject({
+      skills: SKILLS.map(([skill]) => skill),
+      hooks: HOOKS.map(([hook]) => hook),
+      environment: {
+        agentCoreRuntimeEnvironment: {
+          networkConfiguration: {
+            networkMode: 'VPC',
+            networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+          },
+        },
+      },
     });
   });
 
@@ -202,6 +311,63 @@ describe('AgentCore harness routes', () => {
       expect(updateInput()?.tools).toHaveLength(1);
     });
 
+    it('should replace and clear the skills and hooks', async () => {
+      await callRoute(routes, PAGE, 'PATCH', {
+        skills: [{ type: 'PATH', path: 'sum' }],
+        hooks: [],
+        loaded: { skills: [], hooks: [] },
+      });
+      expect(updateInput()).toMatchObject({ skills: [{ path: 'sum' }], hooks: [] });
+      expect(updateInput()?.environment).toBeUndefined();
+    });
+
+    it('should keep the session times and file systems when the network changes', async () => {
+      // Arrange
+      const lifecycleConfiguration = { idleRuntimeSessionTimeout: 120, maxLifetime: 600 };
+      const filesystemConfigurations = [{ sessionStorage: { mountPath: '/mnt/data' } }];
+      const stored = HARNESS.environment?.agentCoreRuntimeEnvironment;
+      controlMock.on(GetHarnessCommand).resolves({
+        harness: {
+          ...HARNESS,
+          environment: {
+            agentCoreRuntimeEnvironment: {
+              ...stored,
+              agentRuntimeArn: RUNTIME_ARN,
+              agentRuntimeName: 'harness_support',
+              agentRuntimeId: `harness_${HARNESS_ID}`,
+              lifecycleConfiguration,
+              filesystemConfigurations,
+              networkConfiguration: {
+                networkMode: 'VPC',
+                networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+              },
+            },
+          },
+        },
+      });
+
+      // Act
+      const response = await callRoute(routes, PAGE, 'PATCH', {
+        network: { mode: 'PUBLIC' },
+        loaded: {
+          network: {
+            networkMode: 'VPC',
+            vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
+          },
+        },
+      });
+
+      // Assert
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      expect(updateInput()?.environment).toEqual({
+        agentCoreRuntimeEnvironment: {
+          lifecycleConfiguration,
+          filesystemConfigurations,
+          networkConfiguration: { networkMode: 'PUBLIC' },
+        },
+      });
+    });
+
     it.each([
       [
         'model',
@@ -209,6 +375,15 @@ describe('AgentCore harness routes', () => {
       ],
       ['system prompt', { systemPrompt: 'Mine', loaded: { systemPrompt: 'Older' } }],
       ['memory', { memory: { type: 'DISABLED' }, loaded: { memory: { type: 'MANAGED' } } }],
+      ['skill list', { skills: [], loaded: { skills: [{ type: 'AWS', paths: [] }] } }],
+      ['hook list', { hooks: [], loaded: { hooks: [HOOKS[0]?.[1]] } }],
+      [
+        'network',
+        {
+          network: { mode: 'PUBLIC' },
+          loaded: { network: { networkMode: 'VPC', vpc: { subnetIds: [], securityGroupIds: [] } } },
+        },
+      ],
     ])('should refuse a %s that changed since the page was opened', async (_setting, body) => {
       const response = await callRoute(routes, PAGE, 'PATCH', body);
       expect(response.status).toBe(409);
@@ -287,12 +462,76 @@ describe('AgentCore harness routes', () => {
         answer: {
           parts: [
             { type: 'TEXT', text: 'Let me look.' },
-            { type: 'TOOL_USE', toolUseId: 'use-2', name: 'weather', input: '{"a":1}' },
+            {
+              type: 'TOOL_USE',
+              toolUseId: 'use-2',
+              name: 'weather',
+              input: '{"a":1}',
+              isDenied: false,
+            },
           ],
           stopReason: 'tool_use',
           inputTokens: 3,
           outputTokens: 7,
         },
+      });
+    });
+
+    it('should answer what the hooks decided and which tool request one denied', async () => {
+      // Arrange
+      answerWith(
+        (async function* () {
+          yield { hookEvent: { name: 'guard', type: 'before_invocation', decision: 'allow' } };
+          yield { messageStart: { role: 'assistant' } };
+          yield {
+            contentBlockStart: {
+              contentBlockIndex: 0,
+              start: { toolUse: { toolUseId: 'use-1', name: 'weather', type: 'tool_use' } },
+            },
+          };
+          yield { messageStop: { stopReason: 'tool_use' } };
+          const denied = { type: 'before_tool_call', decision: 'deny', reason: 'Not today' };
+          yield { hookEvent: { name: 'ask', ...denied } };
+          yield { messageStart: { role: 'user' } };
+          yield {
+            contentBlockStart: {
+              contentBlockIndex: 0,
+              start: { toolResult: { toolUseId: 'use-1', status: 'error' } },
+            },
+          };
+          yield { messageStart: { role: 'assistant' } };
+          yield { contentBlockDelta: { contentBlockIndex: 0, delta: { text: 'No tool then.' } } };
+          yield { messageStop: { stopReason: 'end_turn' } };
+        })(),
+      );
+
+      // Act
+      const { body } = await callRoute(routes, `${PAGE}/invocations`, 'POST', {
+        sessionId: SESSION_ID,
+        text: 'Weather?',
+      });
+
+      // Assert
+      expect(body?.answer).toMatchObject({
+        parts: [
+          {
+            type: 'HOOK',
+            name: 'guard',
+            event: 'BEFORE_INVOCATION',
+            decision: 'allow',
+            reason: null,
+          },
+          { type: 'TOOL_USE', toolUseId: 'use-1', isDenied: true },
+          {
+            type: 'HOOK',
+            name: 'ask',
+            event: 'BEFORE_TOOL_CALL',
+            decision: 'deny',
+            reason: 'Not today',
+          },
+          { type: 'TEXT', text: 'No tool then.' },
+        ],
+        stopReason: 'end_turn',
       });
     });
 

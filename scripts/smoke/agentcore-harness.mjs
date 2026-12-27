@@ -8,6 +8,7 @@ const suffix = uniqueSuffix();
 const harnessName = `lc_ac_smoke_${suffix.replace('-', '_')}`;
 const roleName = `lc-ac-smoke-${suffix}`;
 const MODEL_ID = 'amazon.nova-micro-v1:0';
+const MISSING_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-ac-smoke-${suffix}`;
 const AGENTS_PATH = '/bedrock-agentcore/agents';
 
 async function walk({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
@@ -20,6 +21,17 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('button', { name: /^Tools/ }).click();
   await page.getByRole('option', { name: /Code interpreter.*AWS built-in/ }).click();
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add skill' }).click();
+  await page.getByRole('button', { name: /^Source/ }).click();
+  await page.getByRole('option', { name: 'Path in the runtime' }).click();
+  await page.getByRole('textbox', { name: 'Path', exact: true }).fill('/opt/skills/sum');
+  await page.getByRole('button', { name: 'Add hook' }).click();
+  await page.getByPlaceholder('Enter hook name').fill('guard');
+  // The function is missing, so what the hook does without a decision counts
+  await page.getByRole('combobox', { name: 'Lambda function' }).fill(MISSING_FUNCTION_ARN);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Without a decision/ }).click();
+  await page.getByRole('option', { name: 'Allow the step' }).click();
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
   await screenshot('create');
   await page.getByRole('button', { name: 'Create harness' }).click();
@@ -27,14 +39,26 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('heading', { level: 1, name: harnessName }).waitFor();
   await expectText(MODEL_ID);
   await page.getByRole('row', { name: /code_interpreter/ }).waitFor();
+  await page.getByRole('row', { name: /Path in the runtime \/opt\/skills\/sum/ }).waitFor();
+  await page.getByRole('row', { name: /^guard Before an invocation Lambda function/ }).waitFor();
   await screenshot('details');
 
-  log('Change its limits');
+  log('Change its limits and move it into a VPC');
   await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('radio', { name: /^VPC/ }).check();
+  await page.getByRole('button', { name: /^VPC/ }).click();
+  await page.getByRole('option').first().click();
+  await page.getByRole('button', { name: /^Subnets/ }).click();
+  await page.getByRole('option').first().click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Security groups/ }).click();
+  await page.getByRole('option').first().click();
+  await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Maximum iterations' }).fill('5');
   await screenshot('edit');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectText(`Harness ${harnessName} updated.`);
+  await expectText(/^subnet-/);
 
   log('Test it in the Playground');
   await openPage('/bedrock-agentcore/harnesses/playground');
@@ -45,6 +69,7 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('button', { name: 'Test Harness' }).click();
   await page.getByRole('textbox', { name: 'Message' }).fill('What is the weather?');
   await page.getByRole('button', { name: 'Send message' }).click();
+  await expectText(/^Hook guard \(Before an invocation\): allowed/);
   await page.getByRole('textbox', { name: /^Result of code_interpreter/ }).fill('Sunny');
   await screenshot('playground-tool');
   await page.getByRole('button', { name: 'Send result' }).click();

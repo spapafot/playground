@@ -1,10 +1,8 @@
 import type { AuthorizerInput, JwtAuthorizer } from '../components/jwt-authorizer';
-import type { VpcSettings } from '../components/vpc-values';
+import type { NetworkInput, NetworkSettings } from '../components/network-values';
 
 /** The protocols the SDK offers for an agent server; the emulator accepts each of them. */
 export type ServerProtocol = 'HTTP' | 'MCP' | 'A2A' | 'AGUI';
-
-export type NetworkMode = 'PUBLIC' | 'VPC';
 
 /** The zip archive of an agent that runs code instead of a container image. */
 export interface CodeArtifact {
@@ -28,16 +26,13 @@ export interface AgentRuntimeSummary {
 }
 
 /** One version of an agent runtime. */
-export interface AgentRuntime extends AgentRuntimeSummary {
+export interface AgentRuntime extends AgentRuntimeSummary, NetworkSettings {
   createdAt: string | null;
   failureReason: string | null;
   roleArn: string | null;
   /** Null for an agent that runs code, which `code` describes. */
   containerUri: string | null;
   code: CodeArtifact | null;
-  networkMode: string | null;
-  /** Set in network mode VPC. */
-  vpc: VpcSettings | null;
   serverProtocol: string | null;
   /** Null when callers sign with AWS credentials. */
   jwt: JwtAuthorizer | null;
@@ -73,14 +68,12 @@ export type AgentSourceInput =
       entryPoint: string[];
     };
 
-export type AgentNetworkInput = { mode: 'PUBLIC' } | ({ mode: 'VPC' } & VpcSettings);
-
 /** What a new agent is made of. */
 export interface AgentRuntimeConfigurationInput {
   description?: string;
   source: AgentSourceInput;
   roleArn: string;
-  network: AgentNetworkInput;
+  network: NetworkInput;
   serverProtocol: ServerProtocol;
   authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
@@ -110,7 +103,7 @@ export interface UpdateAgentRuntimeInput extends Partial<
   /** The settings that are saved as a whole, as the form was opened with them. */
   loaded?: {
     source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
-    network?: Pick<AgentRuntime, 'networkMode' | 'vpc'>;
+    network?: NetworkSettings;
     jwt?: JwtAuthorizer | null;
     sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
     capacityProviderArn?: string | null;

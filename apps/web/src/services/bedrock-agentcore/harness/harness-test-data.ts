@@ -1,5 +1,5 @@
 import { API as TOOLS_API, gateway, SERVICE_ROLES } from '../tools/tools-test-data';
-import type { Harness, HarnessSummary } from './harness-types';
+import type { Harness, HarnessHook, HarnessSkill, HarnessSummary } from './harness-types';
 
 const API_ROOT = '/api/bedrock-agentcore';
 const ARN_PREFIX = 'arn:aws:bedrock-agentcore:us-east-1:000000000000';
@@ -15,6 +15,44 @@ export const API = {
   harness: `${API_ROOT}/harnesses/${HARNESS_ID}`,
   invocations: `${API_ROOT}/harnesses/${HARNESS_ID}/invocations`,
 };
+
+/** One of each source. */
+export const SKILLS: HarnessSkill[] = [
+  { type: 'S3', uri: 's3://lc-skills/sum/' },
+  {
+    type: 'GIT',
+    url: 'https://git.example.com/skills.git',
+    path: 'sum',
+    credentialArn: `${ARN_PREFIX}:token-vault/default/apikeycredentialprovider/lc-git`,
+    username: 'lc',
+  },
+  { type: 'PATH', path: '/opt/skills' },
+  { type: 'AWS', paths: ['core-skills/*', 'more, skills/*'] },
+];
+
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
+
+/** One of each target. */
+export const HOOKS: HarnessHook[] = [
+  {
+    name: 'guard',
+    event: 'BEFORE_INVOCATION',
+    target: { type: 'LAMBDA', arn: FUNCTION_ARN, timeoutSeconds: 5, failureMode: 'allow' },
+  },
+  {
+    name: 'log',
+    event: 'AFTER_INVOCATION',
+    target: { type: 'SNS', arn: 'arn:aws:sns:us-east-1:000000000000:lc-topic' },
+  },
+  {
+    name: 'ask',
+    event: 'BEFORE_TOOL_CALL',
+    target: {
+      type: 'EVENT_BRIDGE',
+      arn: 'arn:aws:events:us-east-1:000000000000:event-bus/lc-bus',
+    },
+  },
+];
 
 export function harnessSummary(overrides: Partial<HarnessSummary> = {}): HarnessSummary {
   return {
@@ -40,6 +78,10 @@ export function createHarness(overrides: Partial<Harness> = {}): Harness {
       { key: 'inline_function:weather', type: 'inline_function', name: 'weather', arn: null },
     ],
     allowedTools: ['*'],
+    skills: [],
+    hooks: [],
+    networkMode: 'PUBLIC',
+    vpc: null,
     memory: { type: 'MANAGED', arn: `${ARN_PREFIX}:memory/harness_support-abcdefghij` },
     maxIterations: 75,
     maxTokens: null,

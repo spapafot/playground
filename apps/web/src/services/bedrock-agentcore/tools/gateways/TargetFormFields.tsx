@@ -11,7 +11,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { formatTargetType } from '../tools-format';
 import type { ApiKeyLocation, Target, TargetType } from '../tools-types';
-import { ApiKeyProviderField, OAuthProviderField } from './CredentialProviderField';
+import { ApiKeyProviderField, OAuthProviderField } from '../../components/CredentialProviderField';
 import {
   isStoredType,
   type McpAuthType,
