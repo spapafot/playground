@@ -618,6 +618,31 @@ describe('Secret page Overview tab', () => {
       expect(getRequestBodies(fetchMock, 'POST', POLICY_VALIDATE_URL)).toEqual([]);
     });
 
+    it('should leave a policy that has a key twice to the JSON editor', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const stored = POLICY.replace(
+        '"Resource":"*"',
+        '"Resource":"*","Condition":{"StringEquals":{"aws:a":"1"},"StringEquals":{"aws:b":"2"}}',
+      );
+      mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: { body: { policy: stored } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+
+      // Assert
+      expect(screen.getByLabelText('Resource policy')).toHaveValue(stored);
+      expect(
+        screen.getByText(/JSON editor only, because it has the key StringEquals twice/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add new statement' })).toBeDisabled();
+    });
+
     it('should follow the text that is typed in the editor', async () => {
       // Arrange
       const user = userEvent.setup();

@@ -62,13 +62,37 @@ export function getJsonErrorText(text: string): string | undefined {
   }
 }
 
+// Braces, and every string with the colon that makes it a key
+const BRACES_AND_STRINGS = /[{}]|"(?:[^"\\]|\\.)*"(\s*:)?/g;
+
+/**
+ * The first key that valid JSON text has twice in one object, or null. JSON.parse keeps only the
+ * last of them, so such a text must not be written again from its parsed form.
+ */
+export function findRepeatedKey(text: string): string | null {
+  const openObjects: Set<string>[] = [];
+  for (const [token, colon] of text.matchAll(BRACES_AND_STRINGS)) {
+    if (token === '{') openObjects.push(new Set());
+    else if (token === '}') openObjects.pop();
+    else if (colon) {
+      const key = JSON.parse(token.slice(0, -colon.length)) as string;
+      const keys = openObjects.at(-1);
+      if (keys?.has(key)) return key;
+      keys?.add(key);
+    }
+  }
+  return null;
+}
+
 /**
  * A JSON document indented for reading, such as a policy the emulator stores in its own layout.
- * Its numbers keep every digit. Text that is not JSON comes back as it is.
+ * Its numbers keep every digit. Text that is not JSON, or that would lose a repeated key, comes
+ * back as it is.
  */
 export function indentJson(text: string, indent = DEFAULT_INDENT): string {
   try {
-    return JSON.stringify(parseExactJson(text), null, indent);
+    const document = parseExactJson(text);
+    return findRepeatedKey(text) === null ? JSON.stringify(document, null, indent) : text;
   } catch {
     return text;
   }
@@ -76,13 +100,17 @@ export function indentJson(text: string, indent = DEFAULT_INDENT): string {
 
 /**
  * Whether two JSON texts hold the same, whatever their layout and the order of their keys. Text
- * that is not JSON is the same only when it is equal. A form that edits a document uses it to see
- * that the user changed nothing.
+ * that is not JSON, or that has a key twice, is the same only when it is equal. A form that edits
+ * a document uses it to see that the user changed nothing.
  */
 export function isSameJson(first: string, second: string): boolean {
   if (first === second) return true;
   try {
-    return hashKey([parseExactJson(first)]) === hashKey([parseExactJson(second)]);
+    return (
+      hashKey([parseExactJson(first)]) === hashKey([parseExactJson(second)]) &&
+      findRepeatedKey(first) === null &&
+      findRepeatedKey(second) === null
+    );
   } catch {
     return false;
   }

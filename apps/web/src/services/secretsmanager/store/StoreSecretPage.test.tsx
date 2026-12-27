@@ -10,6 +10,7 @@ import {
   type MockApiRequest,
   renderApp,
 } from '../../../test/test-utils';
+import { POLICY_ACTIONS_URL } from '../../iam/policy-visual/policy-actions-test-data';
 import {
   createDatabase,
   createSecretDetail,
@@ -450,6 +451,126 @@ describe('StoreSecretPage', () => {
       expect(screen.getByText('The operation failed because of an invalid KMS key')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Store' })).toBeVisible();
     });
+  });
+
+  describe('when the policy editor is still open', () => {
+    async function openPolicyEditor(user: UserEvent): Promise<void> {
+      renderApp(STORE_PATH);
+      await chooseSecretType(user, 'Other type of secret');
+      await user.type(screen.getByLabelText('Secret key 1'), 'apiKey');
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Secret name'), SECRET_NAME);
+      await user.click(screen.getByRole('button', { name: 'Edit permissions' }));
+    }
+
+    it('should stay on the step until the policy is saved, and store it then', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${POLICY_VALIDATE_URL}`]: { body: { validation: { valid: true, errors: [] } } },
+        [`PUT ${secretApiUrl(SECRET_NAME, '/policy')}`]: { status: 204 },
+      });
+      await openPolicyEditor(user);
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(screen.getByText('The resource policy is not saved')).toBeInTheDocument();
+      expect(screen.getByLabelText('Resource policy')).toHaveValue(POLICY);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByRole('button', { name: 'Remove' });
+      await clickNext(user);
+      await screen.findByRole('checkbox', { name: 'Automatic rotation' });
+      await clickNext(user);
+      await user.click(await screen.findByRole('button', { name: 'Store' }));
+
+      // Assert
+      await screen.findByText(`Secret ${SECRET_NAME} stored.`);
+      expect(getRequestBodies(fetchMock, 'PUT', secretApiUrl(SECRET_NAME, '/policy'))).toEqual([
+        { policy: POLICY },
+      ]);
+    });
+
+    it('should stay on the step while a row of the statement form is not complete', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi({
+        [`POST ${POLICY_VALIDATE_URL}`]: { body: { validation: { valid: true, errors: [] } } },
+        [POLICY_ACTIONS_URL]: { body: { services: [] } },
+      });
+      await openPolicyEditor(user);
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+      await user.click(screen.getByRole('button', { name: /^Select a statement/ }));
+      await user.click(await screen.findByRole('option', { name: 'Statement 1' }));
+      // The text of the policy stays the saved one: only the form has this row
+      await user.click(await screen.findByRole('button', { name: 'Add condition' }));
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(screen.getByText('The resource policy is not saved')).toBeInTheDocument();
+      expect(screen.getByLabelText('Secret name')).toBeInTheDocument();
+    });
+
+    it('should keep the typed policy on the way back to the first step', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      await openPolicyEditor(user);
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Previous' }));
+      await clickNext(user);
+
+      // Assert
+      expect(await screen.findByLabelText('Resource policy')).toHaveValue(POLICY);
+    });
+
+    it('should go on when nothing was changed in it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockWizardApi();
+      await openPolicyEditor(user);
+
+      // Act
+      await clickNext(user);
+
+      // Assert
+      expect(
+        await screen.findByRole('checkbox', { name: 'Automatic rotation' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('should open the Regions again when one of them is not complete', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(STORE_PATH);
+    await chooseSecretType(user, 'Other type of secret');
+    await user.type(screen.getByLabelText('Secret key 1'), 'apiKey');
+    await clickNext(user);
+    await user.type(await screen.findByLabelText('Secret name'), SECRET_NAME);
+    const section = screen.getByRole('button', { name: /^Replicate secret/ });
+    await user.click(section);
+    await user.click(screen.getByRole('button', { name: 'Add Region' }));
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    // Act
+    await clickNext(user);
+
+    // Assert
+    expect(screen.getByText('Region needs to be selected')).toBeInTheDocument();
+    expect(section).toHaveAttribute('aria-expanded', 'true');
   });
 
   describe('when a resource policy and rotation are set', () => {

@@ -1,10 +1,11 @@
 import type { WizardProps } from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { type SetStateAction, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormWizard } from '../../../components/FormWizard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { RotationFields } from '../components/RotationFields';
+import type { PolicyEdit } from '../policy-edit';
 import { validateRotationDraft } from '../rotation-form';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { secretsManagerPaths } from '../secretsmanager-paths';
@@ -97,6 +98,13 @@ export function StoreSecretPage() {
     setForm((current) => ({ ...current, ...changes }));
   }
 
+  function changePolicyEdit(update: SetStateAction<PolicyEdit | null>): void {
+    setForm((current) => ({
+      ...current,
+      policyEdit: typeof update === 'function' ? update(current.policyEdit) : update,
+    }));
+  }
+
   function markValidated(stepIndex: number): void {
     setValidatedSteps((current) => new Set([...current, stepIndex]));
   }
@@ -156,7 +164,10 @@ export function StoreSecretPage() {
   const configureErrors = showsErrors(STEP_INDEX.configure) ? validateConfigureStep(form) : null;
   const nameRejected = rejectedName !== null && rejectedName.name === form.name.trim();
   const shownConfigureErrors = nameRejected
-    ? { ...(configureErrors ?? { tagKeys: [], replicas: [] }), name: rejectedName.message }
+    ? {
+        ...(configureErrors ?? { hasUnsavedPolicy: false, tagKeys: [], replicas: [] }),
+        name: rejectedName.message,
+      }
     : configureErrors;
 
   const steps: WizardProps.Step[] = [
@@ -173,7 +184,14 @@ export function StoreSecretPage() {
     },
     {
       title: STEP_TITLES[STEP_INDEX.configure],
-      content: <ConfigureSecretStep form={form} errors={shownConfigureErrors} onChange={change} />,
+      content: (
+        <ConfigureSecretStep
+          form={form}
+          errors={shownConfigureErrors}
+          onChange={change}
+          onPolicyEditChange={changePolicyEdit}
+        />
+      ),
     },
     {
       title: STEP_TITLES[STEP_INDEX.rotation],

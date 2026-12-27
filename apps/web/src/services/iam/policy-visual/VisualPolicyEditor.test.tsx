@@ -115,6 +115,29 @@ describe('VisualPolicyEditor', () => {
     expect(screen.getByRole('button', { name: 'Add more permissions' })).toBeVisible();
   });
 
+  it('should leave a policy that has a key twice to JSON', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(CATALOG_ROUTE);
+    renderApp(CREATE_POLICY_PATH);
+    fireEvent.click(await screen.findByRole('button', { name: 'JSON' }));
+    fireEvent.change(await screen.findByLabelText('Policy editor'), {
+      target: {
+        value:
+          '{"Statement":[{"Effect":"Allow","Action":"sqs:*","Resource":"*","Condition":{"StringEquals":{"aws:a":"1"},"StringEquals":{"aws:b":"2"}}}]}',
+      },
+    });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Visual' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/^The JSON has the key StringEquals twice in the same place/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Add more permissions' })).not.toBeInTheDocument();
+  });
+
   it('should ask for valid JSON before showing the visual editor', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -11,6 +11,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { findRepeatedKey } from '../../../utils/json';
 import { usePolicyActionCatalog } from '../../iam/policy-visual/policy-actions-api';
 import { VisualStatementEditor } from '../../iam/policy-visual/VisualStatementEditor';
 import {
@@ -55,6 +56,7 @@ export function EditStatementPanel({
   onChange,
 }: EditStatementPanelProps) {
   const statements = readStatements(policyText);
+  const repeatedKey = statements && findRepeatedKey(policyText);
   const options = (statements ?? []).map((statement, index) => ({
     value: String(index),
     label: statementLabel(statement, index),
@@ -80,6 +82,11 @@ export function EditStatementPanel({
     >
       {statements === null ? (
         <Box>The policy is not valid JSON. Correct it in the editor first.</Box>
+      ) : repeatedKey !== null ? (
+        <Box>
+          This policy can be edited in the JSON editor only, because it has the key {repeatedKey}{' '}
+          twice in the same place. A change here would keep only the last one.
+        </Box>
       ) : (
         <SpaceBetween size="l">
           <FormField

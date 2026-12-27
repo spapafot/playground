@@ -24,7 +24,7 @@ export function RegionMenu({ regionCode, globalServiceName }: RegionMenuProps) {
   const region = findRegionLocation(regionCode);
 
   return (
-    <div className="playground-top-nav-popup" ref={containerRef}>
+    <div className="playground-top-nav-popup playground-region-menu" ref={containerRef}>
       <button
         type="button"
         className="playground-top-nav-menu-trigger"

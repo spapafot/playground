@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { ResourcePermissionsContainer } from '../components/ResourcePermissionsContainer';
+import type { PolicyEdit } from '../policy-edit';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { useSecretsManagerMutation } from '../secretsmanager-queries';
 import type { PolicyInput, SecretDetail } from '../secretsmanager-types';
@@ -66,6 +67,7 @@ export function SecretPermissionsContainer({
   const { notify } = useNotifications();
   const isMarked = restrictions.deletionReason !== undefined;
   const policy = useSecretPolicyWhile(secret.name, canReadPolicy && !isMarked);
+  const [edit, setEdit] = useState<PolicyEdit | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const putPolicy = useSecretsManagerMutation(
     (input: PolicyInput) => secretsManagerApi.putPolicy(secret.name, input),
@@ -102,6 +104,8 @@ export function SecretPermissionsContainer({
       <ResourcePermissionsContainer
         policy={policy.data ?? null}
         secretName={secret.name}
+        edit={edit}
+        onEditChange={setEdit}
         onSave={savePolicy}
         onRemove={() => setIsDeleting(true)}
         removeLabel="Delete"

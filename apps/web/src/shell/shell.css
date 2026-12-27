@@ -286,6 +286,7 @@
   bottom: 0;
   left: 0;
   display: flex;
+  box-sizing: border-box;
   max-width: 100vw;
   background: var(--playground-color-background-surface);
   border: 1px solid var(--playground-color-border);
@@ -453,12 +454,53 @@
   border-top: 1px solid var(--playground-color-border);
 }
 
-@media (max-width: 688px) {
-  .playground-logo-text,
+/* The full bar needs about 820px, and 15px more while it reads "Disconnected". */
+@media (max-width: 840px) {
+  .playground-logo-text {
+    display: none;
+  }
+
+  .playground-top-nav-search {
+    min-width: 80px;
+  }
+
   .playground-top-nav-status,
-  .playground-top-nav-menu-trigger > span,
+  .playground-top-nav-menu-trigger {
+    padding: 0 8px;
+  }
+}
+
+/* As narrow as a phone: 688px is also where Cloudscape's panels start to cover the page. */
+@media (max-width: 688px) {
+  /* The account menu names the Region too */
+  .playground-top-nav-utilities > .playground-region-menu,
+  .playground-top-nav-status,
   .playground-account-menu-endpoint {
     display: none;
+  }
+
+  .playground-top-nav-home {
+    padding: 0 12px;
+  }
+
+  .playground-top-nav-button,
+  .playground-top-nav-icon-button {
+    width: 44px;
+  }
+
+  .playground-top-nav-search {
+    min-width: 50px;
+  }
+
+  .playground-account-menu-trigger {
+    padding: 0 8px;
+  }
+
+  /* From the edge of the window, where a panel that is aligned with its button would be cut off */
+  .playground-top-nav-panel {
+    position: fixed;
+    top: calc(var(--playground-top-nav-height) + 1px);
+    max-width: 100vw;
   }
 }
 

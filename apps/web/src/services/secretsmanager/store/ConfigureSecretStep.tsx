@@ -7,11 +7,13 @@ import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { ReplicaRegionsEditor, SingleRegionAlert } from '../components/ReplicaRegionsEditor';
 import { ResourcePermissionsContainer } from '../components/ResourcePermissionsContainer';
+import type { PolicyEdit } from '../policy-edit';
 import {
   type ConfigureErrors,
   MAX_DESCRIPTION_LENGTH,
@@ -27,9 +29,18 @@ interface ConfigureSecretStepProps {
   /** Null until the user tried to leave the step. */
   errors: ConfigureErrors | null;
   onChange: (changes: Partial<StoreSecretForm>) => void;
+  onPolicyEditChange: Dispatch<SetStateAction<PolicyEdit | null>>;
 }
 
-export function ConfigureSecretStep({ form, errors, onChange }: ConfigureSecretStepProps) {
+export function ConfigureSecretStep({
+  form,
+  errors,
+  onChange,
+  onPolicyEditChange,
+}: ConfigureSecretStepProps) {
+  // Coming back to the step keeps the Regions in view, and an error in them is never hidden
+  const [isReplicationOpen, setIsReplicationOpen] = useState(form.replicas.length > 0);
+  const hasReplicaErrors = errors?.replicas.some(Boolean) ?? false;
   const tagKeyErrors = Object.fromEntries(
     (errors?.tagKeys ?? []).map((error, index) => [index, error]),
   );
@@ -92,6 +103,9 @@ export function ConfigureSecretStep({ form, errors, onChange }: ConfigureSecretS
       </Container>
       <ResourcePermissionsContainer
         policy={form.policy}
+        edit={form.policyEdit}
+        onEditChange={onPolicyEditChange}
+        showsUnsavedError={errors?.hasUnsavedPolicy}
         onSave={(policy) => onChange({ policy })}
         onRemove={() => onChange({ policy: null })}
         removeLabel="Remove"
@@ -104,8 +118,8 @@ export function ConfigureSecretStep({ form, errors, onChange }: ConfigureSecretS
           </>
         }
         headerDescription="Create read-only replicas of your secret in other Regions. Replica secrets incur a charge."
-        // Coming back to the step keeps the Regions in view
-        defaultExpanded={form.replicas.length > 0}
+        expanded={isReplicationOpen || hasReplicaErrors}
+        onChange={({ detail }) => setIsReplicationOpen(detail.expanded)}
       >
         <SpaceBetween size="l">
           <Box variant="p">
