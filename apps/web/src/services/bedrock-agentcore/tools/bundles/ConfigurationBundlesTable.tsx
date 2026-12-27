@@ -15,6 +15,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { BoldEmptyState } from '../components/BoldEmptyState';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { matchesAny, PAGINATION_LABELS } from '../components/table-labels';
@@ -49,7 +50,6 @@ function bundleColumns(): TableProps.ColumnDefinition<ConfigurationBundleSummary
   ];
 }
 
-/** There is no Edit: UpdateConfigurationBundle is a stub. */
 export function ConfigurationBundlesTable() {
   const { data: bundles, error, isPending, refetch } = useConfigurationBundles();
   const deleteBundle = useDeleteConfigurationBundle();
@@ -76,7 +76,7 @@ export function ConfigurationBundlesTable() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = currentSelection(bundles, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <SpaceBetween size="l">
@@ -108,6 +108,12 @@ export function ConfigurationBundlesTable() {
             info={<InfoLink topic="Configuration bundles" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={!selected}
+                  onClick={() => selected && navigate(toolsPaths.editBundle(selected.id))}
+                >
+                  Edit
+                </Button>
                 <Button disabled={!selected} onClick={() => setDeletingBundle(selected ?? null)}>
                   Delete
                 </Button>

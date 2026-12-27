@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
@@ -8,7 +7,15 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import {
+  type FailureMessage,
+  useNotifications,
+  useReportError,
+} from '../../../../shell/notifications';
+import { changedFields } from '../../../../utils/changed-fields';
+import { updateFailure } from '../../components/update-failure';
 import { VersionSelect } from '../components/VersionSelect';
 import {
   useCreateAgentRuntimeEndpoint,
@@ -24,59 +31,46 @@ function descriptionError(description: string): string | null {
     : null;
 }
 
-interface FormModalProps {
+interface EndpointFormModalProps {
   header: string;
   submitLabel: string;
   isSubmitting: boolean;
-  /** The last failure, shown in the dialog so the input can be corrected. */
-  errorMessage: string | null;
+  /** Why the last save failed, shown in the dialog so the input can be corrected. */
+  error: FailureMessage | undefined;
   onSubmit: () => void;
   onDismiss: () => void;
   children: ReactNode;
 }
 
 /** A dialog whose fields submit with Enter or the primary button. */
-function FormModal({
+function EndpointFormModal({
   header,
   submitLabel,
   isSubmitting,
-  errorMessage,
+  error,
   onSubmit,
   onDismiss,
   children,
-}: FormModalProps) {
+}: EndpointFormModalProps) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     onSubmit();
   }
   return (
-    <Modal
-      visible
+    <FormModal
       header={header}
-      closeAriaLabel="Close dialog"
+      saveLabel={submitLabel}
+      saving={isSubmitting}
+      error={error}
+      onSave={onSubmit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSubmitting} onClick={onSubmit}>
-              {submitLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit} noValidate>
-        <SpaceBetween size="l">
-          {errorMessage && <Alert type="error">{errorMessage}</Alert>}
-          {children}
-          {/* Lets Enter in a text field submit the dialog */}
-          <button type="submit" hidden aria-hidden tabIndex={-1} />
-        </SpaceBetween>
+        <SpaceBetween size="l">{children}</SpaceBetween>
+        {/* Lets Enter in a text field submit the dialog */}
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
       </form>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -146,11 +140,11 @@ export function AddEndpointModal({
   }
 
   return (
-    <FormModal
+    <EndpointFormModal
       header="Add endpoint"
       submitLabel="Add endpoint"
       isSubmitting={createEndpoint.isPending}
-      errorMessage={createEndpoint.error?.message ?? null}
+      error={dialogFailure(createEndpoint.error, 'Failed to add the endpoint')}
       onSubmit={submit}
       onDismiss={onDismiss}
     >
@@ -172,14 +166,26 @@ export function AddEndpointModal({
         errorText={hasSubmitted ? errors.description : null}
       />
       <FormField label="Version" description="The version of the agent the endpoint serves.">
-        <VersionSelect value={version} latestVersion={latestVersion} onChange={setVersion} />
+        <VersionSelect
+          agentRuntimeId={agentRuntimeId}
+          value={version}
+          latestVersion={latestVersion}
+          onChange={setVersion}
+        />
       </FormField>
-    </FormModal>
+    </EndpointFormModal>
   );
+}
+
+/** The service has no way to clear a description: it refuses an empty one. */
+function editedDescriptionError(stored: string, description: string): string | null {
+  if (stored && !description) return 'A description can be changed but not removed.';
+  return descriptionError(description);
 }
 
 interface EditEndpointModalProps {
   agentRuntimeId: string;
+  /** As it was when the dialog opened; what the user changed is measured against it. */
   endpoint: AgentRuntimeEndpoint;
   latestVersion: string;
   onDismiss: () => void;
@@ -193,16 +199,25 @@ export function EditEndpointModal({
 }: EditEndpointModalProps) {
   const { notify } = useNotifications();
   const updateEndpoint = useUpdateAgentRuntimeEndpoint(agentRuntimeId);
-  const [version, setVersion] = useState(endpoint.targetVersion ?? latestVersion);
-  const [description, setDescription] = useState(endpoint.description ?? '');
+  const opened = {
+    version: endpoint.targetVersion ?? latestVersion,
+    description: endpoint.description ?? '',
+  };
+  const [version, setVersion] = useState(opened.version);
+  const [description, setDescription] = useState(opened.description);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const error = descriptionError(description);
+  const error = editedDescriptionError(opened.description, description);
 
   function submit(): void {
     setHasSubmitted(true);
     if (error || updateEndpoint.isPending) return;
+    const input = changedFields(opened, { version, description });
+    if (Object.keys(input).length === 0) {
+      onDismiss();
+      return;
+    }
     updateEndpoint.mutate(
-      { name: endpoint.name, input: { version, description: description || undefined } },
+      { name: endpoint.name, input },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Endpoint ${endpoint.name} updated.` });
@@ -213,23 +228,32 @@ export function EditEndpointModal({
   }
 
   return (
-    <FormModal
+    <EndpointFormModal
       header={`Edit endpoint ${endpoint.name}`}
       submitLabel="Save changes"
       isSubmitting={updateEndpoint.isPending}
-      errorMessage={updateEndpoint.error?.message ?? null}
+      error={
+        updateEndpoint.error
+          ? updateFailure(updateEndpoint.error, `endpoint ${endpoint.name}`)
+          : undefined
+      }
       onSubmit={submit}
       onDismiss={onDismiss}
     >
       <FormField label="Version" description="The version of the agent the endpoint serves.">
-        <VersionSelect value={version} latestVersion={latestVersion} onChange={setVersion} />
+        <VersionSelect
+          agentRuntimeId={agentRuntimeId}
+          value={version}
+          latestVersion={latestVersion}
+          onChange={setVersion}
+        />
       </FormField>
       <DescriptionField
         value={description}
         onChange={setDescription}
         errorText={hasSubmitted ? error : null}
       />
-    </FormModal>
+    </EndpointFormModal>
   );
 }
 

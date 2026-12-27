@@ -17,7 +17,7 @@ import {
   validateOAuthClientForm,
 } from './oauth-client-form';
 
-/** Built without a capture: "Add Outbound Auth" for an OAuth client (API keys are left out). */
+/** Built without a capture: "Add Outbound Auth" for an OAuth client. */
 export function AddOAuthClientPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();

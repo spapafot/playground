@@ -1,0 +1,84 @@
+// Browser smoke test for the harness pages and the Playground of Bedrock AgentCore. It creates a
+// harness with a tool, reads its details, changes it, talks to it in the Playground, answers its
+// tool request, and deletes it with its memory. Needs the emulator, the API and the web server.
+// Usage: node scripts/smoke/agentcore-harness.mjs [screenshot directory]
+import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
+
+const suffix = uniqueSuffix();
+const harnessName = `lc_ac_smoke_${suffix.replace('-', '_')}`;
+const roleName = `lc-ac-smoke-${suffix}`;
+const MODEL_ID = 'amazon.nova-micro-v1:0';
+const AGENTS_PATH = '/bedrock-agentcore/agents';
+
+async function walk({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
+  log('Create a harness');
+  await openPage('/bedrock-agentcore/harnesses/create');
+  await page.getByPlaceholder('Enter harness name').fill(harnessName);
+  await page.getByPlaceholder('Choose or enter a model ID').fill(MODEL_ID);
+  await page.keyboard.press('Escape');
+  await page.getByPlaceholder('Enter system prompt').fill('You help.');
+  await page.getByRole('button', { name: /^Tools/ }).click();
+  await page.getByRole('option', { name: /Code interpreter.*AWS built-in/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  await screenshot('create');
+  await page.getByRole('button', { name: 'Create harness' }).click();
+  await expectText(`Harness ${harnessName} created.`);
+  await page.getByRole('heading', { level: 1, name: harnessName }).waitFor();
+  await expectText(MODEL_ID);
+  await page.getByRole('row', { name: /code_interpreter/ }).waitFor();
+  await screenshot('details');
+
+  log('Change its limits');
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Maximum iterations' }).fill('5');
+  await screenshot('edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectText(`Harness ${harnessName} updated.`);
+
+  log('Test it in the Playground');
+  await openPage('/bedrock-agentcore/harnesses/playground');
+  await expectText('Welcome to Playground');
+  await screenshot('playground-welcome');
+  await page.getByRole('button', { name: /Select a Harness/ }).click();
+  await page.getByRole('option', { name: harnessName }).click();
+  await page.getByRole('button', { name: 'Test Harness' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('What is the weather?');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await page.getByRole('textbox', { name: /^Result of code_interpreter/ }).fill('Sunny');
+  await screenshot('playground-tool');
+  await page.getByRole('button', { name: 'Send result' }).click();
+  await expectText(/No language model runs in this emulator.*Sunny/);
+  await screenshot('playground-answer');
+  await page.getByRole('button', { name: 'End session' }).click();
+  await expectText(/^Session .* ended\.$/);
+
+  log('Delete it with its memory');
+  await openPage(AGENTS_PATH);
+  await page.getByRole('radio', { name: `Select ${harnessName}` }).check();
+  await screenshot('agents');
+  await page.getByRole('button', { name: 'Delete harness' }).click();
+  await page.getByRole('checkbox', { name: /Also delete the managed memory/ }).check();
+  await confirmDeletion();
+  await expectText(`Harness ${harnessName} deleted.`);
+}
+
+async function cleanUp() {
+  const { harnesses } = await (await api('GET', '/bedrock-agentcore/harnesses')).json();
+  const left = harnesses.filter(({ name }) => name === harnessName);
+  for (const { id } of left) {
+    await api('DELETE', `/bedrock-agentcore/harnesses/${id}?withManagedMemory=true`);
+  }
+  await api('DELETE', `/iam/roles/${roleName}`);
+}
+
+await runSmoke({
+  name: 'agentcore-harness',
+  warmUpPaths: [
+    AGENTS_PATH,
+    '/bedrock-agentcore/harnesses/create',
+    '/bedrock-agentcore/harnesses/playground',
+  ],
+  walk,
+  cleanUp,
+});

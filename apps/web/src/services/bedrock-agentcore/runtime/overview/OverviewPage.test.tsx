@@ -18,7 +18,7 @@ describe('OverviewPage', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Build an agent' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Create agent' })).toHaveAttribute(
       'href',
-      '/bedrock-agentcore/agents/create',
+      '/bedrock-agentcore/agents',
     );
     expect(screen.getByRole('link', { name: 'Set up evaluator' })).toHaveAttribute(
       'href',

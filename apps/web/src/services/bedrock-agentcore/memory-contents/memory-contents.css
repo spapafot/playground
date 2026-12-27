@@ -1,0 +1,5 @@
+/* Messages and records keep their line breaks */
+.agentcore-memory-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

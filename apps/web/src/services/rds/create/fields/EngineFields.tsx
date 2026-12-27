@@ -113,7 +113,10 @@ export function TemplatesSection({ form, update }: FieldProps) {
 interface EngineVersionFieldProps extends FieldProps {
   /** Modify offers the current version and later ones only. */
   minimumVersion?: string;
+  /** Migrate offers only these versions. */
+  offered?: readonly string[];
   label?: string;
+  description?: string;
 }
 
 function compareVersions(left: string, right: string): number {
@@ -139,11 +142,15 @@ export function EngineVersionField({
   form,
   update,
   minimumVersion,
+  offered,
   label = 'Engine version',
+  description,
 }: EngineVersionFieldProps) {
   const versions = useDefaultEngineVersion({ form, update });
   const listed = (versions.data ?? []).filter(
-    (version) => !minimumVersion || compareVersions(version.version, minimumVersion) >= 0,
+    ({ version }) =>
+      (!minimumVersion || compareVersions(version, minimumVersion) >= 0) &&
+      (!offered || offered.includes(version)),
   );
   const options = listed.map(engineVersionOption);
 
@@ -154,9 +161,10 @@ export function EngineVersionField({
       controlId="rds-engine-version"
       info={aurora ? undefined : <InfoLink topic="Engine version" />}
       description={
-        aurora
+        description ??
+        (aurora
           ? 'View the engine versions based on your selected database and cluster scalability type.'
-          : 'View the engine versions that support the following database features.'
+          : 'View the engine versions that support the following database features.')
       }
     >
       <Select

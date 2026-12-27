@@ -296,6 +296,51 @@ async function createOptionGroup(page) {
   log('Created the option group');
 }
 
+/** Adds both options of MySQL, changes them and deletes one. */
+async function changeOptions(page) {
+  await page.getByRole('tab', { name: 'Options' }).click();
+  await page.getByRole('button', { name: 'Add option' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add option' }).waitFor();
+  await choose(page, /^Option name/, [/MEMCACHED/]);
+  await page.getByRole('spinbutton', { name: 'Port' }).fill('11300');
+  await screenshot(page, 'add-option');
+  await page.getByRole('button', { name: 'Add option' }).click();
+  await expectFlash(page, `Successfully added MEMCACHED to ${names.optionGroup}.`);
+  await page.getByRole('row').filter({ hasText: 'MEMCACHED' }).getByText('11300').waitFor();
+
+  await page.getByRole('button', { name: 'Add option' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add option' }).waitFor();
+  await choose(page, /^Option name/, [/MARIADB_AUDIT_PLUGIN/]);
+  await page.getByRole('textbox', { name: 'SERVER_AUDIT_FILE_ROTATIONS' }).fill('101');
+  await page.getByRole('button', { name: 'Add option' }).click();
+  await page.getByText('Enter a value from 0 to 100.').waitFor();
+  await page.getByRole('textbox', { name: 'SERVER_AUDIT_FILE_ROTATIONS' }).fill('20');
+  await screenshot(page, 'add-option-settings');
+  await page.getByRole('button', { name: 'Add option' }).click();
+  await expectFlash(page, `Successfully added MARIADB_AUDIT_PLUGIN to ${names.optionGroup}.`);
+  await page.getByText('SERVER_AUDIT_FILE_ROTATIONS: 20').waitFor();
+  log('Added two options to the option group');
+
+  await page.getByRole('checkbox', { name: 'Select MEMCACHED' }).check();
+  await page.getByRole('button', { name: 'Modify option' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Modify option' }).waitFor();
+  await choose(page, /^Installed options/, [/MARIADB_AUDIT_PLUGIN/]);
+  await page.getByRole('textbox', { name: 'SERVER_AUDIT_EXCL_USERS' }).fill('rdsadmin');
+  await screenshot(page, 'modify-option');
+  await page.getByRole('button', { name: 'Modify option' }).click();
+  await expectFlash(page, `Successfully modified MARIADB_AUDIT_PLUGIN of ${names.optionGroup}.`);
+  await page.getByText('SERVER_AUDIT_EXCL_USERS: rdsadmin').waitFor();
+  await page.getByText('SERVER_AUDIT_FILE_ROTATIONS: 20').waitFor();
+  await screenshot(page, 'option-group-options');
+
+  await page.getByRole('checkbox', { name: 'Select MEMCACHED' }).check();
+  await page.getByRole('button', { name: 'Delete option' }).click();
+  await confirmDelete(page, 'Delete option');
+  await expectFlash(page, `Successfully deleted MEMCACHED from ${names.optionGroup}.`);
+  await page.getByRole('checkbox', { name: 'Select MEMCACHED' }).waitFor({ state: 'detached' });
+  log('Modified one option and deleted the other');
+}
+
 async function confirmDelete(page, dialogName) {
   const dialog = page.getByRole('dialog', { name: dialogName });
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -397,6 +442,7 @@ async function main() {
     await compareWithDefaults(page);
     await createOptionGroup(page);
     await tagOptionGroup(page);
+    await changeOptions(page);
     await deleteEverything(page);
   } catch (error) {
     problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);

@@ -48,7 +48,7 @@ import {
   replacedFirewall,
   type FirewallDraft,
 } from './firewall-model';
-import { describeOtherRules } from './firewall-warnings';
+import { describeKeptIpSets, describeKeptWebAcl, describeOtherRules } from './firewall-warnings';
 import { FirewallWarnings } from './FirewallWarnings';
 import { hostingQueryKeys, useFirewall, useSaveFirewall, useWebAcls } from './hosting-queries';
 import type { Firewall, FirewallListAction } from './hosting-types';
@@ -131,7 +131,11 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
   );
   const errors = showErrors ? draftErrors : {};
   const replaced = replacedFirewall(draft, stored);
-  const otherRules = describeOtherRules(stored.rules);
+  const { keptWebAcl } = stored;
+  const ownWebAclRules = stored.webAcl?.managedByPlayground
+    ? stored.rules
+    : (keptWebAcl?.rules ?? []);
+  const otherRules = describeOtherRules(ownWebAclRules);
 
   function submit(): void {
     setShowErrors(true);
@@ -146,11 +150,9 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
     save.mutate(
       { input, isNew },
       {
-        onSuccess: () => {
-          toast.show({
-            type: 'success',
-            message: isNew ? 'Successfully added firewall.' : 'Successfully updated firewall.',
-          });
+        onSuccess: ({ keptIpSets }) => {
+          const result = isNew ? 'Successfully added firewall.' : 'Successfully updated firewall.';
+          toast.show({ type: 'success', message: `${result}${describeKeptIpSets(keptIpSets)}` });
           void navigate(amplifyPaths.firewall(appId));
         },
         onError: (error) => reloadAfter(error),
@@ -198,15 +200,12 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
         </SelectField>
       ) : (
         <>
-          {stored.webAcl?.managedByPlayground && (
-            <>
-              <FirewallWarnings rules={stored.rules} turnedOn={protectionsOf(draft)} />
-              {otherRules && (
-                <Text variation="secondary">
-                  Other rules of the web ACL, which stay as they are when you save: {otherRules}.
-                </Text>
-              )}
-            </>
+          {keptWebAcl && <Alert variation="info">{describeKeptWebAcl(keptWebAcl)}</Alert>}
+          <FirewallWarnings rules={ownWebAclRules} turnedOn={protectionsOf(draft)} />
+          {otherRules && (
+            <Text variation="secondary">
+              Other rules of the web ACL, which stay as they are when you save: {otherRules}.
+            </Text>
           )}
           <NewFirewallFields draft={draft} errors={errors} onChange={change} />
         </>

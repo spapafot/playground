@@ -6,9 +6,12 @@ import {
   DeleteAgentRuntimeCommand,
   DeleteAgentRuntimeEndpointCommand,
   GetAgentRuntimeCommand,
+  type GetAgentRuntimeCommandOutput,
   GetAgentRuntimeEndpointCommand,
+  GetCapacityProviderCommand,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
+  ListAgentRuntimeVersionsCommand,
   ResourceNotFoundException,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
@@ -26,6 +29,7 @@ const RUNTIME_ID = `${RUNTIME_NAME}-gbg23dp0qt`;
 const RUNTIME_ARN = `arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/${RUNTIME_ID}`;
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-agentcore-runtime-role';
 const IMAGE_URI = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-app:v1';
+const DISCOVERY_URL = 'https://idp.example.com/.well-known/openid-configuration';
 const WORKLOAD_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity-directory/default/workload-identity/x';
 const ENDPOINT_NAME = 'lc_agentcore_runtime_live';
@@ -63,12 +67,16 @@ const RUNTIME_DTO = {
   failureReason: null,
   roleArn: ROLE_ARN,
   containerUri: IMAGE_URI,
+  code: null,
   networkMode: 'PUBLIC',
+  vpc: null,
   serverProtocol: 'MCP',
+  jwt: null,
   environmentVariables: { MODEL: 'haiku' },
   workloadIdentityArn: WORKLOAD_ARN,
   idleSessionTimeoutSeconds: 900,
   maxLifetimeSeconds: 28800,
+  capacityProviderArn: null,
 };
 
 const ENDPOINT_RESPONSE = {
@@ -97,11 +105,24 @@ const ENDPOINT_DTO = {
   updatedAt: UPDATED_AT.toISOString(),
 };
 
+const CODE_SOURCE = {
+  type: 'CODE',
+  bucket: 'lc-code',
+  key: 'agent.zip',
+  runtime: 'PYTHON_3_13',
+  entryPoint: ['main.py'],
+};
+const CAPACITY_PROVIDER_ARN =
+  'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij';
+const CAPACITY_PROVIDER_GONE =
+  'Capacity provider lc_gpu-abcdefghij does not exist any more. Nothing was saved.';
+const UNLIMITED_AUTHORIZER = { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL };
+
 const CONFIGURATION = {
   description: 'Answers questions',
-  containerUri: IMAGE_URI,
+  source: { type: 'CONTAINER', containerUri: IMAGE_URI },
   roleArn: ROLE_ARN,
-  networkMode: 'PUBLIC',
+  network: { mode: 'PUBLIC' },
   serverProtocol: 'MCP',
   environmentVariables: { MODEL: 'haiku' },
 };
@@ -116,6 +137,7 @@ function conflict(message: string): ConflictException {
 
 beforeEach(() => {
   controlMock.reset();
+  controlMock.on(GetCapacityProviderCommand).resolves({ status: 'READY' });
 });
 
 describe('AgentCore runtime routes', () => {
@@ -164,6 +186,37 @@ describe('AgentCore runtime routes', () => {
       expect(calls.map((call) => call.args[0].input.nextToken)).toEqual([undefined, 'page-2']);
     });
 
+    it('should list the versions of every page, the latest first', async () => {
+      // Arrange
+      const version = (agentRuntimeVersion: string) => ({
+        agentRuntimeArn: RUNTIME_ARN,
+        agentRuntimeId: RUNTIME_ID,
+        agentRuntimeName: RUNTIME_NAME,
+        agentRuntimeVersion,
+        description: '',
+        lastUpdatedAt: UPDATED_AT,
+        status: 'READY' as const,
+      });
+      controlMock
+        .on(ListAgentRuntimeVersionsCommand)
+        .resolvesOnce({ agentRuntimes: [version('2'), version('9')], nextToken: 'page-2' })
+        .resolvesOnce({ agentRuntimes: [version('10')] });
+
+      // Act
+      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}/versions`);
+
+      // Assert
+      const { versions } = response.body as { versions: { version: string }[] };
+      expect(response.status).toBe(200);
+      expect(versions.map((entry) => entry.version)).toEqual(['10', '9', '2']);
+      expect(
+        controlMock.commandCalls(ListAgentRuntimeVersionsCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        { agentRuntimeId: RUNTIME_ID, nextToken: undefined },
+        { agentRuntimeId: RUNTIME_ID, nextToken: 'page-2' },
+      ]);
+    });
+
     it('should create a container runtime and answer 201 with its first version', async () => {
       // Arrange
       controlMock.on(CreateAgentRuntimeCommand).resolves({
@@ -207,7 +260,7 @@ describe('AgentCore runtime routes', () => {
       const response = await callRoute(routes, '/agent-runtimes', 'POST', {
         name: RUNTIME_NAME,
         description: '',
-        containerUri: IMAGE_URI,
+        source: { type: 'CONTAINER', containerUri: IMAGE_URI },
         roleArn: ROLE_ARN,
       });
 
@@ -218,6 +271,45 @@ describe('AgentCore runtime routes', () => {
         networkConfiguration: { networkMode: 'PUBLIC' },
         protocolConfiguration: { serverProtocol: 'HTTP' },
         environmentVariables: undefined,
+        authorizerConfiguration: undefined,
+        lifecycleConfiguration: undefined,
+      });
+    });
+
+    it('should create an agent from code, in a VPC, with a JWT authorizer and its own times', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({ agentRuntimeId: RUNTIME_ID });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        roleArn: ROLE_ARN,
+        source: CODE_SOURCE,
+        network: { mode: 'VPC', subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
+        authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
+        idleSessionTimeoutSeconds: 300,
+        maxLifetimeSeconds: 3600,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)[0]?.args[0].input).toMatchObject({
+        agentRuntimeArtifact: {
+          codeConfiguration: {
+            code: { s3: { bucket: 'lc-code', prefix: 'agent.zip', versionId: undefined } },
+            runtime: 'PYTHON_3_13',
+            entryPoint: ['main.py'],
+          },
+        },
+        networkConfiguration: {
+          networkMode: 'VPC',
+          networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+        },
+        authorizerConfiguration: {
+          customJWTAuthorizer: { discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
+        },
+        lifecycleConfiguration: { idleRuntimeSessionTimeout: 300, maxLifetime: 3600 },
       });
     });
 
@@ -225,9 +317,22 @@ describe('AgentCore runtime routes', () => {
       ['a name with a hyphen', { name: 'lc-agentcore-runtime' }],
       ['a name that starts with a digit', { name: '1agent' }],
       ['a name of 49 characters', { name: `a${'b'.repeat(48)}` }],
-      ['an image outside ECR', { containerUri: 'docker.io/library/nginx:latest' }],
+      [
+        'an image outside ECR',
+        { source: { type: 'CONTAINER', containerUri: 'docker.io/library/nginx:latest' } },
+      ],
+      ['code without an entry point', { source: { ...CODE_SOURCE, entryPoint: [] } }],
+      [
+        'an entry point of three parts',
+        { source: { ...CODE_SOURCE, entryPoint: ['a', 'b', 'c'] } },
+      ],
+      ['an authorizer that limits nothing', { authorizer: UNLIMITED_AUTHORIZER }],
+      ['an idle timeout under a minute', { idleSessionTimeoutSeconds: 59 }],
       ['a role that is not an IAM role ARN', { roleArn: 'lc-agentcore-runtime-role' }],
-      ['the VPC network mode', { networkMode: 'VPC' }],
+      [
+        'a VPC without subnets',
+        { network: { mode: 'VPC', subnetIds: [], securityGroupIds: ['sg-1'] } },
+      ],
       ['an unknown protocol', { serverProtocol: 'GRPC' }],
       ['an empty environment variable name', { environmentVariables: { '': 'x' } }],
     ])('should refuse %s without calling AgentCore', async (_case, override) => {
@@ -252,11 +357,23 @@ describe('AgentCore runtime routes', () => {
       const response = await callRoute(routes, '/agent-runtimes', 'POST', {
         name: RUNTIME_NAME,
         ...CONFIGURATION,
-        containerUri: 'public.ecr.aws/lc/agent:latest',
+        source: { type: 'CONTAINER', containerUri: 'public.ecr.aws/lc/agent:latest' },
       });
 
       // Assert
       expect(response.status).toBe(201);
+    });
+
+    it('should create no agent on a capacity provider that is gone', async () => {
+      controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        ...CONFIGURATION,
+        name: RUNTIME_NAME,
+        capacityProviderArn: CAPACITY_PROVIDER_ARN,
+      });
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({ message: CAPACITY_PROVIDER_GONE });
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)).toHaveLength(0);
     });
 
     it('should answer 409 for a name that is taken', async () => {
@@ -336,6 +453,7 @@ describe('AgentCore runtime routes', () => {
         workloadIdentityArn: null,
         idleSessionTimeoutSeconds: null,
         maxLifetimeSeconds: null,
+        capacityProviderArn: null,
       });
     });
 
@@ -350,37 +468,336 @@ describe('AgentCore runtime routes', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should send the whole configuration again and answer with the new version', async () => {
-      // Arrange
-      controlMock.on(UpdateAgentRuntimeCommand).resolves({
-        agentRuntimeArn: RUNTIME_ARN,
-        agentRuntimeId: RUNTIME_ID,
-        agentRuntimeVersion: '2',
-        status: 'UPDATING',
-      });
-      controlMock
-        .on(GetAgentRuntimeCommand)
-        .resolves({ ...RUNTIME_RESPONSE, agentRuntimeVersion: '2', status: 'UPDATING' });
-
-      // Act
-      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`, 'PUT', {
-        ...CONFIGURATION,
-        containerUri: IMAGE_URI.replace(':v1', ':v2'),
-      });
-
-      // Assert
-      expect(response.status).toBe(200);
-      expect(response.body?.agentRuntime).toMatchObject({ version: '2', status: 'UPDATING' });
-      expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)[0]?.args[0].input).toEqual({
-        agentRuntimeId: RUNTIME_ID,
-        description: 'Answers questions',
-        agentRuntimeArtifact: {
-          containerConfiguration: { containerUri: IMAGE_URI.replace(':v1', ':v2') },
+    describe('when a new version is saved', () => {
+      /** Settings that the update form does not have. */
+      const OTHER_SETTINGS = {
+        authorizerConfiguration: {
+          customJWTAuthorizer: { discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
         },
-        roleArn: ROLE_ARN,
-        networkConfiguration: { networkMode: 'PUBLIC' },
-        protocolConfiguration: { serverProtocol: 'MCP' },
-        environmentVariables: { MODEL: 'haiku' },
+        requestHeaderConfiguration: { requestHeaderAllowlist: ['Authorization'] },
+        lifecycleConfiguration: { idleRuntimeSessionTimeout: 300, maxLifetime: 3600 },
+        metadataConfiguration: { requireMMDSV2: true },
+        filesystemConfigurations: [{ sessionStorage: { mountPath: '/mnt/data' } }],
+        platformVersion: 'V1',
+      };
+      const networkConfiguration = {
+        networkMode: 'VPC' as const,
+        networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+      };
+      const updatePath = `/agent-runtimes/${RUNTIME_ID}`;
+
+      function mockCurrent(changes: Partial<GetAgentRuntimeCommandOutput> = {}): void {
+        controlMock.on(UpdateAgentRuntimeCommand).resolves({});
+        controlMock.on(GetAgentRuntimeCommand).resolves({
+          ...RUNTIME_RESPONSE,
+          ...OTHER_SETTINGS,
+          networkConfiguration,
+          failureReason: '',
+          $metadata: {},
+          ...changes,
+        });
+      }
+
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateAgentRuntimeCommand)[0]?.args[0].input;
+      }
+
+      it('should change the image and keep every other setting of the version', async () => {
+        // Arrange
+        mockCurrent();
+        const containerUri = IMAGE_URI.replace(':v1', ':v2');
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          source: { type: 'CONTAINER', containerUri },
+          loaded: { source: { containerUri: IMAGE_URI, code: null } },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(response.body?.agentRuntime).toMatchObject({ id: RUNTIME_ID });
+        expect(sentUpdate()).toEqual({
+          ...OTHER_SETTINGS,
+          networkConfiguration,
+          agentRuntimeId: RUNTIME_ID,
+          description: 'Answers questions',
+          agentRuntimeArtifact: { containerConfiguration: { containerUri } },
+          roleArn: ROLE_ARN,
+          protocolConfiguration: { serverProtocol: 'MCP' },
+          environmentVariables: { MODEL: 'haiku' },
+        });
+      });
+
+      it('should keep a code artifact when only the protocol changes', async () => {
+        // Arrange
+        const agentRuntimeArtifact = {
+          codeConfiguration: {
+            code: { s3: { bucket: 'lc-code', prefix: 'agent.zip' } },
+            runtime: 'PYTHON_3_13' as const,
+            entryPoint: ['main.py'],
+          },
+        };
+        mockCurrent({ agentRuntimeArtifact });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', { serverProtocol: 'A2A' });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          agentRuntimeArtifact,
+          protocolConfiguration: { serverProtocol: 'A2A' },
+        });
+      });
+
+      it('should change single variables and keep those that were added elsewhere', async () => {
+        // Arrange
+        mockCurrent({ environmentVariables: { MODEL: 'haiku', OLD: '1', ELSEWHERE: 'yes' } });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          environmentVariables: { set: { MODEL: 'sonnet' }, remove: ['OLD', 'GONE'] },
+        });
+
+        // Assert
+        expect(sentUpdate()?.environmentVariables).toEqual({ MODEL: 'sonnet', ELSEWHERE: 'yes' });
+      });
+
+      it('should clear the description, leave the VPC and remove the last variable', async () => {
+        // Arrange
+        mockCurrent();
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          description: '',
+          network: { mode: 'PUBLIC' },
+          environmentVariables: { remove: ['MODEL'] },
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          description: undefined,
+          networkConfiguration: { networkMode: 'PUBLIC' },
+          environmentVariables: undefined,
+        });
+        expect(sentUpdate()?.networkConfiguration).toEqual({ networkMode: 'PUBLIC' });
+      });
+
+      it('should change one time, the claims stay with a new authorizer, and so does the VPC', async () => {
+        // Arrange
+        const customClaims = [
+          {
+            inboundTokenClaimName: 'team',
+            inboundTokenClaimValueType: 'STRING' as const,
+            authorizingClaimMatchValue: {
+              claimMatchValue: { matchValueString: 'support' },
+              claimMatchOperator: 'EQUALS' as const,
+            },
+          },
+        ];
+        mockCurrent({
+          authorizerConfiguration: {
+            customJWTAuthorizer: {
+              discoveryUrl: DISCOVERY_URL,
+              allowedScopes: ['read'],
+              customClaims,
+            },
+          },
+        });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          idleSessionTimeoutSeconds: 120,
+          authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] },
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          networkConfiguration,
+          lifecycleConfiguration: { idleRuntimeSessionTimeout: 120, maxLifetime: 3600 },
+          authorizerConfiguration: {
+            customJWTAuthorizer: {
+              discoveryUrl: DISCOVERY_URL,
+              allowedScopes: undefined,
+              allowedClients: ['app'],
+              customClaims,
+            },
+          },
+        });
+      });
+
+      it('should refuse an idle time that is longer than the stored lifetime', async () => {
+        // Arrange: the stored lifetime is 3600 seconds
+        mockCurrent();
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          idleSessionTimeoutSeconds: 3601,
+          loaded: {
+            sessionTimes: { idleSessionTimeoutSeconds: 300, maxLifetimeSeconds: 3600 },
+          },
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(response.body?.error).toMatchObject({
+          message: 'The idle session timeout cannot be longer than the maximum lifetime.',
+        });
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should save a variable that was removed elsewhere, as its new value was typed', async () => {
+        mockCurrent({ environmentVariables: { STAGE: 'dev' } });
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          environmentVariables: { set: { MODEL: 'sonnet' } },
+        });
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.environmentVariables).toEqual({ STAGE: 'dev', MODEL: 'sonnet' });
+      });
+
+      it('should change the capacity provider and keep its privilege mode', async () => {
+        // Arrange
+        const operatingSystemConfiguration = { linux: { privilegeMode: 'PRIVILEGED' as const } };
+        mockCurrent({
+          capacityProviderConfiguration: {
+            capacityProviderArn: CAPACITY_PROVIDER_ARN,
+            operatingSystemConfiguration,
+          },
+        });
+        const capacityProviderArn = CAPACITY_PROVIDER_ARN.replace('lc_gpu', 'lc_arm');
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          capacityProviderArn,
+          loaded: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toMatchObject({
+          ...OTHER_SETTINGS,
+          capacityProviderConfiguration: { capacityProviderArn, operatingSystemConfiguration },
+        });
+      });
+
+      it('should refuse a new capacity provider that is gone or being deleted', async () => {
+        // Arrange
+        mockCurrent();
+        const input = { capacityProviderArn: CAPACITY_PROVIDER_ARN };
+
+        // Act
+        controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+        const gone = await callRoute(routes, updatePath, 'PATCH', input);
+        controlMock.on(GetCapacityProviderCommand).resolves({ status: 'DELETING' });
+        const leaving = await callRoute(routes, updatePath, 'PATCH', input);
+
+        // Assert
+        const refusal = { status: 400, body: { error: { message: CAPACITY_PROVIDER_GONE } } };
+        expect(gone).toMatchObject(refusal);
+        expect(leaving).toMatchObject(refusal);
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should save other changes of an agent whose capacity provider is gone', async () => {
+        // Arrange
+        const capacityProviderConfiguration = { capacityProviderArn: CAPACITY_PROVIDER_ARN };
+        mockCurrent({ capacityProviderConfiguration });
+        controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', { description: 'New' });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toMatchObject({ description: 'New', capacityProviderConfiguration });
+      });
+
+      it('should take the agent off its capacity provider', async () => {
+        mockCurrent({
+          capacityProviderConfiguration: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+        await callRoute(routes, updatePath, 'PATCH', { capacityProviderArn: null });
+        expect(sentUpdate()).toMatchObject(OTHER_SETTINGS);
+        expect(sentUpdate()?.capacityProviderConfiguration).toBeUndefined();
+      });
+
+      it('should refuse a capacity provider for an agent that was taken off its own', async () => {
+        mockCurrent();
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          capacityProviderArn: CAPACITY_PROVIDER_ARN.replace('lc_gpu', 'lc_arm'),
+          loaded: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+        expect(response.status).toBe(409);
+        expect(response.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should drop the authorizer when callers sign with AWS credentials', async () => {
+        // Arrange
+        mockCurrent();
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', { authorizer: { type: 'AWS_IAM' } });
+
+        // Assert
+        expect(sentUpdate()?.authorizerConfiguration).toBeUndefined();
+      });
+
+      it.each([
+        [
+          'source',
+          { source: CODE_SOURCE, loaded: { source: { containerUri: 'old', code: null } } },
+          `The source of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'network',
+          {
+            network: { mode: 'PUBLIC' },
+            loaded: { network: { networkMode: 'PUBLIC', vpc: null } },
+          },
+          `The network of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'authorizer',
+          { authorizer: { type: 'AWS_IAM' }, loaded: { jwt: null } },
+          `The inbound authorization of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'idle timeout next to another lifetime',
+          {
+            idleSessionTimeoutSeconds: 120,
+            loaded: { sessionTimes: { idleSessionTimeoutSeconds: 1, maxLifetimeSeconds: 2 } },
+          },
+          `The session times of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+      ])(
+        'should refuse a new %s that was built from an old one',
+        async (_setting, body, message) => {
+          // Arrange
+          mockCurrent();
+
+          // Act
+          const response = await callRoute(routes, updatePath, 'PATCH', body);
+
+          // Assert
+          expect(response.status).toBe(409);
+          expect(response.body?.error).toMatchObject({
+            code: 'ChangedSinceOpened',
+            message: expect.stringContaining(message) as string,
+          });
+          expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)).toHaveLength(0);
+        },
+      );
+
+      it('should answer 404 and send no update for an agent that was deleted', async () => {
+        // Arrange
+        controlMock.on(GetAgentRuntimeCommand).rejects(notFound('Agent not found!'));
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', { serverProtocol: 'A2A' });
+
+        // Assert
+        expect(response.status).toBe(404);
+        expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)).toHaveLength(0);
       });
     });
 
@@ -542,9 +959,8 @@ describe('AgentCore runtime routes', () => {
         .resolves({ ...ENDPOINT_RESPONSE, status: 'UPDATING', targetVersion: '2' });
 
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
         version: '2',
-        description: '',
       });
 
       // Assert
@@ -561,10 +977,32 @@ describe('AgentCore runtime routes', () => {
       });
     });
 
-    it('should refuse an update without a version', async () => {
+    it('should change only the description, so the endpoint stays on its version', async () => {
+      // Arrange
+      controlMock.on(UpdateAgentRuntimeEndpointCommand).resolves({ status: 'UPDATING' });
+      controlMock.on(GetAgentRuntimeEndpointCommand).resolves(ENDPOINT_RESPONSE);
+
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
-        description: 'x',
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
+        description: 'Production traffic',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(controlMock.commandCalls(UpdateAgentRuntimeEndpointCommand)[0]?.args[0].input).toEqual(
+        {
+          agentRuntimeId: RUNTIME_ID,
+          endpointName: ENDPOINT_NAME,
+          agentRuntimeVersion: undefined,
+          description: 'Production traffic',
+        },
+      );
+    });
+
+    it('should refuse an empty description, which the service cannot store', async () => {
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
+        description: '',
       });
 
       // Assert
@@ -578,7 +1016,7 @@ describe('AgentCore runtime routes', () => {
         .rejects(conflict('The endpoint is currently being modified by another operation.'));
 
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
         version: '2',
       });
 

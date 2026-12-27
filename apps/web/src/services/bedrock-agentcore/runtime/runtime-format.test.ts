@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatCodeRuntime,
   formatServerProtocol,
   isTransitional,
   runtimeStatus,
   versionLabel,
-  versionNumbers,
 } from './runtime-format';
 
 describe('runtime-format', () => {
-  it('should list every version from the latest down to 1', () => {
-    expect(versionNumbers('3')).toEqual(['3', '2', '1']);
-    expect(versionNumbers('')).toEqual([]);
-  });
-
   it('should mark the latest version', () => {
     expect(versionLabel('3', '3')).toBe('Version 3 (latest)');
     expect(versionLabel('2', '3')).toBe('Version 2');
@@ -33,6 +28,12 @@ describe('runtime-format', () => {
     expect(runtimeStatus('CREATE_FAILED')).toEqual({ type: 'error', label: 'Create failed' });
     expect(runtimeStatus('PAUSED')).toEqual({ type: 'info', label: 'PAUSED' });
     expect(runtimeStatus(null)).toBeNull();
+  });
+
+  it('should name the runtimes of code and keep an unknown one as it is', () => {
+    expect(formatCodeRuntime('PYTHON_3_13')).toBe('Python 3.13');
+    expect(formatCodeRuntime('NODE_22')).toBe('Node.js 22');
+    expect(formatCodeRuntime('RUBY_4')).toBe('RUBY_4');
   });
 
   it('should spell AG-UI with its hyphen', () => {

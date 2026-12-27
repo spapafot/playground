@@ -12,23 +12,6 @@ export const NAME_CONSTRAINT =
 export const EVALUATORS_CONSTRAINT = `Choose 1 to ${MAX_EVALUATORS} evaluators.`;
 export const ONE_PER_LINE = 'Enter one per line.';
 
-/** The built-in evaluators of AgentCore Evaluations. */
-export const BUILTIN_EVALUATOR_IDS = [
-  'Builtin.Correctness',
-  'Builtin.Faithfulness',
-  'Builtin.Helpfulness',
-  'Builtin.ResponseRelevance',
-  'Builtin.Conciseness',
-  'Builtin.Coherence',
-  'Builtin.InstructionFollowing',
-  'Builtin.Refusal',
-  'Builtin.GoalSuccessRate',
-  'Builtin.ToolSelectionAccuracy',
-  'Builtin.ToolParameterAccuracy',
-  'Builtin.Harmfulness',
-  'Builtin.Stereotyping',
-] as const;
-
 export interface BatchEvaluationFormValues {
   name: string;
   description: string;

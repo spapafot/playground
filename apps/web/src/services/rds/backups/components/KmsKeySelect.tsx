@@ -44,6 +44,8 @@ function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
 
   function submit(event?: FormEvent): void {
     event?.preventDefault();
+    // React passes the event on to the form that this dialog was opened from
+    event?.stopPropagation();
     // Enter in the field submits too, and a key without an alias could be made twice
     if (aliasError || createKey.isPending) return;
     createKey.mutate(trimmed ? { alias: trimmed } : {}, {

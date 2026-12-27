@@ -8,12 +8,12 @@ import type {
   KnowledgeBaseSummary,
   Memory,
   OAuthClient,
-  OAuthClientConfigInput,
   OAuthClientSummary,
   SetTokenVaultKeyInput,
   StartBatchEvaluationInput,
   TokenVault,
   UpdateMemoryInput,
+  UpdateOAuthClientInput,
 } from './identity-memory-types';
 
 const OAUTH_CLIENTS_PATH = `${AGENTCORE_API_PATH}/oauth2-credential-providers`;
@@ -75,7 +75,7 @@ export async function createOAuthClient(input: CreateOAuthClientInput): Promise<
 
 export async function updateOAuthClient(
   name: string,
-  input: OAuthClientConfigInput,
+  input: UpdateOAuthClientInput,
 ): Promise<OAuthClient> {
   const body = await request<{ credentialProvider: OAuthClient }>(oauthClientApiPath(name), {
     method: 'PUT',

@@ -20,7 +20,7 @@ import {
   NoMatch,
   PAGINATION_LABELS,
 } from '../components/table-parts';
-import { formatOptionNames, formatValue } from '../groups-format';
+import { DEFAULT_OPTION_GROUP_NOTICE, formatOptionNames, formatValue } from '../groups-format';
 import { useDeleteOptionGroup, useOptionGroups } from '../groups-queries';
 import type { OptionGroup } from '../groups-types';
 import { DeleteOptionModal } from './DeleteOptionModal';
@@ -87,6 +87,7 @@ export function OptionGroupsPage() {
   const selectedNames = new Set(collectionProps.selectedItems?.map((group) => group.name));
   const selected = (groups ?? []).filter((group) => selectedNames.has(group.name));
   const [single] = selected.length === 1 ? selected : [];
+  const [firstOption] = single?.options ?? [];
   // Default groups cannot be deleted, as in AWS
   const canDeleteGroups = selected.length > 0 && selected.every((group) => !group.isDefault);
 
@@ -127,7 +128,24 @@ export function OptionGroupsPage() {
                   onClick={() => void refetch()}
                 />
                 <Button
-                  disabled={!single || single.options.length === 0}
+                  disabled={!single || single.isDefault}
+                  disabledReason={single?.isDefault ? DEFAULT_OPTION_GROUP_NOTICE : undefined}
+                  onClick={() => single && navigate(rdsPaths.addOption(single.name))}
+                >
+                  Add option
+                </Button>
+                <Button
+                  disabled={!single || !firstOption}
+                  onClick={() =>
+                    single &&
+                    firstOption &&
+                    navigate(rdsPaths.modifyOption(single.name, firstOption.name))
+                  }
+                >
+                  Modify option
+                </Button>
+                <Button
+                  disabled={!firstOption}
                   onClick={() => setDeletingOptionsOf(single ?? null)}
                 >
                   Delete option

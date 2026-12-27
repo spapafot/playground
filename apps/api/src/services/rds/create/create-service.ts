@@ -6,6 +6,7 @@ import {
   DeleteDBClusterCommand,
   DescribeDBClusterSnapshotsCommand,
   DescribeDBClustersCommand,
+  DescribeDBSnapshotsCommand,
   ModifyDBClusterCommand,
   ModifyDBInstanceCommand,
   RestoreDBClusterFromSnapshotCommand,
@@ -29,6 +30,7 @@ import {
   createInstanceParams,
   instanceSettingsParams,
   masterCredentialsParams,
+  type MigrateSnapshotInput,
   modifyClusterParams,
   modifyInstanceParams,
   type ModifyClusterInput,
@@ -368,6 +370,56 @@ export async function restoreClusterFromSnapshot(
       // RestoreDBClusterFromSnapshot needs the engine although the snapshot records it
       Engine: snapshot?.Engine,
       EngineVersion: snapshot?.EngineVersion,
+    }),
+  );
+  if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');
+  return addClusterInstances(
+    context,
+    toDbClusterDto(result.DBCluster, context.emulatorHost),
+    input.writer,
+    { createReplica: false },
+  );
+}
+
+/** The Aurora engine that takes a DB snapshot of each engine. */
+const AURORA_ENGINES: Record<string, string> = {
+  mysql: 'aurora-mysql',
+  postgres: 'aurora-postgresql',
+};
+
+function rdsError(name: string, httpStatusCode: number, message: string): Error {
+  return Object.assign(new Error(message), { name, $metadata: { httpStatusCode } });
+}
+
+/** Restores a DB snapshot of RDS for MySQL or PostgreSQL, data included, as an Aurora cluster. */
+export async function migrateInstanceSnapshot(
+  context: RdsContext,
+  snapshotId: string,
+  input: MigrateSnapshotInput,
+): Promise<ClusterWithInstancesDto> {
+  const { DBSnapshots } = await context
+    .rds()
+    .send(new DescribeDBSnapshotsCommand({ DBSnapshotIdentifier: snapshotId }));
+  const snapshot = DBSnapshots?.[0];
+  if (!snapshot) {
+    throw rdsError('DBSnapshotNotFoundFault', 404, `DBSnapshot ${snapshotId} not found.`);
+  }
+  const engine = AURORA_ENGINES[snapshot.Engine ?? ''];
+  if (!engine) {
+    throw rdsError(
+      'InvalidParameterCombination',
+      400,
+      'Only a DB snapshot of MySQL or PostgreSQL can be migrated to Aurora.',
+    );
+  }
+  const result = await context.rds().send(
+    new RestoreDBClusterFromSnapshotCommand({
+      ...restoreClusterParams(input),
+      // RDS takes the name of a DB cluster snapshot here, but only the ARN of a DB snapshot
+      SnapshotIdentifier: snapshot.DBSnapshotArn,
+      Engine: engine,
+      EngineVersion: input.engineVersion,
+      KmsKeyId: input.kmsKeyId,
     }),
   );
   if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');

@@ -1,24 +1,44 @@
 import { Hono } from 'hono';
 import type { AgentCoreAreaRoutes, AgentCoreContext } from './agentcore-context.js';
+import { createCapacityProviderRoutes } from './capacity-providers/routes.js';
+import { createEvaluationsRoutes } from './evaluations/routes.js';
+import { createHarnessRoutes } from './harness/routes.js';
+import { createIdentityRoutes } from './identity/routes.js';
 import { createIdentityMemoryRoutes } from './identity-memory/routes.js';
+import { createMemoryContentsRoutes } from './memory-contents/routes.js';
+import { createPolicyRoutes } from './policy/routes.js';
 import { createRuntimeRoutes } from './runtime/routes.js';
 import { createSharedRoutes } from './shared/routes.js';
+import { createToolSessionsRoutes } from './tool-sessions/routes.js';
 import { createToolsRoutes } from './tools/routes.js';
 
 /**
  * Each area owns one folder and defines its full paths under its own prefixes, all mounted at
  * the module root. The prefixes do not overlap:
- * - shared: /service-roles, /s3-buckets, /container-images
+ * - shared: /service-roles, /s3-buckets, /container-images, /tags
  * - runtime: /agent-runtimes
+ * - harness: /harnesses
  * - tools: /browsers, /browser-profiles, /code-interpreters, /gateways, /configuration-bundles
- * - identity-memory: /oauth2-credential-providers, /workload-identities, /token-vault,
- *   /memories, /batch-evaluations
+ * - tool-sessions: /browsers/:id/sessions, /code-interpreters/:id/sessions
+ * - identity-memory: /oauth2-credential-providers, /token-vault, /memories, /batch-evaluations
+ * - evaluations: /evaluators, /evaluation-configurations
+ * - policy: /policy-engines
+ * - capacity-providers: /capacity-providers
+ * - identity: /api-key-credential-providers, /workload-identities
+ * - memory-contents: /memories/:id/actors, /sessions, /events, /records
  */
 const AREA_ROUTES: readonly AgentCoreAreaRoutes[] = [
   createSharedRoutes,
   createRuntimeRoutes,
+  createHarnessRoutes,
   createToolsRoutes,
+  createToolSessionsRoutes,
   createIdentityMemoryRoutes,
+  createIdentityRoutes,
+  createEvaluationsRoutes,
+  createPolicyRoutes,
+  createCapacityProviderRoutes,
+  createMemoryContentsRoutes,
 ];
 
 export function createAgentCoreRoutes(context: AgentCoreContext): Hono {

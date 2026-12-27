@@ -169,6 +169,8 @@ describe('ExportSnapshotPage', () => {
     // Assert
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(getRequestBodies(fetchMock, 'POST', API.kmsKeys)).toEqual([{}]);
+    // Enter in the dialog must not submit the form under it
+    expect(screen.queryByText('Enter an export identifier.')).toBeNull();
   });
 
   it('should offer only customer managed keys and create one in place', async () => {

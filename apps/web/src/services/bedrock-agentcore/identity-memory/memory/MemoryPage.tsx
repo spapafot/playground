@@ -16,6 +16,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
 import { StatusCell } from '../components/StatusCell';
@@ -24,6 +25,7 @@ import {
   formatOptional,
   formatStrategyType,
   formatUtcOffset,
+  isMemoryChanging,
   memoryStatus,
 } from '../identity-memory-format';
 import { identityMemoryPaths } from '../identity-memory-paths';
@@ -130,8 +132,9 @@ export function MemoryPage() {
       pagination: { pageSize },
       selection: { trackBy: 'id' },
     });
-  const [selected] = collectionProps.selectedItems ?? [];
-  const canChange = Boolean(selected) && selected?.status !== 'DELETING';
+  const [selected] = currentSelection(memories, collectionProps.selectedItems, ({ id }) => id);
+  // A memory that is being created, updated or deleted cannot be changed
+  const canChange = selected !== undefined && !isMemoryChanging(selected.status);
 
   return (
     <ContentLayout

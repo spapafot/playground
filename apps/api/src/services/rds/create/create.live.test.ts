@@ -344,6 +344,62 @@ describeLive('RDS create routes (live)', () => {
     expect(fromSnapshot.body.instance.endpoint?.address).toBe('127.0.0.1');
   });
 
+  it('should migrate a MySQL snapshot to an encrypted Aurora cluster', async () => {
+    // Arrange
+    const mysqlId = uniqueName(`${NAME_PREFIX}-my`);
+    await send('POST', '/db-instances', {
+      id: mysqlId,
+      engine: 'mysql',
+      engineVersion: '8.0.39',
+      instanceClass: 'db.t4g.micro',
+      storageType: 'gp3',
+      allocatedStorage: 20,
+      masterUsername: 'lcadmin',
+      masterPassword: PASSWORD,
+      storageEncrypted: false,
+      backupRetentionPeriod: 0,
+    });
+    await waitForInstance(mysqlId);
+    const snapshotId = uniqueName(`${NAME_PREFIX}-mysnap`);
+    await rds().send(
+      new CreateDBSnapshotCommand({
+        DBSnapshotIdentifier: snapshotId,
+        DBInstanceIdentifier: mysqlId,
+      }),
+    );
+    snapshots.push(snapshotId);
+    await waitUntilDBSnapshotAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBSnapshotIdentifier: snapshotId },
+    );
+    const clusterId = uniqueName(`${NAME_PREFIX}-mig`);
+
+    // Act
+    const migrated = await send<{ cluster: DbClusterDto; instances: DbInstanceDto[] }>(
+      'POST',
+      `/db-snapshots/${snapshotId}/migrate`,
+      {
+        id: clusterId,
+        engineVersion: '8.0.mysql_aurora.3.10.3',
+        kmsKeyId: 'alias/aws/rds',
+        writer: { instanceClass: 'db.r7g.large', publiclyAccessible: false },
+      },
+    );
+
+    // Assert
+    expect(migrated.status).toBe(201);
+    expect(migrated.body.cluster).toMatchObject({
+      id: clusterId,
+      engine: 'aurora-mysql',
+      engineVersion: '8.0.mysql_aurora.3.10.3',
+      masterUsername: 'lcadmin',
+      storageEncrypted: true,
+    });
+    expect(migrated.body.instances.map((instance) => instance.id)).toEqual([
+      `${clusterId}-instance-1`,
+    ]);
+  });
+
   it('should list the pickers of the create form', async () => {
     const subnetGroups = await send<{ subnetGroups: { name: string }[] }>(
       'GET',

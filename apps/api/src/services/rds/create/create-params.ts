@@ -203,6 +203,13 @@ export interface RestoreClusterInput extends BackupInput, PointInTimeInput {
   tags?: TagDto[];
 }
 
+/** A DB instance snapshot that becomes an Aurora cluster. */
+export interface MigrateSnapshotInput extends RestoreClusterInput {
+  engineVersion: string;
+  /** Left out, the cluster keeps the encryption of the snapshot. */
+  kmsKeyId?: string;
+}
+
 export function toRdsTags(tags: TagDto[] | undefined): Tag[] | undefined {
   if (!tags || tags.length === 0) return undefined;
   return tags.map((tag) => ({ Key: tag.key, Value: tag.value }));

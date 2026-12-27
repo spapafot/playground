@@ -6,6 +6,9 @@ import { rdsKeys, type RdsQueryArea, useRdsMutation } from '../rds-queries';
 import { groupsApi } from './groups-api';
 import type {
   CopyTarget,
+  AvailableOption,
+  OptionAddition,
+  OptionChange,
   OptionGroup,
   OptionGroupInput,
   Parameter,
@@ -32,6 +35,10 @@ export const groupsKeys = {
     [...rdsKeys.resource(parameterGroupArea(kind), name), 'parameters'] as const,
   optionGroups: rdsKeys.area('option-groups'),
   optionGroup: (name: string) => rdsKeys.resource('option-groups', name),
+  availableOptions: (name: string) => [
+    ...rdsKeys.resource('option-groups', name),
+    'available-options',
+  ],
 };
 
 export function useSubnetGroups(): UseQueryResult<SubnetGroup[], ApiError> {
@@ -182,6 +189,36 @@ export function useCopyOptionGroup(): UseMutationResult<
   return useRdsMutation(
     ({ sourceName, target }) => groupsApi.copyOptionGroup(sourceName, target),
     () => [groupsKeys.optionGroups],
+  );
+}
+
+/** The options that RDS has for the engine of the group. */
+export function useAvailableOptions(name: string): UseQueryResult<AvailableOption[], ApiError> {
+  return useQuery<AvailableOption[], ApiError>({
+    queryKey: groupsKeys.availableOptions(name),
+    queryFn: () => groupsApi.listAvailableOptions(name),
+  });
+}
+
+export function useAddOption(): UseMutationResult<
+  OptionGroup,
+  ApiError,
+  { name: string; option: OptionAddition }
+> {
+  return useRdsMutation(
+    ({ name, option }) => groupsApi.addOption(name, option),
+    ({ name }) => [groupsKeys.optionGroups, groupsKeys.optionGroup(name)],
+  );
+}
+
+export function useModifyOption(): UseMutationResult<
+  OptionGroup,
+  ApiError,
+  { name: string; optionName: string; change: OptionChange }
+> {
+  return useRdsMutation(
+    ({ name, optionName, change }) => groupsApi.modifyOption(name, optionName, change),
+    ({ name }) => [groupsKeys.optionGroups, groupsKeys.optionGroup(name)],
   );
 }
 

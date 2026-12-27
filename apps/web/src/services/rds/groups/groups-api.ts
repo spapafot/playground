@@ -2,7 +2,10 @@ import { request } from '../../../api/client';
 import { encode, RDS_API_PATH } from '../rds-api';
 import type { ParameterGroupKind } from '../rds-paths';
 import type {
+  AvailableOption,
   CopyTarget,
+  OptionAddition,
+  OptionChange,
   OptionGroup,
   OptionGroupInput,
   Parameter,
@@ -123,6 +126,33 @@ export const groupsApi = {
         method: 'POST',
         body: target,
       })
+    ).optionGroup,
+
+  listAvailableOptions: async (name: string): Promise<AvailableOption[]> =>
+    (
+      await request<{ availableOptions: AvailableOption[] }>(
+        `${OPTION_GROUPS}/${encode(name)}/available-options`,
+      )
+    ).availableOptions,
+
+  addOption: async (name: string, option: OptionAddition): Promise<OptionGroup> =>
+    (
+      await request<{ optionGroup: OptionGroup }>(`${OPTION_GROUPS}/${encode(name)}/options`, {
+        method: 'POST',
+        body: option,
+      })
+    ).optionGroup,
+
+  modifyOption: async (
+    name: string,
+    optionName: string,
+    change: OptionChange,
+  ): Promise<OptionGroup> =>
+    (
+      await request<{ optionGroup: OptionGroup }>(
+        `${OPTION_GROUPS}/${encode(name)}/options/${encode(optionName)}`,
+        { method: 'PATCH', body: change },
+      )
     ).optionGroup,
 
   removeOptions: async (

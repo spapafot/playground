@@ -51,6 +51,9 @@ function ClientDetails({ client }: { client: OAuthClient }) {
       ? [{ label: 'Callback URL', value: copyable('Callback URL', client.callbackUrl) }]
       : []),
     { label: 'Client secret ARN', value: copyable('Client secret ARN', client.clientSecretArn) },
+    ...(client.clientSecretJsonKey
+      ? [{ label: 'Client secret JSON key', value: client.clientSecretJsonKey }]
+      : []),
     { label: 'Created date', value: formatDateTime(client.createdAt) },
     { label: 'Last updated', value: formatDateTime(client.updatedAt) },
     ...(client.failureReason ? [{ label: 'Failure reason', value: client.failureReason }] : []),

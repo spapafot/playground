@@ -19,28 +19,29 @@ Built without a capture (from the current console's conventions and the AWS docu
 
 - The Take snapshot fields (the capture shows only the no-database state).
 - The rows of every list, the items of each "Actions" dropdown (closed in the captures) and every modal.
-- The snapshot details page, Copy snapshot, Upgrade snapshot and Export to Amazon S3.
+- The snapshot details page, Copy snapshot, Migrate database, Upgrade snapshot and Export to Amazon S3.
 
 ## Playground routes and API
 
 | Route                                                                   | Page                                                             |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `/rds/snapshots`                                                        | Snapshots; `?tab=manual` (default) or `exports`                  |
+| `/rds/snapshots`                                                        | Snapshots; `?tab=manual` (default), `system` or `exports`        |
 | `/rds/snapshots/create`                                                 | Take snapshot; `?instance=<id>` or `?cluster=<id>` preselects    |
 | `/rds/snapshots/instances/:id`, `/rds/snapshots/clusters/:id`           | DB snapshot and DB cluster snapshot details                      |
 | `/rds/snapshots/instances/:id/copy`, `/rds/snapshots/clusters/:id/copy` | Copy snapshot                                                    |
+| `/rds/snapshots/instances/:id/migrate`                                  | Migrate database                                                 |
 | `/rds/snapshots/instances/:id/upgrade`                                  | Upgrade snapshot                                                 |
 | `/rds/snapshots/instances/:id/export`, `.../clusters/:id/export`        | Export to Amazon S3                                              |
 | `/rds/exports`                                                          | Exports in Amazon S3                                             |
 | `/rds/automated-backups`                                                | Automated backups; `?tab=current-region` (default) or `retained` |
 
-Document titles (each followed by `| Aurora and RDS | us-east-1`): "Snapshots", "Take DB Snapshots", `<id> | Snapshots`, "Copy snapshot", "Upgrade snapshot", "Export to Amazon S3", "Exports in Amazon S3", "Automated Backup List". Breadcrumbs: "Aurora and RDS" > "Snapshots" > "Take snapshot" (captured), "Snapshots" > `<id>` > "Copy snapshot", "Upgrade snapshot" or "Export to Amazon S3" (convention), "Exports In Amazon S3" (captured, sic), "Automated backups" (captured).
+Document titles (each followed by `| Aurora and RDS | us-east-1`): "Snapshots", "Take DB Snapshots", `<id> | Snapshots`, "Copy snapshot", "Migrate database", "Upgrade snapshot", "Export to Amazon S3", "Exports in Amazon S3", "Automated Backup List". Breadcrumbs: "Aurora and RDS" > "Snapshots" > "Take snapshot" (captured), "Snapshots" > `<id>` > "Copy snapshot", "Migrate database", "Upgrade snapshot" or "Export to Amazon S3" (convention), "Exports In Amazon S3" (captured, sic), "Automated backups" (captured).
 
 API (`/api/rds`, `apps/api/src/services/rds/backups/routes.ts`):
 
 | Method and path                                         | Operation                                                                                                         | Answer                 |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `GET /db-snapshots`, `GET /db-cluster-snapshots`        | DescribeDBSnapshots, DescribeDBClusterSnapshots (`SnapshotType` manual, every page)                               | `{ snapshots }`        |
+| `GET /db-snapshots`, `GET /db-cluster-snapshots`        | DescribeDBSnapshots, DescribeDBClusterSnapshots without a `SnapshotType`: manual and automated ones               | `{ snapshots }`        |
 | `GET /db-snapshots/:id`, `/db-cluster-snapshots/:id`    | The same for one snapshot; 404 when it is missing                                                                 | `{ snapshot }`         |
 | `POST /db-snapshots`                                    | CreateDBSnapshot; body `{ snapshotId, instanceId }`                                                               | 201 `{ snapshot }`     |
 | `POST /db-cluster-snapshots`                            | CreateDBClusterSnapshot; body `{ snapshotId, clusterId }`                                                         | 201 `{ snapshot }`     |
@@ -75,7 +76,8 @@ Captured:
 
 Playground:
 
-- **Tabs:** "Manual" and "Exports in Amazon S3" (the Exports in Amazon S3 table, the same as its own page, with an h2 title). `?tab=exports` opens the second. System, Shared with me, Public and Backup service are not there (see "Left out").
+- **Tabs:** "Manual", "System" and "Exports in Amazon S3" (the Exports in Amazon S3 table, the same as its own page, with an h2 title). `?tab=system` and `?tab=exports` open the others. Shared with me, Public and Backup service are not there (see "Left out").
+- **System tab (built without a capture):** the same table with the snapshots that RDS took itself, `rds:<database>-<date>`. Title "System snapshots", filter "Filter by system snapshots", no "Take snapshot". Empty: "No system snapshots found. RDS takes them itself, the first one for a new DB instance."
 - **Rows:** DB snapshots and DB cluster snapshots together, as the console lists them.
   - "Snapshot name" links to the snapshot details.
   - "DB instance or cluster" links to the database while it exists, plain text after it was deleted.
@@ -83,8 +85,8 @@ Playground:
   - "Status" through `RdsStatusIndicator` ("Available", "Creating", "Copying"); the list polls every second while a snapshot is creating or copying.
   - "Progress": "Completed" once the snapshot is available, otherwise "`<n>`%" (convention).
   - "VPC", "Storage" (`<n>` GiB), "Storage Type", "Zone", "Port": "-" when the snapshot does not record one (cluster snapshots have no storage, zone or port; instance snapshots have no VPC, see "Emulator behaviour").
-  - "Snapshot type": "Manual". "Owner": the account ID from the snapshot ARN. "Encrypted": "Yes" / "No". "Engine": the console's engine name ("PostgreSQL", "Aurora PostgreSQL").
-- **Actions dropdown** (convention, the console's items that Playground builds): "Restore snapshot", "Copy snapshot", "Upgrade snapshot", "Export to Amazon S3" (one available snapshot each; "Upgrade snapshot" is off for a DB cluster snapshot, "Only DB instance snapshots can be upgraded.") and "Delete snapshot" (one or more available snapshots). "Restore snapshot" opens the create area's page.
+  - "Snapshot type": "Manual" or "Automated". "Owner": the account ID from the snapshot ARN. "Encrypted": "Yes" / "No". "Engine": the console's engine name ("PostgreSQL", "Aurora PostgreSQL").
+- **Actions dropdown** (convention, the console's items that Playground builds): "Restore snapshot", "Copy snapshot", "Migrate snapshot", "Upgrade snapshot", "Export to Amazon S3" (one available snapshot each; "Migrate snapshot" is off for a DB cluster snapshot and for MariaDB, "Only DB instance snapshots of MySQL and PostgreSQL can be migrated to Aurora."; "Upgrade snapshot" is off for a DB cluster snapshot, "Only DB instance snapshots can be upgraded.") and "Delete snapshot" (one or more available snapshots). For a system snapshot "Upgrade snapshot" is off ("A system snapshot can't be upgraded. Copy it and upgrade the copy."), and so is "Delete snapshot" ("RDS deletes a system snapshot itself, when its retention period ends or its database is deleted."), here and on the snapshot's page. "Restore snapshot" opens the create area's page.
 - **No-match state:** "No matches" / "No snapshots match the filter." with "Clear filter" (convention).
 
 ### Delete snapshot (convention)
@@ -122,6 +124,17 @@ Playground (fields by convention):
 - Container "Encryption": "Enable encryption" checkbox ("Encrypt the copy with an AWS KMS key."); checked and locked when the source is encrypted, as AWS keeps an encrypted copy encrypted. With it, "AWS KMS key": every enabled symmetric key, "(default) aws/rds" first; default the source's key, otherwise aws/rds.
 - Footer "Cancel" and "Copy snapshot"; success returns to the Snapshots list with "Successfully started copying `<source>` to `<target>`.".
 - Left out: "Destination Region" and "Target option group" (one Region only).
+
+## Migrate database (built without a capture)
+
+"Migrate snapshot" (the menu item), "Migrate database", "Migrate to DB engine", "DB engine version" and "Migrate" are the labels of the Aurora User Guide's console steps. The page makes a new Aurora cluster with the data of a DB instance snapshot; the snapshot stays as it is. The form is the create area's "Restore snapshot" form for Aurora (`rds-create.md`), with the differences below.
+
+- h1 "Migrate database"; container "Settings": "Migrate to DB engine" (Aurora MySQL for a MySQL snapshot, Aurora PostgreSQL for a PostgreSQL one; there is no choice), "DB snapshot", "Snapshot engine", "Snapshot engine version", "Snapshot creation time", then the select "DB engine version" and "DB cluster identifier". The guide calls the last field "DB instance identifier", but describes the name of the cluster, so Playground names it as its other cluster forms do.
+- **"DB engine version"** offers only the versions that AWS migrates the snapshot to, and starts with the newest one of the snapshot's own major version. PostgreSQL: the same major version with the same or a later minor version (description "The major version of the snapshot, with the same or a later minor version."). MySQL: the same or a later major version. An Aurora MySQL version must also be compatible with the snapshot's minor version or a later one, which the engine catalog doesn't say, so the description asks for it: "Choose a version that is compatible with MySQL `<version>` or later.". Aurora PostgreSQL Limitless versions are left out.
+- No version for the snapshot (PostgreSQL 18, MySQL 8.4): "There is no version of `<Aurora engine>` for a snapshot of `<engine>` `<version>`." in place of the form. Another engine, opened by its address: "Only snapshots of MySQL and PostgreSQL can be migrated to Aurora. `<id>` is a snapshot of `<engine>`."
+- "Cluster scalability type" starts with "Provisioned". "Connectivity" also has "Availability Zone", and "Additional configuration" also has "Auto minor version upgrade".
+- Container "Encryption" of Copy snapshot: "Enable encryption" ("Encrypt the storage of the cluster with an AWS KMS key."), off for an unencrypted snapshot; checked and locked for an encrypted one ("A cluster from an encrypted snapshot is always encrypted."), with its own key preselected.
+- Footer "Cancel" and "Migrate". Success opens the new cluster's page with "Successfully started migrating `<snapshot>` to DB cluster `<cluster>`.".
 
 ## Upgrade snapshot (built without a capture)
 
@@ -182,10 +195,8 @@ Playground:
 
 | Item                                                               | Why                                                                                                                                                                                 |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Snapshots, System tab                                              | Not built yet. DescribeDBSnapshots with `SnapshotType: automated` lists the snapshot that the emulator takes when a DB instance is created                                          |
 | Snapshots, Shared with me and Public tabs; "Share snapshot"        | One account per emulator, so there is nobody to share with. ModifyDBSnapshotAttribute stores the accounts                                                                           |
 | Snapshots, Backup service tab                                      | No AWS Backup in the emulator                                                                                                                                                       |
-| "Migrate snapshot"                                                 | Not built yet. RestoreDBClusterFromSnapshot takes the ARN of a MySQL or PostgreSQL DB snapshot (its name answers `DBClusterSnapshotNotFoundFault`)                                  |
 | Columns "Timezone", "Snapshot database time", "Full snapshot size" | The emulator records none of them (Timezone is SQL Server only, which it does not serve)                                                                                            |
 | Copy snapshot, "Destination Region" and "Target option group"      | One Region only                                                                                                                                                                     |
 | Automated backups, Replicated tab and "Replicated to" column       | StartDBInstanceAutomatedBackupsReplication answers `InvalidParameterValue` "The source DB instance ... is located in the Region this request was made to." in a one-Region emulator |
@@ -200,9 +211,11 @@ Beyond `rds.md`:
 - **Snapshot timing:** CreateDBSnapshot answers `creating` with `PercentProgress` 0 and reaches `available` / 100 in about 330 ms; CopyDBSnapshot and CopyDBClusterSnapshot go `copying` → `available` in the same time.
 - **Snapshot fields:** an instance snapshot records `Port` (the requested port, 5433 in the probe, not the listener's), `AvailabilityZone`, `AllocatedStorage`, `StorageType`, `StorageThroughput`, `InstanceCreateTime`, `MasterUsername`, `LicenseModel`, `DbiResourceId` and its tags, but no `VpcId`, `OptionGroupName`, `SnapshotDatabaseTime` or `OriginalSnapshotCreateTime`. A cluster snapshot records `Port` 0, `AllocatedStorage` 1 while creating and 0 once available, `AvailabilityZones`, a `VpcId` (a random `vpc-<id>` that is not the default VPC's), `ClusterCreateTime` and `EngineMode`. The automated backups report the same random `VpcId`.
 - **Snapshots of what:** CreateDBSnapshot of a stopped instance answers `InvalidDBInstanceState` "Cannot create a snapshot because the database instance ... is not currently in the available state." (AWS allows it). CreateDBSnapshot of an Aurora cluster member is accepted and makes an instance snapshot (AWS refuses it), so Take snapshot offers only standalone instances.
-- **Copies:** `CopyTags: true` copies the source's tags; `Tags` replaces them. A `KmsKeyId` makes the copy `Encrypted` (cluster copies `StorageEncryptionType` `sse-kms`); a key that does not exist answers `KMSKeyNotAccessibleFault`. Instance copies carry no `SourceDBSnapshotIdentifier`; cluster copies carry `SourceDBClusterSnapshotArn`. Duplicate names answer `DBSnapshotAlreadyExistsFault` (409).
+- **Copies:** `CopyTags: true` copies the source's tags; `Tags` replaces them. A `KmsKeyId` makes the copy `Encrypted` (cluster copies `StorageEncryptionType` `sse-kms`); a key that does not exist answers `KMSKeyNotAccessibleFault`. Instance copies carry the source's ARN as `SourceDBSnapshotIdentifier`, cluster copies as `SourceDBClusterSnapshotArn`. Duplicate names answer `DBSnapshotAlreadyExistsFault` (409).
 - **Upgrade:** ModifyDBSnapshot sets the new `EngineVersion` at once, with the status `upgrading` and `available` a moment later. It takes MySQL, MariaDB and PostgreSQL snapshots, over several major versions too (MySQL 5.7 to 8.4), and a DB instance restored from the snapshot runs the new version with its data and the default groups of that version. The same version or an older one answers `InvalidParameterCombination` "You can't upgrade the DB snapshot from the engine version ... to ...", an unknown one "Cannot find version ... for mysql", and an automated snapshot is refused.
+- **Migrate:** RestoreDBClusterFromSnapshot takes the ARN of a MySQL or PostgreSQL DB snapshot, manual or system; its name answers `DBClusterSnapshotNotFoundFault`. The cluster has the data, the master user and the password of the snapshot. A MariaDB snapshot and an unknown Aurora version are refused, an older major version is accepted (AWS refuses it). Without `KmsKeyId` the cluster keeps the snapshot's encryption, with one it is encrypted with that key; a key that does not exist answers `KMSKeyNotAccessibleFault`.
 - **Snapshots outlive their database:** deleting an instance leaves its manual snapshots listed with the old `DBInstanceIdentifier`.
+- **System snapshots:** the emulator takes one automated snapshot, `rds:<instance>-<date>`, when a DB instance is created or restored, and removes it with the instance. It takes none for a DB cluster and no further ones. Copy (the copy is manual and names its source), restore, export and tags work on it; ModifyDBSnapshot refuses it. DeleteDBSnapshot deletes it, which AWS refuses, so Playground doesn't offer it.
 - **Export checks:** StartExportTask needs `KmsKeyId` (`InvalidParameterValue` "Value null at 'kmsKeyId' ..."); a missing bucket answers `InvalidS3BucketFault`; a key that does not exist `KMSKeyNotAccessibleFault`; a role that does not exist also `KMSKeyNotAccessibleFault` (misleading); **a role without S3 permissions answers `IamRoleMissingPermissionsFault` "The IAM role ... isn't authorized to call s3:GetBucketLocation on the S3 bucket ..."**, so the role needs the console's policy (no KMS permission is needed). The key may be given as ID, ARN or alias, `alias/aws/rds` included. The export identifier and `ExportOnly` are not validated (`1bad--id` and an unknown table are accepted).
 - **Export lifecycle:** `STARTING` → `IN_PROGRESS` (about 330 ms) → `COMPLETE` with `PercentProgress` 100 (about 660 ms); `TotalExtractedDataInGB` stays 0. Files land under `<bucket>/<prefix>/<id>/` (`export_info_<id>.json`, `export_tables_info_<id>_from_1_to_1.json`, one `.gz.parquet` per table). DescribeExportTasks for a missing identifier answers an empty list, not 404. A cluster snapshot export has `SourceType` `SNAPSHOT`.
 - **Cancel:** CancelExportTask right after the start answers `CANCELING` and the task ends `CANCELED` about 300 ms later, but the export files are still written. Cancelling a completed task answers `InvalidExportTaskStateFault` (409); a missing one `ExportTaskNotFoundFault` (404). A duplicate identifier answers `ExportTaskAlreadyExistsFault` (409). Export tasks cannot be deleted, so every probe and test leaves its tasks listed until the emulator restarts.

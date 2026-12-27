@@ -1,7 +1,8 @@
 // Browser smoke test for the RDS backups area: Take snapshot (from the Snapshots page and from a
-// preselected link), the snapshot details with tags, Copy snapshot, Upgrade snapshot, Export to Amazon S3 with a
-// role and a KMS key created through the form, Exports in Amazon S3, Automated backups (Current
-// Region, and deleting a retained backup) and deleting snapshots. Needs the API, the web dev
+// preselected link), the System tab, the snapshot details with tags, Copy snapshot, Migrate
+// snapshot to an Aurora cluster, Upgrade snapshot, Export to Amazon S3 with a role and a KMS key
+// created through the form, Exports in Amazon S3, Automated backups (Current Region, and deleting
+// a retained backup) and deleting snapshots. Needs the API, the web dev
 // server and the emulator running. It seeds two PostgreSQL instances, an Aurora PostgreSQL
 // cluster and an S3 bucket through the SDK and deletes everything it made at the end. Export
 // tasks cannot be deleted and KMS keys only scheduled for deletion; both are listed at the end.
@@ -92,6 +93,7 @@ const names = {
   snapshot: `${prefix}-snap`,
   clusterSnapshot: `${prefix}-clsnap`,
   copy: `${prefix}-copy`,
+  migrated: `${prefix}-mig`,
   exportTask: `${prefix}-x`,
   role: `${prefix}-role`,
   keyAlias: `${prefix}-key`,
@@ -176,13 +178,22 @@ async function openPage(page, url, readyLocator) {
   }
 }
 
-/** The default version is the newest one, and its snapshots have nothing to upgrade to. */
-async function upgradableVersion() {
+async function engineVersions(engine) {
   const { DBEngineVersions = [] } = await rds.send(
-    new DescribeDBEngineVersionsCommand({ Engine: 'postgres' }),
+    new DescribeDBEngineVersionsCommand({ Engine: engine }),
   );
-  return DBEngineVersions.findLast(({ ValidUpgradeTarget }) => ValidUpgradeTarget?.length)
-    ?.EngineVersion;
+  return DBEngineVersions;
+}
+
+/** The newest version whose snapshots can be upgraded and also migrated to Aurora. */
+async function upgradableVersion() {
+  const auroraVersions = new Set(
+    (await engineVersions('aurora-postgresql')).map(({ EngineVersion }) => EngineVersion),
+  );
+  return (await engineVersions('postgres')).findLast(
+    ({ EngineVersion, ValidUpgradeTarget }) =>
+      ValidUpgradeTarget?.length && auroraVersions.has(EngineVersion),
+  )?.EngineVersion;
 }
 
 async function seed() {
@@ -240,6 +251,7 @@ async function warmUp(page) {
       `/rds/snapshots/instances/${names.postgres}-none`,
       `/rds/snapshots/instances/${names.postgres}-none/copy`,
       `/rds/snapshots/instances/${names.postgres}-none/export`,
+      `/rds/snapshots/instances/${names.postgres}-none/migrate`,
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -297,7 +309,28 @@ async function takeSnapshots(page) {
   log('The preselected link took a cluster snapshot');
 }
 
+/** The snapshots that RDS takes itself: they can be copied and restored, but not deleted. */
+async function checkSystemSnapshots(page) {
+  await page.getByRole('tab', { name: 'System' }).click();
+  const link = page.getByRole('link', { name: new RegExp(`^rds:${names.postgres}-`) });
+  await link.waitFor();
+  const snapshotId = await link.textContent();
+  await page.getByRole('checkbox', { name: `Select ${snapshotId}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.locator('[aria-disabled="true"]', { hasText: 'Delete snapshot' }).waitFor();
+  await screenshot(page, 'system-snapshots');
+  await page.getByRole('menuitem', { name: 'Restore snapshot' }).click();
+  await page.getByRole('heading', { name: 'Restore snapshot', level: 1 }).waitFor();
+  await page.getByText(snapshotId, { exact: true }).first().waitFor();
+  log('The System tab lists the snapshot that RDS took, with Restore and without Delete');
+}
+
 async function checkDetailsAndTags(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/rds/snapshots`,
+    page.getByRole('link', { name: names.snapshot, exact: true }),
+  );
   await page.getByRole('link', { name: names.snapshot, exact: true }).click();
   await page.getByRole('heading', { name: 'Details' }).waitFor();
   await page.getByText(String(REQUESTED_PORT), { exact: true }).waitFor();
@@ -326,6 +359,44 @@ async function copySnapshot(page) {
   await expectFlash(page, `Successfully started copying ${names.snapshot} to ${names.copy}.`);
   await snapshotRow(page, names.copy).getByText('Available', { exact: true }).waitFor();
   log('Copy snapshot made a copy');
+}
+
+/** The migrated cluster is encrypted, with the version that the form preselects. */
+async function migrateSnapshot(page) {
+  await page.getByRole('checkbox', { name: `Select ${names.snapshot}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Migrate snapshot' }).click();
+  await page.getByRole('heading', { name: 'Migrate database', level: 1 }).waitFor();
+  await page.getByRole('textbox', { name: 'DB cluster identifier' }).fill(names.migrated);
+  await page.getByRole('checkbox', { name: /^Enable encryption/ }).check();
+  await page
+    .getByRole('button', { name: /^AWS KMS key/ })
+    .filter({ hasText: 'aws/rds' })
+    .waitFor();
+  await page
+    .getByRole('button', { name: /^Instance type/ })
+    .filter({ hasText: 'db.' })
+    .waitFor();
+  await screenshot(page, 'migrate-snapshot');
+  await page.getByRole('button', { name: 'Migrate', exact: true }).click();
+  await expectFlash(
+    page,
+    `Successfully started migrating ${names.snapshot} to DB cluster ${names.migrated}.`,
+  );
+  await page.getByRole('heading', { name: names.migrated, level: 1 }).waitFor();
+  await screenshot(page, 'migrated-cluster');
+  const { DBClusters = [] } = await rds.send(
+    new DescribeDBClustersCommand({ DBClusterIdentifier: names.migrated }),
+  );
+  if (DBClusters[0]?.Engine !== 'aurora-postgresql' || !DBClusters[0].StorageEncrypted) {
+    throw new Error(`${names.migrated} is not an encrypted Aurora PostgreSQL cluster`);
+  }
+  await openPage(
+    page,
+    `${BASE_URL}/rds/snapshots`,
+    page.getByRole('link', { name: names.copy, exact: true }),
+  );
+  log('Migrate snapshot made an encrypted Aurora cluster');
 }
 
 async function upgradeSnapshot(page) {
@@ -570,8 +641,10 @@ async function run() {
     watchForProblems(page);
     await warmUp(page);
     await takeSnapshots(page);
+    await checkSystemSnapshots(page);
     await checkDetailsAndTags(page);
     await copySnapshot(page);
+    await migrateSnapshot(page);
     await upgradeSnapshot(page);
     await exportSnapshot(page);
     await automatedBackups(page);

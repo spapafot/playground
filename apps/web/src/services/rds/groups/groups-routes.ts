@@ -50,6 +50,13 @@ const OptionGroupDetailsPage = lazy(async () => ({
   default: (await import('./option-groups/OptionGroupDetailsPage')).OptionGroupDetailsPage,
 }));
 
+const AddOptionPage = lazy(async () => ({
+  default: (await import('./option-groups/AddOptionPage')).AddOptionPage,
+}));
+const ModifyOptionPage = lazy(async () => ({
+  default: (await import('./option-groups/ModifyOptionPage')).ModifyOptionPage,
+}));
+
 const SUBNET_GROUPS = crumb('Subnet groups', rdsPaths.subnetGroups);
 const PARAMETER_GROUPS = crumb('Parameter groups', rdsPaths.parameterGroups);
 const OPTION_GROUPS = crumb('Option groups', rdsPaths.optionGroups);
@@ -175,5 +182,27 @@ export const groupsRoutes: ServiceRoute[] = [
       OPTION_GROUPS,
       crumb(name(params), rdsPaths.optionGroup(name(params))),
     ],
+  },
+  {
+    path: rdsPaths.addOptionPattern,
+    component: AddOptionPage,
+    pageTitle: () => 'Add option',
+    breadcrumbs: (params) => [
+      OPTION_GROUPS,
+      crumb(name(params), rdsPaths.optionGroup(name(params))),
+      crumb('Add option', rdsPaths.addOption(name(params))),
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: rdsPaths.modifyOptionPattern,
+    component: ModifyOptionPage,
+    pageTitle: () => 'Modify option',
+    breadcrumbs: (params) => [
+      OPTION_GROUPS,
+      crumb(name(params), rdsPaths.optionGroup(name(params))),
+      crumb('Modify option', rdsPaths.modifyOption(name(params), params.option ?? '')),
+    ],
+    closesNavigation: true,
   },
 ];

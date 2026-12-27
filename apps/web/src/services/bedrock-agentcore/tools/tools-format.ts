@@ -10,6 +10,7 @@ export interface StatusDisplay {
 
 const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   READY: 'success',
+  ACTIVE: 'success',
   CREATING: 'in-progress',
   UPDATING: 'in-progress',
   DELETING: 'in-progress',
@@ -17,6 +18,7 @@ const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   SAVING: 'in-progress',
   FAILED: 'error',
   CREATE_FAILED: 'error',
+  UPDATE_FAILED: 'error',
   DELETE_FAILED: 'error',
   UPDATE_UNSUCCESSFUL: 'error',
   SYNCHRONIZE_UNSUCCESSFUL: 'error',
@@ -24,6 +26,7 @@ const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   UPDATE_PENDING_AUTH: 'pending',
   SYNCHRONIZE_PENDING_AUTH: 'pending',
   DELETED: 'stopped',
+  TERMINATED: 'stopped',
 };
 
 /** Statuses the emulator leaves within seconds; pages refresh while one shows. */
@@ -39,6 +42,9 @@ export function toolStatus(status: string | null): StatusDisplay | null {
   if (!status) return null;
   return { type: STATUS_TYPES[status] ?? 'info', label: sentenceCase(status) };
 }
+
+/** Why a button is disabled meanwhile. */
+export const NO_CHANGE_WHILE_SETTLING = 'The service is still working on the last change.';
 
 export function isSettling(status: string | null): boolean {
   return status !== null && SETTLING_STATUSES.has(status);
@@ -96,17 +102,6 @@ export function formatNetworkMode(mode: string | null): string {
   return NETWORK_MODES[mode] ?? mode;
 }
 
-const AUTHORIZER_LABELS: Record<string, string> = {
-  AWS_IAM: 'IAM permissions',
-  CUSTOM_JWT: 'JSON Web Tokens (JWT)',
-  NONE: 'No authorization',
-};
-
-export function formatAuthorizer(type: string | null): string {
-  if (!type) return EMPTY_VALUE;
-  return AUTHORIZER_LABELS[type] ?? type;
-}
-
 const TARGET_TYPE_LABELS: Record<string, string> = {
   LAMBDA: 'Lambda ARN',
   OPEN_API_SCHEMA: 'OpenAPI schema',
@@ -144,18 +139,6 @@ export function formatApiKeyLocation(location: string | null): string {
 /** Only MCP server targets can be synchronized (the emulator answers 400 for the others). */
 export function canSynchronize(targetType: string | null): boolean {
   return targetType === 'MCP_SERVER';
-}
-
-/** "a, b ,,c" as ["a", "b", "c"]. */
-export function splitList(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-}
-
-export function formatList(values: readonly string[]): string {
-  return values.length > 0 ? values.join(', ') : EMPTY_VALUE;
 }
 
 /** A form's error object has an error when any field holds a message. */

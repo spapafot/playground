@@ -24,6 +24,7 @@ import {
   FIREWALL_DESCRIPTION,
 } from './firewall-model';
 import {
+  describeKeptIpSets,
   describeOtherRules,
   describeRemoval,
   hasProtections,
@@ -194,8 +195,11 @@ function RemoveFirewallDialog({ appId, description, open, onClose }: RemoveFirew
             isLoading={remove.isPending}
             onClick={() =>
               remove.mutate(undefined, {
-                onSuccess: () => {
-                  toast.show({ type: 'success', message: 'Successfully removed firewall.' });
+                onSuccess: ({ keptIpSets }) => {
+                  toast.show({
+                    type: 'success',
+                    message: `Successfully removed firewall.${describeKeptIpSets(keptIpSets)}`,
+                  });
                   close();
                 },
               })

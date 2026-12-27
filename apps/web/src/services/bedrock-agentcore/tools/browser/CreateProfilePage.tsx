@@ -10,6 +10,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
+import { TagsContainer } from '../../components/TagsContainer';
 import { toolsPaths } from '../tools-paths';
 import { useCreateBrowserProfile } from '../tools-queries';
 import {
@@ -27,6 +29,7 @@ export function CreateProfilePage() {
   const createProfile = useCreateBrowserProfile();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const nameError = hasSubmitted ? toolNameError(name) : null;
   const descriptionErrorText = hasSubmitted ? descriptionError(description) : null;
@@ -35,8 +38,9 @@ export function CreateProfilePage() {
     event.preventDefault();
     setHasSubmitted(true);
     if (toolNameError(name) || descriptionError(description)) return;
+    if (validateTags(tags).some(Boolean)) return;
     createProfile.mutate(
-      { name, description: description || undefined },
+      { name, description: description || undefined, tags: toTagMap(tags) },
       {
         onSuccess: (profile) => {
           notify({ type: 'success', content: `Profile ${profile.name} created.` });
@@ -59,38 +63,41 @@ export function CreateProfilePage() {
           />
         }
       >
-        <Container header={<Header variant="h2">Profile details</Header>}>
-          <SpaceBetween size="l">
-            <FormField
-              label="Name"
-              constraintText={TOOL_NAME_CONSTRAINT}
-              errorText={nameError ?? undefined}
-            >
-              <Input
-                value={name}
-                placeholder="Enter name"
-                invalid={Boolean(nameError)}
-                onChange={({ detail }) => setName(detail.value)}
-              />
-            </FormField>
-            <FormField
-              label={
-                <>
-                  Description - <i>optional</i>
-                </>
-              }
-              constraintText={BROWSER_DESCRIPTION_CONSTRAINT}
-              errorText={descriptionErrorText ?? undefined}
-            >
-              <Textarea
-                value={description}
-                placeholder="Enter description"
-                invalid={Boolean(descriptionErrorText)}
-                onChange={({ detail }) => setDescription(detail.value)}
-              />
-            </FormField>
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Profile details</Header>}>
+            <SpaceBetween size="l">
+              <FormField
+                label="Name"
+                constraintText={TOOL_NAME_CONSTRAINT}
+                errorText={nameError ?? undefined}
+              >
+                <Input
+                  value={name}
+                  placeholder="Enter name"
+                  invalid={Boolean(nameError)}
+                  onChange={({ detail }) => setName(detail.value)}
+                />
+              </FormField>
+              <FormField
+                label={
+                  <>
+                    Description - <i>optional</i>
+                  </>
+                }
+                constraintText={BROWSER_DESCRIPTION_CONSTRAINT}
+                errorText={descriptionErrorText ?? undefined}
+              >
+                <Textarea
+                  value={description}
+                  placeholder="Enter description"
+                  invalid={Boolean(descriptionErrorText)}
+                  onChange={({ detail }) => setDescription(detail.value)}
+                />
+              </FormField>
+            </SpaceBetween>
+          </Container>
+          <TagsContainer tags={tags} onChange={setTags} hasSubmitted={hasSubmitted} />
+        </SpaceBetween>
       </Form>
     </form>
   );

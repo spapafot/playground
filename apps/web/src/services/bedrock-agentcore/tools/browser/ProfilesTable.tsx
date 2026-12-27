@@ -11,9 +11,11 @@ import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { BoldEmptyState } from '../components/BoldEmptyState';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { StatusCell } from '../components/StatusCell';
@@ -29,7 +31,9 @@ function profileColumns(): TableProps.ColumnDefinition<BrowserProfile>[] {
     {
       id: 'name',
       header: 'Profile name',
-      cell: (profile) => profile.name,
+      cell: (profile) => (
+        <RouterLink href={toolsPaths.profile(profile.id)}>{profile.name}</RouterLink>
+      ),
       sortingField: 'name',
       isRowHeader: true,
     },
@@ -82,7 +86,7 @@ export function ProfilesTable() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = currentSelection(profiles, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <SpaceBetween size="l">

@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import { saveWithOptionalRole, type WithOptionalRole } from '../components/service-role';
 import {
   createMemory,
   createOAuthClient,
@@ -29,13 +30,14 @@ import {
 } from './identity-memory-format';
 import type {
   BatchEvaluation,
+  CreateMemoryInput,
   KnowledgeBaseSummary,
   Memory,
   OAuthClient,
-  OAuthClientConfigInput,
   OAuthClientSummary,
   TokenVault,
   UpdateMemoryInput,
+  UpdateOAuthClientInput,
 } from './identity-memory-types';
 
 const OUTBOUND_AUTH_KEY = agentCoreKeys.area('outbound-auth');
@@ -51,6 +53,8 @@ export const identityMemoryKeys = {
   memories: MEMORIES_KEY,
   memoryList: [...MEMORIES_KEY, 'list'] as const,
   memory: (id: string) => agentCoreKeys.resource('memories', id),
+  /** Its events and records. */
+  memoryContents: (id: string) => [...agentCoreKeys.resource('memories', id), 'contents'] as const,
   evaluations: EVALUATIONS_KEY,
   evaluationList: [...EVALUATIONS_KEY, 'list'] as const,
   evaluation: (id: string) => agentCoreKeys.resource('evaluations', id),
@@ -77,7 +81,7 @@ export function useCreateOAuthClient() {
 
 export function useUpdateOAuthClient(name: string) {
   return useAgentCoreMutation(
-    (input: OAuthClientConfigInput) => updateOAuthClient(name, input),
+    (input: UpdateOAuthClientInput) => updateOAuthClient(name, input),
     () => [identityMemoryKeys.oauthClients],
   );
 }
@@ -123,7 +127,13 @@ export function useMemory(id: string): UseQueryResult<Memory, ApiError> {
 
 /** A new execution role shows up in the role picker of every AgentCore form. */
 export function useCreateMemory() {
-  return useAgentCoreMutation(createMemory, () => [MEMORIES_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithOptionalRole<CreateMemoryInput, 'executionRoleArn'>) =>
+      saveWithOptionalRole(role, (executionRoleArn) =>
+        createMemory({ ...input, executionRoleArn }),
+      ),
+    () => [MEMORIES_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateMemory(id: string) {
@@ -133,9 +143,16 @@ export function useUpdateMemory(id: string) {
   );
 }
 
-/** The deleted memory stays listed as Deleting for a second, so its own key is refreshed too. */
+/**
+ * The deleted memory stays listed as Deleting for a second, so its own key is refreshed too. Its
+ * events and records are gone at once.
+ */
 export function useDeleteMemories() {
-  return useAgentCoreMutation(deleteMemories, () => [MEMORIES_KEY]);
+  return useAgentCoreMutation(
+    deleteMemories,
+    () => [MEMORIES_KEY],
+    (ids: string[]) => ids.map(identityMemoryKeys.memoryContents),
+  );
 }
 
 export function useBatchEvaluations(): UseQueryResult<BatchEvaluation[], ApiError> {

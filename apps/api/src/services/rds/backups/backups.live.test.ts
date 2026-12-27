@@ -54,6 +54,7 @@ const names = {
   keyAlias: uniqueName(`${NAME_PREFIX}-key`),
   snapshot: uniqueName(`${NAME_PREFIX}-snap`),
   copy: uniqueName(`${NAME_PREFIX}-copy`),
+  systemCopy: uniqueName(`${NAME_PREFIX}-syscopy`),
   clusterSnapshot: uniqueName(`${NAME_PREFIX}-clsnap`),
   exportTask: uniqueName(`${NAME_PREFIX}-x`),
 };
@@ -146,7 +147,7 @@ describeLive('RDS backups routes (live)', () => {
 
   afterAll(async () => {
     const ignore = () => undefined;
-    for (const id of [names.snapshot, names.copy]) {
+    for (const id of [names.snapshot, names.copy, names.systemCopy]) {
       await rds()
         .send(new DeleteDBSnapshotCommand({ DBSnapshotIdentifier: id }))
         .catch(ignore);
@@ -224,6 +225,36 @@ describeLive('RDS backups routes (live)', () => {
     expect(list.body?.snapshots.map((item) => item.id)).toContain(names.snapshot);
   });
 
+  it('should list the system snapshot of a new DB instance, and copy it as a manual one', async () => {
+    // Arrange: RDS takes the first backup itself once the instance is available
+    const system = await until(
+      async () =>
+        (await json<{ snapshots: SnapshotDto[] }>('/db-snapshots')).body?.snapshots.find(
+          (item) => item.databaseId === names.instance && item.snapshotType === 'automated',
+        ),
+      (item) => item?.status === 'available',
+    );
+    const path = `/db-snapshots/${encodeURIComponent(system?.id ?? '')}`;
+
+    // Act
+    const opened = await json<{ snapshot: SnapshotDto }>(path);
+    const upgraded = await json(path, { method: 'PATCH', body: { engineVersion: '17.4' } });
+    const copied = await json(`${path}/copy`, {
+      method: 'POST',
+      body: { targetSnapshotId: names.systemCopy, copyTags: true },
+    });
+    const copy = await untilAvailable('db-snapshots', names.systemCopy);
+
+    // Assert
+    expect(system?.id).toMatch(new RegExp(`^rds:${names.instance}-`));
+    expect(opened.body?.snapshot).toEqual(system);
+    expect(upgraded.status).toBe(400);
+    expect(copied.status).toBe(201);
+    expect(copy).toMatchObject({ snapshotType: 'manual', databaseId: names.instance });
+    const deleted = await json(`/db-snapshots/${names.systemCopy}`, { method: 'DELETE' });
+    expect(deleted.status).toBe(204);
+  });
+
   it('should answer 409 for a snapshot name that is taken', async () => {
     const duplicate = await json('/db-snapshots', {
       method: 'POST',
@@ -253,6 +284,7 @@ describeLive('RDS backups routes (live)', () => {
     const copy = await untilAvailable('db-snapshots', names.copy);
 
     expect(copy?.encrypted).toBe(true);
+    expect(copy?.sourceSnapshot).toMatch(new RegExp(`:snapshot:${names.snapshot}$`));
   });
 
   it('should upgrade a copy to a newer version and refuse the way back', async () => {

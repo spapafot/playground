@@ -5,8 +5,9 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ConfigurationBundlesTable } from '../bundles/ConfigurationBundlesTable';
+import { readTab } from '../../components/tab-param';
 import { HowItWorks } from '../components/HowItWorks';
-import { GATEWAY_TAB_IDS, type GatewayTabId, readTab, toolsPaths } from '../tools-paths';
+import { GATEWAY_TAB_IDS, type GatewayTabId, toolsPaths } from '../tools-paths';
 import { GatewaysTable } from './GatewaysTable';
 
 /**

@@ -5,6 +5,7 @@ import type {
   Browser,
   BrowserProfile,
   BrowserSummary,
+  BundleVersionSummary,
   CodeInterpreter,
   ConfigurationBundle,
   ConfigurationBundleSummary,
@@ -18,7 +19,9 @@ import type {
   GatewaySummary,
   Target,
   TargetSummary,
+  UpdateConfigurationBundleInput,
   UpdateGatewayInput,
+  UpdateTargetInput,
 } from './tools-types';
 
 /** The API paths of the tools area, also used by the page tests. */
@@ -38,6 +41,8 @@ export const toolsApiPaths = {
     `${AGENTCORE_API_PATH}/gateways/${pathSegment(gatewayId)}/synchronize`,
   bundles: `${AGENTCORE_API_PATH}/configuration-bundles`,
   bundle: (id: string) => `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}`,
+  bundleVersions: (id: string) =>
+    `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}/versions`,
   bundleVersion: (id: string, versionId: string) =>
     `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}/versions/${pathSegment(versionId)}`,
 };
@@ -63,6 +68,11 @@ export async function deleteBrowser(id: string): Promise<void> {
 export async function listBrowserProfiles(): Promise<BrowserProfile[]> {
   return (await request<{ browserProfiles: BrowserProfile[] }>(toolsApiPaths.browserProfiles))
     .browserProfiles;
+}
+
+export async function getBrowserProfile(id: string): Promise<BrowserProfile> {
+  return (await request<{ browserProfile: BrowserProfile }>(toolsApiPaths.browserProfile(id)))
+    .browserProfile;
 }
 
 export async function createBrowserProfile(
@@ -101,7 +111,7 @@ export async function createGateway(input: CreateGatewayInput): Promise<Gateway>
 
 export async function updateGateway(id: string, input: UpdateGatewayInput): Promise<Gateway> {
   return (
-    await request<{ gateway: Gateway }>(toolsApiPaths.gateway(id), { method: 'PUT', body: input })
+    await request<{ gateway: Gateway }>(toolsApiPaths.gateway(id), { method: 'PATCH', body: input })
   ).gateway;
 }
 
@@ -124,6 +134,16 @@ export async function createTarget(gatewayId: string, input: CreateTargetInput):
       body: input,
     })
   ).target;
+}
+
+export async function updateTarget(
+  gatewayId: string,
+  targetId: string,
+  input: UpdateTargetInput,
+): Promise<Target> {
+  const options = { method: 'PATCH', body: input } as const;
+  return (await request<{ target: Target }>(toolsApiPaths.target(gatewayId, targetId), options))
+    .target;
 }
 
 export async function deleteTarget(gatewayId: string, targetId: string): Promise<void> {
@@ -174,4 +194,19 @@ export async function createConfigurationBundle(
 
 export async function deleteConfigurationBundle(id: string): Promise<void> {
   await request(toolsApiPaths.bundle(id), { method: 'DELETE' });
+}
+
+export async function updateConfigurationBundle(
+  id: string,
+  input: UpdateConfigurationBundleInput,
+): Promise<ConfigurationBundle> {
+  const options = { method: 'PATCH', body: input } as const;
+  return (
+    await request<{ configurationBundle: ConfigurationBundle }>(toolsApiPaths.bundle(id), options)
+  ).configurationBundle;
+}
+
+export async function listConfigurationBundleVersions(id: string): Promise<BundleVersionSummary[]> {
+  return (await request<{ versions: BundleVersionSummary[] }>(toolsApiPaths.bundleVersions(id)))
+    .versions;
 }

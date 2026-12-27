@@ -29,6 +29,21 @@ const ALL_OFF: FirewallSettings = {
 };
 const ALL_READ_OFF: ParsedFirewallRules = { ...ALL_OFF, ipProtection: null };
 
+const FOREIGN_SET = 'arn:aws:wafv2:us-east-1:000000000000:global/ipset/office/3';
+const isOwnIpSet = (arn: string) => arn === IPV4_SET || arn === IPV6_SET;
+
+function editRules(
+  current: Rule[],
+  changes: Partial<FirewallSettings>,
+  ipSetArns: string[],
+): Rule[] {
+  return editFirewallRules(current, changes, ipSetArns, isOwnIpSet);
+}
+
+function parseRules(rules: Rule[]): ParsedFirewallRules {
+  return parseFirewallRules(rules, isOwnIpSet);
+}
+
 describe('splitAddresses', () => {
   it('should separate IPv4 and IPv6 ranges', () => {
     expect(splitAddresses(['192.0.2.0/24', '2001:db8::/32', '198.51.100.7/32'])).toEqual({
@@ -41,7 +56,7 @@ describe('splitAddresses', () => {
 describe('editFirewallRules', () => {
   it('should build every switch as a rule with priorities in form order', () => {
     // Act
-    const rules = editFirewallRules(
+    const rules = editRules(
       [],
       {
         amplifyRecommended: true,
@@ -79,7 +94,7 @@ describe('editFirewallRules', () => {
   });
 
   it('should reference a single IP set directly and wrap an allowed country list', () => {
-    const rules = editFirewallRules(
+    const rules = editRules(
       [],
       {
         amplifyRecommended: false,
@@ -97,7 +112,7 @@ describe('editFirewallRules', () => {
   });
 
   it('should build no rule when every switch is off', () => {
-    const rules = editFirewallRules([], ALL_OFF, []);
+    const rules = editRules([], ALL_OFF, []);
 
     expect(rules).toEqual([]);
   });
@@ -106,7 +121,7 @@ describe('editFirewallRules', () => {
 describe('parseFirewallRules', () => {
   it('should read back the switches of rules it built', () => {
     // Arrange
-    const rules = editFirewallRules(
+    const rules = editRules(
       [],
       {
         amplifyRecommended: true,
@@ -118,7 +133,7 @@ describe('parseFirewallRules', () => {
     );
 
     // Act
-    const parsed = parseFirewallRules(rules);
+    const parsed = parseRules(rules);
 
     // Assert
     expect(parsed).toEqual({
@@ -131,13 +146,13 @@ describe('parseFirewallRules', () => {
 
   it('should not take Block rules with other names for a switch', () => {
     // Arrange: rules that somebody added, with the statements that Playground writes itself
-    const foreignRules = editFirewallRules([], ALL_ON, [IPV4_SET]).map((rule, index) => ({
+    const foreignRules = editRules([], ALL_ON, [IPV4_SET]).map((rule, index) => ({
       ...rule,
       Name: `foreign-${index}`,
     }));
 
     // Act
-    const parsed = parseFirewallRules(foreignRules);
+    const parsed = parseRules(foreignRules);
 
     // Assert
     expect(parsed).toEqual(ALL_READ_OFF);
@@ -214,7 +229,7 @@ describe('a rule that somebody else added', () => {
     };
     /** Playground's rules for the settings, with the foreign one at its place. */
     function stored(settings: FirewallSettings): Rule[] {
-      const own = editFirewallRules([], settings, [IPV4_SET]).map((rule) => ({
+      const own = editRules([], settings, [IPV4_SET]).map((rule) => ({
         ...rule,
         Priority: (rule.Priority ?? 0) + 10,
       }));
@@ -226,12 +241,12 @@ describe('a rule that somebody else added', () => {
       const rules = stored(ALL_OFF);
 
       // Act
-      const parsed = parseFirewallRules(rules);
-      const edited = editFirewallRules(rules, { [name]: ALL_ON[name] }, [IPV4_SET]);
+      const parsed = parseRules(rules);
+      const edited = editRules(rules, { [name]: ALL_ON[name] }, [IPV4_SET]);
 
       // Assert
       expect(parsed).toEqual(ALL_READ_OFF);
-      const own = editFirewallRules([], { [name]: ALL_ON[name] }, [IPV4_SET]);
+      const own = editRules([], { [name]: ALL_ON[name] }, [IPV4_SET]);
       const firstPriority = (foreign.Priority ?? 0) + 1;
       expect(edited).toEqual([
         foreign,
@@ -241,14 +256,14 @@ describe('a rule that somebody else added', () => {
 
     it('should stay when the switch is turned off', () => {
       // Act
-      const edited = editFirewallRules(stored(ALL_ON), { [name]: ALL_OFF[name] }, []);
+      const edited = editRules(stored(ALL_ON), { [name]: ALL_OFF[name] }, []);
 
       // Assert
       const left = stored(ALL_ON).filter((rule) => switchOfRule(rule) !== name);
       expect(edited).toEqual(left);
       expect(edited).toContainEqual(foreign);
-      expect(parseFirewallRules(edited)).toEqual({
-        ...parseFirewallRules(stored(ALL_ON)),
+      expect(parseRules(edited)).toEqual({
+        ...parseRules(stored(ALL_ON)),
         [name]: ALL_READ_OFF[name],
       });
     });
@@ -259,7 +274,7 @@ describe('a rule that somebody else added', () => {
       const rules = stored(without(ALL_ON, other));
 
       // Act
-      const edited = editFirewallRules(rules, { [other]: ALL_ON[other] }, []);
+      const edited = editRules(rules, { [other]: ALL_ON[other] }, []);
 
       // Assert
       expect(edited.slice(0, -1)).toEqual(rules);
@@ -387,23 +402,23 @@ describe("a rule with Playground's name that somebody changed in AWS WAF", () =>
 
   /** The web ACL with every switch on, in which somebody changed one rule. */
   function withChanged(rule: Rule): Rule[] {
-    return editFirewallRules([], ALL_ON, [IPV4_SET]).map((own) =>
+    return editRules([], ALL_ON, [IPV4_SET]).map((own) =>
       own.Name === rule.Name ? { ...rule, Priority: own.Priority } : own,
     );
   }
 
   describe.each(CHANGED)('$name $change', ({ name, rule }) => {
     it('should read as not enabled', () => {
-      expect(parseFirewallRules(withChanged(rule))).toEqual({
-        ...parseFirewallRules(editFirewallRules([], ALL_ON, [IPV4_SET])),
+      expect(parseRules(withChanged(rule))).toEqual({
+        ...parseRules(editRules([], ALL_ON, [IPV4_SET])),
         [name]: ALL_READ_OFF[name],
       });
     });
 
     it('should be replaced in its place when its switch is turned on', () => {
-      const edited = editFirewallRules(withChanged(rule), { [name]: ALL_ON[name] }, [IPV4_SET]);
+      const edited = editRules(withChanged(rule), { [name]: ALL_ON[name] }, [IPV4_SET]);
 
-      expect(edited).toEqual(editFirewallRules([], ALL_ON, [IPV4_SET]));
+      expect(edited).toEqual(editRules([], ALL_ON, [IPV4_SET]));
     });
 
     it('should stay when another switch is saved or its own is off', () => {
@@ -412,8 +427,8 @@ describe("a rule with Playground's name that somebody changed in AWS WAF", () =>
       const other = name === 'countryProtection' ? 'restrictDefaultDomain' : 'countryProtection';
 
       // Act
-      const otherOff = editFirewallRules(rules, { [other]: ALL_OFF[other] }, []);
-      const ownOff = editFirewallRules(rules, { [name]: ALL_OFF[name] }, []);
+      const otherOff = editRules(rules, { [other]: ALL_OFF[other] }, []);
+      const ownOff = editRules(rules, { [name]: ALL_OFF[name] }, []);
 
       // Assert
       expect(otherOff).toEqual(rules.filter((stored) => switchOfRule(stored) !== other));
@@ -429,7 +444,7 @@ describe("a rule with Playground's name that somebody changed in AWS WAF", () =>
     const response = { Block: { CustomResponse: { ResponseCode: 404 } } };
 
     // Act
-    const edited = editFirewallRules(
+    const edited = editRules(
       [{ ...COUNTRY_RULE, Action: response }],
       { countryProtection: { action: 'ALLOW', countryCodes: ['FR'] } },
       [],
@@ -471,5 +486,26 @@ describe('ruleFingerprint', () => {
 
     expect(ruleFingerprint(counting)).not.toBe(ruleFingerprint(rule));
     expect(ruleFingerprint(shorter)).not.toBe(ruleFingerprint(rule));
+  });
+});
+
+describe('an IP protection rule that points to the IP set of somebody else', () => {
+  const pointingTo = (...arns: string[]): Rule[] =>
+    editRules([], { ipProtection: ALL_ON.ipProtection }, arns);
+
+  it.each([
+    ['only that IP set', pointingTo(FOREIGN_SET)],
+    ["that IP set next to Playground's", pointingTo(IPV4_SET, FOREIGN_SET)],
+  ])('should not stand for the switch with %s', (_content, rules) => {
+    expect(parseRules(rules).ipProtection).toBeNull();
+  });
+
+  it('should stay when the switch is turned off and be replaced when it is turned on', () => {
+    const rules = pointingTo(FOREIGN_SET);
+
+    expect(editRules(rules, { ipProtection: null }, [])).toEqual(rules);
+    expect(editRules(rules, { ipProtection: ALL_ON.ipProtection }, [IPV4_SET])).toEqual(
+      pointingTo(IPV4_SET),
+    );
   });
 });

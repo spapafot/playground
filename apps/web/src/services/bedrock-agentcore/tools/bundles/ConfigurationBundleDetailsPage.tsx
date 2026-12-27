@@ -1,32 +1,32 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
+import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { CopyableValue } from '../../../../components/CopyableValue';
-import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { ResourceTable } from '../../../../components/ResourceTable';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { ResourceTags } from '../../components/ResourceTags';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
-import { formatJson } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import {
   useConfigurationBundle,
-  useConfigurationBundleVersion,
+  useConfigurationBundleVersions,
   useDeleteConfigurationBundle,
 } from '../tools-queries';
-import type { ConfigurationBundle } from '../tools-types';
+import type { BundleVersionSummary, ConfigurationBundle } from '../tools-types';
+import { BundleComponents } from './BundleComponents';
 
 function BundleDetails({ bundle }: { bundle: ConfigurationBundle }) {
   return (
@@ -48,79 +48,68 @@ function BundleDetails({ bundle }: { bundle: ConfigurationBundle }) {
   );
 }
 
-function BundleComponents({ bundle }: { bundle: ConfigurationBundle }) {
-  return (
-    <Container header={<Header counter={`(${bundle.components.length})`}>Components</Header>}>
-      {bundle.components.length === 0 ? (
-        <Box color="text-body-secondary">This bundle has no components.</Box>
-      ) : (
-        <SpaceBetween size="s">
-          {bundle.components.map((component) => (
-            <ExpandableSection key={component.id} headerText={component.id} defaultExpanded>
-              <JsonBlock
-                label={`Configuration of ${component.id}`}
-                text={formatJson(component.configuration)}
-                showCopyButton
-              />
-            </ExpandableSection>
-          ))}
-        </SpaceBetween>
-      )}
-    </Container>
-  );
+function versionColumns(bundleId: string): TableProps.ColumnDefinition<BundleVersionSummary>[] {
+  return [
+    {
+      id: 'versionId',
+      header: 'Version ID',
+      cell: ({ versionId }) => (
+        <RouterLink href={toolsPaths.bundleVersion(bundleId, versionId)}>{versionId}</RouterLink>
+      ),
+      sortingField: 'versionId',
+      isRowHeader: true,
+      width: 330,
+    },
+    {
+      id: 'branch',
+      header: 'Branch',
+      cell: ({ lineage }) => lineage.branchName ?? EMPTY_VALUE,
+      width: 140,
+    },
+    {
+      id: 'commitMessage',
+      header: 'Commit message',
+      cell: ({ lineage }) => lineage.commitMessage ?? EMPTY_VALUE,
+      width: 240,
+    },
+    {
+      id: 'createdBy',
+      header: 'Created by',
+      cell: ({ lineage }) => lineage.createdByName ?? EMPTY_VALUE,
+      width: 140,
+    },
+    {
+      id: 'versionCreatedAt',
+      header: 'Version created',
+      cell: ({ versionCreatedAt }) => formatDateTime(versionCreatedAt),
+      sortingField: 'versionCreatedAt',
+      width: 230,
+    },
+  ];
 }
 
-/** ListConfigurationBundleVersions is a stub, so only the current version is listed. */
-function BundleVersions({ bundle }: { bundle: ConfigurationBundle }) {
-  const {
-    data: version,
-    error,
-    isPending,
-    refetch,
-  } = useConfigurationBundleVersion(bundle.id, bundle.versionId);
-  if (error) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="versions" onRetry={() => void refetch()} />
-    );
-  }
+function BundleVersions({ bundleId }: { bundleId: string }) {
   return (
-    <Table
-      items={version ? [version] : []}
-      trackBy="versionId"
+    <ResourceTable
+      title="Versions"
       variant="container"
-      loading={isPending && bundle.versionId !== null}
-      loadingText="Loading versions"
-      empty={<Box textAlign="center">No versions</Box>}
-      header={<Header counter={`(${version ? 1 : 0})`}>Versions</Header>}
-      columnDefinitions={[
-        {
-          id: 'versionId',
-          header: 'Version ID',
-          cell: (item) => item.versionId,
-          isRowHeader: true,
-        },
-        { id: 'branch', header: 'Branch', cell: (item) => item.lineage.branchName ?? EMPTY_VALUE },
-        {
-          id: 'commitMessage',
-          header: 'Commit message',
-          cell: (item) => item.lineage.commitMessage ?? EMPTY_VALUE,
-        },
-        {
-          id: 'createdBy',
-          header: 'Created by',
-          cell: (item) => item.lineage.createdByName ?? EMPTY_VALUE,
-        },
-        {
-          id: 'versionCreatedAt',
-          header: 'Version created',
-          cell: (item) => formatDateTime(item.versionCreatedAt),
-        },
+      query={useConfigurationBundleVersions(bundleId)}
+      columnDefinitions={versionColumns(bundleId)}
+      defaultSorting={{ columnId: 'versionCreatedAt', isDescending: true }}
+      getKey={({ versionId }) => versionId}
+      getName={({ versionId }) => versionId}
+      getSearchTexts={({ versionId, lineage }) => [
+        versionId,
+        lineage.branchName ?? '',
+        lineage.commitMessage ?? '',
       ]}
+      emptyTitle="No versions"
+      emptyDescription="No versions to display."
     />
   );
 }
 
-/** Built without a capture: the bundle, its components and its current version. */
+/** Built without a capture: the bundle, the components of its current version, its versions. */
 export function ConfigurationBundleDetailsPage() {
   const { bundleId = '' } = useParams();
   const navigate = useNavigate();
@@ -153,8 +142,9 @@ export function ConfigurationBundleDetailsPage() {
     return (
       <SpaceBetween size="l">
         <BundleDetails bundle={bundle} />
-        <BundleComponents bundle={bundle} />
-        <BundleVersions bundle={bundle} />
+        <BundleComponents components={bundle.components} />
+        <BundleVersions bundleId={bundle.id} />
+        <ResourceTags arn={bundle.arn} resourceType="configuration bundle" />
       </SpaceBetween>
     );
   }
@@ -165,9 +155,18 @@ export function ConfigurationBundleDetailsPage() {
         <Header
           variant="h1"
           actions={
-            <Button disabled={!bundle} onClick={() => setIsDeleting(true)}>
-              Delete
-            </Button>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button disabled={!bundle} onClick={() => setIsDeleting(true)}>
+                Delete
+              </Button>
+              <Button
+                variant="primary"
+                disabled={!bundle}
+                onClick={() => navigate(toolsPaths.editBundle(bundleId))}
+              >
+                Edit
+              </Button>
+            </SpaceBetween>
           }
         >
           {bundle?.name ?? bundleId}

@@ -70,6 +70,7 @@ export const rdsPaths = {
   copyInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/copy`,
   copyClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/copy`,
   upgradeSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/upgrade`,
+  migrateSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/migrate`,
   exportInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/export`,
   exportClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/export`,
   snapshot: snapshotPath,
@@ -77,6 +78,8 @@ export const rdsPaths = {
   copySnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/copy`,
   /** Only DB instance snapshots can be upgraded. */
   upgradeSnapshot: (id: string) => `${snapshotPath('instance', id)}/upgrade`,
+  /** Only DB instance snapshots can be migrated. */
+  migrateSnapshot: (id: string) => `${snapshotPath('instance', id)}/migrate`,
   exportSnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/export`,
   /** Take snapshot with the DB instance or cluster already chosen. */
   takeSnapshotOf: (kind: DatabaseKind, id: string) =>
@@ -109,6 +112,11 @@ export const rdsPaths = {
   createOptionGroup: `${OPTION_GROUPS}/create`,
   optionGroupPattern: `${OPTION_GROUPS}/:name`,
   optionGroup: (name: string) => `${OPTION_GROUPS}/${segment(name)}`,
+  addOptionPattern: `${OPTION_GROUPS}/:name/options/add`,
+  addOption: (name: string) => `${OPTION_GROUPS}/${segment(name)}/options/add`,
+  modifyOptionPattern: `${OPTION_GROUPS}/:name/options/:option/modify`,
+  modifyOption: (name: string, option: string) =>
+    `${OPTION_GROUPS}/${segment(name)}/options/${segment(option)}/modify`,
 
   reservedInstances: RESERVED_INSTANCES,
   purchaseReservedInstance: `${RESERVED_INSTANCES}/purchase`,

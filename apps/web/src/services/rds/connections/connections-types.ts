@@ -200,7 +200,9 @@ export interface Integration {
   targetArn: string | null;
   createdAt: string | null;
   dataFilter: string | null;
+  /** Null for the AWS owned key. */
   kmsKeyId: string | null;
+  encryptionContext: Record<string, string>;
   errors: { code: string | null; message: string | null }[];
   tags: Tag[];
 }
@@ -211,6 +213,9 @@ export interface CreateIntegrationInput {
   sourceArn: string;
   targetArn: string;
   dataFilter?: string;
+  kmsKeyId?: string;
+  /** Only together with a key. */
+  encryptionContext?: Record<string, string>;
   tags: Tag[];
 }
 
