@@ -462,27 +462,6 @@ describe('InstancePage', () => {
   });
 
   describe('Snapshots tab', () => {
-    it('should turn on automatic snapshots at 06:00 UTC', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      const settingPath = instanceApi(INSTANCE_NAME, '/auto-snapshot');
-      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${settingPath}`]: { status: 204 } }));
-      renderApp(`${PAGE_PATH}?tab=snapshots`);
-
-      // Act
-      await user.click(
-        await screen.findByRole('checkbox', { name: 'Automatic snapshots are off' }),
-      );
-
-      // Assert
-      expect(
-        await screen.findByText(`Automatic snapshots of ${INSTANCE_NAME} run daily at 06:00 UTC.`),
-      ).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PUT', settingPath)).toEqual([
-        { enabled: true, snapshotTimeOfDay: '06:00' },
-      ]);
-    });
-
     it('should list the manual snapshots and create an instance from one', async () => {
       // Arrange
       const user = userEvent.setup();

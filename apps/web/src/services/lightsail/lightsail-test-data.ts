@@ -136,6 +136,7 @@ export function testDisk(overrides: Partial<DiskSummary> = {}): DiskSummary {
     isAttached: false,
     attachedTo: null,
     path: null,
+    addOns: [],
     tags: [],
     ...overrides,
   };

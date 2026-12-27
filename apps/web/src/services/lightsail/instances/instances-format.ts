@@ -2,17 +2,10 @@ import { EMPTY_VALUE } from '../../../config';
 import { formatMemory, formatStorage, formatVcpus } from '../lightsail-format';
 import type { InstanceSummary } from '../lightsail-types';
 
-const HOURS_PER_DAY = 24;
 // Lightsail's device names for additional disks; it hands out /dev/xvdf first
 const DISK_DEVICE_LETTERS = 'fghijklmnopbcde';
 const TRAILING_NUMBER = /^(.*-)(\d+)$/;
 const INVALID_NAME_CHARACTERS = /[^\w-]+/g;
-
-/** The automatic snapshot times the API accepts: whole hours in UTC, "00:00" to "23:00". */
-export const SNAPSHOT_HOURS: readonly string[] = Array.from(
-  { length: HOURS_PER_DAY },
-  (_, hour) => `${String(hour).padStart(2, '0')}:00`,
-);
 
 /** The instance card and header line: "1 GB RAM, 2 vCPUs, 40 GB SSD". */
 export function formatPlan(

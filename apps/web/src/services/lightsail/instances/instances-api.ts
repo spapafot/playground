@@ -2,8 +2,6 @@ import { request } from '../../../api/client';
 import { resourceApiPath } from '../lightsail-api';
 import type { InstanceSummary, LightsailTagInput } from '../lightsail-types';
 import type {
-  AutoSnapshot,
-  AutoSnapshotSetting,
   CreateInstancesInput,
   FirewallEdit,
   FirewallRuleState,
@@ -52,18 +50,6 @@ export const instancesApi = {
   listOperations: async (name: string): Promise<InstanceOperation[]> =>
     (await request<{ operations: InstanceOperation[] }>(instancePath(name, '/operations')))
       .operations,
-  listAutoSnapshots: async (name: string): Promise<AutoSnapshot[]> =>
-    (await request<{ autoSnapshots: AutoSnapshot[] }>(instancePath(name, '/auto-snapshots')))
-      .autoSnapshots,
-  setAutoSnapshot: async ({
-    name,
-    setting,
-  }: {
-    name: string;
-    setting: AutoSnapshotSetting;
-  }): Promise<void> => {
-    await request<void>(instancePath(name, '/auto-snapshot'), { method: 'PUT', body: setting });
-  },
 
   listKeyPairs: async (): Promise<KeyPairSummary[]> =>
     (await request<{ keyPairs: KeyPairSummary[] }>(`${BASE}/key-pairs`)).keyPairs,

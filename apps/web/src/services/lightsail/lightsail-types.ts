@@ -1,5 +1,6 @@
 // Shared DTOs, matching apps/api/src/services/lightsail (catalog, mappers, instances, disks).
 // Each area keeps its own types in <area>/<area>-types.ts.
+import type { LightsailAddOn } from './auto-snapshots/auto-snapshots-types';
 
 /** Where a resource lives; Region-wide resources (buckets, key pairs) have the zone "all". */
 export interface LightsailLocation {
@@ -166,5 +167,6 @@ export interface DiskSummary {
   isAttached: boolean;
   attachedTo: string | null;
   path: string | null;
+  addOns: LightsailAddOn[];
   tags: LightsailTag[];
 }

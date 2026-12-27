@@ -2,8 +2,9 @@
 // emulator. It creates a bucket in the form, uploads and downloads an object, creates and deletes
 // an access key, makes the bucket public, turns on versioning, opens Metrics and force-deletes
 // the bucket; then it creates a disk in the form, attaches it to a stopped test instance and
-// detaches it, takes a snapshot, creates a disk from it and deletes everything. Whatever it
-// makes is deleted again through the API, also when a step fails.
+// detaches it, turns on automatic snapshots and keeps one, takes a snapshot, creates a disk from
+// it and deletes everything. Whatever it makes is deleted again through the API, also when a step
+// fails.
 // Usage: node scripts/smoke/lightsail-storage.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -39,6 +40,7 @@ const instanceName = `lc-ls-st-inst-${suffix}`;
 const diskName = `lc-ls-st-disk-${suffix}`;
 const snapshotName = `lc-ls-st-snap-${suffix}`;
 const copyName = `lc-ls-st-copy-${suffix}`;
+const keptName = `lc-ls-st-kept-${suffix}`;
 const diskPath = `/lightsail/storage/disks/${encodeURIComponent(diskName)}`;
 
 const problems = [];
@@ -288,6 +290,35 @@ async function attachAndDetach(page) {
   log('Attached the disk to the stopped instance and detached it');
 }
 
+async function keepAutomaticSnapshot(page) {
+  const manualTable = page.getByRole('table', { name: 'Disk snapshots' });
+  await openTab(page, 'Snapshots', manualTable);
+  await page.getByText('Automatic snapshots are off').click();
+  await expectFlash(page, `Automatic snapshots of ${diskName} run daily at 06:00 UTC.`);
+  // The emulator takes the first one as soon as they are on
+  const history = page.getByRole('table', { name: 'Automatic snapshot history' });
+  await history.getByText('Success').waitFor();
+  await history.getByRole('radio').check();
+  await screenshot(page, 'disk-automatic-snapshots');
+  await page.getByRole('button', { name: 'Keep snapshot', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Keep snapshot' });
+  await dialog.getByRole('textbox', { name: 'Snapshot name' }).fill(keptName);
+  await dialog.getByRole('button', { name: 'Keep snapshot', exact: true }).click();
+  await expectFlash(page, `Creating the snapshot ${keptName}.`);
+  await manualTable.getByText('Completed').waitFor();
+  await deleteManualSnapshot(page, keptName);
+  log('Turned on automatic snapshots, kept the first one and deleted the copy');
+}
+
+async function deleteManualSnapshot(page, name) {
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: `Delete ${name}?` });
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Deleted the snapshot ${name}.`);
+  await page.getByRole('radio', { name: `Select ${name}` }).waitFor({ state: 'detached' });
+}
+
 async function snapshotAndCopy(page) {
   await openTab(page, 'Snapshots', page.getByRole('table', { name: 'Disk snapshots' }));
   await page.getByRole('button', { name: 'Create snapshot' }).first().click();
@@ -322,11 +353,7 @@ async function deleteEverything(page) {
     `${BASE_URL}${diskPath}?tab=snapshots`,
     page.getByRole('radio', { name: `Select ${snapshotName}` }),
   );
-  await page.getByRole('radio', { name: `Select ${snapshotName}` }).check();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: `Delete ${snapshotName}?` });
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expectFlash(page, `Deleted the snapshot ${snapshotName}.`);
+  await deleteManualSnapshot(page, snapshotName);
   await deleteDiskInPage(page, copyName);
   await deleteDiskInPage(page, diskName);
   await page.getByRole('link', { name: diskName }).waitFor({ state: 'detached' });
@@ -339,8 +366,9 @@ async function cleanUp() {
     () => api('DELETE', `/lightsail/buckets/${encodeURIComponent(bucketName)}?forceDelete=true`),
     () => api('DELETE', `/lightsail/instances/${encodeURIComponent(instanceName)}`),
     () => api('DELETE', `/lightsail/disk-snapshots/${encodeURIComponent(snapshotName)}`),
+    () => api('DELETE', `/lightsail/disk-snapshots/${encodeURIComponent(keptName)}`),
     () => api('DELETE', `/lightsail/disks/${encodeURIComponent(copyName)}`),
-    () => api('DELETE', `/lightsail/disks/${encodeURIComponent(diskName)}`),
+    () => api('DELETE', `/lightsail/disks/${encodeURIComponent(diskName)}?forceDeleteAddOns=true`),
   ];
   for (const step of steps) {
     try {
@@ -369,6 +397,7 @@ async function main() {
     await createDiskInForm(page, `${BASE_URL}/lightsail/storage/disks/create`, diskName);
     await screenshot(page, 'storage-page');
     await attachAndDetach(page);
+    await keepAutomaticSnapshot(page);
     await snapshotAndCopy(page);
     await deleteEverything(page);
   } catch (error) {

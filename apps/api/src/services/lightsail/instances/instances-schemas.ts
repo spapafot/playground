@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { resourceNameSchema, tagsInputSchema } from '../lightsail-schemas.js';
+import { resourceNameSchema, snapshotTimeSchema, tagsInputSchema } from '../lightsail-schemas.js';
 
 // The console creates up to 20 instances at once (convention: the field's limit was not captured)
 const MAX_INSTANCES_PER_CREATE = 20;
@@ -12,15 +12,9 @@ const MAX_ICMP_VALUE = 255;
 const ALL_ICMP_VALUES = -1;
 const ZONE_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d[a-z]$/;
 const CATALOG_ID_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/;
-/** Automatic snapshots run at a whole hour in UTC ("must be in HH:00 format"). */
-export const SNAPSHOT_TIME_PATTERN = /^([01]\d|2[0-3]):00$/;
 const IPV4_OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4_CIDR = new RegExp(`^${IPV4_OCTET}(\\.${IPV4_OCTET}){3}(\\/(3[0-2]|[12]?\\d))?$`);
 const IPV6_CIDR = /^[0-9A-Fa-f]{0,4}(:[0-9A-Fa-f]{0,4}){2,7}(\/(12[0-8]|1[01]\d|[1-9]?\d))?$/;
-
-export const snapshotTimeSchema = z
-  .string()
-  .regex(SNAPSHOT_TIME_PATTERN, 'Use a whole hour in UTC, for example 06:00');
 
 const catalogIdSchema = z.string().regex(CATALOG_ID_PATTERN, 'Not a Lightsail catalog id');
 
@@ -93,18 +87,6 @@ export const putPortsSchema = z.object({
   ports: z.array(firewallRuleSchema).max(MAX_FIREWALL_RULES),
   /** The rules that the form was opened with. */
   loaded: z.array(loadedFirewallRuleSchema).optional(),
-});
-
-export const autoSnapshotSchema = z.object({
-  enabled: z.boolean(),
-  snapshotTimeOfDay: snapshotTimeSchema.optional(),
-});
-
-export const deleteInstanceQuerySchema = z.object({
-  forceDeleteAddOns: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
 });
 
 export const createInstanceSnapshotSchema = z.object({

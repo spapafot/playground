@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { LightsailContext } from '../lightsail-context.js';
-import { resourceNameSchema, tagsInputSchema } from '../lightsail-schemas.js';
+import {
+  deleteAddOnsQuerySchema,
+  resourceNameSchema,
+  tagsInputSchema,
+} from '../lightsail-schemas.js';
 import {
   createInstanceSnapshot,
   deleteInstanceSnapshot,
@@ -10,10 +14,8 @@ import {
   listInstanceSnapshots,
 } from './instance-snapshots-service.js';
 import {
-  autoSnapshotSchema,
   createInstanceSnapshotSchema,
   createInstancesSchema,
-  deleteInstanceQuerySchema,
   putPortsSchema,
 } from './instances-schemas.js';
 import {
@@ -22,12 +24,10 @@ import {
   getInstance,
   getInstanceAccessInfo,
   getPortStates,
-  listAutoSnapshots,
   listInstances,
   listOperations,
   putPublicPorts,
   rebootInstance,
-  setAutoSnapshot,
   startInstance,
   stopInstance,
 } from './instances-service.js';
@@ -73,7 +73,7 @@ function instanceRoutes(context: LightsailContext): Hono {
     .get('/instances/:name', async (c) =>
       c.json({ instance: await getInstance(context, c.req.param('name')) }),
     )
-    .delete('/instances/:name', validate('query', deleteInstanceQuerySchema), async (c) => {
+    .delete('/instances/:name', validate('query', deleteAddOnsQuerySchema), async (c) => {
       const { forceDeleteAddOns } = c.req.valid('query');
       await deleteInstance(context, c.req.param('name'), forceDeleteAddOns);
       return c.body(null, 204);
@@ -103,13 +103,6 @@ function instanceRoutes(context: LightsailContext): Hono {
     .get('/instances/:name/operations', async (c) =>
       c.json({ operations: await listOperations(context, c.req.param('name')) }),
     )
-    .get('/instances/:name/auto-snapshots', async (c) =>
-      c.json({ autoSnapshots: await listAutoSnapshots(context, c.req.param('name')) }),
-    )
-    .put('/instances/:name/auto-snapshot', validate('json', autoSnapshotSchema), async (c) => {
-      await setAutoSnapshot(context, c.req.param('name'), c.req.valid('json'));
-      return c.body(null, 204);
-    })
     .post(
       '/instances/:name/snapshots',
       validate('json', createInstanceSnapshotSchema),

@@ -30,7 +30,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Instance page - Metrics                         | Tab     | Built      | Partial  | Charts and alarms; the emulator answers one zero datapoint per call                                           |
 | Instance page - Networking                      | Tab     | Built      | Works    | Static IP attach/detach, IPv4 and IPv6 firewall rules (PutInstancePublicPorts). Turning IPv6 off is not built |
 | Instance page - Storage                         | Tab     | Built      | Works    | Attach / detach additional disks; detach waits for the emulator to let go (about 0.5 s)                       |
-| Instance page - Snapshots                       | Tab     | Built      | Works    | Manual snapshots, automatic snapshots on/off with the time                                                    |
+| Instance page - Snapshots                       | Tab     | Built      | Works    | Manual snapshots; automatic snapshots on/off with the time, history, keep one, delete one                     |
 | Instance page - Tags, History, Delete           | Tab     | Built      | Works    | History from GetOperationsForResource                                                                         |
 
 ## Databases
@@ -73,7 +73,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Bucket access logging, CORS                         | Setting | Missing    | Works    | -                                                                                                                                                                     |
 | Create an additional storage disk                   | Page    | Built      | Works    | `?snapshot=` creates from a disk snapshot                                                                                                                             |
 | Disk page - Attach, Snapshots, Tags, Delete         | Tab     | Built      | Works    | Detach needs the instance stopped (emulator)                                                                                                                          |
-| Disk automatic snapshots                            | Tab     | Missing    | Works    | -                                                                                                                                                                     |
+| Disk automatic snapshots                            | Tab     | Built      | Works    | On/off with the time, history, keep one as a manual snapshot, delete. AWS has this in its API only, not in its console                                                |
 
 ## Networking
 

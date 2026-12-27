@@ -1,14 +1,9 @@
 import {
-  type AddOn,
   type AddOnRequest,
-  type AutoSnapshotDetails,
   CreateInstancesCommand,
   CreateInstancesFromSnapshotCommand,
   DeleteInstanceCommand,
-  DisableAddOnCommand,
   type Disk,
-  EnableAddOnCommand,
-  GetAutoSnapshotsCommand,
   GetInstanceAccessDetailsCommand,
   GetInstanceCommand,
   GetInstancePortStatesCommand,
@@ -26,6 +21,11 @@ import {
   StopInstanceCommand,
 } from '@aws-sdk/client-lightsail';
 import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
+import {
+  AUTO_SNAPSHOT_ADD_ON,
+  type LightsailAddOn,
+  toAddOn,
+} from '../auto-snapshots/auto-snapshots-service.js';
 import { listBlueprints, listBundles } from '../catalog/catalog-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
@@ -41,8 +41,6 @@ import { collectPages } from '../lightsail-pages.js';
 import { planProblem, snapshotSizeProblem } from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
 import { LightsailRequestError } from './lightsail-request-error.js';
-
-const AUTO_SNAPSHOT_ADD_ON = 'AutoSnapshot';
 
 /** An instance as the list, the cards and the instance pickers show it. */
 export interface InstanceSummary {
@@ -88,14 +86,6 @@ export interface FirewallRuleState extends FirewallRule {
   state: string | null;
 }
 
-export interface InstanceAddOn {
-  name: string;
-  status: string | null;
-  /** The daily snapshot time in UTC, "HH:00". */
-  snapshotTimeOfDay: string | null;
-  nextSnapshotTimeOfDay: string | null;
-}
-
 /** The system disk or an attached block storage disk. */
 export interface InstanceDisk {
   name: string | null;
@@ -112,7 +102,7 @@ export interface InstanceDetail extends InstanceSummary {
   /** dualstack, ipv4 or ipv6. */
   ipAddressType: string | null;
   ports: FirewallRule[];
-  addOns: InstanceAddOn[];
+  addOns: LightsailAddOn[];
   monthlyTransferInGb: number | null;
   disks: InstanceDisk[];
 }
@@ -144,14 +134,6 @@ export interface InstanceOperation {
   errorDetails: string | null;
 }
 
-export interface AutoSnapshot {
-  date: string;
-  createdAt: string | null;
-  /** Success, Failed, InProgress, NotFound. */
-  status: string | null;
-  fromAttachedDisks: { path: string | null; sizeInGb: number | null }[];
-}
-
 export interface CreateInstancesInput {
   instanceNames: string[];
   availabilityZone: string;
@@ -166,11 +148,6 @@ export interface CreateInstancesInput {
   tags: LightsailTagInput[];
   automaticSnapshots: boolean;
   /** The daily time in UTC, "HH:00"; the emulator picks 06:00 when it is omitted. */
-  snapshotTimeOfDay?: string;
-}
-
-export interface AutoSnapshotSetting {
-  enabled: boolean;
   snapshotTimeOfDay?: string;
 }
 
@@ -197,15 +174,6 @@ export function toSdkPortInfo(rule: FirewallRule): PortInfo {
     cidrs: rule.cidrs,
     ipv6Cidrs: rule.ipv6Cidrs,
     cidrListAliases: rule.cidrListAliases.length > 0 ? rule.cidrListAliases : undefined,
-  };
-}
-
-function toInstanceAddOn(addOn: AddOn): InstanceAddOn {
-  return {
-    name: addOn.name ?? '',
-    status: addOn.status ?? null,
-    snapshotTimeOfDay: addOn.snapshotTimeOfDay ?? null,
-    nextSnapshotTimeOfDay: addOn.nextSnapshotTimeOfDay ?? null,
   };
 }
 
@@ -251,7 +219,7 @@ export function toInstanceDetail(instance: Instance, region: string): InstanceDe
     supportCode: instance.supportCode ?? null,
     ipAddressType: instance.ipAddressType ?? null,
     ports: (instance.networking?.ports ?? []).map(toFirewallRule),
-    addOns: (instance.addOns ?? []).map(toInstanceAddOn),
+    addOns: (instance.addOns ?? []).map(toAddOn),
     monthlyTransferInGb: instance.networking?.monthlyTransfer?.gbPerMonthAllocated ?? null,
     // The system disk first, then the attached disks by device path
     disks: disks.sort(
@@ -288,18 +256,6 @@ export function toInstanceOperation(operation: Operation): InstanceOperation {
     isTerminal: operation.isTerminal ?? false,
     errorCode: operation.errorCode ?? null,
     errorDetails: operation.errorDetails ?? null,
-  };
-}
-
-export function toAutoSnapshot(snapshot: AutoSnapshotDetails): AutoSnapshot {
-  return {
-    date: snapshot.date ?? '',
-    createdAt: toIso(snapshot.createdAt),
-    status: snapshot.status ?? null,
-    fromAttachedDisks: (snapshot.fromAttachedDisks ?? []).map((disk) => ({
-      path: disk.path ?? null,
-      sizeInGb: disk.sizeInGb ?? null,
-    })),
   };
 }
 
@@ -560,37 +516,4 @@ export async function listOperations(
   return operations
     .map(toInstanceOperation)
     .sort((first, second) => (second.createdAt ?? '').localeCompare(first.createdAt ?? ''));
-}
-
-export async function listAutoSnapshots(
-  context: LightsailContext,
-  resourceName: string,
-): Promise<AutoSnapshot[]> {
-  const output = await context.lightsail().send(new GetAutoSnapshotsCommand({ resourceName }));
-  return (output.autoSnapshots ?? []).map(toAutoSnapshot);
-}
-
-/** Turns the AutoSnapshot add-on on (or changes its time) or off. */
-export async function setAutoSnapshot(
-  context: LightsailContext,
-  resourceName: string,
-  setting: AutoSnapshotSetting,
-): Promise<void> {
-  if (!setting.enabled) {
-    await context
-      .lightsail()
-      .send(new DisableAddOnCommand({ resourceName, addOnType: AUTO_SNAPSHOT_ADD_ON }));
-    return;
-  }
-  await context.lightsail().send(
-    new EnableAddOnCommand({
-      resourceName,
-      addOnRequest: {
-        addOnType: AUTO_SNAPSHOT_ADD_ON,
-        autoSnapshotAddOnRequest: setting.snapshotTimeOfDay
-          ? { snapshotTimeOfDay: setting.snapshotTimeOfDay }
-          : undefined,
-      },
-    }),
-  );
 }

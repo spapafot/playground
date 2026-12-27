@@ -99,9 +99,9 @@ Everything in `lightsail.md` "Create an additional storage disk" is built. Built
 
 - Header: h1 the name, description "8 GB · Virginia, Zone A (us-east-1a)", then the state and "Attached to `<instance>` at /dev/xvdf" (or "Not attached to an instance").
 - **Attach:** while attached, "Attached instance" ("Stop the instance before you detach the disk: the emulator refuses a detach while the instance runs."), Instance (link) and Disk path, "Detach" (flash "Detaching `<disk>` from `<instance>`."; the page polls until the disk lets go; a refusal shows the emulator's 409 message under "Failed to detach `<disk>`"). Otherwise "Attach to an instance" ("Attach the disk to an instance in `<zone>`. The instance can be running."): "Instance" (instances in the disk's zone, placeholder "Choose an instance in `<zone>`"), "Disk path" (default the first free of `/dev/xvdf` to `/dev/xvdp`, then `/dev/xvdb` to `/dev/xvde`, for the chosen instance; "/dev/xvdb to /dev/xvdp; /dev/xvda is the system disk."), primary "Attach" (needs the disk available; flash "Attached `<disk>` to `<instance>` at `<path>`.").
-- **Snapshots:** "Snapshots (`<n>`)" of this disk: Name, Created, Size, State, Progress; "Delete" (modal "Delete `<name>`?", "Disks created from it are kept."), "Create new disk" (completed snapshots, to `/lightsail/storage/disks/create?snapshot=`), primary "Create snapshot" (modal, "Snapshot name" default `<disk>-<epoch ms>`; flash "Creating the snapshot `<name>`."). Polls while a snapshot is pending.
+- **Snapshots:** the same "Automatic snapshots" and "Automatic snapshot history" as on an instance (`lightsail-instances.md` "Snapshots"), with "Automatic snapshots run on a daily schedule to create a backup of your disk.". AWS has them for disks in the API and CLI only, so the console shows nothing to compare with. Then "Manual snapshots (`<n>`)" of this disk: Name, Created, Size, State, Progress; "Delete" (modal "Delete `<name>`?", "Disks created from it are kept."), "Create new disk" (completed snapshots, to `/lightsail/storage/disks/create?snapshot=`), primary "Create snapshot" (modal, "Snapshot name" default `<disk>-<epoch ms>`; flash "Creating the snapshot `<name>`."). Polls while a snapshot is pending.
 - **Tags:** the shared ResourceTagsTab.
-- **Delete:** the shared DeleteResourceTab ("Delete disk", "Deleting the disk removes it and its data for good. Its snapshots are kept, so you can create a new disk from them."); an attached disk adds the info "The disk is attached to `<instance>`. Stop the instance and detach the disk on the Attach tab before you delete it." (the emulator refuses with 409, shown as a red flash).
+- **Delete:** the shared DeleteResourceTab ("Delete disk", "Deleting the disk removes it, its data and its automatic snapshots for good. Its manual snapshots are kept, so you can create a new disk from them."); an attached disk adds the info "The disk is attached to `<instance>`. Stop the instance and detach the disk on the Attach tab before you delete it." (the emulator refuses with 409, shown as a red flash).
 - Loading "Loading disk"; "Disk not found" with "Go to Storage".
 
 ## Left out
@@ -109,7 +109,7 @@ Everything in `lightsail.md` "Create an additional storage disk" is built. Built
 - Bucket access logging and CORS (UpdateBucket `accessLogConfig`, `cors`): not part of this wave; `accessLogConfig` is in the DTO for later.
 - Per-object access (making one object public while `allowPublicOverrides` is on) and object versions (listing, restoring): not built; the S3 console in Playground covers versions of plain S3 buckets only.
 - Folder upload (a directory picker): files only.
-- Disk automatic snapshots (the AutoSnapshot add-on on disks), disk metrics and resizing: the console has no resize, and the others were not asked for here.
+- Disk metrics and resizing: Lightsail has no operation for either.
 - The "Learn more" links of the landing cards (external).
 
 ## Emulator behaviour found while building (2026-11-21, release 1.0.553)

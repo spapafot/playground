@@ -1,8 +1,6 @@
 import {
   CreateInstancesCommand,
   CreateInstancesFromSnapshotCommand,
-  DisableAddOnCommand,
-  EnableAddOnCommand,
   GetBlueprintsCommand,
   GetBundlesCommand,
   GetInstanceCommand,
@@ -19,7 +17,6 @@ import {
   createInstances,
   type CreateInstancesInput,
   listOperations,
-  setAutoSnapshot,
   toInstanceAccessInfo,
   toInstanceDetail,
   toSdkPortInfo,
@@ -358,30 +355,5 @@ describe('listOperations', () => {
       'StopInstance',
       'CreateInstance',
     ]);
-  });
-});
-
-describe('setAutoSnapshot', () => {
-  it('should enable the add-on at the given hour and disable it', async () => {
-    // Arrange
-    lightsailMock.on(EnableAddOnCommand).resolves({});
-    lightsailMock.on(DisableAddOnCommand).resolves({});
-
-    // Act
-    await setAutoSnapshot(context, 'lc-ls-inst-web', { enabled: true, snapshotTimeOfDay: '05:00' });
-    await setAutoSnapshot(context, 'lc-ls-inst-web', { enabled: false });
-
-    // Assert
-    expect(lightsailMock.commandCalls(EnableAddOnCommand)[0]?.args[0].input).toEqual({
-      resourceName: 'lc-ls-inst-web',
-      addOnRequest: {
-        addOnType: 'AutoSnapshot',
-        autoSnapshotAddOnRequest: { snapshotTimeOfDay: '05:00' },
-      },
-    });
-    expect(lightsailMock.commandCalls(DisableAddOnCommand)[0]?.args[0].input).toEqual({
-      resourceName: 'lc-ls-inst-web',
-      addOnType: 'AutoSnapshot',
-    });
   });
 });

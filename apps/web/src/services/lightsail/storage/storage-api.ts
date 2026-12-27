@@ -122,7 +122,8 @@ export const storageApi = {
       .disk,
 
   deleteDisk: async (name: string): Promise<void> => {
-    await request<void>(diskPath(name), { method: 'DELETE' });
+    // Without the flag, Lightsail refuses to delete a disk that has automatic snapshots on
+    await request<void>(`${diskPath(name)}?forceDeleteAddOns=true`, { method: 'DELETE' });
   },
 
   listDiskSnapshots: async (): Promise<DiskSnapshotSummary[]> =>

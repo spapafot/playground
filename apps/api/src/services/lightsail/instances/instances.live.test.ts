@@ -1,9 +1,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { AutoSnapshot } from '../auto-snapshots/auto-snapshots-service.js';
 import type { InstanceSnapshotSummary } from './instance-snapshots-service.js';
 import type {
-  AutoSnapshot,
   FirewallRuleState,
   InstanceAccessInfo,
   InstanceDetail,
@@ -231,6 +231,11 @@ describeLive('Lightsail instances against the emulator', () => {
       snapshotTimeOfDay: '04:00',
     });
     const enabled = await getInstance(name);
+    const outdatedTimeResponse = await send(`/instances/${name}/auto-snapshot`, 'PUT', {
+      enabled: true,
+      snapshotTimeOfDay: '05:00',
+      loaded: { enabled: true, snapshotTimeOfDay: '03:00' },
+    });
     const { autoSnapshots } = await readJson<{ autoSnapshots: AutoSnapshot[] }>(
       `/instances/${name}/auto-snapshots`,
     );
@@ -256,6 +261,7 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(accessDetails.ipAddress).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
     expect(JSON.stringify(accessDetails)).not.toContain('PRIVATE KEY');
     expect([enableResponse.status, disableResponse.status]).toEqual([204, 204]);
+    expect(outdatedTimeResponse.status).toBe(409);
     expect(enabled.addOns[0]).toMatchObject({ name: 'AutoSnapshot', snapshotTimeOfDay: '04:00' });
     expect(Array.isArray(autoSnapshots)).toBe(true);
     expect(disabled.addOns).toEqual([expect.objectContaining({ status: 'Disabled' })]);

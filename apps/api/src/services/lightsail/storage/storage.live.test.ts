@@ -3,6 +3,7 @@ import { describeLive, emulatorHost, liveApp, uniqueName } from '../../../test/l
 import type { BucketObjectListing } from './bucket-objects-service.js';
 import type { BucketAccessKey, BucketSummary, CreatedBucketAccessKey } from './buckets-service.js';
 import type { MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
+import type { AutoSnapshot } from '../auto-snapshots/auto-snapshots-service.js';
 import type { DiskSnapshotSummary } from './disk-snapshots-service.js';
 import type { DiskSummary } from './disks-service.js';
 
@@ -77,7 +78,7 @@ describeLive('Lightsail storage against the emulator', () => {
     for (const name of created.buckets) await send(`/buckets/${name}?forceDelete=true`, 'DELETE');
     // Deleting an instance detaches its disks, so instances go before disks
     for (const name of created.instances) await send(`/instances/${name}`, 'DELETE');
-    for (const name of created.disks) await send(`/disks/${name}`, 'DELETE');
+    for (const name of created.disks) await send(`/disks/${name}?forceDeleteAddOns=true`, 'DELETE');
     for (const name of created.diskSnapshots) await send(`/disk-snapshots/${name}`, 'DELETE');
   });
 
@@ -258,6 +259,52 @@ describeLive('Lightsail storage against the emulator', () => {
     expect(snapshot).toMatchObject({ fromDiskName: diskName, sizeInGb: 8, progress: '100%' });
     expect(copy).toMatchObject({ sizeInGb: 16, location: { availabilityZone: 'us-east-1a' } });
     expect([deleteSnapshot.status, deleteDisk.status]).toEqual([204, 204]);
+  });
+
+  it('should take automatic snapshots of a disk, keep one and delete them with the disk', async () => {
+    // Arrange
+    const diskName = uniqueName(NAME_PREFIX);
+    const keptName = `${diskName}-kept`;
+    await createDisk({ diskName, availabilityZone: 'us-east-1a', sizeInGb: 8 });
+    await waitFor(() => getDisk(diskName), 'available');
+    const setting = (body: Record<string, unknown>) =>
+      send(`/disks/${diskName}/auto-snapshot`, 'PUT', body);
+
+    // Act
+    const on = await setting({
+      enabled: true,
+      snapshotTimeOfDay: '07:00',
+      loaded: { enabled: false, snapshotTimeOfDay: null },
+    });
+    const enabled = await getDisk(diskName);
+    const outdated = await setting({
+      enabled: true,
+      snapshotTimeOfDay: '08:00',
+      loaded: { enabled: false, snapshotTimeOfDay: null },
+    });
+    const listed = await waitFor(async () => {
+      const { autoSnapshots } = await readJson<{ autoSnapshots: AutoSnapshot[] }>(
+        `/disks/${diskName}/auto-snapshots`,
+      );
+      return { state: autoSnapshots[0]?.status ?? '', date: autoSnapshots[0]?.date ?? '' };
+    }, 'Success');
+    const kept = await send(`/disks/${diskName}/auto-snapshots/${listed.date}/keep`, 'POST', {
+      snapshotName: keptName,
+    });
+    created.diskSnapshots.push(keptName);
+    const manual = await waitFor(() => getDiskSnapshot(keptName), 'completed');
+    const refusedDelete = await send(`/disks/${diskName}`, 'DELETE');
+    const deletedDisk = await send(`/disks/${diskName}?forceDeleteAddOns=true`, 'DELETE');
+
+    // Assert
+    expect([on.status, outdated.status, kept.status]).toEqual([204, 409, 204]);
+    expect(enabled.addOns).toEqual([
+      expect.objectContaining({ status: 'Enabled', snapshotTimeOfDay: '07:00' }),
+    ]);
+    expect(listed.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(manual).toMatchObject({ fromDiskName: diskName, sizeInGb: 8 });
+    expect(refusedDelete.status).toBeGreaterThanOrEqual(400);
+    expect(deletedDisk.status).toBe(204);
   });
 
   it('should refuse a disk smaller than its snapshot with the emulator message', async () => {

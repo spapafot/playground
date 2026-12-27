@@ -1,5 +1,6 @@
 // DTOs of apps/api/src/services/lightsail/instances (instances, key pairs, static IPs and
 // instance snapshots). InstanceSummary is shared and lives in lightsail-types.ts.
+import type { LightsailAddOn } from '../auto-snapshots/auto-snapshots-types';
 import type {
   InstanceSummary,
   LightsailLocation,
@@ -35,13 +36,6 @@ export interface FirewallRuleState extends FirewallRule {
   state: string | null;
 }
 
-export interface InstanceAddOn {
-  name: string;
-  status: string | null;
-  snapshotTimeOfDay: string | null;
-  nextSnapshotTimeOfDay: string | null;
-}
-
 export interface InstanceDisk {
   name: string | null;
   path: string | null;
@@ -55,7 +49,7 @@ export interface InstanceDetail extends InstanceSummary {
   supportCode: string | null;
   ipAddressType: string | null;
   ports: FirewallRule[];
-  addOns: InstanceAddOn[];
+  addOns: LightsailAddOn[];
   monthlyTransferInGb: number | null;
   disks: InstanceDisk[];
 }
@@ -86,13 +80,6 @@ export interface InstanceOperation {
   errorDetails: string | null;
 }
 
-export interface AutoSnapshot {
-  date: string;
-  createdAt: string | null;
-  status: string | null;
-  fromAttachedDisks: { path: string | null; sizeInGb: number | null }[];
-}
-
 export interface CreateInstancesInput {
   instanceNames: string[];
   availabilityZone: string;
@@ -107,11 +94,6 @@ export interface CreateInstancesInput {
 }
 
 export type InstanceAction = 'start' | 'stop' | 'reboot';
-
-export interface AutoSnapshotSetting {
-  enabled: boolean;
-  snapshotTimeOfDay?: string;
-}
 
 export interface KeyPairSummary {
   name: string;
