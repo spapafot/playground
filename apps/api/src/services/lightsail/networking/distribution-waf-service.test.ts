@@ -1,17 +1,24 @@
 import {
   GetDistributionsCommand,
   LightsailClient,
+  UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
   type WafRule,
 } from '@aws-sdk/client-lightsail';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestLightsailContext, withApiErrors } from '../lightsail-test-context.js';
+import {
+  callRoute,
+  createTestLightsailContext,
+  lightsailError,
+  withApiErrors,
+} from '../lightsail-test-context.js';
 import { createNetworkingRoutes } from './routes.js';
 
 const WAF = '/distributions/lc-ls-net-cdn/waf';
 const COMMON = 'AWSManagedRulesCommonRuleSet';
 const LOGIN = 'AWSManagedRulesATPRuleSet';
+const PHP = 'AWSManagedRulesPHPRuleSet';
 const lightsailMock = mockClient(LightsailClient);
 const routes = () => withApiErrors(createNetworkingRoutes(createTestLightsailContext()));
 
@@ -130,5 +137,102 @@ describe('distribution WAF', () => {
     // Assert
     expect(response.status).toBe(204);
     expect(sentUpdates()[0]?.wafRules).toEqual([storedLogin]);
+  });
+
+  it('should turn off several rule groups with one request', async () => {
+    // Arrange
+    mockStored([storedLogin, { name: COMMON }, { name: PHP }]);
+
+    // Act
+    const response = await callRoute(routes(), `${WAF}/rule-groups/turn-off`, 'POST', {
+      ruleGroups: [LOGIN, PHP],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(sentUpdates().map(({ wafRules }) => wafRules)).toEqual([[{ name: COMMON }]]);
+  });
+});
+
+describe('change of the distribution plan', () => {
+  const BUNDLE = '/distributions/lc-ls-net-cdn/bundle';
+  const loaded = { isWafEnabled: true, ruleGroups: [COMMON, LOGIN] };
+
+  function sentCommands() {
+    return lightsailMock
+      .calls()
+      .map((call) => call.args[0])
+      .filter((command) => !(command instanceof GetDistributionsCommand))
+      .map(({ input }) => input);
+  }
+
+  it('should turn off what the new plan does not include after the plan', async () => {
+    // Arrange
+    mockStored([storedLogin, { name: COMMON }]);
+    lightsailMock.on(UpdateDistributionBundleCommand).resolves({});
+
+    // Act
+    const medium = await callRoute(routes(), BUNDLE, 'PUT', {
+      bundleId: 'medium_1_0',
+      wafToTurnOff: [LOGIN],
+      loaded,
+    });
+    const small = await callRoute(routes(), BUNDLE, 'PUT', {
+      bundleId: 'small_1_0',
+      wafToTurnOff: 'all',
+      loaded,
+    });
+
+    // Assert
+    expect([medium.status, small.status]).toEqual([204, 204]);
+    expect(sentCommands()).toEqual([
+      { distributionName: 'lc-ls-net-cdn', bundleId: 'medium_1_0' },
+      { distributionName: 'lc-ls-net-cdn', wafRules: [{ name: COMMON }] },
+      { distributionName: 'lc-ls-net-cdn', bundleId: 'small_1_0' },
+      { distributionName: 'lc-ls-net-cdn', enableWaf: false },
+    ]);
+  });
+
+  it('should keep the plan when a rule group was turned on elsewhere', async () => {
+    // Arrange
+    mockStored([storedLogin, { name: COMMON }, { name: PHP }]);
+
+    // Act
+    const response = await callRoute(routes(), BUNDLE, 'PUT', {
+      bundleId: 'medium_1_0',
+      wafToTurnOff: [LOGIN],
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(sentCommands()).toEqual([]);
+  });
+
+  it('should leave WAF alone when the plan is refused, and say when only WAF failed', async () => {
+    // Arrange
+    mockStored([storedLogin]);
+    const body = { bundleId: 'small_1_0', wafToTurnOff: 'all' };
+    lightsailMock
+      .on(UpdateDistributionBundleCommand)
+      .rejectsOnce(lightsailError('OperationFailureException', 'Already updated this month.'))
+      .resolves({});
+    lightsailMock
+      .on(UpdateDistributionCommand)
+      .rejects(lightsailError('ServiceException', 'Try again.'));
+
+    // Act
+    const refused = await callRoute(routes(), BUNDLE, 'PUT', body);
+    const updatesAfterRefusal = sentUpdates();
+    const halfDone = await callRoute(routes(), BUNDLE, 'PUT', body);
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(updatesAfterRefusal).toEqual([]);
+    expect(halfDone.body).toMatchObject({
+      error: {
+        message: expect.stringMatching(/^The plan of lc-ls-net-cdn was changed.*Try again/),
+      },
+    });
   });
 });

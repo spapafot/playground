@@ -52,13 +52,17 @@ export async function saveWafRuleGroup(
   );
 }
 
-export async function deleteWafRuleGroup(
+/**
+ * One request for all of them: while a rule group is on that the plan does not offer, every list
+ * that still has it is refused.
+ */
+export async function turnOffWafRuleGroups(
   context: LightsailContext,
   distributionName: string,
-  name: string,
+  names: readonly string[],
 ): Promise<void> {
   const { waf } = await readDistribution(context, distributionName);
   const stored = waf?.wafRules ?? [];
-  const kept = stored.filter((rule) => rule.name !== name);
+  const kept = stored.filter((rule) => !names.includes(rule.name ?? ''));
   if (kept.length < stored.length) await saveRuleGroups(context, distributionName, kept);
 }

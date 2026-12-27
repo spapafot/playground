@@ -11,7 +11,6 @@ import {
   type LightsailDistribution,
   type RegionName,
   ResetDistributionCacheCommand,
-  UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
 } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
@@ -422,17 +421,6 @@ export async function updateDistribution(
       isEnabled: update.isEnabled,
     }),
   );
-}
-
-/** Allowed once per billing cycle; afterwards ableToUpdateBundle is false and this is a 409. */
-export async function updateDistributionBundle(
-  context: LightsailContext,
-  distributionName: string,
-  bundleId: string,
-): Promise<void> {
-  await context
-    .lightsail()
-    .send(new UpdateDistributionBundleCommand({ distributionName, bundleId }));
 }
 
 /**

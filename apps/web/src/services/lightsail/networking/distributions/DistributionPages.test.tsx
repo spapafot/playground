@@ -643,7 +643,77 @@ describe('DistributionPage', () => {
     expect(
       await screen.findByText(`Changed the plan of ${DISTRIBUTION_NAME}.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', bundleApi)).toEqual([{ bundleId: 'large_1_0' }]);
+    expect(getRequestBodies(fetchMock, 'PUT', bundleApi)).toEqual([
+      { bundleId: 'large_1_0', loaded: { isWafEnabled: false, ruleGroups: [] } },
+    ]);
+  });
+
+  it('should say which protection a smaller plan turns off, and again after a change elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const bundleApi = distributionApi(DISTRIBUTION_NAME, '/bundle');
+    const withRuleGroups = (...names: string[]) => ({
+      distribution: testDistribution({
+        bundleId: 'large_1_0',
+        waf: {
+          isEnabled: true,
+          ruleGroups: names.map((name) => ({
+            name,
+            atpConfig: null,
+            acfpConfig: null,
+            botControlConfig: null,
+          })),
+        },
+      }),
+    });
+    const [core, linux, php] = [
+      'AWSManagedRulesCommonRuleSet',
+      'AWSManagedRulesLinuxRuleSet',
+      'AWSManagedRulesPHPRuleSet',
+    ];
+    const fetchMock = mockApi(
+      pageRoutes(
+        testDistribution(),
+        changedElsewhere({
+          read: distributionApi(),
+          save: `PUT ${bundleApi}`,
+          before: withRuleGroups(core, linux),
+          after: withRuleGroups(core, linux, php),
+        }),
+      ),
+    );
+    renderApp(`${PAGE}?tab=plan`);
+    const tiles = await screen.findByRole('radiogroup', { name: 'Distribution plan' });
+
+    // Act
+    await user.click(await within(tiles).findByRole('radio', { name: /^\$2.50 USD per month/ }));
+    const smallestPlanText = await screen.findByText(/This plan does not include WAF/);
+    expect(smallestPlanText).toHaveTextContent('Core rule set, Linux operating system');
+    await user.click(within(tiles).getByRole('radio', { name: /^\$5 USD per month/ }));
+    expect(await screen.findByText(/need the largest plan/)).toHaveTextContent(
+      'stop blocking requests: Linux operating system. The others stay on.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(await screen.findByText('WAF changed since you opened this page')).toBeInTheDocument();
+    await screen.findByText(/requests: Linux operating system, PHP application/);
+    await user.click(screen.getByRole('button', { name: 'Change plan' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Changed the plan of ${DISTRIBUTION_NAME}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', bundleApi)).toEqual([
+      {
+        bundleId: 'medium_1_0',
+        wafToTurnOff: [linux],
+        loaded: { isWafEnabled: true, ruleGroups: [core, linux] },
+      },
+      {
+        bundleId: 'medium_1_0',
+        wafToTurnOff: [linux, php],
+        loaded: { isWafEnabled: true, ruleGroups: [core, linux, php] },
+      },
+    ]);
   });
 
   it('should show not found for a missing distribution', async () => {
