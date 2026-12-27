@@ -300,3 +300,11 @@ export interface RestoreClusterRequest extends ClusterSettingsRequest {
   id: string;
   restoreTime?: string;
 }
+
+/** A DB instance snapshot that becomes an Aurora cluster. */
+export interface MigrateSnapshotRequest extends ClusterSettingsRequest {
+  id: string;
+  engineVersion: string;
+  /** Left out, the cluster keeps the encryption of the snapshot. */
+  kmsKeyId?: string;
+}

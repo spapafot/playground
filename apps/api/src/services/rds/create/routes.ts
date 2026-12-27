@@ -19,6 +19,7 @@ import {
   createDbCluster,
   createDbInstance,
   createReadReplica,
+  migrateInstanceSnapshot,
   modifyDbCluster,
   modifyDbInstance,
   restoreClusterFromSnapshot,
@@ -302,6 +303,14 @@ const restoreClusterSchema = z.object({
   id: identifier,
 });
 
+const migrateSnapshotSchema = z.object({
+  ...clusterFields,
+  id: identifier,
+  engineVersion: z.string().min(1),
+  /** Left out, the cluster keeps the encryption of the snapshot. */
+  kmsKeyId: z.string().min(1).optional(),
+});
+
 const familyQuerySchema = z.object({ family: z.string().min(1) });
 
 const optionGroupsQuerySchema = z.object({
@@ -398,6 +407,10 @@ export const createCreateRoutes: RdsAreaRoutes = (context) => {
       },
       201,
     ),
+  );
+
+  routes.post('/db-snapshots/:id/migrate', validate('json', migrateSnapshotSchema), async (c) =>
+    c.json(await migrateInstanceSnapshot(context, c.req.param('id'), c.req.valid('json')), 201),
   );
 
   routes.post(

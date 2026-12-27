@@ -143,7 +143,7 @@ describe('SnapshotsPage', () => {
       );
     });
 
-    describe('Upgrade snapshot', () => {
+    describe('Upgrade snapshot and Migrate snapshot', () => {
       async function openActions(snapshotName: string) {
         const user = userEvent.setup();
         mockSnapshots();
@@ -166,16 +166,24 @@ describe('SnapshotsPage', () => {
         ).toBeInTheDocument();
       });
 
-      it('should be off for a DB cluster snapshot, with the reason', async () => {
-        // Act
-        await openActions('lc-clsnap');
+      it('should open the migrate page of a DB instance snapshot', async () => {
+        const user = await openActions('lc-snap');
 
-        // Assert
-        expect(screen.getByRole('menuitem', { name: /Upgrade snapshot/ })).toHaveAttribute(
-          'aria-disabled',
-          'true',
-        );
+        await user.click(screen.getByRole('menuitem', { name: 'Migrate snapshot' }));
+
+        expect(
+          await screen.findByRole('heading', { name: 'Migrate database' }),
+        ).toBeInTheDocument();
       });
+
+      it.each([/Upgrade snapshot/, /Migrate snapshot/])(
+        'should be off for a DB cluster snapshot, with the reason: %s',
+        async (name) => {
+          await openActions('lc-clsnap');
+
+          expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+        },
+      );
     });
   });
 

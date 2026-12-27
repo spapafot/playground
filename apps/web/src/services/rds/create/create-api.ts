@@ -9,6 +9,7 @@ import type {
   CreateInstanceRequest,
   InstanceSnapshotSource,
   KmsKeyOption,
+  MigrateSnapshotRequest,
   ModifyClusterRequest,
   ModifyInstanceRequest,
   OptionGroupOption,
@@ -105,6 +106,15 @@ export const createApi = {
       `${RDS_API_PATH}/db-cluster-snapshots/${encode(snapshotId)}/restore`,
       { method: 'POST', body },
     ),
+
+  migrateSnapshot: (
+    snapshotId: string,
+    body: MigrateSnapshotRequest,
+  ): Promise<ClusterWithInstances> =>
+    request<ClusterWithInstances>(`${RDS_API_PATH}/db-snapshots/${encode(snapshotId)}/migrate`, {
+      method: 'POST',
+      body,
+    }),
 
   listSubnetGroups: async (): Promise<SubnetGroupOption[]> =>
     (await request<{ subnetGroups: SubnetGroupOption[] }>(`${OPTIONS_PATH}/subnet-groups`))

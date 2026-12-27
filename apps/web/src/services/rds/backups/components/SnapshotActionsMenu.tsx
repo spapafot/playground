@@ -7,13 +7,16 @@ import { useNavigate } from 'react-router-dom';
 import { rdsPaths } from '../../rds-paths';
 import { isSystemSnapshot } from '../backups-format';
 import type { Snapshot } from '../backups-types';
+import { auroraEngineOf } from '../migration-targets';
 import { DeleteSnapshotsModal } from './DeleteSnapshotsModal';
 
-type SnapshotActionId = 'restore' | 'copy' | 'upgrade' | 'export' | 'delete';
+type SnapshotActionId = 'restore' | 'copy' | 'migrate' | 'upgrade' | 'export' | 'delete';
 
 const ONE_AVAILABLE = 'Choose one available snapshot.';
 const ALL_AVAILABLE = 'Choose available snapshots only.';
 const INSTANCES_ONLY = 'Only DB instance snapshots can be upgraded.';
+const NO_MIGRATION =
+  'Only DB instance snapshots of MySQL and PostgreSQL can be migrated to Aurora.';
 const NO_SYSTEM_UPGRADE = "A system snapshot can't be upgraded. Copy it and upgrade the copy.";
 const NO_SYSTEM_DELETE =
   'RDS deletes a system snapshot itself, when its retention period ends or its database is deleted.';
@@ -27,12 +30,16 @@ function upgradeRefusal(snapshot: Snapshot | undefined): string | undefined {
   return snapshot && isSystemSnapshot(snapshot) ? NO_SYSTEM_UPGRADE : undefined;
 }
 
+function migrateRefusal(snapshot: Snapshot | undefined): string | undefined {
+  return snapshot && auroraEngineOf(snapshot) === null ? NO_MIGRATION : undefined;
+}
+
 function deleteRefusal(selected: readonly Snapshot[]): string | undefined {
   if (selected.some(isSystemSnapshot)) return NO_SYSTEM_DELETE;
   return selected.length > 0 && selected.every(isAvailable) ? undefined : ALL_AVAILABLE;
 }
 
-/** The console's items that Playground builds; Share and Migrate are left out. */
+/** The console's items that Playground builds; Share is left out. */
 function snapshotActions(selected: readonly Snapshot[]): ButtonDropdownProps.Item[] {
   const single = selected.length === 1 && selected[0] && isAvailable(selected[0]);
   const deleteReason = deleteRefusal(selected);
@@ -47,6 +54,7 @@ function snapshotActions(selected: readonly Snapshot[]): ButtonDropdownProps.Ite
   return [
     oneItem('restore', 'Restore snapshot'),
     oneItem('copy', 'Copy snapshot'),
+    oneItem('migrate', 'Migrate snapshot', migrateRefusal(selected[0])),
     oneItem('upgrade', 'Upgrade snapshot', upgradeRefusal(selected[0])),
     oneItem('export', 'Export to Amazon S3'),
     {
@@ -76,6 +84,7 @@ export function SnapshotActionsMenu({ selected, onDeleted }: SnapshotActionsMenu
     if (actionId === 'delete') setIsDeleting(true);
     if (actionId === 'restore') navigate(rdsPaths.restoreSnapshot(snapshot.kind, snapshot.id));
     if (actionId === 'copy') navigate(rdsPaths.copySnapshot(snapshot.kind, snapshot.id));
+    if (actionId === 'migrate') navigate(rdsPaths.migrateSnapshot(snapshot.id));
     if (actionId === 'upgrade') navigate(rdsPaths.upgradeSnapshot(snapshot.id));
     if (actionId === 'export') navigate(rdsPaths.exportSnapshot(snapshot.kind, snapshot.id));
   }
