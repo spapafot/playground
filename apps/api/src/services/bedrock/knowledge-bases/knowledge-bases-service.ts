@@ -2,6 +2,7 @@ import {
   CreateDataSourceCommand,
   CreateKnowledgeBaseCommand,
   type DataSource,
+  type DataSourceConfiguration,
   type DataSourceSummary,
   DeleteDataSourceCommand,
   DeleteKnowledgeBaseCommand,
@@ -122,6 +123,8 @@ export interface DataSourceDto {
   type: string | null;
   /** s3://bucket/prefix of an S3-backed data source, null otherwise. */
   s3Uri: string | null;
+  /** Set only for a bucket that the data source names as one of another account. */
+  bucketOwnerAccountId: string | null;
   dataDeletionPolicy: string | null;
   /** Null for the default chunking. */
   chunking: ChunkingSettings | null;
@@ -155,17 +158,19 @@ export interface UpdateKnowledgeBaseInput {
   roleArn?: string;
 }
 
-export interface CreateDataSourceInput {
+interface NewDataSource {
   name: string;
   description?: string;
-  /** s3://bucket/ or s3://bucket/prefix/; the path becomes the single inclusion prefix. */
-  s3Uri: string;
   dataDeletionPolicy?: 'DELETE' | 'RETAIN';
   chunking?: ChunkingSettings;
   parsing?: ParsingSettings;
   /** For the transient data of a sync; Bedrock uses a key of its own without it. */
   kmsKeyArn?: string;
 }
+
+/** s3Uri: s3://bucket/ or s3://bucket/prefix/; the path becomes the single inclusion prefix. */
+export type CreateDataSourceInput = NewDataSource &
+  ({ type: 'S3'; s3Uri: string } | { type: 'CUSTOM' });
 
 function isoDate(date: Date | undefined): string | null {
   return date?.toISOString() ?? null;
@@ -257,6 +262,7 @@ export function toDataSourceDto(dataSource: DataSource): DataSourceDto {
     status: dataSource.status ?? '',
     type: configuration?.type ?? null,
     s3Uri: toS3Uri(s3Configuration?.bucketArn, s3Configuration?.inclusionPrefixes?.[0]),
+    bucketOwnerAccountId: s3Configuration?.bucketOwnerAccountId ?? null,
     dataDeletionPolicy: dataSource.dataDeletionPolicy ?? null,
     chunking: toChunkingSettings(dataSource.vectorIngestionConfiguration?.chunkingConfiguration),
     parsing: toParsingSettings(dataSource.vectorIngestionConfiguration?.parsingConfiguration),
@@ -504,7 +510,7 @@ export async function setKnowledgeBaseTags(
   await saveAgentResourceTags(context.agent(), knowledgeBaseArn, input);
 }
 
-async function getDataSourceRecord(
+export async function getDataSourceRecord(
   context: BedrockContext,
   knowledgeBaseId: string,
   dataSourceId: string,
@@ -558,29 +564,38 @@ export async function listDataSources(
   return described.filter((dataSource): dataSource is DataSourceWithSyncDto => dataSource !== null);
 }
 
-/** An Amazon S3 data source in the form that the type of the knowledge base takes. */
+/** The configuration in the form that the type of the knowledge base takes. */
+async function toDataSourceConfiguration(
+  context: BedrockContext,
+  knowledgeBaseId: string,
+  input: CreateDataSourceInput,
+): Promise<DataSourceConfiguration> {
+  if (input.type === 'CUSTOM') return { type: input.type };
+  const { bucketArn, prefix } = parseS3Uri(input.s3Uri);
+  const s3Configuration = { bucketArn, inclusionPrefixes: prefix ? [prefix] : undefined };
+  const knowledgeBase = await getKnowledgeBaseRecord(context, knowledgeBaseId);
+  if (knowledgeBase.knowledgeBaseConfiguration?.type !== 'MANAGED') {
+    return { type: input.type, s3Configuration };
+  }
+  return {
+    type: MANAGED_CONNECTOR_TYPE,
+    managedKnowledgeBaseConnectorConfiguration: {},
+    s3Configuration,
+  };
+}
+
 export async function createDataSource(
   context: BedrockContext,
   knowledgeBaseId: string,
   input: CreateDataSourceInput,
 ): Promise<DataSourceDto> {
-  const { bucketArn, prefix } = parseS3Uri(input.s3Uri);
-  const s3Configuration = { bucketArn, inclusionPrefixes: prefix ? [prefix] : undefined };
-  const knowledgeBase = await getKnowledgeBaseRecord(context, knowledgeBaseId);
-  const isManaged = knowledgeBase.knowledgeBaseConfiguration?.type === 'MANAGED';
   const response = await context.agent().send(
     new CreateDataSourceCommand({
       knowledgeBaseId,
       name: input.name,
       description: input.description || undefined,
       dataDeletionPolicy: input.dataDeletionPolicy,
-      dataSourceConfiguration: isManaged
-        ? {
-            type: MANAGED_CONNECTOR_TYPE,
-            managedKnowledgeBaseConnectorConfiguration: {},
-            s3Configuration,
-          }
-        : { type: 'S3', s3Configuration },
+      dataSourceConfiguration: await toDataSourceConfiguration(context, knowledgeBaseId, input),
       vectorIngestionConfiguration: toVectorIngestionConfiguration(input),
       serverSideEncryptionConfiguration: input.kmsKeyArn
         ? { kmsKeyArn: input.kmsKeyArn }

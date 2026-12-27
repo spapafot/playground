@@ -6,9 +6,11 @@ import { knowledgeBasesPaths } from '../knowledge-bases-paths';
 import { useKnowledgeBaseCreation } from '../use-knowledge-base-creation';
 import { toVectorDataSourceInput } from './data-source-form';
 import { DetailsStep } from './DetailsStep';
+import { withCollectionHint } from './open-search-store';
 import { ReviewStep } from './ReviewStep';
 import { StorageStep } from './StorageStep';
 import {
+  collectionArnOf,
   firstInvalidStep,
   initialVectorKnowledgeBase,
   toVectorKnowledgeBaseInput,
@@ -28,7 +30,7 @@ const I18N_STRINGS: WizardProps.I18nStrings = {
   nextButton: 'Next',
 };
 
-/** Create Knowledge Base (KB) with vector store, on Amazon S3 Vectors. */
+/** Create Knowledge Base (KB) with vector store, on S3 Vectors or OpenSearch Serverless. */
 export function CreateVectorKnowledgeBasePage() {
   const navigate = useNavigate();
   const [values, setValues] = useState(initialVectorKnowledgeBase);
@@ -55,6 +57,7 @@ export function CreateVectorKnowledgeBasePage() {
     if (!goTo(VECTOR_KB_STEP.review)) return;
     creation.create({
       role: values.role,
+      collectionArn: collectionArnOf(values),
       toKnowledgeBase: (roleArn) => toVectorKnowledgeBaseInput(values, roleArn),
       dataSource: toVectorDataSourceInput(values.dataSource),
     });
@@ -106,7 +109,7 @@ export function CreateVectorKnowledgeBasePage() {
         },
         {
           title: 'Review and create',
-          errorText: creation.errorText,
+          errorText: withCollectionHint(creation.errorText),
           content: <ReviewStep values={values} onEdit={setActiveStep} />,
         },
       ]}

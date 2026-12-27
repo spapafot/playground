@@ -135,6 +135,12 @@ describe('Lightsail instance routes', () => {
   });
 
   describe('PUT /instances/:name/ports', () => {
+    beforeEach(() => {
+      lightsailMock
+        .on(GetInstanceCommand)
+        .resolves({ instance: { name: 'lc-x', ipAddressType: 'dualstack' } });
+    });
+
     const rule = (port: number, cidrs: string[]) => ({
       protocol: 'tcp' as const,
       fromPort: port,
@@ -195,6 +201,44 @@ describe('Lightsail instance routes', () => {
         { ...rule(2222, ['10.0.0.0/8']), cidrListAliases: undefined },
       ]);
     });
+
+    it.each([
+      ['ipv4', { ...rule(22, ['10.0.0.0/8']), cidrListAliases: ['lightsail-connect'] }],
+      ['ipv6', { ...rule(22, []), ipv6Cidrs: ['::/0'], cidrListAliases: undefined }],
+    ] as const)(
+      'should leave out the stored sources that an instance with %s only has no address for',
+      async (ipAddressType, keptRule) => {
+        // Arrange
+        const both = {
+          ...rule(22, ['10.0.0.0/8']),
+          ipv6Cidrs: ['::/0'],
+          cidrListAliases: ['lightsail-connect'],
+        };
+        lightsailMock
+          .on(GetInstanceCommand)
+          .resolves({ instance: { name: 'lc-x', ipAddressType } });
+        lightsailMock.on(GetInstancePortStatesCommand).resolves({ portStates: [both] });
+        lightsailMock.on(PutInstancePublicPortsCommand).resolves({});
+        const added =
+          ipAddressType === 'ipv4'
+            ? rule(443, ['192.0.2.0/24'])
+            : { ...rule(443, []), ipv6Cidrs: ['2001:db8::/32'] };
+
+        // Act
+        const response = await callRoute(routes(), '/instances/lc-x/ports', 'PUT', {
+          loaded: [both],
+          ports: [both, added],
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+        const [call] = lightsailMock.commandCalls(PutInstancePublicPortsCommand);
+        expect(call?.args[0].input.portInfos).toEqual([
+          keptRule,
+          { ...added, cidrListAliases: undefined },
+        ]);
+      },
+    );
 
     it.each([
       ['was closed', []],

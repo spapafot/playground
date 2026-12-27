@@ -10,14 +10,14 @@ import type { ReactNode } from 'react';
 import { RouterLink } from '../../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../../config';
 import { formatDateTime } from '../../../../../utils/format';
+import { ClampedText } from '../../../components/ClampedText';
 import { testResultLabel } from '../../safeguards-format';
 import { safeguardsPaths } from '../../safeguards-paths';
+import { type PolicyBuilds, testRunBuildOf } from '../policy-builds';
 import { executionResult } from './policy-test-format';
 import type { PolicyTests, PolicyTestWithResult } from './policy-tests-types';
 
 export type PolicyTestAction = 'validate' | 'edit' | 'delete';
-
-const NO_BUILD_REASON = "Tests run on a completed build. Start a build on the policy's page.";
 
 function ExecutionResult({ test }: { test: PolicyTestWithResult }) {
   const status = executionResult(test.result);
@@ -26,13 +26,21 @@ function ExecutionResult({ test }: { test: PolicyTestWithResult }) {
 }
 
 function columnsOf(
-  canRun: boolean,
+  blockedReason: string | undefined,
   onAction: (action: PolicyTestAction, test: PolicyTestWithResult) => void,
 ): TableProps.ColumnDefinition<PolicyTestWithResult>[] {
   return [
     { id: 'id', header: 'Test ID', cell: (test) => test.id, isRowHeader: true },
-    { id: 'input', header: 'Input', cell: (test) => test.input ?? EMPTY_VALUE },
-    { id: 'output', header: 'Output', cell: (test) => test.output || EMPTY_VALUE },
+    {
+      id: 'input',
+      header: 'Input',
+      cell: (test) => <ClampedText>{test.input ?? EMPTY_VALUE}</ClampedText>,
+    },
+    {
+      id: 'output',
+      header: 'Output',
+      cell: (test) => <ClampedText>{test.output || EMPTY_VALUE}</ClampedText>,
+    },
     {
       id: 'expectedResult',
       header: 'Expected result',
@@ -65,8 +73,8 @@ function columnsOf(
             {
               id: 'validate',
               text: 'Validate',
-              disabled: !canRun,
-              disabledReason: NO_BUILD_REASON,
+              disabled: blockedReason !== undefined,
+              disabledReason: blockedReason,
             },
             { id: 'edit', text: 'Edit' },
             { id: 'delete', text: 'Delete' },
@@ -78,10 +86,36 @@ function columnsOf(
   ];
 }
 
+/** Which build the results are from, and why no test can run now. */
+function BuildDescription({
+  policyId,
+  resultsBuildId,
+  blockedReason,
+}: {
+  policyId: string;
+  resultsBuildId: string | null;
+  blockedReason: string | undefined;
+}) {
+  if (!resultsBuildId) return blockedReason;
+  const link = (
+    <RouterLink href={safeguardsPaths.policyBuild(policyId, resultsBuildId)}>
+      {resultsBuildId}
+    </RouterLink>
+  );
+  return blockedReason ? (
+    <>
+      {blockedReason} The results are those of build {link}.
+    </>
+  ) : (
+    <>Tests run on the latest completed build, {link}.</>
+  );
+}
+
 interface PolicyTestsTableProps {
   policyId: string;
+  builds: PolicyBuilds;
+  /** Undefined while the builds or the tests are read. */
   data: PolicyTests | undefined;
-  isLoading: boolean;
   isStartingRun: boolean;
   /** "Generate", which has its own state. */
   generateButton: ReactNode;
@@ -93,8 +127,8 @@ interface PolicyTestsTableProps {
 /** The policy's tests with the results of their last run; built without a capture. */
 export function PolicyTestsTable({
   policyId,
+  builds,
   data,
-  isLoading,
   isStartingRun,
   generateButton,
   onAdd,
@@ -102,37 +136,33 @@ export function PolicyTestsTable({
   onAction,
 }: PolicyTestsTableProps) {
   const tests = data?.tests ?? [];
-  const buildWorkflowId = data?.buildWorkflowId;
+  const { blockedReason } = testRunBuildOf(builds);
   return (
     <Table
       items={tests}
-      columnDefinitions={columnsOf(Boolean(buildWorkflowId), onAction)}
+      columnDefinitions={columnsOf(blockedReason, onAction)}
       trackBy="id"
       wrapLines
-      loading={isLoading}
+      loading={!data}
       loadingText="Loading tests"
       ariaLabels={{ tableLabel: 'Tests' }}
       header={
         <Header
           counter={`(${tests.length})`}
           description={
-            buildWorkflowId ? (
-              <>
-                Tests run on the latest completed build,{' '}
-                <RouterLink href={safeguardsPaths.policyBuild(policyId, buildWorkflowId)}>
-                  {buildWorkflowId}
-                </RouterLink>
-                .
-              </>
-            ) : (
-              NO_BUILD_REASON
+            data && (
+              <BuildDescription
+                policyId={policyId}
+                resultsBuildId={data.buildWorkflowId}
+                blockedReason={blockedReason}
+              />
             )
           }
           actions={
             <SpaceBetween direction="horizontal" size="xs">
               <Button
-                disabled={!buildWorkflowId || tests.length === 0}
-                disabledReason={buildWorkflowId ? 'The policy has no tests.' : NO_BUILD_REASON}
+                disabled={blockedReason !== undefined || tests.length === 0}
+                disabledReason={blockedReason ?? 'The policy has no tests.'}
                 loading={isStartingRun}
                 onClick={onRunAll}
               >

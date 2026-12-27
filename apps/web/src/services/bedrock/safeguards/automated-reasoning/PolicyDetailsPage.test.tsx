@@ -16,6 +16,7 @@ import {
   POLICY_API,
   POLICY_ID,
   WORKFLOW_ID,
+  buildResults,
   buildWorkflow,
   definition,
   policySummary,
@@ -30,6 +31,7 @@ function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${POLICY_API}`]: { body: { policy: policySummary() } },
     [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow()] } },
+    [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: { body: { results: buildResults() } },
     [`GET ${POLICY_API}/definition`]: { body: { definition: definition() } },
     [`GET ${VERSIONS_API}`]: { body: { versions: [policyVersion('1')] } },
     [`${POLICY_API}/tags`]: { body: { tags: {} } },
@@ -59,6 +61,31 @@ describe('PolicyDetailsPage', () => {
     expect(screen.getByRole('cell', { name: 'FULL_TIME, PART_TIME' })).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'A00000000001' })).toBeInTheDocument();
     expect(await screen.findByRole('rowheader', { name: 'Version 1' })).toBeInTheDocument();
+  });
+
+  it('should not ask for a build when the last one has the stored definition', async () => {
+    // Arrange
+    const stored = definition();
+    const built = definition({
+      rules: stored.rules.map((rule) => ({ ...rule, alternateExpression: rule.expression })),
+    });
+    const fetchMock = mockDetailsApi({
+      [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: {
+        body: { results: buildResults({ definition: built }) },
+      },
+    });
+
+    // Act
+    renderApp(DETAILS_PATH);
+    await screen.findByRole('rowheader', { name: 'EmploymentType' });
+    await waitFor(() =>
+      expect(
+        getRequestBodies(fetchMock, 'GET', `${BUILDS_API}/${WORKFLOW_ID}/results`),
+      ).toHaveLength(1),
+    );
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Build definition' })).not.toBeInTheDocument();
   });
 
   it('should create a version from the definition hash it shows', async () => {
@@ -148,14 +175,46 @@ describe('PolicyDetailsPage', () => {
       expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([{ type: 'IMPORT_POLICY' }]);
     });
 
+    it('should say how to build the saved definition when another build runs', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let stored = definition();
+      mockDetailsApi({
+        [`GET ${DEFINITION_API}`]: () => ({ body: { definition: stored } }),
+        [`PUT ${DEFINITION_API}`]: () => {
+          stored = definition({ rules: [] });
+          return { status: 204 };
+        },
+        [`POST ${BUILDS_API}`]: {
+          status: 409,
+          body: errorBody('ResourceInUseException', 'Existing build workflow in progress.'),
+        },
+      });
+      renderApp(DETAILS_PATH);
+      const editor = await openEditor(user);
+      fireEvent.change(editor, { target: { value: JSON.stringify(EDITED) } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await screen.findByText(/^The definition of lc-policy was saved. Another build is running/),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText('The definition is newer than the last completed build'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Build definition' })).toBeEnabled();
+    });
+
     it('should say that the definition is saved when its build cannot start', async () => {
       // Arrange
       const user = userEvent.setup();
       mockDetailsApi({
         [`PUT ${DEFINITION_API}`]: { status: 204 },
         [`POST ${BUILDS_API}`]: {
-          status: 409,
-          body: errorBody('ResourceInUseException', 'Another build is running.'),
+          status: 400,
+          body: errorBody('ValidationException', 'Policy is not valid.'),
         },
       });
       renderApp(DETAILS_PATH);

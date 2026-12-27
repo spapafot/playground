@@ -15,8 +15,13 @@ function testPath(policyId: string, testId: string): string {
   return `${policyPath(policyId)}/tests/${encodeURIComponent(testId)}`;
 }
 
-export function listPolicyTests(policyId: string): Promise<PolicyTests> {
-  return request<PolicyTests>(`${policyPath(policyId)}/tests`);
+/** With the results on the given build. */
+export function listPolicyTests(
+  policyId: string,
+  buildWorkflowId: string | undefined,
+): Promise<PolicyTests> {
+  const query = buildWorkflowId ? `?${new URLSearchParams({ buildWorkflowId })}` : '';
+  return request<PolicyTests>(`${policyPath(policyId)}/tests${query}`);
 }
 
 export async function getPolicyTest(policyId: string, testId: string): Promise<PolicyTest> {

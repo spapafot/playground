@@ -2,11 +2,14 @@
 // Create Managed KB form (a new service role, the KB and its S3 data source), a sync and the data
 // source page with its sync history, adding and deleting a data source, editing the KB, its tags,
 // and deleting the KB from the list. Then the wizard for a KB with a vector store on Amazon S3
-// Vectors, its sync, the new index in Amazon S3 and the Test page. Needs the API, the web dev server and the emulator running.
+// Vectors, its sync, the new index in Amazon S3 and the Test page, then a custom data source with
+// single documents, and a KB on an OpenSearch Serverless collection that does not exist, whose failed
+// files the page has to name. Needs the API, the web dev server and the emulator running.
 // Everything it creates (KBs, roles, bucket, vector bucket) is deleted at the end.
 // Usage: node scripts/smoke/bedrock-knowledge-bases.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
+import { Buffer } from 'node:buffer';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +43,10 @@ const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const bucketName = `${NAME_PREFIX}-smoke-${suffix}`;
 const vectorKnowledgeBaseName = `${knowledgeBaseName}-vector`;
 const vectorRoleName = `${roleName}-vector`;
+const openSearchKnowledgeBaseName = `${knowledgeBaseName}-opensearch`;
+const MISSING_COLLECTION_ARN =
+  'arn:aws:aoss:us-east-1:000000000000:collection/lcmissing0collection';
+const customDataSourceName = `${NAME_PREFIX}-smoke-faq`;
 const EMBEDDING_MODEL = /Titan Text Embeddings V2/;
 
 const problems = [];
@@ -50,6 +57,7 @@ let screenshotIndex = 0;
 let knowledgeBaseId = '';
 let vectorKnowledgeBaseId = '';
 let vectorStore = null;
+let openSearchKnowledgeBaseId = '';
 
 function log(message) {
   console.log(`[bedrock-knowledge-bases smoke] ${message}`);
@@ -248,7 +256,8 @@ async function addAndDeleteDataSource(page) {
 
 async function editKnowledgeBase(page) {
   log('Edit Knowledge Base');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The data source table has an Edit too
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Edit Knowledge Base' }).waitFor();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Edited by the smoke test');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -396,6 +405,167 @@ async function testKnowledgeBase(page) {
   await screenshot(page, 'test-response');
 }
 
+async function editDataSource(page) {
+  log('Edit data source');
+  const name = `${vectorKnowledgeBaseName}-data-source`;
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`,
+    page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }),
+  );
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  // The page header's Edit is the first, the data source table's the second
+  await page.getByRole('button', { name: 'Edit', exact: true }).nth(1).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit data source' }).waitFor();
+  await expectTitle(page, `Edit | ${name} | Knowledge Base | Amazon Bedrock`);
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/`);
+  await page.getByRole('radio', { name: /^Foundation models as a parser/ }).check();
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog
+    .getByRole('option', { name: /Nova Lite/ })
+    .first()
+    .click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await screenshot(page, 'edit-data-source');
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(
+    page,
+    `Data source ${name} updated. Sync it to apply the change to its documents.`,
+  );
+  await page.getByText('Foundation models as a parser (Nova Lite)').waitFor();
+  await page.getByText('Available', { exact: true }).waitFor();
+  // The chunking can't be changed, and a save must not lose it
+  await page
+    .getByText('Hierarchical chunking (parent 1500, child 300, overlap 60 tokens)')
+    .waitFor();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expectFlash(page, `Sync started for ${name}.`);
+}
+
+async function addDocuments(page) {
+  log('Custom data source');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}/data-sources/create`,
+    page.getByRole('heading', { level: 1, name: 'Add data source' }),
+  );
+  await page.getByRole('radio', { name: 'Custom', exact: true }).check();
+  await page.getByRole('textbox', { name: 'Data source name' }).fill(customDataSourceName);
+  await screenshot(page, 'custom-data-source');
+  await page.getByRole('button', { name: 'Add data source' }).click();
+  await expectFlash(page, `Data source ${customDataSourceName} added.`);
+  await page.getByRole('link', { name: customDataSourceName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: customDataSourceName }).waitFor();
+  await page.getByText('No documents', { exact: true }).waitFor();
+
+  log('Add documents directly');
+  await page.getByRole('button', { name: 'Add documents' }).click();
+  await page.getByRole('menuitem', { name: 'Add documents directly' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add documents directly' }).waitFor();
+  await page.getByRole('textbox', { name: 'Document identifier' }).fill('whales');
+  await page.getByRole('radio', { name: 'Add document inline' }).check();
+  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Whales sing songs.');
+  await page.getByRole('button', { name: 'Add another document' }).click();
+  await page.getByRole('textbox', { name: 'Document identifier' }).last().fill('dogs');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'dogs.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from('<p>Dogs</p>'),
+  });
+  await screenshot(page, 'add-documents');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, '2 documents are being added.');
+  const table = page.getByRole('table', { name: 'Documents' });
+  const rowOf = (id) => table.getByRole('row').filter({ hasText: id });
+  await rowOf('whales').getByText('Indexed').waitFor();
+  await rowOf('dogs').getByText('Indexed').waitFor();
+
+  log('Add S3 documents');
+  await page.getByRole('button', { name: 'Add documents' }).click();
+  await page.getByRole('menuitem', { name: 'Add S3 documents' }).click();
+  await page.getByRole('textbox', { name: 'Document identifier' }).fill('leave');
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/leave.txt`);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, '1 document is being added.');
+  await rowOf('leave').getByText('Indexed').waitFor();
+  await screenshot(page, 'documents');
+
+  log('Find and delete a document');
+  const dataSourceUrl = page.url();
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}/test`,
+    page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }),
+  );
+  await page.getByRole('textbox', { name: 'Enter your message here' }).fill('whales sing songs');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Whales sing songs.' }).first().waitFor();
+  await openPage(page, dataSourceUrl, page.getByRole('checkbox', { name: 'Select whales' }));
+  await page.getByRole('checkbox', { name: 'Select whales' }).check();
+  await page.getByRole('button', { name: 'Delete document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete document' });
+  await dialog.getByRole('textbox').fill('delete');
+  await screenshot(page, 'delete-document');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, 'Deleting document whales.');
+  await rowOf('whales').waitFor({ state: 'detached' });
+}
+
+async function openSearchKnowledgeBase(page) {
+  log('Create a KB on an OpenSearch Serverless collection that does not exist');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/create-knowledge-base-vector-store`,
+    page.getByRole('textbox', { name: 'KB name' }),
+  );
+  await page.getByRole('textbox', { name: 'KB name' }).fill(openSearchKnowledgeBaseName);
+  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('button', { name: /Choose a service role/ }).click();
+  await page.getByRole('option', { name: new RegExp(`${vectorRoleName}`) }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/`);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: EMBEDDING_MODEL }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+
+  await page.getByRole('radio', { name: /Use an existing vector store/ }).check();
+  await page.getByRole('button', { name: /^Vector store type.*Amazon S3 Vectors/ }).click();
+  await page.getByRole('option', { name: /Amazon OpenSearch Serverless/ }).click();
+  const fields = {
+    'Collection ARN': MISSING_COLLECTION_ARN,
+    'Vector index name': 'docs-index',
+    'Vector field name': 'embeddings',
+    'Text field name': 'text',
+    'Bedrock-managed metadata field name': 'bedrock-metadata',
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    await page.getByRole('textbox', { name, exact: true }).fill(value);
+  }
+  await page.getByRole('button', { name: 'AWS CLI commands' }).click();
+  await page
+    .getByText(/create-index --id lcmissing0collection --index-name 'docs-index'/)
+    .waitFor();
+  await screenshot(page, 'opensearch-storage');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
+  await page.waitForURL(KNOWLEDGE_BASE_ID_IN_URL);
+  openSearchKnowledgeBaseId = KNOWLEDGE_BASE_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await page.getByText(MISSING_COLLECTION_ARN).waitFor();
+
+  const name = `${openSearchKnowledgeBaseName}-data-source`;
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await page.getByText('Files failed in the last sync').first().waitFor();
+  await page
+    .getByText(/could not be written to the vector store/)
+    .first()
+    .waitFor();
+  await screenshot(page, 'opensearch-failed-files');
+}
+
 async function deleteVectorKnowledgeBase() {
   if (vectorKnowledgeBaseId) {
     const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`;
@@ -412,6 +582,11 @@ async function deleteVectorKnowledgeBase() {
 }
 
 async function cleanUp() {
+  if (openSearchKnowledgeBaseId) {
+    const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${openSearchKnowledgeBaseId}`;
+    await fetch(knowledgeBasePath, { method: 'DELETE' });
+    log(`Cleaned up ${openSearchKnowledgeBaseId}`);
+  }
   if (knowledgeBaseId) {
     await fetch(`${API_URL}/bedrock/knowledge-bases/${knowledgeBaseId}`, { method: 'DELETE' });
     log(`Cleaned up ${knowledgeBaseId}`);
@@ -449,6 +624,9 @@ async function run() {
     await createVectorKnowledgeBase(page);
     await syncVectorKnowledgeBase(page);
     await testKnowledgeBase(page);
+    await editDataSource(page);
+    await addDocuments(page);
+    await openSearchKnowledgeBase(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

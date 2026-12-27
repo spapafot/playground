@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { collectionArnSchema } from './collection-arn.js';
 import {
   BEDROCK_SERVICE_PRINCIPAL,
   createServiceRole,
@@ -21,6 +22,7 @@ const createServiceRoleSchema = z.object({
     .string()
     .regex(/^[a-z0-9.-]+\.amazonaws\.com$/)
     .default(BEDROCK_SERVICE_PRINCIPAL),
+  collectionArn: collectionArnSchema.optional(),
 });
 
 /** What several areas' forms share: the model picker, the role picker and the S3 picker. */
@@ -32,8 +34,8 @@ export const createSharedRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/service-roles', async (c) => c.json({ roles: await listServiceRoles(context) }));
 
   routes.post('/service-roles', validate('json', createServiceRoleSchema), async (c) => {
-    const role = await createServiceRole(context, c.req.valid('json'));
-    return c.json({ role }, 201);
+    const { role, created } = await createServiceRole(context, c.req.valid('json'));
+    return c.json({ role, created }, 201);
   });
   routes.delete('/service-roles/:roleName', validate('param', roleNameParamSchema), async (c) => {
     await deleteServiceRole(context, c.req.valid('param').roleName);

@@ -1,5 +1,5 @@
+import { encodeUtf8Base64 } from '../../base64';
 import type { CreatePolicyInput, StartBuildInput } from '../safeguards-types';
-import { encodeUtf8Base64 } from './policy-form';
 
 const SAMPLE_NAME = 'Sample remote work policy';
 const SAMPLE_DOCUMENT_NAME = 'remote-work-policy.txt';

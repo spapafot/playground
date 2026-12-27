@@ -2,59 +2,37 @@ import Button from '@cloudscape-design/components/button';
 import { useState } from 'react';
 
 import { useReportError } from '../../../../../shell/notifications';
-import { useBuildWorkflows, usePolicy, useStartBuildWorkflow } from '../../safeguards-queries';
-import type { BuildWorkflow, Policy } from '../../safeguards-types';
+import type { PolicyBuilds } from '../policy-builds';
+import { SCENARIO_BUILD } from '../policy-builds';
 import { GenerateScenariosModal } from './GenerateScenariosModal';
+import { SCENARIOS_BLOCKED_REASON, useScenarioBuild } from './policy-tests-queries';
 import type { PolicyTest } from './policy-tests-types';
-
-const SCENARIO_BUILD = 'GENERATE_POLICY_SCENARIOS';
-
-/** The last build of scenarios, if the policy did not change after it. */
-function currentScenarioBuild(
-  builds: readonly BuildWorkflow[],
-  policy: Policy | undefined,
-): BuildWorkflow | undefined {
-  // The API lists the newest build first
-  const latest = builds.find(
-    ({ type, status }) => type === SCENARIO_BUILD && status === 'COMPLETED',
-  );
-  if (!latest?.createdAt || !policy?.updatedAt) return undefined;
-  return latest.createdAt >= policy.updatedAt ? latest : undefined;
-}
 
 interface GenerateScenariosButtonProps {
   policyId: string;
+  builds: PolicyBuilds;
   tests: readonly PolicyTest[];
 }
 
-/** "Generate": starts a build of scenarios, unless there is one of the policy as it is now. */
-export function GenerateScenariosButton({ policyId, tests }: GenerateScenariosButtonProps) {
+/** "Generate": opens the build with the scenarios of the policy as it is now. */
+export function GenerateScenariosButton({ policyId, builds, tests }: GenerateScenariosButtonProps) {
   const reportError = useReportError();
-  const policy = usePolicy(policyId);
-  const builds = useBuildWorkflows(policyId);
-  const startBuild = useStartBuildWorkflow();
+  const scenarioBuild = useScenarioBuild(policyId);
   const [openWorkflowId, setOpenWorkflowId] = useState<string>();
 
   function generate(): void {
-    const current = currentScenarioBuild(builds.data ?? [], policy.data);
-    if (current) {
-      setOpenWorkflowId(current.id);
-      return;
-    }
-    startBuild.mutate(
-      { policyId, build: { type: SCENARIO_BUILD } },
-      {
-        onSuccess: ({ id }) => setOpenWorkflowId(id),
-        onError: (error) => reportError(error, 'Failed to generate scenarios'),
-      },
-    );
+    scenarioBuild.mutate(undefined, {
+      onSuccess: setOpenWorkflowId,
+      onError: (error) => reportError(error, 'Failed to generate scenarios'),
+    });
   }
 
   return (
     <>
       <Button
-        disabled={policy.isPending || builds.isPending}
-        loading={startBuild.isPending}
+        disabled={builds.running !== undefined && builds.running.type !== SCENARIO_BUILD}
+        disabledReason={SCENARIOS_BLOCKED_REASON}
+        loading={scenarioBuild.isPending}
         onClick={generate}
       >
         Generate

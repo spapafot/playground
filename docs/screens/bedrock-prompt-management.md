@@ -60,16 +60,16 @@ A dialog:
 
 ## Left out
 
-| Console item                        | Why                                                                                   |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| Compare variants                    | Bedrock stores one variant; the replies to compare would all be the emulator's notice |
-| Reasoning, prompt caching           | No model runs in the emulator                                                         |
-| Configure tools                     | Tools of a prompt are shown and kept                                                  |
-| Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept                |
+| Console item                        | Why                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Compare variants                    | Not supported: the emulator runs no model, so every variant would get the same reply |
+| Reasoning, prompt caching           | No model runs in the emulator                                                        |
+| Configure tools                     | Tools of a prompt are shown and kept                                                 |
+| Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept               |
 
 ## Emulator behaviour
 
-- The test reply is the fixed notice "No language model runs in this emulator", with real token counts.
+- The test reply is the fixed notice "No language model runs in this emulator". The emulator estimates the token counts.
 - `Converse` with a prompt ARN as the model answers 404, so the test window sends the text of the prompt instead.
 - A prompt has at most one variant. Two prompts can have the same name.
 - Numbers are kept in single precision: a Top P of 0.9 comes back as 0.8999999761581421. Playground rounds it for display and sends it back unrounded when it was not changed.

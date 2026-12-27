@@ -7,10 +7,11 @@ import type { ReactNode } from 'react';
 
 import { EMPTY_VALUE } from '../../../../config';
 import { formatModelSelection } from '../../components/model-selection';
-import { formatDataDeletionPolicy } from '../knowledge-bases-format';
+import { formatDataDeletionPolicy, formatDataSourceType } from '../knowledge-bases-format';
 import { formatChunking, toChunkingSettings } from './chunking-form';
 import { type DataSourceDraft, formatParser } from './data-source-form';
-import { VECTOR_KB_STEP, type VectorKnowledgeBaseValues } from './vector-kb-form';
+import { trimOpenSearchStore } from './open-search-store';
+import { storeTypeOf, VECTOR_KB_STEP, type VectorKnowledgeBaseValues } from './vector-kb-form';
 
 interface ReviewSectionProps {
   title: string;
@@ -42,6 +43,17 @@ function parserText({ parser, parserModel }: DataSourceDraft): string {
 }
 
 function vectorStoreItems(values: VectorKnowledgeBaseValues) {
+  if (storeTypeOf(values) === 'OPENSEARCH_SERVERLESS') {
+    const store = trimOpenSearchStore(values.openSearchStore);
+    return [
+      { label: 'Vector store', value: 'Amazon OpenSearch Serverless' },
+      { label: 'Collection ARN', value: store.collectionArn },
+      { label: 'Vector index name', value: store.indexName },
+      { label: 'Vector field name', value: store.vectorField },
+      { label: 'Text field name', value: store.textField },
+      { label: 'Bedrock-managed metadata field name', value: store.metadataField },
+    ];
+  }
   if (values.storeMethod === 'EXISTING') {
     return [
       { label: 'Vector store', value: 'Amazon S3 Vectors' },
@@ -82,7 +94,10 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
               { label: 'Knowledge Base description', value: values.description || EMPTY_VALUE },
               { label: 'Service role', value: role.mode === 'new' ? role.roleName : role.roleArn },
               { label: 'Knowledge base type', value: 'Knowledge base use vector store' },
-              { label: 'Data source type', value: 'Amazon S3' },
+              {
+                label: 'Data source type',
+                value: formatDataSourceType({ type: dataSource.type, s3Uri: null }),
+              },
               {
                 label: 'Tags',
                 value: tags.map(({ key, value }) => `${key}=${value}`).join(', ') || EMPTY_VALUE,
@@ -100,7 +115,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
             columns={3}
             items={[
               { label: 'Data source name', value: dataSource.name },
-              { label: 'S3 URI', value: dataSource.s3Uri },
+              ...(dataSource.type === 'S3' ? [{ label: 'S3 URI', value: dataSource.s3Uri }] : []),
               {
                 label: 'KMS key for transient data storage',
                 value: dataSource.usesOwnKey ? dataSource.kmsKeyArn : EMPTY_VALUE,

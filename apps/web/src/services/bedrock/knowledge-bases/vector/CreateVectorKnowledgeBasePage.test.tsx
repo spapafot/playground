@@ -12,9 +12,11 @@ import {
 import {
   countNewRoles,
   nameNewRole,
+  NEW_ROLE_ARN,
   NEW_ROLE_ROUTES,
 } from '../../components/bedrock-component-test-utils';
 import {
+  COLLECTION_ARN,
   dataSource,
   DATA_SOURCES_API,
   dataSourceWithSync,
@@ -91,6 +93,22 @@ async function selectExistingIndex(user: UserEvent): Promise<void> {
   await screen.findByText('Dimension of the index: 1536');
 }
 
+async function chooseOpenSearch(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('radio', { name: /Use an existing vector store/ }));
+  await user.click(screen.getByRole('button', { name: /^Vector store type.*Amazon S3 Vectors/ }));
+  await user.click(await screen.findByRole('option', { name: /Amazon OpenSearch Serverless/ }));
+  await screen.findByRole('textbox', { name: 'Collection ARN' });
+}
+
+function fillOpenSearchStore(): void {
+  // Pasted with spaces, which the form leaves out
+  fill('Collection ARN', ` ${COLLECTION_ARN} `);
+  fill('Vector index name', 'lc-index');
+  fill('Vector field name', 'embeddings');
+  fill('Text field name', 'text');
+  fill('Bedrock-managed metadata field name', 'bedrock-metadata');
+}
+
 describe('CreateVectorKnowledgeBasePage', () => {
   it('should create the role, the Knowledge Base with a new store and its data source', async () => {
     // Arrange
@@ -116,7 +134,40 @@ describe('CreateVectorKnowledgeBasePage', () => {
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
-      { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/', dataDeletionPolicy: 'DELETE' },
+      {
+        type: 'S3',
+        name: 'hr-docs-data-source',
+        s3Uri: 's3://lc-docs/',
+        dataDeletionPolicy: 'DELETE',
+      },
+    ]);
+  });
+
+  it('should create a custom data source without an S3 URI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    renderApp(CREATE_PATH);
+    await screen.findByRole('textbox', { name: 'KB name' });
+    fill('KB name', 'hr-docs');
+    await user.click(screen.getByRole('radio', { name: 'Custom' }));
+    await next(user);
+    await screen.findByRole('heading', { name: 'Data source: hr-docs-data-source' });
+    expect(screen.queryByRole('textbox', { name: 'S3 URI' })).not.toBeInTheDocument();
+    await next(user);
+    await screen.findByRole('button', { name: 'Select model' });
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+    expect(await screen.findByText('Custom')).toBeInTheDocument();
+    expect(screen.queryByText('S3 URI')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base hr-docs created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      { type: 'CUSTOM', name: 'hr-docs-data-source', dataDeletionPolicy: 'DELETE' },
     ]);
   });
 
@@ -143,6 +194,116 @@ describe('CreateVectorKnowledgeBasePage', () => {
         embeddingModelArn: TITAN_V1.modelArn,
         vectorStore: { method: 'EXISTING', indexArn: INDEX_ARN },
       },
+    ]);
+  });
+
+  it('should use the index of a collection and let the new role reach it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes(NEW_ROLE_ROUTES));
+    await openStorageStep(user, nameNewRole);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await chooseOpenSearch(user);
+    expect(screen.getByText(new RegExp(`lets the service role ${NEW_ROLE_ARN}`))).toBeVisible();
+    fillOpenSearchStore();
+    await next(user);
+    expect(await screen.findByText(COLLECTION_ARN)).toBeInTheDocument();
+    expect(screen.getByText('Amazon OpenSearch Serverless')).toBeInTheDocument();
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    await screen.findByText('Knowledge Base hr-docs created.');
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toEqual([
+      { roleName: 'lc-new-role', collectionArn: COLLECTION_ARN },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toMatchObject([
+      {
+        roleArn: NEW_ROLE_ARN,
+        embeddingDimensions: 1024,
+        vectorStore: {
+          method: 'OPENSEARCH_SERVERLESS',
+          collectionArn: COLLECTION_ARN,
+          indexName: 'lc-index',
+          vectorField: 'embeddings',
+          textField: 'text',
+          metadataField: 'bedrock-metadata',
+        },
+      },
+    ]);
+  });
+
+  it('should say what to check when Bedrock may not use the collection', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const refusal = 'The storage configuration is invalid... error message: Bad Authorization';
+    mockApi(
+      routes({
+        [`POST ${KB_API}`]: { status: 400, body: errorBody('ValidationException', refusal) },
+        ...NEW_ROLE_ROUTES,
+      }),
+    );
+    await openStorageStep(user, nameNewRole);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await chooseOpenSearch(user);
+    fillOpenSearchStore();
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    const messages = await screen.findAllByText(
+      `${refusal} - Check that the collection is active and that its data access policy names the service role.`,
+    );
+    expect(messages[0]).toBeInTheDocument();
+  });
+
+  it('should ask for the ARN of the collection and every name of its index', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await chooseOpenSearch(user);
+    fill('Collection ARN', 'my-collection');
+
+    // Act
+    await next(user);
+
+    // Assert
+    expect(
+      (await screen.findAllByText(/It ends with the ID of the collection/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole('textbox', { name: 'Vector index name' })).toBeInvalid();
+    expect(
+      screen.getByRole('textbox', { name: 'Bedrock-managed metadata field name' }),
+    ).toBeInvalid();
+    expect(screen.queryByRole('button', { name: 'Create Knowledge Base' })).not.toBeInTheDocument();
+  });
+
+  it('should make a new store on S3 Vectors after OpenSearch Serverless was chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await chooseOpenSearch(user);
+    await user.click(screen.getByRole('radio', { name: /Quick create a new vector store/ }));
+    expect(screen.queryByRole('textbox', { name: 'Collection ARN' })).not.toBeInTheDocument();
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    await screen.findByText('Knowledge Base hr-docs created.');
+    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toMatchObject([
+      { vectorStore: { method: 'QUICK_CREATE', dimension: 1024 } },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).not.toMatchObject([
+      { collectionArn: expect.anything() as unknown },
     ]);
   });
 

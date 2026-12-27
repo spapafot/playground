@@ -1,4 +1,5 @@
 import { type TagDraft } from '../../../../utils/tags';
+import { encodeBase64, encodeUtf8Base64 } from '../../base64';
 import { validateBedrockTags } from '../../components/bedrock-tags';
 import {
   DEFAULT_KMS_KEY,
@@ -16,13 +17,12 @@ export const MAX_POLICY_NAME_LENGTH = 256;
 export const MAX_POLICY_DESCRIPTION_LENGTH = 1024;
 export const MAX_SOURCE_DESCRIPTION_LENGTH = 4000;
 export const MAX_SOURCE_TEXT_LENGTH = 100_000;
-/** The API's limit on a build document (convention; the console's limit was not captured). */
-export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+/** Bedrock's limit on a build document. */
+export const MAX_DOCUMENT_BYTES = 5_000_000;
 /** The name Playground gives a document typed in as text. */
 export const TEXT_DOCUMENT_NAME = 'source-content.txt';
 
 const POLICY_NAME_PATTERN = /^[0-9a-zA-Z-_ ]+$/;
-const BASE64_CHUNK_SIZE = 0x8000;
 
 export type PolicySourceType = 'document' | 'import';
 export type DocumentInputType = 'file' | 'text';
@@ -111,7 +111,10 @@ export function validateDocumentSource(source: DocumentSourceValues): DocumentSo
   if (source.inputType === 'file') {
     if (!source.file) fileError = 'Choose a PDF or TXT file.';
     else if (!documentTypeOf(source.file)) fileError = 'Choose a .pdf or .txt file.';
-    else if (source.file.size > MAX_DOCUMENT_BYTES) fileError = 'The file can be up to 5 MB.';
+    else if (source.file.size === 0) fileError = 'The file is empty.';
+    else if (source.file.size > MAX_DOCUMENT_BYTES) {
+      fileError = 'The file can have up to 5,000,000 bytes.';
+    }
   } else if (!source.text.trim()) {
     textError = 'Enter the source content.';
   } else if (source.text.length > MAX_SOURCE_TEXT_LENGTH) {
@@ -160,19 +163,6 @@ export function hasCreatePolicyErrors(errors: CreatePolicyErrors): boolean {
     hasDocumentErrors(errors.document) ||
     hasAdvancedErrors(errors)
   );
-}
-
-/** Base64 of the bytes, in chunks so a large file does not overflow the call stack. */
-export function encodeBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let start = 0; start < bytes.length; start += BASE64_CHUNK_SIZE) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + BASE64_CHUNK_SIZE));
-  }
-  return btoa(binary);
-}
-
-export function encodeUtf8Base64(text: string): string {
-  return encodeBase64(new TextEncoder().encode(text));
 }
 
 /** The build document: the chosen file's bytes, or the typed text as a .txt file. */

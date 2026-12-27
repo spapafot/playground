@@ -3,7 +3,9 @@ import type {
   DataSourceWithSync,
   IngestionJob,
   KnowledgeBase,
+  KnowledgeBaseDocument,
   KnowledgeBaseSummary,
+  VectorStore,
 } from './knowledge-bases-types';
 
 export const KB_ID = 'KB12345678';
@@ -15,6 +17,17 @@ export const KB_DETAIL_API = `${KB_API}/${KB_ID}`;
 export const DATA_SOURCES_API = `${KB_DETAIL_API}/data-sources`;
 export const DATA_SOURCE_API = `${DATA_SOURCES_API}/${DS_ID}`;
 export const INGESTION_JOBS_API = `${DATA_SOURCE_API}/ingestion-jobs`;
+export const DOCUMENTS_API = `${DATA_SOURCE_API}/documents`;
+
+export const COLLECTION_ARN = 'arn:aws:aoss:us-east-1:000000000000:collection/abc123';
+
+export const OPEN_SEARCH_STORE: VectorStore = {
+  type: 'OPENSEARCH_SERVERLESS',
+  vectorBucketName: null,
+  indexName: 'lc-index',
+  collectionArn: COLLECTION_ARN,
+  fieldMapping: { vectorField: 'embeddings', textField: 'text', metadataField: 'metadata' },
+};
 
 export function knowledgeBaseSummary(
   overrides: Partial<KnowledgeBaseSummary> = {},
@@ -79,6 +92,18 @@ export function ingestionJob(overrides: Partial<IngestionJob> = {}): IngestionJo
   };
 }
 
+export function knowledgeBaseDocument(
+  overrides: Partial<KnowledgeBaseDocument> = {},
+): KnowledgeBaseDocument {
+  return {
+    id: 'faq',
+    status: 'INDEXED',
+    statusReason: null,
+    updatedAt: '2026-12-27T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
 export function dataSource(overrides: Partial<DataSource> = {}): DataSource {
   return {
     id: DS_ID,
@@ -88,6 +113,7 @@ export function dataSource(overrides: Partial<DataSource> = {}): DataSource {
     status: 'AVAILABLE',
     type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
     s3Uri: 's3://lc-docs/docs/',
+    bucketOwnerAccountId: null,
     dataDeletionPolicy: 'DELETE',
     chunking: null,
     parsing: null,

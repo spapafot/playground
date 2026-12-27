@@ -7,6 +7,7 @@ import {
   GetAutomatedReasoningPolicyBuildWorkflowResultAssetsCommand,
 } from '@aws-sdk/client-bedrock';
 import type { BedrockContext } from '../bedrock-context.js';
+import { refuseOldState } from '../shared/refuse-old-state.js';
 import {
   type PolicyDefinitionDto,
   resolvePolicyArn,
@@ -161,11 +162,16 @@ export async function deleteBuildWorkflow(
   { policyId, buildWorkflowId }: BuildReference,
   updatedAt: string,
 ): Promise<void> {
-  await context.bedrock().send(
-    new DeleteAutomatedReasoningPolicyBuildWorkflowCommand({
-      policyArn: await resolvePolicyArn(context, policyId),
-      buildWorkflowId,
-      lastUpdatedAt: new Date(updatedAt),
-    }),
+  const policyArn = await resolvePolicyArn(context, policyId);
+  await refuseOldState(
+    'The build changed since you opened this page. Nothing was deleted. The page shows it as it is now.',
+    () =>
+      context.bedrock().send(
+        new DeleteAutomatedReasoningPolicyBuildWorkflowCommand({
+          policyArn,
+          buildWorkflowId,
+          lastUpdatedAt: new Date(updatedAt),
+        }),
+      ),
   );
 }

@@ -6,13 +6,15 @@ import Textarea from '@cloudscape-design/components/textarea';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import type { ModelSelection } from '../../components/model-selection';
 import { ModelSelectField } from '../../components/ModelSelectField';
 import {
   canParse,
-  type DataSourceDraft,
-  type DataSourceErrors,
   formatParser,
+  isOfferedParser,
   type ParserChoice,
+  type ParserErrors,
+  type ParserInstructions,
 } from './data-source-form';
 
 const LABEL = 'Parsing strategy';
@@ -76,12 +78,34 @@ const PARSER_TILES = PARSERS.map(({ value, description, parsed, output }) => ({
 }));
 
 interface ParserFieldsProps {
-  value: DataSourceDraft;
-  errors: DataSourceErrors | null;
-  onChange: (changes: Partial<DataSourceDraft>) => void;
+  value: ParserInstructions;
+  /** The model of the foundation model parser. */
+  modelName: string | null;
+  /** The parser that an existing data source has, which may be one that is not offered. */
+  storedParser?: ParserChoice;
+  errors: ParserErrors | null;
+  onChange: (changes: Partial<ParserInstructions>) => void;
+  onModelChange: (model: ModelSelection) => void;
 }
 
-export function ParserFields({ value, errors, onChange }: ParserFieldsProps) {
+export function ParserFields({
+  value,
+  modelName,
+  storedParser = 'DEFAULT',
+  errors,
+  onChange,
+  onModelChange,
+}: ParserFieldsProps) {
+  const tiles = isOfferedParser(storedParser)
+    ? PARSER_TILES
+    : [
+        ...PARSER_TILES,
+        {
+          value: storedParser,
+          label: formatParser(storedParser),
+          description: 'The parser that this data source has now.',
+        },
+      ];
   return (
     <SpaceBetween size="m">
       <FormField
@@ -93,7 +117,7 @@ export function ParserFields({ value, errors, onChange }: ParserFieldsProps) {
         <Tiles
           columns={3}
           value={value.parser}
-          items={PARSER_TILES}
+          items={tiles}
           onChange={({ detail }) => onChange({ parser: detail.value as ParserChoice })}
         />
       </FormField>
@@ -104,11 +128,15 @@ export function ParserFields({ value, errors, onChange }: ParserFieldsProps) {
       {value.parser === 'BEDROCK_FOUNDATION_MODEL' && (
         <SpaceBetween size="m">
           <FormField label="Choose foundation model for parsing" errorText={errors?.parserModel}>
-            <ModelSelectField
-              value={value.parserModel}
-              filterModel={canParse}
-              onChange={(parserModel) => onChange({ parserModel })}
-            />
+            <SpaceBetween size="xs">
+              {modelName && <Box>{modelName}</Box>}
+              <ModelSelectField
+                value={null}
+                selectText={modelName ? 'Change' : undefined}
+                filterModel={canParse}
+                onChange={onModelChange}
+              />
+            </SpaceBetween>
           </FormField>
           <FormField
             stretch

@@ -30,6 +30,8 @@ import {
   dataSourceStatus,
   formatDataDeletionPolicy,
   formatDataSourceType,
+  hasSyncs,
+  MANAGED_CONNECTOR_TYPE,
   syncStatus,
 } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
@@ -41,6 +43,9 @@ import {
   useStopIngestionJob,
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
+import { DocumentsTable } from './documents/DocumentsTable';
+import { toSyncFailure } from './sync-failures';
+import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
 import { useModelName } from '../components/use-model-name';
@@ -183,12 +188,12 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
   );
 }
 
-/** A managed connector parses and chunks on its own, so only an S3 source has these. */
+/** A managed connector parses and chunks on its own, so it has none of these. */
 function ingestionItems(
   { type, chunking, parsing, kmsKeyArn }: DataSource,
   modelName: (modelIdentifier: string) => string,
 ) {
-  if (type !== 'S3') return [];
+  if (type === MANAGED_CONNECTOR_TYPE) return [];
   const parser = formatParser(parsing?.strategy);
   return [
     { label: 'Chunking strategy', value: formatChunking(chunking) },
@@ -249,6 +254,9 @@ function DataSourceOverview({
               EMPTY_VALUE
             ),
           },
+          ...(dataSource.bucketOwnerAccountId
+            ? [{ label: 'S3 bucket owner', value: dataSource.bucketOwnerAccountId }]
+            : []),
           {
             label: 'Data deletion policy',
             value: formatDataDeletionPolicy(dataSource.dataDeletionPolicy),
@@ -263,7 +271,14 @@ function DataSourceOverview({
   );
 }
 
-/** Data source details and sync history, built without a capture. */
+/** Bedrock takes and lists single documents of these two types only. */
+function hasDocuments(
+  dataSource: DataSource,
+): dataSource is DataSource & { type: 'CUSTOM' | 'S3' } {
+  return dataSource.type === 'CUSTOM' || dataSource.type === 'S3';
+}
+
+/** Data source details, documents and sync history, built without a capture. */
 export function DataSourceDetailsPage() {
   const { knowledgeBaseId = '', dataSourceId = '' } = useParams();
   const navigate = useNavigate();
@@ -293,7 +308,7 @@ export function DataSourceDetailsPage() {
   }
 
   const latestJob = jobs.data?.[0] ?? null;
-  const isSyncable = dataSource !== undefined && canSync(dataSource.status, latestJob);
+  const isSyncable = dataSource !== undefined && canSync(dataSource, latestJob);
 
   function sync(): void {
     if (!dataSource) return;
@@ -318,6 +333,7 @@ export function DataSourceDetailsPage() {
       );
     }
     if (isPending || !dataSource) return <LoadingState text="Loading data source" />;
+    const failure = toSyncFailure(dataSource, latestJob);
     return (
       <SpaceBetween size="l">
         {dataSource.failureReasons.length > 0 && (
@@ -325,11 +341,23 @@ export function DataSourceDetailsPage() {
             {dataSource.failureReasons.join(' ')}
           </Alert>
         )}
+        {failure && (
+          <SyncFailuresAlert
+            failures={[failure]}
+            vectorStore={knowledgeBase.data?.vectorStore ?? null}
+          />
+        )}
         <DataSourceOverview
           dataSource={dataSource}
           knowledgeBaseName={knowledgeBase.data?.name ?? knowledgeBaseId}
         />
-        <SyncHistory knowledgeBaseId={knowledgeBaseId} dataSourceId={dataSourceId} />
+        {hasSyncs(dataSource) && (
+          <SyncHistory knowledgeBaseId={knowledgeBaseId} dataSourceId={dataSourceId} />
+        )}
+        {/* The documents of a data source can't be read while it is being deleted */}
+        {hasDocuments(dataSource) && dataSource.status !== 'DELETING' && (
+          <DocumentsTable dataSource={dataSource} latestSync={latestJob} />
+        )}
       </SpaceBetween>
     );
   }
@@ -349,13 +377,23 @@ export function DataSourceDetailsPage() {
                   Delete
                 </Button>
                 <Button
-                  variant="primary"
-                  disabled={!isSyncable}
-                  loading={startSync.isPending}
-                  onClick={sync}
+                  disabled={dataSource.status === 'DELETING'}
+                  onClick={() =>
+                    navigate(knowledgeBasesPaths.editDataSource(knowledgeBaseId, dataSourceId))
+                  }
                 >
-                  Sync
+                  Edit
                 </Button>
+                {hasSyncs(dataSource) && (
+                  <Button
+                    variant="primary"
+                    disabled={!isSyncable}
+                    loading={startSync.isPending}
+                    onClick={sync}
+                  >
+                    Sync
+                  </Button>
+                )}
               </SpaceBetween>
             )
           }

@@ -993,6 +993,28 @@ describe('Bedrock safeguards routes', () => {
       expect(response.status).toBe(400);
       expect(bedrockMock.commandCalls(CreateAutomatedReasoningPolicyCommand)).toHaveLength(0);
     });
+
+    it('should name an unknown key of an imported definition and create nothing', async () => {
+      // Act
+      const response = await callRoute(routes, '/automated-reasoning-policies', 'POST', {
+        name: 'lc-policy',
+        policyDefinition: {
+          types: [{ name: 'Kind', values: [{ value: 'A', descripton: 'First' }] }],
+        },
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'policyDefinition.types.0.values.0: Unrecognized key: "descripton"',
+          },
+        },
+      });
+      expect(bedrockMock.commandCalls(CreateAutomatedReasoningPolicyCommand)).toHaveLength(0);
+    });
   });
 
   describe('PATCH /automated-reasoning-policies/:id', () => {
@@ -1111,6 +1133,29 @@ describe('Bedrock safeguards routes', () => {
         policyArn: POLICY_ARN,
         policyDefinition: definition,
       });
+    });
+
+    it('should name a misspelled key and save nothing', async () => {
+      // Arrange
+      const [rule] = definition.rules;
+
+      // Act
+      const response = await callRoute(routes, DEFINITION_PATH, 'PUT', {
+        definition: { rules: [{ ...rule, alternateExpresion: 'x is 2.' }] },
+        loaded,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'definition.rules.0: Unrecognized key: "alternateExpresion"',
+          },
+        },
+      });
+      expect(bedrockMock.commandCalls(UpdateAutomatedReasoningPolicyCommand)).toHaveLength(0);
     });
 
     it('should save nothing when the definition was changed elsewhere', async () => {
@@ -1418,6 +1463,25 @@ describe('Bedrock safeguards routes', () => {
       expect(response.status).toBe(409);
     });
 
+    it('should refuse a document that Bedrock finds too large', async () => {
+      // Arrange
+      const contentBase64 = Buffer.alloc(5_000_001, 'a').toString('base64');
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        { type: 'INGEST_CONTENT', document: { name: 'a.txt', contentType: 'txt', contentBase64 } },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(
+        bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand),
+      ).toHaveLength(0);
+    });
+
     it('should refuse a document type other than pdf or txt', async () => {
       // Act
       const response = await callRoute(
@@ -1542,6 +1606,12 @@ describe('Bedrock safeguards routes', () => {
 
       // Assert
       expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'ChangedSinceOpened',
+          message: expect.stringContaining('No version was created.') as string,
+        },
+      });
     });
 
     it('should refuse a value that is not a definition hash', async () => {

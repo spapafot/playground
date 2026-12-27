@@ -23,6 +23,13 @@ import {
   keyArnError,
   validateDataSource,
 } from './data-source-form';
+import {
+  EMPTY_OPEN_SEARCH_STORE,
+  type OpenSearchStoreDraft,
+  type OpenSearchStoreErrors,
+  trimOpenSearchStore,
+  validateOpenSearchStore,
+} from './open-search-store';
 
 /**
  * The embeddings models that Bedrock documents for a Knowledge Base, with the dimensions of their
@@ -37,7 +44,8 @@ const DIMENSIONS_OF_MODEL: Readonly<Record<string, readonly number[]>> = {
 
 export const VECTOR_KB_STEP = { details: 0, dataSource: 1, storage: 2, review: 3 } as const;
 
-export type VectorStoreMethod = VectorStoreInput['method'];
+export type VectorStoreMethod = 'QUICK_CREATE' | 'EXISTING';
+export type VectorStoreType = 'S3_VECTORS' | 'OPENSEARCH_SERVERLESS';
 
 export interface VectorKnowledgeBaseValues {
   name: string;
@@ -50,10 +58,13 @@ export interface VectorKnowledgeBaseValues {
   embeddingModel: ModelSelection | null;
   dimension: number | null;
   storeMethod: VectorStoreMethod;
+  /** Of the existing store. Read it with storeTypeOf: a new store is always S3 Vectors. */
+  existingStoreType: VectorStoreType;
   usesStoreKey: boolean;
   storeKeyArn: string;
   vectorBucketName: string | null;
   indexArn: string | null;
+  openSearchStore: OpenSearchStoreDraft;
 }
 
 export interface DetailsErrors {
@@ -68,6 +79,7 @@ export interface StorageErrors {
   storeKeyArn?: string;
   vectorBucketName?: string;
   indexArn?: string;
+  openSearchStore?: OpenSearchStoreErrors;
 }
 
 export function initialVectorKnowledgeBase(): VectorKnowledgeBaseValues {
@@ -83,10 +95,12 @@ export function initialVectorKnowledgeBase(): VectorKnowledgeBaseValues {
     embeddingModel: null,
     dimension: null,
     storeMethod: 'QUICK_CREATE',
+    existingStoreType: 'S3_VECTORS',
     usesStoreKey: false,
     storeKeyArn: '',
     vectorBucketName: null,
     indexArn: null,
+    openSearchStore: EMPTY_OPEN_SEARCH_STORE,
   };
 }
 
@@ -110,6 +124,16 @@ export function isEmbeddingModel({ modelId }: FoundationModel): boolean {
 
 export function dimensionsOf(model: ModelSelection | null): readonly number[] {
   return (model && DIMENSIONS_OF_MODEL[model.model.modelId]) ?? [];
+}
+
+export function storeTypeOf(values: VectorKnowledgeBaseValues): VectorStoreType {
+  return values.storeMethod === 'EXISTING' ? values.existingStoreType : 'S3_VECTORS';
+}
+
+/** The collection that a new service role has to reach, or null for another store. */
+export function collectionArnOf(values: VectorKnowledgeBaseValues): string | null {
+  if (storeTypeOf(values) !== 'OPENSEARCH_SERVERLESS') return null;
+  return values.openSearchStore.collectionArn.trim();
 }
 
 export function validateDetails(values: VectorKnowledgeBaseValues): DetailsErrors {
@@ -136,13 +160,20 @@ export function validateStorage(
   values: VectorKnowledgeBaseValues,
   indexDimension: number | null,
 ): StorageErrors {
-  const usesExisting = values.storeMethod === 'EXISTING';
+  const embeddingModel = values.embeddingModel ? undefined : 'Select an embeddings model.';
+  if (values.storeMethod === 'QUICK_CREATE') {
+    return {
+      embeddingModel,
+      storeKeyArn: values.usesStoreKey ? keyArnError(values.storeKeyArn) : undefined,
+    };
+  }
+  if (storeTypeOf(values) === 'OPENSEARCH_SERVERLESS') {
+    return { embeddingModel, openSearchStore: validateOpenSearchStore(values.openSearchStore) };
+  }
   return {
-    embeddingModel: values.embeddingModel ? undefined : 'Select an embeddings model.',
-    storeKeyArn: !usesExisting && values.usesStoreKey ? keyArnError(values.storeKeyArn) : undefined,
-    vectorBucketName:
-      usesExisting && !values.vectorBucketName ? 'Choose a vector bucket.' : undefined,
-    indexArn: usesExisting ? vectorIndexError(values, indexDimension) : undefined,
+    embeddingModel,
+    vectorBucketName: values.vectorBucketName ? undefined : 'Choose a vector bucket.',
+    indexArn: vectorIndexError(values, indexDimension),
   };
 }
 
@@ -172,13 +203,17 @@ export function firstInvalidStep(errors: VectorKnowledgeBaseErrors, end: number)
 }
 
 function toVectorStoreInput(values: VectorKnowledgeBaseValues): VectorStoreInput {
-  return values.storeMethod === 'EXISTING'
-    ? { method: 'EXISTING', indexArn: values.indexArn ?? '' }
-    : {
-        method: 'QUICK_CREATE',
-        dimension: values.dimension ?? 0,
-        kmsKeyArn: values.usesStoreKey ? values.storeKeyArn.trim() : undefined,
-      };
+  if (values.storeMethod === 'QUICK_CREATE') {
+    return {
+      method: 'QUICK_CREATE',
+      dimension: values.dimension ?? 0,
+      kmsKeyArn: values.usesStoreKey ? values.storeKeyArn.trim() : undefined,
+    };
+  }
+  if (storeTypeOf(values) === 'OPENSEARCH_SERVERLESS') {
+    return { method: 'OPENSEARCH_SERVERLESS', ...trimOpenSearchStore(values.openSearchStore) };
+  }
+  return { method: 'EXISTING', indexArn: values.indexArn ?? '' };
 }
 
 /** Call it with values that passed the validation. */

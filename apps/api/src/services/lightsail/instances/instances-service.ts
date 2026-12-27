@@ -496,11 +496,27 @@ function toRules(openings: readonly string[]): FirewallRule[] {
   return [...rules.values()];
 }
 
+function familyOf(opening: string): 'ipv4' | 'ipv6' {
+  const [, , , field] = JSON.parse(opening) as FirewallOpening;
+  return field === 'ipv6Cidrs' ? 'ipv6' : 'ipv4';
+}
+
 /** The rule of one firewall table that an opening is part of: IPv4 and IPv6 have their own. */
 function tableRuleOf(opening: string): string {
-  const [protocol, fromPort, toPort, field] = JSON.parse(opening) as FirewallOpening;
-  const family = field === 'ipv6Cidrs' ? 'ipv6' : 'ipv4';
-  return JSON.stringify([protocol, fromPort, toPort, family]);
+  const [protocol, fromPort, toPort] = JSON.parse(opening) as FirewallOpening;
+  return JSON.stringify([protocol, fromPort, toPort, familyOf(opening)]);
+}
+
+/**
+ * The stored openings that a save can send again. An instance keeps all its rules when it loses
+ * its IPv4 or IPv6 address, but then no save may name sources of that family.
+ */
+function openingsWithAddress(
+  openings: readonly string[],
+  ipAddressType: string | null,
+): readonly string[] {
+  if (ipAddressType !== 'ipv4' && ipAddressType !== 'ipv6') return openings;
+  return openings.filter((opening) => familyOf(opening) === ipAddressType);
 }
 
 /**
@@ -537,13 +553,18 @@ export async function putPublicPorts(
 ): Promise<void> {
   let rules = ports;
   if (loaded) {
+    const [stored, { ipAddressType }] = await Promise.all([
+      getPortStates(context, instanceName),
+      getInstance(context, instanceName),
+    ]);
     const edit = {
-      current: toOpenings(await getPortStates(context, instanceName)),
+      current: toOpenings(stored),
       loaded: toOpenings(loaded),
       desired: toOpenings(ports),
     };
     assertLoadedRules(instanceName, edit);
-    rules = toRules(applyListEdit(edit.current, edit.loaded, edit.desired));
+    const kept = openingsWithAddress(edit.current, ipAddressType);
+    rules = toRules(applyListEdit(kept, edit.loaded, edit.desired));
   }
   await context
     .lightsail()

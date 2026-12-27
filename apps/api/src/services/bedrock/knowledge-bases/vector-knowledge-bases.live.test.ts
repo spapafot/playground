@@ -1,10 +1,24 @@
-import { afterAll, expect, it } from 'vitest';
+import {
+  CreateDataSourceCommand,
+  type DataSource,
+  GetDataSourceCommand,
+} from '@aws-sdk/client-bedrock-agent';
+import { GetRolePolicyCommand } from '@aws-sdk/client-iam';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveBedrockContext } from '../bedrock-live-context.js';
+import type { DocumentDto } from './documents-service.js';
 import type {
   DataSourceDto,
   IngestionJobDto,
   KnowledgeBaseDto,
 } from './knowledge-bases-service.js';
+import {
+  allowLiveCollection,
+  createLiveCollection,
+  createLiveCollectionIndex,
+  deleteLiveCollection,
+} from './live-collection.js';
 import type { GeneratedResponseDto, RetrievedChunkDto } from './retrieval-service.js';
 
 const NAME_PREFIX = 'lc-br-vector';
@@ -86,6 +100,7 @@ afterAll(async () => {
 async function syncDocuments(knowledgeBaseId: string, bucketName: string, settings = {}) {
   const sourcesPath = `/api/bedrock/knowledge-bases/${knowledgeBaseId}/data-sources`;
   const added = await send(sourcesPath, 'POST', {
+    type: 'S3',
     name: 'docs',
     s3Uri: `s3://${bucketName}/docs/`,
     ...settings,
@@ -101,6 +116,21 @@ async function syncDocuments(knowledgeBaseId: string, bucketName: string, settin
     (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
   );
   return { dataSource, ingestionJobs };
+}
+
+/** A knowledge base with a new vector store, whose bucket and role have its name. */
+async function createVectorKnowledgeBase(name: string): Promise<KnowledgeBaseDto> {
+  await createBucket(name);
+  const created = await send('/api/bedrock/knowledge-bases', 'POST', {
+    type: 'VECTOR',
+    name,
+    roleArn: await createRole(`${name}-role`),
+    embeddingModelArn: MODEL_ARN,
+    vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+  });
+  const { knowledgeBase } = (await created.json()) as { knowledgeBase: KnowledgeBaseDto };
+  deleteWithStore(knowledgeBase);
+  return knowledgeBase;
 }
 
 describeLive('Bedrock knowledge bases with a vector store against the emulator', () => {
@@ -233,6 +263,304 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       expect(response.citations[0]?.sources[0]?.source).toBe(`s3://${name}/docs/cats.txt`);
       expect((await second.json()) as unknown).toMatchObject({
         response: { sessionId: response.sessionId },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should add documents to a custom data source, find them and delete them',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const knowledgeBase = await createVectorKnowledgeBase(name);
+      const path = `/api/bedrock/knowledge-bases/${knowledgeBase.id}`;
+      const added = await poll(
+        async () => send(`${path}/data-sources`, 'POST', { type: 'CUSTOM', name: 'faq' }),
+        ({ status }) => status === 201,
+      );
+      const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
+      const documentsPath = `${path}/data-sources/${dataSource.id}/documents`;
+      const readDocuments = () => readJson<{ documents: DocumentDto[] }>(documentsPath);
+
+      // Act
+      const refused = await send(documentsPath, 'POST', {
+        documents: [{ source: 'S3', id: 'gone', s3Uri: `s3://${name}/docs/none.txt` }],
+      });
+      const accepted = await send(documentsPath, 'POST', {
+        documents: [
+          { source: 'TEXT', id: 'whales', text: 'Whales sing songs under water.' },
+          {
+            source: 'FILE',
+            id: 'dogs',
+            mimeType: 'text/html',
+            contentBase64: Buffer.from('<p>Dogs bark.</p>').toString('base64'),
+          },
+          { source: 'S3', id: 'cats', s3Uri: `s3://${name}/docs/cats.txt` },
+        ],
+      });
+      const indexed = await poll(readDocuments, ({ documents }) =>
+        documents.every(({ status }) => status === 'INDEXED'),
+      );
+      const retrieved = await send(`${path}/retrieve`, 'POST', {
+        query: 'Which songs do whales sing?',
+        settings: {},
+      });
+      const deleted = await send(`${documentsPath}/delete`, 'POST', {
+        dataSourceType: 'CUSTOM',
+        ids: ['whales', 'dogs'],
+      });
+      const remaining = await poll(readDocuments, ({ documents }) => documents.length === 1);
+
+      // Assert
+      expect(dataSource).toMatchObject({ type: 'CUSTOM', s3Uri: null, status: 'AVAILABLE' });
+      expect(refused.status).toBe(400);
+      expect(accepted.status).toBe(201);
+      expect(indexed.documents.map(({ id }) => id)).toEqual(['cats', 'dogs', 'whales']);
+      const { chunks } = (await retrieved.json()) as { chunks: RetrievedChunkDto[] };
+      expect(chunks[0]).toMatchObject({
+        text: 'Whales sing songs under water.',
+        source: 'whales',
+      });
+      expect(deleted.status).toBe(204);
+      expect(remaining.documents).toMatchObject([{ id: 'cats', status: 'INDEXED' }]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should add and delete a single file of an Amazon S3 data source',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const knowledgeBase = await createVectorKnowledgeBase(name);
+      const { dataSource } = await syncDocuments(knowledgeBase.id, name);
+      const documentsPath = `/api/bedrock/knowledge-bases/${knowledgeBase.id}/data-sources/${dataSource.id}/documents`;
+      const s3Uri = `s3://${name}/docs/cats.txt`;
+      const readDocuments = () => readJson<{ documents: DocumentDto[] }>(documentsPath);
+      const synced = await readDocuments();
+
+      // Act
+      const deleted = await send(`${documentsPath}/delete`, 'POST', {
+        dataSourceType: 'S3',
+        ids: [s3Uri],
+      });
+      const emptied = await poll(readDocuments, ({ documents }) => documents.length === 0);
+      const accepted = await send(documentsPath, 'POST', { documents: [{ source: 'S3', s3Uri }] });
+      const added = await poll(readDocuments, ({ documents }) =>
+        documents.every(({ status }) => status === 'INDEXED'),
+      );
+
+      // Assert
+      expect(synced.documents).toMatchObject([{ id: s3Uri, status: 'INDEXED' }]);
+      expect(deleted.status).toBe(204);
+      expect(emptied.documents).toEqual([]);
+      expect(accepted.status).toBe(201);
+      expect(added.documents).toMatchObject([{ id: s3Uri, status: 'INDEXED' }]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should change one setting of a data source at a time and keep all others',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const { id: knowledgeBaseId } = await createVectorKnowledgeBase(name);
+      const agent = createLiveBedrockContext().agent();
+      const created = await agent.send(
+        new CreateDataSourceCommand({
+          knowledgeBaseId,
+          name: 'docs',
+          description: 'HR documents',
+          dataDeletionPolicy: 'RETAIN',
+          dataSourceConfiguration: {
+            type: 'S3',
+            s3Configuration: {
+              bucketArn: `arn:aws:s3:::${name}`,
+              inclusionPrefixes: ['docs/'],
+              bucketOwnerAccountId: '000000000000',
+            },
+          },
+          vectorIngestionConfiguration: {
+            chunkingConfiguration: {
+              chunkingStrategy: 'FIXED_SIZE',
+              fixedSizeChunkingConfiguration: { maxTokens: 200, overlapPercentage: 10 },
+            },
+            parsingConfiguration: {
+              parsingStrategy: 'BEDROCK_FOUNDATION_MODEL',
+              bedrockFoundationModelConfiguration: {
+                modelArn: TEXT_MODEL_ARN,
+                parsingPrompt: { parsingPromptText: 'Read the tables.' },
+                parsingModality: 'MULTIMODAL',
+              },
+            },
+          },
+        }),
+      );
+      const dataSourceId = created.dataSource?.dataSourceId ?? '';
+      const path = `/api/bedrock/knowledge-bases/${knowledgeBaseId}/data-sources/${dataSourceId}`;
+      async function readStored(): Promise<DataSource> {
+        const { dataSource } = await poll(
+          () => agent.send(new GetDataSourceCommand({ knowledgeBaseId, dataSourceId })),
+          (response) => response.dataSource?.status === 'AVAILABLE',
+        );
+        return { ...dataSource, updatedAt: undefined } as unknown as DataSource;
+      }
+      const before = await readStored();
+      const { dataSource: opened } = await readJson<{ dataSource: DataSourceDto }>(path);
+
+      // Act
+      const renamed = await send(path, 'PATCH', { name: 'hr-docs', description: '' });
+      const afterName = await readStored();
+      const moved = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/policies/`,
+        loaded: { s3Uri: opened.s3Uri },
+      });
+      const afterMove = await readStored();
+      const refused = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/old/`,
+        loaded: { s3Uri: opened.s3Uri },
+      });
+      const parsed = await send(path, 'PATCH', {
+        parsing: { ...opened.parsing, prompt: undefined },
+        loaded: { parsing: opened.parsing },
+      });
+      const afterPrompt = await readStored();
+
+      // Assert
+      expect([renamed, moved, refused, parsed].map(({ status }) => status)).toEqual([
+        200, 200, 409, 200,
+      ]);
+      expect(afterName).toEqual({ ...before, name: 'hr-docs', description: undefined });
+      expect(afterMove).toEqual({
+        ...afterName,
+        dataSourceConfiguration: {
+          type: 'S3',
+          s3Configuration: {
+            ...before.dataSourceConfiguration?.s3Configuration,
+            inclusionPrefixes: ['policies/'],
+          },
+        },
+      });
+      expect(afterPrompt).toEqual({
+        ...afterMove,
+        vectorIngestionConfiguration: {
+          ...before.vectorIngestionConfiguration,
+          parsingConfiguration: {
+            parsingStrategy: 'BEDROCK_FOUNDATION_MODEL',
+            bedrockFoundationModelConfiguration: {
+              modelArn: TEXT_MODEL_ARN,
+              parsingModality: 'MULTIMODAL',
+            },
+          },
+        },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describeLive('Bedrock knowledge bases on OpenSearch Serverless against the emulator', () => {
+  const context = createLiveBedrockContext();
+  const name = uniqueName('lc-br-os');
+  const roleName = `${name}-role`;
+  let collection = { id: '', arn: '' };
+  let roleArn = '';
+
+  beforeAll(async () => {
+    await createBucket(name);
+    collection = await createLiveCollection(context, name);
+    cleanups.push(() => deleteLiveCollection(context, name, collection.id));
+    const created = await send('/api/bedrock/service-roles', 'POST', {
+      roleName,
+      collectionArn: collection.arn,
+    });
+    cleanups.push(async () =>
+      app.request(`/api/bedrock/service-roles/${roleName}`, { method: 'DELETE' }),
+    );
+    roleArn = ((await created.json()) as { role: { arn: string } }).role.arn;
+  }, TEST_TIMEOUT_MS);
+
+  function create(knowledgeBaseName: string, indexName: string) {
+    return send('/api/bedrock/knowledge-bases', 'POST', {
+      type: 'VECTOR',
+      name: knowledgeBaseName,
+      roleArn,
+      embeddingModelArn: MODEL_ARN,
+      vectorStore: {
+        method: 'OPENSEARCH_SERVERLESS',
+        collectionArn: collection.arn,
+        indexName,
+        vectorField: 'embeddings',
+        textField: 'text',
+        metadataField: 'bedrock-metadata',
+      },
+    });
+  }
+
+  async function createOnCollection(suffix: string, indexName: string): Promise<KnowledgeBaseDto> {
+    const response = await create(`${name}-${suffix}`, indexName);
+    const { knowledgeBase } = (await response.json()) as { knowledgeBase: KnowledgeBaseDto };
+    cleanups.push(async () => send(`/api/bedrock/knowledge-bases/${knowledgeBase.id}`, 'DELETE'));
+    return knowledgeBase;
+  }
+
+  it(
+    'should need the data access policy, write the files to the index and name failed ones',
+    async () => {
+      // Arrange
+      const refused = await create(`${name}-refused`, 'lc-index');
+      await createLiveCollectionIndex(context, collection.id, 'lc-index', 1024);
+      await allowLiveCollection(context, name, roleArn);
+
+      // Act
+      const permissions = await context.iam().send(
+        new GetRolePolicyCommand({
+          RoleName: roleName,
+          PolicyName: `AmazonBedrockOSSPolicyForKnowledgeBase_${collection.id}`,
+        }),
+      );
+      const good = await createOnCollection('good', 'lc-index');
+      const synced = await syncDocuments(good.id, name);
+      const renamed = await send(`/api/bedrock/knowledge-bases/${good.id}`, 'PATCH', {
+        description: 'Edited',
+      });
+      const found = await send(`/api/bedrock/knowledge-bases/${good.id}/retrieve`, 'POST', {
+        query: 'cats sleep',
+      });
+      const noIndex = await createOnCollection('no-index', 'lc-missing');
+      const failed = await syncDocuments(noIndex.id, name);
+
+      // Assert
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain('status code: 403');
+      expect(decodeURIComponent(permissions.PolicyDocument ?? '')).toContain(collection.arn);
+      expect(good.vectorStore).toEqual({
+        type: 'OPENSEARCH_SERVERLESS',
+        vectorBucketName: null,
+        indexName: 'lc-index',
+        collectionArn: collection.arn,
+        fieldMapping: {
+          vectorField: 'embeddings',
+          textField: 'text',
+          metadataField: 'bedrock-metadata',
+        },
+      });
+      expect(synced.ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { newDocumentsIndexed: 1, documentsFailed: 0 },
+      });
+      expect(await renamed.json()).toMatchObject({
+        knowledgeBase: { description: 'Edited', vectorStore: good.vectorStore },
+      });
+      expect(((await found.json()) as { chunks: RetrievedChunkDto[] }).chunks[0]?.text).toBe(
+        DOCUMENT_TEXT,
+      );
+      expect(failed.ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { documentsFailed: 1 },
+        failureReasons: [expect.stringContaining('could not be written to the vector store')],
       });
     },
     TEST_TIMEOUT_MS,

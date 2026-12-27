@@ -35,6 +35,7 @@ import {
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBase, useUpdateKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
+import { withCollectionHint } from './vector/open-search-store';
 
 function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
   const navigate = useNavigate();
@@ -65,6 +66,8 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
   const shown = hasSubmitted ? errors : null;
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBase.id);
 
+  const collectionArn = knowledgeBase.vectorStore?.collectionArn;
+
   const saving = useMutation<KnowledgeBase, ApiError>({
     mutationFn: () => {
       const save = (roleArn: string) =>
@@ -74,7 +77,9 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
         });
       return isSameRole
         ? save(opened.roleArn)
-        : saveWithServiceRole(role, BEDROCK_SERVICE_ID, save);
+        : saveWithServiceRole(role, BEDROCK_SERVICE_ID, save, {
+            details: collectionArn ? { collectionArn } : {},
+          });
     },
   });
 
@@ -98,7 +103,7 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit Knowledge Base</Header>}
-        errorText={saving.error?.message}
+        errorText={withCollectionHint(saving.error?.message)}
         actions={
           <FormActions
             submitLabel="Save changes"

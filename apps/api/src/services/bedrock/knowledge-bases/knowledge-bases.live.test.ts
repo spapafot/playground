@@ -188,6 +188,7 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
 
       // Act
       const createResponse = await sendJson(dataSourcesPath, 'POST', {
+        type: 'S3',
         name: `${name}-data-source`,
         s3Uri: `s3://${name}/docs/`,
       });

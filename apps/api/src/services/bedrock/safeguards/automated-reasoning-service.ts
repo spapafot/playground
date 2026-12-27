@@ -28,6 +28,7 @@ import {
   type TagMap,
   toBedrockTags,
 } from '../shared/bedrock-tags.js';
+import { refuseOldState } from '../shared/refuse-old-state.js';
 import { textOrNull, toIsoString } from './safeguards-format.js';
 
 const DRAFT_VERSION = 'DRAFT';
@@ -260,11 +261,6 @@ export async function getPolicyDefinition(
   );
 }
 
-/**
- * Changes the name or the description that the input names. UpdateAutomatedReasoningPolicy requires
- * the definition, so the DRAFT's is sent back as is, and it keeps a name or a description that is
- * left out.
- */
 /** Replaces the whole definition of the DRAFT; `loaded` is the one that the page was opened with. */
 export async function updatePolicyDefinition(
   context: BedrockContext,
@@ -280,6 +276,11 @@ export async function updatePolicyDefinition(
     .send(new UpdateAutomatedReasoningPolicyCommand({ policyArn, policyDefinition: definition }));
 }
 
+/**
+ * Changes the name or the description that the input names. UpdateAutomatedReasoningPolicy requires
+ * the definition, so the DRAFT's is sent back as is, and it keeps a name or a description that is
+ * left out.
+ */
 export async function updatePolicy(
   context: BedrockContext,
   identifier: string,
@@ -428,11 +429,15 @@ export async function createPolicyVersion(
   definitionHash: string,
 ): Promise<PolicyDto> {
   const policyArn = await resolvePolicyArn(context, identifier);
-  const response = await context.bedrock().send(
-    new CreateAutomatedReasoningPolicyVersionCommand({
-      policyArn,
-      lastUpdatedDefinitionHash: definitionHash,
-    }),
+  const response = await refuseOldState(
+    'The definition changed since you opened this page. No version was created. The page shows the definition as it is now.',
+    () =>
+      context.bedrock().send(
+        new CreateAutomatedReasoningPolicyVersionCommand({
+          policyArn,
+          lastUpdatedDefinitionHash: definitionHash,
+        }),
+      ),
   );
   return readBack('The version was created', () =>
     getPolicyByArn(context, response.policyArn ?? ''),

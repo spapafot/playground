@@ -230,6 +230,58 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(dualStack).toEqual(['dualstack', true, true]);
   });
 
+  it('should change the firewall after the instance lost its IPv6 or its IPv4 address', async () => {
+    // Arrange: a new instance opens 22 and 80 for both families
+    const name = uniqueName(NAME_PREFIX);
+    await createInstance({
+      instanceNames: [name],
+      availabilityZone: 'us-east-1a',
+      blueprintId: 'debian_12',
+      bundleId: 'nano_3_0',
+    });
+    await waitForState(name, 'running');
+    const readRules = async () =>
+      (await readJson<{ ports: FirewallRuleState[] }>(`/instances/${name}/ports`)).ports.map(
+        (rule) => ({ ...rule, state: undefined }),
+      );
+    const changeType = (ipAddressType: string) =>
+      send(`/instances/${name}/ip-address-type`, 'PUT', { ipAddressType });
+    const open = async (sources: Record<string, string[]>) => {
+      const loaded = await readRules();
+      const added = { protocol: 'tcp', fromPort: 443, toPort: 443, ...sources };
+      const { status } = await send(`/instances/${name}/ports`, 'PUT', {
+        ports: [...loaded, added],
+        loaded,
+      });
+      const ports = (await readRules()).map((rule) => [
+        rule.fromPort,
+        rule.cidrs.length + rule.cidrListAliases.length > 0,
+        rule.ipv6Cidrs.length > 0,
+      ]);
+      return { status, ports };
+    };
+    const connectRule = { cidrs: ['0.0.0.0/0'], cidrListAliases: ['lightsail-connect'] };
+
+    // Act
+    await changeType('ipv4');
+    const withoutIpv6 = await open(connectRule);
+    await changeType('dualstack');
+    await open({ ipv6Cidrs: ['::/0'] });
+    await changeType('ipv6');
+    const withoutIpv4 = await open({ ipv6Cidrs: ['2001:db8::/32'] });
+
+    // Assert
+    expect(withoutIpv6).toEqual({
+      status: 204,
+      ports: [
+        [22, true, false],
+        [80, true, false],
+        [443, true, false],
+      ],
+    });
+    expect(withoutIpv4).toEqual({ status: 204, ports: [[443, false, true]] });
+  });
+
   it('should replace the firewall, read access details and switch automatic snapshots', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
