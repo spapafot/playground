@@ -5,14 +5,14 @@ import {
   CreateUserPoolCommand,
   CreateUserPoolDomainCommand,
   DeleteUserPoolCommand,
+  DeleteUserPoolDomainCommand,
   GetProvisionedLimitCommand,
   ListTagsForResourceCommand,
   paginateListUserPools,
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import type { WAFV2Client } from '@aws-sdk/client-wafv2';
-import { deleteWithoutWebAcl } from '../../ec2/load-balancers/web-acls.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { diffTags } from '../../shared/tags.js';
 import { getUserPoolArn } from '../user-pool-arn.js';
 import type { DeletionProtection, UserPoolSummary, UserPoolTier } from '../user-pool-mappers.js';
@@ -67,19 +67,6 @@ export async function listUserPools(
     pools.push(...(page.UserPools ?? []).map(toUserPoolSummary));
   }
   return pools;
-}
-
-/** The emulator deletes the pool's domain, clients and users with it. */
-/** Takes the web ACL off first: the emulator keeps the association of a deleted user pool. */
-export async function deleteUserPool(
-  client: CognitoIdentityProviderClient,
-  wafv2: WAFV2Client,
-  userPoolId: string,
-): Promise<void> {
-  const userPoolArn = await getUserPoolArn(client, userPoolId);
-  await deleteWithoutWebAcl(wafv2, userPoolArn, () =>
-    client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId })),
-  );
 }
 
 export async function renameUserPool(
@@ -182,28 +169,39 @@ async function createPoolResources(
   };
 }
 
+/** Its domain goes first: Cognito refuses to delete a pool that has one. */
+async function deleteNewPool(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  domainPrefix: string,
+): Promise<void> {
+  await client
+    .send(new DeleteUserPoolDomainCommand({ UserPoolId: userPoolId, Domain: domainPrefix }))
+    // The step that failed can be the one that creates the domain
+    .catch(() => undefined);
+  await client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }));
+}
+
 /**
  * "Set up resources for your application": a user pool, its prefix domain with managed login,
  * and the app client (with a resource server for machine-to-machine). When a later step fails
- * the pool is deleted again, which takes its domain and resource server with it, so a failed
- * wizard leaves nothing behind.
+ * the pool is deleted again, which takes its resource server with it, so a failed wizard leaves
+ * nothing behind.
  */
 export async function setUpApplication(
   client: CognitoIdentityProviderClient,
   input: SetupInput,
   names: SetupNames,
 ): Promise<SetupResult> {
-  const { UserPool } = await client.send(
-    new CreateUserPoolCommand(toCreateUserPoolInput(input, names.poolName)),
-  );
-  const userPoolId = UserPool?.Id;
-  if (!userPoolId) throw new Error('CreateUserPool returned no pool ID.');
-  try {
+  const leftoverText = `The new user pool "${names.poolName}" could not be deleted again.`;
+  return withReportedRollback(leftoverText, async (onFailure) => {
+    const { UserPool } = await client.send(
+      new CreateUserPoolCommand(toCreateUserPoolInput(input, names.poolName)),
+    );
+    const userPoolId = UserPool?.Id;
+    if (!userPoolId) throw new Error('CreateUserPool returned no pool ID.');
+    onFailure(() => deleteNewPool(client, userPoolId, names.domainPrefix));
     const appClient = await createPoolResources(client, userPoolId, input, names);
     return { userPool: { id: userPoolId, name: UserPool.Name ?? names.poolName }, appClient };
-  } catch (error) {
-    // The step's own error is what the user needs; a failed clean-up must not replace it
-    await client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId })).catch(() => undefined);
-    throw error;
-  }
+  });
 }

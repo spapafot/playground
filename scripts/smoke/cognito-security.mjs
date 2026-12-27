@@ -225,6 +225,8 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
 }
 
 async function cleanUp() {
+  // Cognito keeps a pool that has a domain, and the setup made one
+  await api('DELETE', `/cognito/user-pools/${ids.pool}/domain`);
   // Deleting the pool takes the web ACL off it, so the web ACL can be deleted too
   await api('DELETE', `/cognito/user-pools/${ids.pool}`);
   if (ids.webAcl) {

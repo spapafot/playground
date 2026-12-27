@@ -10,8 +10,8 @@ import {
   SIGN_IN_IDENTIFIERS,
   STANDARD_ATTRIBUTES,
 } from './pool-setup.js';
+import { deleteUserPool } from './delete-user-pool.js';
 import {
-  deleteUserPool,
   getProvisionedLimit,
   listUserPools,
   listUserPoolTags,
@@ -60,6 +60,10 @@ const setupSchema = z
   });
 
 const renameSchema = z.object({ name: nameSchema });
+/** The domains that the user agreed to delete with the pool, one parameter for each. */
+const deleteQuerySchema = z.object({
+  domain: z.union([z.string().transform((domain) => [domain]), z.array(z.string())]).default([]),
+});
 const featurePlanSchema = z.object({ tier: z.enum(['ESSENTIALS', 'PLUS']) });
 const deletionProtectionSchema = z.object({
   deletionProtection: z.enum(['ACTIVE', 'INACTIVE']),
@@ -90,10 +94,17 @@ export function createPoolsRoutes(context: CognitoContext): Hono {
       );
       return c.json(result, HTTP_CREATED);
     })
-    .delete('/user-pools/:poolId', validate('param', poolParamSchema), async (c) => {
-      await deleteUserPool(context.cognito(), context.wafv2(), c.req.valid('param').poolId);
-      return c.body(null, 204);
-    })
+    .delete(
+      '/user-pools/:poolId',
+      validate('param', poolParamSchema),
+      validate('query', deleteQuerySchema),
+      async (c) => {
+        const { poolId } = c.req.valid('param');
+        const { domain } = c.req.valid('query');
+        await deleteUserPool(context.cognito(), context.wafv2(), poolId, domain);
+        return c.body(null, 204);
+      },
+    )
     .patch(
       '/user-pools/:poolId/name',
       validate('param', poolParamSchema),

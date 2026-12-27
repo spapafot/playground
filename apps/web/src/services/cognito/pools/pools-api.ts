@@ -22,8 +22,14 @@ export const poolsApi = {
       body: input,
     }),
 
-  deleteUserPool: (poolId: string): Promise<void> =>
-    request<void>(userPoolApiPath(poolId), { method: 'DELETE' }),
+  /** `domains` are the ones that the user agreed to delete with the pool. */
+  deleteUserPool: (poolId: string, domains: readonly string[]): Promise<void> => {
+    const query = new URLSearchParams(domains.map((domain) => ['domain', domain]));
+    const path = userPoolApiPath(poolId);
+    return request<void>(domains.length > 0 ? `${path}?${query.toString()}` : path, {
+      method: 'DELETE',
+    });
+  },
 
   renameUserPool: (poolId: string, name: string): Promise<void> =>
     request<void>(`${userPoolApiPath(poolId)}/name`, { method: 'PATCH', body: { name } }),

@@ -38,6 +38,8 @@ describeLive('Cognito replicas (live emulator)', () => {
     (base) => new KMSClient(base),
   );
   let poolId = '';
+  // The setup gives the pool a domain, which goes with the pool
+  let domain = '';
   let kmsKeyArn = '';
 
   function send(method: string, path: string, body?: unknown): Promise<Response> {
@@ -48,6 +50,10 @@ describeLive('Cognito replicas (live emulator)', () => {
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
+  }
+
+  function deletePool(): Promise<Response> {
+    return send('DELETE', `?domain=${domain}`);
   }
 
   async function listReplicas(): Promise<UserPoolReplica[]> {
@@ -82,10 +88,12 @@ describeLive('Cognito replicas (live emulator)', () => {
       }),
     });
     poolId = ((await response.json()) as { userPool: { id: string } }).userPool.id;
+    const detail = (await (await send('GET', '')).json()) as { userPool: { domain: string } };
+    domain = detail.userPool.domain;
   });
 
   afterAll(async () => {
-    await send('DELETE', '');
+    expect((await deletePool()).status).toBe(204);
     await kms().send(new ScheduleKeyDeletionCommand({ KeyId: kmsKeyArn, PendingWindowInDays: 7 }));
   });
 
@@ -124,7 +132,12 @@ describeLive('Cognito replicas (live emulator)', () => {
       await waitForReplica('ACTIVE');
       // Neither an active replica nor a pool with replicas can be deleted
       expect((await send('DELETE', `/replicas/${REPLICA_REGION}`)).status).toBe(400);
-      expect((await send('DELETE', '')).status).toBe(400);
+      const refused = await deletePool();
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain('Delete the replicas of the user pool');
+      expect((await (await send('GET', '')).json()) as unknown).toMatchObject({
+        userPool: { domain },
+      });
 
       expect(
         (await send('PATCH', `/replicas/${REPLICA_REGION}`, { status: 'INACTIVE' })).status,

@@ -109,6 +109,7 @@ describe('UserPoolListPage', () => {
     let isDeleted = false;
     const fetchMock = mockApi({
       [cognitoApiUrls.userPools]: () => ({ body: { userPools: isDeleted ? [] : [ordersPool] } }),
+      [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
       [`DELETE ${cognitoApiUrls.userPool()}`]: () => {
         isDeleted = true;
         return { status: 204 };
@@ -138,6 +139,7 @@ describe('UserPoolListPage', () => {
       'The user pool cannot be deleted because deletion protection is activated. Deletion protection must be inactivated first.';
     mockApi({
       [cognitoApiUrls.userPools]: { body: { userPools: [ordersPool] } },
+      [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
       [`DELETE ${cognitoApiUrls.userPool()}`]: {
         status: 400,
         body: errorBody('InvalidParameterException', message),

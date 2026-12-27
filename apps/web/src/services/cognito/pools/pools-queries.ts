@@ -59,6 +59,11 @@ export function useSetUpApplication(): UseMutationResult<
   return useCognitoMutation(poolsApi.setUpApplication, () => [cognitoKeys.userPools]);
 }
 
+interface PoolDeletion {
+  poolId: string;
+  domains: readonly string[];
+}
+
 /**
  * Only the list is refreshed. The deleted pool's own queries are left to expire: a navigation
  * to a lazy page keeps the leaving page mounted for a moment, and dropping or invalidating its
@@ -66,10 +71,10 @@ export function useSetUpApplication(): UseMutationResult<
  */
 export function useDeleteUserPool(
   onDeleted: () => void,
-): UseMutationResult<void, ApiError, string> {
+): UseMutationResult<void, ApiError, PoolDeletion> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: poolsApi.deleteUserPool,
+  return useMutation<void, ApiError, PoolDeletion>({
+    mutationFn: ({ poolId, domains }) => poolsApi.deleteUserPool(poolId, domains),
     onSuccess: async () => {
       onDeleted();
       await Promise.all([

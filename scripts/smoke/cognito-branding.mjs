@@ -167,7 +167,9 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
 }
 
 async function cleanUp() {
+  // Cognito keeps a pool that has a domain, and the setup made one
   await api('DELETE', `/cognito/user-pools/${ids.pool}/custom-domain`);
+  await api('DELETE', `/cognito/user-pools/${ids.pool}/domain`);
   await api('DELETE', `/cognito/user-pools/${ids.pool}`);
   if (ids.certificate) await deleteCertificate(ids.certificate);
 }
