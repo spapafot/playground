@@ -270,6 +270,34 @@ describe('Edit evaluation configuration', () => {
       { samplingPercentage: 20, loaded: { updatedAt: later } },
     ]);
   });
+
+  it('should not send an emptied description that somebody else added meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      ...changedElsewhere({
+        read: EVALUATIONS_API.configuration,
+        save: PATCH_CONFIGURATION,
+        before: { evaluationConfiguration: createConfiguration({ description: null }) },
+        after: { evaluationConfiguration: createConfiguration({ description: 'Theirs' }) },
+      }),
+    });
+    await openForm();
+    fireEvent.change(sampling(), { target: { value: '20' } });
+    await user.click(save());
+    await screen.findByText('The evaluation configuration changed since you opened this page');
+    const description = screen.getByRole('textbox', { name: /^Description/ });
+    expect(description).toHaveValue('Theirs');
+
+    // Act
+    await user.clear(description);
+    await user.click(save());
+
+    // Assert
+    expect(screen.getByText(/^The service cannot remove a description/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.configuration)).toHaveLength(1);
+  });
 });
 
 describe('Evaluation configuration details', () => {

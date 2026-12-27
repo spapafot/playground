@@ -25,10 +25,13 @@ const MAX_INSTANCE_TYPES = 30;
 const MAX_VOLUME_GIB = 65_536;
 const MIN_LIFECYCLE_SECONDS = 60;
 const MAX_LIFECYCLE_SECONDS = 1_209_600;
-const MIN_IOPS = 100;
-const MAX_IOPS = 256_000;
-const MIN_THROUGHPUT = 125;
-const MAX_THROUGHPUT = 2000;
+/** The volume types that take IOPS. The emulator takes 100 to 256,000 for every type. */
+const IOPS_RANGES: Partial<Record<VolumeType, NumberRange>> = {
+  gp3: { minimum: 3000, maximum: 80_000 },
+  io1: { minimum: 100, maximum: 64_000 },
+  io2: { minimum: 100, maximum: 256_000 },
+};
+const THROUGHPUT_RANGE: NumberRange = { minimum: 125, maximum: 2000 };
 const KEY_PAIR_NAME_PATTERN = /^[!-~]([ -~]{0,253}[!-~])?$/;
 const INSTANCE_PROFILE_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:iam::[0-9]{12}:instance-profile\/([!-~]{1,510}\/)?[\w+=,.@-]{1,128}$/;
@@ -48,6 +51,13 @@ export const NAME_CONSTRAINT =
 export const DESCRIPTION_CONSTRAINT = 'Up to 4,096 characters.';
 export const SIZE_ERROR = 'Enter a whole number from 1 to 65,536.';
 const LIFECYCLE_ERROR = 'Enter a whole number from 60 to 1,209,600.';
+const PREFERENCE_WITH_TARGET_ERROR =
+  'Choose Capacity Reservations only or the service default, or empty the reservation and the group.';
+
+interface NumberRange {
+  minimum: number;
+  maximum: number;
+}
 
 export type Encryption = 'default' | 'on' | 'off';
 
@@ -115,7 +125,11 @@ export interface CapacityFormErrors {
   idleInstanceTimeout: string | null;
   maxLifetime: string | null;
   launch: Record<
-    'keyPairName' | 'instanceProfileArn' | 'reservationId' | 'reservationGroupArn',
+    | 'keyPairName'
+    | 'instanceProfileArn'
+    | 'reservationPreference'
+    | 'reservationId'
+    | 'reservationGroupArn',
     string | null
   >;
   rootVolume: VolumeSettingsErrors;
@@ -251,9 +265,37 @@ function volumeNameError({ name }: VolumeDraft, index: number, volumes: readonly
 
 const sizeError = (size: string) => (isWholeNumber(size, 1, MAX_VOLUME_GIB) ? null : SIZE_ERROR);
 
-function rangeError(text: string, minimum: number, maximum: number): string | null {
-  if (!text || isWholeNumber(text, minimum, maximum)) return null;
-  return `Enter a whole number from ${minimum} to ${maximum.toLocaleString('en-US')}.`;
+function rangeText({ minimum, maximum }: NumberRange): string {
+  return `from ${minimum.toLocaleString('en-US')} to ${maximum.toLocaleString('en-US')}`;
+}
+
+function rangeError(text: string, range: NumberRange): string | null {
+  if (!text || isWholeNumber(text, range.minimum, range.maximum)) return null;
+  return `Enter a whole number ${rangeText(range)}.`;
+}
+
+export function takesIops(type: VolumeType): boolean {
+  return IOPS_RANGES[type] !== undefined;
+}
+
+export function iopsConstraint(type: VolumeType): string {
+  const range = IOPS_RANGES[type];
+  return range ? `A whole number ${rangeText(range)} for ${type}.` : 'Only for gp3, io1 and io2.';
+}
+
+function iopsError({ type, iops }: VolumeSettingsDraft): string | null {
+  if (!iops) return null;
+  const range = IOPS_RANGES[type];
+  return range ? rangeError(iops, range) : `Empty this field. ${type} volumes take no IOPS.`;
+}
+
+export const THROUGHPUT_CONSTRAINT = `In MiB/s, ${rangeText(THROUGHPUT_RANGE)}. Only for gp3.`;
+
+function throughputError({ type, throughput }: VolumeSettingsDraft): string | null {
+  if (!throughput) return null;
+  return type === 'gp3'
+    ? rangeError(throughput, THROUGHPUT_RANGE)
+    : `Empty this field. ${type} volumes take no throughput.`;
 }
 
 function patternError(text: string, pattern: RegExp, message: string): string | null {
@@ -262,14 +304,33 @@ function patternError(text: string, pattern: RegExp, message: string): string | 
 
 function volumeSettingsErrors(settings: VolumeSettingsDraft): VolumeSettingsErrors {
   return {
-    iops: rangeError(settings.iops, MIN_IOPS, MAX_IOPS),
-    throughput: rangeError(settings.throughput, MIN_THROUGHPUT, MAX_THROUGHPUT),
+    iops: iopsError(settings),
+    throughput: throughputError(settings),
     kmsKeyArn: patternError(
       settings.kmsKeyArn,
       KMS_KEY_ARN_PATTERN,
       'Enter the ARN of a KMS key. An alias or a key ID is not enough.',
     ),
   };
+}
+
+/** AWS takes "Open" and "None" only without a reservation or a group to run in. */
+function preferenceError(launch: LaunchDraft): string | null {
+  const { reservationPreference, reservationId, reservationGroupArn } = launch;
+  const hasTarget = Boolean(reservationId || reservationGroupArn);
+  const isRefused = reservationPreference === 'open' || reservationPreference === 'none';
+  return hasTarget && isRefused ? PREFERENCE_WITH_TARGET_ERROR : null;
+}
+
+function reservationGroupError(launch: LaunchDraft): string | null {
+  if (launch.reservationId && launch.reservationGroupArn) {
+    return 'Enter a Capacity Reservation ID or a resource group ARN, not both.';
+  }
+  return patternError(
+    launch.reservationGroupArn,
+    RESOURCE_GROUP_ARN_PATTERN,
+    'Enter the ARN of a resource group.',
+  );
 }
 
 function launchErrors(launch: LaunchDraft): CapacityFormErrors['launch'] {
@@ -284,16 +345,13 @@ function launchErrors(launch: LaunchDraft): CapacityFormErrors['launch'] {
       INSTANCE_PROFILE_ARN_PATTERN,
       'Enter the ARN of an instance profile.',
     ),
+    reservationPreference: preferenceError(launch),
     reservationId: patternError(
       launch.reservationId,
       RESERVATION_ID_PATTERN,
       'Enter an ID such as cr-0123456789abcdef0.',
     ),
-    reservationGroupArn: patternError(
-      launch.reservationGroupArn,
-      RESOURCE_GROUP_ARN_PATTERN,
-      'Enter the ARN of a resource group.',
-    ),
+    reservationGroupArn: reservationGroupError(launch),
   };
 }
 

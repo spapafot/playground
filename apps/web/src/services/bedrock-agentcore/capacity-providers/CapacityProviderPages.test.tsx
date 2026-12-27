@@ -257,7 +257,14 @@ describe('CreateCapacityProviderPage', () => {
     expect(isOpen()).toBe('false');
     await user.click(section);
     const rootVolume = within(screen.getByRole('group', { name: 'Root volume' }));
-    await user.type(rootVolume.getByRole('textbox', { name: /^IOPS/ }), '99');
+    await user.type(rootVolume.getByRole('textbox', { name: /^IOPS/ }), '100');
+    const reservation = within(screen.getByRole('group', { name: 'Capacity Reservation' }));
+    await user.click(reservation.getByRole('button', { name: /^Preference/ }));
+    await user.click(await screen.findByRole('option', { name: 'None' }));
+    await user.type(
+      reservation.getByRole('combobox', { name: /^Capacity Reservation ID/ }),
+      RESERVATION_ID,
+    );
     await user.click(section);
     expect(isOpen()).toBe('false');
 
@@ -266,7 +273,8 @@ describe('CreateCapacityProviderPage', () => {
 
     // Assert
     expect(isOpen()).toBe('true');
-    expect(rootVolume.getByText('Enter a whole number from 100 to 256,000.')).toBeVisible();
+    expect(rootVolume.getByText('Enter a whole number from 3,000 to 80,000.')).toBeVisible();
+    expect(reservation.getByText(/^Choose Capacity Reservations only/)).toBeVisible();
   });
 
   it('should send the additional settings', async () => {

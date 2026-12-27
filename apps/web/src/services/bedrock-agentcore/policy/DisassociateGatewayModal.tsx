@@ -32,24 +32,25 @@ export function DisassociateGatewayModal({
   const hasChanged = isChangedSinceOpened(error);
   const hasEngine = current?.policyEngine?.arn === engine.arn;
 
-  function save(): void {
+  async function save(): Promise<void> {
     if (!current) return;
-    setPolicyEngine.mutate(
-      {
+    try {
+      // Not mutate with onSuccess, which is skipped once this dialog is gone: on the page of the
+      // gateway it goes with the new gateway, which has no policy engine
+      await setPolicyEngine.mutateAsync({
         gatewayId: gateway.id,
         policyEngine: null,
         loaded: { policyEngine: current.policyEngine },
-      },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Gateway ${gateway.name} no longer uses policy engine ${engine.name}.`,
-          });
-          onDismiss();
-        },
-      },
-    );
+      });
+    } catch {
+      // The dialog shows the error of the mutation
+      return;
+    }
+    notify({
+      type: 'success',
+      content: `Gateway ${gateway.name} no longer uses policy engine ${engine.name}.`,
+    });
+    onDismiss();
   }
 
   return (
@@ -59,7 +60,7 @@ export function DisassociateGatewayModal({
       saving={setPolicyEngine.isPending}
       saveDisabled={!hasEngine}
       error={error && !hasChanged ? updateFailure(error, `gateway ${gateway.name}`) : undefined}
-      onSave={save}
+      onSave={() => void save()}
       onDismiss={onDismiss}
     >
       {current && !hasEngine ? (

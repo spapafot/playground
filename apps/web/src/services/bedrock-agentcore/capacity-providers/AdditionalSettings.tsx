@@ -60,14 +60,23 @@ function SettingGroup({ title, children }: { title: string; children: ReactNode 
 
 interface ChoiceFieldProps {
   label: string;
+  constraintText?: string;
+  errorText?: string | null;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
 }
 
-function ChoiceField({ label, value, options, onChange }: ChoiceFieldProps) {
+function ChoiceField({
+  label,
+  constraintText,
+  errorText,
+  value,
+  options,
+  onChange,
+}: ChoiceFieldProps) {
   return (
-    <FormField label={label}>
+    <FormField label={label} constraintText={constraintText} errorText={errorText}>
       <Select
         selectedOption={options.find((option) => option.value === value) ?? { value }}
         options={options}
@@ -159,6 +168,8 @@ function LaunchFields({ values, onChange, errors }: AdditionalSettingsProps) {
       <SettingGroup title="Capacity Reservation">
         <ChoiceField
           label="Preference"
+          constraintText="Open and None are possible only without a reservation or resource group."
+          errorText={errors?.launch.reservationPreference}
           value={launch.reservationPreference}
           options={PREFERENCE_OPTIONS}
           onChange={(preference) =>

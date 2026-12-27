@@ -446,14 +446,19 @@ describe('Gateway pages', () => {
         arn: `arn:aws:bedrock-agentcore:us-east-1:000000000000:policy-engine/${id}`,
         mode: 'ENFORCE',
       } as const;
+      let stored = gateway({ policyEngine });
       const fetchMock = mockApi({
         [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
-        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ policyEngine }) } },
-        [`/api/bedrock-agentcore/policy-engines/${id}`]: {
+        [API.gateway(GATEWAY_ID)]: () => ({ body: { gateway: stored } }),
+        [`/api/bedrock-agentcore/policy-engines/${id}`]: lateRoute({
           status: 404,
           body: errorBody('ResourceNotFoundException', 'Policy engine not found'),
+        }),
+        // The new gateway takes the section away, and the dialog with it, before the save is done
+        [`PATCH ${API.gateway(GATEWAY_ID)}`]: () => {
+          stored = gateway();
+          return { body: { gateway: stored } };
         },
-        [`PATCH ${API.gateway(GATEWAY_ID)}`]: { body: { gateway: gateway() } },
       });
       renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
       expect(await screen.findByText(`${id} (deleted)`)).toBeVisible();

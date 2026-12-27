@@ -487,6 +487,35 @@ describe('harness pages', () => {
         { systemPrompt: 'Mine', loaded: { systemPrompt: 'Theirs' } },
       ]);
     });
+
+    it('should not send an emptied limit that somebody else set meanwhile', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        ...changedElsewhere({
+          read: API.harness,
+          save: `PATCH ${API.harness}`,
+          before: { harness: createHarness({ maxTokens: null }) },
+          after: { harness: createHarness({ maxTokens: 700, systemPrompt: 'Theirs' }) },
+        }),
+      });
+      renderApp(`${DETAILS}/edit`);
+      const prompt = await screen.findByPlaceholderText('Enter system prompt');
+      fireEvent.change(prompt, { target: { value: 'Mine' } });
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await screen.findByText('The harness changed since you opened this page');
+      const maxTokens = screen.getByRole('textbox', { name: /^Maximum tokens/ });
+      expect(maxTokens).toHaveValue('700');
+
+      // Act
+      await user.clear(maxTokens);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(screen.getByText('The maximum can be changed but not removed.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toHaveLength(1);
+    });
   });
 
   describe('Playground', () => {
