@@ -246,6 +246,8 @@ const loadedDistributionSchema = z.object({
 export const updateDistributionSchema = z
   .object({
     origin: originSchema.optional(),
+    /** Sent with an origin that isn't a bucket when private origin access is on. */
+    isPrivateAccessEnabled: z.literal(false).optional(),
     defaultCacheBehavior: cacheBehaviorSchema.optional(),
     /** With `loaded` only the settings to change: the others stay. Without it, all of them. */
     cacheBehaviorSettings: cacheSettingsSchema.optional(),
@@ -337,7 +339,17 @@ export const saveWafRuleGroupSchema = z.object({
 
 export const ipAddressTypeSchema = z.object({ ipAddressType: z.enum(IP_ADDRESS_TYPES) });
 
-export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
+const ruleGroupNamesSchema = z.array(z.string().min(1)).min(1);
+
+export const turnOffRuleGroupsSchema = z.object({ ruleGroups: ruleGroupNamesSchema });
+
+export const distributionBundleSchema = z.object({
+  bundleId: z.string().min(1),
+  /** The protection that the new plan does not include, as the form named it. */
+  wafToTurnOff: z.union([z.literal('all'), ruleGroupNamesSchema]).optional(),
+  /** WAF as the page showed it. */
+  loaded: z.object({ isWafEnabled: z.boolean(), ruleGroups: z.array(z.string()) }).optional(),
+});
 
 export const attachDistributionCertificateSchema = z.object({
   certificateName: resourceNameSchema,
@@ -347,6 +359,7 @@ export type PrivateOriginAccessInput = z.infer<typeof privateOriginAccessSchema>
 export type ErrorResponseInput = z.infer<typeof errorResponseSchema>;
 export type SaveErrorResponseInput = z.infer<typeof saveErrorResponseSchema>;
 export type SaveWafRuleGroupInput = z.infer<typeof saveWafRuleGroupSchema>;
+export type DistributionBundleInput = z.infer<typeof distributionBundleSchema>;
 export type IpAddressTypeInput = z.infer<typeof ipAddressTypeSchema>;
 export type CreateTlsCertificateInput = z.infer<typeof createTlsCertificateSchema>;
 export type CreateLoadBalancerInput = z.infer<typeof createLoadBalancerSchema>;

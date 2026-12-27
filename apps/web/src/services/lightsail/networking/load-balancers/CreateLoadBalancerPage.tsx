@@ -9,8 +9,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../../utils/tags';
 import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { LocationSection } from '../../components/LocationSection';
@@ -38,8 +39,7 @@ const DEFAULT_INSTANCE_PORT = '80';
  */
 export function CreateLoadBalancerPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-load-balancer');
   const loadBalancers = useLoadBalancers();
   const createLoadBalancer = useCreateLoadBalancer();
   const submitOnce = useSubmitOnce(createLoadBalancer);
@@ -74,10 +74,11 @@ export function CreateLoadBalancerPage() {
       },
       {
         onSuccess: (loadBalancer) => {
-          notify({ type: 'success', content: `Created the load balancer ${loadBalancer.name}.` });
+          flash.reportSuccess(`Created the load balancer ${loadBalancer.name}.`);
           navigate(lightsailPaths.loadBalancer(loadBalancer.name));
         },
-        onError: (error) => reportError(error, `Failed to create the load balancer ${trimmedName}`),
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to create the load balancer ${trimmedName}`),
       },
     );
   }
@@ -95,9 +96,11 @@ export function CreateLoadBalancerPage() {
     >
       <Form
         actions={
-          <Button variant="primary" loading={createLoadBalancer.isPending} onClick={submit}>
-            Create load balancer
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createLoadBalancer.isPending} onClick={submit}>
+              Create load balancer
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

@@ -6,7 +6,8 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { healthCheckPathError } from '../networking-format';
 import { useUpdateLoadBalancerAttributes } from '../networking-queries';
 import type { LoadBalancerSummary } from '../networking-types';
@@ -16,8 +17,7 @@ export function HealthChecksTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
   const savedPath = loadBalancer.healthCheckPath ?? '/';
   const [draftPath, setDraftPath] = useState<string | null>(null);
   const update = useUpdateLoadBalancerAttributes();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-health-checks');
   const path = draftPath ?? savedPath;
   const pathError = healthCheckPathError(path);
 
@@ -27,10 +27,10 @@ export function HealthChecksTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
       { loadBalancerName: loadBalancer.name, attributes: { healthCheckPath: path } },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Changed the health check path to ${path}.` });
+          flash.reportSuccess(`Changed the health check path to ${path}.`);
           setDraftPath(null);
         },
-        onError: (error) => reportError(error, 'Failed to change the health check path'),
+        onError: (error) => flash.reportFailure(error, 'Failed to change the health check path'),
       },
     );
   }
@@ -58,14 +58,16 @@ export function HealthChecksTab({ loadBalancer }: { loadBalancer: LoadBalancerSu
             ariaLabel="Health check path"
           />
         </FormField>
-        <Button
-          variant="primary"
-          disabled={path === savedPath || Boolean(pathError)}
-          loading={update.isPending}
-          onClick={save}
-        >
-          Save
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variant="primary"
+            disabled={path === savedPath || Boolean(pathError)}
+            loading={update.isPending}
+            onClick={save}
+          >
+            Save
+          </Button>
+        </DoubleClickGuard>
       </SpaceBetween>
     </Container>
   );

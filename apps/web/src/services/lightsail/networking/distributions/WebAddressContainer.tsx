@@ -8,8 +8,9 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
 import { lightsailPaths } from '../../lightsail-paths';
 import { CreateWebAddressModal } from '../../web-addresses/CreateWebAddressModal';
@@ -20,9 +21,13 @@ import type { DistributionSummary, DistributionWebAddress } from '../networking-
 
 const TITLE = 'Lightsail web address';
 
-function AttachedWebAddress({ webAddress }: { webAddress: DistributionWebAddress }) {
+interface AttachedWebAddressProps {
+  webAddress: DistributionWebAddress;
+  onDetach: () => void;
+}
+
+function AttachedWebAddress({ webAddress, onDetach }: AttachedWebAddressProps) {
   const webAddresses = useWebAddresses();
-  const [isDetaching, setDetaching] = useState(false);
   const listed = webAddresses.data?.find(({ name }) => name === webAddress.name);
   const blocker = listed
     ? webAddressBlockers(listed).detach
@@ -39,7 +44,7 @@ function AttachedWebAddress({ webAddress }: { webAddress: DistributionWebAddress
               loading={webAddresses.isPending}
               disabled={blocker !== null}
               disabledReason={blocker ?? undefined}
-              onClick={() => setDetaching(true)}
+              onClick={onDetach}
             >
               Detach web address
             </Button>
@@ -71,13 +76,6 @@ function AttachedWebAddress({ webAddress }: { webAddress: DistributionWebAddress
           },
         ]}
       />
-      {isDetaching && webAddresses.data && (
-        <DetachWebAddressModal
-          webAddresses={webAddresses.data}
-          name={webAddress.name}
-          onDismiss={() => setDetaching(false)}
-        />
-      )}
     </Container>
   );
 }
@@ -85,8 +83,7 @@ function AttachedWebAddress({ webAddress }: { webAddress: DistributionWebAddress
 function AttachWebAddress({ distribution }: { distribution: DistributionSummary }) {
   const webAddresses = useWebAddresses();
   const attach = useAttachWebAddress();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-attach-web-address');
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
   const options = (webAddresses.data ?? [])
@@ -100,11 +97,8 @@ function AttachWebAddress({ distribution }: { distribution: DistributionSummary 
       { name: selectedOption.value, distributionName: distribution.name },
       {
         onSuccess: () =>
-          notify({
-            type: 'success',
-            content: `Attaching ${selectedOption.label} to ${distribution.name}.`,
-          }),
-        onError: (error) => reportError(error, `Failed to attach ${selectedOption.label}`),
+          flash.reportSuccess(`Attaching ${selectedOption.label} to ${distribution.name}.`),
+        onError: (error) => flash.reportFailure(error, `Failed to attach ${selectedOption.label}`),
       },
     );
   }
@@ -139,14 +133,16 @@ function AttachWebAddress({ distribution }: { distribution: DistributionSummary 
             empty="No unattached web addresses"
           />
         </FormField>
-        <Button
-          variant="primary"
-          disabled={!selectedOption}
-          loading={attach.isPending}
-          onClick={attachWebAddress}
-        >
-          Attach web address
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variant="primary"
+            disabled={!selectedOption}
+            loading={attach.isPending}
+            onClick={attachWebAddress}
+          >
+            Attach web address
+          </Button>
+        </DoubleClickGuard>
       </SpaceBetween>
       {isCreating && (
         <CreateWebAddressModal onCreated={setSelectedName} onDismiss={() => setCreating(false)} />
@@ -155,12 +151,18 @@ function AttachWebAddress({ distribution }: { distribution: DistributionSummary 
   );
 }
 
-/**
- * "Lightsail web address" of a distribution (built without a capture). A distribution has a web
- * address or custom domains, not both.
- */
-export function WebAddressContainer({ distribution }: { distribution: DistributionSummary }) {
-  if (distribution.webAddress) return <AttachedWebAddress webAddress={distribution.webAddress} />;
+interface WebAddressContentProps {
+  distribution: DistributionSummary;
+  onDetach: (name: string) => void;
+}
+
+function WebAddressContent({ distribution, onDetach }: WebAddressContentProps) {
+  const { webAddress } = distribution;
+  if (webAddress) {
+    return (
+      <AttachedWebAddress webAddress={webAddress} onDetach={() => onDetach(webAddress.name)} />
+    );
+  }
   if (distribution.certificateName) {
     return (
       <Container header={<Header variant="h2">{TITLE}</Header>}>
@@ -172,4 +174,27 @@ export function WebAddressContainer({ distribution }: { distribution: Distributi
     );
   }
   return <AttachWebAddress distribution={distribution} />;
+}
+
+/**
+ * "Lightsail web address" of a distribution (built without a capture). A distribution has a web
+ * address or custom domains, not both.
+ */
+export function WebAddressContainer({ distribution }: { distribution: DistributionSummary }) {
+  const webAddresses = useWebAddresses();
+  const [detachingName, setDetachingName] = useState<string | null>(null);
+
+  return (
+    <>
+      <WebAddressContent distribution={distribution} onDetach={setDetachingName} />
+      {/* Here, so that it can still say what happened when the web address was detached elsewhere */}
+      {detachingName && webAddresses.data && (
+        <DetachWebAddressModal
+          webAddresses={webAddresses.data}
+          name={detachingName}
+          onDismiss={() => setDetachingName(null)}
+        />
+      )}
+    </>
+  );
 }

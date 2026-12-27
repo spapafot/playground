@@ -10,10 +10,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../utils/tags';
 import { toTagInputs } from '../components/lightsail-tags';
 import { LightsailTagsField, OLDER_FORM_TAGS_DESCRIPTION } from '../components/LightsailTagsField';
@@ -51,8 +52,7 @@ function alternativeNameErrors(primary: string, names: readonly string[]): (stri
 
 function CreateCertificateForm({ existingNames }: { existingNames: readonly string[] }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-certificate-form');
   const createCertificate = useCreateCertificate();
   const submitOnce = useSubmitOnce(createCertificate);
   const [primaryDomain, setPrimaryDomain] = useState('');
@@ -85,13 +85,12 @@ function CreateCertificateForm({ existingNames }: { existingNames: readonly stri
       },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Created the certificate ${name}. It is issued once its domains are validated.`,
-          });
+          flash.reportSuccess(
+            `Created the certificate ${name}. It is issued once its domains are validated.`,
+          );
           navigate(lightsailPaths.certificates);
         },
-        onError: (error) => reportError(error, `Failed to create the certificate ${name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create the certificate ${name}`),
       },
     );
   }
@@ -99,9 +98,11 @@ function CreateCertificateForm({ existingNames }: { existingNames: readonly stri
   return (
     <Form
       actions={
-        <Button variant="primary" loading={createCertificate.isPending} onClick={submit}>
-          Create certificate
-        </Button>
+        <DoubleClickGuard>
+          <Button variant="primary" loading={createCertificate.isPending} onClick={submit}>
+            Create certificate
+          </Button>
+        </DoubleClickGuard>
       }
     >
       <SpaceBetween size="l">

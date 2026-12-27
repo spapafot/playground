@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { usePutPorts } from '../instances-queries';
@@ -102,13 +103,15 @@ export function FirewallTable({ instanceName, family, rules, isLoading }: Firewa
             description={`Create rules to open ports to the internet, or to a specific ${familyLabel} address or range.`}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  disabled={!selectedRow}
-                  loading={putPorts.isPending}
-                  onClick={deleteSelected}
-                >
-                  Delete
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    disabled={!selectedRow}
+                    loading={putPorts.isPending}
+                    onClick={deleteSelected}
+                  >
+                    Delete
+                  </Button>
+                </DoubleClickGuard>
                 <Button
                   disabled={!selectedRow}
                   onClick={() => selectedRow && openDialog(selectedRow)}

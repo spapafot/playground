@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useUpdateBucket } from '../storage-queries';
 import type { BucketSummary } from '../storage-types';
@@ -53,13 +54,15 @@ export function VersioningTab({ bucket }: { bucket: BucketSummary }) {
       }
     >
       <SpaceBetween size="s">
-        <Toggle
-          checked={isEnabled}
-          disabled={updateBucket.isPending}
-          onChange={({ detail }) => change(detail.checked)}
-        >
-          {isEnabled ? 'Object versioning is on' : 'Object versioning is off'}
-        </Toggle>
+        <DoubleClickGuard>
+          <Toggle
+            checked={isEnabled}
+            disabled={updateBucket.isPending}
+            onChange={({ detail }) => change(detail.checked)}
+          >
+            {isEnabled ? 'Object versioning is on' : 'Object versioning is off'}
+          </Toggle>
+        </DoubleClickGuard>
         <Box variant="p" color="text-body-secondary">
           {STATUS_TEXT[bucket.objectVersioning]}
         </Box>

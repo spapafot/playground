@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { resourceNameError } from '../../instances/create/create-instance-model';
 import {
@@ -89,9 +90,11 @@ export function CreateCertificateModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={create.isPending} onClick={confirm}>
-              Create
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={create.isPending} onClick={confirm}>
+                Create
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

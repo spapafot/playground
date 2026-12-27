@@ -17,6 +17,7 @@ import {
 import { DateTimeField } from '../../../components/DateTimeField';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { DialogError } from '../../../components/DialogError';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { parseWholeNumber } from '../../../utils/duration';
@@ -154,9 +155,11 @@ function CancelCapacityReservationModal({ reservation, onDismiss }: ReservationM
             <Button variant="link" onClick={onDismiss}>
               Keep
             </Button>
-            <Button variant="primary" loading={cancel.isPending} onClick={confirm}>
-              Cancel reservation
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={cancel.isPending} onClick={confirm}>
+                Cancel reservation
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

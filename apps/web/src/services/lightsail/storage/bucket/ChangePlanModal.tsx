@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatPrice, formatStorage, formatTransfer } from '../../lightsail-format';
 import { useBucketBundles } from '../../lightsail-queries';
@@ -54,14 +55,16 @@ export function ChangePlanModal({ bucket, onDismiss }: ChangePlanModalProps) {
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={!bundleId || bundleId === bucket.bundleId}
-              loading={updateBundle.isPending}
-              onClick={confirm}
-            >
-              Change plan
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!bundleId || bundleId === bucket.bundleId}
+                loading={updateBundle.isPending}
+                onClick={confirm}
+              >
+                Change plan
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

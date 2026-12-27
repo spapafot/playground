@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
 import type { AmplifyApp, AmplifyBranch } from '../amplify-types';
@@ -224,9 +225,11 @@ function DomainSetup({ app, branches, domainName, taken }: DomainSetupProps) {
         <Divider />
         <div className="pg-amh-actions">
           {cancel}
-          <Button variation="primary" isLoading={create.isPending} onClick={addDomain}>
-            Add domain
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={create.isPending} onClick={addDomain}>
+              Add domain
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </div>

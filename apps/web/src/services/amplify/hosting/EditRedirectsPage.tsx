@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { isChangedSinceOpened } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { amplifyQueryKeys, useAmplifyApp } from '../amplify-queries';
 import type { AmplifyApp } from '../amplify-types';
@@ -149,9 +150,11 @@ function RedirectsEditor({ openedWith }: { openedWith: AmplifyApp }) {
       )}
       <div className="pg-amh-actions">
         <Button onClick={() => void navigate(amplifyPaths.redirects(appId))}>Cancel</Button>
-        <Button variation="primary" isLoading={update.isPending} onClick={save}>
-          Save
-        </Button>
+        <DoubleClickGuard>
+          <Button variation="primary" isLoading={update.isPending} onClick={save}>
+            Save
+          </Button>
+        </DoubleClickGuard>
       </div>
       <SidePanel
         open={isExamplesOpen}

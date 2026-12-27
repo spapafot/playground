@@ -1,8 +1,8 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { saveFailure } from '../../../api/use-loaded-state';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { useOpenedAttachment } from './use-opened-attachment';
@@ -61,11 +61,12 @@ export function DetachWebAddressModal({
           </Box>
         )}
         {opened.hasChanged && (
-          <ChangedElsewhereAlert setting="The attachment">
+          <Alert type="warning" header="The attachment changed since you opened this page">
+            Nothing was detached.{' '}
             {resource
               ? `Detaching again takes it away from ${resource.name}.`
               : 'It is not attached to a distribution now.'}
-          </ChangedElsewhereAlert>
+          </Alert>
         )}
       </SpaceBetween>
     </FormModal>

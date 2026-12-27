@@ -311,8 +311,19 @@ export type StoredCaching = Pick<
   'defaultCacheBehavior' | 'cacheBehaviorSettings' | 'cacheBehaviors'
 >;
 
+export interface DistributionPlanChange {
+  name: string;
+  bundleId: string;
+  /** The protection that the new plan does not include: all of WAF, or some rule groups. */
+  wafToTurnOff?: 'all' | string[];
+  /** WAF as the page showed it. */
+  loaded: { isWafEnabled: boolean; ruleGroups: string[] };
+}
+
 export interface UpdateDistributionInput {
   origin?: OriginInput;
+  /** Sent with an origin that isn't a bucket when private origin access is on. */
+  isPrivateAccessEnabled?: false;
   defaultCacheBehavior?: { behavior: CacheBehavior };
   /** Only the settings to change. */
   cacheBehaviorSettings?: Partial<CacheSettingsInput>;

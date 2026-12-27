@@ -493,9 +493,15 @@ describeLive('Lightsail networking against the emulator', () => {
       }),
       await send(path, 'PATCH', { isEnabled: false }),
     ].map((response) => response.status);
+    const withPrivateAccess = await getDistribution(distributionName);
     const stale = await send(`${path}/error-responses/404`, 'PUT', {
       errorResponse: page,
       loaded: null,
+    });
+    const toInstance = await send(path, 'PATCH', {
+      origin: { name: instanceName, protocolPolicy: 'http-only' },
+      isPrivateAccessEnabled: false,
+      loaded: { origin: withPrivateAccess.origin },
     });
     const changed = await getDistribution(distributionName);
     await send(`${path}/error-responses/404`, 'DELETE');
@@ -512,7 +518,9 @@ describeLive('Lightsail networking against the emulator', () => {
     };
     expect(statuses).toEqual([204, 204, 204, 204]);
     expect(stale.status).toBe(409);
-    expect(changed.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(withPrivateAccess.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(toInstance.status).toBe(204);
+    expect(changed.origin).toMatchObject({ name: instanceName, isPrivateAccessEnabled: false });
     expect(changed.errorResponses).toEqual([page, defaultPage]);
     expect(afterDelete.errorResponses).toEqual([defaultPage]);
   });
@@ -565,6 +573,55 @@ describeLive('Lightsail networking against the emulator', () => {
       },
     ]);
     expect(disabled.waf).toEqual({ isEnabled: false, ruleGroups: [] });
+  });
+
+  it('should turn off with a smaller plan what it does not include, so later saves work', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const [mediumName, smallName] = [uniqueName(NAME_PREFIX), uniqueName(NAME_PREFIX)];
+    const [common, linux, php] = ['Common', 'Linux', 'PHP'].map(
+      (name) => `AWSManagedRules${name}RuleSet`,
+    ) as [string, string, string];
+    const loaded = { isWafEnabled: true, ruleGroups: [common, linux, php] };
+    await send('/buckets', 'POST', { bucketName, bundleId: 'small_1_0' });
+    for (const distributionName of [mediumName, smallName]) {
+      await send('/distributions', 'POST', {
+        distributionName,
+        origin: { name: bucketName },
+        defaultCacheBehavior: { behavior: 'cache' },
+        bundleId: 'large_1_0',
+        isWafEnabled: true,
+      });
+      created.distributions.push(distributionName);
+      for (const name of [common, linux, php]) {
+        await send(`/distributions/${distributionName}/waf/rule-groups/${name}`, 'PUT', {});
+      }
+    }
+    const changePlan = (name: string, body: object) =>
+      send(`/distributions/${name}/bundle`, 'PUT', body);
+
+    // Act
+    const statuses = [
+      await changePlan(mediumName, {
+        bundleId: 'medium_1_0',
+        wafToTurnOff: [linux],
+        loaded: { ...loaded, ruleGroups: [common, linux] },
+      }),
+      await changePlan(mediumName, { bundleId: 'medium_1_0', wafToTurnOff: [linux, php], loaded }),
+      await changePlan(smallName, { bundleId: 'small_1_0', wafToTurnOff: 'all', loaded }),
+      await send(`/distributions/${mediumName}`, 'PATCH', { isEnabled: false }),
+      await send(`/distributions/${smallName}`, 'PATCH', { isEnabled: false }),
+    ].map((response) => response.status);
+    const medium = await getDistribution(mediumName);
+    const small = await getDistribution(smallName);
+    for (const name of [mediumName, smallName]) await send(`/distributions/${name}`, 'DELETE');
+    await send(`/buckets/${bucketName}?force=true`, 'DELETE');
+
+    // Assert
+    expect(statuses).toEqual([409, 204, 204, 204, 204]);
+    expect([medium.bundleId, small.bundleId]).toEqual(['medium_1_0', 'small_1_0']);
+    expect(medium.waf.ruleGroups.map(({ name }) => name)).toEqual([common]);
+    expect(small.waf).toEqual({ isEnabled: false, ruleGroups: [] });
   });
 
   it('should use a container service as an origin, and keep the service until then', async () => {

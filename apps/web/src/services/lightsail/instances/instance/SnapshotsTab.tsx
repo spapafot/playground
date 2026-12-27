@@ -9,6 +9,7 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -82,9 +83,11 @@ function CreateSnapshotModal({ instanceName, onDismiss }: CreateSnapshotModalPro
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={createSnapshot.isPending} onClick={confirm}>
-              Create
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={createSnapshot.isPending} onClick={confirm}>
+                Create
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -234,13 +237,15 @@ function ManualSnapshots({ instanceName }: { instanceName: string }) {
                 <Button variant="link" onClick={() => setDeletingName(null)}>
                   Cancel
                 </Button>
-                <Button
-                  variant="primary"
-                  loading={deleteSnapshot.isPending}
-                  onClick={confirmDelete}
-                >
-                  Delete
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    loading={deleteSnapshot.isPending}
+                    onClick={confirmDelete}
+                  >
+                    Delete
+                  </Button>
+                </DoubleClickGuard>
               </SpaceBetween>
             </Box>
           }
