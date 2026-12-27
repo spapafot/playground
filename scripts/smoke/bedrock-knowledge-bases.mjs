@@ -52,6 +52,7 @@ const EMBEDDING_MODEL = /Titan Text Embeddings V2/;
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
+let isRefusalExpected = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let knowledgeBaseId = '';
@@ -95,6 +96,7 @@ function watchForProblems(page) {
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    if (isRefusalExpected && url.endsWith('/knowledge-bases') && response.status() === 400) return;
     recordProblem(`API ${response.request().method()} ${url} -> ${response.status()}`);
   });
   page.on('requestfailed', (request) => {
@@ -191,8 +193,10 @@ async function createKnowledgeBase(page) {
   await page.getByRole('button', { name: 'Additional configurations' }).click();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Playground smoke test');
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  isRefusalExpected = true;
   await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
   await page.getByText(`The bucket ${bucketName}-gone does not exist.`).first().waitFor();
+  isRefusalExpected = false;
   await locationInput.fill(`s3://${bucketName}/docs/`);
   await screenshot(page, 'create-form');
   await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
