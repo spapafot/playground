@@ -19,6 +19,7 @@ import {
   changedSinceOpenedError,
 } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
+import { toUserAttributes } from '../user-pool-mappers.js';
 import { updateUserPoolClient, type UserPoolClientChanges } from '../user-pool-update.js';
 import {
   type AppClientDetail,
@@ -225,15 +226,24 @@ function changesAttributePermissions(settings: AppClientSettings): boolean {
 /** Cognito sets these itself, so no app client can write them. */
 const NEVER_WRITABLE = ['email_verified', 'phone_number_verified'];
 
-/** The names that an app client's read list can hold; "sub" is always readable. */
-async function listPermissionAttributes(
+type AttributePermissions = Pick<ClientLists, 'readAttributes' | 'writeAttributes'>;
+
+/** What a client without lists of its own has access to; "sub" is always readable. */
+async function getFullPermissions(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
-): Promise<string[]> {
+): Promise<AttributePermissions> {
   const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
-  return (UserPool?.SchemaAttributes ?? []).flatMap(({ Name, DeveloperOnlyAttribute }) =>
-    Name && Name !== 'sub' && !DeveloperOnlyAttribute ? [Name] : [],
+  const attributes = toUserAttributes(UserPool?.SchemaAttributes).flatMap(
+    ({ Name, DeveloperOnlyAttribute, Mutable }) =>
+      Name && Name !== 'sub' && !DeveloperOnlyAttribute ? [{ name: Name, mutable: Mutable }] : [],
   );
+  return {
+    readAttributes: attributes.map(({ name }) => name),
+    writeAttributes: attributes
+      .filter(({ name, mutable }) => mutable !== false && !NEVER_WRITABLE.includes(name))
+      .map(({ name }) => name),
+  };
 }
 
 function assertLoadedUnits(
@@ -273,15 +283,14 @@ function toUpdateChanges(
   settings: AppClientSettings,
   loaded: LoadedClientSettings,
   stored: UserPoolClientType,
-  allAttributes: string[],
+  fullPermissions: AttributePermissions,
 ): UserPoolClientChanges {
   const detail = toAppClientDetail(stored);
   assertLoadedUnits(settings, loaded, detail);
   const current = {
     ...detail,
-    readAttributes: detail.readAttributes ?? allAttributes,
-    writeAttributes:
-      detail.writeAttributes ?? allAttributes.filter((name) => !NEVER_WRITABLE.includes(name)),
+    readAttributes: detail.readAttributes ?? fullPermissions.readAttributes,
+    writeAttributes: detail.writeAttributes ?? fullPermissions.writeAttributes,
   };
   const edited = withListEdits(settings, loaded, current);
   if (edited.readAttributes?.length === 0 || edited.writeAttributes?.length === 0) {
@@ -314,11 +323,11 @@ export async function updateAppClient(
   settings: AppClientSettings,
   loaded: LoadedClientSettings = {},
 ): Promise<AppClientDetail> {
-  const allAttributes = changesAttributePermissions(settings)
-    ? await listPermissionAttributes(client, userPoolId)
-    : [];
+  const fullPermissions = changesAttributePermissions(settings)
+    ? await getFullPermissions(client, userPoolId)
+    : { readAttributes: [], writeAttributes: [] };
   const updated = await updateUserPoolClient(client, userPoolId, clientId, (stored) =>
-    toUpdateChanges(settings, loaded, stored, allAttributes),
+    toUpdateChanges(settings, loaded, stored, fullPermissions),
   );
   return toAppClientDetail(updated);
 }

@@ -347,7 +347,10 @@ async function deletePool(page) {
 async function cleanUp() {
   const paths = [
     ...(poolId ? [poolPath()] : []),
-    ...(userPoolId ? [`/cognito/user-pools/${userPoolId}`] : []),
+    // Cognito keeps a pool that has a domain, and the setup made one
+    ...(userPoolId
+      ? [`/cognito/user-pools/${userPoolId}/domain`, `/cognito/user-pools/${userPoolId}`]
+      : []),
     `/iam/roles/${authenticatedRole}`,
     `/iam/roles/${guestRole}`,
   ];

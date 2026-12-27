@@ -27,6 +27,7 @@ import { type DatabaseKind, rdsPaths } from '../rds-paths';
 import { EXPORT_PICKERS_SERVICE_ID } from './backups-api';
 import {
   EXPORT_ID_CONSTRAINT,
+  exportIdentifierHints,
   parseExportIdentifiers,
   parseS3Uri,
   validateExportId,
@@ -62,6 +63,7 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
   const [kmsKeyArn, setKmsKeyArn] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const detailsPath = rdsPaths.snapshot(snapshot.kind, snapshot.id);
+  const hints = exportIdentifierHints(snapshot.engine);
 
   const location = parseS3Uri(s3Uri);
   const errors: ExportErrors = {
@@ -149,7 +151,7 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
                     {
                       value: 'partial',
                       label: 'Partial',
-                      description: 'Export specific databases, schemas or tables.',
+                      description: hints.scope,
                     },
                   ]}
                 />
@@ -157,14 +159,14 @@ function ExportForm({ snapshot }: { snapshot: Snapshot }) {
               {scope === 'partial' && (
                 <FormField
                   label="Identifiers"
-                  description="Enter one or more databases, schemas or tables, separated by spaces, as database[.schema][.table]."
+                  description={hints.format}
                   errorText={shown(errors.identifiers)}
                 >
                   <Textarea
                     value={identifiers}
                     onChange={({ detail }) => setIdentifiers(detail.value)}
                     ariaLabel="Identifiers"
-                    placeholder="mydatabase mydatabase2.myschema1 mydatabase2.myschema2.mytable1"
+                    placeholder={hints.example}
                   />
                 </FormField>
               )}

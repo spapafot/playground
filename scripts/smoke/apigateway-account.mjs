@@ -213,5 +213,9 @@ await runSmoke({
       if (response) break;
       await new Promise((resolve) => setTimeout(resolve, TARGET_POLL_MS));
     }
+    // The emulator keeps the workload identity of a deleted gateway, named after the gateway's ID
+    if (gatewayId) {
+      await api('DELETE', `/bedrock-agentcore/workload-identities/${gatewayId}`).catch(() => {});
+    }
   },
 });

@@ -32,7 +32,7 @@ interface ManagePrefixesModalProps {
   onDismiss: () => void;
 }
 
-/** "Manage prefixes": the emulator only adds IPv6 prefixes to an existing network interface. */
+/** "Manage prefixes": the emulator cannot change the IPv4 prefixes of an existing interface. */
 export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefixesModalProps) {
   const { notify } = useNotifications();
   const id = networkInterface.networkInterfaceId;
@@ -70,9 +70,8 @@ export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefi
         <AssignedPrefixes family="IPv4" prefixes={networkInterface.ipv4Prefixes} />
         <AssignedPrefixes family="IPv6" prefixes={networkInterface.ipv6Prefixes} />
         <Alert type="info">
-          The emulator only adds IPv6 prefixes to an existing network interface. It cannot change
-          IPv4 prefixes or remove a prefix. Assign IPv4 prefixes when you create the network
-          interface.
+          You can only add IPv6 prefixes here. The emulator cannot change the IPv4 prefixes of an
+          existing network interface: assign them when you create the network interface.
         </Alert>
         {subnets.error && (
           <Alert type="error" header="Failed to load the subnet">

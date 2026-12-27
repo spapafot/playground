@@ -94,24 +94,42 @@ describe('create rules', () => {
   });
 
   describe('diffInstance', () => {
-    it('should send only what changed, and turn autoscaling off with the allocated size', () => {
-      const initial = { ...initialCreateForm('postgres'), storageAutoscaling: true };
+    it('should send only what changed, and turn autoscaling off with the current size', () => {
+      // The form shows the size that waits for the maintenance window
+      const initial = {
+        ...initialCreateForm('postgres'),
+        allocatedStorage: '40',
+        storageAutoscaling: true,
+      };
       const form = {
         ...initial,
         deletionProtection: !initial.deletionProtection,
         storageAutoscaling: false,
       };
 
-      const { request, rows } = diffInstance(initial, form, null);
+      const { request, rows } = diffInstance(initial, form, null, 20);
 
       expect(request).toEqual({
         deletionProtection: form.deletionProtection,
-        maxAllocatedStorage: Number(initial.allocatedStorage),
+        maxAllocatedStorage: 20,
       });
       expect(rows.map((row) => row.attribute)).toEqual([
         'Deletion protection',
         'Maximum storage threshold',
       ]);
+    });
+
+    it('should turn autoscaling off with the new size when the same save changes it', () => {
+      const initial = {
+        ...initialCreateForm('postgres'),
+        allocatedStorage: '20',
+        storageAutoscaling: true,
+      };
+      const form = { ...initial, allocatedStorage: '60', storageAutoscaling: false };
+
+      const { request } = diffInstance(initial, form, null, 20);
+
+      expect(request).toEqual({ allocatedStorage: 60, maxAllocatedStorage: 60 });
     });
   });
 });

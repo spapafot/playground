@@ -10,14 +10,15 @@ services:
     environment:
       # The emulator sends usage telemetry to AWS unless told otherwise
       EMULATOR_TELEMETRY: ${EMULATOR_TELEMETRY:-off}
-      # Resource listeners (RDS database engines) otherwise bind random ports inside the container,
-      # which the host cannot reach. A fixed range lets the ports entry below publish them.
-      EMULATOR_LISTENER_PORT_RANGE: 9300-9349
+      # Resources with a listener of their own (databases, load balancers, HTTP APIs) otherwise bind
+      # random ports inside the container, which the host cannot reach. A fixed range lets the ports
+      # entry below publish them. scripts/test/lanes.mjs uses the ports from 9397 up.
+      EMULATOR_LISTENER_PORT_RANGE: 9300-9396
     ports:
       # Bound to loopback on purpose: the short form would open the emulator to the whole network
       - '127.0.0.1:${EMULATOR_PORT:-9297}:${EMULATOR_PORT:-9297}'
       # Must match EMULATOR_LISTENER_PORT_RANGE above
-      - '127.0.0.1:9300-9349:9300-9349'
+      - '127.0.0.1:9300-9396:9300-9396'
     volumes:
       # Credentials and CA certificate the backend needs, regenerated on every start. The same
       # directory as AWS's own Docker guide, so SDKs, the AWS CLI and Playground all find them.

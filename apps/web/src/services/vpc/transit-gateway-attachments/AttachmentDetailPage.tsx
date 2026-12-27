@@ -17,7 +17,7 @@ import {
   transitGatewayRouteTablePaths,
 } from '../vpc-paths';
 import { AttachedResourceLink, formatAttachedResourceType } from './attached-resource';
-import { useAttachmentActions } from './attachment-actions';
+import { getTagsDisabledReason, useAttachmentActions } from './attachment-actions';
 import { ATTACHMENT_OPTIONS } from './attachment-form';
 import type { TransitGatewayAttachmentDetail } from './attachments-api';
 import { useTransitGatewayAttachment } from './attachments-queries';
@@ -85,6 +85,7 @@ function AttachmentDetails({ attachment }: { attachment: TransitGatewayAttachmen
                 resourceId={id}
                 tags={attachment.tags}
                 invalidates={['transit-gateway-attachments']}
+                disabledReason={getTagsDisabledReason(attachment)}
               />
             ),
           },

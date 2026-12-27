@@ -50,6 +50,28 @@ describe('TypedConfirmationModal', () => {
     expect(confirmButton).toBeDisabled();
   });
 
+  it('should stay disabled with the right text while something else is missing', async () => {
+    const user = userEvent.setup();
+    render(
+      <TypedConfirmationModal
+        visible
+        title="Delete queue"
+        confirmationText="confirm"
+        fieldLabel={FIELD_LABEL}
+        confirmLabel="Delete"
+        confirmDisabled
+        onConfirm={vi.fn()}
+        onDismiss={vi.fn()}
+      >
+        Permit the prerequisite actions.
+      </TypedConfirmationModal>,
+    );
+
+    await user.type(screen.getByLabelText(FIELD_LABEL), 'confirm');
+
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
   it('should confirm once when the typed text matches and the button is clicked', async () => {
     // Arrange
     const user = userEvent.setup();

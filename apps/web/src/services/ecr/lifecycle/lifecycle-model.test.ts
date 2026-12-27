@@ -37,6 +37,7 @@ const VALUES: LifecycleRuleValues = {
   tags: '',
   countType: 'sinceImagePushed',
   count: '14',
+  action: { type: 'expire' },
 };
 
 describe('lifecycle policy model', () => {

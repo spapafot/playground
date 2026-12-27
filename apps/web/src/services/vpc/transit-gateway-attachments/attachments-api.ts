@@ -4,6 +4,7 @@ import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 export const VPC_RESOURCE_TYPE = 'vpc';
+export const VPN_RESOURCE_TYPE = 'vpn';
 
 export type AttachmentOption =
   'dnsSupport' | 'securityGroupReferencing' | 'ipv6Support' | 'applianceModeSupport';

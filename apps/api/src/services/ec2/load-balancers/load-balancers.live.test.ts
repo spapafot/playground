@@ -34,6 +34,13 @@ const AVAILABILITY_ZONE = 'us-east-1a';
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 const HTTP_BAD_REQUEST = 400;
+// A target is healthy only when something answers the health checks
+const WEB_SERVER_USER_DATA = [
+  '#!/bin/bash',
+  'dnf install -y httpd',
+  'echo ready > /var/www/html/index.html',
+  'systemctl enable --now httpd',
+].join('\n');
 
 const app = liveApp();
 const config = loadConfig();
@@ -137,6 +144,7 @@ describeLive('EC2 load balancers against the emulator', () => {
         MinCount: 1,
         MaxCount: 1,
         Placement: { AvailabilityZone: AVAILABILITY_ZONE },
+        UserData: Buffer.from(WEB_SERVER_USER_DATA).toString('base64'),
         TagSpecifications: [
           { ResourceType: 'instance', Tags: [{ Key: 'Name', Value: shortName() }] },
         ],

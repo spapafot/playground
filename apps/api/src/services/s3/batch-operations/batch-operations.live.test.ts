@@ -9,16 +9,18 @@ import {
 } from '../shared/live-test-helpers.js';
 import type { BatchJobDetail, BatchJobSummary } from './batch-jobs-types.js';
 
-const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-s3a-batch';
+const MISSING_ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-s3a-batch-missing';
 const FINAL_STATUSES = ['Complete', 'Failed', 'Cancelled'];
 
 let source = '';
 let target = '';
+let roleName = '';
+let roleArn = '';
 
 async function createJob(input: object): Promise<BatchJobDetail> {
   const { job } = await expectLive<{ job: BatchJobDetail }>(201, '/batch-jobs', 'POST', {
     priority: 10,
-    roleArn: ROLE_ARN,
+    roleArn,
     ...input,
   });
   return job;
@@ -52,6 +54,14 @@ describeLive('S3 Batch Operations against the emulator', () => {
   beforeAll(async () => {
     source = await createLiveBucket('batch-src');
     target = await createLiveBucket('batch-dst');
+    roleName = uniqueName('lc-s3a-batch');
+    const { role } = await expectLive<{ role: { arn: string } }>(
+      201,
+      '/batch-operations/service-roles',
+      'POST',
+      { roleName },
+    );
+    roleArn = role.arn;
     for (const key of ['logs/1.txt', 'logs/2.txt', 'other.txt']) {
       await putLiveObject(source, key, key);
     }
@@ -60,6 +70,7 @@ describeLive('S3 Batch Operations against the emulator', () => {
   afterAll(async () => {
     await removeLiveBucket(source);
     await removeLiveBucket(target);
+    await expectLive(204, `/batch-operations/service-roles/${roleName}`, 'DELETE');
   });
 
   it('should copy the objects of a generated list after the confirmation', async () => {
@@ -107,13 +118,34 @@ describeLive('S3 Batch Operations against the emulator', () => {
     );
   });
 
+  it('should fail a job before its confirmation when S3 cannot assume its role', async () => {
+    const created = await createJob({
+      roleArn: MISSING_ROLE_ARN,
+      operation: { type: 'deleteTags' },
+      manifest: { source: 'generated', bucket: source, prefix: 'logs/' },
+    });
+
+    const failed = await waitFor(
+      () => getJob(created.id),
+      (job) => FINAL_STATUSES.includes(job.status),
+    );
+
+    expect(created.isAwaitingConfirmation).toBe(true);
+    expect(failed).toMatchObject({
+      status: 'Failed',
+      isAwaitingConfirmation: false,
+      failedTasks: 0,
+      failureReasons: [{ code: 'AccessDenied', reason: expect.stringContaining(MISSING_ROLE_ARN) }],
+    });
+  });
+
   it('should delete a role that it made, and keep one that it did not', async () => {
-    const roleName = uniqueName('lc-s3a-batch-role');
+    const newRoleName = uniqueName('lc-s3a-batch-role');
     const otherRoleName = uniqueName('lc-s3a-files-role');
-    await expectLive(201, '/batch-operations/service-roles', 'POST', { roleName });
+    await expectLive(201, '/batch-operations/service-roles', 'POST', { roleName: newRoleName });
     await expectLive(201, '/files/service-roles', 'POST', { roleName: otherRoleName });
 
-    await expectLive(204, `/batch-operations/service-roles/${roleName}`, 'DELETE');
+    await expectLive(204, `/batch-operations/service-roles/${newRoleName}`, 'DELETE');
     await expectLive(400, `/batch-operations/service-roles/${otherRoleName}`, 'DELETE');
     await expectLive(204, `/files/service-roles/${otherRoleName}`, 'DELETE');
 
@@ -121,7 +153,7 @@ describeLive('S3 Batch Operations against the emulator', () => {
       200,
       '/batch-operations/service-roles',
     );
-    expect(roles.map(({ name }) => name)).not.toContain(roleName);
+    expect(roles.map(({ name }) => name)).not.toContain(newRoleName);
     expect(roles.map(({ name }) => name)).not.toContain(otherRoleName);
   });
 
@@ -147,7 +179,7 @@ describeLive('S3 Batch Operations against the emulator', () => {
   it('should answer 404 for a missing manifest object and for an unknown job', async () => {
     const missing = await expectLive<{ error: { message: string } }>(404, '/batch-jobs', 'POST', {
       priority: 1,
-      roleArn: ROLE_ARN,
+      roleArn,
       operation: { type: 'deleteTags' },
       manifest: { source: 'csv', bucket: source, key: 'gone.csv', hasVersionIds: false },
     });

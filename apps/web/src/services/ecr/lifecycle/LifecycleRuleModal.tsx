@@ -77,6 +77,7 @@ export function LifecycleRuleModal({
   const errors = hasSubmitted ? validation : {};
   const isPrefix = values.imageStatus === 'prefix';
   const isByAge = values.countType === 'sinceImagePushed';
+  const outcome = values.action.type === 'transition' ? 'archived' : 'expired';
 
   function update(changes: Partial<LifecycleRuleValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -175,8 +176,8 @@ export function LifecycleRuleModal({
           label={isByAge ? 'Days' : 'Image count'}
           description={
             isByAge
-              ? 'Selected images that are older are expired.'
-              : 'The newest images up to this count are kept, and the others are expired.'
+              ? `Selected images that are older are ${outcome}.`
+              : `The newest images up to this count are kept, and the others are ${outcome}.`
           }
           errorText={errors.count}
         >

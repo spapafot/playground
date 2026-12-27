@@ -17,6 +17,8 @@ interface TypedConfirmationModalProps {
   fieldLabel: string;
   /** Label of the primary button, for example "Delete". */
   confirmLabel: string;
+  /** For what is missing besides the typed word, such as a checkbox above it. */
+  confirmDisabled?: boolean;
   loading?: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
@@ -30,12 +32,14 @@ export function TypedConfirmationModal({
   confirmationText,
   fieldLabel,
   confirmLabel,
+  confirmDisabled = false,
   loading = false,
   onConfirm,
   onDismiss,
 }: TypedConfirmationModalProps) {
   const [typedText, setTypedText] = useState('');
-  const isConfirmed = typedText.trim().toLowerCase() === confirmationText.toLowerCase();
+  const isConfirmed =
+    !confirmDisabled && typedText.trim().toLowerCase() === confirmationText.toLowerCase();
 
   function dismiss(): void {
     setTypedText('');

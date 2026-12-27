@@ -2,9 +2,9 @@ import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/
 import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
 import type { ArchiveDetail, ArchiveSettingsInput, CreateArchiveInput } from './archive-types';
 import { customKeyError } from '../components/custom-key';
+import { singleLineDescriptionError } from '../single-line-description';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,48}$/;
-const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_EVENT_PATTERN_LENGTH = 4096;
 const JSON_INDENT = 2;
 export const ARCHIVE_NAME_CONSTRAINT =
@@ -97,10 +97,7 @@ export function validateArchiveForm(
       mode === 'create' && !NAME_PATTERN.test(values.name.trim())
         ? `Enter a name. ${ARCHIVE_NAME_CONSTRAINT}`
         : undefined,
-    description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
-        ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
-        : undefined,
+    description: singleLineDescriptionError(values.description),
     eventBusName: values.eventBusName ? undefined : 'Choose the event bus to archive.',
     retentionDays: retentionError(values),
     eventPattern: patternError(values),

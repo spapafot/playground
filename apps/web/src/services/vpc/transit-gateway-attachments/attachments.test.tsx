@@ -84,6 +84,31 @@ describe('Transit gateway attachments list', () => {
     ).toHaveAccessibleDescription('Only VPC attachments can be changed here.');
     expect(screen.getByRole('cell', { name: 'Peering connection' })).toBeInTheDocument();
   });
+
+  it('should only show the attachment of a VPN connection', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const vpn = attachment({ resourceType: 'vpn', resourceId: 'vpn-0aaa' });
+    mockApi({ [ATTACHMENTS_API]: { body: { transitGatewayAttachments: [vpn] } } });
+    renderApp(LIST_PATH);
+
+    // Act
+    await openActions(user, ATTACHMENT_ID);
+
+    // Assert
+    expect(
+      screen.getByRole('menuitem', { name: /Delete transit gateway attachment/ }),
+    ).toHaveAccessibleDescription(
+      'The attachment belongs to its VPN connection, and is deleted with it.',
+    );
+    expect(screen.getByRole('menuitem', { name: /Manage tags/ })).toHaveAccessibleDescription(
+      "The emulator can't tag the attachment of a VPN connection.",
+    );
+    expect(screen.getByRole('link', { name: 'vpn-0aaa' })).toHaveAttribute(
+      'href',
+      '/vpc/vpn-connections/vpn-0aaa',
+    );
+  });
 });
 
 describe('Create transit gateway attachment', () => {

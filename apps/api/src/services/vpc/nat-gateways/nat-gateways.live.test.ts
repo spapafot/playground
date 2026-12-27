@@ -1,6 +1,7 @@
 import { AllocateAddressCommand, ReleaseAddressCommand } from '@aws-sdk/client-ec2';
 import { expect, it } from 'vitest';
 import { describeLive } from '../../../test/live-emulator.js';
+import type { NetworkInterfaceSummary } from '../../ec2/network-interfaces/network-interfaces-service.js';
 import { createLiveVpcContext } from '../vpc-live-context.js';
 import type { NatGatewaySummary } from './nat-gateways-service.js';
 
@@ -110,6 +111,30 @@ describeLive('NAT gateways against the emulator', () => {
         [PRIVATE_IP, null],
         [SECONDARY_PRIVATE_IP, null],
       ]);
+  });
+
+  it('should mark the interface of a gateway as managed, and delete a VPC that has one', async () => {
+    // Arrange
+    const vpcId = await live.createVpc(VPC_CIDR);
+    const subnetId = await live.createSubnet(vpcId, SUBNET_CIDR);
+    await createGateway({ subnetId, connectivityType: 'private', privateIpAddress: PRIVATE_IP });
+
+    // Act
+    const { body } = await live.send<{ networkInterfaces: NetworkInterfaceSummary[] }>(
+      'ec2/network-interfaces',
+    );
+    const deleted = await live.send(`vpc/vpcs/${vpcId}`, 'DELETE');
+
+    // Assert
+    expect(body.networkInterfaces.filter((item) => item.vpcId === vpcId)).toEqual([
+      expect.objectContaining({
+        interfaceType: 'nat_gateway',
+        requesterManaged: true,
+        privateIpAddress: PRIVATE_IP,
+        status: 'in-use',
+      }),
+    ]);
+    expect(deleted.status).toBe(204);
   });
 
   it('should answer 404 for a missing gateway', async () => {

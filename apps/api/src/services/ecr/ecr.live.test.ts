@@ -90,6 +90,35 @@ describeLive('ECR against the emulator', () => {
     expect(await (await app.request(policyPath)).json()).toEqual({ policy: null });
   });
 
+  it('should store a rule that archives images as it was written', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    await createRepository({ name, tagMutability: 'MUTABLE' });
+    const policyPath = repositoryPath(name, '/lifecycle-policy');
+    const policy = JSON.stringify({
+      rules: [
+        {
+          rulePriority: 1,
+          selection: {
+            tagStatus: 'any',
+            countType: 'sinceImagePushed',
+            countUnit: 'days',
+            countNumber: 90,
+          },
+          action: { type: 'transition', targetStorageClass: 'archive' },
+        },
+      ],
+    });
+
+    // Act
+    const put = await sendJson(policyPath, 'PUT', { policy, loaded: null });
+
+    // Assert
+    expect(put.status).toBe(204);
+    const read = (await (await app.request(policyPath)).json()) as { policy: string };
+    expect(JSON.parse(read.policy)).toEqual(JSON.parse(policy));
+  });
+
   it('should scan an image on request and refuse a second scan the same day', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);

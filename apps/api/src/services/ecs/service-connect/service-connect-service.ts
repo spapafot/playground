@@ -3,8 +3,10 @@ import type {
   ServiceConnectConfiguration,
   ServiceConnectService,
 } from '@aws-sdk/client-ecs';
+import { DeleteServiceCommand } from '@aws-sdk/client-servicediscovery';
 import type { OnFailure } from '../../shared/with-rollback.js';
 import { ensureNamespace } from '../cloud-map/namespaces-service.js';
+import { arnName } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
 import type { ServiceConnectInput } from './service-connect-schema.js';
 
@@ -104,4 +106,31 @@ export async function prepareServiceConnect(
       ),
     ),
   };
+}
+
+function publishedServiceArns(service: Service | undefined): string[] {
+  const deployment = service?.deployments?.find(({ status }) => status === PRIMARY_DEPLOYMENT);
+  return (deployment?.serviceConnectResources ?? []).flatMap(
+    ({ discoveryArn }) => discoveryArn ?? [],
+  );
+}
+
+/**
+ * Deletes the Cloud Map services that ECS made for the endpoints a service had `before` and does
+ * not have `after`. The emulator leaves them in the namespace, and then refuses their discovery
+ * names to every service, also to the one that had them.
+ */
+export async function releaseDiscoveryNames(
+  context: EcsContext,
+  before: Service,
+  after?: Service,
+): Promise<void> {
+  const inUse = publishedServiceArns(after);
+  for (const arn of publishedServiceArns(before).filter((entry) => !inUse.includes(entry))) {
+    // The service has changed by now, and a name that stays taken only matters to the next one
+    await context
+      .cloudMap()
+      .send(new DeleteServiceCommand({ Id: arnName(arn) }))
+      .catch(() => undefined);
+  }
 }

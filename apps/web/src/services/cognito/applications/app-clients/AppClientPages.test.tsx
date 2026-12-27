@@ -624,6 +624,7 @@ describe('EditAttributePermissionsPage', () => {
       attribute('custom:team'),
       attribute('birthdate'),
       attribute('email_verified'),
+      { ...attribute('custom:fixed'), mutable: false },
       { ...attribute('dev:internal'), developerOnly: true },
     ],
   });
@@ -651,6 +652,7 @@ describe('EditAttributePermissionsPage', () => {
       'birthdateYesYes',
       'emailYesYes',
       'email_verifiedYesNo',
+      'custom:fixedYesNo',
       'custom:teamYesYes',
     ]);
   });
@@ -665,6 +667,7 @@ describe('EditAttributePermissionsPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Write custom:team' }));
     expect(screen.getByRole('checkbox', { name: 'Write email' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'Write email_verified' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Write custom:fixed' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert

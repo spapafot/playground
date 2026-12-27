@@ -45,6 +45,6 @@ Built without a capture, from the labels in the AWS user guide ("Creating access
 - DeleteBucket answers 400 BucketHasAccessPointsAttached while the bucket has access points.
 - ListAccessPoints with a data source type (FSx) answers 501, so "Access Points for FSx" is left out.
 - ListAccessPointsForDirectoryBuckets answers 501. ListAccessPoints lists directory access points together with the others; their ARNs use `s3express`, which is how the pages tell them apart.
-- The emulator stores a scope but doesn't enforce it: an object outside the scope's prefixes can still be written through the access point.
+- A request through the access point for a key outside the scope's prefixes, or for an operation that the scope doesn't allow, answers 403 AccessDenied since release 1.0.1407. Earlier releases stored the scope without enforcing it.
 - The emulator doesn't enforce the "--<zone ID>--xa-s3" ending of names. Playground always builds the name from the bucket's zone.
 - A scope on an access point of a general purpose bucket answers 400 InvalidRequest.

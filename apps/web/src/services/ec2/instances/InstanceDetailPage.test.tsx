@@ -248,7 +248,7 @@ describe('InstanceDetailPage', () => {
     ).toEqual([{ enabled: true }]);
   });
 
-  it('should offer only the instance types of its zone when changing the type', async () => {
+  it('should offer only the instance types of its zone and architecture when changing the type', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -260,6 +260,8 @@ describe('InstanceDetailPage', () => {
           createInstanceType('t3.micro'),
           createInstanceType('t3.small', { vcpus: 2, memoryGiB: 2 }),
           createInstanceType('t3.zonal', { availabilityZones: ['us-east-1c'] }),
+          createInstanceType('t4g.small', { architecture: 'arm64' }),
+          createInstanceType('t2.small', { architecture: 'i386, x86_64' }),
         ]),
       },
       [`PUT ${instancesApiUrls.setting(INSTANCE_ID, 'instance-type')}`]: { status: 204 },
@@ -271,7 +273,9 @@ describe('InstanceDetailPage', () => {
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: /New instance type/ }));
+    expect(await within(dialog).findByText('t2.small')).toBeInTheDocument();
     expect(within(dialog).queryByText('t3.zonal')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('t4g.small')).not.toBeInTheDocument();
     await user.click(await within(dialog).findByText('t3.small'));
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
 

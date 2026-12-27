@@ -436,7 +436,11 @@ describeLive('EC2 launches and templates that start from a source', () => {
       source,
       settings: {
         ...settings,
-        additionalVolumes: [kept, { ...changed, volumeType: 'io1', throughput: undefined }],
+        // An io1 volume takes at most 50 IOPS per GiB
+        additionalVolumes: [
+          kept,
+          { ...changed, volumeType: 'io1', iops: 500, throughput: undefined },
+        ],
       },
     });
     const none = await launch({ count: 1, source, settings });
@@ -444,7 +448,7 @@ describeLive('EC2 launches and templates that start from a source', () => {
     // Assert
     expect(await readVolumes(some)).toEqual([
       ['/dev/sdf', 4, 'gp2', 100],
-      ['/dev/sdg', 10, 'io1', 3000],
+      ['/dev/sdg', 10, 'io1', 500],
       [ROOT_DEVICE, 8, 'gp3', 3000],
     ]);
     expect(await readVolumes(none)).toEqual([[ROOT_DEVICE, 8, 'gp3', 3000]]);

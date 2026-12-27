@@ -1,6 +1,7 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../../config';
+import { isPostgresEngine } from '../rds-format';
 import type { DatabaseKind } from '../rds-paths';
 import type { ExportTask, KmsKey, Snapshot } from './backups-types';
 
@@ -137,7 +138,28 @@ export function parseS3Uri(uri: string): { bucket: string; prefix: string | null
   return { bucket: match[1] ?? '', prefix: prefix || null };
 }
 
-/** The Partial export's "Identifiers": database[.schema][.table] names separated by spaces. */
+/** What the Partial export takes. A MySQL or MariaDB database has no schemas between its tables. */
+export function exportIdentifierHints(engine: string): {
+  scope: string;
+  format: string;
+  example: string;
+} {
+  if (!isPostgresEngine(engine)) {
+    return {
+      scope: 'Export specific databases or tables.',
+      format: 'Enter one or more databases or tables, separated by spaces, as database[.table].',
+      example: 'mydatabase mydatabase2.mytable1',
+    };
+  }
+  return {
+    scope: 'Export specific databases, schemas or tables.',
+    format:
+      'Enter one or more databases, schemas or tables, separated by spaces, as database[.schema][.table].',
+    example: 'mydatabase mydatabase2.myschema1 mydatabase2.myschema2.mytable1',
+  };
+}
+
+/** The names of the Partial export's "Identifiers", separated by spaces. */
 export function parseExportIdentifiers(text: string): string[] {
   return text.split(/\s+/).filter((identifier) => identifier !== '');
 }

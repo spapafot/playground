@@ -302,6 +302,8 @@ async function openDeleteDialog(page) {
   await page.getByRole('radio', { name: `Select ${poolName}` }).check();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: `Delete user pool ${poolName}?` });
+  // The wizard gave the pool a domain, and Cognito deletes no pool that has one
+  await dialog.getByRole('checkbox', { name: /^Delete Cognito domain / }).check();
   await dialog.getByRole('textbox').fill(poolName);
   return dialog;
 }
@@ -313,7 +315,7 @@ async function deletePool(page) {
 
   log('List: delete is refused while protected');
   let dialog = await openDeleteDialog(page);
-  expectedApiFailures.push(['DELETE', new RegExp(`/api/cognito/user-pools/${poolId}$`)]);
+  expectedApiFailures.push(['DELETE', new RegExp(`/api/cognito/user-pools/${poolId}\\?domain=`)]);
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await dialog.getByText(DELETION_PROTECTION_REFUSAL, { exact: false }).waitFor();
   await screenshot(page, 'delete-refused');
@@ -360,7 +362,11 @@ async function deleteLeftPool(id) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deletionProtection: 'INACTIVE' }),
   }).catch(() => {});
-  await fetch(poolPath, { method: 'DELETE' }).catch(() => {});
+  const { userPool } = await fetch(poolPath)
+    .then((response) => response.json())
+    .catch(() => ({}));
+  const query = userPool?.domain ? `?domain=${userPool.domain}` : '';
+  await fetch(`${poolPath}${query}`, { method: 'DELETE' }).catch(() => {});
   log(`Cleaned up ${id}`);
 }
 

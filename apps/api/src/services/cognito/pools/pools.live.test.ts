@@ -90,7 +90,10 @@ describeLive('Cognito pools (live)', () => {
       await send(`/user-pools/${poolId}/deletion-protection`, 'PUT', {
         deletionProtection: 'INACTIVE',
       });
-      await send(`/user-pools/${poolId}`, 'DELETE');
+      const { status, body } = await send(`/user-pools/${poolId}`);
+      if (status === 404) continue;
+      const { domain } = (body as { userPool: UserPoolDetail }).userPool;
+      await send(`/user-pools/${poolId}${domain ? `?domain=${domain}` : ''}`, 'DELETE');
     }
   });
 
@@ -261,23 +264,38 @@ describeLive('Cognito pools (live)', () => {
     });
   });
 
+  it('should keep a pool and its domain until the user permits to delete the domain', async () => {
+    const { domain } = await getPool(webPoolId);
+
+    const refused = await send(`/user-pools/${webPoolId}`, 'DELETE');
+
+    expect(domain).not.toBeNull();
+    expect(refused.status).toBe(409);
+    expect((await getPool(webPoolId)).domain).toBe(domain);
+  });
+
   it('should refuse to delete a protected pool until protection is off', async () => {
     // Arrange
     const protect = await send(`/user-pools/${webPoolId}/deletion-protection`, 'PUT', {
       deletionProtection: 'ACTIVE',
     });
 
+    const { domain } = await getPool(webPoolId);
+    const deletePath = `/user-pools/${webPoolId}?domain=${domain}`;
+
     // Act
-    const refused = await send(`/user-pools/${webPoolId}`, 'DELETE');
+    const refused = await send(deletePath, 'DELETE');
+    const afterRefusal = await getPool(webPoolId);
     await send(`/user-pools/${webPoolId}/deletion-protection`, 'PUT', {
       deletionProtection: 'INACTIVE',
     });
-    const deleted = await send(`/user-pools/${webPoolId}`, 'DELETE');
+    const deleted = await send(deletePath, 'DELETE');
 
     // Assert
     expect(protect.status).toBe(HTTP_NO_CONTENT);
     expect(refused.status).toBe(400);
     expect(JSON.stringify(refused.body)).toContain('deletion protection is activated');
+    expect(afterRefusal.domain).toBe(domain);
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect((await send(`/user-pools/${webPoolId}`)).status).toBe(404);
   });

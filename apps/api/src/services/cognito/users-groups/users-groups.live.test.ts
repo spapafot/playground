@@ -39,24 +39,43 @@ function emulatorClients(): { cognito: CognitoIdentityProviderClient; iam: IAMCl
 }
 
 /** Signs in on the page that the emulator serves, and answers where it redirects to. */
-function postSignIn(path: string, userName: string): Promise<string | undefined> {
+interface PageAnswer {
+  location: string | undefined;
+  body: string;
+}
+
+function requestPage(path: string, form?: Record<string, string>): Promise<PageAnswer> {
   const { httpsAgent } = new EmulatorConnection(loadConfig()).getSession();
   return new Promise((resolve, reject) => {
     const request = https.request(
       new URL(path, loadConfig().emulatorEndpoint),
       {
-        method: 'POST',
+        method: form ? 'POST' : 'GET',
         agent: httpsAgent,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {},
       },
       (response) => {
-        response.resume();
-        resolve(response.headers.location);
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (body += chunk));
+        response.on('end', () => resolve({ location: response.headers.location, body }));
       },
     );
     request.on('error', reject);
-    request.end(new URLSearchParams({ username: userName, password: PASSWORD }).toString());
+    request.end(form && new URLSearchParams(form).toString());
   });
+}
+
+/** Signs in as a browser does: the page takes a form only with the token that it was shown with. */
+async function postSignIn(path: string, userName: string): Promise<string | undefined> {
+  const page = await requestPage(path);
+  const token = /name="_csrf"[^>]*value="([^"]*)"/.exec(page.body)?.[1] ?? '';
+  const answer = await requestPage(path, {
+    _csrf: token,
+    username: userName,
+    password: PASSWORD,
+  });
+  return answer.location;
 }
 
 function sleep(milliseconds: number): Promise<void> {

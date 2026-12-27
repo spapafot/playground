@@ -105,6 +105,14 @@ async function cleanUp() {
   for (const { id } of left) {
     await api('DELETE', `/bedrock-agentcore/harnesses/${id}?withManagedMemory=true`);
   }
+  // The emulator keeps the workload identity of the runtime behind a deleted harness
+  const response = await api('GET', '/bedrock-agentcore/workload-identities');
+  const { workloadIdentities } = await response.json();
+  for (const { name } of workloadIdentities) {
+    if (name.startsWith(`harness_${harnessName}-`)) {
+      await api('DELETE', `/bedrock-agentcore/workload-identities/${name}`);
+    }
+  }
   await api('DELETE', `/iam/roles/${roleName}`);
   await api('POST', `/s3/buckets/${bucketName}/empty`);
   await api('DELETE', `/s3/buckets/${bucketName}`);

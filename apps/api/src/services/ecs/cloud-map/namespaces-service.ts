@@ -53,6 +53,16 @@ export async function listNamespaces(context: EcsContext): Promise<NamespaceSumm
   return namespaces.map(toNamespaceSummary);
 }
 
+/**
+ * The name of a namespace that ECS stores by its ARN, as it does for the default of a cluster and
+ * for a service that takes that default. A namespace that is gone keeps its ARN.
+ */
+export async function namespaceName(context: EcsContext, reference: string): Promise<string> {
+  if (!reference.startsWith(ARN_PREFIX)) return reference;
+  const namespaces = await listNamespaces(context);
+  return namespaces.find(({ arn }) => arn === reference)?.name || reference;
+}
+
 /** Waits for an operation of Cloud Map and answers the ID of the namespace it was about. */
 export async function waitForNamespace(
   context: EcsContext,
@@ -88,7 +98,8 @@ function assertName(reference: string): void {
 
 /**
  * Makes sure the namespace a cluster or a service names exists. A name nobody has yet becomes an
- * HTTP namespace, as ECS does for a cluster's default namespace; the emulator only stores the name.
+ * HTTP namespace, as ECS does for a cluster's default namespace. Playground makes it itself, so it
+ * can take it back when the cluster or the service is refused.
  */
 export async function ensureNamespace(
   context: EcsContext,

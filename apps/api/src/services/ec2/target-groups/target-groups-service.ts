@@ -159,6 +159,25 @@ export function toRegisteredTarget(description: TargetHealthDescription): Regist
   };
 }
 
+/** Seconds between the health checks of a group that names no interval of its own. */
+function defaultInterval({ targetType, protocol }: CreateTargetGroupInput): number {
+  if (targetType === 'lambda') return 35;
+  return protocol === 'GENEVE' ? 10 : 30;
+}
+
+/**
+ * The settings of a new group without an interval that is the default anyway. The result is the
+ * same, but the emulator waits out a named interval between its checks (minutes until a target is
+ * healthy), while it checks a group without one within seconds.
+ */
+function newHealthCheck(input: CreateTargetGroupInput): Partial<HealthCheckInput> {
+  const { healthCheck } = input;
+  if (!healthCheck) return {};
+  return healthCheck.interval === defaultInterval(input)
+    ? { ...healthCheck, interval: undefined }
+    : healthCheck;
+}
+
 /** The ModifyTargetGroup / CreateTargetGroup health check fields of a form's settings. */
 function healthCheckFields(healthCheck: Partial<HealthCheckInput>, protocolVersion?: string) {
   // Without a protocol it is a Lambda target group, which is checked with an HTTP-like event
@@ -267,7 +286,7 @@ export function createTargetGroupsService(
         IpAddressType: input.ipAddressType,
         VpcId: isLambda ? undefined : input.vpcId,
         TargetControlPort: input.targetControlPort,
-        ...(input.healthCheck ? healthCheckFields(input.healthCheck, input.protocolVersion) : {}),
+        ...healthCheckFields(newHealthCheck(input), input.protocolVersion),
         Tags: input.tags.length > 0 ? toElbv2Tags(input.tags) : undefined,
       }),
     );

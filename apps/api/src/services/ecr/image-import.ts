@@ -305,8 +305,8 @@ async function uploadBlob(
 }
 
 /**
- * Pushes the image of a `docker save` archive through the ECR API, the push path the emulator
- * offers: its registry serves `docker pull` but refuses `docker push` uploads.
+ * Pushes the image of a `docker save` archive through the ECR API, for clients without a docker
+ * login to the emulator's registry.
  */
 export async function importImageArchive(
   client: ECRClient,

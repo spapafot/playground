@@ -1,6 +1,6 @@
 // Browser smoke test for the ECR pages. Needs the API, the web dev server, the emulator, Docker
 // and the AWS CLI. It creates a repository in the form, runs the push commands the modal shows
-// (docker login, build, save and import, pull) in a real shell, then drives the Images,
+// (docker login, build, tag, push) in a real shell, then drives the Images,
 // Summary, Permissions and Repository tags tabs, Edit, the image details, the image delete and
 // the repository delete. Everything it makes is deleted again, and docker is logged out.
 // Usage: node scripts/smoke/ecr.mjs [screenshot directory]
@@ -153,15 +153,13 @@ async function runPushCommands(page) {
     commands.push(await dialog.getByLabel(`Step ${step} command`, { exact: true }).innerText());
   }
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  if (commands.join('\n').includes('docker push'))
-    problems.push('The push commands use docker push');
 
   writeFileSync(path.join(buildDirectory, 'hello.txt'), `hello from ${repositoryName}\n`);
   writeFileSync(
     path.join(buildDirectory, 'Dockerfile'),
     'FROM scratch\nCOPY hello.txt /hello.txt\n',
   );
-  const labels = ['docker login', 'docker build', 'docker save and import', 'docker pull'];
+  const labels = ['docker login', 'docker build', 'docker tag', 'docker push'];
   for (const [index, command] of commands.entries()) {
     log(`Running step ${index + 1}: ${labels[index]}`);
     // A step can hold several lines; each one runs as its own command
@@ -169,12 +167,14 @@ async function runPushCommands(page) {
       .split('\n')
       .filter(Boolean)
       .map((line) => runShell(line));
-    // A failed login would only show at the pull, with an error that names another cause
+    // A failed login would only show at the push, with an error that names another cause
     if (index === 0 && !outputs.join('\n').includes('Login Succeeded')) {
       throw new Error('docker login did not succeed');
     }
   }
-  log('Login, build, import and pull all succeeded');
+  // The pull that sets "Last pulled at"
+  runShell(`docker pull ${REGISTRY_HOST}/${repositoryName}:latest`);
+  log('Login, build, tag, push and a pull all succeeded');
 }
 
 async function checkImagesTab(page) {
@@ -182,7 +182,6 @@ async function checkImagesTab(page) {
   const row = page.getByRole('row').filter({ hasText: 'latest' });
   await row.waitFor();
   await row.getByText('Image', { exact: true }).waitFor();
-  // The docker pull of step 4 sets "Last pulled at"
   const cells = await row.getByRole('cell').allInnerTexts();
   if (cells.at(-1)?.trim() === '-') problems.push('Last pulled at stayed empty after docker pull');
   await screenshot(page, 'images-tab');

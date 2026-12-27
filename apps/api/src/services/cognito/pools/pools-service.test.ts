@@ -5,6 +5,7 @@ import {
   CreateUserPoolCommand,
   CreateUserPoolDomainCommand,
   DeleteUserPoolCommand,
+  DeleteUserPoolDomainCommand,
   DescribeUserPoolCommand,
   GetProvisionedLimitCommand,
   ListTagsForResourceCommand,
@@ -277,13 +278,35 @@ describe('setUpApplication', () => {
     expect(appClient && server?.calledBefore(appClient)).toBe(true);
   });
 
-  it('should delete the new pool and rethrow when a later step fails', async () => {
+  it('should delete the domain and then the new pool when the app client is refused', async () => {
+    // Arrange
+    mockCreates();
+    cognitoMock.on(CreateUserPoolClientCommand).rejects(new Error('client refused'));
+    cognitoMock.on(DeleteUserPoolDomainCommand).resolves({});
+    cognitoMock.on(DeleteUserPoolCommand).resolves({});
+
+    // Act
+    const attempt = setUpApplication(client, createSetupInput(), NAMES);
+
+    // Assert
+    await expect(attempt).rejects.toThrow(/^client refused$/);
+    const domainDeletion = cognitoMock.commandCalls(DeleteUserPoolDomainCommand)[0];
+    const poolDeletion = cognitoMock.commandCalls(DeleteUserPoolCommand)[0];
+    expect(domainDeletion?.args[0].input).toEqual({
+      UserPoolId: POOL_ID,
+      Domain: NAMES.domainPrefix,
+    });
+    expect(poolDeletion && domainDeletion?.calledBefore(poolDeletion)).toBe(true);
+  });
+
+  it('should delete the new pool and rethrow when its domain is refused', async () => {
     // Arrange
     mockCreates();
     const failure = Object.assign(new Error('Domain already exists.'), {
       name: 'InvalidParameterException',
     });
     cognitoMock.on(CreateUserPoolDomainCommand).rejects(failure);
+    cognitoMock.on(DeleteUserPoolDomainCommand).rejects(new Error('No such domain'));
     cognitoMock.on(DeleteUserPoolCommand).resolves({});
 
     // Act
@@ -297,13 +320,14 @@ describe('setUpApplication', () => {
     expect(cognitoMock.commandCalls(CreateUserPoolClientCommand)).toHaveLength(0);
   });
 
-  it('should keep the original error when the clean-up fails too', async () => {
+  it('should keep the original error and name the pool that stays when the clean-up fails', async () => {
     mockCreates();
     cognitoMock.on(CreateUserPoolClientCommand).rejects(new Error('client refused'));
+    cognitoMock.on(DeleteUserPoolDomainCommand).resolves({});
     cognitoMock.on(DeleteUserPoolCommand).rejects(new Error('delete refused'));
 
     await expect(setUpApplication(client, createSetupInput(), NAMES)).rejects.toThrow(
-      'client refused',
+      'client refused. The new user pool "User pool - abc123" could not be deleted again.',
     );
   });
 });

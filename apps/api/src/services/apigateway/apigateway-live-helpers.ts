@@ -5,6 +5,7 @@ import {
   BedrockAgentCoreControlClient,
   CreateGatewayCommand,
   DeleteGatewayCommand,
+  DeleteWorkloadIdentityCommand,
   GetGatewayCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import {
@@ -435,6 +436,10 @@ export async function createTestGateway(
     remove: async () => {
       await agentCore
         .send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }))
+        .catch(() => undefined);
+      // The emulator keeps the workload identity of a deleted gateway, named after the gateway's ID
+      await agentCore
+        .send(new DeleteWorkloadIdentityCommand({ name: gatewayId }))
         .catch(() => undefined);
       await role.remove();
     },

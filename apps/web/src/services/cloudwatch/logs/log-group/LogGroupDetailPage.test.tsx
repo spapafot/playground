@@ -263,6 +263,23 @@ describe('LogGroupDetailPage', () => {
       ).toBeVisible();
     });
 
+    it('should not offer to edit the retention of a group of the Delivery log class', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockGroupApi({ ...lambdaGroup, logGroupClass: 'DELIVERY', retentionInDays: 2 });
+      renderApp(DETAIL_PATH);
+      expect(await screen.findByText('2 days')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      expect(screen.getByRole('menuitem', { name: /Edit retention setting/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
     it('should turn deletion protection on from the Actions menu', async () => {
       // Arrange
       const user = userEvent.setup();

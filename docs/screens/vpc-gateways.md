@@ -80,7 +80,7 @@ Both VPCs are in the same account and Region. The console's "Another account" an
 - Tab "DNS": "Requester DNS resolution" and "Accepter DNS resolution", with "Edit DNS settings".
 - Tab "Route tables": the route tables with a route through the connection, and those destinations.
 - Tab "Tags".
-- **Edit DNS settings:** one checkbox per side. Both VPCs need DNS hostnames; the page names the ones that have them off. A deleted connection shows "Peering connection not found". The API refuses a change while the connection is not active, which the emulator takes.
+- **Edit DNS settings:** one checkbox per side. Both VPCs need DNS hostnames; the page names the ones that have them off. A deleted connection shows "Peering connection not found". The API refuses a change while the connection is not active, and so does the emulator since release 1.0.1407.
 
 ### Emulator behaviour
 

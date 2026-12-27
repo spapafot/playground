@@ -1,4 +1,5 @@
 import {
+  AddCustomAttributesCommand,
   CognitoIdentityProviderClient,
   CreateGroupCommand,
   CreateIdentityProviderCommand,
@@ -32,6 +33,7 @@ import { loadConfig } from '../../config.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../test/live-lambda.js';
+import { createSesIdentity, deleteSesIdentity } from './live-ses-identity.js';
 
 const PREFIX = 'lc-cog-safe';
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-safe';
@@ -59,6 +61,9 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
   const app = liveApp();
   let client: CognitoIdentityProviderClient;
   const poolIds: string[] = [];
+  // Email MFA, which the pool has, needs a sender of Amazon SES
+  const senderAddress = `${uniqueName(PREFIX)}@example.com`;
+  let senderArn = '';
 
   async function save(method: string, path: string, body: unknown, status = 204): Promise<void> {
     const response = await app.request(`/api/cognito/user-pools/${path}`, {
@@ -93,7 +98,9 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
           DeviceOnlyRememberedOnUserPrompt: true,
         },
         EmailConfiguration: {
-          EmailSendingAccount: 'COGNITO_DEFAULT',
+          EmailSendingAccount: 'DEVELOPER',
+          SourceArn: senderArn,
+          From: senderAddress,
           ReplyToEmailAddress: 'reply@example.com',
         },
         LambdaConfig: { PreSignUp: FUNCTION_ARN },
@@ -140,8 +147,9 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
     return { ...output, $metadata: undefined } as GetUserPoolMfaConfigResponse;
   }
 
-  beforeAll(() => {
+  beforeAll(async () => {
     client = emulatorClient();
+    senderArn = await createSesIdentity(senderAddress);
   });
 
   afterAll(async () => {
@@ -154,6 +162,7 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       }
       await client.send(new DeleteUserPoolCommand({ UserPoolId: poolId }));
     }
+    await deleteSesIdentity(senderAddress);
   });
 
   describe('of a user pool', () => {
@@ -192,7 +201,7 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
         }),
       },
       {
-        name: 'the sender of the email configuration',
+        name: 'the reply-to address of the email configuration',
         path: 'email-configuration',
         body: { replyToEmailAddress: 'other@example.com' },
         pool: ({ EmailConfiguration }) => ({
@@ -478,8 +487,9 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       });
       const before = await read();
       const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: poolId }));
+      // No app client can be given access to the links of a federated user
       const all = (UserPool?.SchemaAttributes ?? []).flatMap(({ Name }) =>
-        Name && Name !== 'sub' ? [Name] : [],
+        Name && Name !== 'sub' && Name !== 'identities' ? [Name] : [],
       );
 
       // Act
@@ -498,6 +508,44 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       expect(before.ReadAttributes).toBeUndefined();
       expect([...ReadAttributes].sort()).toEqual(all.filter((name) => name !== 'birthdate').sort());
       expect(after).toEqual({ ...before, ReadAttributes: undefined });
+    });
+
+    it('should keep a fixed attribute read-only when a write permission goes', async () => {
+      // Arrange
+      await client.send(
+        new AddCustomAttributesCommand({
+          UserPoolId: poolId,
+          CustomAttributes: [
+            { Name: 'fixed', AttributeDataType: 'String', Mutable: false },
+            { Name: 'team', AttributeDataType: 'String', Mutable: true },
+          ],
+        }),
+      );
+      const { path, read } = await createClient({
+        ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+        ReadAttributes: undefined,
+        WriteAttributes: undefined,
+      });
+      const before = await read();
+
+      // Act
+      await save(
+        'PATCH',
+        path,
+        {
+          writeAttributes: ['email', 'custom:team'],
+          loaded: { writeAttributes: ['email', 'name', 'custom:team'] },
+        },
+        200,
+      );
+
+      // Assert
+      const { WriteAttributes = [], ...after } = await read();
+      expect(before.WriteAttributes).toBeUndefined();
+      expect(WriteAttributes).toEqual(expect.arrayContaining(['email', 'nickname', 'custom:team']));
+      expect(WriteAttributes).not.toContain('name');
+      expect(WriteAttributes).not.toContain('custom:fixed');
+      expect(after).toEqual({ ...before, WriteAttributes: undefined });
     });
 
     it('should refuse a scope and a token duration from an older state', async () => {

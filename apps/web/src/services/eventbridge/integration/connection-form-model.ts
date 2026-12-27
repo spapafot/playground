@@ -1,5 +1,6 @@
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { customKeyError } from '../components/custom-key';
+import { singleLineDescriptionError } from '../single-line-description';
 import type {
   AuthorizationType,
   ConnectionAuthorizationInput,
@@ -16,7 +17,6 @@ const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const HTTPS_URL = /^https:\/\/\S+$/;
 // The characters RFC 9110 allows in a header name
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_VALUE_LENGTH = 512;
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_PARAMETERS_PER_LOCATION = 100;
@@ -320,10 +320,7 @@ export function validateConnectionForm(
   const checksAuthorization = !isEdit || hasAuthorizationChanged(values, initial);
   return {
     name: isEdit || NAME_PATTERN.test(values.name) ? undefined : CONNECTION_NAME_CONSTRAINT,
-    description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
-        ? `Use up to ${MAX_DESCRIPTION_LENGTH} characters.`
-        : undefined,
+    description: singleLineDescriptionError(values.description),
     kmsKey: customKeyError(values.usesCustomKey, values.kmsKeyIdentifier),
     ...(checksAuthorization ? validateAuthorization(values, isEdit) : {}),
   };

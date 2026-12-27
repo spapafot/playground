@@ -149,7 +149,8 @@ describeLive('Lightsail instances against the emulator', () => {
       ],
     });
     expect(running.disks[0]).toMatchObject({ path: '/dev/xvda', isSystemDisk: true });
-    expect(running.ports.map((port) => port.fromPort)).toEqual([22, 80]);
+    const openPorts = running.ports.map((port) => port.fromPort);
+    expect(openPorts.sort((first, second) => first - second)).toEqual([22, 80]);
     expect([stopResponse.status, startResponse.status, rebootResponse.status]).toEqual([
       204, 204, 204,
     ]);

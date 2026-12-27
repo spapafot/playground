@@ -11,16 +11,26 @@ interface TagsTabProps {
   tags: readonly Ec2Tag[];
   /** VPC areas that show these tags. */
   invalidates: readonly VpcQueryArea[];
+  /** Why the tags can't be changed. */
+  disabledReason?: string;
 }
 
 /** The "Tags" tab of a VPC resource, with its own "Manage tags" button. */
-export function TagsTab({ resourceId, tags, invalidates }: TagsTabProps) {
+export function TagsTab({ resourceId, tags, invalidates, disabledReason }: TagsTabProps) {
   const [isManaging, setIsManaging] = useState(false);
   return (
     <>
       <TagsTable
         tags={Object.fromEntries(tags.map((tag) => [tag.key, tag.value]))}
-        actions={<Button onClick={() => setIsManaging(true)}>Manage tags</Button>}
+        actions={
+          <Button
+            disabled={disabledReason !== undefined}
+            disabledReason={disabledReason}
+            onClick={() => setIsManaging(true)}
+          >
+            Manage tags
+          </Button>
+        }
       />
       {isManaging && (
         <VpcManageTagsModal

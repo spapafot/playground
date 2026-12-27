@@ -162,7 +162,7 @@ function EditPermissionsForm({ pool, appClient }: EditPermissionsFormProps) {
               header={
                 <Header
                   variant="h2"
-                  description="Choose the standard and custom attributes that this app client can read and write. Required attributes are locked as writable. Only Cognito sets whether an email address or a phone number is verified."
+                  description="Choose the standard and custom attributes that this app client can read and write. Required attributes are locked as writable. An app client cannot write an attribute whose value cannot change, or whether an email address or a phone number is verified."
                 >
                   Attribute read and write permissions
                 </Header>

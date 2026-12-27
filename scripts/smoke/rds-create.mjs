@@ -33,7 +33,7 @@ const REGION = 'us-east-1';
 const TYPED_PASSWORD = 'LcCreate-Smoke1';
 // docker-compose.yml publishes the emulator's listener range on loopback
 const [LISTENER_PORT_MIN, LISTENER_PORT_MAX] = (
-  process.env.EMULATOR_LISTENER_PORT_RANGE ?? '9300-9349'
+  process.env.EMULATOR_LISTENER_PORT_RANGE ?? '9300-9396'
 )
   .split('-')
   .map(Number);

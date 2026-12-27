@@ -10,10 +10,12 @@ import {
   DeleteRouteSettingsCommand,
   GetApiCommand,
   GetRouteCommand,
+  GetRoutesCommand,
   GetStageCommand,
   GetStagesCommand,
   GetTagsCommand,
   ReimportApiCommand,
+  type Route,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateApiCommand,
@@ -649,6 +651,37 @@ describe('route settings', () => {
       ),
     ).toEqual({ DetailedMetricsEnabled: true });
   });
+
+  it('should leave out the settings of a route that the API no longer has', async () => {
+    // Arrange
+    const kept = { ThrottlingBurstLimit: 7, ThrottlingRateLimit: 3 };
+    apiGatewayMock.on(GetStageCommand).resolves({
+      StageName: 'dev',
+      RouteSettings: {
+        'GET /orders': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5 },
+        'GET /items': kept,
+        'GET /deleted': kept,
+      },
+    });
+    apiGatewayMock
+      .on(GetRoutesCommand)
+      .resolvesOnce({ Items: [{ RouteKey: 'GET /orders' }] as Route[], NextToken: 'page-2' })
+      .resolvesOnce({ Items: [{ RouteKey: 'GET /items' }] as Route[] });
+    apiGatewayMock.on(UpdateStageCommand).resolves({ StageName: 'dev' });
+
+    // Act
+    await service.updateRouteSettings(API_ID, 'dev', 'GET /orders', {
+      throttling: { rateLimit: 4 },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)[0]?.args[0].input.RouteSettings).toEqual(
+      {
+        'GET /orders': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 4 },
+        'GET /items': kept,
+      },
+    );
+  });
 });
 
 describe('CORS', () => {
@@ -765,6 +798,11 @@ describe('stage settings', () => {
       'POST /orders': { DetailedMetricsEnabled: true, LoggingLevel: 'ERROR' as const },
     },
   };
+  /** The routes that the settings of the stage belong to. */
+  const stageRoutes = Object.keys(currentStage.RouteSettings).map((routeKey): Route => ({
+    RouteKey: routeKey,
+    ApiKeyRequired: false,
+  }));
 
   it('should read one stage with its settings', async () => {
     // Arrange
@@ -806,6 +844,7 @@ describe('stage settings', () => {
   it('should keep the rate limit that was changed elsewhere when a route gets a new burst limit', async () => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves(currentStage);
+    apiGatewayMock.on(GetRoutesCommand).resolves({ Items: stageRoutes });
     apiGatewayMock.on(UpdateStageCommand).resolves(currentStage);
 
     // Act
@@ -839,6 +878,7 @@ describe('stage settings', () => {
   it('should send every route setting when one route changes', async () => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves(currentStage);
+    apiGatewayMock.on(GetRoutesCommand).resolves({ Items: stageRoutes });
     apiGatewayMock.on(UpdateStageCommand).resolves(currentStage);
 
     // Act

@@ -4,9 +4,12 @@ import {
   CreateUserPoolCommand,
   CreateUserPoolDomainCommand,
   DeleteUserPoolCommand,
+  DeleteUserPoolDomainCommand,
   DescribeUserPoolCommand,
+  DescribeUserPoolDomainCommand,
   GetProvisionedLimitCommand,
   ListTagsForResourceCommand,
+  ListUserPoolReplicasCommand,
   ListUserPoolsCommand,
   TagResourceCommand,
   UpdateUserPoolCommand,
@@ -171,6 +174,37 @@ describe('Cognito pools routes', () => {
     expect(cognitoMock.commandCalls(DeleteUserPoolCommand)[0]?.args[0].input).toEqual({
       UserPoolId: POOL_ID,
     });
+  });
+
+  it.each([
+    { query: 'domain=orders', customDomain: undefined, domains: ['orders'] },
+    {
+      query: 'domain=orders&domain=auth.example.com',
+      customDomain: 'auth.example.com',
+      domains: ['orders', 'auth.example.com'],
+    },
+  ])('should delete the domains of ?$query with the pool', async (row) => {
+    // Arrange
+    cognitoMock.on(DescribeUserPoolCommand).resolves({
+      UserPool: { Id: POOL_ID, Arn: POOL_ARN, Domain: 'orders', CustomDomain: row.customDomain },
+    });
+    cognitoMock.on(ListUserPoolReplicasCommand).resolves({ UserPoolReplicas: [] });
+    cognitoMock.on(DescribeUserPoolDomainCommand).resolves({});
+    cognitoMock.on(DeleteUserPoolDomainCommand).resolves({});
+    cognitoMock.on(DeleteUserPoolCommand).resolves({});
+
+    // Act
+    const response = await call(`/user-pools/${POOL_ID}?${row.query}`, 'DELETE');
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(
+      cognitoMock
+        .commandCalls(DeleteUserPoolDomainCommand)
+        .map((sent) => sent.args[0].input.Domain)
+        .sort(),
+    ).toEqual([...row.domains].sort());
+    expect(cognitoMock.commandCalls(DeleteUserPoolCommand)).toHaveLength(1);
   });
 
   it('should put the web ACL back on when the pool cannot be deleted', async () => {

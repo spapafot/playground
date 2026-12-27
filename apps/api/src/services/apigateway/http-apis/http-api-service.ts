@@ -20,6 +20,7 @@ import {
   GetStagesCommand,
   GetTagsCommand,
   ReimportApiCommand,
+  type RouteSettings,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateApiCommand,
@@ -369,6 +370,21 @@ export function createHttpApiService(context: ApigatewayContext) {
     return toHttpStage(updated, endpointOf(apiId));
   }
 
+  /**
+   * The settings of the other routes of a stage. A route that was deleted or got another key leaves
+   * its settings on the stage, and UpdateStage refuses a map that names a route the API lacks.
+   */
+  async function otherRouteSettings(
+    apiId: string,
+    routeSettings: Record<string, RouteSettings>,
+    routeKey: string,
+  ): Promise<Record<string, RouteSettings>> {
+    const others = Object.entries(routeSettings).filter(([key]) => key !== routeKey);
+    if (others.length === 0) return {};
+    const routeKeys = new Set((await listRoutes(apiId)).map((route) => route.routeKey));
+    return Object.fromEntries(others.filter(([key]) => routeKeys.has(key)));
+  }
+
   /** The whole RouteSettings map is sent, because UpdateStage replaces it. */
   async function updateRouteSettings(
     apiId: string,
@@ -385,7 +401,7 @@ export function createHttpApiService(context: ApigatewayContext) {
         ApiId: apiId,
         StageName: stageName,
         RouteSettings: {
-          ...routeSettings,
+          ...(await otherRouteSettings(apiId, routeSettings, routeKey)),
           [routeKey]: mergeRouteSettings(
             `The throttling of route ${routeKey}`,
             routeSettings[routeKey],

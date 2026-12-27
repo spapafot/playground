@@ -7,6 +7,7 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../tes
 import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
+  createMfaConfig,
   createSmsConfiguration,
   editPagePath,
   poolMocks,
@@ -238,6 +239,52 @@ describe('EditEmailPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT', loaded: SES_SENDER }]);
+  });
+
+  it('should ask to turn off email MFA before the switch to Cognito email', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks(
+        { emailConfiguration: SES_EMAIL },
+        { mfaConfiguration: 'OPTIONAL', emailEnabled: true },
+      ),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+    await user.click(await screen.findByRole('radio', { name: /Send email with Cognito/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText(/Email MFA needs Amazon SES/)).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toHaveLength(0);
+  });
+
+  it('should switch to Cognito email once email MFA was turned off in another tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let emailEnabled = true;
+    const fetchMock = mockApi({
+      ...poolMocks({ emailConfiguration: SES_EMAIL }),
+      [authenticationApiUrls.mfaConfig()]: () => ({
+        body: { mfaConfig: createMfaConfig({ mfaConfiguration: 'OPTIONAL', emailEnabled }) },
+      }),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+    await user.click(await screen.findByRole('radio', { name: /Send email with Cognito/ }));
+    await screen.findByText(/Email MFA needs Amazon SES/);
+
+    // Act
+    emailEnabled = false;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
@@ -676,6 +723,26 @@ describe('EditPasskeyPage', () => {
       { userVerification: 'required', relyingPartyId: 'example.com' },
     ]);
   });
+
+  it.each(['https://example.com', 'example.com:8443', 'my app.com'])(
+    'should refuse %s as a relying party ID',
+    async (relyingPartyId) => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ ...poolMocks(), ...saveMock('passkey') });
+      renderApp(editPagePath('passkey'));
+
+      await user.type(
+        await screen.findByRole('textbox', { name: 'Relying party ID' }),
+        relyingPartyId,
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(screen.getByText(/Enter a domain name without a scheme/)).toBeVisible();
+      expect(
+        getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey')),
+      ).toHaveLength(0);
+    },
+  );
 
   it('should save the prefix domain host as the relying party ID', async () => {
     const user = userEvent.setup();

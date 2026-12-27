@@ -119,7 +119,7 @@ describeLive('Lightsail databases (live emulator)', () => {
     const database = databases.find((candidate) => candidate.name === databaseName);
     expect(database).toMatchObject({
       engine: 'mysql',
-      engineVersion: '8.4.11',
+      engineVersion: expect.stringMatching(/^8\.4\.\d+$/) as string,
       bundleId: 'micro_2_0',
       state: 'available',
       location: { availabilityZone: 'us-east-1b' },
@@ -144,7 +144,7 @@ describeLive('Lightsail databases (live emulator)', () => {
 
     // Assert
     expect((password.body?.password as MasterPassword).value.length).toBeGreaterThanOrEqual(8);
-    expect(greeting).toContain('8.4.11');
+    expect(greeting).toContain(database.engineVersion);
   });
 
   it('should apply public mode, backups and a new password, and record the changes', async () => {

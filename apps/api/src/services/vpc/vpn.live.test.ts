@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
 import type { CustomerGatewaySummary } from './customer-gateways/customer-gateways-service.js';
 import type { RouteTableDetail } from './route-tables/route-tables-service.js';
+import type { TransitGatewayAttachmentSummary } from './transit-gateway-attachments/attachments-service.js';
 import type { VirtualPrivateGatewaySummary } from './virtual-private-gateways/virtual-private-gateways-service.js';
 import { createLiveVpcContext } from './vpc-live-context.js';
 import type { VpnConnectionDetail } from './vpn-connections/vpn-connections-service.js';
@@ -260,6 +261,63 @@ describeLive('VPN (live)', () => {
     expect(read.body.vpnConnection.tunnels[1]?.certificateArn).not.toBe(
       connection.tunnels[1]?.certificateArn,
     );
+  });
+
+  it('should show the attachment of a VPN connection to a transit gateway', async () => {
+    // Arrange
+    const gateway = await live.send<{ transitGateway: { transitGatewayId: string } }>(
+      'vpc/transit-gateways',
+      'POST',
+      {
+        name: live.name(),
+        dnsSupport: true,
+        vpnEcmpSupport: true,
+        securityGroupReferencing: false,
+        defaultRouteTableAssociation: true,
+        defaultRouteTablePropagation: true,
+        cidrBlocks: [],
+      },
+    );
+    const { transitGatewayId } = gateway.body.transitGateway;
+    const gatewayPath = `vpc/transit-gateways/${transitGatewayId}`;
+    live.onCleanup(() => live.send(gatewayPath, 'DELETE'));
+    await expect
+      .poll(async () => (await live.send(gatewayPath)).body)
+      .toMatchObject({ transitGateway: { state: 'available' } });
+
+    // Act
+    const created = await live.send<ConnectionBody>('vpc/vpn-connections', 'POST', {
+      name: live.name(),
+      target: { transitGatewayId },
+      customerGateway: { ipAddress: `198.51.100.${(Date.now() % 250) + 1}`, bgpAsn: 65022 },
+      staticRoutesOnly: true,
+    });
+
+    // Assert
+    expect(created.status).toBe(201);
+    const { vpnConnectionId, customerGatewayId } = created.body.vpnConnection;
+    live.onCleanup(() => live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE'));
+    live.onCleanup(() => live.send(`vpc/vpn-connections/${vpnConnectionId}`, 'DELETE'));
+    const readAttachment = async () => {
+      const list = await live.send<{
+        transitGatewayAttachments: TransitGatewayAttachmentSummary[];
+      }>('vpc/transit-gateway-attachments');
+      return list.body.transitGatewayAttachments.find(
+        ({ resourceId }) => resourceId === vpnConnectionId,
+      );
+    };
+    await expect.poll(readAttachment, { timeout: 10_000 }).toMatchObject({
+      resourceType: 'vpn',
+      state: 'available',
+      transitGatewayId,
+    });
+    const attachmentId = (await readAttachment())?.attachmentId ?? '';
+    const detail = await live.send(`vpc/transit-gateway-attachments/${attachmentId}`);
+    expect(detail).toMatchObject({
+      status: 200,
+      body: { transitGatewayAttachment: { attachmentId, vpcSettings: null } },
+    });
+    expect((await live.send(gatewayPath, 'DELETE')).status).toBe(409);
   });
 
   it('should renew the certificate of a tunnel', async () => {

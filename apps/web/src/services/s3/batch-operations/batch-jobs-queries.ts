@@ -18,6 +18,8 @@ import type {
 /** The API module part that lists and creates the roles of this area. */
 export const BATCH_ROLE_SERVICE_ID = 's3/batch-operations';
 const POLL_INTERVAL_MS = 2000;
+/** S3 checks the role of a new job first, and fails a job whose role does not trust it. */
+const PREPARATION_MS = 10_000;
 
 const batchJobKeys = {
   all: ['s3', 'batch-jobs'] as const,
@@ -25,9 +27,11 @@ const batchJobKeys = {
   detail: (id: string) => ['s3', 'batch-jobs', 'detail', id] as const,
 };
 
-/** A job that waits for "Run job" changes only through the user, so it needs no polling. */
-function isMoving(job: Pick<BatchJobSummary, 'status'>): boolean {
-  return !isFinished(job.status) && job.status !== 'Suspended' && job.status !== 'Paused';
+/** Once S3 has prepared it, a job that waits for "Run job" changes only through the user. */
+function isMoving(job: Pick<BatchJobSummary, 'status' | 'creationTime'>): boolean {
+  if (isFinished(job.status) || job.status === 'Paused') return false;
+  if (job.status !== 'Suspended') return true;
+  return Date.now() - Date.parse(job.creationTime ?? '') < PREPARATION_MS;
 }
 
 export function useBatchJobs() {

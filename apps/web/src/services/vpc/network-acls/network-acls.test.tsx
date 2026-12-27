@@ -144,7 +144,9 @@ describe('Network ACL details', () => {
     const table = await screen.findByRole('table', { name: 'Inbound rules' });
     expect(within(table).getByRole('row', { name: /100 HTTP \(80\) TCP \(6\) 80/ })).toBeVisible();
     expect(within(table).getByRole('row', { name: /\* All traffic All All/ })).toBeVisible();
-    expect(screen.getByText(/does not filter traffic with them/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not filter pings or the traffic from a load balancer/),
+    ).toBeInTheDocument();
   });
 
   it('should say so when the ACL does not exist', async () => {

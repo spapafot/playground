@@ -639,11 +639,12 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
 
   /**
    * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
-   * refused part puts the earlier ones back. IPv4 addresses go first, because the emulator cannot
-   * take IPv6 addresses back, and removals go last, when nothing can be refused any more. Only an
-   * interface at the limit of its instance type gives its addresses up earlier, to make room. EC2
-   * answers an address that the interface has already as if it was new, and an address can come
-   * from another interface, so the holders from before say what an undo has to do with each one.
+   * refused part puts the earlier ones back. IPv4 addresses go first, because an older emulator
+   * cannot take IPv6 addresses back, and removals go last, when nothing can be refused any more.
+   * Only an interface at the limit of its instance type gives its addresses up earlier, to make
+   * room. EC2 answers an address that the interface has already as if it was new, and an address
+   * can come from another interface, so the holders from before say what an undo has to do with
+   * each one.
    */
   async function changeIpAddresses(
     networkInterfaceId: string,

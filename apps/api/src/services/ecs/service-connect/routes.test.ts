@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import {
   CreateClusterCommand,
   CreateServiceCommand,
@@ -11,6 +12,7 @@ import {
 import {
   CreateHttpNamespaceCommand,
   DeleteNamespaceCommand,
+  DeleteServiceCommand as DeleteCloudMapServiceCommand,
   GetOperationCommand,
   ListNamespacesCommand,
   ServiceDiscoveryClient,
@@ -29,6 +31,8 @@ import { createServicesRoutes } from '../services/routes.js';
 
 const ecsMock = mockClient(ECSClient);
 const cloudMapMock = mockClient(ServiceDiscoveryClient);
+// A delete takes the service out of auto scaling first
+mockClient(ApplicationAutoScalingClient);
 
 const SERVICES_PATH = '/clusters/prod/services';
 const SERVICE_PATH = `${SERVICES_PATH}/web`;
@@ -99,6 +103,7 @@ describe('ECS Service Connect', () => {
       .on(ListNamespacesCommand)
       .resolves({ Namespaces: [{ Id: 'ns-1', Arn: NAMESPACE_ARN, Name: 'shop', Type: 'HTTP' }] });
     cloudMapMock.on(CreateHttpNamespaceCommand).resolves({ OperationId: 'op-1' });
+    cloudMapMock.on(DeleteCloudMapServiceCommand).resolves({});
     cloudMapMock
       .on(GetOperationCommand)
       .resolves({ Operation: { Status: 'SUCCESS', Targets: { NAMESPACE: 'ns-new' } } });
@@ -372,6 +377,19 @@ describe('ECS Service Connect', () => {
       },
     );
 
+    it('should answer the name of a namespace that ECS took from the cluster as an ARN', async () => {
+      // Arrange
+      const service = connectedService({ portName: 'http' });
+      service.deployments[0]!.serviceConnectConfiguration.namespace = NAMESPACE_ARN;
+      ecsMock.on(DescribeServicesCommand).resolves({ services: [service] });
+
+      // Act
+      const response = await callRoute(services, SERVICE_PATH);
+
+      // Assert
+      expect(response.body).toMatchObject({ service: { serviceConnect: { namespace: 'shop' } } });
+    });
+
     it.each([
       ['turn Service Connect off for null', null, { enabled: false }],
       ['leave Service Connect alone when it is not sent', undefined, undefined],
@@ -386,6 +404,72 @@ describe('ECS Service Connect', () => {
       expect(response.status).toBe(200);
       expect(updateServiceInput()?.serviceConnectConfiguration).toEqual(sent);
     });
+
+    describe('with Cloud Map services of its endpoints', () => {
+      const publishing = (...names: string[]) => ({
+        ...CONNECTED_SERVICE,
+        deployments: [
+          {
+            ...CONNECTED_SERVICE.deployments[0],
+            serviceConnectResources: names.map((name) => ({
+              discoveryName: name,
+              discoveryArn: `arn:aws:servicediscovery:us-east-1:000000000000:service/srv-${name}`,
+            })),
+          },
+        ],
+      });
+
+      function deletedCloudMapServices() {
+        return cloudMapMock
+          .commandCalls(DeleteCloudMapServiceCommand)
+          .map(({ args }) => args[0].input.Id);
+      }
+
+      it('should free the discovery name that an update drops', async () => {
+        // Arrange
+        ecsMock
+          .on(DescribeServicesCommand)
+          .resolvesOnce({ services: [publishing('web', 'api')] })
+          .resolves({ services: [publishing('web')] });
+
+        // Act
+        const response = await callRoute(services, SERVICE_PATH, 'PATCH', {
+          serviceConnect: SERVICE_CONNECT,
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(deletedCloudMapServices()).toEqual(['srv-api']);
+      });
+
+      it('should free no name when ECS refuses the update', async () => {
+        // Arrange
+        ecsMock.on(DescribeServicesCommand).resolves({ services: [publishing('web')] });
+        ecsMock.on(UpdateServiceCommand).rejects(new Error('refused'));
+
+        // Act
+        await callRoute(services, SERVICE_PATH, 'PATCH', { serviceConnect: null });
+
+        // Assert
+        expect(deletedCloudMapServices()).toEqual([]);
+      });
+
+      it('should free the names of a deleted service, also when Cloud Map keeps one', async () => {
+        // Arrange
+        ecsMock.on(DescribeServicesCommand).resolves({ services: [publishing('web', 'api')] });
+        cloudMapMock
+          .on(DeleteCloudMapServiceCommand)
+          .rejectsOnce(new Error('ResourceInUse'))
+          .resolves({});
+
+        // Act
+        const response = await callRoute(services, `${SERVICE_PATH}?force=true`, 'DELETE');
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(deletedCloudMapServices()).toEqual(['srv-web', 'srv-api']);
+      });
+    });
   });
 
   describe('default namespace of a cluster', () => {
@@ -394,6 +478,24 @@ describe('ECS Service Connect', () => {
         .on(DescribeClustersCommand)
         .resolves({ clusters: [{ clusterName: 'prod', status: 'ACTIVE' }] });
     }
+
+    it.each([
+      ['its name', NAMESPACE_ARN, 'shop'],
+      ['the ARN of one that is gone', `${NAMESPACE_ARN}-gone`, `${NAMESPACE_ARN}-gone`],
+    ])('should answer %s, although ECS stores an ARN', async (_case, namespace, answered) => {
+      // Arrange
+      ecsMock.on(DescribeClustersCommand).resolves({
+        clusters: [
+          { clusterName: 'prod', status: 'ACTIVE', serviceConnectDefaults: { namespace } },
+        ],
+      });
+
+      // Act
+      const response = await callRoute(clusters, '/clusters/prod');
+
+      // Assert
+      expect(response.body).toMatchObject({ cluster: { defaultNamespace: answered } });
+    });
 
     it('should make the namespace before the cluster, and delete it when the cluster is refused', async () => {
       // Arrange

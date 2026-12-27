@@ -36,9 +36,9 @@ export interface AutomatedBackupDto {
 }
 
 /**
- * The emulator reports an active instance backup's window as "now minus the retention period",
- * but RestoreDBInstanceToPointInTime refuses any time before the instance was created, so the
- * window starts at the later of the two.
+ * There is no data from before the instance was created, so the window starts at the later of the
+ * two. Up to release 1.0.1341 the emulator reported "now minus the retention period". It reports no
+ * window in the first seconds of an instance.
  */
 function earliestInstanceRestoreTime(backup: DBInstanceAutomatedBackup): Date | undefined {
   const reported = backup.RestoreWindow?.EarliestTime;

@@ -4,10 +4,10 @@ import {
   isDateTimeComplete,
   utcToIso,
 } from '../../../components/date-time-value';
+import { singleLineDescriptionError } from '../single-line-description';
 import type { StartReplayInput } from './archive-types';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-const MAX_DESCRIPTION_LENGTH = 512;
 const HOUR_MS = 3_600_000;
 export const REPLAY_NAME_CONSTRAINT =
   'Up to 64 letters, numbers, periods (.), hyphens (-) and underscores (_).';
@@ -59,10 +59,7 @@ export function validateReplayForm(values: ReplayFormValues): ReplayFormErrors {
     name: NAME_PATTERN.test(values.name.trim())
       ? undefined
       : `Enter a name. ${REPLAY_NAME_CONSTRAINT}`,
-    description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
-        ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
-        : undefined,
+    description: singleLineDescriptionError(values.description),
     archiveName: values.archiveName ? undefined : 'Choose the archive to replay.',
     ...timeFrameErrors(values),
     ruleArns:

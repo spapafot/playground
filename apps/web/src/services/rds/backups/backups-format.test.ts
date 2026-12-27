@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   exportFolder,
+  exportIdentifierHints,
   formatProgress,
   kmsKeyLabel,
   ownerFromArn,
@@ -67,6 +68,22 @@ describe('backups-format', () => {
       'postgres.public.orders',
     ]);
   });
+
+  it.each(['mysql', 'mariadb', 'aurora-mysql'])(
+    'should ask for no schema in the partial export of a %s snapshot',
+    (engine) => {
+      expect(exportIdentifierHints(engine).format).toBe(
+        'Enter one or more databases or tables, separated by spaces, as database[.table].',
+      );
+    },
+  );
+
+  it.each(['postgres', 'aurora-postgresql'])(
+    'should allow a schema in the partial export of a %s snapshot',
+    (engine) => {
+      expect(exportIdentifierHints(engine).format).toContain('as database[.schema][.table].');
+    },
+  );
 
   it('should apply the RDS identifier rules with 60 characters to export identifiers', () => {
     expect(validateExportId('lc-export-1')).toBeNull();

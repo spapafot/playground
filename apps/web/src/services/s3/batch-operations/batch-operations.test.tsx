@@ -220,6 +220,33 @@ describe('Batch Operations job page', () => {
   });
 });
 
+describe('A new job whose role S3 cannot assume', () => {
+  it('should show the failure without a reload, although it waited for a confirmation', async () => {
+    const reason = 'Could not assume the IAM role: arn:aws:iam::000000000000:role/batch';
+    const newJob = { ...JOB, creationTime: new Date().toISOString() };
+    let isPrepared = false;
+    mockApi({
+      [DETAIL_PATH]: () => {
+        const job = isPrepared
+          ? {
+              ...newJob,
+              status: 'Failed',
+              isAwaitingConfirmation: false,
+              failureReasons: [{ code: 'AccessDenied', reason }],
+            }
+          : newJob;
+        isPrepared = true;
+        return { body: { job } };
+      },
+    });
+    renderApp('/s3/jobs/job-1');
+    expect(await screen.findByText('Awaiting your confirmation to run')).toBeInTheDocument();
+
+    expect(await screen.findByText(reason, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run job' })).toBeDisabled();
+  });
+});
+
 describe('Create job wizard', () => {
   it('should create the role first and send the object list, operation and report', async () => {
     const user = userEvent.setup();

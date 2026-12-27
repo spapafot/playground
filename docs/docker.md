@@ -160,9 +160,13 @@ works when an SDK does not read them. Enable path-style addressing for S3.
 - **Process supervision:** failure of either the emulator or console stops the container.
   Docker health checks require the console to connect successfully to the emulator. Shutdown
   signals are forwarded to both processes.
-- **Additional resource listeners:** deployed APIs and database engines can require separate
-  ports and endpoint handling. This setup validates ordinary S3, SQS and EventBridge API traffic;
-  it does not automatically expose every service's additional listener.
+- **Additional resource listeners:** the emulator serves databases, load balancers, HTTP and
+  WebSocket APIs, custom domain names, function URLs and the ECR registry on ports of their own,
+  which this image does not publish. To connect to them from this machine, run the emulator from
+  the repository with `npm run emulator`: its Compose file publishes `127.0.0.1:9300-9396` for
+  them. An emulator container that was created with a smaller range has to be created again to get
+  all of these ports; the same command does that and deletes the resources in the old container.
+  This image is validated with ordinary S3, SQS and EventBridge API traffic.
 - **Telemetry:** off by default. Set `EMULATOR_TELEMETRY=on` to opt in.
 - **Architectures:** the Dockerfile selects the upstream AMD64 or ARM64 package from the target
   platform. Validate each architecture before publishing it; local testing covers AMD64.

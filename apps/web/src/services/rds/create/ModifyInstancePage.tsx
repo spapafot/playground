@@ -60,7 +60,12 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
   const title = `Modify DB instance: ${instance.id}`;
   const detailsPath = rdsPaths.instance(instance.id);
   const withGroups = useNewDefaultGroups(opened, form, state.version);
-  const modifications = diffInstance(opened, withGroups.form, storage.limits);
+  const modifications = diffInstance(
+    opened,
+    withGroups.form,
+    storage.limits,
+    database.allocatedStorage,
+  );
 
   function next(event: FormEvent) {
     event.preventDefault();
@@ -177,11 +182,7 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
             </SpaceBetween>
           </Container>
           <InstanceConfigurationContainer {...props} template={null} />
-          <StorageContainer
-            {...props}
-            storage={storage}
-            keepsAutoscaling={opened.storageAutoscaling && form.storageAutoscaling}
-          />
+          <StorageContainer {...props} storage={storage} />
           <Container header={<Header variant="h2">Availability & durability</Header>}>
             <DeploymentField {...props} variant="radio" />
           </Container>

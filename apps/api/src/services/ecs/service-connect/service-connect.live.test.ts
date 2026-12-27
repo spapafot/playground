@@ -76,6 +76,7 @@ describeLive('ECS Service Connect (live)', () => {
   afterAll(async () => {
     await fixture.cleanUp();
     await send(`/api/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`, 'DELETE');
+    // Cloud Map keeps a namespace that still has a service, so the deleted ECS services left none
     const created = await findNamespace();
     if (created) await getCloudMap().send(new DeleteNamespaceCommand({ Id: created.id }));
   });
@@ -223,11 +224,19 @@ describeLive('ECS Service Connect (live)', () => {
     ]);
   });
 
-  it('should turn Service Connect off again', async () => {
+  it('should turn Service Connect off, and on again under the same discovery name', async () => {
+    // Arrange
+    const endpoints = [{ portName: 'http', discoveryName: 'web', port: 8080 }];
+
     // Act
     await sendOk(`${fixture.clusterPath}/services/web`, 'PATCH', { serviceConnect: null });
+    const turnedOff = await readService('web');
+    await sendOk(`${fixture.clusterPath}/services/web`, 'PATCH', {
+      serviceConnect: { namespace, endpoints },
+    });
 
     // Assert
-    expect((await readService('web')).serviceConnect).toBeNull();
+    expect(turnedOff.serviceConnect).toBeNull();
+    expect((await readService('web')).serviceConnect).toMatchObject({ namespace, endpoints });
   });
 });

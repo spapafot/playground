@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
@@ -29,7 +28,6 @@ function CommandSteps({
   const steps = buildPushCommands({
     registry,
     repositoryName,
-    apiOrigin: window.location.origin,
     platform,
   });
   return (
@@ -46,10 +44,7 @@ function CommandSteps({
   );
 }
 
-/**
- * The console's "View push commands", built without a capture. The emulator's registry refuses
- * docker push, so the steps save the image and import it through Playground instead.
- */
+/** The console's "View push commands", built without a capture. */
 export function PushCommandsModal({ repositoryName, onDismiss }: PushCommandsModalProps) {
   const registry = useRegistry();
 
@@ -82,10 +77,6 @@ export function PushCommandsModal({ repositoryName, onDismiss }: PushCommandsMod
             Make sure that you have the latest version of the AWS CLI and Docker installed. Use the
             following steps to authenticate and push an image to your repository.
           </Box>
-          <Alert type="info">
-            The emulator&apos;s registry serves docker login and docker pull, but it refuses docker
-            push. Step 3 pushes the saved image through the ECR API with Playground.
-          </Alert>
           <Tabs
             tabs={[
               {

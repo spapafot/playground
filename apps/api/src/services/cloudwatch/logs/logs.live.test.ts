@@ -284,6 +284,18 @@ describeLive('CloudWatch Logs against the emulator', () => {
     expect(afterClear.retentionInDays).toBeNull();
   });
 
+  it('should keep the events of a Delivery log group for 2 days and refuse another period', async () => {
+    // Arrange
+    const name = await createGroup({ logGroupClass: 'DELIVERY' });
+
+    // Act
+    const response = await sendJson(`${groupPath(name)}/retention`, 'PUT', { retentionInDays: 30 });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect((await getGroup(name)).retentionInDays).toBe(2);
+  });
+
   it('should replace the tags of a log group', async () => {
     // Arrange
     const name = await createGroup({ tags: { team: 'logs', env: 'dev' } });

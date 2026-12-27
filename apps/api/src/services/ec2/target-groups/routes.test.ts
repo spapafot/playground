@@ -158,7 +158,6 @@ describe('target group routes', () => {
       HealthyThresholdCount: 3,
       UnhealthyThresholdCount: 2,
       HealthCheckTimeoutSeconds: 5,
-      HealthCheckIntervalSeconds: 30,
       Matcher: { HttpCode: '200-299' },
       Tags: [{ Key: 'env', Value: 'dev' }],
     });
@@ -167,6 +166,31 @@ describe('target group routes', () => {
       Targets: [{ Id: INSTANCE_ID, Port: 8080 }],
     });
   });
+
+  it.each([
+    { protocol: 'HTTP', interval: 30, sent: undefined },
+    { protocol: 'HTTP', interval: 35, sent: 35 },
+    { protocol: 'GENEVE', interval: 30, sent: 30 },
+    { protocol: 'GENEVE', interval: 10, sent: undefined },
+  ])(
+    'should send an interval of $interval seconds for $protocol only when it is not the default',
+    async ({ protocol, interval, sent }) => {
+      elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [targetGroup()] });
+
+      const response = await callRoutes(routes, '/', 'POST', {
+        name: 'web-tg',
+        targetType: 'instance',
+        protocol,
+        port: protocol === 'GENEVE' ? 6081 : 80,
+        vpcId: VPC_ID,
+        healthCheck: { ...HEALTH_CHECK, interval },
+      });
+
+      expect(response.status).toBe(201);
+      const input = elbv2Mock.commandCalls(CreateTargetGroupCommand)[0]?.args[0].input;
+      expect(input?.HealthCheckIntervalSeconds).toBe(sent);
+    },
+  );
 
   it('should create a Lambda target group without a protocol, port or VPC', async () => {
     // Arrange

@@ -10,6 +10,7 @@ import { useParams } from 'react-router-dom';
 
 import { useLoadedState } from '../../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import { cognitoKeys } from '../../cognito-queries';
@@ -17,7 +18,8 @@ import type { EmailSender, UserPoolDetail } from '../../cognito-types';
 import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
-import type { EmailChange, EmailSettings } from '../authentication-types';
+import { useMfaConfig } from '../authentication-queries';
+import type { EmailChange, EmailSettings, MfaConfigDetail } from '../authentication-types';
 import { optionalText, validateEmailAddress } from '../authentication-validation';
 import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
@@ -50,7 +52,13 @@ function senderOf(pool: UserPoolDetail): EmailSender {
   return { sendingAccount, sourceArn, from, configurationSet };
 }
 
+/** Cognito sends the codes of email MFA only with Amazon SES. */
+function usesEmailMfa(mfaConfig: MfaConfigDetail | undefined): boolean {
+  return mfaConfig !== undefined && mfaConfig.mfaConfiguration !== 'OFF' && mfaConfig.emailEnabled;
+}
+
 function EmailForm({ pool }: { pool: UserPoolDetail }) {
+  const mfaConfig = useMfaConfig(pool.id);
   const email = pool.emailConfiguration;
   const from = parseFromAddress(email.from, email.sourceArn);
   const storedFromAddress = email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '';
@@ -71,6 +79,8 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
   });
 
   const isSes = sendingAccount === 'DEVELOPER';
+  const isEmailMfaInTheWay =
+    !isSes && email.sendingAccount === 'DEVELOPER' && usesEmailMfa(mfaConfig.data);
   const allErrors: EmailFormErrors = {
     fromAddress: isSes ? validateEmailAddress(fromAddress, true) : undefined,
     senderName: isSes ? validateSenderName(senderName) : undefined,
@@ -130,9 +140,11 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
     return replyToChange || senderChanges ? { ...replyToChange, ...senderChanges } : undefined;
   }
 
-  function onSubmit(): void {
+  async function onSubmit(): Promise<void> {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== undefined)) return;
+    // The way to turn email MFA off is on another page, which may be open in another tab
+    if (isEmailMfaInTheWay && usesEmailMfa((await mfaConfig.refetch()).data)) return;
     submit(toChanges());
   }
 
@@ -140,15 +152,24 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
     <SettingsForm
       title="Edit email"
       cancelPath={returnPath}
-      isSubmitting={isSaving}
+      isSubmitting={isSaving || mfaConfig.isRefetching}
       failure={failure}
-      onSubmit={onSubmit}
+      onSubmit={() => void onSubmit()}
     >
       <Container header={<Header variant="h2">Email</Header>}>
         <SpaceBetween size="l">
           <FormField
             label="Email provider"
             description="Choose how your user pool sends email messages to users."
+            errorText={
+              isEmailMfaInTheWay && (
+                <>
+                  Email MFA needs Amazon SES. Turn off the MFA method &quot;Email message&quot; in{' '}
+                  <RouterLink href={cognitoPaths.section(pool.id, 'signIn')}>Sign-in</RouterLink>{' '}
+                  first.
+                </>
+              )
+            }
           >
             <RadioGroup
               ariaLabel="Email provider"

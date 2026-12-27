@@ -29,8 +29,6 @@ interface StorageFieldsProps extends FieldProps {
   /** The storage types the chosen class offers, in the catalog's order. */
   storageTypes: string[];
   limits: StorageLimits | null;
-  /** For Modify: the emulator refuses to turn the autoscaling of a DB instance off. */
-  keepsAutoscaling?: boolean;
 }
 
 const PREFERRED_STORAGE_TYPE = 'gp3';
@@ -44,14 +42,7 @@ function storageTypeOption(storageType: string) {
 }
 
 /** "Storage" of an RDS instance: type, size, IOPS and throughput, and storage autoscaling. */
-export function StorageFields({
-  form,
-  update,
-  errors,
-  storageTypes,
-  limits,
-  keepsAutoscaling = false,
-}: StorageFieldsProps) {
+export function StorageFields({ form, update, errors, storageTypes, limits }: StorageFieldsProps) {
   const options = storageTypes.map(storageTypeOption);
 
   useEffect(() => {
@@ -158,12 +149,7 @@ export function StorageFields({
             >
               <Checkbox
                 checked={form.storageAutoscaling}
-                disabled={keepsAutoscaling}
-                description={
-                  keepsAutoscaling
-                    ? 'The emulator cannot turn storage autoscaling off again.'
-                    : 'Enabling this feature will allow the storage to increase after the specified threshold is exceeded.'
-                }
+                description="Enabling this feature will allow the storage to increase after the specified threshold is exceeded."
                 onChange={({ detail }) => update({ storageAutoscaling: detail.checked })}
               >
                 Enable storage autoscaling

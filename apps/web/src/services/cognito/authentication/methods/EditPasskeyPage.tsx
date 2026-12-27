@@ -26,11 +26,14 @@ import {
 type DomainChoice = 'prefix' | 'custom' | 'third-party';
 
 const MAX_RELYING_PARTY_ID_LENGTH = 127;
+const RELYING_PARTY_ID_PATTERN = /^[a-zA-Z0-9.-]+$/;
 
 function validateRelyingPartyId(value: string): string | undefined {
   const trimmed = value.trim();
   if (trimmed === '') return 'Enter the domain of your relying party, for example example.com.';
-  if (/\s/.test(trimmed)) return 'The relying party ID cannot contain spaces.';
+  if (!RELYING_PARTY_ID_PATTERN.test(trimmed)) {
+    return 'Enter a domain name without a scheme, port or path: letters, numbers, hyphens (-) and periods (.).';
+  }
   if (trimmed.length > MAX_RELYING_PARTY_ID_LENGTH) {
     return `Up to ${MAX_RELYING_PARTY_ID_LENGTH} characters.`;
   }

@@ -14,6 +14,13 @@ import {
   sectionPath,
 } from '../authentication-test-data';
 
+const SES_EMAIL = {
+  sendingAccount: 'DEVELOPER' as const,
+  sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/shop@example.com',
+  from: 'shop@example.com',
+  replyToEmailAddress: null,
+  configurationSet: null,
+};
 const NO_MFA = { enforcement: 'OFF', authenticatorApps: false, email: false };
 const SIGN_IN_PATH = sectionPath('authentication/sign-in');
 
@@ -145,7 +152,10 @@ describe('EditMfaPage', () => {
   it('should save optional MFA with authenticator apps and email', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('mfa') });
+    const fetchMock = mockApi({
+      ...poolMocks({ emailConfiguration: SES_EMAIL }),
+      ...saveMock('mfa'),
+    });
     renderApp(editPagePath('mfa'));
     await user.click(await screen.findByRole('radio', { name: /Optional MFA/ }));
     expect(screen.getByRole('checkbox', { name: /SMS message/ })).not.toBeChecked();
@@ -194,7 +204,7 @@ describe('EditMfaPage', () => {
     expect(savedBodies(fetchMock, 'mfa')).toEqual([{ enforcement: 'ON', loaded: NO_MFA }]);
   });
 
-  it('should turn MFA off without touching its methods', async () => {
+  it('should say that the methods go off with MFA and send only the enforcement', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...poolMocks({}, { mfaConfiguration: 'ON', authenticatorAppsEnabled: true }),
@@ -202,7 +212,9 @@ describe('EditMfaPage', () => {
     });
     renderApp(editPagePath('mfa'));
     await user.click(await screen.findByRole('checkbox', { name: /Authenticator apps/ }));
+    expect(screen.queryByText(/Turning off MFA also turns off its methods/)).toBeNull();
     await user.click(screen.getByRole('radio', { name: /No MFA/ }));
+    expect(screen.getByText(/Turning off MFA also turns off its methods/)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
@@ -251,6 +263,60 @@ describe('EditMfaPage', () => {
         loaded: { enforcement: 'OPTIONAL', authenticatorApps: false, email: true },
       },
     ]);
+  });
+
+  it('should not offer email MFA while the pool sends its email with Cognito', async () => {
+    const user = userEvent.setup();
+    mockApi(poolMocks());
+    renderApp(editPagePath('mfa'));
+
+    await user.click(await screen.findByRole('radio', { name: /Optional MFA/ }));
+
+    expect(screen.getByRole('checkbox', { name: /Email message/ })).toBeDisabled();
+    const requirement = screen.getByText(/Requires Amazon SES as the email provider/);
+    expect(within(requirement).getByRole('link', { name: 'Authentication methods' })).toBeVisible();
+  });
+
+  it('should drop a stored email method that Cognito cannot send when MFA goes on', async () => {
+    // Arrange: an update elsewhere turned MFA off and put the sender back to Cognito
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({}, { authenticatorAppsEnabled: true, emailEnabled: true }),
+      ...saveMock('mfa'),
+    });
+    renderApp(editPagePath('mfa'));
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /Optional MFA/ }));
+    expect(screen.getByRole('checkbox', { name: /Email message/ })).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Sign-in/ });
+    expect(savedBodies(fetchMock, 'mfa')).toEqual([
+      {
+        enforcement: 'OPTIONAL',
+        email: false,
+        loaded: { enforcement: 'OFF', authenticatorApps: true, email: true },
+      },
+    ]);
+  });
+
+  it('should let the user turn off email MFA of a pool that sends with Cognito', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      poolMocks(
+        { smsConfiguration: createSmsConfiguration() },
+        { mfaConfiguration: 'OPTIONAL', smsEnabled: true, emailEnabled: true },
+      ),
+    );
+    renderApp(editPagePath('mfa'));
+
+    const email = await screen.findByRole('checkbox', { name: /Email message/ });
+    expect(email).toBeChecked();
+    await user.click(email);
+
+    expect(email).not.toBeChecked();
   });
 
   it('should not offer email MFA on the Lite plan', async () => {

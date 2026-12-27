@@ -100,6 +100,18 @@ describe('repository creation templates', () => {
     ]);
   });
 
+  it('should not offer dual-layer encryption for a new template, which ECR refuses', async () => {
+    // Arrange
+    mockTemplates();
+
+    // Act
+    renderApp(`${PAGE_PATH}/create`);
+
+    // Assert
+    expect(await screen.findByRole('radio', { name: /^AWS KMS/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /dual-layer/ })).not.toBeInTheDocument();
+  });
+
   it('should show a taken prefix on its field', async () => {
     // Arrange
     const user = userEvent.setup();

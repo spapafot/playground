@@ -133,6 +133,32 @@ describe('Network interfaces', () => {
       );
     });
 
+    it('should offer only tags and flow logs for the interface of a NAT gateway', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const natInterface = networkInterface({
+        interfaceType: 'nat_gateway',
+        requesterManaged: true,
+        status: 'in-use',
+      });
+      mockApi({ [API]: { body: { networkInterfaces: [natInterface] } } });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      const enabled = screen
+        .getAllByRole('menuitem')
+        .filter((item) => item.getAttribute('aria-disabled') !== 'true')
+        .map((item) => item.textContent);
+      expect(enabled).toEqual(['Create flow log', 'Manage tags']);
+      expect(screen.getByRole('menuitem', { name: /^Delete/ })).toHaveAccessibleDescription(
+        /An AWS service manages this network interface/,
+      );
+    });
+
     it('should let EC2 choose a new secondary address', async () => {
       // Arrange
       const user = userEvent.setup();

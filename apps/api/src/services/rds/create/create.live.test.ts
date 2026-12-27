@@ -310,6 +310,38 @@ describeLive('RDS create routes (live)', () => {
     });
   });
 
+  it('should turn storage autoscaling off, keep it off and turn it on again', async () => {
+    // Arrange: a new size waits for the maintenance window, so the current one turns it off
+    const save = async (change: object) => {
+      const { status } = await send('PATCH', `/db-instances/${postgresId}`, {
+        applyImmediately: false,
+        ...change,
+      });
+      expect(status).toBe(200);
+      await settle();
+      await waitForInstance(postgresId);
+      const { body } = await send<{ instance: DbInstanceDto }>(
+        'GET',
+        `/db-instances/${postgresId}`,
+      );
+      return body.instance;
+    };
+    const before = await save({ maxAllocatedStorage: 200 });
+
+    // Act
+    const off = await save({ maxAllocatedStorage: before.allocatedStorage });
+    const stillOff = await save({ copyTagsToSnapshot: !before.copyTagsToSnapshot });
+    const on = await save({ maxAllocatedStorage: 200 });
+
+    // Assert
+    expect(off.maxAllocatedStorage).toBeNull();
+    expect(stillOff).toMatchObject({
+      maxAllocatedStorage: null,
+      copyTagsToSnapshot: !before.copyTagsToSnapshot,
+    });
+    expect(on.maxAllocatedStorage).toBe(200);
+  });
+
   it('should keep a security group that was added since the form was opened', async () => {
     // Arrange: the default group stays in place, the other two are only names to the emulator
     const read = async () =>

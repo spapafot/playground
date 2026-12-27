@@ -66,5 +66,5 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - Deleted customer gateways, virtual private gateways and VPN connections stay listed. A deleted connection also keeps the inside CIDR blocks of its tunnels, so a new connection cannot take them.
 - The emulator gives a connection large bandwidth on a virtual private gateway too, and mixes the address families of the customer gateway and the tunnels. Playground refuses both, as AWS does.
 - The certificate actions work with the ARN of a certificate that does not exist in ACM.
-- A VPN connection on a transit gateway creates no transit gateway attachment, and the transit gateway can be deleted while the connection exists.
-- `ReplaceVpnTunnel`, `ModifyVpnConnection` (another target gateway) and the device sample configurations answer 501.
+- Since release 1.0.1407 a VPN connection on a transit gateway creates a transit gateway attachment, associated with the default route table and propagated to it. The attachment is deleted with the connection, and the gateway can't be deleted before. CreateTags refuses the ID of such an attachment (`InvalidID`). Earlier releases made no attachment.
+- `ModifyVpnConnection` (another target gateway) answers 501. `ReplaceVpnTunnel` and the device sample configurations work since release 1.0.1407; Playground does not use them.

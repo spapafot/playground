@@ -299,9 +299,10 @@ describeLive('EC2 network interface settings against the emulator', () => {
     expect(before.ipv4).toContainEqual([address, allocationId]);
   });
 
-  it('should name the IPv6 address that stays when the automatic ones are refused', async () => {
+  it('should take the new addresses back when the automatic IPv6 ones are refused', async () => {
     // Arrange: an interface takes 50 IPv6 addresses, so a named one leaves no room for 50 more
     const networkInterfaceId = await createInterface();
+    const before = await readAddresses(networkInterfaceId);
     const named = `${ipv6Prefix}c`;
 
     // Act
@@ -313,11 +314,8 @@ describeLive('EC2 network interface settings against the emulator', () => {
 
     // Assert
     expect(status).toBe(HTTP_BAD_REQUEST);
-    expect((body as { error: { message: string } }).error.message).toContain(
-      `${named} stayed on ${networkInterfaceId}.`,
-    );
-    const addresses = await readAddresses(networkInterfaceId);
-    expect(addresses.ipv6).toEqual([named]);
-    expect(addresses.ipv4).toHaveLength(1);
+    expect((body as { error: { message: string } }).error.message).not.toContain('stayed on');
+    expect(await readAddresses(networkInterfaceId)).toEqual(before);
+    expect(before).toMatchObject({ ipv4: [expect.anything()], ipv6: [] });
   });
 });

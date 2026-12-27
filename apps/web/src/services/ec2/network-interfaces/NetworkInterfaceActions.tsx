@@ -46,6 +46,9 @@ type ActionId =
 const CREATE_FLOW_LOG_ID = 'create-flow-log';
 const PRIMARY_DEVICE_INDEX = 0;
 const NOT_ATTACHED_REASON = 'The network interface is not attached.';
+const MANAGED_REASON =
+  'An AWS service manages this network interface, such as a NAT gateway or an endpoint. You can only change its tags and flow logs.';
+const MANAGED_INTERFACE_ACTIONS = new Set<string | undefined>([CREATE_FLOW_LOG_ID, 'tags']);
 
 /** The dialog keeps its interfaces, as the list drops deleted ones before the dialog is done. */
 interface OpenAction {
@@ -70,6 +73,19 @@ function detachDisabledReason(single: NetworkInterfaceSummary | undefined): stri
     return "The primary network interface of an instance can't be detached.";
   }
   return undefined;
+}
+
+/** EC2 lets nobody change an interface that a service uses. A left-over one can be deleted. */
+function isManagedInterface({ requesterManaged, status }: NetworkInterfaceSummary): boolean {
+  return requesterManaged && status !== 'available';
+}
+
+function disableForManagedInterface(items: ButtonDropdownProps.Items): ButtonDropdownProps.Items {
+  return items.map((item) => {
+    if ('items' in item) return { ...item, items: disableForManagedInterface(item.items) };
+    if (MANAGED_INTERFACE_ACTIONS.has(item.id)) return item;
+    return { ...item, disabled: true, disabledReason: MANAGED_REASON };
+  });
 }
 
 interface NetworkInterfaceActionModalProps extends OpenAction {
@@ -242,7 +258,7 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
   return (
     <>
       <ButtonDropdown
-        items={items}
+        items={selected.some(isManagedInterface) ? disableForManagedInterface(items) : items}
         expandableGroups={false}
         onItemClick={({ detail }) => onItemClick(detail.id)}
       >

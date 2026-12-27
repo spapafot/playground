@@ -21,6 +21,7 @@ Every screen here was built without a capture. Labels follow the console's conve
 ## Log group details
 
 - All 18 fields in the console's order: (1) Log class, ARN, Creation time, Retention, Account retention policy, Stored bytes; (2) Metric filters, Subscription filters, Contributor Insights rules, KMS key ID, Deletion protection, Data protection; (3) Sensitive data count, Custom field indexes, Transformer, Anomaly detection, Bearer token authentication, Syslog ingestion.
+- For a log group of another log class than Standard, every settings tab except Contributor Insights shows only "<tab> not available" and "Only log groups of the Standard log class have this setting. The log class of this log group is <log class>." (built without a capture).
 - Custom field indexes, Transformer and Anomaly detection show "Configure" (or the count, "On", "n detectors") as a link that opens their tab.
 - Actions adds "Edit bearer token authentication" and "Manage syslog ingestion" after "Edit deletion protection".
 - Dialog "Edit bearer token authentication": a toggle "Bearer token authentication" ("Lets clients send log events to this log group over HTTP with a bearer token instead of signing each request."), primary button "Save".

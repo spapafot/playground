@@ -31,8 +31,10 @@ const NEW_KEY = {
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function mockExport(routes: Parameters<typeof mockApi>[0] = {}) {
-  const snapshot = createSnapshot('instance', 'lc-snap');
+function mockExport(
+  routes: Parameters<typeof mockApi>[0] = {},
+  snapshot = createSnapshot('instance', 'lc-snap'),
+) {
   let keys = KMS_KEYS;
   return {
     snapshot,
@@ -120,6 +122,22 @@ describe('ExportSnapshotPage', () => {
         exportOnly: ['postgres', 'postgres.public.orders'],
       },
     ]);
+  });
+
+  it('should not name schemas in the partial export of a MySQL snapshot', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockExport({}, createSnapshot('instance', 'lc-snap', { engine: 'mysql' }));
+    renderApp(PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /Partial/ }));
+
+    // Assert
+    expect(screen.getByRole('textbox', { name: 'Identifiers' })).toHaveAccessibleDescription(
+      /as database\[\.table\]\./,
+    );
+    expect(screen.queryByText(/schema/)).toBeNull();
   });
 
   it('should delete the new role again when the export is refused, and try with it once more', async () => {

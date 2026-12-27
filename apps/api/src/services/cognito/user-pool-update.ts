@@ -29,7 +29,8 @@ import { withReportedRollback } from '../shared/reported-rollback.js';
  *
  * MFA is saved with updateMfaConfig, never through UpdateUserPool: there MfaConfiguration ON or
  * OPTIONAL needs an SMS configuration even for authenticator-app MFA, and leaving it out turns
- * MFA off. updateUserPool therefore leaves it out and restores the MFA settings afterwards.
+ * MFA off. updateUserPool therefore sends it only for a pool with an SMS configuration. For the
+ * others it leaves it out and restores the MFA settings afterwards.
  *
  * A section that edits part of a member, such as one ACR level, passes a function, which gets the
  * settings of that fresh read. So a save changes only what the user changed.
@@ -59,7 +60,7 @@ const MFA_LEFTOVER_TEXT =
 
 /**
  * An UpdateUserPool request that changes nothing apart from MFA, built from DescribeUserPool.
- * MfaConfiguration is left out (see above); updateUserPool restores it. So are the tags and
+ * MfaConfiguration is left out (see above); updateUserPool keeps or restores it. So are the tags and
  * DcrConfiguration, which stay as they are when a request leaves them out (probed), and a request
  * that carries a tag of AWS itself is refused.
  */
@@ -125,31 +126,39 @@ export function toSetMfaConfigInput(
   };
 }
 
-/**
- * The SetUserPoolMfaConfig request that turns MFA back on after an UpdateUserPool. Its
- * SmsMfaConfiguration writes the SMS role and the MFA message onto the pool, so they come from
- * the update just sent, not from before it: otherwise an SMS or message edit would be undone
- * while MFA is on (probed). Without an SMS configuration after the update, SMS MFA is dropped.
- */
-export function toRestoredMfaConfigInput(
-  userPoolId: string,
-  mfaBefore: GetUserPoolMfaConfigResponse,
-  sentUpdate: UpdateUserPoolCommandInput,
-): SetUserPoolMfaConfigCommandInput {
-  const smsMfaConfiguration =
-    mfaBefore.SmsMfaConfiguration && sentUpdate.SmsConfiguration
-      ? {
-          SmsConfiguration: sentUpdate.SmsConfiguration,
-          SmsAuthenticationMessage: sentUpdate.SmsAuthenticationMessage,
-        }
-      : undefined;
-  return {
-    ...toSetMfaConfigInput(userPoolId, mfaBefore),
-    SmsMfaConfiguration: smsMfaConfiguration,
-  };
+/** Whether UpdateUserPool accepts MfaConfiguration ON or OPTIONAL in this request. */
+function canKeepMfa({ SmsConfiguration }: UpdateUserPoolCommandInput): boolean {
+  return Boolean(SmsConfiguration?.SnsCallerArn ?? SmsConfiguration?.EumsSms);
 }
 
-export async function updateUserPool(
+/** The newest save of each user pool that has saves under way. */
+const newestSaves = new Map<string, Promise<void>>();
+
+/**
+ * Runs the saves of one user pool one after the other. A save sends back everything it read and can
+ * turn MFA off for a moment, so a save that reads in that moment would keep MFA off.
+ */
+async function afterOtherSaves(userPoolId: string, save: () => Promise<void>): Promise<void> {
+  const previous = newestSaves.get(userPoolId) ?? Promise.resolve();
+  // A failed save is reported to the one who made it, and must not stop the next one
+  const current = previous.then(save, save);
+  newestSaves.set(userPoolId, current);
+  try {
+    await current;
+  } finally {
+    if (newestSaves.get(userPoolId) === current) newestSaves.delete(userPoolId);
+  }
+}
+
+export function updateUserPool(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  changes: ChangesTo<UpdateUserPoolCommandInput, UserPoolChanges>,
+): Promise<void> {
+  return afterOtherSaves(userPoolId, () => saveUserPool(client, userPoolId, changes));
+}
+
+async function saveUserPool(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   changes: ChangesTo<UpdateUserPoolCommandInput, UserPoolChanges>,
@@ -161,6 +170,14 @@ export async function updateUserPool(
   const mfaIsOn = UserPool.MfaConfiguration !== undefined && UserPool.MfaConfiguration !== 'OFF';
   if (!mfaIsOn) {
     await client.send(new UpdateUserPoolCommand(update));
+    return;
+  }
+  // One request, so MFA is never off, also where Cognito would refuse to turn it on again: email
+  // MFA stays on a pool whose sender was put back to Cognito elsewhere
+  if (canKeepMfa(update)) {
+    await client.send(
+      new UpdateUserPoolCommand({ ...update, MfaConfiguration: UserPool.MfaConfiguration }),
+    );
     return;
   }
 
@@ -175,23 +192,47 @@ export async function updateUserPool(
       );
     });
     // UpdateUserPool without MfaConfiguration turned MFA off; the other MFA settings stay
-    await client.send(
-      new SetUserPoolMfaConfigCommand(toRestoredMfaConfigInput(userPoolId, mfaBefore, update)),
-    );
+    await client.send(new SetUserPoolMfaConfigCommand(toSetMfaConfigInput(userPoolId, mfaBefore)));
   });
 }
 
+/**
+ * Cognito refuses a request that turns MFA off and names one of its methods. A pool can store
+ * methods while MFA is off (UpdateUserPool turns MFA off and keeps them), so they are left out,
+ * which clears them. The SMS settings are the pool's own ones and stay.
+ */
+function withoutMethodsOfMfaThatIsOff(
+  input: SetUserPoolMfaConfigCommandInput,
+): SetUserPoolMfaConfigCommandInput {
+  return {
+    ...input,
+    EmailMfaConfiguration: undefined,
+    SoftwareTokenMfaConfiguration: undefined,
+  };
+}
+
 /** Saves one MFA-related section (MFA enforcement, passkeys) and keeps the rest. */
-export async function updateMfaConfig(
+export function updateMfaConfig(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  changes: ChangesTo<GetUserPoolMfaConfigResponse, MfaConfigChanges>,
+): Promise<void> {
+  return afterOtherSaves(userPoolId, () => saveMfaConfig(client, userPoolId, changes));
+}
+
+async function saveMfaConfig(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   changes: ChangesTo<GetUserPoolMfaConfigResponse, MfaConfigChanges>,
 ): Promise<void> {
   const current = await client.send(new GetUserPoolMfaConfigCommand({ UserPoolId: userPoolId }));
+  const edited = changesFor(changes, current);
+  const stored = toSetMfaConfigInput(userPoolId, current);
+  const isOff = (edited.MfaConfiguration ?? stored.MfaConfiguration ?? 'OFF') === 'OFF';
   await client.send(
     new SetUserPoolMfaConfigCommand({
-      ...toSetMfaConfigInput(userPoolId, current),
-      ...changesFor(changes, current),
+      ...(isOff ? withoutMethodsOfMfaThatIsOff(stored) : stored),
+      ...edited,
       UserPoolId: userPoolId,
     }),
   );

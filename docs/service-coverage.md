@@ -7,20 +7,20 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | Service                                                   | Built | Partial | Missing | Not supported | Out of scope |
 | --------------------------------------------------------- | ----- | ------- | ------- | ------------- | ------------ |
 | [Shell and Console Home](service-coverage/shell.md)       | 24    | 0       | 0       | 0             | 10           |
-| [S3](service-coverage/s3.md)                              | 56    | 4       | 0       | 1             | 2            |
+| [S3](service-coverage/s3.md)                              | 55    | 5       | 0       | 1             | 2            |
 | [SQS](service-coverage/sqs.md)                            | 28    | 0       | 0       | 0             | 0            |
 | [DynamoDB](service-coverage/dynamodb.md)                  | 43    | 2       | 0       | 0             | 6            |
 | [SNS](service-coverage/sns.md)                            | 38    | 2       | 0       | 0             | 0            |
-| [EventBridge](service-coverage/eventbridge.md)            | 50    | 0       | 0       | 2             | 4            |
+| [EventBridge](service-coverage/eventbridge.md)            | 48    | 2       | 0       | 2             | 4            |
 | [IAM](service-coverage/iam.md)                            | 51    | 3       | 0       | 4             | 3            |
 | [CloudWatch](service-coverage/cloudwatch.md)              | 71    | 3       | 0       | 2             | 12           |
 | [Lambda](service-coverage/lambda.md)                      | 57    | 1       | 0       | 1             | 8            |
 | [API Gateway](service-coverage/apigateway.md)             | 46    | 2       | 0       | 0             | 1            |
-| [EC2](service-coverage/ec2.md)                            | 185   | 4       | 0       | 12            | 35           |
-| [VPC](service-coverage/vpc.md)                            | 98    | 0       | 0       | 19            | 21           |
+| [EC2](service-coverage/ec2.md)                            | 182   | 7       | 3       | 9             | 35           |
+| [VPC](service-coverage/vpc.md)                            | 97    | 1       | 5       | 14            | 21           |
 | [ECS](service-coverage/ecs.md)                            | 44    | 1       | 0       | 3             | 5            |
-| [ECR](service-coverage/ecr.md)                            | 29    | 1       | 0       | 0             | 2            |
-| [Cognito](service-coverage/cognito.md)                    | 89    | 1       | 0       | 5             | 4            |
+| [ECR](service-coverage/ecr.md)                            | 30    | 0       | 0       | 0             | 2            |
+| [Cognito](service-coverage/cognito.md)                    | 89    | 1       | 3       | 2             | 4            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 23    | 3       | 0       | 3             | 3            |
 | [Aurora and RDS](service-coverage/rds.md)                 | 72    | 3       | 0       | 14            | 4            |
