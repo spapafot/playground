@@ -43,7 +43,7 @@ export type ChunkingSettings =
   | { strategy: 'NONE' };
 
 export type ParsingSettings =
-  | { strategy: 'BEDROCK_DATA_AUTOMATION' }
+  | { strategy: 'BEDROCK_DATA_AUTOMATION' | 'MULTI_MODAL_EMBEDDINGS' | 'SMART_PARSING' }
   | { strategy: 'BEDROCK_FOUNDATION_MODEL'; modelArn: string; prompt?: string };
 
 export type DataDeletionPolicy = 'DELETE' | 'RETAIN';
@@ -97,6 +97,8 @@ export interface DataSource {
   status: string;
   type: string | null;
   s3Uri: string | null;
+  /** Set only for a bucket that the data source names as one of another account. */
+  bucketOwnerAccountId: string | null;
   dataDeletionPolicy: string | null;
   /** Null for the default chunking. */
   chunking: ChunkingSettings | null;
@@ -147,6 +149,20 @@ interface NewDataSource {
 
 export type CreateDataSourceInput =
   ({ type: 'S3'; s3Uri: string } & NewDataSource) | ({ type: 'CUSTOM' } & NewDataSource);
+
+/** Only what the user changed. An empty description removes it. */
+export interface UpdateDataSourceInput {
+  name?: string;
+  description?: string;
+  s3Uri?: string;
+  dataDeletionPolicy?: DataDeletionPolicy;
+  /** Null for the default parser. */
+  parsing?: ParsingSettings | null;
+  /** Null for the key of Bedrock. */
+  kmsKeyArn?: string | null;
+  /** What the form was opened with, for the settings with parts that belong together. */
+  loaded?: Partial<Pick<DataSource, 's3Uri' | 'parsing'>>;
+}
 
 /** A document of a data source whose Knowledge Base has a vector store. */
 export interface KnowledgeBaseDocument {

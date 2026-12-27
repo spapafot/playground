@@ -29,7 +29,9 @@ const AddDataSourcePage = lazy(async () => ({
 const DataSourceDetailsPage = lazy(async () => ({
   default: (await import('./DataSourceDetailsPage')).DataSourceDetailsPage,
 }));
-
+const EditDataSourcePage = lazy(async () => ({
+  default: (await import('./EditDataSourcePage')).EditDataSourcePage,
+}));
 const AddDocumentsPage = lazy(async () => ({
   default: (await import('./documents/AddDocumentsPage')).AddDocumentsPage,
 }));
@@ -143,6 +145,23 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     pageTitle: (params) => `${params.dataSourceId ?? ''} | ${DOCUMENT_TITLE}`,
     breadcrumbs: dataSourceCrumbs,
     breadcrumbGroup: KnowledgeBaseBreadcrumbs,
+  },
+  {
+    path: knowledgeBasesPaths.editDataSourcePattern,
+    component: EditDataSourcePage,
+    pageTitle: (params) => `Edit | ${params.dataSourceId ?? ''} | ${DOCUMENT_TITLE}`,
+    breadcrumbs: (params) => [
+      ...dataSourceCrumbs(params),
+      {
+        text: 'Edit',
+        href: knowledgeBasesPaths.editDataSource(
+          knowledgeBaseIdOf(params),
+          params.dataSourceId ?? '',
+        ),
+      },
+    ],
+    breadcrumbGroup: KnowledgeBaseBreadcrumbs,
+    closesNavigation: true,
   },
   {
     path: knowledgeBasesPaths.addDocumentsPattern,

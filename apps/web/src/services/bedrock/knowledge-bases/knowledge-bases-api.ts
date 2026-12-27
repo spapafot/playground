@@ -16,6 +16,7 @@ import type {
   NewDocument,
   RetrievedChunk,
   RetrieveInput,
+  UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 
@@ -100,6 +101,18 @@ export async function createDataSource(
   const response = await request<{ dataSource: DataSource }>(
     `${knowledgeBasePath(knowledgeBaseId)}/data-sources`,
     { method: 'POST', body: input },
+  );
+  return response.dataSource;
+}
+
+export async function updateDataSource(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  input: UpdateDataSourceInput,
+): Promise<DataSource> {
+  const response = await request<{ dataSource: DataSource }>(
+    dataSourcePath(knowledgeBaseId, dataSourceId),
+    { method: 'PATCH', body: input },
   );
   return response.dataSource;
 }

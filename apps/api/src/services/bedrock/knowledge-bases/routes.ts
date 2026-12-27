@@ -5,8 +5,14 @@ import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
+import { updateDataSource } from './data-source-update.js';
 import { createDocumentRoutes } from './document-routes.js';
-import { bedrockModelArnSchema, chunkingSchema, parsingSchema } from './ingestion-settings.js';
+import {
+  bedrockModelArnSchema,
+  chunkingSchema,
+  loadedParsingSchema,
+  parsingSchema,
+} from './ingestion-settings.js';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -80,10 +86,13 @@ const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
 /** A field that is left out stays as it is; an empty description removes it. */
 const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
+const dataDeletionPolicy = z.enum(['DELETE', 'RETAIN']).optional();
+const s3Uri = z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/');
+
 const newDataSource = {
   name: resourceName,
   description,
-  dataDeletionPolicy: z.enum(['DELETE', 'RETAIN']).optional(),
+  dataDeletionPolicy,
   chunking: chunkingSchema.optional(),
   parsing: parsingSchema.optional(),
   kmsKeyArn: kmsKeyArnSchema.optional(),
@@ -92,11 +101,25 @@ const newDataSource = {
 const createDataSourceSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('S3'),
-    s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
+    s3Uri,
     ...newDataSource,
   }),
   z.object({ type: z.literal('CUSTOM'), ...newDataSource }),
 ]);
+
+/** A field that is left out stays as it is. `loaded` is as the GET route answers it. */
+const updateDataSourceSchema = z.object({
+  name: resourceName.optional(),
+  description,
+  s3Uri: s3Uri.optional(),
+  dataDeletionPolicy,
+  parsing: parsingSchema.nullable().optional(),
+  kmsKeyArn: kmsKeyArnSchema.nullable().optional(),
+  loaded: z
+    .object({ s3Uri: z.string().nullable(), parsing: loadedParsingSchema.nullable() })
+    .partial()
+    .optional(),
+});
 
 const startIngestionJobSchema = z.object({ description });
 
@@ -177,6 +200,17 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
   routes.get(dataSourcePath, async (c) =>
     c.json({
       dataSource: await getDataSource(context, c.req.param('id'), c.req.param('dataSourceId')),
+    }),
+  );
+
+  routes.patch(dataSourcePath, validate('json', updateDataSourceSchema), async (c) =>
+    c.json({
+      dataSource: await updateDataSource(
+        context,
+        c.req.param('id'),
+        c.req.param('dataSourceId'),
+        c.req.valid('json'),
+      ),
     }),
   );
 

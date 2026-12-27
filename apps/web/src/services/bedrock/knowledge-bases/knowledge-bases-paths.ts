@@ -18,6 +18,7 @@ export const knowledgeBasesPaths = {
   testPattern: `${KNOWLEDGE_BASE_PATTERN}/test`,
   addDataSourcePattern: `${KNOWLEDGE_BASE_PATTERN}/data-sources/create`,
   dataSourcePattern: DATA_SOURCE_PATTERN,
+  editDataSourcePattern: `${DATA_SOURCE_PATTERN}/edit`,
   addDocumentsPattern: `${DATA_SOURCE_PATTERN}/documents/create`,
   addS3DocumentsPattern: `${DATA_SOURCE_PATTERN}/documents/create-from-s3`,
   knowledgeBase: (knowledgeBaseId: string) => `${LIST_PATH}/${pathSegment(knowledgeBaseId)}`,
@@ -26,6 +27,8 @@ export const knowledgeBasesPaths = {
   addDataSource: (knowledgeBaseId: string) =>
     `${LIST_PATH}/${pathSegment(knowledgeBaseId)}/data-sources/create`,
   dataSource: dataSourcePath,
+  editDataSource: (knowledgeBaseId: string, dataSourceId: string) =>
+    `${dataSourcePath(knowledgeBaseId, dataSourceId)}/edit`,
   addDocuments: (knowledgeBaseId: string, dataSourceId: string) =>
     `${dataSourcePath(knowledgeBaseId, dataSourceId)}/documents/create`,
   addS3Documents: (knowledgeBaseId: string, dataSourceId: string) =>

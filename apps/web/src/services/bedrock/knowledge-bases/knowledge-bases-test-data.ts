@@ -102,6 +102,7 @@ export function dataSource(overrides: Partial<DataSource> = {}): DataSource {
     status: 'AVAILABLE',
     type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
     s3Uri: 's3://lc-docs/docs/',
+    bucketOwnerAccountId: null,
     dataDeletionPolicy: 'DELETE',
     chunking: null,
     parsing: null,

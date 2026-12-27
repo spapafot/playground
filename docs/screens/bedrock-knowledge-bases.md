@@ -142,6 +142,12 @@ Playground's own rules:
   - Sync: "Sync started for <name>." The table refreshes every 2 seconds until the sync ends.
   - A custom data source has no "Sync" and no "Sync history".
   - Delete names what goes with the data source: its sync history or, for a custom one, its list of documents, and its content. A data source without a deletion policy keeps its content like one with "Retain".
+- **Edit data source** (`:id/data-sources/:dataSourceId/edit`), from "Edit" on the data source page and in the data source table. The AWS guide names "Edit" and "Submit"; the fields are those of "Add data source". Footer "Cancel", "Submit". Success: "Data source <name> updated.", after a new location or parser with "Sync it to apply the change to its documents.".
+  - "Data source name", "Data source description - optional", and for Amazon S3 the "S3 URI" with the text "After a change, the next sync reads the new location and removes the documents of the old one from the Knowledge Base."
+  - KB with a vector store: the parser (a stored "Smart parsing" or "Multimodal embeddings" is one more tile), the KMS key and the data deletion policy. The chunking is text only: "The chunking strategy can't be modified after you create the data source."
+  - Managed KB: name, description and S3 URI. Its content goes with the data source whatever the policy is.
+  - A bucket that the data source names as one of another account: the field names the account, and the data source page shows "S3 bucket owner". Another bucket is saved without it.
+  - A save sends only the changes. The S3 URI (bucket and prefix) and the parser (with model and instructions) each count as one setting: when it was changed elsewhere since the page opened, nothing is saved, the page names the stored values, and a second "Submit" replaces them.
 - **Custom data source** (KB with a vector store, words of the AWS guide where it names them): the tile "Custom" ("Add and delete single documents directly, without a sync.") in step 1 of the wizard and in "Add data source". The fields of step 2 without "S3 URI"; description "Provide details to connect Amazon Bedrock to your custom data source.".
 - **Documents** (on the page of a custom or an Amazon S3 data source of a KB with a vector store): table "Documents (<n>)", multi selection, filter "Find documents", 10 on a page. Columns: Document identifier (an S3 object links to its page), Status, Status reason, Last updated time. It refreshes every 2 seconds while a document changes, and after a sync.
   - Statuses: "Indexed", "Partially indexed", "Pending", "Starting", "In progress", "Failed", "Ignored", "Deleting", "Metadata partially indexed", "Metadata update failed".
@@ -189,7 +195,6 @@ Playground's own rules:
 | Data source "Additional configurations - optional"                                                        | ACL crawling, parsing and chunking, sync schedule, prefix and file filters were not probed on managed connectors; the emulator takes one inclusion prefix, which comes from the S3 URI. |
 | "Log deliveries - Application logs"                                                                       | Vended log delivery (CloudWatch Logs delivery sources) is not part of the Bedrock API.                                                                                                  |
 | "Advanced configurations - optional"                                                                      | Not captured.                                                                                                                                                                           |
-| Edit data source                                                                                          | Not built yet (`UpdateDataSource` works).                                                                                                                                               |
 
 ## Emulator behaviour
 
@@ -217,7 +222,9 @@ Knowledge Bases with a vector store on Amazon S3 Vectors:
   - `ListKnowledgeBaseDocuments` sorts by identifier and keeps deleted documents as `NOT_FOUND`. `DeleteKnowledgeBaseDocuments` takes up to 10 identifiers. A deleted file of an `S3` data source comes back with the next sync.
   - A data source without a deletion policy keeps its vectors when it is deleted, like `RETAIN`.
 - `.metadata.json` files are counted, but their attributes are not stored with the vectors.
-- `UpdateDataSource` refuses another chunking configuration. At most one inclusion prefix is accepted.
+- `UpdateDataSource` replaces the whole data source: a description, parser, key or policy that the request leaves out is gone, so Playground sends back what is stored. The chunking must be the stored one ("vectorIngestionConfiguration.chunkingConfiguration cannot be updated once created."). At most one inclusion prefix is accepted.
+  - The data source is `UPDATING` for about a second. Another update is accepted meanwhile, also during a sync; a sync is refused (409). The bucket is not checked.
+  - After a new bucket or prefix the next sync removes the documents of the old location and adds those of the new one, on managed KBs too.
 - `Retrieve` and `RetrieveAndGenerate` work after a sync, on managed KBs too. The score follows the words that the question and a passage share. Passages without a shared word have score 0 and come back too, up to the number of results. A response is a fixed notice and then the passages, one citation each. A session goes on, also with another model; an unknown session answers 400. The only useful filter key is `x-amz-bedrock-kb-data-source-id`. When the index is gone, `Retrieve` answers 424 and a sync fails for each document.
 
 Other types and vector stores:

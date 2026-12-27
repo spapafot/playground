@@ -82,6 +82,7 @@ describe('knowledge bases service mappers', () => {
         status: 'AVAILABLE',
         type: 'CUSTOM',
         s3Uri: null,
+        bucketOwnerAccountId: null,
         dataDeletionPolicy: null,
         chunking: null,
         parsing: null,

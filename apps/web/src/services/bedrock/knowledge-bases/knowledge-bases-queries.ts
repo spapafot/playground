@@ -28,6 +28,7 @@ import {
   setKnowledgeBaseTags,
   startIngestionJob,
   stopIngestionJob,
+  updateDataSource,
   updateKnowledgeBase,
 } from './knowledge-bases-api';
 import {
@@ -49,6 +50,7 @@ import type {
   KnowledgeBaseSummary,
   NewDocument,
   RetrieveInput,
+  UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 import type { Exchange } from './retrieval-test/exchange';
@@ -224,6 +226,18 @@ export function useCreateDataSource() {
 interface DataSourceVariables {
   knowledgeBaseId: string;
   dataSourceId: string;
+}
+
+export function useUpdateDataSource() {
+  return useBedrockMutation(
+    ({
+      knowledgeBaseId,
+      dataSourceId,
+      input,
+    }: DataSourceVariables & { input: UpdateDataSourceInput }) =>
+      updateDataSource(knowledgeBaseId, dataSourceId, input),
+    ({ knowledgeBaseId }) => [knowledgeBasesKeys.dataSources(knowledgeBaseId)],
+  );
 }
 
 export function useDeleteDataSource() {

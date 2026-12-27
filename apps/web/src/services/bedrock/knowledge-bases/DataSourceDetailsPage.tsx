@@ -252,6 +252,9 @@ function DataSourceOverview({
               EMPTY_VALUE
             ),
           },
+          ...(dataSource.bucketOwnerAccountId
+            ? [{ label: 'S3 bucket owner', value: dataSource.bucketOwnerAccountId }]
+            : []),
           {
             label: 'Data deletion policy',
             value: formatDataDeletionPolicy(dataSource.dataDeletionPolicy),
@@ -363,6 +366,14 @@ export function DataSourceDetailsPage() {
                   onClick={() => setIsDeleting(true)}
                 >
                   Delete
+                </Button>
+                <Button
+                  disabled={dataSource.status === 'DELETING'}
+                  onClick={() =>
+                    navigate(knowledgeBasesPaths.editDataSource(knowledgeBaseId, dataSourceId))
+                  }
+                >
+                  Edit
                 </Button>
                 {hasSyncs(dataSource) && (
                   <Button

@@ -1,5 +1,11 @@
+import {
+  CreateDataSourceCommand,
+  type DataSource,
+  GetDataSourceCommand,
+} from '@aws-sdk/client-bedrock-agent';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveBedrockContext } from '../bedrock-live-context.js';
 import type { DocumentDto } from './documents-service.js';
 import type {
   DataSourceDto,
@@ -344,6 +350,105 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       expect(emptied.documents).toEqual([]);
       expect(accepted.status).toBe(201);
       expect(added.documents).toMatchObject([{ id: s3Uri, status: 'INDEXED' }]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should change one setting of a data source at a time and keep all others',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const { id: knowledgeBaseId } = await createVectorKnowledgeBase(name);
+      const agent = createLiveBedrockContext().agent();
+      const created = await agent.send(
+        new CreateDataSourceCommand({
+          knowledgeBaseId,
+          name: 'docs',
+          description: 'HR documents',
+          dataDeletionPolicy: 'RETAIN',
+          dataSourceConfiguration: {
+            type: 'S3',
+            s3Configuration: {
+              bucketArn: `arn:aws:s3:::${name}`,
+              inclusionPrefixes: ['docs/'],
+              bucketOwnerAccountId: '000000000000',
+            },
+          },
+          vectorIngestionConfiguration: {
+            chunkingConfiguration: {
+              chunkingStrategy: 'FIXED_SIZE',
+              fixedSizeChunkingConfiguration: { maxTokens: 200, overlapPercentage: 10 },
+            },
+            parsingConfiguration: {
+              parsingStrategy: 'BEDROCK_FOUNDATION_MODEL',
+              bedrockFoundationModelConfiguration: {
+                modelArn: TEXT_MODEL_ARN,
+                parsingPrompt: { parsingPromptText: 'Read the tables.' },
+                parsingModality: 'MULTIMODAL',
+              },
+            },
+          },
+        }),
+      );
+      const dataSourceId = created.dataSource?.dataSourceId ?? '';
+      const path = `/api/bedrock/knowledge-bases/${knowledgeBaseId}/data-sources/${dataSourceId}`;
+      async function readStored(): Promise<DataSource> {
+        const { dataSource } = await poll(
+          () => agent.send(new GetDataSourceCommand({ knowledgeBaseId, dataSourceId })),
+          (response) => response.dataSource?.status === 'AVAILABLE',
+        );
+        return { ...dataSource, updatedAt: undefined } as unknown as DataSource;
+      }
+      const before = await readStored();
+      const { dataSource: opened } = await readJson<{ dataSource: DataSourceDto }>(path);
+
+      // Act
+      const renamed = await send(path, 'PATCH', { name: 'hr-docs', description: '' });
+      const afterName = await readStored();
+      const moved = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/policies/`,
+        loaded: { s3Uri: opened.s3Uri },
+      });
+      const afterMove = await readStored();
+      const refused = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/old/`,
+        loaded: { s3Uri: opened.s3Uri },
+      });
+      const parsed = await send(path, 'PATCH', {
+        parsing: { ...opened.parsing, prompt: undefined },
+        loaded: { parsing: opened.parsing },
+      });
+      const afterPrompt = await readStored();
+
+      // Assert
+      expect([renamed, moved, refused, parsed].map(({ status }) => status)).toEqual([
+        200, 200, 409, 200,
+      ]);
+      expect(afterName).toEqual({ ...before, name: 'hr-docs', description: undefined });
+      expect(afterMove).toEqual({
+        ...afterName,
+        dataSourceConfiguration: {
+          type: 'S3',
+          s3Configuration: {
+            ...before.dataSourceConfiguration?.s3Configuration,
+            inclusionPrefixes: ['policies/'],
+          },
+        },
+      });
+      expect(afterPrompt).toEqual({
+        ...afterMove,
+        vectorIngestionConfiguration: {
+          ...before.vectorIngestionConfiguration,
+          parsingConfiguration: {
+            parsingStrategy: 'BEDROCK_FOUNDATION_MODEL',
+            bedrockFoundationModelConfiguration: {
+              modelArn: TEXT_MODEL_ARN,
+              parsingModality: 'MULTIMODAL',
+            },
+          },
+        },
+      });
     },
     TEST_TIMEOUT_MS,
   );

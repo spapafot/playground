@@ -123,6 +123,8 @@ export interface DataSourceDto {
   type: string | null;
   /** s3://bucket/prefix of an S3-backed data source, null otherwise. */
   s3Uri: string | null;
+  /** Set only for a bucket that the data source names as one of another account. */
+  bucketOwnerAccountId: string | null;
   dataDeletionPolicy: string | null;
   /** Null for the default chunking. */
   chunking: ChunkingSettings | null;
@@ -260,6 +262,7 @@ export function toDataSourceDto(dataSource: DataSource): DataSourceDto {
     status: dataSource.status ?? '',
     type: configuration?.type ?? null,
     s3Uri: toS3Uri(s3Configuration?.bucketArn, s3Configuration?.inclusionPrefixes?.[0]),
+    bucketOwnerAccountId: s3Configuration?.bucketOwnerAccountId ?? null,
     dataDeletionPolicy: dataSource.dataDeletionPolicy ?? null,
     chunking: toChunkingSettings(dataSource.vectorIngestionConfiguration?.chunkingConfiguration),
     parsing: toParsingSettings(dataSource.vectorIngestionConfiguration?.parsingConfiguration),
@@ -507,7 +510,7 @@ export async function setKnowledgeBaseTags(
   await saveAgentResourceTags(context.agent(), knowledgeBaseArn, input);
 }
 
-async function getDataSourceRecord(
+export async function getDataSourceRecord(
   context: BedrockContext,
   knowledgeBaseId: string,
   dataSourceId: string,

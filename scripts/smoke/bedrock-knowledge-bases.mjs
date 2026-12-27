@@ -251,7 +251,8 @@ async function addAndDeleteDataSource(page) {
 
 async function editKnowledgeBase(page) {
   log('Edit Knowledge Base');
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The data source table has an Edit too
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Edit Knowledge Base' }).waitFor();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Edited by the smoke test');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -399,6 +400,44 @@ async function testKnowledgeBase(page) {
   await screenshot(page, 'test-response');
 }
 
+async function editDataSource(page) {
+  log('Edit data source');
+  const name = `${vectorKnowledgeBaseName}-data-source`;
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`,
+    page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }),
+  );
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  // The page header's Edit is the first, the data source table's the second
+  await page.getByRole('button', { name: 'Edit', exact: true }).nth(1).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit data source' }).waitFor();
+  await expectTitle(page, `Edit | ${name} | Knowledge Base | Amazon Bedrock`);
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/`);
+  await page.getByRole('radio', { name: /^Foundation models as a parser/ }).check();
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog
+    .getByRole('option', { name: /Nova Lite/ })
+    .first()
+    .click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await screenshot(page, 'edit-data-source');
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(
+    page,
+    `Data source ${name} updated. Sync it to apply the change to its documents.`,
+  );
+  await page.getByText('Foundation models as a parser (Nova Lite)').waitFor();
+  await page.getByText('Available', { exact: true }).waitFor();
+  // The chunking can't be changed, and a save must not lose it
+  await page
+    .getByText('Hierarchical chunking (parent 1500, child 300, overlap 60 tokens)')
+    .waitFor();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expectFlash(page, `Sync started for ${name}.`);
+}
+
 async function addDocuments(page) {
   log('Custom data source');
   await openPage(
@@ -521,6 +560,7 @@ async function run() {
     await createVectorKnowledgeBase(page);
     await syncVectorKnowledgeBase(page);
     await testKnowledgeBase(page);
+    await editDataSource(page);
     await addDocuments(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
