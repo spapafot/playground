@@ -15,7 +15,7 @@ interface CreatedServiceRole {
 
 interface SaveRules {
   /** More fields for the route that makes the role, such as what the role must be allowed to do. */
-  details?: Record<string, string>;
+  details?: Record<string, string | string[]>;
   /** For a save of several steps that can be refused after one of them stored the role. */
   isRoleInUse?: (roleArn: string) => Promise<boolean>;
 }
@@ -43,7 +43,7 @@ function toApiError(error: unknown): ApiError {
 async function createRole(
   roleName: string,
   serviceId: string,
-  details: Record<string, string>,
+  details: Record<string, string | string[]>,
 ): Promise<CreatedServiceRole> {
   try {
     return await request<CreatedServiceRole>(`/${serviceId}/service-roles`, {

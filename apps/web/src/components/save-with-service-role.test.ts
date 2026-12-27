@@ -135,12 +135,16 @@ describe('saveWithServiceRole', () => {
 
     // Act
     await saveWithServiceRole(NEW_ROLE, SERVICE_ID, () => Promise.resolve(), {
-      details: { recordingS3Uri: 's3://lc-bucket/' },
+      details: { recordingS3Uri: 's3://lc-bucket/', skillS3Uris: ['s3://lc-skills/sum/'] },
     });
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toEqual([
-      { roleName: 'lc-role', recordingS3Uri: 's3://lc-bucket/' },
+      {
+        roleName: 'lc-role',
+        recordingS3Uri: 's3://lc-bucket/',
+        skillS3Uris: ['s3://lc-skills/sum/'],
+      },
     ]);
   });
 
