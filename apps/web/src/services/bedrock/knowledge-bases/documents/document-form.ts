@@ -6,7 +6,10 @@ import type { NewDocument } from '../knowledge-bases-types';
 /** The console takes up to 10 documents at a time. */
 export const MAX_NEW_DOCUMENTS = 10;
 const MAX_ID_LENGTH = 2048;
-const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+const MAX_DOCUMENT_SIZE = 5 * MEGABYTE;
+/** The emulator takes requests of up to 16 MB, in which the content of a file grows by a third. */
+export const MAX_TOTAL_MEGABYTES = 11;
 const NO_FILE_CODE = 'NoSuchDocumentFile';
 const TEXT_MIME_TYPE = 'text/plain';
 
@@ -128,6 +131,21 @@ export function validateDocuments(
       ? { ...errors, file: validateFile(draft.file) }
       : { ...errors, text: validateText(draft.text) };
   });
+}
+
+function contentSize({ input, file, text }: DocumentDraft): number {
+  return input === 'UPLOAD' ? (file?.size ?? 0) : new Blob([text]).size;
+}
+
+/** One request sends all documents, so their sum has a limit too. A file in Amazon S3 has none. */
+export function totalSizeError(
+  drafts: readonly DocumentDraft[],
+  { origin }: DocumentFormKind,
+): string | undefined {
+  if (origin === 'S3') return undefined;
+  const total = drafts.reduce((sum, draft) => sum + contentSize(draft), 0);
+  if (total <= MAX_TOTAL_MEGABYTES * MEGABYTE) return undefined;
+  return `The documents have more than ${MAX_TOTAL_MEGABYTES} MB in sum, which is too much for one request. Remove some of them and add them afterwards.`;
 }
 
 /** Reads the chosen file. Call it only for a draft without errors. */

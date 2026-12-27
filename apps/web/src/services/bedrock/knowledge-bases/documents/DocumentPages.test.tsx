@@ -126,6 +126,37 @@ describe('AddDocumentsPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', DOCUMENTS_API)).toHaveLength(0);
   });
 
+  it('should send nothing while the documents are too large for one request', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDataSource(CUSTOM, {
+      [`POST ${DOCUMENTS_API}`]: { status: 201, body: { documents: [] } },
+    });
+    renderApp(DIRECT_PATH);
+    for (const number of [1, 2, 3]) {
+      if (number > 1) {
+        await user.click(screen.getByRole('button', { name: 'Add another document' }));
+      }
+      fill(await identifierField(number), `document-${number}`);
+      const file = new File(['Cats sleep.'], 'cats.txt', { type: 'text/plain' });
+      Object.defineProperty(file, 'size', { value: 4 * 1024 * 1024 });
+      await user.upload(screen.getAllByLabelText('File')[number - 1] as HTMLElement, file);
+    }
+
+    // Act
+    await submit(user);
+
+    // Assert
+    // The form repeats its error for screen readers
+    const [message] = await screen.findAllByText(/The documents have more than 11 MB in sum/);
+    expect(message).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', DOCUMENTS_API)).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Remove Document 3' }));
+    expect(screen.queryByText(/The documents have more than 11 MB/)).not.toBeInTheDocument();
+    await submit(user);
+    expect(await screen.findByText('2 documents are being added.')).toBeInTheDocument();
+  });
+
   it('should keep the other documents when one is removed', async () => {
     // Arrange
     const user = userEvent.setup();

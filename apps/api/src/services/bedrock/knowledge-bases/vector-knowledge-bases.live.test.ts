@@ -329,6 +329,33 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
   );
 
   it(
+    'should take the 11 MB of documents that the form allows for one request',
+    async () => {
+      // Arrange
+      const { id } = await createVectorKnowledgeBase(uniqueName(NAME_PREFIX));
+      const path = `/api/bedrock/knowledge-bases/${id}/data-sources`;
+      const added = await poll(
+        async () => send(path, 'POST', { type: 'CUSTOM', name: 'large' }),
+        ({ status }) => status === 201,
+      );
+      const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
+      const documents = [5, 5, 1].map((megabytes, index) => ({
+        source: 'FILE',
+        id: `large-${index}`,
+        mimeType: 'text/csv',
+        contentBase64: Buffer.alloc(megabytes * 1024 * 1024, 'a').toString('base64'),
+      }));
+
+      // Act
+      const accepted = await send(`${path}/${dataSource.id}/documents`, 'POST', { documents });
+
+      // Assert
+      expect(accepted.status).toBe(201);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should add and delete a single file of an Amazon S3 data source',
     async () => {
       // Arrange

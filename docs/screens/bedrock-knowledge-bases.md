@@ -163,6 +163,7 @@ Playground's own rules:
 - **Add documents directly**, **Add S3 documents**: one container "Document <n>" for each document, up to 10 (the console's limit), "Add another document", "Remove"; footer "Cancel", "Add". Success: "<n> documents are being added." and back to the data source.
   - "Document identifier" (1 to 2,048 characters, once in the form; custom data sources only). A known one shows "The data source has this document already. It will be replaced."
   - Directly: "Upload" (.txt, .md, .html, .csv, .pdf, .doc, .docx, .xls, .xlsx, up to 5 MB; .md is sent as plain text, because Bedrock has no type for it) or "Add document inline" with "Format" ("Plain text", "HTML", "CSV") and "Text".
+  - Directly, all documents of one save can have up to 11 MB in sum. The form refuses more above the buttons, because the emulator refuses a request of more than 16 MB and gives no reason.
   - From S3: "S3 URI" of one file. The API checks that the file exists, because the emulator reports a missing one as indexed; the field shows "There is no file at this S3 URI."
   - An info box says that the emulator reads every document as plain text and that a query returns only its beginning.
 - **Test Knowledge Base** (`:id/test`): the console's test window as a page of its own, with the words of the AWS guide. "Test" opens it from the list (one KB selected) and from the KB page. For managed KBs and KBs with a vector store.
@@ -221,7 +222,7 @@ Knowledge Bases with a vector store on Amazon S3 Vectors:
 - `CreateKnowledgeBase` type `VECTOR` with `storageConfiguration` `S3_VECTORS` checks that the index exists (400 otherwise). It becomes `ACTIVE` in about a second. `DeleteKnowledgeBase` leaves the index and its bucket.
 - They take `S3`, `CUSTOM`, `WEB`, `CONFLUENCE`, `SALESFORCE` and `SHAREPOINT` data sources and refuse a managed connector (400). A sync of the last four ends as `COMPLETE` with 0 documents, and a `CUSTOM` source refuses `StartIngestionJob`.
 - A sync writes one vector for each file, whatever the chunking strategy is. The parser, its prompt, the KMS key and a transformation function are stored and returned, not applied.
-- Documents: `IngestKnowledgeBaseDocuments` takes up to 25 documents of a `CUSTOM` or `S3` data source and indexes them in under a second. The same identifier replaces the document. Text and bytes can have up to 5,242,880 characters or bytes, an identifier up to 2,048 characters. Managed KBs refuse it.
+- Documents: `IngestKnowledgeBaseDocuments` takes up to 25 documents of a `CUSTOM` or `S3` data source and indexes them in under a second. The same identifier replaces the document. Text and bytes can have up to 5,242,880 characters or bytes, an identifier up to 2,048 characters. A request of more than 16 MB (16,777,216 bytes, in which files are base64) answers 413 without a message. Managed KBs refuse it.
   - A document from S3 that does not exist becomes `INDEXED` too, and `Retrieve` never finds it. An `S3` data source refuses inline content, and takes files outside its inclusion prefix.
   - Every document is one chunk and is read as plain text: a PDF or Word file is indexed as its raw bytes, HTML keeps its tags. `Retrieve` returns only the beginning (1,499 and 2,287 characters seen), but the whole text counts for the score.
   - Metadata is accepted, not returned, and a filter on it finds nothing.

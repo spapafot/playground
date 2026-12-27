@@ -8,6 +8,7 @@ import {
   emptyDocument,
   missingFileError,
   toNewDocument,
+  totalSizeError,
   validateDocuments,
 } from './document-form';
 
@@ -25,6 +26,34 @@ function fileOfSize(name: string, size: number): File {
   Object.defineProperty(file, 'size', { value: size });
   return file;
 }
+
+describe('totalSizeError', () => {
+  const MEGABYTE = 1024 * 1024;
+  const files = (...sizes: number[]) =>
+    sizes.map((size) => draft({ file: fileOfSize('a.txt', size) }));
+
+  it('should refuse more than 11 MB in sum', () => {
+    expect(totalSizeError(files(5 * MEGABYTE, 5 * MEGABYTE, MEGABYTE), DIRECT)).toBeUndefined();
+    expect(totalSizeError(files(5 * MEGABYTE, 5 * MEGABYTE, MEGABYTE + 1), DIRECT)).toMatch(
+      /more than 11 MB in sum/,
+    );
+  });
+
+  it('should count the bytes of a text, not its characters', () => {
+    const text = draft({ input: 'INLINE', text: '\u03b1'.repeat(MEGABYTE) });
+
+    expect(totalSizeError([...files(5 * MEGABYTE, 4 * MEGABYTE), text], DIRECT)).toBeUndefined();
+    expect(totalSizeError([...files(5 * MEGABYTE, 5 * MEGABYTE), text], DIRECT)).toBeDefined();
+  });
+
+  it('should count neither the hidden kind of content nor files in Amazon S3', () => {
+    const [large] = files(20 * MEGABYTE);
+    const hidden = { ...large, input: 'INLINE', text: 'Cats' } as DocumentDraft;
+
+    expect(totalSizeError([hidden], DIRECT)).toBeUndefined();
+    expect(totalSizeError([large as DocumentDraft], CUSTOM_S3)).toBeUndefined();
+  });
+});
 
 describe('validateDocuments', () => {
   it('should accept a file, a text and a file in Amazon S3', () => {
