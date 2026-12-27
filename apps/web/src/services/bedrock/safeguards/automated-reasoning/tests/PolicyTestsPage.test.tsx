@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -7,6 +7,7 @@ import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
+  lateRoute,
   mockApi,
   renderApp,
 } from '../../../../../test/test-utils';
@@ -16,6 +17,7 @@ import {
   WORKFLOW_ID,
   buildResults,
   buildWorkflow,
+  definition,
   policySummary,
 } from '../../safeguards-test-data';
 import type { PolicyTest, PolicyTestWithResult } from './policy-tests-types';
@@ -25,6 +27,11 @@ const TESTS_API = `${POLICY_API}/tests`;
 const TEST_API = `${TESTS_API}/TEST00000001`;
 const RUNS_API = `${POLICY_API}/test-runs`;
 const BUILDS_API = `${POLICY_API}/build-workflows`;
+const DEFINITION_API = `${POLICY_API}/definition`;
+/** The tests with their results on a build. */
+const resultsApi = (workflowId: string) => `${TESTS_API}?buildWorkflowId=${workflowId}`;
+const RESULTS_API = resultsApi(WORKFLOW_ID);
+const NEWER_BUILD_ID = 'newer-build';
 const UPDATED_AT = '2026-12-20T10:05:00.250Z';
 
 function policyTest(overrides: Partial<PolicyTest> = {}): PolicyTest {
@@ -65,7 +72,9 @@ function mockTestsApi(routes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${POLICY_API}`]: { body: { policy: policySummary() } },
     [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow()] } },
-    [`GET ${TESTS_API}`]: testsBody(),
+    [`GET ${DEFINITION_API}`]: { body: { definition: definition() } },
+    [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: { body: { results: buildResults() } },
+    [`GET ${RESULTS_API}`]: testsBody(),
     [`GET ${TEST_API}`]: { body: { test: policyTest() } },
     ...routes,
   });
@@ -105,7 +114,10 @@ describe('PolicyTestsPage', () => {
 
   it('should offer no run without a completed build', async () => {
     // Arrange
-    mockTestsApi({ [`GET ${TESTS_API}`]: testsBody([{ ...policyTest(), result: null }], null) });
+    mockTestsApi({
+      [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [] } },
+      [`GET ${TESTS_API}`]: testsBody([{ ...policyTest(), result: null }], null),
+    });
 
     // Act
     renderApp(PAGE_PATH);
@@ -139,12 +151,124 @@ describe('PolicyTestsPage', () => {
     ]);
   });
 
+  describe('when builds run or end', () => {
+    const NEWER_BUILD = buildWorkflow({ id: NEWER_BUILD_ID, type: 'IMPORT_POLICY' });
+    const RUNNING_BUILD = { ...NEWER_BUILD, status: 'BUILDING' };
+    const validateAll = () => screen.getByRole('button', { name: 'Validate all tests' });
+
+    it('should say that a build is running, and offer the run once it has ended', async () => {
+      // Arrange
+      let isRunning = true;
+      mockTestsApi({
+        [`GET ${BUILDS_API}`]: () => ({
+          body: { buildWorkflows: [isRunning ? RUNNING_BUILD : NEWER_BUILD] },
+        }),
+        [`GET ${BUILDS_API}/${NEWER_BUILD_ID}/results`]: { body: { results: buildResults() } },
+        [`GET ${TESTS_API}`]: testsBody([{ ...policyTest(), result: null }], null),
+        [`GET ${resultsApi(NEWER_BUILD_ID)}`]: testsBody(
+          [{ ...policyTest(), result: null }],
+          NEWER_BUILD_ID,
+        ),
+      });
+      renderApp(PAGE_PATH);
+      await screen.findByRole('rowheader', { name: 'TEST00000001' });
+      const shownWhileRunning = document.body.textContent;
+      const wasDisabled = validateAll().getAttribute('aria-disabled');
+
+      // Act
+      isRunning = false;
+      const link = await screen.findByRole('link', { name: NEWER_BUILD_ID }, { timeout: 4000 });
+
+      // Assert
+      expect(link).toBeInTheDocument();
+      expect(shownWhileRunning).toContain('A build is running. Run the tests when it has ended.');
+      expect(shownWhileRunning).not.toContain('The definition has no completed build');
+      expect(wasDisabled).toBe('true');
+      expect(validateAll()).toBeEnabled();
+      expect(validateAll()).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should run on a build that was made elsewhere since the page was opened', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let builds = [buildWorkflow()];
+      const fetchMock = mockTestsApi({
+        [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
+        [`GET ${BUILDS_API}/${NEWER_BUILD_ID}/results`]: { body: { results: buildResults() } },
+        [`GET ${resultsApi(NEWER_BUILD_ID)}`]: testsBody(undefined, NEWER_BUILD_ID),
+        [`POST ${RUNS_API}`]: { status: 204 },
+      });
+      renderApp(PAGE_PATH);
+      await screen.findByRole('rowheader', { name: 'TEST00000001' });
+      builds = [NEWER_BUILD, buildWorkflow()];
+
+      // Act
+      await user.click(validateAll());
+
+      // Assert
+      expect(await screen.findByText('The tests are running.')).toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: NEWER_BUILD_ID })).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', RUNS_API)).toEqual([
+        { buildWorkflowId: NEWER_BUILD_ID },
+      ]);
+    });
+
+    it('should run nothing while a build that was started elsewhere runs', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let builds = [buildWorkflow()];
+      const fetchMock = mockTestsApi({
+        [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
+      });
+      renderApp(PAGE_PATH);
+      await screen.findByRole('rowheader', { name: 'TEST00000001' });
+      builds = [RUNNING_BUILD, buildWorkflow()];
+
+      // Act
+      await user.click(validateAll());
+
+      // Assert
+      expect(await screen.findByText('Failed to run the tests')).toBeInTheDocument();
+      expect(validateAll()).toHaveAttribute('aria-disabled', 'true');
+      expect(getRequestBodies(fetchMock, 'POST', RUNS_API)).toHaveLength(0);
+    });
+
+    it('should say that the definition is newer than the build, and build it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let builds = [buildWorkflow()];
+      const fetchMock = mockTestsApi({
+        [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
+        [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: lateRoute({
+          body: { results: buildResults() },
+        }),
+        [`GET ${DEFINITION_API}`]: { body: { definition: definition({ rules: [] }) } },
+        [`POST ${BUILDS_API}`]: () => {
+          builds = [RUNNING_BUILD, buildWorkflow()];
+          return { status: 201, body: { buildWorkflow: RUNNING_BUILD } };
+        },
+      });
+      renderApp(PAGE_PATH);
+      const hint = await screen.findByText('The definition is newer than the last completed build');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Build definition' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The build of the definition has started.'),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(hint).not.toBeInTheDocument());
+      expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([{ type: 'IMPORT_POLICY' }]);
+    });
+  });
+
   it('should read the results again until a running test has ended', async () => {
     // Arrange
     let reads = 0;
     const running = { status: 'SCHEDULED', runResult: null, actualResult: null, updatedAt: null };
     mockTestsApi({
-      [`GET ${TESTS_API}`]: () => {
+      [`GET ${RESULTS_API}`]: () => {
         reads += 1;
         return testsBody([{ ...policyTest(), result: reads === 1 ? running : FAILED_RESULT }]);
       },
@@ -325,6 +449,21 @@ describe('PolicyTestsPage', () => {
     });
   });
 
+  it('should cut a long text in the table, but keep the whole of it', async () => {
+    // Arrange
+    const output = 'Yes, you can. '.repeat(150);
+    mockTestsApi({
+      [`GET ${RESULTS_API}`]: testsBody([{ ...policyTest({ output }), result: null }]),
+    });
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    const text = await screen.findByText(output.trim());
+    expect(text).toHaveClass('bedrock-clamped-text');
+  });
+
   it('should delete the test in the state that the table shows', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -370,13 +509,19 @@ describe('PolicyTestsPage', () => {
       },
     };
 
+    async function clickOnceEnabled(user: UserEvent, dialog: HTMLElement, name: string) {
+      const button = within(dialog).getByRole('button', { name });
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+    }
+
     it('should start a build, and save scenarios one after the other', async () => {
       // Arrange
       const user = userEvent.setup();
       const tests: PolicyTestWithResult[] = [];
       const fetchMock = mockTestsApi({
         ...scenarioRoutes,
-        [`GET ${TESTS_API}`]: () => testsBody([...tests]),
+        [`GET ${RESULTS_API}`]: () => testsBody([...tests]),
         [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: SCENARIO_BUILD } },
         [`POST ${TESTS_API}`]: () => {
           const output = tests.length === 0 ? 'Scenario one.' : 'Scenario two.';
@@ -386,16 +531,14 @@ describe('PolicyTestsPage', () => {
         },
       });
       renderApp(PAGE_PATH);
-      const generate = await screen.findByRole('button', { name: 'Generate' });
-      await waitFor(() => expect(generate).toBeEnabled());
 
       // Act
-      await user.click(generate);
+      await user.click(await screen.findByRole('button', { name: 'Generate' }));
       const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
       await within(dialog).findByText('Scenario one.');
-      await user.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+      await clickOnceEnabled(user, dialog, 'Save and add another');
       await within(dialog).findByText('Scenario two.');
-      await user.click(within(dialog).getByRole('button', { name: 'Save and close' }));
+      await clickOnceEnabled(user, dialog, 'Save and close');
 
       // Assert
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -416,9 +559,7 @@ describe('PolicyTestsPage', () => {
         [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [SCENARIO_BUILD, buildWorkflow()] } },
       });
       renderApp(PAGE_PATH);
-      const generate = await screen.findByRole('button', { name: 'Generate' });
-      await waitFor(() => expect(generate).toBeEnabled());
-      await user.click(generate);
+      await user.click(await screen.findByRole('button', { name: 'Generate' }));
       const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
       await within(dialog).findByText('Scenario one.');
 
@@ -445,15 +586,105 @@ describe('PolicyTestsPage', () => {
         },
       });
       renderApp(PAGE_PATH);
-      const generate = await screen.findByRole('button', { name: 'Generate' });
-      await waitFor(() => expect(generate).toBeEnabled());
 
       // Act
-      await user.click(generate);
+      await user.click(await screen.findByRole('button', { name: 'Generate' }));
 
       // Assert
       expect(await screen.findByText('Failed to generate scenarios')).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should start a new build after the definition changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let stored = definition();
+      const fetchMock = mockTestsApi({
+        ...scenarioRoutes,
+        [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [SCENARIO_BUILD, buildWorkflow()] } },
+        [`GET ${DEFINITION_API}`]: () => ({ body: { definition: stored } }),
+        [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: SCENARIO_BUILD } },
+      });
+      renderApp(PAGE_PATH);
+      await screen.findByRole('rowheader', { name: 'TEST00000001' });
+      stored = definition({ rules: [] });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Generate' }));
+
+      // Assert
+      await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([
+        { type: 'GENERATE_POLICY_SCENARIOS' },
+      ]);
+    });
+
+    it('should open the scenarios that are being generated already', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const running = { ...SCENARIO_BUILD, status: 'BUILDING' };
+      const fetchMock = mockTestsApi({
+        [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [running, buildWorkflow()] } },
+        [`GET ${SCENARIO_BUILD_API}`]: { body: { buildWorkflow: running } },
+      });
+      renderApp(PAGE_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Generate' }));
+
+      // Assert
+      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      expect(within(dialog).getByText('Generating scenarios')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toHaveLength(0);
+    });
+
+    it('should wait for another build of the policy', async () => {
+      // Arrange
+      mockTestsApi({
+        [`GET ${BUILDS_API}`]: {
+          body: { buildWorkflows: [buildWorkflow({ id: 'other', status: 'BUILDING' })] },
+        },
+        [`GET ${TESTS_API}`]: testsBody([], null),
+      });
+
+      // Act
+      renderApp(PAGE_PATH);
+
+      // Assert
+      const generate = await screen.findByRole('button', { name: 'Generate' });
+      await waitFor(() => expect(generate).toHaveAttribute('aria-disabled', 'true'));
+      expect(
+        screen.getByText('A build is running. Generate scenarios when it has ended.'),
+      ).toBeInTheDocument();
+    });
+
+    it('should save one scenario on a double click', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const tests: PolicyTestWithResult[] = [];
+      const fetchMock = mockTestsApi({
+        ...scenarioRoutes,
+        [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [SCENARIO_BUILD, buildWorkflow()] } },
+        [`GET ${RESULTS_API}`]: () => testsBody([...tests]),
+        [`POST ${TESTS_API}`]: () => {
+          const test = policyTest({ input: null, output: 'Scenario one.' });
+          tests.push({ ...test, result: null });
+          return { status: 201, body: { test } };
+        },
+      });
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Generate' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      await within(dialog).findByText('Scenario one.');
+      await clickOnceEnabled(user, dialog, 'Save and add another');
+      await within(dialog).findByText('Scenario two.');
+
+      // Act
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+
+      // Assert
+      expect(within(dialog).getByText('Scenario two.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', TESTS_API)).toHaveLength(1);
     });
   });
 });

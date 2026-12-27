@@ -34,7 +34,7 @@ export interface PolicyTestWithResult extends PolicyTest {
 }
 
 export interface PolicyTests {
-  /** The build that the results are for and that a run uses, null without a completed build. */
+  /** The build that the results are for, null without a completed build. */
   buildWorkflowId: string | null;
   tests: PolicyTestWithResult[];
 }

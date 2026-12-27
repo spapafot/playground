@@ -203,5 +203,11 @@ describe('Automated Reasoning build results', () => {
 
     // Assert
     expect([changed.status, undated.status]).toEqual([409, 400]);
+    expect(changed.body).toMatchObject({
+      error: {
+        code: 'ChangedSinceOpened',
+        message: expect.stringContaining('Nothing was deleted.') as string,
+      },
+    });
   });
 });

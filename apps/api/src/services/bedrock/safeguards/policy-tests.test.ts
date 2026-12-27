@@ -6,7 +6,6 @@ import {
   GetAutomatedReasoningPolicyTestCaseCommand,
   GetAutomatedReasoningPolicyTestResultCommand,
   ListAutomatedReasoningPoliciesCommand,
-  ListAutomatedReasoningPolicyBuildWorkflowsCommand,
   ListAutomatedReasoningPolicyTestCasesCommand,
   ResourceNotFoundException,
   StartAutomatedReasoningPolicyTestWorkflowCommand,
@@ -53,18 +52,6 @@ const SETTINGS = {
   confidenceThreshold: 0.8,
 };
 
-function build(buildWorkflowId: string, createdAt: string, overrides: object = {}) {
-  return {
-    policyArn: POLICY_ARN,
-    buildWorkflowId,
-    status: 'COMPLETED' as const,
-    buildWorkflowType: 'IMPORT_POLICY' as const,
-    createdAt: new Date(createdAt),
-    updatedAt: new Date(createdAt),
-    ...overrides,
-  };
-}
-
 function notFound(): ResourceNotFoundException {
   return new ResourceNotFoundException({
     message: 'Not there.',
@@ -91,9 +78,6 @@ beforeEach(() => {
       },
     ],
   });
-  bedrockMock.on(ListAutomatedReasoningPolicyBuildWorkflowsCommand).resolves({
-    automatedReasoningPolicyBuildWorkflowSummaries: [],
-  });
   bedrockMock.on(GetAutomatedReasoningPolicyTestCaseCommand).resolves({
     policyArn: POLICY_ARN,
     testCase: TEST_CASE,
@@ -102,22 +86,12 @@ beforeEach(() => {
 
 describe('Automated Reasoning tests', () => {
   describe('list', () => {
-    it('should answer the results on the latest completed build that made a definition', async () => {
+    it('should answer the results on the given build', async () => {
       // Arrange
       const unrun = { ...TEST_CASE, testCaseId: 'TEST00000002', createdAt: UPDATED_AT };
       bedrockMock
         .on(ListAutomatedReasoningPolicyTestCasesCommand)
         .resolves({ testCases: [unrun, TEST_CASE] });
-      bedrockMock.on(ListAutomatedReasoningPolicyBuildWorkflowsCommand).resolves({
-        automatedReasoningPolicyBuildWorkflowSummaries: [
-          build('old', '2026-12-20T10:00:00.000Z'),
-          build('latest', '2026-12-20T11:00:00.000Z'),
-          build('scenarios', '2026-12-20T12:00:00.000Z', {
-            buildWorkflowType: 'GENERATE_POLICY_SCENARIOS',
-          }),
-          build('running', '2026-12-20T13:00:00.000Z', { status: 'BUILDING' }),
-        ],
-      });
       bedrockMock.on(GetAutomatedReasoningPolicyTestResultCommand).rejects(notFound());
       bedrockMock
         .on(GetAutomatedReasoningPolicyTestResultCommand, {
@@ -136,7 +110,7 @@ describe('Automated Reasoning tests', () => {
         });
 
       // Act
-      const response = await callRoute(routes, TESTS_PATH);
+      const response = await callRoute(routes, `${TESTS_PATH}?buildWorkflowId=latest`);
 
       // Assert
       expect(response).toEqual({
@@ -164,7 +138,7 @@ describe('Automated Reasoning tests', () => {
       });
     });
 
-    it('should ask for no result without a completed build', async () => {
+    it('should ask for no result without a build', async () => {
       // Arrange
       bedrockMock
         .on(ListAutomatedReasoningPolicyTestCasesCommand)
@@ -339,6 +313,13 @@ describe('Automated Reasoning tests', () => {
 
     // Assert
     expect([deleted.status, changed.status]).toEqual([204, 409]);
+    expect(changed.body).toEqual({
+      error: {
+        code: 'ChangedSinceOpened',
+        message:
+          'The test changed since you opened this page. Nothing was deleted. The table shows it as it is now.',
+      },
+    });
     const [deletion] = bedrockMock.commandCalls(DeleteAutomatedReasoningPolicyTestCaseCommand);
     expect(deletion?.args[0].input).toEqual({
       policyArn: POLICY_ARN,

@@ -46,6 +46,21 @@ describe('policy form', () => {
     ).toBe('Choose a .pdf or .txt file.');
   });
 
+  it.each([
+    [0, 'The file is empty.'],
+    [5_000_000, undefined],
+    [5_000_001, 'The file can have up to 5,000,000 bytes.'],
+  ])('should check a file of %i bytes before a policy is created', (size, expected) => {
+    // Arrange
+    const file = new File([new Uint8Array(size)], 'rules.txt');
+
+    // Act
+    const errors = validateDocumentSource({ ...emptyDocumentSource(), file });
+
+    // Assert
+    expect(errors.file).toBe(expected);
+  });
+
   it('should refuse a name with characters Bedrock does not allow', () => {
     expect(validatePolicyName('HR rules')).toBeUndefined();
     expect(validatePolicyName('HR/rules')).toBe(

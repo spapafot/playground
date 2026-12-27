@@ -64,7 +64,7 @@ export function DocumentSourceFields({ values, errors, onChange }: DocumentSourc
       {values.inputType === 'file' ? (
         <FormField
           label="Source content"
-          constraintText="A .pdf or .txt file of up to 5 MB."
+          constraintText="A .pdf or .txt file of up to 5 MB (5,000,000 bytes)."
           errorText={errors.file}
         >
           <FileUpload
