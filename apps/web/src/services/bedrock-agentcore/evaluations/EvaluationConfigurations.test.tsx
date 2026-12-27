@@ -85,6 +85,33 @@ describe('Evaluation configurations tab', () => {
     ]);
   });
 
+  it('should not enable the configuration again with the second click of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isEnabled = true;
+    const fetchMock = mockApi({
+      [EVALUATIONS_API.configurations]: () => ({
+        body: { evaluationConfigurations: [createConfiguration({ isEnabled })] },
+      }),
+      [PATCH_CONFIGURATION]: () => {
+        isEnabled = false;
+        return { body: { evaluationConfiguration: createConfiguration({ isEnabled }) } };
+      },
+    });
+    renderApp(LIST_PAGE);
+    await user.click(await screen.findByRole('radio', { name: `Select ${CONFIGURATION_NAME}` }));
+    await user.click(screen.getByRole('button', { name: 'Disable' }));
+
+    // Act: the list was already read again when the second click arrives
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable' }), { detail: 2 });
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Enable' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.configuration)).toEqual([
+      { isEnabled: false },
+    ]);
+  });
+
   it('should offer no change while the service works on the last one', async () => {
     const user = userEvent.setup();
     const evaluationConfigurations = [createConfiguration({ status: 'UPDATING' })];
