@@ -256,10 +256,25 @@ function commonChanges<Request extends ModifyInstanceRequest | ModifyClusterRequ
   }
 }
 
+/**
+ * RDS turns storage autoscaling off when the threshold equals the allocated storage: the size that
+ * the same save asks for, else the current one. The form can show a size that still waits for the
+ * maintenance window, and that one would only become a lower threshold.
+ */
+function thresholdWithoutAutoscaling(
+  initial: DatabaseForm,
+  form: DatabaseForm,
+  currentStorage: number | null,
+): number {
+  const isResized = form.allocatedStorage !== initial.allocatedStorage;
+  return isResized || currentStorage === null ? Number(form.allocatedStorage) : currentStorage;
+}
+
 function storageChanges(
   initial: DatabaseForm,
   form: DatabaseForm,
   limits: StorageLimits | null,
+  currentStorage: number | null,
   diff: DiffBuilder<ModifyInstanceRequest>,
 ): void {
   if (form.storageType !== initial.storageType) {
@@ -295,21 +310,24 @@ function storageChanges(
   const threshold = (value: DatabaseForm) =>
     value.storageAutoscaling ? `${value.maxAllocatedStorage} GiB` : 'Not enabled';
   if (threshold(form) !== threshold(initial)) {
-    // RDS turns storage autoscaling off when the threshold equals the allocated storage
     diff.add(
       'Maximum storage threshold',
       threshold(initial),
       threshold(form),
       'maxAllocatedStorage',
-      Number(form.storageAutoscaling ? form.maxAllocatedStorage : form.allocatedStorage),
+      form.storageAutoscaling
+        ? Number(form.maxAllocatedStorage)
+        : thresholdWithoutAutoscaling(initial, form, currentStorage),
     );
   }
 }
 
+/** `currentStorage` is the allocated storage now, without a size that waits for maintenance. */
 export function diffInstance(
   initial: DatabaseForm,
   form: DatabaseForm,
   limits: StorageLimits | null,
+  currentStorage: number | null,
 ): Modifications<ModifyInstanceRequest> {
   const diff = new DiffBuilder<ModifyInstanceRequest>();
   commonChanges(initial, form, diff, 'DB instance');
@@ -326,7 +344,7 @@ export function diffInstance(
     const multiAZ = form.deployment === 'multi-az-instance';
     diff.add('Multi-AZ deployment', yesNo(!multiAZ), yesNo(multiAZ), 'multiAZ', multiAZ);
   }
-  storageChanges(initial, form, limits, diff);
+  storageChanges(initial, form, limits, currentStorage, diff);
   if (form.publiclyAccessible !== initial.publiclyAccessible) {
     diff.add(
       'Public access',

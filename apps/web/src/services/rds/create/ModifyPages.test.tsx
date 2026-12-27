@@ -80,24 +80,37 @@ describe('ModifyInstancePage', () => {
     ).toBeChecked();
   });
 
-  it('should not offer to turn storage autoscaling off, which the emulator refuses', async () => {
+  it('should turn storage autoscaling off with the current size while a new one is pending', async () => {
     // Arrange
-    const instance = dbInstance({ allocatedStorage: 20, maxAllocatedStorage: 100 });
-    mockApi({
+    const user = userEvent.setup();
+    const instance = dbInstance({
+      allocatedStorage: 20,
+      maxAllocatedStorage: 100,
+      pendingModifiedValues: { AllocatedStorage: 40 },
+    });
+    const fetchMock = mockApi({
       ...instanceRoutes(),
       [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+      [`PATCH ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
     });
-
-    // Act
     renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
-
-    // Assert
     const autoscaling = await screen.findByRole('checkbox', { name: /Enable storage autoscaling/ });
     expect(autoscaling).toBeChecked();
-    expect(autoscaling).toBeDisabled();
-    expect(
-      screen.getByText('The emulator cannot turn storage autoscaling off again.'),
-    ).toBeInTheDocument();
+
+    // Act
+    await user.click(autoscaling);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const threshold = await screen.findByRole('row', { name: /Maximum storage threshold/ });
+    await user.click(screen.getByRole('button', { name: 'Modify DB instance' }));
+
+    // Assert
+    expect(threshold).toHaveTextContent('100 GiB');
+    expect(threshold).toHaveTextContent('Not enabled');
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
+        { applyImmediately: false, maxAllocatedStorage: 20, loaded: expect.anything() },
+      ]),
+    );
   });
 
   it('should send only the changed retention, and not the monitoring settings next to it', async () => {

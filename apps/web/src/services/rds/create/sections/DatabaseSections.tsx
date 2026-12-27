@@ -57,18 +57,12 @@ export function InstanceConfigurationContainer({ template, ...props }: InstanceC
 
 interface StorageContainerProps extends VersionFieldProps {
   storage: StorageChoices;
-  keepsAutoscaling?: boolean;
 }
 
-export function StorageContainer({ storage, keepsAutoscaling, ...props }: StorageContainerProps) {
+export function StorageContainer({ storage, ...props }: StorageContainerProps) {
   return (
     <Container header={<Header variant="h2">Storage</Header>}>
-      <StorageFields
-        {...props}
-        storageTypes={storage.storageTypes}
-        limits={storage.limits}
-        keepsAutoscaling={keepsAutoscaling}
-      />
+      <StorageFields {...props} storageTypes={storage.storageTypes} limits={storage.limits} />
     </Container>
   );
 }
