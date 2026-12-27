@@ -50,9 +50,10 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
 ## Emulator behaviour
 
 - A transit gateway carries traffic between instances of its VPCs. The VPC route tables need a route to the gateway, and the attachment of the sender needs an association with a route table that has an active route to the destination. A blackhole route drops the traffic.
-- A flow log for a gateway or an attachment is accepted without a traffic type and shows as active, but no record arrives. Playground offers none.
+- A flow log for a gateway or an attachment takes no traffic type. Since release 1.0.1407 it gets records (NODATA without traffic); before, it was active and stayed empty. Playground offers none.
 - `DeleteSubnet` and `DeleteVpc` succeed while an attachment uses the resource, and leave the attachment available. Delete VPC of Playground removes the attachments first, and Delete subnet refuses with the ID of the attachment.
-- `DeleteTransitGateway` succeeds while a VPN connection uses the gateway. Playground refuses it with the ID of the connection.
+- `DeleteTransitGateway` is refused while a VPN connection uses the gateway, because the connection has an attachment since release 1.0.1407 (it succeeded before). Playground refuses it with the ID of the connection.
+- The attachment of a VPN connection can take static routes. It can't be tagged, and only the deletion of the connection deletes it, so its actions are disabled with the reason.
 - `ModifyTransitGateway` takes another ASN while the gateway has a VPC attachment, as EC2 documents it, and also while a VPN connection uses the gateway, which EC2 documents as refused.
 - Static routes to a deleted attachment stay active. AWS shows them as a blackhole. The dialog "Delete transit gateway attachment" says that they stay in the route tables.
 - The CIDR blocks of a referenced prefix list do not show up in the routes of the table.

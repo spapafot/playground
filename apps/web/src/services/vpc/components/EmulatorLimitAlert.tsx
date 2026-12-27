@@ -2,7 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 
 const LIMITS = {
   'network-acl-rules':
-    'The emulator stores network ACL rules, but it does not filter traffic with them. Use security groups to block traffic between instances.',
+    'The emulator filters the connections between instances with these rules. It does not filter pings or the traffic from a load balancer to its targets.',
   'route-propagation':
     'The emulator stores route propagation, but it adds no route of a VPN connection to the route table. Add these routes in Edit routes.',
   'vpn-connections':

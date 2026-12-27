@@ -39,4 +39,4 @@ Left out: the tab "Allow principals" and the tab "Notifications" (the emulator a
 - An accepted connection cannot be rejected later (`IncorrectState`). On AWS it can.
 - A private DNS name starts as `pendingVerification`. `StartVpcEndpointServicePrivateDnsVerification` makes it `verified` after about a second without looking for the TXT record. An endpoint can use the name before that.
 - A connection leaves the service when its endpoint is deleted. A rejected one does not stop the delete of the service.
-- Permissions, connection notifications and the payer responsibility answer 501.
+- Connection notifications and the payer responsibility answer 501. DescribeVpcEndpointServicePermissions and ModifyVpcEndpointServicePermissions work since release 1.0.1407; the own account can connect without a permission, so Playground leaves them out.

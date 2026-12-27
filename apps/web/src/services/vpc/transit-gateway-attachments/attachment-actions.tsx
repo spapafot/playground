@@ -5,7 +5,11 @@ import { getGoneReason, getNotAvailableReason } from '../components/gone-resourc
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
 import { transitGatewayAttachmentPaths } from '../vpc-paths';
 import { MODIFY_SEGMENT, MODIFY_TITLE } from './attachment-pages';
-import { type TransitGatewayAttachmentSummary, VPC_RESOURCE_TYPE } from './attachments-api';
+import {
+  type TransitGatewayAttachmentSummary,
+  VPC_RESOURCE_TYPE,
+  VPN_RESOURCE_TYPE,
+} from './attachments-api';
 import { useDeleteTransitGatewayAttachment } from './attachments-queries';
 
 interface DeleteDialogProps {
@@ -30,9 +34,18 @@ function DeleteDialog({ attachment, onDismiss, onDeleted }: DeleteDialogProps) {
 }
 
 function getOtherTypeReason({ resourceType }: TransitGatewayAttachmentSummary) {
-  return resourceType === VPC_RESOURCE_TYPE
-    ? undefined
+  if (resourceType === VPC_RESOURCE_TYPE) return undefined;
+  return resourceType === VPN_RESOURCE_TYPE
+    ? 'The attachment belongs to its VPN connection, and is deleted with it.'
     : 'Only VPC attachments can be changed here.';
+}
+
+export function getTagsDisabledReason({
+  resourceType,
+}: TransitGatewayAttachmentSummary): string | undefined {
+  return resourceType === VPN_RESOURCE_TYPE
+    ? "The emulator can't tag the attachment of a VPN connection."
+    : undefined;
 }
 
 export function useAttachmentActions(
@@ -53,7 +66,8 @@ export function useAttachmentActions(
         (attachment) => attachment.attachmentId,
         ['transit-gateway-attachments'],
       ),
-      getDisabledReason: getGoneReason,
+      getDisabledReason: (attachment) =>
+        getGoneReason(attachment) ?? getTagsDisabledReason(attachment),
     },
     {
       id: 'delete',
