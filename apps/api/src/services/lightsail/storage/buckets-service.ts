@@ -18,6 +18,7 @@ import {
 } from '@aws-sdk/client-lightsail';
 import type { MetricPoint, MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
 import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -282,6 +283,15 @@ export async function deleteBucket(
     .send(new DeleteBucketCommand({ bucketName, forceDelete: forceDelete || undefined }));
 }
 
+async function assertBucketExists(context: LightsailContext, bucketName: string): Promise<void> {
+  const buckets = await listBuckets(context);
+  if (buckets.some((bucket) => bucket.name === bucketName)) return;
+  throw new LightsailRequestError(
+    'OperationFailureException',
+    `The bucket ${bucketName} no longer exists. Choose another destination bucket.`,
+  );
+}
+
 /**
  * UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list.
  * The switch for public objects means something only in a private bucket, so the two access rules
@@ -306,6 +316,10 @@ export async function updateBucket(
   }
   if (current && changes.corsRules) {
     assertLoadedState(`The CORS rules of ${bucketName}`, loaded.corsRules, current.corsRules);
+  }
+  const { accessLogConfig } = changes;
+  if (accessLogConfig?.enabled && accessLogConfig.destination) {
+    await assertBucketExists(context, accessLogConfig.destination);
   }
   const readonlyAccessAccounts =
     current && changes.readonlyAccessAccounts && loaded.readonlyAccessAccounts

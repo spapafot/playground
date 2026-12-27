@@ -63,7 +63,7 @@ export function CorsSection({ bucket }: { bucket: BucketDetail }) {
           description="Rules that let web pages of other domains use the objects. The emulator stores them but applies none. On AWS this setting is in the API and the CLI only, not in the console."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!isChanged} onClick={() => change(form.opened)}>
+              <Button disabled={!isChanged} onClick={form.reset}>
                 Reset
               </Button>
               <DoubleClickGuard>

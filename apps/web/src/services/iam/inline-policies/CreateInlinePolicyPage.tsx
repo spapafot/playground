@@ -4,10 +4,11 @@ import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { InfoLink } from '../../../components/InfoLink';
 import { useFormFlash } from '../../../shell/use-form-flash';
 import { iamPaths } from '../iam-paths';
@@ -157,7 +158,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={POLICY_WIZARD_I18N}

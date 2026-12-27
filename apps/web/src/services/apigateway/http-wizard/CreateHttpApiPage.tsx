@@ -1,7 +1,8 @@
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateHttpApi } from '../apigateway-queries';
 import { useFormFlash } from '../../../shell/use-form-flash';
@@ -142,7 +143,7 @@ export function CreateHttpApiPage() {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       allowSkipTo

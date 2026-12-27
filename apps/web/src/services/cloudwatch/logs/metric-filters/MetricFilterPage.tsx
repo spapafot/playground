@@ -1,5 +1,5 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -7,6 +7,7 @@ import { isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
 import { useEditForm } from '../../../../api/use-edit-form';
 import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
+import { FormWizard } from '../../../../components/FormWizard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -136,7 +137,7 @@ function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilte
   }
 
   return (
-    <Wizard
+    <FormWizard
       i18nStrings={I18N_STRINGS}
       activeStepIndex={activeStepIndex}
       submitButtonText={opened ? 'Save changes' : 'Create metric filter'}

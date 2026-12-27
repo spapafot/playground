@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createAwsPolicy,
@@ -54,6 +55,24 @@ describe('CreateUserPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', iamApiUrls.users)).toEqual([
       { userName: USER_NAME, tags: { team: '' }, groupNames: ['readers'] },
     ]);
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi({
+      [`POST ${iamApiUrls.users}`]: { status: 201, body: CREATED_USER },
+    });
+    renderApp(CREATE_USER_PATH);
+    await user.type(await screen.findByLabelText('User name'), USER_NAME);
+    await clickNext(user);
+
+    // Act
+    await doubleClickNext('Create user');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create user' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', iamApiUrls.users)).toEqual([]);
   });
 
   it('should attach policies directly when that option is chosen', async () => {

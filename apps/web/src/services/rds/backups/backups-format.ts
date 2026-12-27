@@ -154,6 +154,24 @@ export function kmsKeyLabel(key: KmsKey): string {
   return alias === AWS_MANAGED_RDS_ALIAS ? `(default) ${name}` : name;
 }
 
+/**
+ * AWS makes its managed key for RDS when something uses it first, and takes the alias for it. Until
+ * then the account's list doesn't have the key.
+ */
+const UNUSED_RDS_KEY: KmsKey = {
+  id: '',
+  arn: AWS_MANAGED_RDS_ALIAS,
+  aliases: [AWS_MANAGED_RDS_ALIAS],
+  description: 'Created when it is first used',
+  keyManager: 'AWS',
+  createdAt: null,
+};
+
+/** The keys that can encrypt a snapshot or a cluster: aws/rds is always one of them. */
+export function withDefaultRdsKey(keys: readonly KmsKey[]): KmsKey[] {
+  return findDefaultRdsKey(keys) ? [...keys] : [UNUSED_RDS_KEY, ...keys];
+}
+
 /** The AWS managed key for RDS, which the console offers as the copy's default. */
 export function findDefaultRdsKey(keys: readonly KmsKey[]): KmsKey | undefined {
   return keys.find((key) => key.aliases.includes(AWS_MANAGED_RDS_ALIAS));

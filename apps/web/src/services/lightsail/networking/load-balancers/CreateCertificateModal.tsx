@@ -107,7 +107,7 @@ export function CreateCertificateModal({
         </Box>
         <FormField
           label="Primary domain"
-          constraintText="For example example.com or *.example.com."
+          constraintText="Lightsail does not support wildcard domains in a certificate."
           errorText={isSubmitted ? domainError : null}
         >
           <Input
@@ -120,7 +120,7 @@ export function CreateCertificateModal({
         <FormField
           label="Alternative domain names - optional"
           description="Other domains or subdomains the certificate covers, separated by commas or new lines."
-          constraintText={`Up to ${MAX_ALTERNATIVE_NAMES} names.`}
+          constraintText={`Up to ${MAX_ALTERNATIVE_NAMES} names, without wildcards.`}
           errorText={isSubmitted ? alternativesError : null}
         >
           <Textarea

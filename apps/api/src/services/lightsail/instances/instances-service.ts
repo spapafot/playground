@@ -59,6 +59,8 @@ export interface InstanceSummary {
   bundleId: string | null;
   /** pending, running, stopping, stopped, shutting-down, terminated. */
   state: string;
+  /** dualstack, ipv4 or ipv6. */
+  ipAddressType: string | null;
   publicIpAddress: string | null;
   privateIpAddress: string | null;
   ipv6Addresses: string[];
@@ -105,8 +107,6 @@ export interface InstanceDisk {
 /** The instance page: the summary plus firewall rules, add-ons, transfer and disks. */
 export interface InstanceDetail extends InstanceSummary {
   supportCode: string | null;
-  /** dualstack, ipv4 or ipv6. */
-  ipAddressType: string | null;
   ports: FirewallRule[];
   addOns: LightsailAddOn[];
   monthlyTransferInGb: number | null;
@@ -205,6 +205,7 @@ export function toInstanceSummary(instance: Instance, region: string): InstanceS
     blueprintName: instance.blueprintName ?? null,
     bundleId: instance.bundleId ?? null,
     state: instance.state?.name ?? 'unknown',
+    ipAddressType: instance.ipAddressType ?? null,
     publicIpAddress: instance.publicIpAddress ?? null,
     privateIpAddress: instance.privateIpAddress ?? null,
     ipv6Addresses: instance.ipv6Addresses ?? [],
@@ -223,7 +224,6 @@ export function toInstanceDetail(instance: Instance, region: string): InstanceDe
   return {
     ...toInstanceSummary(instance, region),
     supportCode: instance.supportCode ?? null,
-    ipAddressType: instance.ipAddressType ?? null,
     ports: (instance.networking?.ports ?? []).map(toFirewallRule),
     addOns: (instance.addOns ?? []).map(toAddOn),
     monthlyTransferInGb: instance.networking?.monthlyTransfer?.gbPerMonthAllocated ?? null,

@@ -54,6 +54,7 @@ const names = {
   keyAlias: uniqueName(`${NAME_PREFIX}-key`),
   snapshot: uniqueName(`${NAME_PREFIX}-snap`),
   copy: uniqueName(`${NAME_PREFIX}-copy`),
+  defaultKeyCopy: uniqueName(`${NAME_PREFIX}-default-key`),
   systemCopy: uniqueName(`${NAME_PREFIX}-syscopy`),
   clusterSnapshot: uniqueName(`${NAME_PREFIX}-clsnap`),
   exportTask: uniqueName(`${NAME_PREFIX}-x`),
@@ -147,7 +148,7 @@ describeLive('RDS backups routes (live)', () => {
 
   afterAll(async () => {
     const ignore = () => undefined;
-    for (const id of [names.snapshot, names.copy, names.systemCopy]) {
+    for (const id of [names.snapshot, names.copy, names.defaultKeyCopy, names.systemCopy]) {
       await rds()
         .send(new DeleteDBSnapshotCommand({ DBSnapshotIdentifier: id }))
         .catch(ignore);
@@ -285,6 +286,26 @@ describeLive('RDS backups routes (live)', () => {
 
     expect(copy?.encrypted).toBe(true);
     expect(copy?.sourceSnapshot).toMatch(new RegExp(`:snapshot:${names.snapshot}$`));
+  });
+
+  it('should encrypt a copy with the default key by its alias', async () => {
+    // Act
+    const copied = await json(`/db-snapshots/${names.snapshot}/copy`, {
+      method: 'POST',
+      body: {
+        targetSnapshotId: names.defaultKeyCopy,
+        copyTags: false,
+        kmsKeyId: 'alias/aws/rds',
+      },
+    });
+    const copy = await untilAvailable('db-snapshots', names.defaultKeyCopy);
+    const { body } = await json<{ keys: KmsKeyDto[] }>('/export/kms-keys');
+
+    // Assert
+    expect(copied.status).toBe(201);
+    const defaultKey = body?.keys.find(({ aliases }) => aliases.includes('alias/aws/rds'));
+    expect(defaultKey?.keyManager).toBe('AWS');
+    expect(copy).toMatchObject({ encrypted: true, kmsKeyId: defaultKey?.arn });
   });
 
   it('should upgrade a copy to a newer version and refuse the way back', async () => {

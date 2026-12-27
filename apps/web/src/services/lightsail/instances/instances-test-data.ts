@@ -39,7 +39,6 @@ export function testInstanceDetail(overrides: Partial<InstanceDetail> = {}): Ins
   return {
     ...testInstance({ name: INSTANCE_NAME, sshKeyName: 'LightsailDefaultKeyPair' }),
     supportCode: '000000000000/11111111',
-    ipAddressType: 'dualstack',
     ports: defaultFirewall,
     addOns: [],
     monthlyTransferInGb: 2048,

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createHttpApiDetail, FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
 
@@ -101,6 +102,23 @@ describe('CreateHttpApiPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'orders-api' }),
     ).toBeInTheDocument();
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi();
+    renderApp(WIZARD_PATH);
+    await fillStepOne(user, 'orders-handler');
+    await user.click(screen.getByRole('button', { name: 'Review and create' }));
+    await user.click(await screen.findByRole('button', { name: 'Previous' }));
+
+    // Act
+    await doubleClickNext('Create');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', CREATE_API_PATH)).toEqual([]);
   });
 
   it('should skip to the review from step 1 with "Review and create"', async () => {

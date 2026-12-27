@@ -51,4 +51,28 @@ describe('DoubleClickGuard', () => {
     expect(screen.getByText('Step 2')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it('should not be a flex container around a wizard, which would get narrower than the page', () => {
+    // Arrange, act
+    render(<TestWizard onSubmit={vi.fn()} />);
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Go on' }).parentElement).not.toHaveStyle({
+      display: 'flex',
+    });
+  });
+
+  it('should give a button the height of its row', () => {
+    // Arrange, act
+    render(
+      <DoubleClickGuard>
+        <button>Save</button>
+      </DoubleClickGuard>,
+    );
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Save' }).parentElement).toHaveStyle({
+      display: 'flex',
+    });
+  });
 });

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import { doubleClickNext } from '../../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   createMetricFilter,
@@ -65,6 +66,25 @@ describe('MetricFilterPage', () => {
         dimensions: {},
       },
     ]);
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const createPath = logSettingsApiUrls.metricFilters(LAMBDA_GROUP_NAME);
+    const fetchMock = mockGroup({
+      [`POST ${createPath}`]: { status: 201, body: { metricFilter: createMetricFilter('errors') } },
+    });
+    renderApp(`${CREATE_PATH}?filterPattern=ERROR`);
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await fillMetric(user);
+
+    // Act
+    await doubleClickNext('Create metric filter');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create metric filter' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', createPath)).toEqual([]);
   });
 
   it('should keep the user on the metric step until its fields are filled', async () => {

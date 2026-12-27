@@ -225,6 +225,10 @@ describeLive('Lightsail storage against the emulator', () => {
       await patch({ accessLogConfig: { enabled: false }, loaded: { accessLogConfig: off } }),
       await patch({ corsRules: [], loaded: { corsRules: [] } }),
     ];
+    const goneDestination = await patch({
+      accessLogConfig: { enabled: true, destination: `${bucketName}-gone` },
+      loaded: { accessLogConfig: on },
+    });
     statuses.push(
       await patch({ accessLogConfig: { enabled: false }, loaded: { accessLogConfig: on } }),
       await patch({ corsRules: [], loaded: { corsRules } }),
@@ -233,7 +237,7 @@ describeLive('Lightsail storage against the emulator', () => {
 
     // Assert
     expect(statuses).toEqual([204, 204, 204, 204, 204]);
-    expect(outdated).toEqual([409, 409]);
+    expect([...outdated, goneDestination]).toEqual([409, 409, 409]);
     expect(saved).toMatchObject({ accessLogConfig: on, corsRules });
     expect(cleared).toMatchObject({ accessLogConfig: off, corsRules: [] });
   });
@@ -332,11 +336,17 @@ describeLive('Lightsail storage against the emulator', () => {
     });
     created.diskSnapshots.push(keptName);
     const manual = await waitFor(() => getDiskSnapshot(keptName), 'completed');
+    const autoSnapshotPath = `/disks/${diskName}/auto-snapshots/${listed.date}`;
+    const deletedSnapshot = await send(autoSnapshotPath, 'DELETE');
+    const keptAfterwards = await send(`${autoSnapshotPath}/keep`, 'POST', {
+      snapshotName: `${keptName}-2`,
+    });
     const refusedDelete = await send(`/disks/${diskName}`, 'DELETE');
     const deletedDisk = await send(`/disks/${diskName}?forceDeleteAddOns=true`, 'DELETE');
 
     // Assert
     expect([on.status, outdated.status, kept.status]).toEqual([204, 409, 204]);
+    expect([deletedSnapshot.status, keptAfterwards.status]).toEqual([204, 409]);
     expect(enabled.addOns).toEqual([
       expect.objectContaining({ status: 'Enabled', snapshotTimeOfDay: '07:00' }),
     ]);

@@ -67,6 +67,7 @@ describe('networking format', () => {
       ['', null],
       ['www.example.com, api.example.com', null],
       ['not a domain', 'not is not a domain name.'],
+      ['*.example.com', '*.example.com is not a domain name.'],
       ['a.example.com a.example.com', 'Enter each domain name once.'],
       ['example.com', 'The primary domain is already covered; leave it out here.'],
     ])('should check %j', (text, error) => {

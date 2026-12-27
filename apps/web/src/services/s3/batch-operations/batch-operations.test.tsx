@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { BatchJobDetail } from './batch-jobs-types';
 
@@ -294,6 +295,36 @@ describe('Create job wizard', () => {
         tags: { team: 'logs' },
       },
     ]);
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      '/api/s3/buckets': {
+        body: { buckets: [{ name: 'source', creationDate: null, region: 'us-east-1' }] },
+      },
+      [`POST ${ROLES_PATH}`]: { status: 201, body: { role: { arn: 'arn:aws:iam::0:role/new' } } },
+      [`POST ${LIST_PATH}`]: { status: 201, body: { job: JOB } },
+    });
+    renderApp('/s3/jobs/create');
+    await user.click(await screen.findByRole('button', { name: /Source bucket/ }));
+    await user.click(await screen.findByRole('option', { name: 'source' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Copy destination' }),
+      's3://target/copied/',
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Path to completion report destination' }),
+      's3://reports',
+    );
+
+    await doubleClickNext('Create job');
+
+    expect(await screen.findByRole('button', { name: 'Create job' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_PATH)).toEqual([]);
+    expect(getRequestBodies(fetchMock, 'POST', LIST_PATH)).toEqual([]);
   });
 
   it('should stay on a step with errors and name a missing manifest before it makes a role', async () => {

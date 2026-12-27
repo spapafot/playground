@@ -6,12 +6,13 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
+import { FormWizard } from '../../../components/FormWizard';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { iamPaths } from '../iam-paths';
@@ -251,11 +252,12 @@ export function AssignMfaDevicePage() {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={POLICY_WIZARD_I18N}
       submitButtonText="Add MFA"
+      firstSavingStepIndex={STEP.device}
       isLoadingNextStep={createDevice.isPending || enableDevice.isPending}
       onNavigate={({ detail }) => navigateTo(detail)}
       onCancel={() => {

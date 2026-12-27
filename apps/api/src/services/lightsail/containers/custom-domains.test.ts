@@ -83,6 +83,56 @@ describe('Lightsail container service custom domains', () => {
     });
   });
 
+  it('should refuse a domain that another container service has by now', async () => {
+    // Arrange
+    lightsailMock.on(GetContainerServicesCommand).resolves({
+      containerServices: [
+        { containerServiceName: 'blog', publicDomainNames: { own: ['new.example.org'] } },
+      ],
+    });
+    lightsailMock.on(GetContainerServicesCommand, { serviceName: 'shop' }).resolves({
+      containerServices: [{ containerServiceName: 'shop', publicDomainNames: { other: [] } }],
+    });
+
+    // Act
+    const response = await call('/domains', 'POST', {
+      certificateName: 'other',
+      domainName: 'new.example.org',
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(JSON.stringify(response.body)).toContain(
+      'The container service blog already has the domain new.example.org.',
+    );
+    expect(sentDomainNames()).toEqual([]);
+  });
+
+  it('should keep every domain of adds that arrive together, up to the limit', async () => {
+    // Arrange
+    let publicDomainNames: Record<string, string[]> = { main: [] };
+    lightsailMock.on(GetContainerServicesCommand).callsFake(() => ({
+      containerServices: [{ containerServiceName: 'shop', publicDomainNames }],
+    }));
+    lightsailMock.on(UpdateContainerServiceCommand).callsFake((input) => {
+      publicDomainNames = input.publicDomainNames;
+      return {};
+    });
+    const domainNames = ['a', 'b', 'c', 'd', 'e'].map((label) => `${label}.example.com`);
+
+    // Act
+    const responses = await Promise.all(
+      domainNames.map((domainName) =>
+        call('/domains', 'POST', { certificateName: 'main', domainName }),
+      ),
+    );
+
+    // Assert
+    expect(responses.map(({ status }) => status)).toEqual([204, 204, 204, 204, 409]);
+    expect(publicDomainNames).toEqual({ main: domainNames.slice(0, 4) });
+    expect(JSON.stringify(responses[4]?.body)).toContain('shop has 4 custom domains');
+  });
+
   it('should not attach a certificate again that was detached meanwhile', async () => {
     // Act
     const response = await call('/domains', 'POST', {
