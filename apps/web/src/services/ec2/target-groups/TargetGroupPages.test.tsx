@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import {
   errorBody,
   expectErrorInDialog,
@@ -193,6 +194,31 @@ describe('CreateTargetGroupPage', () => {
     expect(
       await screen.findByText('Successfully created target group: web-tg'),
     ).toBeInTheDocument();
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...networkLookups,
+      [loadBalancingUrls.instances]: { body: { instances: [createInstanceOption()] } },
+      [`POST ${loadBalancingUrls.targetGroups}`]: {
+        status: 201,
+        body: { targetGroup: createTargetGroup() },
+      },
+    });
+    renderApp(ec2Paths.createTargetGroup);
+    await user.type(await screen.findByLabelText('Target group name'), 'web-tg');
+    await screen.findByText(`${VPC_ID} (default)`);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('checkbox', { name: `Select ${INSTANCE_ID}` });
+
+    // Act
+    await doubleClickNext('Create target group');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create target group' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.targetGroups)).toEqual([]);
   });
 
   it('should give a gRPC group its own codes, and the HTTP ones back after it', async () => {

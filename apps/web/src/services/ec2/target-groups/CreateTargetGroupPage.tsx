@@ -9,10 +9,11 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { VpcSelect } from '../components/VpcSelect';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
@@ -647,7 +648,7 @@ export function CreateTargetGroupPage() {
 
   return (
     <div ref={wizard}>
-      <Wizard
+      <FormWizard
         i18nStrings={I18N_STRINGS}
         activeStepIndex={activeStepIndex}
         isLoadingNextStep={create.isPending}

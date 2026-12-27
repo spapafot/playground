@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { ScheduleDetail } from './scheduler-types';
 
@@ -175,6 +176,27 @@ describe('Create schedule', () => {
     await user.type(roleName, 'nightly-role');
     await user.click(screen.getByRole('button', { name: 'Next' }));
   }
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/eventbridge/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
+      [`POST ${SCHEDULES}`]: { status: 201, body: { arn: schedule.arn } },
+    });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/create?group=reports');
+    await fillScheduleWizard(user);
+    await user.click(await screen.findByRole('button', { name: 'Previous' }));
+
+    // Act
+    await doubleClickNext('Create schedule');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create schedule' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/eventbridge/service-roles')).toEqual([]);
+    expect(getRequestBodies(fetchMock, 'POST', SCHEDULES)).toEqual([]);
+  });
 
   it('should delete the new role when the create fails, and make it again on the next try', async () => {
     // Arrange

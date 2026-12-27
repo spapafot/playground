@@ -9,12 +9,13 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Tiles from '@cloudscape-design/components/tiles';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isChangedSinceOpened, isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { FormWizard } from '../../../../components/FormWizard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -176,7 +177,7 @@ function NetworkingTypeWizard({
     undefined;
 
   return (
-    <Wizard
+    <FormWizard
       i18nStrings={I18N_STRINGS}
       activeStepIndex={activeStepIndex}
       onNavigate={({ detail }) => changeStep(detail)}

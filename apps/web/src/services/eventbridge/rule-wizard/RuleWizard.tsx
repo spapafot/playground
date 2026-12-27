@@ -1,10 +1,11 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { FormWizard } from '../../../components/FormWizard';
 import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useReportError } from '../../../shell/notifications';
@@ -198,7 +199,7 @@ export function RuleWizard({
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={WIZARD_I18N_STRINGS}

@@ -1,6 +1,7 @@
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { InfoLink } from '../../../components/InfoLink';
 import { toKeyErrors, validateIamTags } from '../iam-tags';
 import {
@@ -140,7 +141,7 @@ export function RoleWizard({
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={I18N_STRINGS}

@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   IDENTITY_POOLS_URL,
@@ -66,6 +67,23 @@ describe('CreateIdentityPoolPage', () => {
         tags: {},
       },
     ]);
+  });
+
+  it('should create nothing for a double click on "Next" before the review', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(ROUTES);
+    renderApp(CREATE_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Authenticated access' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Guest access' }));
+    await next(user, 'Configure permissions');
+    await typeInto(user, 'Role name', 'lc-cog-guest');
+    await next(user, 'Configure properties');
+    await typeInto(user, 'Name', 'lc-cog-identities');
+
+    await doubleClickNext('Create identity pool');
+
+    expect(await screen.findByRole('button', { name: 'Create identity pool' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', IDENTITY_POOLS_URL)).toEqual([]);
   });
 
   it('should send the role rules and claims of a user pool and skip another source', async () => {

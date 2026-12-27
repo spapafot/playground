@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import {
   errorBody,
   getRequestBodies,
@@ -115,6 +116,26 @@ describe('StoreSecretPage', () => {
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: 'Store' })).not.toBeInTheDocument(),
       );
+    });
+
+    it('should store nothing for a double click on "Next" before the review', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi();
+      renderApp(STORE_PATH);
+      await chooseSecretType(user, 'Other type of secret');
+      await user.type(screen.getByLabelText('Secret key 1'), 'apiKey');
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Secret name'), SECRET_NAME);
+      await clickNext(user);
+      await screen.findByRole('checkbox', { name: 'Automatic rotation' });
+
+      // Act
+      await doubleClickNext('Store');
+
+      // Assert
+      expect(await screen.findByRole('button', { name: 'Store' })).toBeEnabled();
+      expect(getRequestBodies(fetchMock, 'POST', SECRETS_LIST_URL)).toEqual([]);
     });
 
     it('should store the plaintext as typed', async () => {

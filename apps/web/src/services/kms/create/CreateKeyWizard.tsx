@@ -3,9 +3,10 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { ADMIN_STATEMENT_SID, GRANT_STATEMENT_SID, USE_STATEMENT_SID } from '../key-policy';
 import { ConfigureKeyStep } from './ConfigureKeyStep';
 import {
@@ -217,7 +218,7 @@ export function CreateKeyWizard({
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={I18N_STRINGS}

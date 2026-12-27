@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { iamApiUrls } from '../iam-test-data';
 
@@ -63,6 +64,24 @@ describe('CreateAccessKeyPage', () => {
     await user.click(screen.getByRole('button', { name: 'Show' }));
     expect(screen.getByText(SECRET)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download .csv file' })).toBeInTheDocument();
+  });
+
+  it('should create nothing for a double click on "Next" before the description', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [`POST ${ACCESS_KEYS_API_PATH}`]: { status: 201, body: { accessKey: createdKey } },
+    });
+    renderApp(CREATE_KEY_PATH);
+    await completeBestPractices(user);
+    await user.click(await screen.findByRole('button', { name: 'Previous' }));
+
+    // Act
+    await doubleClickNext('Create access key');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create access key' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'POST', ACCESS_KEYS_API_PATH)).toEqual([]);
   });
 
   it('should report a failure and stay on the description step', async () => {

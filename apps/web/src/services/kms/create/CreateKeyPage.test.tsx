@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createKey,
@@ -90,6 +91,29 @@ describe('CreateKeyPage', () => {
       expect(
         await screen.findByRole('heading', { level: 1, name: new RegExp(CUSTOMER_KEY_ID) }),
       ).toBeVisible();
+    });
+  });
+
+  describe('when "Next" is double clicked before the review', () => {
+    it('should create nothing', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [`POST ${kmsApiUrls.keys}`]: { status: 201, body: { key: created } },
+      });
+      renderApp(CREATE_PATH);
+      await screen.findByText('Symmetric');
+      await clickNext(user);
+      await user.type(await screen.findByRole('textbox', { name: 'Alias' }), 'orders');
+      await user.click(screen.getByRole('button', { name: 'Skip to Review' }));
+      await user.click(await screen.findByRole('button', { name: 'Previous' }));
+
+      // Act
+      await doubleClickNext('Finish');
+
+      // Assert
+      expect(await screen.findByRole('button', { name: 'Finish' })).toBeEnabled();
+      expect(getRequestBodies(fetchMock, 'POST', kmsApiUrls.keys)).toEqual([]);
     });
   });
 

@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -124,9 +125,11 @@ export function PoliciesListPage() {
             description="There are currently no policy resources."
             action={
               <SpaceBetween size="xs" alignItems="center">
-                <Button loading={createPolicy.isPending} onClick={() => void createSample()}>
-                  Create sample policy
-                </Button>
+                <DoubleClickGuard>
+                  <Button loading={createPolicy.isPending} onClick={() => void createSample()}>
+                    Create sample policy
+                  </Button>
+                </DoubleClickGuard>
                 <Button variant="link" onClick={openCreateForm}>
                   Create from source content
                 </Button>
