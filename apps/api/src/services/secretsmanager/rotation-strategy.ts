@@ -5,7 +5,7 @@ import {
   type SecretsManagerClient,
   UpdateSecretVersionStageCommand,
 } from '@aws-sdk/client-secrets-manager';
-import { fromJsonText, toJsonText } from '../bedrock-agentcore/shared/exact-json.js';
+import { fromJsonText, toJsonText } from '../shared/exact-json.js';
 import { assertLoadedState } from '../shared/loaded-state.js';
 import type { OnFailure } from '../shared/reported-rollback.js';
 

@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { quoteTopLevelNumbers } from '../shared/exact-json.js';
+import { quoteTopLevelNumbers } from '../../shared/exact-json.js';
 
 /** The SDK's Date as an ISO string, or null. */
 export function toIsoString(date: Date | undefined): string | null {
