@@ -15,6 +15,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import { storedValues } from '../components/stored-values';
 import type { VpcErrors } from '../components/vpc-values';
 import { formatModel, resourceId } from './harness-format';
 import type {
@@ -161,16 +162,25 @@ export function validateHarness(
 
 const MEMORY_FIELDS = ['memoryType', 'memoryArn'] as const;
 
-/** A setting that was stored when the form was `firstOpened` does not block another change. */
+/**
+ * A setting that was stored when the form was `firstOpened`, or that came from elsewhere since then
+ * (`opened`), does not block another change.
+ */
 export function validateHarnessChanges(
   values: HarnessFormValues,
   firstOpened: HarnessFormValues,
+  opened = firstOpened,
 ): HarnessFormErrors {
-  const errors = errorsOfChanges(validateHarness(values, firstOpened), values, firstOpened, {
+  const stored = {
+    ...storedValues(firstOpened, opened),
+    skills: [...firstOpened.skills, ...opened.skills],
+    hooks: [...firstOpened.hooks, ...opened.hooks],
+  };
+  const errors = errorsOfChanges(validateHarness(values, stored), values, stored, {
     memoryArn: MEMORY_FIELDS,
     skills: ['skills', 'role'],
   });
-  const hasNoLimit = firstOpened.maxTokens !== '' && values.maxTokens === '';
+  const hasNoLimit = stored.maxTokens !== '' && values.maxTokens === '';
   return {
     ...errors,
     ...(hasNoLimit ? { maxTokens: 'The maximum can be changed but not removed.' } : {}),

@@ -116,6 +116,29 @@ describe('harness form', () => {
     ]);
   });
 
+  it('should not check a skill or hook that was added elsewhere while the form was open', () => {
+    // Arrange
+    const firstOpened = harnessValuesFrom(createHarness());
+    const target = {
+      type: 'LAMBDA' as const,
+      arn: 'lc-guard',
+      timeoutSeconds: 5,
+      failureMode: null,
+    };
+    const opened = harnessValuesFrom(
+      createHarness({
+        skills: [{ type: 'S3', uri: 's3://Old_bucket' }],
+        hooks: [{ name: 'theirs', event: 'BEFORE_INVOCATION', target }],
+      }),
+    );
+
+    // Act
+    const errors = validateHarnessChanges({ ...opened, systemPrompt: 'Mine' }, firstOpened, opened);
+
+    // Assert
+    expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  });
+
   it('should name each skill that a new role cannot get permission for, also a stored one', () => {
     // Arrange
     const uris = ['s3://lc-skills/*/', 's3://lc-skills/a?/', 's3://lc-skills/${b}/'];
