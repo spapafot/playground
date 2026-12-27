@@ -1,11 +1,12 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { saveFailure } from '../../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../../../components/FormModal';
-import { useNotifications } from '../../../../../shell/notifications';
-import { useLibraries, useSetProjectLibrary } from './library-queries';
+import { useLibraries } from './library-queries';
+import { useProjectLibrary } from './use-project-library';
 
 interface AssociateLibraryModalProps {
   project: { arn: string; name: string };
@@ -14,9 +15,13 @@ interface AssociateLibraryModalProps {
 
 /** Built without a capture: gives a library to a project that has none. Mount it while open. */
 export function AssociateLibraryModal({ project, onDismiss }: AssociateLibraryModalProps) {
-  const { notify } = useNotifications();
   const { data: libraries = [], isPending, error } = useLibraries();
-  const setProjectLibrary = useSetProjectLibrary();
+  const projectLibrary = useProjectLibrary({
+    projectArn: project.arn,
+    openedWith: null,
+    failureHeader: 'Failed to associate library',
+    onDone: onDismiss,
+  });
   const [libraryArn, setLibraryArn] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const library = libraries.find((candidate) => candidate.arn === libraryArn);
@@ -24,17 +29,9 @@ export function AssociateLibraryModal({ project, onDismiss }: AssociateLibraryMo
   function save(): void {
     setHasSubmitted(true);
     if (!library) return;
-    setProjectLibrary.mutate(
-      { projectArn: project.arn, libraryArn: library.arn, loaded: null },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Library ${library.name} associated with project ${project.name}.`,
-          });
-          onDismiss();
-        },
-      },
+    projectLibrary.save(
+      library,
+      `Library ${library.name} associated with project ${project.name}.`,
     );
   }
 
@@ -42,32 +39,41 @@ export function AssociateLibraryModal({ project, onDismiss }: AssociateLibraryMo
     <FormModal
       header="Associate a library"
       saveLabel="Associate library"
-      saving={setProjectLibrary.isPending}
-      error={saveFailure(setProjectLibrary.error, 'Failed to associate library')}
+      saving={projectLibrary.isSaving}
+      error={projectLibrary.failure}
       onSave={save}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Library"
-        description="Audio and video jobs of this project use the custom vocabulary of the library."
-        errorText={hasSubmitted && !library ? 'Choose a library.' : undefined}
-      >
-        <Select
-          selectedOption={library ? { value: library.arn, label: library.name } : null}
-          onChange={({ detail }) => setLibraryArn(detail.selectedOption.value ?? null)}
-          options={libraries.map((candidate) => ({
-            value: candidate.arn,
-            label: candidate.name,
-            description: candidate.description ?? undefined,
-          }))}
-          placeholder="Choose a library"
-          statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
-          loadingText="Loading libraries"
-          errorText="The libraries could not be loaded."
-          empty="No libraries"
-          filteringType="auto"
-        />
-      </FormField>
+      <SpaceBetween size="l">
+        <FormField
+          label="Library"
+          description="Audio and video jobs of this project use the custom vocabulary of the library."
+          errorText={hasSubmitted && !library ? 'Choose a library.' : undefined}
+        >
+          <Select
+            selectedOption={library ? { value: library.arn, label: library.name } : null}
+            onChange={({ detail }) => setLibraryArn(detail.selectedOption.value ?? null)}
+            options={libraries.map((candidate) => ({
+              value: candidate.arn,
+              label: candidate.name,
+              description: candidate.description ?? undefined,
+            }))}
+            placeholder="Choose a library"
+            statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
+            loadingText="Loading libraries"
+            errorText="The libraries could not be loaded."
+            empty="No libraries"
+            filteringType="auto"
+          />
+        </FormField>
+        {projectLibrary.hasChanged && (
+          <ChangedElsewhereAlert setting={`The library of project ${project.name}`}>
+            {projectLibrary.stored
+              ? `The project uses the library ${projectLibrary.stored.name} now. Associating again replaces it.`
+              : 'The project has no library now. You can associate one again.'}
+          </ChangedElsewhereAlert>
+        )}
+      </SpaceBetween>
     </FormModal>
   );
 }

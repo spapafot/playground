@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
@@ -31,6 +32,9 @@ import {
 
 const SECOND_PROJECT_ARN = `${PROJECT_ARN}-2`;
 const PROJECT_LIBRARY_API = `${API.project(PROJECT_ARN)}/library`;
+const RUNNING_JOB = createIngestionJob({ status: 'IN_PROGRESS', completedAt: null });
+const NO_BUCKET = 'The bucket lc-results does not exist.';
+const NO_BUCKET_RESPONSE = { status: 400, body: errorBody('NoSuchOutputBucket', NO_BUCKET) };
 
 describe('LibrariesPage', () => {
   it('should list the libraries and delete the selected one', async () => {
@@ -324,6 +328,142 @@ describe('associated projects', () => {
   });
 });
 
+describe('a library that was changed elsewhere', () => {
+  const LIBRARIES = {
+    [LIBRARY_API.libraries]: {
+      body: {
+        libraries: [
+          createLibrarySummary(),
+          createLibrarySummary({ arn: OTHER_LIBRARY_ARN, name: 'lc-other' }),
+        ],
+      },
+    },
+  };
+
+  function projectChanges(before: string | null, after: string | null) {
+    return changedElsewhere({
+      read: `GET ${API.project(PROJECT_ARN)}`,
+      save: `PUT ${PROJECT_LIBRARY_API}`,
+      before: { project: createProject({ libraryArn: before }) },
+      after: { project: createProject({ libraryArn: after }) },
+      saved: { body: { project: createProject() } },
+    });
+  }
+
+  it('should name the library that is stored now, then replace it on purpose', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...LIBRARIES, ...projectChanges(null, OTHER_LIBRARY_ARN) });
+    renderApp(PAGES.project(PROJECT_ARN));
+    await user.click(await screen.findByRole('button', { name: 'Associate a library' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Associate a library' });
+    await user.click(within(dialog).getByRole('button', { name: /Library/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /lc-clinic/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Associate library' }));
+
+    // Act
+    const notice = await within(dialog).findByText(/uses the library lc-other now/);
+    await user.click(within(dialog).getByRole('button', { name: 'Associate library' }));
+
+    // Assert
+    expect(notice).toHaveTextContent('Associating again replaces it.');
+    await screen.findByText('Library lc-clinic associated with project lc-invoices.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toEqual([
+      { libraryArn: LIBRARY_ARN, loaded: null },
+      { libraryArn: LIBRARY_ARN, loaded: OTHER_LIBRARY_ARN },
+    ]);
+  });
+
+  it('should ask again before it takes another library out of the project', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...LIBRARIES,
+      ...projectChanges(LIBRARY_ARN, OTHER_LIBRARY_ARN),
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [API.projects]: {
+        body: { projects: [createProjectSummary({ libraryArn: LIBRARY_ARN })] },
+      },
+    });
+    renderApp(LIBRARY_PAGES.library);
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-invoices' }));
+    await user.click(screen.getByRole('button', { name: 'Dissociate project' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dissociate project' });
+    await user.click(within(dialog).getByRole('button', { name: 'Dissociate project' }));
+
+    // Act
+    const notice = await within(dialog).findByText(/uses the library lc-other now/);
+    const question = within(dialog).getByText(/^Take the library/).textContent;
+    await user.click(within(dialog).getByRole('button', { name: 'Dissociate project' }));
+
+    // Assert
+    expect(notice).toHaveTextContent('Nothing was saved.');
+    expect(question).toContain('Take the library lc-other out of the project lc-invoices?');
+    await screen.findByText('Library lc-other dissociated from project lc-invoices.');
+    expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toEqual([
+      { libraryArn: null, loaded: LIBRARY_ARN },
+      { libraryArn: null, loaded: OTHER_LIBRARY_ARN },
+    ]);
+  });
+
+  it('should save nothing more when the library was taken out elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...LIBRARIES, ...projectChanges(LIBRARY_ARN, null) });
+    renderApp(PAGES.project(PROJECT_ARN));
+    await user.click(await screen.findByRole('button', { name: 'Dissociate library' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dissociate project' });
+    await user.click(within(dialog).getByRole('button', { name: 'Dissociate project' }));
+
+    // Act
+    const notice = await within(dialog).findByText(/uses no library now/);
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    // Assert
+    expect(notice).toHaveTextContent('The project used the library lc-clinic');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toHaveLength(1);
+  });
+
+  it('should take a project out of the choice that got another library meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isTaken = false;
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [API.projects]: () => ({
+        body: {
+          projects: [createProjectSummary({ libraryArn: isTaken ? OTHER_LIBRARY_ARN : null })],
+        },
+      }),
+      [`PUT ${PROJECT_LIBRARY_API}`]: () => {
+        isTaken = true;
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'The library changed.') };
+      },
+    });
+    renderApp(LIBRARY_PAGES.library);
+    await user.click(await screen.findByRole('button', { name: 'Associate projects' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Associate projects' });
+    await user.click(within(dialog).getByRole('button', { name: /Projects/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /lc-invoices/ }));
+    await user.keyboard('{Escape}');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Associate project' }));
+    const reason = await within(dialog).findByText(
+      'lc-invoices uses another library now and is no longer chosen. Dissociate that one first.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Associate project' }));
+
+    // Assert
+    expect(reason).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Remove lc-invoices' })).toBeNull();
+    expect(within(dialog).queryByText('The library changed.')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toHaveLength(1);
+  });
+});
+
 describe('AddVocabularyPage', () => {
   it('should name each field that is missing', async () => {
     // Arrange
@@ -388,12 +528,118 @@ describe('AddVocabularyPage', () => {
   });
 });
 
+describe('a job location in a bucket that does not exist', () => {
+  it('should say so at the field until the location changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [LIBRARY_API.vocabulary]: { body: { vocabulary: createVocabulary() } },
+      [`PUT ${LIBRARY_API.vocabulary}`]: NO_BUCKET_RESPONSE,
+    });
+    renderApp(LIBRARY_PAGES.vocabulary);
+    await user.click(await screen.findByRole('button', { name: 'Remove sheesha' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save updates' }));
+    const location = screen.getByRole('textbox', { name: 'S3 location of the job result' });
+    await screen.findByText(NO_BUCKET);
+    const description = location.getAttribute('aria-describedby')?.split(' ') ?? [];
+    const describedBy = description.map((id) => document.getElementById(id)?.textContent);
+    await user.type(location, 'new/');
+
+    // Assert
+    expect(describedBy.join(' ')).toContain(NO_BUCKET);
+    expect(screen.queryByText(NO_BUCKET)).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toHaveLength(1);
+  });
+
+  it('should say so once in the dialog that deletes a list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [`POST ${LIBRARY_API.vocabulary}/delete`]: NO_BUCKET_RESPONSE,
+    });
+    renderApp(LIBRARY_PAGES.library);
+    await user.click(await screen.findByRole('radio', { name: 'Select medical-en' }));
+    await user.click(screen.getByRole('button', { name: 'Delete custom vocabulary list' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete custom vocabulary list' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await within(dialog).findAllByText(NO_BUCKET)).toHaveLength(1);
+    expect(screen.queryByText('Failed to delete custom vocabulary list')).toBeNull();
+  });
+});
+
 describe('EditVocabularyPage', () => {
   const STORED = {
     description: 'Medication terms',
     language: 'EN',
     phrases: createVocabulary().phrases,
   };
+
+  function mockEndingJob() {
+    let hasEnded = false;
+    const phrases = [{ text: 'naproxen', displayAsText: null }];
+    mockApi({
+      [LIBRARY_API.library]: () => ({
+        body: {
+          library: createLibrary({
+            ingestionJobs: [hasEnded ? createIngestionJob() : RUNNING_JOB],
+          }),
+        },
+      }),
+      [LIBRARY_API.vocabulary]: () => ({
+        body: { vocabulary: createVocabulary(hasEnded ? { phrases } : {}) },
+      }),
+    });
+    return () => {
+      hasEnded = true;
+    };
+  }
+
+  it('should wait for a running job, then show the list that it made', async () => {
+    // Arrange
+    const endJob = mockEndingJob();
+    renderApp(LIBRARY_PAGES.vocabulary);
+    const notice = await screen.findByText('An ingestion job of this library is running');
+    const wasDisabled = screen
+      .getByRole('button', { name: 'Save updates' })
+      .hasAttribute('disabled');
+
+    // Act
+    endJob();
+
+    // Assert
+    expect(await screen.findByDisplayValue('naproxen', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(wasDisabled).toBe(true);
+    expect(notice).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('ibuprofen')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save updates' })).toBeEnabled();
+  });
+
+  it('should keep what the user typed when the job ends', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const endJob = mockEndingJob();
+    renderApp(LIBRARY_PAGES.vocabulary);
+    await user.type(await screen.findByRole('textbox', { name: 'Phrase 1' }), ' forte');
+
+    // Act
+    endJob();
+
+    // Assert
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Save updates' })).toBeEnabled(),
+      { timeout: 4000 },
+    );
+    expect(screen.getByDisplayValue('ibuprofen forte')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('naproxen')).not.toBeInTheDocument();
+  });
 
   it('should start no job without a change', async () => {
     // Arrange

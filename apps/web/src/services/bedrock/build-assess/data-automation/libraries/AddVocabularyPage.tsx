@@ -6,16 +6,18 @@ import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert
 import { useNotifications } from '../../../../../shell/notifications';
 import { isMissingResource } from '../../../bedrock-errors';
 import { buildAssessPaths } from '../../build-assess-paths';
+import { isJobRunning } from './library-format';
 import { useCreateVocabulary, useLibrary } from './library-queries';
 import type { Library } from './library-types';
 import { LibraryNotFound } from './LibraryNotFound';
-import { EMPTY_PHRASE, lastOutputUri } from './vocabulary-form';
+import { EMPTY_PHRASE, lastOutputUri, refusedLocation } from './vocabulary-form';
 import { VocabularyForm } from './VocabularyForm';
 
 function AddVocabularyForm({ library }: { library: Library }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const createVocabulary = useCreateVocabulary(library.arn);
+  const refused = refusedLocation(createVocabulary.error, createVocabulary.variables?.outputUri);
   const libraryPath = buildAssessPaths.library(library.arn);
   const [initialValues] = useState(() => ({
     id: '',
@@ -31,7 +33,9 @@ function AddVocabularyForm({ library }: { library: Library }) {
       initialValues={initialValues}
       submitLabel="Add custom vocabulary list"
       isSubmitting={createVocabulary.isPending}
-      saveError={createVocabulary.error?.message}
+      isJobRunning={library.ingestionJobs.some(isJobRunning)}
+      saveError={refused ? undefined : createVocabulary.error?.message}
+      refusedLocation={refused}
       onSubmit={(id, input) =>
         createVocabulary.mutate(
           { id, ...input },

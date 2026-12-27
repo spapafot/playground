@@ -15,12 +15,14 @@ import {
   UpdateDataAutomationLibraryCommand,
   UpdateDataAutomationProjectCommand,
 } from '@aws-sdk/client-bedrock-data-automation';
+import { HeadBucketCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
 import { createLibraryRoutes } from './library-routes.js';
 
 const dataAutomationMock = mockClient(BedrockDataAutomationClient);
+const s3Mock = mockClient(S3Client);
 const routes = withApiErrors(createLibraryRoutes(createTestBedrockContext()));
 
 const ARN_PREFIX = 'arn:aws:bedrock:us-east-1:000000000000';
@@ -90,6 +92,8 @@ function sentJobs() {
 }
 
 beforeEach(() => {
+  s3Mock.reset();
+  s3Mock.on(HeadBucketCommand).resolves({});
   dataAutomationMock.reset();
   dataAutomationMock.on(GetDataAutomationLibraryCommand).resolves({
     library: {
@@ -354,6 +358,34 @@ describe('Data Automation library routes', () => {
       expect(response.status).toBe(400);
       expect(sentJobs()).toHaveLength(0);
     });
+
+    it.each<[string, string, 'POST' | 'PUT', Record<string, unknown>]>([
+      ['add', VOCABULARIES_PATH, 'POST', { id: 'medical-de', ...INPUT }],
+      ['edit', `${VOCABULARIES_PATH}/medical-en`, 'PUT', INPUT],
+      ['delete', `${VOCABULARIES_PATH}/medical-en/delete`, 'POST', { outputUri: OUTPUT_URI }],
+    ])(
+      'should name the output bucket that does not exist (%s)',
+      async (kind, path, method, body) => {
+        // Arrange
+        if (kind === 'add') mockMissingVocabulary();
+        else mockVocabulary();
+        s3Mock
+          .on(HeadBucketCommand, { Bucket: 'lc-results' })
+          .rejects(new NotFound({ message: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+
+        // Act
+        const response = await callRoute(routes, path, method, body);
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 400,
+          body: {
+            error: { code: 'NoSuchOutputBucket', message: 'The bucket lc-results does not exist.' },
+          },
+        });
+        expect(sentJobs()).toHaveLength(0);
+      },
+    );
 
     it('should replace the list that the form was opened with', async () => {
       // Arrange

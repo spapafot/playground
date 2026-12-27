@@ -129,6 +129,10 @@ describeLive('Data Automation libraries (live)', () => {
     };
 
     // Act
+    const withoutBucket = await send(path, 'POST', {
+      ...input,
+      outputUri: `s3://${bucketName}-none/`,
+    });
     const added = await send(path, 'POST', input);
     const whileRunning = await send(path, 'POST', { ...input, id: 'other' });
     const deletedWhileRunning = await send(libraryPath(library.arn), 'DELETE');
@@ -151,6 +155,10 @@ describeLive('Data Automation libraries (live)', () => {
     const withoutList = await waitForJobs(library.arn);
 
     // Assert
+    expect(withoutBucket).toMatchObject({
+      status: HTTP_BAD_REQUEST,
+      body: { error: { message: `The bucket ${bucketName}-none does not exist.` } },
+    });
     expect(added.status, JSON.stringify(added.body)).toBe(HTTP_CREATED);
     expect((added.body as { job: IngestionJobDto }).job).toMatchObject({
       operation: 'UPSERT',
@@ -203,6 +211,11 @@ describeLive('Data Automation libraries (live)', () => {
     });
     const replaced = await send(`${path}/library`, 'PUT', { libraryArn: other.arn, loaded: null });
     const edited = await send(path, 'PATCH', { description: 'Calls' });
+    const replacedOnPurpose = await send(`${path}/library`, 'PUT', {
+      libraryArn: other.arn,
+      loaded: library.arn,
+    });
+    await send(`${path}/library`, 'PUT', { libraryArn: library.arn, loaded: other.arn });
     const deletedInUse = await send(libraryPath(library.arn), 'DELETE');
     const dissociated = await send(`${path}/library`, 'PUT', {
       libraryArn: null,
@@ -220,6 +233,7 @@ describeLive('Data Automation libraries (live)', () => {
       libraryArn: library.arn,
       standardOutput: project.standardOutput,
     });
+    expect((replacedOnPurpose.body as { project: ProjectDto }).project.libraryArn).toBe(other.arn);
     expect(deletedInUse.status).toBe(HTTP_BAD_REQUEST);
     expect((dissociated.body as { project: ProjectDto }).project.libraryArn).toBeNull();
     expect(deleted.status, JSON.stringify(deleted.body)).toBe(HTTP_NO_CONTENT);

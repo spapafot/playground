@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
@@ -18,7 +19,9 @@ import { OutputLocationField } from './OutputLocationField';
 import { PhrasesEditor } from './PhrasesEditor';
 import {
   hasContentChanges,
+  locationError,
   MAX_PHRASES,
+  type RefusedLocation,
   toSaveVocabularyInput,
   validateVocabularyForm,
   type VocabularyFormValues,
@@ -31,10 +34,16 @@ interface VocabularyFormProps {
   isStored?: boolean;
   submitLabel: string;
   isSubmitting: boolean;
+  /** Bedrock runs one job of a library at a time, so the form can't be saved. */
+  isJobRunning: boolean;
   /** Why the last save failed, above the buttons. */
   saveError?: string;
+  /** The location that the last save was refused for. */
+  refusedLocation?: RefusedLocation;
   /** Shown after a save that was refused because of a change elsewhere. */
   changedAlert?: ReactNode;
+  /** The first change of the user, and each one after it. */
+  onEdit?: () => void;
   onSubmit: (id: string, input: SaveVocabularyInput) => void;
   onCancel: () => void;
 }
@@ -46,8 +55,11 @@ export function VocabularyForm({
   isStored = false,
   submitLabel,
   isSubmitting,
+  isJobRunning,
   saveError,
+  refusedLocation,
   changedAlert,
+  onEdit,
   onSubmit,
   onCancel,
 }: VocabularyFormProps) {
@@ -57,11 +69,13 @@ export function VocabularyForm({
   const shown = hasSubmitted ? errors : null;
 
   function change(changes: Partial<VocabularyFormValues>): void {
+    onEdit?.();
     setValues((current) => ({ ...current, ...changes }));
   }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (isJobRunning) return;
     // Without a change there is no job to run
     if (isStored && !changedAlert && !hasContentChanges(initialValues, values)) {
       onCancel();
@@ -78,10 +92,21 @@ export function VocabularyForm({
         header={<Header variant="h1">{title}</Header>}
         errorText={saveError}
         actions={
-          <FormActions submitLabel={submitLabel} isSubmitting={isSubmitting} onCancel={onCancel} />
+          <FormActions
+            submitLabel={submitLabel}
+            isSubmitting={isSubmitting}
+            isSubmitDisabled={isJobRunning}
+            onCancel={onCancel}
+          />
         }
       >
         <SpaceBetween size="l">
+          {isJobRunning && (
+            <Alert type="info" header="An ingestion job of this library is running">
+              {isStored && 'This page can still show the list as it was before the job. '}
+              You can save when the job has ended.
+            </Alert>
+          )}
           <Container header={<Header variant="h2">List details</Header>}>
             <SpaceBetween size="l">
               <FormField
@@ -117,7 +142,7 @@ export function VocabularyForm({
               </FormField>
               <FormField
                 label="Language"
-                description="Only the characters of its character set can be used."
+                description="AWS allows only the characters of the language's character set. The emulator does not check them."
                 errorText={shown?.language ?? undefined}
               >
                 <Select
@@ -161,7 +186,9 @@ export function VocabularyForm({
           <Container header={<Header variant="h2">Ingestion job</Header>}>
             <OutputLocationField
               value={values.outputUri}
-              errorText={shown?.outputUri ?? undefined}
+              errorText={
+                (hasSubmitted && locationError(values.outputUri, refusedLocation)) || undefined
+              }
               onChange={(outputUri) => change({ outputUri })}
             />
           </Container>

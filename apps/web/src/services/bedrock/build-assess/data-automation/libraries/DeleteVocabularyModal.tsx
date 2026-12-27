@@ -8,7 +8,12 @@ import { useNotifications } from '../../../../../shell/notifications';
 import { useDeleteVocabulary } from './library-queries';
 import type { Library } from './library-types';
 import { OutputLocationField } from './OutputLocationField';
-import { lastOutputUri, validateOutputUri } from './vocabulary-form';
+import {
+  lastOutputUri,
+  locationError,
+  refusedLocation,
+  validateOutputUri,
+} from './vocabulary-form';
 
 interface DeleteVocabularyModalProps {
   library: Library;
@@ -26,11 +31,11 @@ export function DeleteVocabularyModal({
   const deleteVocabulary = useDeleteVocabulary(library.arn, vocabularyId);
   const [outputUri, setOutputUri] = useState(() => lastOutputUri(library));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const error = validateOutputUri(outputUri);
+  const refused = refusedLocation(deleteVocabulary.error, deleteVocabulary.variables);
 
   function confirm(): void {
     setHasSubmitted(true);
-    if (error) return;
+    if (validateOutputUri(outputUri)) return;
     deleteVocabulary.mutate(outputUri, {
       onSuccess: () => {
         notify({
@@ -47,7 +52,11 @@ export function DeleteVocabularyModal({
       header="Delete custom vocabulary list"
       saveLabel="Delete"
       saving={deleteVocabulary.isPending}
-      error={dialogFailure(deleteVocabulary.error, 'Failed to delete custom vocabulary list')}
+      error={
+        refused
+          ? undefined
+          : dialogFailure(deleteVocabulary.error, 'Failed to delete custom vocabulary list')
+      }
       onSave={confirm}
       onDismiss={onDismiss}
     >
@@ -58,7 +67,7 @@ export function DeleteVocabularyModal({
         </Box>
         <OutputLocationField
           value={outputUri}
-          errorText={hasSubmitted && error ? error : undefined}
+          errorText={(hasSubmitted && locationError(outputUri, refused)) || undefined}
           onChange={setOutputUri}
         />
       </SpaceBetween>

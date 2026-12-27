@@ -1,13 +1,13 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { saveFailure } from '../../../../../api/use-loaded-state';
 import { FormModal } from '../../../../../components/FormModal';
-import { useNotifications } from '../../../../../shell/notifications';
-import { useSetProjectLibrary } from './library-queries';
+import { type LibraryName, useProjectLibrary } from './use-project-library';
 
 interface DissociateProjectModalProps {
   project: { arn: string; name: string };
-  library: { arn: string; name: string };
+  library: LibraryName;
   onDismiss: () => void;
 }
 
@@ -17,37 +17,41 @@ export function DissociateProjectModal({
   library,
   onDismiss,
 }: DissociateProjectModalProps) {
-  const { notify } = useNotifications();
-  const setProjectLibrary = useSetProjectLibrary();
-
-  function confirm(): void {
-    setProjectLibrary.mutate(
-      { projectArn: project.arn, libraryArn: null, loaded: library.arn },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Library ${library.name} dissociated from project ${project.name}.`,
-          });
-          onDismiss();
-        },
-      },
-    );
-  }
+  const { stored, hasChanged, isSaving, failure, save } = useProjectLibrary({
+    projectArn: project.arn,
+    openedWith: library,
+    failureHeader: 'Failed to dissociate project',
+    onDone: onDismiss,
+  });
 
   return (
     <FormModal
       header="Dissociate project"
-      saveLabel="Dissociate project"
-      saving={setProjectLibrary.isPending}
-      error={saveFailure(setProjectLibrary.error, 'Failed to dissociate project')}
-      onSave={confirm}
+      saveLabel={stored ? 'Dissociate project' : 'Close'}
+      saving={isSaving}
+      error={failure}
+      onSave={() =>
+        save(null, `Library ${stored?.name ?? ''} dissociated from project ${project.name}.`)
+      }
       onDismiss={onDismiss}
     >
-      <Box>
-        Take the library <b>{library.name}</b> out of the project <b>{project.name}</b>? The library
-        and its custom vocabulary lists stay.
-      </Box>
+      <SpaceBetween size="l">
+        {hasChanged && (
+          <Alert
+            type="warning"
+            header={`The library of project ${project.name} changed since you opened this dialog`}
+          >
+            Nothing was saved. The project used the library {library.name} and uses{' '}
+            {stored ? `the library ${stored.name}` : 'no library'} now.
+          </Alert>
+        )}
+        {stored && (
+          <Box>
+            Take the library <b>{stored.name}</b> out of the project <b>{project.name}</b>? The
+            library and its custom vocabulary lists stay.
+          </Box>
+        )}
+      </SpaceBetween>
     </FormModal>
   );
 }

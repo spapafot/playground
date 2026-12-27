@@ -1,5 +1,6 @@
 import { hashKey } from '@tanstack/react-query';
 
+import type { ApiError } from '../../../../../api/client';
 import { isS3Uri } from '../../../components/s3-location';
 import { validateName } from '../project-form';
 import { validateDescription } from './library-form';
@@ -69,6 +70,31 @@ export function toVocabularyValues(
 
 export function validateOutputUri(outputUri: string): string | null {
   return isS3Uri(outputUri) ? null : 'Enter an S3 URI such as s3://bucket/prefix/.';
+}
+
+/** The API's code for a location in a bucket that does not exist. */
+const NO_BUCKET_CODE = 'NoSuchOutputBucket';
+
+/** A save that the location field has to answer for. Shown until the location changes. */
+export interface RefusedLocation {
+  outputUri: string;
+  message: string;
+}
+
+/** `outputUri` is the one that the failed request sent. */
+export function refusedLocation(
+  error: ApiError | null,
+  outputUri: string | undefined,
+): RefusedLocation | undefined {
+  if (error?.code !== NO_BUCKET_CODE || outputUri === undefined) return undefined;
+  return { outputUri, message: error.message };
+}
+
+export function locationError(
+  outputUri: string,
+  refused: RefusedLocation | undefined,
+): string | null {
+  return refused?.outputUri === outputUri ? refused.message : validateOutputUri(outputUri);
 }
 
 function validatePhrase({ text, displayAsText }: PhraseDraft): PhraseErrors {

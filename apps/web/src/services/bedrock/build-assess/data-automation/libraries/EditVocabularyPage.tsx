@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
-import { useState } from 'react';
+import { hashKey } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { freshData } from '../../../../../api/fresh-data';
@@ -11,10 +12,10 @@ import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert
 import { useNotifications } from '../../../../../shell/notifications';
 import { isMissingResource } from '../../../bedrock-errors';
 import { buildAssessPaths } from '../../build-assess-paths';
-import { describePhrase, formatLanguage } from './library-format';
+import { describePhrase, formatLanguage, isJobRunning } from './library-format';
 import { libraryKeys, useLibrary, useUpdateVocabulary, useVocabulary } from './library-queries';
 import type { Library, Vocabulary, VocabularyContent } from './library-types';
-import { lastOutputUri, toVocabularyValues } from './vocabulary-form';
+import { lastOutputUri, refusedLocation, toVocabularyValues } from './vocabulary-form';
 import { VocabularyForm } from './VocabularyForm';
 
 /** Everything that the next save replaces. */
@@ -31,9 +32,10 @@ function StoredVocabulary({ description, language, phrases }: VocabularyContent)
 interface EditVocabularyFormProps {
   library: Library;
   vocabulary: Vocabulary;
+  onEdit: () => void;
 }
 
-function EditVocabularyForm({ library, vocabulary }: EditVocabularyFormProps) {
+function EditVocabularyForm({ library, vocabulary, onEdit }: EditVocabularyFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateVocabulary = useUpdateVocabulary(library.arn, vocabulary.id);
@@ -45,6 +47,7 @@ function EditVocabularyForm({ library, vocabulary }: EditVocabularyFormProps) {
     toVocabularyValues(vocabulary.id, vocabulary, lastOutputUri(library)),
   );
   const { description, language, phrases } = loadedVocabulary.state;
+  const refused = refusedLocation(updateVocabulary.error, updateVocabulary.variables?.outputUri);
   const libraryPath = buildAssessPaths.library(library.arn);
 
   return (
@@ -54,9 +57,13 @@ function EditVocabularyForm({ library, vocabulary }: EditVocabularyFormProps) {
       isStored
       submitLabel="Save updates"
       isSubmitting={updateVocabulary.isPending}
+      isJobRunning={library.ingestionJobs.some(isJobRunning)}
       saveError={
-        saveFailure(updateVocabulary.error, 'Failed to update custom vocabulary list')?.content
+        refused
+          ? undefined
+          : saveFailure(updateVocabulary.error, 'Failed to update custom vocabulary list')?.content
       }
+      refusedLocation={refused}
       changedAlert={
         loadedVocabulary.hasChanged && (
           <ChangedElsewhereAlert setting="The custom vocabulary list">
@@ -65,6 +72,7 @@ function EditVocabularyForm({ library, vocabulary }: EditVocabularyFormProps) {
           </ChangedElsewhereAlert>
         )
       }
+      onEdit={onEdit}
       onSubmit={(id, input) =>
         updateVocabulary.mutate(
           { ...input, loaded: { description, language, phrases } },
@@ -85,12 +93,39 @@ function EditVocabularyForm({ library, vocabulary }: EditVocabularyFormProps) {
   );
 }
 
+/**
+ * An untouched form shows the newest list, so that the result of a job that ran while the page
+ * opened comes in by itself. Once the user has typed, the form keeps what it was opened with.
+ */
+function EditVocabulary({ library, vocabulary }: { library: Library; vocabulary: Vocabulary }) {
+  const [opened, setOpened] = useState(vocabulary);
+  const [isEdited, setIsEdited] = useState(false);
+  if (!isEdited && opened !== vocabulary) setOpened(vocabulary);
+
+  return (
+    <EditVocabularyForm
+      key={hashKey([opened])}
+      library={library}
+      vocabulary={opened}
+      onEdit={() => setIsEdited(true)}
+    />
+  );
+}
+
 export function EditVocabularyPage() {
   const { libraryArn = '', vocabularyId = '' } = useParams();
   const { data: library, error: libraryError, refetch: refetchLibrary } = useLibrary(libraryArn);
   const query = useVocabulary(libraryArn, vocabularyId);
   const vocabulary = freshData(query);
   const error = query.error ?? libraryError;
+  const { refetch: refetchVocabulary } = query;
+  const isRunning = library?.ingestionJobs.some(isJobRunning) ?? false;
+  const wasRunning = useRef(false);
+
+  useEffect(() => {
+    if (wasRunning.current && !isRunning) void refetchVocabulary();
+    wasRunning.current = isRunning;
+  }, [isRunning, refetchVocabulary]);
 
   if (isMissingResource(error)) {
     return (
@@ -102,15 +137,14 @@ export function EditVocabularyPage() {
       />
     );
   }
-  if (library && vocabulary)
-    return <EditVocabularyForm library={library} vocabulary={vocabulary} />;
+  if (library && vocabulary) return <EditVocabulary library={library} vocabulary={vocabulary} />;
   if (error) {
     return (
       <ResourceErrorAlert
         error={error}
         resourceLabel="custom vocabulary list"
         onRetry={() => {
-          void query.refetch();
+          void refetchVocabulary();
           void refetchLibrary();
         }}
       />
