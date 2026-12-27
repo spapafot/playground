@@ -209,7 +209,8 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
             values={values}
             keyError={errors?.kmsKey ?? null}
             onChange={change}
-            offersDualLayer
+            // ECR refuses dual-layer encryption for new templates; one that has it keeps the choice
+            offersDualLayer={template?.encryptionType === 'KMS_DSSE'}
           />
           <PolicySection
             title="Repository policy"

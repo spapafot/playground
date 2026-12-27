@@ -87,8 +87,7 @@ describe('RepositoryListPage', () => {
       expect(
         within(dialog).getByText(/docker login --username AWS --password-stdin 127\.0\.0\.1:9297/),
       ).toBeInTheDocument();
-      expect(within(dialog).getByText(/images\/import\?tag=latest/)).toBeInTheDocument();
-      expect(within(dialog).getByText('docker pull 127.0.0.1:9297/web:latest')).toBeInTheDocument();
+      expect(within(dialog).getByText('docker push 127.0.0.1:9297/web:latest')).toBeInTheDocument();
     });
 
     it('should delete the selected repository after the typed confirmation', async () => {

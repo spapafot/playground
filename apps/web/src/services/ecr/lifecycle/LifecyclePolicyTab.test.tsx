@@ -128,6 +128,33 @@ describe('LifecyclePolicyTab', () => {
     expect(savedRules(fetchMock)).toEqual([[{ rulePriority, selection, action }, COUNT_RULE]]);
   });
 
+  it('should keep the archive action of a rule that is edited', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const archiveRule = {
+      ...COUNT_RULE,
+      action: { type: 'transition', targetStorageClass: 'archive' },
+    };
+    const fetchMock = mockApi(routes([archiveRule]));
+    openTab();
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Select rule 2' }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit lifecycle rule' });
+    expect(within(dialog).getByText(/and the others are archived\./)).toBeInTheDocument();
+    const count = within(dialog).getByRole('spinbutton', { name: 'Image count' });
+    await user.clear(count);
+    await user.type(count, '9');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Lifecycle rule 2 was updated.')).toBeInTheDocument();
+    expect(savedRules(fetchMock)).toEqual([
+      [{ ...archiveRule, selection: { ...COUNT_RULE.selection, countNumber: 9 } }],
+    ]);
+  });
+
   it('should delete one rule and keep the policy', async () => {
     // Arrange
     const user = userEvent.setup();

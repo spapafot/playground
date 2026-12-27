@@ -14,7 +14,7 @@ interface EncryptionSectionProps {
   values: EncryptionValues;
   keyError: string | null;
   onChange: (changes: Partial<EncryptionValues>) => void;
-  /** Offers dual-layer encryption, which the captured Create repository page does not have. */
+  /** Offers dual-layer encryption, for what already has it. */
   offersDualLayer?: boolean;
 }
 

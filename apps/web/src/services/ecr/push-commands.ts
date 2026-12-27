@@ -3,13 +3,12 @@ import type { RegistryInfo } from './ecr-types';
 export type PushCommandsPlatform = 'unix' | 'windows';
 
 export interface PushCommandStep {
-  id: 'login' | 'build' | 'import' | 'pull';
+  id: 'login' | 'build' | 'tag' | 'push';
   description: string;
   command: string;
 }
 
 const IMAGE_TAG = 'latest';
-const ARCHIVE_CONTENT_TYPE = 'application/x-tar';
 
 /** Single quotes keep spaces and "$" literal in both bash and PowerShell. */
 function quote(value: string): string {
@@ -41,28 +40,15 @@ function loginCommand(registry: RegistryInfo, platform: PushCommandsPlatform): s
   return `cmd /c ${quote(command)}`;
 }
 
-/** The file `docker save` writes: the repository name with "/" replaced, as file names can't hold it. */
-export function archiveFileName(repositoryName: string): string {
-  return `${repositoryName.replaceAll('/', '-')}.tar`;
-}
-
-export function importUrl(apiOrigin: string, repositoryName: string, tag: string): string {
-  return `${apiOrigin}/api/ecr/repositories/${encodeURIComponent(repositoryName)}/images/import?tag=${tag}`;
-}
-
-/**
- * The console's four push steps, adapted to the emulator: its registry accepts docker login and
- * pull but refuses docker push, so step 3 saves the image and imports it through Playground.
- */
+/** The console's four push steps, with the emulator's registry, credentials and CA. */
 export function buildPushCommands(input: {
   registry: RegistryInfo;
   repositoryName: string;
-  apiOrigin: string;
   platform: PushCommandsPlatform;
 }): PushCommandStep[] {
-  const { registry, repositoryName, apiOrigin, platform } = input;
-  const archive = archiveFileName(repositoryName);
-  const curl = platform === 'windows' ? 'curl.exe' : 'curl';
+  const { registry, repositoryName, platform } = input;
+  const localImage = `${repositoryName}:${IMAGE_TAG}`;
+  const registryImage = `${registry.host}/${localImage}`;
   return [
     {
       id: 'login',
@@ -77,18 +63,15 @@ export function buildPushCommands(input: {
       command: `docker build -t ${repositoryName} .`,
     },
     {
-      id: 'import',
+      id: 'tag',
       description:
-        "The emulator's registry does not accept docker push. Save the image and import it into this repository through Playground:",
-      command: [
-        `docker save ${repositoryName}:${IMAGE_TAG} -o ${archive}`,
-        `${curl} --fail-with-body --data-binary "@${archive}" -H "Content-Type: ${ARCHIVE_CONTENT_TYPE}" "${importUrl(apiOrigin, repositoryName, IMAGE_TAG)}"`,
-      ].join('\n'),
+        'After the build completes, tag your image so you can push the image to this repository:',
+      command: `docker tag ${localImage} ${registryImage}`,
     },
     {
-      id: 'pull',
-      description: 'Pull the image from the repository to check it:',
-      command: `docker pull ${registry.host}/${repositoryName}:${IMAGE_TAG}`,
+      id: 'push',
+      description: 'Run the following command to push this image to your repository:',
+      command: `docker push ${registryImage}`,
     },
   ];
 }

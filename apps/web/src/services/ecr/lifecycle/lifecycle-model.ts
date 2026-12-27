@@ -3,6 +3,10 @@ import { EMPTY_VALUE } from '../../../config';
 export type LifecycleTagStatus = 'any' | 'untagged' | 'tagged';
 export type LifecycleCountType = 'sinceImagePushed' | 'imageCountMoreThan';
 
+/** The form makes rules that expire images. Archive rules come from the JSON or another tool. */
+export type LifecycleAction =
+  { type: 'expire' } | { type: 'transition'; targetStorageClass: string };
+
 /** One rule of the policy document, in the field names that ECR uses. */
 export interface LifecycleRule {
   rulePriority: number;
@@ -15,7 +19,7 @@ export interface LifecycleRule {
     countUnit?: 'days';
     countNumber: number;
   };
-  action: { type: 'expire' };
+  action: LifecycleAction;
 }
 
 export type ImageStatusId = 'any' | 'untagged' | 'prefix' | 'pattern';
@@ -28,6 +32,8 @@ export interface LifecycleRuleValues {
   tags: string;
   countType: LifecycleCountType;
   count: string;
+  /** Not in the form: an edit keeps what the rule does. */
+  action: LifecycleAction;
 }
 
 export type LifecycleRuleErrors = Partial<Record<'priority' | 'tags' | 'count', string>>;
@@ -75,6 +81,7 @@ export function newLifecycleRuleValues(rules: readonly LifecycleRule[]): Lifecyc
     tags: '',
     countType: 'sinceImagePushed',
     count: DEFAULT_COUNT,
+    action: { type: 'expire' },
   };
 }
 
@@ -92,6 +99,7 @@ export function toLifecycleRuleValues(rule: LifecycleRule): LifecycleRuleValues 
     tags: (selection.tagPatternList ?? selection.tagPrefixList ?? []).join(', '),
     countType: selection.countType,
     count: String(selection.countNumber),
+    action: rule.action,
   };
 }
 
@@ -175,7 +183,7 @@ export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
       ...(values.countType === 'sinceImagePushed' && { countUnit: 'days' as const }),
       countNumber: Number(values.count),
     },
-    action: { type: 'expire' },
+    action: values.action,
   };
 }
 

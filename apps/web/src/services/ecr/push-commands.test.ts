@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RegistryInfo } from './ecr-types';
-import { archiveFileName, buildPushCommands } from './push-commands';
+import { buildPushCommands } from './push-commands';
 
 const REGISTRY: RegistryInfo = {
   host: '127.0.0.1:9297',
@@ -16,7 +16,6 @@ function commandsFor(platform: 'unix' | 'windows', repositoryName = 'team/app') 
   const steps = buildPushCommands({
     registry: REGISTRY,
     repositoryName,
-    apiOrigin: 'http://localhost:5173',
     platform,
   });
   return Object.fromEntries(steps.map((step) => [step.id, step.command]));
@@ -51,33 +50,13 @@ describe('buildPushCommands', () => {
     );
   });
 
-  it('should save the image and import it through Playground instead of docker push', () => {
+  it('should build, tag and push to the emulator registry host', () => {
     // Act
-    const unix = commandsFor('unix');
-    const windows = commandsFor('windows');
+    const { build, tag, push } = commandsFor('unix');
 
     // Assert
-    expect(unix.import).toBe(
-      'docker save team/app:latest -o team-app.tar\n' +
-        'curl --fail-with-body --data-binary "@team-app.tar" -H "Content-Type: application/x-tar" ' +
-        '"http://localhost:5173/api/ecr/repositories/team%2Fapp/images/import?tag=latest"',
-    );
-    expect(windows.import).toContain('curl.exe --fail-with-body');
-    expect(Object.values(unix).join('\n')).not.toContain('docker push');
-  });
-
-  it('should build, then pull from the emulator registry host', () => {
-    // Act
-    const { build, pull } = commandsFor('unix', 'web');
-
-    // Assert
-    expect(build).toBe('docker build -t web .');
-    expect(pull).toBe('docker pull 127.0.0.1:9297/web:latest');
-  });
-});
-
-describe('archiveFileName', () => {
-  it('should replace the slashes of a namespaced name', () => {
-    expect(archiveFileName('team/sub/app')).toBe('team-sub-app.tar');
+    expect(build).toBe('docker build -t team/app .');
+    expect(tag).toBe('docker tag team/app:latest 127.0.0.1:9297/team/app:latest');
+    expect(push).toBe('docker push 127.0.0.1:9297/team/app:latest');
   });
 });
