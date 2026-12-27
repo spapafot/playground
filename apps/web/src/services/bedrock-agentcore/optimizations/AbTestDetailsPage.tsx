@@ -56,8 +56,8 @@ function Details({ test }: { test: AbTest }) {
           { label: 'Target path', value: test.targetPath ?? 'Every path' },
           { label: 'Created', value: formatDateTime(test.createdAt) },
           { label: 'Last updated', value: formatDateTime(test.updatedAt) },
-          { label: 'Started', value: formatDateTime(test.startedAt) },
-          { label: 'Stopped', value: formatDateTime(test.stoppedAt) },
+          { label: 'Start time', value: formatDateTime(test.startedAt) },
+          { label: 'Stop time', value: formatDateTime(test.stoppedAt) },
         ]}
       />
     </Container>
@@ -115,6 +115,7 @@ function VariantsTable({ test }: { test: AbTest }) {
           evaluationArn: evaluation.sharedArn ?? evaluation.treatmentArn,
         },
       ]}
+      wrapLines
       ariaLabels={{ tableLabel: 'Variants' }}
       header={<Header variant="h2">Variants</Header>}
       columnDefinitions={[
