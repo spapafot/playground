@@ -7,6 +7,7 @@ import Link from '@cloudscape-design/components/link';
 import Select from '@cloudscape-design/components/select';
 import { type FormEvent, useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications } from '../../../../shell/notifications';
 import { useSaveDataRetention } from '../customization-queries';
 import type { DataRetentionMode } from '../customization-types';
@@ -54,13 +55,15 @@ export function DataRetentionForm({ storedMode }: { storedMode: string | null })
               }
               description="Controls whether Amazon Bedrock retains data from inference requests for this account."
               actions={
-                <Button
-                  variant="primary"
-                  disabled={pickedMode === null || pickedMode === storedMode}
-                  loading={saveMode.isPending}
-                >
-                  Save
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    disabled={pickedMode === null || pickedMode === storedMode}
+                    loading={saveMode.isPending}
+                  >
+                    Save
+                  </Button>
+                </DoubleClickGuard>
               }
             >
               Data retention

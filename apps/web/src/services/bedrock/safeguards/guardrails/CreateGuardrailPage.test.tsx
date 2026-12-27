@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -151,6 +151,27 @@ describe('CreateGuardrailPage', () => {
         tags: { team: 'lc' },
       },
     ]);
+  });
+
+  it('should open the review step and create nothing for a double click on Next', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi();
+    renderApp(CREATE_PATH);
+    await typeName(user, 'lc-guardrail');
+    for (let step = 1; step < 7; step += 1) {
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    await screen.findByRole('heading', { level: 1, name: /Automated Reasoning/ });
+
+    // Act: the second click lands on the button that took the place of "Next"
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }), { detail: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Create guardrail' }), { detail: 2 });
+    await user.click(await screen.findByRole('button', { name: 'Create guardrail' }));
+
+    // Assert
+    expect(await screen.findByText('Guardrail lc-guardrail created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', GUARDRAILS_API)).toHaveLength(1);
   });
 
   it('should send the filters, topics, words, PII types and checks of every step', async () => {

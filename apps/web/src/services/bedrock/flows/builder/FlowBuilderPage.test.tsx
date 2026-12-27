@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  changedTwiceElsewhere,
+  doubleClickAroundAnswer,
+} from '../../components/bedrock-component-test-utils';
 import { DEFINITION, flow, FLOW_API, FLOW_PATH } from '../flow-test-data';
 import type { Flow, FlowDefinition } from '../flow-types';
 
@@ -235,6 +239,56 @@ describe('FlowBuilderPage', () => {
       loaded: { definition: FlowDefinition };
     }[];
     expect(bodies.map(({ loaded }) => loaded.definition)).toEqual([DEFINITION, theirs]);
+  });
+
+  it('should not save over a second change elsewhere with the end of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const theirs = (name: string) => ({
+      flow: flow({
+        definition: { ...DEFINITION, connections: [{ ...DEFINITION.connections![0]!, name }] },
+      }),
+    });
+    const fetchMock = mockApi(
+      changedTwiceElsewhere({
+        read: READ,
+        save: SAVE,
+        states: [{ flow: flow() }, theirs('TheirFirst'), theirs('TheirSecond')],
+        saved: { body: { flow: flow() } },
+      }),
+    );
+    renderApp(BUILDER_PATH);
+    const node = await openNode(user, 'FlowOutput');
+    fireEvent.change(node.getByRole('textbox', { name: 'Node name' }), {
+      target: { value: 'Finish' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/TheirFirst/);
+
+    // Act
+    await doubleClickAroundAnswer('Save', 'TheirSecond');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', FLOW_API)).toHaveLength(2);
+    expect(screen.getByText(/TheirSecond/)).toBeInTheDocument();
+  });
+
+  it('should save once for a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFlow(flow(), { [SAVE]: savesFlow() });
+    renderApp(BUILDER_PATH);
+    const node = await openNode(user, 'FlowOutput');
+    fireEvent.change(node.getByRole('textbox', { name: 'Node name' }), {
+      target: { value: 'Finish' },
+    });
+
+    // Act
+    await doubleClickAroundAnswer('Save', 'Flow lc-flow saved.');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', FLOW_API)).toHaveLength(1);
+    expect(screen.queryByText('The flow has no changes to save.')).not.toBeInTheDocument();
   });
 
   it('should run the saved flow and show its trace', async () => {

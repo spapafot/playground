@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -171,13 +172,15 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
                 loading={isFetching && !isPending}
                 onClick={() => void refetch()}
               />
-              <Button
-                disabled={!selected || !canStopSync(selected)}
-                loading={stopSync.isPending}
-                onClick={() => selected && stop(selected)}
-              >
-                Stop
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={!selected || !canStopSync(selected)}
+                  loading={stopSync.isPending}
+                  onClick={() => selected && stop(selected)}
+                >
+                  Stop
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >
@@ -388,14 +391,16 @@ export function DataSourceDetailsPage() {
                   Edit
                 </Button>
                 {hasSyncs(dataSource) && (
-                  <Button
-                    variant="primary"
-                    disabled={!isSyncable}
-                    loading={startSync.isPending}
-                    onClick={sync}
-                  >
-                    Sync
-                  </Button>
+                  <DoubleClickGuard>
+                    <Button
+                      variant="primary"
+                      disabled={!isSyncable}
+                      loading={startSync.isPending}
+                      onClick={sync}
+                    >
+                      Sync
+                    </Button>
+                  </DoubleClickGuard>
                 )}
               </SpaceBetween>
             )

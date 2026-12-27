@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { useNotifications } from '../../../../shell/notifications';
@@ -216,12 +217,16 @@ export function FlowBuilderForm({ opened, flow, test, layout, onSaved }: FlowBui
           <Button variant="link" onClick={() => navigate(flowPaths.flow(opened.id))}>
             Exit
           </Button>
-          <Button loading={updateFlow.isPending} onClick={() => save(false)}>
-            Save
-          </Button>
-          <Button variant="primary" disabled={updateFlow.isPending} onClick={() => save(true)}>
-            Save and exit
-          </Button>
+          <DoubleClickGuard>
+            <Button loading={updateFlow.isPending} onClick={() => save(false)}>
+              Save
+            </Button>
+          </DoubleClickGuard>
+          <DoubleClickGuard>
+            <Button variant="primary" disabled={updateFlow.isPending} onClick={() => save(true)}>
+              Save and exit
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
       }
     >

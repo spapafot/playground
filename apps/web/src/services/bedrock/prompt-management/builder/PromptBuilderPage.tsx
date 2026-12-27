@@ -10,6 +10,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { freshData } from '../../../../api/fresh-data';
 import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
@@ -193,9 +194,11 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
             >
               Create version
             </Button>
-            <Button variant="primary" loading={updatePrompt.isPending}>
-              Save draft
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={updatePrompt.isPending}>
+                Save draft
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         }
       >

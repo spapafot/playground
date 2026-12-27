@@ -5,6 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  changedTwiceElsewhere,
+  doubleClickAroundAnswer,
+} from '../../components/bedrock-component-test-utils';
+import {
   BUILDER_PATH,
   CLOCK_TOOL,
   emptyPrompt,
@@ -159,6 +163,48 @@ describe('PromptBuilderPage', () => {
       template: textTemplate('Mine'),
       loaded: { template: textTemplate('Changed elsewhere') },
     });
+  });
+
+  it('should not save over a second change elsewhere with the end of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      changedTwiceElsewhere({
+        read: READ,
+        save: SAVE,
+        states: [
+          { prompt: prompt() },
+          { prompt: withText('Their first text') },
+          { prompt: withText('Their second text') },
+        ],
+        saved: { body: { prompt: withText('Mine') } },
+      }),
+    );
+    renderApp(BUILDER_PATH);
+    await typeMessage('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/Their first text/);
+
+    // Act
+    await doubleClickAroundAnswer('Save draft', 'Their second text');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toHaveLength(2);
+    expect(screen.getByText(/Their second text/)).toBeInTheDocument();
+  });
+
+  it('should save once for a double click', async () => {
+    // Arrange
+    const fetchMock = mockPrompt(prompt(), { [SAVE]: { body: { prompt: withText('Mine') } } });
+    renderApp(BUILDER_PATH);
+    await typeMessage('Mine');
+
+    // Act
+    await doubleClickAroundAnswer('Save draft', 'Draft of lc-prompt saved.');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toHaveLength(1);
+    expect(screen.queryByText('The draft has no changes to save.')).not.toBeInTheDocument();
   });
 
   it('should name the stored settings that the second save replaces with those of the form', async () => {

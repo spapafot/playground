@@ -1,6 +1,7 @@
 import Button from '@cloudscape-design/components/button';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../../components/DoubleClickGuard';
 import { useReportError } from '../../../../../shell/notifications';
 import { type PolicyBuilds, SCENARIO_BUILD } from '../policy-builds';
 import { GenerateScenariosModal } from './GenerateScenariosModal';
@@ -29,14 +30,16 @@ export function GenerateScenariosButton({ policyId, builds, tests }: GenerateSce
 
   return (
     <>
-      <Button
-        disabled={builds.running.length > 0 && !isGenerating}
-        disabledReason={SCENARIOS_BLOCKED_REASON}
-        loading={scenarioBuild.isPending}
-        onClick={generate}
-      >
-        Generate
-      </Button>
+      <DoubleClickGuard>
+        <Button
+          disabled={builds.running.length > 0 && !isGenerating}
+          disabledReason={SCENARIOS_BLOCKED_REASON}
+          loading={scenarioBuild.isPending}
+          onClick={generate}
+        >
+          Generate
+        </Button>
+      </DoubleClickGuard>
       {openWorkflowId && (
         <GenerateScenariosModal
           policyId={policyId}

@@ -10,6 +10,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCount, formatLatency } from '../../catalog/catalog-format';
@@ -113,15 +114,17 @@ export function PromptTestPanel({ values, agentArn, test, checkPrompt }: PromptT
           <Header
             variant="h2"
             actions={
-              <Button
-                formAction="none"
-                loading={run.isPending}
-                disabled={runsOnAgent}
-                disabledReason="Playground runs prompts on models only."
-                onClick={runPrompt}
-              >
-                Run
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  formAction="none"
+                  loading={run.isPending}
+                  disabled={runsOnAgent}
+                  disabledReason="Playground runs prompts on models only."
+                  onClick={runPrompt}
+                >
+                  Run
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Test window

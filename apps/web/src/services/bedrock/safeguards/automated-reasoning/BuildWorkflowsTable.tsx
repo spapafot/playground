@@ -8,6 +8,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
@@ -112,13 +113,15 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
             description="A build checks the definition and makes its quality report. Tests run on a completed build. A policy can have two builds, whatever their status, so delete one to start a third."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  disabled={!current || !canCancelBuild(current.status)}
-                  loading={cancelBuild.isPending}
-                  onClick={cancel}
-                >
-                  Cancel
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    disabled={!current || !canCancelBuild(current.status)}
+                    loading={cancelBuild.isPending}
+                    onClick={cancel}
+                  >
+                    Cancel
+                  </Button>
+                </DoubleClickGuard>
                 <Button
                   disabled={!current || isBuildRunning(current.status)}
                   disabledReason={current && 'Wait until the build ends, or cancel it.'}

@@ -2,6 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStartBuildWorkflow } from '../safeguards-queries';
 import type { UnbuiltDefinition } from './policy-builds';
@@ -51,14 +52,16 @@ export function UnbuiltDefinitionAlert({
       type="warning"
       header={header}
       action={
-        <Button
-          disabled={isBuildRunning}
-          disabledReason="Another build is running."
-          loading={startBuild.isPending}
-          onClick={() => void build()}
-        >
-          Build definition
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            disabled={isBuildRunning}
+            disabledReason="Another build is running."
+            loading={startBuild.isPending}
+            onClick={() => void build()}
+          >
+            Build definition
+          </Button>
+        </DoubleClickGuard>
       }
     >
       {content}
