@@ -5,7 +5,7 @@ import {
   type SecretsManagerClient,
   UpdateSecretVersionStageCommand,
 } from '@aws-sdk/client-secrets-manager';
-import { fromJsonText, toJsonText } from '../shared/exact-json.js';
+import { parseWithNumberTexts } from '../shared/exact-json.js';
 import { assertLoadedState } from '../shared/loaded-state.js';
 import type { OnFailure } from '../shared/reported-rollback.js';
 
@@ -31,7 +31,7 @@ export interface RotationStrategyInput {
 /** The value of a secret for a database, which names its engine. Null for any other value. */
 function parseDatabaseValue(secretString: string | undefined): Record<string, unknown> | null {
   try {
-    const value = fromJsonText(secretString ?? '');
+    const value = parseWithNumberTexts(secretString ?? '');
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
     return 'engine' in value && typeof value.engine === 'string' ? { ...value } : null;
   } catch {
@@ -88,7 +88,7 @@ export async function saveRotationStrategy(
   if (adminSecretArn === null) delete value[ADMIN_SECRET_KEY];
   else value[ADMIN_SECRET_KEY] = adminSecretArn;
   const { VersionId } = await client.send(
-    new PutSecretValueCommand({ SecretId: secretId, SecretString: toJsonText(value) }),
+    new PutSecretValueCommand({ SecretId: secretId, SecretString: JSON.stringify(value) }),
   );
   onFailure(async () => {
     const labels = [

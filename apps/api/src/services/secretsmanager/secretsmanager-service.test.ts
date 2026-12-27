@@ -446,9 +446,11 @@ describe('createSecretsManagerService', () => {
       expect(JSON.parse(put?.args[0].input.SecretString ?? '')).toEqual(DATABASE);
     });
 
-    it('should keep a number of the value that a double cannot hold', async () => {
+    it('should keep every number of the value as it is written', async () => {
       // Arrange
-      currentValue('{"engine": "mysql", "accountNumber": 12345678901234567890}');
+      currentValue(
+        '{"engine": "mysql", "accountNumber": 12345678901234567890, "port": 3306.0, "weights": [1.50, 1e5, -0, 1e400]}',
+      );
 
       // Act
       await setStrategy(ADMIN_ARN);
@@ -456,7 +458,7 @@ describe('createSecretsManagerService', () => {
       // Assert
       const [put] = smMock.commandCalls(PutSecretValueCommand);
       expect(put?.args[0].input.SecretString).toBe(
-        `{"engine":"mysql","accountNumber":12345678901234567890,"masterarn":"${ADMIN_ARN}"}`,
+        `{"engine":"mysql","accountNumber":12345678901234567890,"port":3306.0,"weights":[1.50,1e5,-0,1e400],"masterarn":"${ADMIN_ARN}"}`,
       );
     });
 
