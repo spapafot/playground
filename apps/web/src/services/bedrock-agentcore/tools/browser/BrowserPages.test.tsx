@@ -229,7 +229,11 @@ describe('Browser pages', () => {
       // Assert
       expect(await screen.findByText('Browser lc_agentcore_tools_browser created.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toEqual([
-        { roleName: 'lc-new-role', recordingS3Uri: 's3://lc-recordings/sessions/' },
+        {
+          roleName: 'lc-new-role',
+          recordingS3Uri: 's3://lc-recordings/sessions/',
+          permissionId: expect.any(String),
+        },
       ]);
       expect(getRequestBodies(fetchMock, 'POST', API.browsers)).toEqual([
         {
