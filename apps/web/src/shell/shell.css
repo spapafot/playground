@@ -305,6 +305,7 @@
   flex: 0 0 175px;
   box-sizing: border-box;
   padding: 20px 0;
+  overflow-y: auto;
   background: var(--playground-color-background-page);
   border-right: 1px solid var(--playground-color-border);
 }
