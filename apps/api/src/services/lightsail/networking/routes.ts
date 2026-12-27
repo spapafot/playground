@@ -13,6 +13,7 @@ import {
   updateDistribution,
   updateDistributionBundle,
 } from './distributions-service.js';
+import { setIpAddressType } from './ip-address-types-service.js';
 import {
   attachInstances,
   attachTlsCertificate,
@@ -35,6 +36,7 @@ import {
   deleteCertificateQuerySchema,
   distributionBundleSchema,
   instanceNamesSchema,
+  ipAddressTypeSchema,
   loadBalancerAttributesSchema,
   updateDistributionSchema,
 } from './networking-schemas.js';
@@ -65,6 +67,14 @@ function loadBalancerRoutes(context: LightsailContext): Hono {
       await detachInstances(context, c.req.param('name'), [c.req.param('instanceName')]);
       return c.body(null, 204);
     })
+    .put(
+      '/load-balancers/:name/ip-address-type',
+      validate('json', ipAddressTypeSchema),
+      async (c) => {
+        await setIpAddressType(context, 'LoadBalancer', c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
     .patch(
       '/load-balancers/:name/attributes',
       validate('json', loadBalancerAttributesSchema),
@@ -128,6 +138,14 @@ function distributionRoutes(context: LightsailContext): Hono {
       await updateDistributionBundle(context, c.req.param('name'), c.req.valid('json').bundleId);
       return c.body(null, 204);
     })
+    .put(
+      '/distributions/:name/ip-address-type',
+      validate('json', ipAddressTypeSchema),
+      async (c) => {
+        await setIpAddressType(context, 'Distribution', c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
     .post('/distributions/:name/cache-reset', async (c) =>
       c.json({ cacheReset: await resetDistributionCache(context, c.req.param('name')) }, 201),
     )

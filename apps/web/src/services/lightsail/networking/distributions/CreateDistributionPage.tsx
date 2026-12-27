@@ -48,6 +48,7 @@ import {
   formatDistributionTransfer,
 } from '../networking-format';
 import { useCreateDistribution, useDistributions } from '../networking-queries';
+import type { IpAddressType } from '../networking-types';
 import { CachingFields } from './CachingFields';
 import { OriginFields } from './OriginFields';
 import { useSubmitOnce } from '../../components/use-submit-once';
@@ -57,8 +58,6 @@ const ORIGIN_TITLE = 'Choose your origin';
 const CACHING_TITLE = 'Choose your caching preset';
 const PLAN_TITLE = 'Choose your distribution plan';
 const DEFAULT_PRESET: CachingPresetId = 'cache-everything';
-
-type IpAddressType = 'dualstack' | 'ipv4';
 
 function sortedPlans(plans: readonly DistributionPlan[]): DistributionPlan[] {
   return plans.filter((plan) => plan.isActive).sort((first, second) => first.price - second.price);

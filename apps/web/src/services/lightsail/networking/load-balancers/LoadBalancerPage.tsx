@@ -15,6 +15,7 @@ import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { DeleteResourceTab } from '../../components/DeleteResourceTab';
+import { Ipv6NetworkingContainer } from '../../components/Ipv6NetworkingContainer';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
 import { ResourceTagsTab } from '../../components/ResourceTagsTab';
 import { formatLocation } from '../../lightsail-format';
@@ -26,7 +27,11 @@ import {
   formatProtocol,
   formatTargetCount,
 } from '../networking-format';
-import { useDeleteLoadBalancer, useLoadBalancer } from '../networking-queries';
+import {
+  useDeleteLoadBalancer,
+  useLoadBalancer,
+  useSetLoadBalancerIpAddressType,
+} from '../networking-queries';
 import type { LoadBalancerSummary } from '../networking-types';
 import { HealthChecksTab } from './HealthChecksTab';
 import { InboundTrafficTab } from './InboundTrafficTab';
@@ -34,7 +39,15 @@ import { SessionPersistenceTab } from './SessionPersistenceTab';
 import { TargetInstancesTab } from './TargetInstancesTab';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
 
-const TAB_IDS = ['targets', 'inbound', 'health', 'sessions', 'tags', 'delete'] as const;
+const TAB_IDS = [
+  'targets',
+  'inbound',
+  'health',
+  'sessions',
+  'networking',
+  'tags',
+  'delete',
+] as const;
 type LoadBalancerTabId = (typeof TAB_IDS)[number];
 const DEFAULT_TAB: LoadBalancerTabId = 'targets';
 
@@ -84,13 +97,14 @@ function LoadBalancerSummaryContainer({ loadBalancer }: { loadBalancer: LoadBala
 
 /**
  * The load balancer page (built without a capture): a summary, then the Target instances,
- * Inbound traffic, Health checks, Session persistence, Tags and Delete tabs in ?tab=.
+ * Inbound traffic, Health checks, Session persistence, Networking, Tags and Delete tabs in ?tab=.
  */
 export function LoadBalancerPage() {
   const { name = '' } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const deleteLoadBalancer = useDeleteLoadBalancer();
+  const setIpAddressType = useSetLoadBalancerIpAddressType();
   // Paused once the delete starts, so the invalidation does not refetch the deleted resource
   const loadBalancer = useLoadBalancer(
     name,
@@ -138,6 +152,18 @@ export function LoadBalancerPage() {
         id: 'sessions',
         label: 'Session persistence',
         content: <SessionPersistenceTab loadBalancer={data} />,
+      },
+      {
+        id: 'networking',
+        label: 'Networking',
+        content: (
+          <Ipv6NetworkingContainer
+            resourceType="load balancer"
+            resourceName={data.name}
+            ipAddressType={data.ipAddressType}
+            setIpAddressType={setIpAddressType}
+          />
+        ),
       },
       {
         id: 'tags',

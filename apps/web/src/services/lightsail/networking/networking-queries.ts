@@ -10,6 +10,7 @@ import type {
   CreateTlsCertificateInput,
   DistributionCacheReset,
   DistributionSummary,
+  IpAddressTypeChange,
   LoadBalancerAttributesInput,
   LoadBalancerSummary,
   LoadBalancerTlsCertificate,
@@ -163,6 +164,16 @@ export function useUpdateLoadBalancerAttributes(): UseMutationResult<
   return useLightsailMutation(networkingApi.updateAttributes, [lightsailQueryKeys.loadBalancers]);
 }
 
+export function useSetLoadBalancerIpAddressType(): UseMutationResult<
+  void,
+  ApiError,
+  IpAddressTypeChange
+> {
+  return useLightsailMutation(networkingApi.setLoadBalancerIpAddressType, [
+    lightsailQueryKeys.loadBalancers,
+  ]);
+}
+
 export function useCreateTlsCertificate(): UseMutationResult<
   LoadBalancerTlsCertificate,
   ApiError,
@@ -249,6 +260,16 @@ export function useUpdateDistribution(): UseMutationResult<
   { name: string; update: UpdateDistributionInput }
 > {
   return useLightsailMutation(networkingApi.updateDistribution, [lightsailQueryKeys.distributions]);
+}
+
+export function useSetDistributionIpAddressType(): UseMutationResult<
+  void,
+  ApiError,
+  IpAddressTypeChange
+> {
+  return useLightsailMutation(networkingApi.setDistributionIpAddressType, [
+    lightsailQueryKeys.distributions,
+  ]);
 }
 
 export function useUpdateDistributionBundle(): UseMutationResult<

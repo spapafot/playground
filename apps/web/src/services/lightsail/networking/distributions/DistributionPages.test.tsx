@@ -599,6 +599,27 @@ describe('DistributionPage', () => {
     expect(screen.queryByRole('button', { name: 'Attach web address' })).not.toBeInTheDocument();
   });
 
+  it('should turn off IPv6 networking', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ipAddressTypeApi = distributionApi(DISTRIBUTION_NAME, '/ip-address-type');
+    const fetchMock = mockApi(
+      pageRoutes(testDistribution(), { [`PUT ${ipAddressTypeApi}`]: { status: 204 } }),
+    );
+    renderApp(`${PAGE}?tab=networking`);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Turned off IPv6 networking for ${DISTRIBUTION_NAME}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', ipAddressTypeApi)).toEqual([
+      { ipAddressType: 'ipv4' },
+    ]);
+  });
+
   it('should change the plan, and lock it once it was changed', async () => {
     // Arrange
     const user = userEvent.setup();

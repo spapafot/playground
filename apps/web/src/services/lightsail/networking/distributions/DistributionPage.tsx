@@ -12,6 +12,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { DeleteResourceTab } from '../../components/DeleteResourceTab';
+import { Ipv6NetworkingContainer } from '../../components/Ipv6NetworkingContainer';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
 import { ResourceTagsTab } from '../../components/ResourceTagsTab';
 import { lightsailPaths, TAB_SEARCH_PARAM } from '../../lightsail-paths';
@@ -19,7 +20,11 @@ import { lightsailQueryKeys, useDistributionPlans } from '../../lightsail-querie
 import { toWebAddress } from '../../web-addresses/web-address-rules';
 import { formatCacheBehavior } from '../distribution-cache-model';
 import { formatDistributionPlan, formatOriginType } from '../networking-format';
-import { useDeleteDistribution, useDistribution } from '../networking-queries';
+import {
+  useDeleteDistribution,
+  useDistribution,
+  useSetDistributionIpAddressType,
+} from '../networking-queries';
 import type { DistributionSummary } from '../networking-types';
 import { CachingTab } from './CachingTab';
 import { ChangePlanTab } from './ChangePlanTab';
@@ -28,7 +33,16 @@ import { GeneralTab } from './GeneralTab';
 import { OriginTab } from './OriginTab';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
 
-const TAB_IDS = ['general', 'origin', 'caching', 'domains', 'plan', 'tags', 'delete'] as const;
+const TAB_IDS = [
+  'general',
+  'origin',
+  'caching',
+  'domains',
+  'networking',
+  'plan',
+  'tags',
+  'delete',
+] as const;
 type DistributionTabId = (typeof TAB_IDS)[number];
 const DEFAULT_TAB: DistributionTabId = 'general';
 
@@ -80,13 +94,14 @@ function DistributionSummaryContainer({ distribution }: { distribution: Distribu
 
 /**
  * The distribution page (built without a capture): a summary, then the General, Origin,
- * Caching, Domains, Change plan, Tags and Delete tabs in ?tab=.
+ * Caching, Domains, Networking, Change plan, Tags and Delete tabs in ?tab=.
  */
 export function DistributionPage() {
   const { name = '' } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const deleteDistribution = useDeleteDistribution();
+  const setIpAddressType = useSetDistributionIpAddressType();
   // Paused once the delete starts, so the invalidation does not refetch the deleted resource
   const distribution = useDistribution(
     name,
@@ -123,6 +138,18 @@ export function DistributionPage() {
       { id: 'origin', label: 'Origin', content: <OriginTab distribution={data} /> },
       { id: 'caching', label: 'Caching', content: <CachingTab distribution={data} /> },
       { id: 'domains', label: 'Domains', content: <DomainsTab distribution={data} /> },
+      {
+        id: 'networking',
+        label: 'Networking',
+        content: (
+          <Ipv6NetworkingContainer
+            resourceType="distribution"
+            resourceName={data.name}
+            ipAddressType={data.ipAddressType}
+            setIpAddressType={setIpAddressType}
+          />
+        ),
+      },
       { id: 'plan', label: 'Change plan', content: <ChangePlanTab distribution={data} /> },
       {
         id: 'tags',

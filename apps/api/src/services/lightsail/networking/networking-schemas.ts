@@ -53,7 +53,8 @@ export const FORWARDABLE_HEADERS = [
   'Referer',
 ] as const;
 export const ORIGIN_PROTOCOL_POLICIES = ['http-only', 'https-only'] as const;
-export const DISTRIBUTION_IP_ADDRESS_TYPES = ['dualstack', 'ipv4'] as const;
+/** With IPv6 or without it, for a distribution or a load balancer. */
+export const IP_ADDRESS_TYPES = ['dualstack', 'ipv4'] as const;
 
 const instancePortSchema = z.number().int().min(1).max(MAX_PORT);
 
@@ -90,7 +91,7 @@ export const createLoadBalancerSchema = z.object({
   healthCheckPath: healthCheckPathSchema.default('/'),
   /** A certificate requested with the load balancer; it is ISSUED within a second. */
   certificate: createTlsCertificateSchema.omit({ tags: true }).optional(),
-  ipAddressType: z.enum(['dualstack', 'ipv4']).optional(),
+  ipAddressType: z.enum(IP_ADDRESS_TYPES).optional(),
   tags: tagsInputSchema.default([]),
 });
 
@@ -218,7 +219,7 @@ export const createDistributionSchema = z.object({
   cacheBehaviorSettings: cacheSettingsSchema.optional(),
   cacheBehaviors: cacheBehaviorsSchema.default([]),
   bundleId: z.string().min(1),
-  ipAddressType: z.enum(DISTRIBUTION_IP_ADDRESS_TYPES).optional(),
+  ipAddressType: z.enum(IP_ADDRESS_TYPES).optional(),
   /** A new web address to attach to the distribution. */
   webAddressName: webAddressNameSchema.optional(),
   tags: tagsInputSchema.default([]),
@@ -250,12 +251,15 @@ export const updateDistributionSchema = z
     { message: 'Change the origin, the cache behavior, the cache settings or isEnabled' },
   );
 
+export const ipAddressTypeSchema = z.object({ ipAddressType: z.enum(IP_ADDRESS_TYPES) });
+
 export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
 
 export const attachDistributionCertificateSchema = z.object({
   certificateName: resourceNameSchema,
 });
 
+export type IpAddressTypeInput = z.infer<typeof ipAddressTypeSchema>;
 export type CreateTlsCertificateInput = z.infer<typeof createTlsCertificateSchema>;
 export type CreateLoadBalancerInput = z.infer<typeof createLoadBalancerSchema>;
 export type LoadBalancerAttributesInput = z.infer<typeof loadBalancerAttributesSchema>;

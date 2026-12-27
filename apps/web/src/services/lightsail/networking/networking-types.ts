@@ -101,10 +101,16 @@ export interface LoadBalancerAttributesInput {
   loaded?: LoadBalancerSummary['configurationOptions'];
 }
 
+/** With IPv6 or without it. */
+export type IpAddressType = 'dualstack' | 'ipv4';
+export interface IpAddressTypeChange {
+  name: string;
+  ipAddressType: IpAddressType;
+}
+
 export type CacheBehavior = 'cache' | 'dont-cache';
 export type ForwardOption = 'none' | 'allow-list' | 'all';
 export type OriginProtocolPolicy = 'http-only' | 'https-only';
-/** The origin types Playground offers (the emulator also takes container services). */
 export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer' | 'ContainerService';
 
 export interface DistributionOrigin {
@@ -197,7 +203,7 @@ export interface CreateDistributionInput extends CachingInput {
   distributionName: string;
   origin: OriginInput;
   bundleId: string;
-  ipAddressType: 'dualstack' | 'ipv4';
+  ipAddressType: IpAddressType;
   /** A new web address to attach to the distribution. */
   webAddressName?: string;
   tags: LightsailTagInput[];

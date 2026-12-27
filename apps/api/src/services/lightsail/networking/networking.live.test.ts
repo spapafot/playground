@@ -129,13 +129,17 @@ describeLive('Lightsail networking against the emulator', () => {
     const attached = await send(`/load-balancers/${loadBalancerName}/instances`, 'POST', {
       instanceNames: [instanceName],
     });
+    const ipv6Off = await send(`/load-balancers/${loadBalancerName}/ip-address-type`, 'PUT', {
+      ipAddressType: 'ipv4',
+    });
     const withTarget = await waitFor(
       () => getLoadBalancer(loadBalancerName),
       (loadBalancer) => loadBalancer.instanceHealthSummary.length > 0,
     );
 
     // Assert
-    expect(attached.status).toBe(204);
+    expect([attached.status, ipv6Off.status]).toEqual([204, 204]);
+    expect(withTarget.ipAddressType).toBe('ipv4');
     expect(withTarget.instanceHealthSummary).toEqual([
       { instanceName, health: 'initial', reason: 'Lb.RegistrationInProgress' },
     ]);
@@ -434,6 +438,9 @@ describeLive('Lightsail networking against the emulator', () => {
     const disabled = await send(`/distributions/${distributionName}`, 'PATCH', {
       isEnabled: false,
     });
+    const ipv6On = await send(`/distributions/${distributionName}/ip-address-type`, 'PUT', {
+      ipAddressType: 'dualstack',
+    });
     const afterDisable = await waitFor(
       () => getDistribution(distributionName),
       (distribution) => distribution.status === 'Deployed',
@@ -442,7 +449,8 @@ describeLive('Lightsail networking against the emulator', () => {
     // Assert
     expect(missingCertificate.status).toBe(404);
     expect(disabled.status).toBe(204);
-    expect(afterDisable.isEnabled).toBe(false);
+    expect(ipv6On.status).toBe(204);
+    expect(afterDisable).toMatchObject({ isEnabled: false, ipAddressType: 'dualstack' });
 
     // Act
     const deleted = await send(`/distributions/${distributionName}`, 'DELETE');

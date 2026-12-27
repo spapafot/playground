@@ -7,6 +7,7 @@ import type {
   CreateTlsCertificateInput,
   DistributionCacheReset,
   DistributionSummary,
+  IpAddressTypeChange,
   LoadBalancerAttributesInput,
   LoadBalancerSummary,
   LoadBalancerTlsCertificate,
@@ -162,6 +163,18 @@ export const networkingApi = {
     update: UpdateDistributionInput;
   }): Promise<void> => {
     await request<void>(distributionPath(name), { method: 'PATCH', body: update });
+  },
+  setDistributionIpAddressType: async ({ name, ipAddressType }: IpAddressTypeChange) => {
+    await request<void>(distributionPath(name, '/ip-address-type'), {
+      method: 'PUT',
+      body: { ipAddressType },
+    });
+  },
+  setLoadBalancerIpAddressType: async ({ name, ipAddressType }: IpAddressTypeChange) => {
+    await request<void>(loadBalancerPath(name, '/ip-address-type'), {
+      method: 'PUT',
+      body: { ipAddressType },
+    });
   },
   updateDistributionBundle: async ({
     name,

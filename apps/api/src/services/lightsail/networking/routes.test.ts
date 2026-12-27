@@ -15,6 +15,7 @@ import {
   GetLoadBalancerTlsPoliciesCommand,
   LightsailClient,
   ResetDistributionCacheCommand,
+  SetIpAddressTypeCommand,
   UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
   UpdateLoadBalancerAttributeCommand,
@@ -518,6 +519,42 @@ describe('Lightsail networking routes', () => {
         '/distributions/lc-ls-net-cdn/certificate',
         'POST',
         {},
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('IPv6 networking', () => {
+    it.each([
+      ['/distributions/lc-ls-net-cdn', 'Distribution', 'lc-ls-net-cdn'],
+      ['/load-balancers/lc-ls-net-lb', 'LoadBalancer', 'lc-ls-net-lb'],
+    ])('should set the IP address type of %s', async (path, resourceType, resourceName) => {
+      // Arrange
+      lightsailMock.on(SetIpAddressTypeCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes(), `${path}/ip-address-type`, 'PUT', {
+        ipAddressType: 'ipv4',
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(lightsailMock.commandCalls(SetIpAddressTypeCommand)[0]?.args[0].input).toEqual({
+        resourceType,
+        resourceName,
+        ipAddressType: 'ipv4',
+      });
+    });
+
+    it('should refuse a distribution without IPv4', async () => {
+      // Act
+      const response = await callRoute(
+        routes(),
+        '/distributions/lc-ls-net-cdn/ip-address-type',
+        'PUT',
+        { ipAddressType: 'ipv6' },
       );
 
       // Assert
