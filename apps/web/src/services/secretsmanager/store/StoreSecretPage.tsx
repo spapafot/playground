@@ -2,7 +2,6 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { RotationFields } from '../components/RotationFields';
 import { validateRotationDraft } from '../rotation-form';
@@ -194,17 +193,15 @@ export function StoreSecretPage() {
   ];
 
   return (
-    <DoubleClickGuard active={activeStepIndex === STEP_INDEX.review}>
-      <Wizard
-        steps={steps}
-        activeStepIndex={activeStepIndex}
-        i18nStrings={I18N_STRINGS}
-        submitButtonText="Store"
-        isLoadingNextStep={store.isPending}
-        onNavigate={({ detail }) => navigateTo(detail)}
-        onCancel={() => navigate(secretsManagerPaths.secrets)}
-        onSubmit={submit}
-      />
-    </DoubleClickGuard>
+    <Wizard
+      steps={steps}
+      activeStepIndex={activeStepIndex}
+      i18nStrings={I18N_STRINGS}
+      submitButtonText="Store"
+      isLoadingNextStep={store.isPending}
+      onNavigate={({ detail }) => navigateTo(detail)}
+      onCancel={() => navigate(secretsManagerPaths.secrets)}
+      onSubmit={submit}
+    />
   );
 }
