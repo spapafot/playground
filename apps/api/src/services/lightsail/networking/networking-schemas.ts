@@ -246,6 +246,8 @@ const loadedDistributionSchema = z.object({
 export const updateDistributionSchema = z
   .object({
     origin: originSchema.optional(),
+    /** Sent with an origin that isn't a bucket when private origin access is on. */
+    isPrivateAccessEnabled: z.literal(false).optional(),
     defaultCacheBehavior: cacheBehaviorSchema.optional(),
     /** With `loaded` only the settings to change: the others stay. Without it, all of them. */
     cacheBehaviorSettings: cacheSettingsSchema.optional(),

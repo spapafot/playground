@@ -493,9 +493,15 @@ describeLive('Lightsail networking against the emulator', () => {
       }),
       await send(path, 'PATCH', { isEnabled: false }),
     ].map((response) => response.status);
+    const withPrivateAccess = await getDistribution(distributionName);
     const stale = await send(`${path}/error-responses/404`, 'PUT', {
       errorResponse: page,
       loaded: null,
+    });
+    const toInstance = await send(path, 'PATCH', {
+      origin: { name: instanceName, protocolPolicy: 'http-only' },
+      isPrivateAccessEnabled: false,
+      loaded: { origin: withPrivateAccess.origin },
     });
     const changed = await getDistribution(distributionName);
     await send(`${path}/error-responses/404`, 'DELETE');
@@ -512,7 +518,9 @@ describeLive('Lightsail networking against the emulator', () => {
     };
     expect(statuses).toEqual([204, 204, 204, 204]);
     expect(stale.status).toBe(409);
-    expect(changed.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(withPrivateAccess.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(toInstance.status).toBe(204);
+    expect(changed.origin).toMatchObject({ name: instanceName, isPrivateAccessEnabled: false });
     expect(changed.errorResponses).toEqual([page, defaultPage]);
     expect(afterDelete.errorResponses).toEqual([defaultPage]);
   });

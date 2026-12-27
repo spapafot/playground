@@ -322,6 +322,8 @@ export interface DistributionPlanChange {
 
 export interface UpdateDistributionInput {
   origin?: OriginInput;
+  /** Sent with an origin that isn't a bucket when private origin access is on. */
+  isPrivateAccessEnabled?: false;
   defaultCacheBehavior?: { behavior: CacheBehavior };
   /** Only the settings to change. */
   cacheBehaviorSettings?: Partial<CacheSettingsInput>;
