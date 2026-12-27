@@ -254,6 +254,10 @@ describe('StoreSecretPage', () => {
       const fetchMock = mockWizardApi();
       renderApp(STORE_PATH);
       await chooseSecretType(user, 'Credentials for other database');
+      expect(screen.getByRole('link', { name: /^Add new key/ })).toHaveAttribute(
+        'href',
+        '/kms/keys',
+      );
       await enterCredentials(user);
       await user.click(screen.getByRole('radio', { name: 'PostgreSQL' }));
       await user.type(screen.getByLabelText('Server address'), 'db.internal');
