@@ -34,7 +34,6 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportFailure = useReportUpdateFailure(`harness ${harness.name}`);
-  const updateHarness = useUpdateHarness(harness.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const {
     state: opened,
@@ -48,6 +47,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
     reapply: reapplyHarnessEdits,
     describe: describeHarness,
   });
+  const updateHarness = useUpdateHarness(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateHarnessChanges(values, firstOpened);
   const detailsPath = harnessPaths.harness(harness.id);

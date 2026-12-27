@@ -30,7 +30,7 @@ export const SKILLS: HarnessSkill[] = [
   { type: 'AWS', paths: ['core-skills/*', 'more, skills/*'] },
 ];
 
-const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
+export const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
 
 /** One of each target. */
 export const HOOKS: HarnessHook[] = [

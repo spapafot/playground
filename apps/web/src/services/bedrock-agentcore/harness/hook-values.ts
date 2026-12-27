@@ -6,8 +6,6 @@ import type {
   HookDecision,
 } from './harness-types';
 
-export type HookTargetType = HarnessHookTarget['type'];
-
 export const HOOK_EVENT_LABELS: Record<HarnessHookEvent, string> = {
   BEFORE_INVOCATION: 'Before an invocation',
   AFTER_INVOCATION: 'After an invocation',
@@ -15,7 +13,7 @@ export const HOOK_EVENT_LABELS: Record<HarnessHookEvent, string> = {
   AFTER_TOOL_CALL: 'After a tool call',
 };
 
-export const HOOK_TARGET_LABELS: Record<HookTargetType, string> = {
+export const HOOK_TARGET_LABELS: Record<HarnessHookTarget['type'], string> = {
   LAMBDA: 'Lambda function',
   SNS: 'SNS topic',
   EVENT_BRIDGE: 'EventBridge event bus',
@@ -37,59 +35,50 @@ const MAX_TIMEOUT_SECONDS = 900;
 const DEFAULT_TIMEOUT_SECONDS = 60;
 const DEFAULT_FAILURE_MODE: HookDecision = 'deny';
 
-const ARN_PATTERNS: Record<HookTargetType, RegExp> = {
-  LAMBDA: /^arn:aws[^:]*:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/,
-  SNS: /^arn:aws[^:]*:sns:[a-z0-9-]+:[0-9]{12}:.+$/,
-  EVENT_BRIDGE: /^arn:aws[^:]*:events:[a-z0-9-]+:[0-9]{12}:event-bus\/.+$/,
-};
-
-const ARN_ERRORS: Record<HookTargetType, string> = {
-  LAMBDA: 'Choose a function or enter its ARN.',
-  SNS: 'Choose a topic or enter its ARN.',
-  EVENT_BRIDGE: 'Choose an event bus or enter its ARN.',
-};
+const FUNCTION_ARN_PATTERN = /^arn:aws[^:]*:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/;
 
 export interface HookValues {
   name: string;
   event: HarnessHookEvent;
-  targetType: HookTargetType;
-  arn: string;
-  /** In seconds, for a Lambda function. */
+  functionArn: string;
+  /** In seconds. */
   timeout: string;
-  /** For a Lambda function. */
   failureMode: HookDecision;
+  /** A stored hook of a topic or an event bus, which the form keeps as it is. */
+  kept: HarnessHook | null;
 }
 
-export type HookErrors = Partial<Record<'name' | 'arn' | 'timeout', string>>;
+export type HookErrors = Partial<Record<'name' | 'functionArn' | 'timeout', string>>;
 
 export const NEW_HOOK: HookValues = {
   name: '',
   event: 'BEFORE_INVOCATION',
-  targetType: 'LAMBDA',
-  arn: '',
+  functionArn: '',
   timeout: String(DEFAULT_TIMEOUT_SECONDS),
   failureMode: DEFAULT_FAILURE_MODE,
+  kept: null,
 };
 
-export function hookValues({ name, event, target }: HarnessHook): HookValues {
-  const values = { ...NEW_HOOK, name, event, targetType: target.type, arn: target.arn };
-  if (target.type !== 'LAMBDA') return values;
+export function hookValues(hook: HarnessHook): HookValues {
+  const { name, event, target } = hook;
+  if (target.type !== 'LAMBDA') return { ...NEW_HOOK, name, event, kept: hook };
   return {
-    ...values,
+    name,
+    event,
+    functionArn: target.arn,
     timeout: String(target.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS),
     failureMode: target.failureMode ?? DEFAULT_FAILURE_MODE,
+    kept: null,
   };
 }
 
 export function toHook(values: HookValues): HarnessHook {
-  const { name, event, targetType, arn, timeout, failureMode } = values;
+  const { name, event, functionArn, timeout, failureMode, kept } = values;
+  if (kept) return kept;
   return {
     name,
     event,
-    target:
-      targetType === 'LAMBDA'
-        ? { type: targetType, arn, timeoutSeconds: Number(timeout), failureMode }
-        : { type: targetType, arn },
+    target: { type: 'LAMBDA', arn: functionArn, timeoutSeconds: Number(timeout), failureMode },
   };
 }
 
@@ -100,8 +89,7 @@ function nameError({ name }: HookValues, hooks: readonly HookValues[]): string |
   return hasOwnName ? undefined : 'Another hook has this name.';
 }
 
-function timeoutError({ targetType, timeout }: HookValues): string | undefined {
-  if (targetType !== 'LAMBDA') return undefined;
+function timeoutError({ timeout }: HookValues): string | undefined {
   const seconds = WHOLE_NUMBER_PATTERN.test(timeout) ? Number(timeout) : 0;
   return seconds >= 1 && seconds <= MAX_TIMEOUT_SECONDS
     ? undefined
@@ -114,10 +102,12 @@ export function validateHooks(
   stored: readonly HookValues[] = [],
 ): HookErrors[] | undefined {
   const errors = hooks.map((hook) => {
-    if (stored.some((other) => isSameValue(other, hook))) return {};
+    if (hook.kept || stored.some((other) => isSameValue(other, hook))) return {};
     return {
       name: nameError(hook, hooks),
-      arn: ARN_PATTERNS[hook.targetType].test(hook.arn) ? undefined : ARN_ERRORS[hook.targetType],
+      functionArn: FUNCTION_ARN_PATTERN.test(hook.functionArn)
+        ? undefined
+        : 'Choose a function or enter its ARN.',
       timeout: timeoutError(hook),
     };
   });

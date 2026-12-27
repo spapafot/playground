@@ -12,9 +12,16 @@ import {
   validateHarness,
   validateHarnessChanges,
 } from './harness-form';
-import { createHarness, HOOKS, MEMORY_ARN, MODEL_ID, SKILLS } from './harness-test-data';
-import type { Harness, HarnessSkill } from './harness-types';
-import { NEW_HOOK } from './hook-values';
+import {
+  createHarness,
+  FUNCTION_ARN,
+  HOOKS,
+  MEMORY_ARN,
+  MODEL_ID,
+  SKILLS,
+} from './harness-test-data';
+import type { Harness, HarnessHook, HarnessSkill } from './harness-types';
+import { hookValues, NEW_HOOK } from './hook-values';
 import { NEW_SKILL } from './skill-values';
 
 const VPC = { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] };
@@ -69,34 +76,25 @@ describe('harness form', () => {
       ...newHarnessValues(''),
       skills: [
         NEW_SKILL,
-        { ...NEW_SKILL, type: 'GIT', url: 'http://git.example.com', credentialArn: 'key' },
-        { ...NEW_SKILL, type: 'PATH' },
-        { ...NEW_SKILL, type: 'AWS' },
-        { ...NEW_SKILL, type: 'AWS', awsPaths: 'core?' },
+        { ...NEW_SKILL, uri: 's3://Not_a_bucket/' },
+        { ...NEW_SKILL, uri: 's3://lc-skills/sum/' },
+        { uri: '', kept: { type: 'PATH', path: '' } },
       ],
       hooks: [
-        { ...NEW_HOOK, name: 'guard', arn: HOOKS[0]?.target.arn ?? '' },
-        { ...NEW_HOOK, name: 'guard', targetType: 'SNS', arn: HOOKS[0]?.target.arn ?? '' },
-        { ...NEW_HOOK, name: 'a b', timeout: '901' },
+        hookValues(HOOKS[1] as HarnessHook),
+        { ...NEW_HOOK, name: 'log', functionArn: FUNCTION_ARN },
+        { ...NEW_HOOK, name: 'a b', functionArn: 'lc-guard', timeout: '901' },
       ],
       network: { mode: 'VPC', vpcId: '', subnetIds: [], securityGroupIds: [] },
     });
-    expect(errors.skills).toEqual([
-      { uri: expect.stringContaining('Enter an S3 URI') },
-      {
-        url: expect.stringContaining('Enter an https:// URL'),
-        credentialArn: 'Choose an API key or enter its ARN.',
-      },
-      { path: 'Enter a path.' },
-      {},
-      { awsPaths: 'Use only an asterisk (*) as a wildcard.' },
-    ]);
+    const uri = expect.stringContaining('Enter an S3 URI');
+    expect(errors.skills).toEqual([{ uri }, { uri }, {}, {}]);
     expect(errors.hooks).toEqual([
-      { name: 'Another hook has this name.', arn: undefined, timeout: undefined },
-      { name: 'Another hook has this name.', arn: 'Choose a topic or enter its ARN.' },
+      {},
+      { name: 'Another hook has this name.' },
       {
         name: expect.stringContaining('Up to 64 characters.'),
-        arn: 'Choose a function or enter its ARN.',
+        functionArn: 'Choose a function or enter its ARN.',
         timeout: 'Enter a whole number from 1 to 900.',
       },
     ]);
@@ -104,9 +102,12 @@ describe('harness form', () => {
   });
 
   it('should check only the skills and hooks that the user changed', () => {
-    const skills: HarnessSkill[] = [{ type: 'PATH', path: '' }];
+    const skills: HarnessSkill[] = [{ type: 'S3', uri: 's3://Old_bucket' }];
     const opened = harnessValuesFrom(createHarness({ skills, hooks: HOOKS }));
-    const withOther = { ...opened, skills: [...opened.skills, { ...NEW_SKILL, uri: 's3://a/b/' }] };
+    const withOther = {
+      ...opened,
+      skills: [...opened.skills, { ...NEW_SKILL, uri: 's3://lc-skills/b/' }],
+    };
     expect(validateHarnessChanges(withOther, opened).skills).toBeUndefined();
     const wrong = { ...opened, skills: [...opened.skills, NEW_SKILL] };
     expect(validateHarnessChanges(wrong, opened).skills?.map(({ uri }) => Boolean(uri))).toEqual([
@@ -163,7 +164,7 @@ describe('harness form', () => {
       },
       {
         label: 'Hooks',
-        text: `guard: Before an invocation, Lambda function ${HOOKS[0]?.target.arn}, 5 seconds, Allow the step`,
+        text: `guard: Before an invocation, Lambda function ${FUNCTION_ARN}, 5 seconds, Allow the step`,
       },
       { label: 'Subnets', text: 'subnet-2' },
       { label: 'Security groups', text: 'sg-2' },

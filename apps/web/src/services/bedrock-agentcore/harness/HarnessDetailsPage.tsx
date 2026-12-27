@@ -131,7 +131,18 @@ function SkillsTable({ skills }: { skills: HarnessSkill[] }) {
       variant="container"
       wrapLines
       ariaLabels={{ tableLabel: 'Skills' }}
-      header={<Header counter={`(${skills.length})`}>Skills</Header>}
+      header={
+        <Header
+          counter={`(${skills.length})`}
+          description={
+            skills.some(({ type }) => type !== 'S3')
+              ? 'The emulator reads only the skills in Amazon S3.'
+              : undefined
+          }
+        >
+          Skills
+        </Header>
+      }
       empty={<EmptyState title="No skills" description="This harness has no skills." />}
       columnDefinitions={[
         { id: 'source', header: 'Source', cell: ({ type }) => SKILL_TYPE_LABELS[type] },
@@ -153,7 +164,18 @@ function HooksTable({ hooks }: { hooks: HarnessHook[] }) {
       variant="container"
       wrapLines
       ariaLabels={{ tableLabel: 'Hooks' }}
-      header={<Header counter={`(${hooks.length})`}>Hooks</Header>}
+      header={
+        <Header
+          counter={`(${hooks.length})`}
+          description={
+            hooks.some(({ target }) => target.type !== 'LAMBDA')
+              ? 'The emulator sends nothing to SNS topics and EventBridge event buses.'
+              : undefined
+          }
+        >
+          Hooks
+        </Header>
+      }
       empty={<EmptyState title="No hooks" description="This harness has no hooks." />}
       columnDefinitions={[
         { id: 'name', header: 'Name', cell: ({ name }) => name, isRowHeader: true },

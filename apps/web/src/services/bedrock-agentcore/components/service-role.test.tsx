@@ -28,8 +28,8 @@ interface Save {
 const FORMS: [string, () => Save, object][] = [
   ['Deploy agent', useCreateAgentRuntime, { role }],
   ['Update agent', () => useUpdateAgentRuntime('id'), { role }],
-  ['Create harness', useCreateHarness, { role }],
-  ['Edit harness', () => useUpdateHarness('id'), { role }],
+  ['Create harness', useCreateHarness, { role, skills: [] }],
+  ['Edit harness', () => useUpdateHarness({ id: 'id', skills: [] }), { role }],
   ['Create gateway', useCreateGateway, { role }],
   ['Edit gateway', () => useUpdateGateway('id'), { role }],
   ['Create browser', useCreateBrowser, { role }],

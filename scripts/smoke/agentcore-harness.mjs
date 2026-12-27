@@ -9,9 +9,18 @@ const harnessName = `lc_ac_smoke_${suffix.replace('-', '_')}`;
 const roleName = `lc-ac-smoke-${suffix}`;
 const MODEL_ID = 'amazon.nova-micro-v1:0';
 const MISSING_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-ac-smoke-${suffix}`;
+const bucketName = `lc-ac-smoke-${suffix}`;
+const SKILL_URI = `s3://${bucketName}/sum/`;
 const AGENTS_PATH = '/bedrock-agentcore/agents';
 
+/** A skill that the harness can only read with the permission of its new role. */
+async function createSkill() {
+  await api('POST', '/s3/buckets', { name: bucketName });
+  await api('PUT', `/s3/buckets/${bucketName}/object?key=sum%2FSKILL.md`);
+}
+
 async function walk({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
+  await createSkill();
   log('Create a harness');
   await openPage('/bedrock-agentcore/harnesses/create');
   await page.getByPlaceholder('Enter harness name').fill(harnessName);
@@ -22,9 +31,8 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('option', { name: /Code interpreter.*AWS built-in/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add skill' }).click();
-  await page.getByRole('button', { name: /^Source/ }).click();
-  await page.getByRole('option', { name: 'Path in the runtime' }).click();
-  await page.getByRole('textbox', { name: 'Path', exact: true }).fill('/opt/skills/sum');
+  await page.getByRole('textbox', { name: 'S3 URI of skill 1' }).fill(SKILL_URI);
+  await expectText(/^The new service role gets permission to read it/);
   await page.getByRole('button', { name: 'Add hook' }).click();
   await page.getByPlaceholder('Enter hook name').fill('guard');
   // The function is missing, so what the hook does without a decision counts
@@ -39,12 +47,13 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('heading', { level: 1, name: harnessName }).waitFor();
   await expectText(MODEL_ID);
   await page.getByRole('row', { name: /code_interpreter/ }).waitFor();
-  await page.getByRole('row', { name: /Path in the runtime \/opt\/skills\/sum/ }).waitFor();
+  await page.getByRole('row', { name: `Amazon S3 ${SKILL_URI}` }).waitFor();
   await page.getByRole('row', { name: /^guard Before an invocation Lambda function/ }).waitFor();
   await screenshot('details');
 
   log('Change its limits and move it into a VPC');
   await page.getByRole('button', { name: 'Edit' }).click();
+  await expectText(/^The service role needs s3:GetObject on arn:aws:s3:::/);
   await page.getByRole('radio', { name: /^VPC/ }).check();
   await page.getByRole('button', { name: /^VPC/ }).click();
   await page.getByRole('option').first().click();
@@ -95,6 +104,8 @@ async function cleanUp() {
     await api('DELETE', `/bedrock-agentcore/harnesses/${id}?withManagedMemory=true`);
   }
   await api('DELETE', `/iam/roles/${roleName}`);
+  await api('POST', `/s3/buckets/${bucketName}/empty`);
+  await api('DELETE', `/s3/buckets/${bucketName}`);
 }
 
 await runSmoke({

@@ -13,13 +13,20 @@ interface NetworkFieldsProps {
   errors: VpcErrors | null;
   /** What runs in the network, for example "agent runtime". */
   subject: string;
+  description?: string;
 }
 
 /** Built without a capture: the network mode and, for a VPC, its subnets and security groups. */
-export function NetworkFields({ values, onChange, errors, subject }: NetworkFieldsProps) {
+export function NetworkFields({
+  values,
+  onChange,
+  errors,
+  subject,
+  description,
+}: NetworkFieldsProps) {
   return (
     <SpaceBetween size="l">
-      <FormField label="Network mode">
+      <FormField label="Network mode" description={description}>
         <RadioGroup
           value={values.mode}
           items={[

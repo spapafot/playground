@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { NETWORK_ROUTES, SECURITY_GROUP_ID, SUBNET_ID } from '../runtime/runtime-test-data';
-import { SERVICE_ROLES } from '../tools/tools-test-data';
+import { API as TOOLS_API, SERVICE_ROLES } from '../tools/tools-test-data';
 import {
   API,
   createHarness,
   FORM_ROUTES,
+  FUNCTION_ARN,
   HARNESS_ID,
   HARNESS_NAME,
   harnessSummary,
@@ -21,15 +22,13 @@ import {
 
 const DETAILS = `/bedrock-agentcore/harnesses/${HARNESS_ID}`;
 const PLAYGROUND = '/bedrock-agentcore/harnesses/playground';
-const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
 const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:lc-topic';
-/** What the lists of hook targets and credentials read. */
+/** What the lists of functions and of the VPC read. */
 const PICKER_ROUTES = {
   ...NETWORK_ROUTES,
   '/api/lambda/functions': {
     body: { functions: [{ functionName: 'lc-guard', functionArn: FUNCTION_ARN, runtime: null }] },
   },
-  '/api/sns/topics': { body: { topics: [{ name: 'lc-topic', arn: TOPIC_ARN }] } },
 };
 const HARNESS_ROUTE = { [API.harness]: { body: { harness: createHarness() } } };
 
@@ -114,6 +113,8 @@ describe('harness pages', () => {
       ]) {
         expect(within(hooks).getByRole('row', { name })).toBeVisible();
       }
+      expect(screen.getByText('The emulator reads only the skills in Amazon S3.')).toBeVisible();
+      expect(screen.getByText(/^The emulator sends nothing to SNS topics/)).toBeVisible();
       expect(screen.getByText(SUBNET_ID)).toBeVisible();
       expect(screen.getByText(SECURITY_GROUP_ID)).toBeVisible();
     });
@@ -235,22 +236,20 @@ describe('harness pages', () => {
 
       // Act: a skill
       await user.click(await screen.findByRole('button', { name: 'Add skill' }));
-      await user.type(screen.getByRole('textbox', { name: 'S3 URI' }), 's3://lc-skills/sum/');
-      // A function as a hook, and a topic
+      await user.type(
+        screen.getByRole('textbox', { name: 'S3 URI of skill 1' }),
+        's3://lc-skills/sum/',
+      );
+      expect(
+        screen.getByText(/^The service role needs s3:GetObject on arn:aws:s3:::lc-skills\/sum\/\*/),
+      ).toBeVisible();
+      // A hook
       await user.click(screen.getByRole('button', { name: 'Add hook' }));
       await user.type(screen.getByPlaceholderText('Enter hook name'), 'guard');
       await user.click(screen.getByRole('combobox', { name: 'Lambda function' }));
       await user.click(await screen.findByRole('option', { name: /lc-guard/ }));
       await user.click(screen.getByRole('button', { name: /^Without a decision/ }));
       await user.click(await screen.findByRole('option', { name: 'Allow the step' }));
-      await user.click(screen.getByRole('button', { name: 'Add hook' }));
-      const names = screen.getAllByPlaceholderText('Enter hook name');
-      await user.type(names[1] as HTMLElement, 'log');
-      const targetTypes = screen.getAllByRole('button', { name: /^Target type/ });
-      await user.click(targetTypes[1] as HTMLElement);
-      await user.click(await screen.findByRole('option', { name: 'SNS topic' }));
-      await user.click(screen.getByRole('combobox', { name: 'SNS topic' }));
-      await user.click(await screen.findByRole('option', { name: /lc-topic/ }));
       // A VPC
       await user.click(screen.getByRole('radio', { name: /^VPC/ }));
       await user.click(screen.getByRole('button', { name: /^VPC/ }));
@@ -279,7 +278,6 @@ describe('harness pages', () => {
                 failureMode: 'allow',
               },
             },
-            { name: 'log', event: 'BEFORE_INVOCATION', target: { type: 'SNS', arn: TOPIC_ARN } },
           ],
           network: { mode: 'VPC', subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
           loaded: { skills: [], hooks: [], network: { networkMode: 'PUBLIC', vpc: null } },
@@ -287,10 +285,10 @@ describe('harness pages', () => {
       ]);
     });
 
-    it('should remove a skill and name the fields that a new one needs', async () => {
+    it('should keep the skills and hooks that the form does not offer', async () => {
       // Arrange
       const user = userEvent.setup();
-      const harness = createHarness({ skills: SKILLS });
+      const harness = createHarness({ skills: SKILLS, hooks: HOOKS });
       const fetchMock = mockApi({
         ...FORM_ROUTES,
         ...PICKER_ROUTES,
@@ -300,7 +298,14 @@ describe('harness pages', () => {
       renderApp(`${DETAILS}/edit`);
 
       // Act
-      await user.click(await screen.findByRole('button', { name: 'Remove skill 1' }));
+      expect(
+        await screen.findByText(/^Path in the runtime: \/opt\/skills\. The harness/),
+      ).toBeVisible();
+      expect(
+        screen.getByText(/^log: After an invocation, SNS topic .*sends nothing/),
+      ).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Remove skill 1' }));
+      await user.click(screen.getByRole('button', { name: 'Remove hook 1' }));
       await user.click(screen.getByRole('button', { name: 'Add skill' }));
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       expect(screen.getByText(/^Enter an S3 URI/)).toBeVisible();
@@ -311,8 +316,45 @@ describe('harness pages', () => {
       // Assert
       expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toEqual([
-        { skills: SKILLS.slice(1), loaded: { skills: SKILLS } },
+        {
+          skills: SKILLS.slice(1),
+          hooks: HOOKS.slice(1),
+          loaded: { skills: SKILLS, hooks: HOOKS },
+        },
       ]);
+    });
+
+    it('should let a new service role read the skills, also those that stay the same', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const harness = createHarness({ skills: SKILLS });
+      const role = { name: 'lc-new', arn: 'arn:aws:iam::000000000000:role/lc-new' };
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        ...PICKER_ROUTES,
+        [API.harness]: { body: { harness } },
+        [`PATCH ${API.harness}`]: { body: { harness } },
+        [`POST ${TOOLS_API.serviceRoles}`]: { status: 201, body: { role } },
+      });
+      renderApp(`${DETAILS}/edit`);
+
+      // Act
+      await user.click(
+        await screen.findByRole('radio', { name: 'Create and use a new service role' }),
+      );
+      expect(screen.getByText(/^The new service role gets permission to read it/)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText(`Harness ${HARNESS_NAME} updated.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', TOOLS_API.serviceRoles)).toEqual([
+        {
+          roleName: expect.stringContaining('AmazonBedrockAgentCoreHarnessRole'),
+          skillS3Uris: ['s3://lc-skills/sum/'],
+          permissionId: expect.any(String),
+        },
+      ]);
+      expect(getRequestBodies(fetchMock, 'PATCH', API.harness)).toEqual([{ roleArn: role.arn }]);
     });
 
     it('should send only the changed limit', async () => {

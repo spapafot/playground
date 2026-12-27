@@ -5,10 +5,10 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { identityPaths } from '../identity/identity-paths';
-import { useApiKeys } from '../identity/identity-queries';
-import { identityMemoryPaths } from '../identity-memory/identity-memory-paths';
-import { useOAuthClients } from '../identity-memory/identity-memory-queries';
+import { identityPaths } from '../../identity/identity-paths';
+import { useApiKeys } from '../../identity/identity-queries';
+import { identityMemoryPaths } from '../../identity-memory/identity-memory-paths';
+import { useOAuthClients } from '../../identity-memory/identity-memory-queries';
 
 const ENTER_ARN = { value: 'ENTER_ARN', label: 'Enter ARN' };
 
@@ -17,8 +17,6 @@ interface CredentialProviderFieldProps {
   value: string;
   onChange: (arn: string) => void;
   errorText?: string;
-  /** Offers to use none, for example "No credentials". */
-  noneLabel?: string;
 }
 
 interface ProviderTexts {
@@ -45,24 +43,16 @@ function providerName(arn: string): string {
   return arn.split('/').at(-1) ?? arn;
 }
 
-function ProviderListField({
-  value,
-  onChange,
-  errorText,
-  noneLabel,
-  texts,
-  query,
-}: ProviderListFieldProps) {
+function ProviderListField({ value, onChange, errorText, texts, query }: ProviderListFieldProps) {
   const [isEntering, setIsEntering] = useState(false);
   const providers = (query.data ?? []).map(({ name, arn }) => ({
     value: arn,
     label: name,
     description: arn,
   }));
-  const none = noneLabel ? [{ value: '', label: noneLabel }] : [];
   const listed = providers.find((option) => option.value === value);
   // A stored one stays shown when it is gone or not loaded yet
-  const chosen = value ? (listed ?? { value, label: providerName(value) }) : (none[0] ?? null);
+  const chosen = value ? (listed ?? { value, label: providerName(value) }) : null;
   const isGone = Boolean(query.data && value && !listed && !isEntering);
 
   return (
@@ -89,7 +79,7 @@ function ProviderListField({
         <Select
           placeholder={`Choose from the ${texts.plural}`}
           selectedOption={isEntering ? ENTER_ARN : chosen}
-          options={[...none, ...providers, ENTER_ARN]}
+          options={[...providers, ENTER_ARN]}
           filteringType="auto"
           statusType={query.isPending ? 'loading' : query.isError ? 'error' : 'finished'}
           loadingText={`Loading ${texts.plural}`}

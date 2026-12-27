@@ -304,6 +304,7 @@ export function HarnessFormFields({
         skills={values.skills}
         errors={errors?.skills}
         onChange={(skills) => onChange({ skills })}
+        isNewRole={values.role.mode === 'new'}
       />
       <HooksFields
         hooks={values.hooks}
@@ -327,17 +328,9 @@ export function HarnessFormFields({
           errorText={errors?.role}
         />
       </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="The emulator keeps these settings, but it runs no harness in a VPC."
-          >
-            Network
-          </Header>
-        }
-      >
+      <Container header={<Header variant="h2">Network</Header>}>
         <NetworkFields
+          description="The emulator keeps these settings, but it runs no harness in a VPC."
           values={values.network}
           errors={errors?.network ?? null}
           subject="harness"
