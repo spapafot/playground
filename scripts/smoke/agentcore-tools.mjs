@@ -419,7 +419,13 @@ async function gatewayPages(page) {
   await page.getByRole('radio', { name: /OpenAPI schema/ }).check();
   await page.getByRole('radio', { name: 'API key' }).check();
   await page.getByRole('button', { name: /^API key credential provider/ }).click();
-  await page.getByRole('option', { name: 'Enter ARN' }).waitFor();
+  await page.getByRole('option', { name: 'Enter ARN' }).click();
+  await page
+    .getByRole('textbox', { name: 'API key credential provider ARN' })
+    .fill(apiKeyArn.replace('/apikeycredentialprovider/', '/oauth2credentialprovider/'));
+  await page.getByRole('button', { name: 'Add target', exact: true }).click();
+  await page.getByText('Choose an API key or enter its ARN.').waitFor();
+  await page.getByRole('button', { name: /^API key credential provider/ }).click();
   await page.getByRole('option', { name: new RegExp(apiKeyName) }).click();
   await screenshot(page, 'target-add-openapi');
   await page.getByRole('button', { name: 'Add target', exact: true }).click();

@@ -1,6 +1,10 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import {
+  API_KEY_PROVIDER_ARN_PATTERN,
+  OAUTH_PROVIDER_ARN_PATTERN,
+} from '../shared/provider-arns.js';
 import { resourceArnSchema, tagsSchema } from '../shared/tags-service.js';
 import { POLICY_ENGINE_MODES } from './gateways-service.js';
 
@@ -162,6 +166,19 @@ const OUTBOUND_AUTH_BY_TARGET_TYPE: Record<string, readonly string[]> = {
   MCP_SERVER: ['NONE', 'OAUTH'],
 };
 
+type OutboundAuth = z.infer<typeof outboundAuthSchema>;
+
+/** The service takes an API key as an OAuth client, and the other way round. */
+function hasFittingProvider(auth: OutboundAuth): boolean {
+  if (auth.type === 'OAUTH') return OAUTH_PROVIDER_ARN_PATTERN.test(auth.providerArn);
+  return auth.type !== 'API_KEY' || API_KEY_PROVIDER_ARN_PATTERN.test(auth.providerArn);
+}
+
+const PROVIDER_MISMATCH = {
+  message: 'Expected the ARN of a credential provider of the chosen type',
+  path: ['outboundAuth', 'providerArn'],
+};
+
 const targetNameSchema = z
   .string()
   .regex(TARGET_NAME_PATTERN, 'Use up to 100 letters, numbers and single hyphens');
@@ -177,22 +194,34 @@ export const createGatewayTargetSchema = z
     (input) =>
       OUTBOUND_AUTH_BY_TARGET_TYPE[input.configuration.type]?.includes(input.outboundAuth.type),
     { message: 'This outbound auth does not fit the target type', path: ['outboundAuth'] },
-  );
+  )
+  .refine((input) => hasFittingProvider(input.outboundAuth), PROVIDER_MISMATCH);
 
 /** Only what the user changed; `loaded` holds what the opened target called, and how. */
-export const updateGatewayTargetSchema = z.object({
-  name: targetNameSchema.optional(),
-  /** Empty removes the description. */
-  description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
-  configuration: targetConfigurationChangesSchema.optional(),
-  outboundAuth: outboundAuthSchema.optional(),
-  loaded: z
-    .object({
-      configuration: z.record(z.string(), z.unknown()),
-      outboundAuth: z.array(z.record(z.string(), z.unknown())),
-    })
-    .optional(),
-});
+export const updateGatewayTargetSchema = z
+  .object({
+    name: targetNameSchema.optional(),
+    /** Empty removes the description. */
+    description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
+    configuration: targetConfigurationChangesSchema.optional(),
+    outboundAuth: outboundAuthSchema.optional(),
+    loaded: z
+      .object({
+        configuration: z.record(z.string(), z.unknown()),
+        outboundAuth: z.array(z.record(z.string(), z.unknown())),
+      })
+      .optional(),
+  })
+  .refine(({ outboundAuth: auth, loaded }) => {
+    if (!auth || hasFittingProvider(auth)) return true;
+    // One that is stored already does not block a change of the scopes
+    return loaded?.outboundAuth.some(
+      (stored) =>
+        stored.type === auth.type &&
+        'providerArn' in auth &&
+        stored.providerArn === auth.providerArn,
+    );
+  }, PROVIDER_MISMATCH);
 
 export const synchronizeSchema = z.object({ targetId: z.string().min(1) });
 

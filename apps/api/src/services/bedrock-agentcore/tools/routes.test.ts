@@ -38,6 +38,7 @@ const ACCOUNT_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-agentcore-tools-role';
 const LAMBDA_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-agentcore-tools-fn';
 const PROVIDER_ARN = `${ACCOUNT_ARN}:token-vault/default/apikeycredentialprovider/lc`;
+const OAUTH_PROVIDER_ARN = `${ACCOUNT_ARN}:token-vault/default/oauth2credentialprovider/lc`;
 const BROWSER_ID = 'lc_agentcore_tools_browser-a1b2c3d4e5';
 const GATEWAY_ID = 'lc-agentcore-tools-gw-a1b2c3d4e5';
 const TARGET_ID = 'tgt0000001';
@@ -691,10 +692,23 @@ describe('AgentCore tools routes', () => {
       const response = await callRoute(routes, `/gateways/${GATEWAY_ID}/targets`, 'POST', {
         name: 'lc-agentcore-tools-target',
         configuration: { type: 'LAMBDA', lambdaArn: LAMBDA_ARN, toolSchema: TOOL_SCHEMA },
-        outboundAuth: { type: 'OAUTH', providerArn: PROVIDER_ARN, scopes: ['read'] },
+        outboundAuth: { type: 'OAUTH', providerArn: OAUTH_PROVIDER_ARN, scopes: ['read'] },
       });
 
       // Assert
+      expect(response.status).toBe(400);
+      expect(controlMock.commandCalls(CreateGatewayTargetCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['OAUTH', PROVIDER_ARN],
+      ['API_KEY', OAUTH_PROVIDER_ARN],
+    ])('should refuse %s with the credential provider %s', async (type, providerArn) => {
+      const response = await callRoute(routes, `/gateways/${GATEWAY_ID}/targets`, 'POST', {
+        name: 'lc-agentcore-tools-target',
+        configuration: { type: 'OPEN_API_SCHEMA', schema: '{"openapi":"3.0.0"}' },
+        outboundAuth: { type, providerArn },
+      });
       expect(response.status).toBe(400);
       expect(controlMock.commandCalls(CreateGatewayTargetCommand)).toHaveLength(0);
     });
