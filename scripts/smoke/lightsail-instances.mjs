@@ -124,9 +124,14 @@ async function createInstanceInForm(page) {
   await page.getByText('You are creating this instance in Virginia, Zone A (us-east-1a)').waitFor();
   await page.getByRole('radio', { name: 'Linux operating system' }).click();
   await page.getByRole('radio', { name: 'Ubuntu 24 04' }).click();
+  await page.getByRole('radio', { name: /^IPv6-only/ }).click();
+  await page.getByRole('radio', { name: /\$3\.50\s*USD per month/, checked: true }).waitFor();
+  await page.getByRole('radio', { name: /^Dual-stack/ }).click();
   await page.getByRole('radio', { name: /\$5\s*USD per month/ }).click();
   await page.getByRole('textbox', { name: 'Instance name' }).fill(instanceName);
   await page.getByRole('checkbox', { name: 'Enable Automatic Snapshots' }).check();
+  await page.getByRole('button', { name: /Snapshot time/ }).click();
+  await page.getByRole('option', { name: '22:00 UTC' }).click();
   await page.getByRole('button', { name: 'Add new tag' }).click();
   await page.getByRole('textbox', { name: 'Key' }).fill('team');
   await page.getByRole('textbox', { name: 'Value' }).fill('smoke');
@@ -156,6 +161,7 @@ async function checkTabs(page) {
     'Snapshots',
     page.getByRole('checkbox', { name: 'Automatic snapshots are on' }),
   );
+  await page.getByRole('button', { name: /Snapshot time.*22:00 UTC/ }).waitFor();
   await page.getByRole('heading', { name: /Manual snapshots/ }).waitFor();
   await screenshot(page, 'snapshots-tab');
   await openTab(page, 'Tags', page.getByRole('button', { name: 'Save changes' }));

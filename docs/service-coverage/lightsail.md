@@ -22,8 +22,8 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | ----------------------------------------------- | ------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | Instances (empty state)                         | Page    | Built      | Works    | -                                                                                                             |
 | Instances with resources (cards, actions menu)  | Page    | Built      | Works    | Stop/Start, Reboot, Delete per card                                                                           |
-| Create an instance                              | Page    | Partial    | Works    | General purpose dual-stack sizes only, without the plan type and network type choices                         |
-| Create - automatic snapshot time                | Setting | Partial    | Works    | The checkbox only; the emulator picks 06:00 and the Snapshots tab changes it                                  |
+| Create an instance                              | Page    | Partial    | Works    | No compute-optimized plans: the emulator has no such sizes                                                    |
+| Create - automatic snapshot time                | Setting | Built      | Works    | -                                                                                                             |
 | Create from an instance snapshot (`?snapshot=`) | Page    | Built      | Works    | Reached from the instance's Snapshots tab and the Snapshots page                                              |
 | SSH keys                                        | Page    | Built      | Works    | Create (downloads the .pem), upload (pasted ssh-rsa text, no file picker), download default key, delete       |
 | Instance page - Connect                         | Tab     | Partial    | Partial  | "Connect using your own SSH client" details only; no browser SSH or RDP (the emulator runs no instance OS)    |

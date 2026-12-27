@@ -33,6 +33,7 @@ function blueprint(
     version: '1',
     platform: 'LINUX_UNIX',
     minPower: 0,
+    supportsIpv6Only: overrides.type !== 'app',
     isActive: true,
     productUrl: null,
     licenseUrl: null,
@@ -97,6 +98,24 @@ export const testBundles: InstanceBundle[] = [
     transferPerMonthInGb: 2048,
     power: 500,
     supportedPlatforms: ['WINDOWS'],
+  }),
+  bundle({ bundleId: 'nano_ipv6_3_0', name: 'Nano', price: 3.5, publicIpv4AddressCount: 0 }),
+  bundle({
+    bundleId: 'micro_ipv6_3_0',
+    name: 'Micro',
+    price: 5,
+    ramSizeInGb: 1,
+    diskSizeInGb: 40,
+    power: 500,
+    publicIpv4AddressCount: 0,
+  }),
+  bundle({
+    bundleId: 'm_large_1_0',
+    name: 'Large',
+    price: 74,
+    ramSizeInGb: 16,
+    diskSizeInGb: 160,
+    power: 3000,
   }),
 ];
 

@@ -40,6 +40,8 @@ export interface BlueprintSummary {
   platform: string | null;
   /** The lowest bundle power the blueprint runs on (0 = any bundle). */
   minPower: number;
+  /** Whether it runs without a public IPv4 address. */
+  supportsIpv6Only: boolean;
   isActive: boolean;
   productUrl: string | null;
   licenseUrl: string | null;

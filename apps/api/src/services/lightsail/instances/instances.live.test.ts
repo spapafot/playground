@@ -176,6 +176,26 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(response.status).toBe(400);
   });
 
+  it('should create an instance without a public IPv4 address on an IPv6-only plan', async () => {
+    // Arrange
+    const [name, refusedName] = [uniqueName(NAME_PREFIX), uniqueName(NAME_PREFIX)];
+    const plan = { availabilityZone: 'us-east-1a', bundleId: 'small_ipv6_3_0' };
+
+    // Act
+    await createInstance({ ...plan, instanceNames: [name], blueprintId: 'debian_12' });
+    const running = await waitForState(name, 'running');
+    const refused = await send('/instances', 'POST', {
+      ...plan,
+      instanceNames: [refusedName],
+      blueprintId: 'wordpress',
+    });
+
+    // Assert
+    expect(running).toMatchObject({ ipAddressType: 'ipv6', publicIpAddress: null });
+    expect(running.ipv6Addresses).toHaveLength(1);
+    expect(refused.status).toBe(400);
+  });
+
   it('should replace the firewall, read access details and switch automatic snapshots', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);

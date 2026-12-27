@@ -26,7 +26,7 @@ import {
   type LightsailAddOn,
   toAddOn,
 } from '../auto-snapshots/auto-snapshots-service.js';
-import { listBlueprints, listBundles } from '../catalog/catalog-service.js';
+import { type InstanceBundle, listBlueprints, listBundles } from '../catalog/catalog-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -38,7 +38,7 @@ import {
   toTags,
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
-import { planProblem, snapshotSizeProblem } from './instance-plan.js';
+import { isIpv6Only, planProblem, snapshotSizeProblem } from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
 import { LightsailRequestError } from './lightsail-request-error.js';
 
@@ -292,13 +292,13 @@ export async function getInstance(
 }
 
 /**
- * Checks the size against the image the way AWS does (the emulator checks neither): the
+ * Answers the bundle, after checking the size against the image the way AWS does (the emulator checks neither): the
  * blueprint of a new instance, or the blueprint and disk size a snapshot was taken from.
  */
-async function assertPlanFits(
+async function readFittingBundle(
   context: LightsailContext,
   input: CreateInstancesInput,
-): Promise<void> {
+): Promise<InstanceBundle> {
   const snapshot = input.instanceSnapshotName
     ? await getInstanceSnapshot(context, input.instanceSnapshotName)
     : null;
@@ -323,6 +323,7 @@ async function assertPlanFits(
     (blueprint ? planProblem(blueprint, bundle) : null) ??
     (snapshot ? snapshotSizeProblem(snapshot.name, snapshot.sizeInGb, bundle) : null);
   if (problem) throw new LightsailRequestError('InvalidInputException', problem);
+  return bundle;
 }
 
 /** Creates one or more instances from a blueprint or an instance snapshot; they start pending. */
@@ -330,11 +331,13 @@ export async function createInstances(
   context: LightsailContext,
   input: CreateInstancesInput,
 ): Promise<InstanceSummary[]> {
-  await assertPlanFits(context, input);
+  const bundle = await readFittingBundle(context, input);
   const common = {
     instanceNames: input.instanceNames,
     availabilityZone: input.availabilityZone,
     bundleId: input.bundleId,
+    // Left out, an instance on an IPv6-only plan gets a public IPv4 address all the same
+    ipAddressType: isIpv6Only(bundle) ? ('ipv6' as const) : undefined,
     keyPairName: input.keyPairName,
     userData: input.userData,
     tags: toSdkTags(input.tags),

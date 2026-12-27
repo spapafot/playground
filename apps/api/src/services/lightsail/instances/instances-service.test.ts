@@ -77,6 +77,7 @@ function blueprint(overrides: Partial<BlueprintSummary> = {}): BlueprintSummary 
     version: '24.04',
     platform: 'LINUX_UNIX',
     minPower: 0,
+    supportsIpv6Only: true,
     isActive: true,
     productUrl: null,
     licenseUrl: null,
@@ -125,6 +126,13 @@ function mockCatalogs(): void {
       { bundleId: 'nano_3_0', power: 298, diskSizeInGb: 20, supportedPlatforms: ['LINUX_UNIX'] },
       { bundleId: 'micro_3_0', power: 500, diskSizeInGb: 40, supportedPlatforms: ['LINUX_UNIX'] },
       { bundleId: 'nano_win_3_0', power: 298, supportedPlatforms: ['WINDOWS'] },
+      {
+        bundleId: 'nano_ipv6_3_0',
+        power: 298,
+        diskSizeInGb: 20,
+        supportedPlatforms: ['LINUX_UNIX'],
+        publicIpv4AddressCount: 0,
+      },
     ],
   });
   lightsailMock.on(GetInstanceCommand).callsFake(({ instanceName }: { instanceName: string }) => ({
@@ -238,6 +246,14 @@ describe('planProblem', () => {
     );
   });
 
+  it('should refuse an IPv6-only bundle for a blueprint that needs IPv4', () => {
+    const ipv6Only = bundle({ bundleId: 'nano_ipv6_3_0', publicIpv4AddressCount: 0 });
+    expect(planProblem(blueprint(), ipv6Only)).toBeNull();
+    expect(planProblem(blueprint({ name: 'WordPress', supportsIpv6Only: false }), ipv6Only)).toBe(
+      "WordPress isn't compatible with an IPv6-only instance plan.",
+    );
+  });
+
   it('should refuse a bundle below the blueprint minimum power', () => {
     // Act
     const problem = planProblem(
@@ -290,6 +306,22 @@ describe('createInstances', () => {
       ['lc-ls-inst-web-1', 'pending'],
       ['lc-ls-inst-web-2', 'pending'],
     ]);
+  });
+
+  it('should ask for IPv6 only when the plan has no public IPv4 address', async () => {
+    // Arrange
+    mockCatalogs();
+    lightsailMock.on(CreateInstancesCommand).resolves({});
+    lightsailMock.on(GetInstanceCommand).resolves({ instance: runningInstance });
+
+    // Act
+    await createInstances(context, createInput({ bundleId: 'nano_ipv6_3_0' }));
+
+    // Assert
+    expect(lightsailMock.commandCalls(CreateInstancesCommand)[0]?.args[0].input).toMatchObject({
+      bundleId: 'nano_ipv6_3_0',
+      ipAddressType: 'ipv6',
+    });
   });
 
   it('should create from a snapshot and check the bundle against the snapshot', async () => {

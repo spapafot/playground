@@ -46,6 +46,7 @@ The instances area of the Lightsail console: the Instances page, Create an insta
 Checks Playground makes that the emulator does not (400 `InvalidInputException`):
 
 - The bundle must support the blueprint's platform and have `power` >= the blueprint's `minPower`.
+- An IPv6-only bundle (`publicIpv4AddressCount` 0) needs a blueprint that AWS lists as compatible. The create call then sends `ipAddressType: ipv6`, because the emulator otherwise adds a public IPv4 address.
 - From a snapshot: the same check against the snapshot's `fromBlueprintId`, and the bundle's disk must be at least the snapshot's `sizeInGb` (AWS's rule).
 - Names follow `resourceNameSchema` (2 to 255 letters, digits, `_` and `-`, starting and ending with a letter or digit); 1 to 20 unique instance names; launch script at most 16,384 characters; snapshot time `HH:00`.
 - Firewall rules: protocol `tcp`, `udp`, `all`, `icmp` or `icmpv6`; tcp / udp ports 0 to 65535, low to high; ICMP type and code -1 to 255; IPv4 / IPv6 address or CIDR sources; ICMP takes IPv4 sources only and ICMPv6 IPv6 only; at least one source; the alias `lightsail-connect` is kept as is.

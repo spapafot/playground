@@ -19,7 +19,7 @@ import { ResourceStateIndicator } from '../../components/ResourceStateIndicator'
 import { formatStorage } from '../../lightsail-format';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useBlueprints } from '../../lightsail-queries';
-import { resourceNameError } from '../create/create-instance-model';
+import { resourceNameError, WINDOWS_PLATFORM } from '../create/create-instance-model';
 import { orDash } from '../instances-format';
 import {
   useCreateInstanceSnapshot,
@@ -27,8 +27,6 @@ import {
   useInstanceSnapshots,
 } from '../instances-queries';
 import type { InstanceDetail, InstanceSnapshotSummary } from '../instances-types';
-
-const WINDOWS_PLATFORM = 'WINDOWS';
 
 function InstanceAutomaticSnapshots({ instance }: { instance: InstanceDetail }) {
   const blueprints = useBlueprints();
