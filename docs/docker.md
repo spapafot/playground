@@ -11,7 +11,7 @@ release the image holds and was tested with. You can also build the image from t
 ### From Docker Hub
 
 ```bash
-docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.4.0-aws1.0.1341-amd64
+docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.5.0-aws1.0.1407-amd64
 ```
 
 The container is healthy once the console has connected to the emulator. Stop it with
@@ -171,8 +171,8 @@ works when an SDK does not read them. Enable path-style addressing for S3.
 - **Architectures:** the Dockerfile selects the upstream AMD64 or ARM64 package from the target
   platform. Validate each architecture before publishing it; local testing covers AMD64.
 
-Verified locally on 2026-12-20 with AWS Emulator 1.0.1341 on AMD64. The combined image is
-approximately 1.7 GiB uncompressed, including the full upstream emulator.
+Verified locally on 2026-12-27 with AWS Emulator 1.0.1407 on AMD64. The combined image is
+approximately 1.9 GiB uncompressed, including the full upstream emulator.
 
 ```bash
 npm run docker:stop    # Stops the stack; resource state is lost
