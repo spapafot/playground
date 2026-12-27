@@ -264,6 +264,27 @@ describe('CreateVectorKnowledgeBasePage', () => {
     expect(messages[0]).toBeInTheDocument();
   });
 
+  it('should refuse the ARN of a collection with its name instead of its ID', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await chooseOpenSearch(user);
+    fillOpenSearchStore();
+    fill('Collection ARN', COLLECTION_ARN.replace(/[^/]+$/, 'my-collection'));
+
+    // Act
+    await next(user);
+
+    // Assert
+    const field = await screen.findByRole('textbox', { name: 'Collection ARN' });
+    expect(field).toHaveAccessibleDescription(/not with its name/);
+    fill('Collection ARN', COLLECTION_ARN);
+    await next(user);
+    expect(await screen.findByRole('button', { name: 'Create Knowledge Base' })).toBeVisible();
+  });
+
   it('should ask for the ARN of the collection and every name of its index', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
-import { collectionArnSchema } from '../shared/collection-arn.js';
+import { newCollectionArnSchema } from '../shared/collection-arn.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
 import { updateDataSource } from './data-source-update.js';
@@ -84,7 +84,7 @@ const vectorStoreSchema = z.discriminatedUnion('method', [
   }),
   z.object({
     method: z.literal('OPENSEARCH_SERVERLESS'),
-    collectionArn: collectionArnSchema,
+    collectionArn: newCollectionArnSchema,
     indexName: openSearchName,
     vectorField: openSearchName,
     textField: openSearchName,

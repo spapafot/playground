@@ -207,6 +207,24 @@ describe('knowledge bases with a vector store', () => {
     });
   });
 
+  it('should refuse the ARN of a collection that ends with its name', async () => {
+    // Act
+    const response = await create({
+      vectorStore: {
+        method: 'OPENSEARCH_SERVERLESS',
+        collectionArn: 'arn:aws:aoss:us-east-1:000000000000:collection/lc-collection',
+        indexName: 'lc-index',
+        vectorField: 'embeddings',
+        textField: 'text',
+        metadataField: 'metadata',
+      },
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(agentMock.calls()).toHaveLength(0);
+  });
+
   it('should refuse an index that is not named by its ARN', async () => {
     const response = await create({ vectorStore: { method: 'EXISTING', indexArn: BUCKET_ARN } });
 
