@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../test/test-utils';
+import { NARROW_SCREEN_QUERY } from './use-narrow-screen';
 
 const emptyQueueApi = {
   '/api/sqs/queues': { body: { queues: [] } },
@@ -276,6 +277,98 @@ describe('AppShell', () => {
       'href',
       '/sqs/queues',
     );
+  });
+
+  it('should open a service page with the side navigation open', async () => {
+    // Arrange
+    mockApi(emptyQueueApi);
+
+    // Act
+    renderApp('/sqs/queues');
+
+    // Assert
+    const toggle = await screen.findByRole('button', { name: 'Open service navigation' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  describe('when the window is as narrow as a phone', () => {
+    /** Answers the media query for the width. Returns a function that changes the width. */
+    function mockNarrowScreen(): (isNarrow: boolean) => void {
+      let isNarrow = true;
+      const listeners = new Set<() => void>();
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        get matches() {
+          return media === NARROW_SCREEN_QUERY && isNarrow;
+        },
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+      }));
+      return (next) => {
+        isNarrow = next;
+        act(() => {
+          window.dispatchEvent(new Event('resize'));
+          listeners.forEach((listener) => listener());
+        });
+      };
+    }
+
+    function navigationToggle(): Promise<HTMLElement> {
+      return screen.findByRole('button', { name: 'Open service navigation' });
+    }
+
+    it('should open the side navigation with its button and close it on the next page', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockNarrowScreen();
+      mockApi({ ...emptyQueueApi, '/api/sns/topics': { body: { topics: [] } } });
+      renderApp('/sns/subscriptions');
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'false');
+
+      // Act
+      await user.click(await navigationToggle());
+
+      // Assert
+      const sideNavigation = screen.getByRole('navigation', { name: 'Service navigation' });
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'true');
+
+      // Act
+      await user.click(within(sideNavigation).getByRole('link', { name: 'Topics' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { level: 1, name: /^Topics/ })).toBeInTheDocument();
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('should keep the side navigation closed after a form page', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockNarrowScreen();
+      mockApi(emptyQueueApi);
+      renderApp('/sqs/queues/create');
+      const breadcrumbs = within(await screen.findByRole('navigation', { name: 'Breadcrumbs' }));
+
+      // Act
+      await user.click(breadcrumbs.getByRole('link', { name: 'Queues' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { level: 1, name: /^Queues/ })).toBeInTheDocument();
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('should show the side navigation again once the window is wide', async () => {
+      // Arrange
+      const setNarrow = mockNarrowScreen();
+      mockApi(emptyQueueApi);
+      renderApp('/sqs/queues');
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'false');
+
+      // Act and assert
+      setNarrow(false);
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'true');
+      setNarrow(true);
+      expect(await navigationToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   describe('when a service draws its own page chrome', () => {

@@ -27,6 +27,7 @@ import { ServicesMenuContext, useServicesMenuState } from './services-menu-state
 import { SplitPanelContext, useSplitPanelController } from './split-panel';
 import { TopicHelpPanel } from './TopicHelpPanel';
 import { TopNav, TOP_NAV_ELEMENT_ID } from './TopNav';
+import { useNarrowScreen } from './use-narrow-screen';
 
 const HOME_PATH = '/';
 const SIDE_NAVIGATION_WIDTH = 280;
@@ -74,7 +75,12 @@ export function AppShell() {
   const helpPanel = useHelpPanelController();
   const servicesMenu = useServicesMenuState();
   const splitPanel = useSplitPanelController();
-  const [isNavigationOpen, setIsNavigationOpen] = useState(true);
+  const isNarrowScreen = useNarrowScreen();
+  const [isNavigationOpenBeside, setIsNavigationOpenBeside] = useState(true);
+  // On a narrow screen it covers the page, so it opens only with its button and for one choice
+  const [isNavigationOpenOver, setIsNavigationOpenOver] = useState(false);
+  const isNavigationOpen = isNarrowScreen ? isNavigationOpenOver : isNavigationOpenBeside;
+  const setIsNavigationOpen = isNarrowScreen ? setIsNavigationOpenOver : setIsNavigationOpenBeside;
   const [loadedPageTitle, setLoadedPageTitle] = useState<string | null>(null);
 
   const activeRoute = findActiveRoute(pathname);
@@ -97,8 +103,12 @@ export function AppShell() {
 
   // Only entering or leaving such a page changes the side navigation; elsewhere the user's choice stays
   useEffect(() => {
-    setIsNavigationOpen(!opensWithNavigationClosed);
+    setIsNavigationOpenBeside(!opensWithNavigationClosed);
   }, [opensWithNavigationClosed]);
+
+  useEffect(() => {
+    setIsNavigationOpenOver(false);
+  }, [pathname, isNarrowScreen]);
 
   useEffect(() => {
     dismissStaleNotifications();

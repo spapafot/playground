@@ -1,11 +1,15 @@
 // Browser smoke test for the console's frame: the Services menu with its recently visited
-// services and favorites, the search, the Region and account menus, and the help panel.
+// services and favorites, the search, the Region and account menus, the help panel, and narrow
+// windows.
 // Needs the API, the web dev server and the emulator running.
 // Usage: node scripts/smoke/shell.mjs [screenshot directory]
 //
 // It only reads: nothing is created in the emulator. The lists of the Services menu live in the
 // storage of the browser, which starts empty.
 import { runSmoke } from './lib/smoke-run.mjs';
+
+const PHONE_WIDTH = 390;
+const TABLET_WIDTH = 768;
 
 async function expectTitle(page, title) {
   await page
@@ -92,6 +96,39 @@ async function checkHelpPanel({ page, log, openPage, screenshot }) {
   log('The help panel opens');
 }
 
+async function expectToFit(page, width, path) {
+  await page.waitForFunction((fits) => globalThis.innerWidth === fits, width);
+  const pageWidth = await page.evaluate(() => globalThis.document.documentElement.scrollWidth);
+  if (pageWidth > width) {
+    throw new Error(`${path} is ${pageWidth}px wide in a window of ${width}px`);
+  }
+}
+
+async function checkNarrowWindows({ page, log, openPage, screenshot }) {
+  const { height } = page.viewportSize();
+  const navigationToggle = page.getByRole('button', { name: 'Open service navigation' });
+  await page.setViewportSize({ width: PHONE_WIDTH, height });
+  for (const path of ['/', '/s3/buckets', '/iam/roles', '/rds/databases', '/sns/subscriptions']) {
+    await openPage(path);
+    await page.locator('h1:visible').first().waitFor();
+    await expectToFit(page, PHONE_WIDTH, path);
+    if ((await navigationToggle.getAttribute('aria-expanded')) !== 'false') {
+      throw new Error(`${path} opens with the side navigation over the page`);
+    }
+  }
+  await navigationToggle.click();
+  await screenshot('phone-navigation');
+  await page.getByRole('link', { name: 'Topics', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: /^Topics/ }).waitFor();
+  await page.getByRole('button', { name: 'Close service navigation' }).waitFor({ state: 'hidden' });
+
+  await page.setViewportSize({ width: TABLET_WIDTH, height });
+  await expectToFit(page, TABLET_WIDTH, '/sns/topics');
+  await page.getByRole('button', { name: 'Close service navigation' }).waitFor();
+  await screenshot('tablet');
+  log('The top bar fits narrow windows, and the side navigation opens over a phone page on demand');
+}
+
 await runSmoke({
   name: 'shell',
   warmUpPaths: ['/', '/lambda/functions', '/sqs/queues', '/dynamodb/tables', '/iam/roles'],
@@ -101,6 +138,7 @@ await runSmoke({
     await checkGlobalService(context);
     await checkAccountMenu(context);
     await checkHelpPanel(context);
+    await checkNarrowWindows(context);
   },
   cleanUp: async () => {},
 });
