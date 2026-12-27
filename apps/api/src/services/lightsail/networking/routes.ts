@@ -6,6 +6,7 @@ import {
   saveErrorResponse,
   setPrivateOriginAccess,
 } from './distribution-hosting-service.js';
+import { deleteWafRuleGroup, saveWafRuleGroup, setWafEnabled } from './distribution-waf-service.js';
 import {
   attachDistributionCertificate,
   createDistribution,
@@ -46,7 +47,9 @@ import {
   loadBalancerAttributesSchema,
   privateOriginAccessSchema,
   saveErrorResponseSchema,
+  saveWafRuleGroupSchema,
   updateDistributionSchema,
+  wafEnabledSchema,
 } from './networking-schemas.js';
 
 function loadBalancerRoutes(context: LightsailContext): Hono {
@@ -180,6 +183,23 @@ function distributionRoutes(context: LightsailContext): Hono {
         return c.body(null, 204);
       },
     )
+    .put('/distributions/:name/waf', validate('json', wafEnabledSchema), async (c) => {
+      await setWafEnabled(context, c.req.param('name'), c.req.valid('json').isEnabled);
+      return c.body(null, 204);
+    })
+    .put(
+      '/distributions/:name/waf/rule-groups/:ruleGroup',
+      validate('json', saveWafRuleGroupSchema),
+      async (c) => {
+        const { name, ruleGroup } = c.req.param();
+        await saveWafRuleGroup(context, name, ruleGroup, c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .delete('/distributions/:name/waf/rule-groups/:ruleGroup', async (c) => {
+      await deleteWafRuleGroup(context, c.req.param('name'), c.req.param('ruleGroup'));
+      return c.body(null, 204);
+    })
     .post('/distributions/:name/cache-reset', async (c) =>
       c.json({ cacheReset: await resetDistributionCache(context, c.req.param('name')) }, 201),
     )

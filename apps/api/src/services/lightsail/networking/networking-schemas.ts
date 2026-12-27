@@ -23,6 +23,8 @@ const MAX_TTL_SECONDS = 3_153_600_000;
 // One year, the longest that Lightsail keeps an error in the cache
 const MAX_ERROR_TTL_SECONDS = 31_536_000;
 
+const MAX_WAF_TEXT_LENGTH = 1024;
+
 /** A DNS name with at least two labels, optionally a wildcard first label (*.example.com). */
 export const DOMAIN_NAME_PATTERN =
   /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
@@ -228,6 +230,8 @@ export const createDistributionSchema = z.object({
   ipAddressType: z.enum(IP_ADDRESS_TYPES).optional(),
   /** A new web address to attach to the distribution. */
   webAddressName: webAddressNameSchema.optional(),
+  /** WAF starts with no rule group. */
+  isWafEnabled: z.boolean().optional(),
   tags: tagsInputSchema.default([]),
 });
 
@@ -295,6 +299,42 @@ export const saveErrorResponseSchema = z.object({
   loaded: z.looseObject({}).nullable().optional(),
 });
 
+export const wafEnabledSchema = z.object({ isEnabled: z.boolean() });
+
+// The form checks what Lightsail asks of these texts and codes. The emulator stores any, also
+// settings with parts missing, and a stored one must not stop a change of another field.
+const wafTextSchema = z.string().max(MAX_WAF_TEXT_LENGTH);
+const wafPayloadTypeSchema = z.enum(['JSON', 'FORM_ENCODED']);
+const statusCodesSchema = z.array(z.number().int().min(0));
+const responseInspectionSchema = z.object({
+  successCodes: statusCodesSchema,
+  failureCodes: statusCodesSchema,
+});
+
+const loginSettingsSchema = z.object({
+  loginPath: wafTextSchema.optional(),
+  payloadType: wafPayloadTypeSchema.optional(),
+  usernameField: wafTextSchema.optional(),
+  passwordField: wafTextSchema.optional(),
+  responseInspection: responseInspectionSchema.optional(),
+});
+
+const signUpSettingsSchema = z.object({
+  registrationPagePath: wafTextSchema.optional(),
+  creationPath: wafTextSchema.optional(),
+  payloadType: wafPayloadTypeSchema.optional(),
+  responseInspection: responseInspectionSchema.optional(),
+});
+
+/** The settings belong to the rule group in the address. Most rule groups have none. */
+export const saveWafRuleGroupSchema = z.object({
+  atpConfig: loginSettingsSchema.optional(),
+  acfpConfig: signUpSettingsSchema.optional(),
+  botControlConfig: z.object({ inspectionLevel: z.enum(['COMMON', 'TARGETED']) }).optional(),
+  /** The stored rule group as the form was opened with it; null when it was off. */
+  loaded: z.looseObject({}).nullable().optional(),
+});
+
 export const ipAddressTypeSchema = z.object({ ipAddressType: z.enum(IP_ADDRESS_TYPES) });
 
 export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
@@ -306,6 +346,7 @@ export const attachDistributionCertificateSchema = z.object({
 export type PrivateOriginAccessInput = z.infer<typeof privateOriginAccessSchema>;
 export type ErrorResponseInput = z.infer<typeof errorResponseSchema>;
 export type SaveErrorResponseInput = z.infer<typeof saveErrorResponseSchema>;
+export type SaveWafRuleGroupInput = z.infer<typeof saveWafRuleGroupSchema>;
 export type IpAddressTypeInput = z.infer<typeof ipAddressTypeSchema>;
 export type CreateTlsCertificateInput = z.infer<typeof createTlsCertificateSchema>;
 export type CreateLoadBalancerInput = z.infer<typeof createLoadBalancerSchema>;

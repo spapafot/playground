@@ -159,6 +159,7 @@ export function testDistribution(
     ipAddressType: 'dualstack',
     webAddress: null,
     errorResponses: [],
+    waf: { isEnabled: false, ruleGroups: [] },
     tags: [],
     ...overrides,
   };

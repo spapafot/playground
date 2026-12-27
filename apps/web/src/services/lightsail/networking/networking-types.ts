@@ -123,6 +123,25 @@ export interface SaveErrorResponseInput {
   loaded: DistributionErrorResponse | null;
 }
 
+type WithInspection<Settings> = {
+  [Field in Exclude<keyof Settings, 'responseInspection'>]?: string;
+} & { responseInspection?: WafResponseCodes };
+
+/** The settings of a rule group. Most rule groups have none. */
+export interface WafRuleGroupSettings {
+  atpConfig?: WithInspection<WafLoginSettings>;
+  acfpConfig?: WithInspection<WafSignUpSettings>;
+  botControlConfig?: { inspectionLevel: string };
+}
+
+export interface SaveWafRuleGroupInput {
+  name: string;
+  ruleGroup: string;
+  settings: WafRuleGroupSettings;
+  /** The stored rule group that the form was opened with; null when it was off. */
+  loaded?: WafRuleGroup | null;
+}
+
 export interface IpAddressTypeChange {
   name: string;
   ipAddressType: IpAddressType;
@@ -181,6 +200,44 @@ export interface DistributionErrorResponse {
   responseCode: string | null;
 }
 
+export interface WafResponseCodes {
+  successCodes: number[];
+  failureCodes: number[];
+}
+
+/** Account takeover prevention: where the application takes its logins. */
+export interface WafLoginSettings {
+  loginPath: string | null;
+  /** JSON or FORM_ENCODED. */
+  payloadType: string | null;
+  usernameField: string | null;
+  passwordField: string | null;
+  responseInspection: WafResponseCodes | null;
+}
+
+/** Account creation fraud prevention: where the application takes new accounts. */
+export interface WafSignUpSettings {
+  registrationPagePath: string | null;
+  creationPath: string | null;
+  payloadType: string | null;
+  responseInspection: WafResponseCodes | null;
+}
+
+export interface WafRuleGroup {
+  /** For example AWSManagedRulesCommonRuleSet. */
+  name: string;
+  atpConfig: WafLoginSettings | null;
+  acfpConfig: WafSignUpSettings | null;
+  /** COMMON or TARGETED. */
+  botControlConfig: { inspectionLevel: string | null } | null;
+}
+
+export interface DistributionWaf {
+  isEnabled: boolean;
+  /** The rule groups that are on. */
+  ruleGroups: WafRuleGroup[];
+}
+
 export interface DistributionSummary {
   name: string;
   arn: string | null;
@@ -202,6 +259,7 @@ export interface DistributionSummary {
   ipAddressType: string | null;
   webAddress: DistributionWebAddress | null;
   errorResponses: DistributionErrorResponse[];
+  waf: DistributionWaf;
   tags: LightsailTag[];
 }
 
@@ -243,6 +301,7 @@ export interface CreateDistributionInput extends CachingInput {
   ipAddressType: IpAddressType;
   /** A new web address to attach to the distribution. */
   webAddressName?: string;
+  isWafEnabled?: boolean;
   tags: LightsailTagInput[];
 }
 

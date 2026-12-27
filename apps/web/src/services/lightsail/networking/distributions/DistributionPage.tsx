@@ -31,6 +31,7 @@ import { ChangePlanTab } from './ChangePlanTab';
 import { DomainsTab } from './DomainsTab';
 import { GeneralTab } from './GeneralTab';
 import { OriginTab } from './OriginTab';
+import { SecurityTab } from './SecurityTab';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
 
 const TAB_IDS = [
@@ -39,6 +40,7 @@ const TAB_IDS = [
   'caching',
   'domains',
   'networking',
+  'security',
   'plan',
   'tags',
   'delete',
@@ -94,7 +96,7 @@ function DistributionSummaryContainer({ distribution }: { distribution: Distribu
 
 /**
  * The distribution page (built without a capture): a summary, then the General, Origin,
- * Caching, Domains, Networking, Change plan, Tags and Delete tabs in ?tab=.
+ * Caching, Domains, Networking, Security, Change plan, Tags and Delete tabs in ?tab=.
  */
 export function DistributionPage() {
   const { name = '' } = useParams();
@@ -150,6 +152,7 @@ export function DistributionPage() {
           />
         ),
       },
+      { id: 'security', label: 'Security', content: <SecurityTab distribution={data} /> },
       { id: 'plan', label: 'Change plan', content: <ChangePlanTab distribution={data} /> },
       {
         id: 'tags',

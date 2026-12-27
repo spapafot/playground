@@ -118,13 +118,17 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('radio', { name: /^Best for dynamic content/ }));
     await user.click(screen.getByRole('button', { name: 'Add override' }));
     await user.type(screen.getByRole('textbox', { name: 'Path 1' }), 'static/*');
+    const wafBefore = screen.getByRole('checkbox', { name: /^Enable WAF/ });
+    const isWafOffered = !wafBefore.hasAttribute('disabled');
     await user.click(screen.getByRole('radio', { name: /^\$5 USD per month/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable WAF/ }));
     await user.click(screen.getByRole('radio', { name: /^IPv4/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create distribution' }));
 
     // Assert
+    expect(isWafOffered).toBe(false);
     expect(await screen.findByText('Created the distribution Distribution-1.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toEqual([
       {
@@ -143,6 +147,7 @@ describe('CreateDistributionPage', () => {
         },
         cacheBehaviors: [{ path: 'static/*', behavior: 'cache' }],
         bundleId: 'medium_1_0',
+        isWafEnabled: true,
         ipAddressType: 'ipv4',
         tags: [],
       },

@@ -517,6 +517,56 @@ describeLive('Lightsail networking against the emulator', () => {
     expect(afterDelete.errorResponses).toEqual([defaultPage]);
   });
 
+  it('should turn WAF rule groups on and off one by one and refuse a stale form', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    const waf = `/distributions/${distributionName}/waf`;
+    const loginGroup = `${waf}/rule-groups/AWSManagedRulesATPRuleSet`;
+    const atpConfig = {
+      loginPath: '/login',
+      payloadType: 'JSON',
+      usernameField: '/user',
+      passwordField: '/password',
+      responseInspection: { successCodes: [200], failureCodes: [401] },
+    };
+    await send('/buckets', 'POST', { bucketName, bundleId: 'small_1_0' });
+    await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: bucketName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'large_1_0',
+      isWafEnabled: true,
+    });
+
+    // Act
+    const created = await getDistribution(distributionName);
+    const statuses = [
+      await send(`${waf}/rule-groups/AWSManagedRulesCommonRuleSet`, 'PUT', {}),
+      await send(loginGroup, 'PUT', { atpConfig, loaded: null }),
+      await send(loginGroup, 'PUT', { atpConfig, loaded: null }),
+      await send(`${waf}/rule-groups/AWSManagedRulesCommonRuleSet`, 'DELETE'),
+    ].map((response) => response.status);
+    const changed = await getDistribution(distributionName);
+    await send(waf, 'PUT', { isEnabled: false });
+    const disabled = await getDistribution(distributionName);
+    await send(`/distributions/${distributionName}`, 'DELETE');
+    await send(`/buckets/${bucketName}?force=true`, 'DELETE');
+
+    // Assert
+    expect(created.waf).toEqual({ isEnabled: true, ruleGroups: [] });
+    expect(statuses).toEqual([204, 204, 409, 204]);
+    expect(changed.waf.ruleGroups).toEqual([
+      {
+        name: 'AWSManagedRulesATPRuleSet',
+        atpConfig,
+        acfpConfig: null,
+        botControlConfig: null,
+      },
+    ]);
+    expect(disabled.waf).toEqual({ isEnabled: false, ruleGroups: [] });
+  });
+
   it('should use a container service as an origin, and keep the service until then', async () => {
     // Arrange
     const serviceName = uniqueName(NAME_PREFIX);

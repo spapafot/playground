@@ -17,6 +17,7 @@ import type {
   LoadBalancerTlsPolicy,
   PrivateOriginAccessChange,
   SaveErrorResponseInput,
+  SaveWafRuleGroupInput,
   UpdateDistributionInput,
 } from './networking-types';
 
@@ -286,6 +287,26 @@ export function useDeleteErrorResponse(): UseMutationResult<
   return useLightsailMutation(networkingApi.deleteErrorResponse, [
     lightsailQueryKeys.distributions,
   ]);
+}
+
+export function useSetWafEnabled(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; isEnabled: boolean }
+> {
+  return useLightsailMutation(networkingApi.setWafEnabled, [lightsailQueryKeys.distributions]);
+}
+
+export function useSaveWafRuleGroup(): UseMutationResult<void, ApiError, SaveWafRuleGroupInput> {
+  return useLightsailMutation(networkingApi.saveWafRuleGroup, [lightsailQueryKeys.distributions]);
+}
+
+export function useDeleteWafRuleGroup(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; ruleGroup: string }
+> {
+  return useLightsailMutation(networkingApi.deleteWafRuleGroup, [lightsailQueryKeys.distributions]);
 }
 
 export function useSetDistributionIpAddressType(): UseMutationResult<

@@ -49,6 +49,7 @@ import {
 } from '../networking-format';
 import { useCreateDistribution, useDistributions } from '../networking-queries';
 import type { IpAddressType } from '../networking-types';
+import { offersWaf } from '../waf-rule-groups';
 import { CachingFields } from './CachingFields';
 import { OriginFields } from './OriginFields';
 import { useSubmitOnce } from '../../components/use-submit-once';
@@ -82,6 +83,7 @@ export function CreateDistributionPage() {
   const [selectedBundleId, setSelectedBundleId] = useState<string | null>(null);
   const [ipAddressType, setIpAddressType] = useState<IpAddressType>('dualstack');
   const [editedName, setEditedName] = useState<string | null>(null);
+  const [isWafWanted, setWafWanted] = useState(false);
   const [hasWebAddress, setHasWebAddress] = useState(false);
   const [typedWebAddress, setTypedWebAddress] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
@@ -127,6 +129,7 @@ export function CreateDistributionPage() {
         ...toCachingInput(caching),
         bundleId,
         ipAddressType,
+        isWafEnabled: (isWafWanted && offersWaf(bundleId)) || undefined,
         webAddressName: hasWebAddress ? webAddress.name : undefined,
         tags: toTagInputs(tags),
       },
@@ -230,6 +233,20 @@ export function CreateDistributionPage() {
                 description: formatDistributionTransfer(plan),
               }))}
             />
+          </Container>
+          <Container header={<Header variant="h2">Security controls</Header>}>
+            <Checkbox
+              checked={isWafWanted && offersWaf(bundleId)}
+              disabled={!offersWaf(bundleId)}
+              onChange={({ detail }) => setWafWanted(detail.checked)}
+              description={
+                offersWaf(bundleId)
+                  ? 'Web Application Firewall (WAF) starts without a rule group. Turn them on in the Security tab of the distribution.'
+                  : 'The smallest distribution plan does not include Web Application Firewall (WAF).'
+              }
+            >
+              Enable WAF
+            </Checkbox>
           </Container>
           <Container header={<Header variant="h2">IP address type</Header>}>
             <RadioGroup

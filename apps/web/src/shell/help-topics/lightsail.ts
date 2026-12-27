@@ -118,6 +118,12 @@ export const help: ServiceHelp = {
       bucket or a container service. The distribution reads a file from there when it does not have
       it in its cache.
     `,
+    'Web Application Firewall (WAF)': `
+      WAF looks at each request before the distribution answers it. A rule group is a set of rules
+      against one kind of attack. Turn on only those that fit your application, because a rule
+      group can also block a request that you want. The emulator stores the rule groups and blocks
+      nothing.
+    `,
     'Choose your caching preset': `
       Best for static content caches everything except what you exclude. Best for dynamic content
       caches nothing except what you name. Best for WordPress leaves out the admin pages. You can

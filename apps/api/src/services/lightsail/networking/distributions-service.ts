@@ -27,6 +27,7 @@ import {
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
 import { toWebAddress } from '../web-addresses/web-address-name.js';
+import { type DistributionWaf, toDistributionWaf } from './distribution-waf.js';
 import type {
   CacheSettingsInput,
   CreateDistributionInput,
@@ -129,6 +130,7 @@ export interface DistributionSummary {
   ipAddressType: string | null;
   webAddress: DistributionWebAddress | null;
   errorResponses: DistributionErrorResponse[];
+  waf: DistributionWaf;
   tags: LightsailTag[];
 }
 
@@ -228,6 +230,7 @@ export function toDistributionSummary(
         }
       : null,
     errorResponses: (distribution.customErrorResponses ?? []).map(toErrorResponse),
+    waf: toDistributionWaf(distribution.waf),
     tags: toTags(distribution.tags),
   };
 }
@@ -332,6 +335,7 @@ export async function createDistribution(
       bundleId: input.bundleId,
       ipAddressType: input.ipAddressType,
       subdomainName: input.webAddressName,
+      enableWaf: input.isWafEnabled,
       tags: toSdkTags(input.tags),
     }),
   );

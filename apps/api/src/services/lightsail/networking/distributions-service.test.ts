@@ -57,6 +57,15 @@ const deployedDistribution: LightsailDistribution = {
   ipAddressType: 'dualstack',
   subdomain: { name: 'mysite', state: 'Attached' },
   customErrorResponses: [{ errorCode: 404 }],
+  waf: {
+    isWafEnabled: true,
+    wafRules: [
+      {
+        name: 'AWSManagedRulesBotControlRuleSet',
+        botControlConfig: { inspectionLevel: 'COMMON' },
+      },
+    ],
+  },
   tags: [{ key: 'team', value: 'net' }],
 };
 
@@ -107,6 +116,17 @@ describe('distributions service', () => {
         alternativeDomainNames: ['cdn.example.com'],
         ipAddressType: 'dualstack',
         webAddress: { name: 'mysite', state: 'Attached', errorDetails: null },
+        waf: {
+          isEnabled: true,
+          ruleGroups: [
+            {
+              name: 'AWSManagedRulesBotControlRuleSet',
+              atpConfig: null,
+              acfpConfig: null,
+              botControlConfig: { inspectionLevel: 'COMMON' },
+            },
+          ],
+        },
         errorResponses: [
           { errorCode: 404, minimumTtl: 10, responsePagePath: null, responseCode: null },
         ],
@@ -137,6 +157,7 @@ describe('distributions service', () => {
         cacheBehaviors: [],
         certificateName: null,
         webAddress: null,
+        waf: { isEnabled: false, ruleGroups: [] },
       });
     });
   });
