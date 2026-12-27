@@ -18,6 +18,7 @@ import { saveWithRole } from './service-role';
 
 const ROLES = `${API_BASE_PATH}/bedrock-agentcore/service-roles`;
 const ROLE_NAME = 'AmazonBedrockAgentCoreRole_ab12';
+const ROLE = { name: ROLE_NAME, arn: `arn:aws:iam::000000000000:role/${ROLE_NAME}` };
 const role = { mode: 'new', roleName: ROLE_NAME };
 
 /** The save of each form: only the role counts here, so the input holds nothing else. */
@@ -53,8 +54,9 @@ describe('A new service role', () => {
     const fetchMock = mockApi({
       [`POST ${ROLES}`]: {
         status: 201,
-        body: { role: { name: ROLE_NAME, arn: `arn:aws:iam::000000000000:role/${ROLE_NAME}` } },
+        body: { role: ROLE },
       },
+      [`${ROLES}/${ROLE_NAME}/usage`]: { body: { inUse: false } },
       [`DELETE ${ROLES}/${ROLE_NAME}`]: { status: 204 },
     });
     const { result } = renderHook(useSave, { wrapper });
@@ -67,21 +69,43 @@ describe('A new service role', () => {
     expect(getRequestBodies(fetchMock, 'POST', ROLES)).toEqual([{ roleName: ROLE_NAME }]);
     expect(getRequestBodies(fetchMock, 'DELETE', `${ROLES}/${ROLE_NAME}`)).toHaveLength(1);
   });
+
+  it.each(FORMS)(
+    'should stay when %s is refused but another resource got it meanwhile',
+    async (_form, useSave, input) => {
+      // Arrange
+      const fetchMock = mockApi({
+        [`POST ${ROLES}`]: { status: 201, body: { role: ROLE } },
+        [`${ROLES}/${ROLE_NAME}/usage`]: { body: { inUse: true } },
+      });
+      const { result } = renderHook(useSave, { wrapper });
+
+      // Act
+      const saving = result.current.mutateAsync(input as never);
+
+      // Assert
+      await expect(saving).rejects.toMatchObject({ code: 'NOT_MOCKED' });
+      expect(getRequestBodies(fetchMock, 'DELETE', `${ROLES}/${ROLE_NAME}`)).toHaveLength(0);
+    },
+  );
 });
 
 describe('A role that Playground made before', () => {
-  const ROLE = { name: ROLE_NAME, arn: `arn:aws:iam::000000000000:role/${ROLE_NAME}` };
   const DETAILS = { recordingS3Uri: 's3://lc-recordings/b/' };
   const NAME_TAKEN = new ApiError(409, 'ConflictException', 'The name is taken.');
   const choice = { mode: 'new', roleName: ROLE_NAME } as const;
 
   /** Answers the role and counts what is deleted, whatever the ID of the permissions. */
-  function mockRole(takeBackAnswer: { status: number; body?: unknown } = { status: 204 }) {
+  function mockRole(
+    takeBackAnswer: { status: number; body?: unknown } = { status: 204 },
+    created = false,
+  ) {
     const deleted: string[] = [];
     const permissionId = '11111111-1111-4111-8111-111111111111';
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(permissionId);
     const fetchMock = mockApi({
-      [`POST ${ROLES}`]: { status: 201, body: { role: ROLE, created: false } },
+      [`POST ${ROLES}`]: { status: 201, body: { role: ROLE, created } },
+      [`${ROLES}/${ROLE_NAME}/usage`]: { body: { inUse: true } },
       [`DELETE ${ROLES}/${ROLE_NAME}`]: () => {
         deleted.push('role');
         return { status: 204 };
@@ -103,6 +127,13 @@ describe('A role that Playground made before', () => {
     expect(getRequestBodies(fetchMock, 'POST', ROLES)).toEqual([
       { roleName: ROLE_NAME, ...DETAILS, permissionId },
     ]);
+    expect(deleted).toEqual(['permissions']);
+  });
+
+  it('should lose the same when this save made it and another one uses it by now', async () => {
+    const { deleted } = mockRole(undefined, true);
+    const saving = saveWithRole(choice, () => Promise.reject(NAME_TAKEN), DETAILS);
+    await expect(saving).rejects.toBe(NAME_TAKEN);
     expect(deleted).toEqual(['permissions']);
   });
 

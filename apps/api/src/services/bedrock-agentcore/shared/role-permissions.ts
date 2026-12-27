@@ -8,9 +8,8 @@ import {
 } from '@aws-sdk/client-iam';
 import type { OnFailure } from '../../shared/with-rollback.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
-import { getHarness, listHarnesses } from '../harness/harnesses-service.js';
-import { getBrowser, listBrowsers } from '../tools/browsers-service.js';
 import { parseS3Uri } from '../tools/tools-format.js';
+import { findBrowsersWithRole, findHarnessesWithRole } from './role-usage.js';
 
 /** What a role that a form makes must be allowed to do. */
 export interface RolePermissions {
@@ -36,26 +35,18 @@ interface PolicyStatement {
   Condition?: unknown;
 }
 
-function isRoleNamed(roleArn: string | null, roleName: string): boolean {
-  return roleArn?.split('/').at(-1) === roleName;
-}
-
 async function readRecordingUris(context: AgentCoreContext, roleName: string): Promise<string[]> {
-  const own = (await listBrowsers(context)).filter(({ builtIn }) => !builtIn);
-  const browsers = await Promise.all(own.map(({ id }) => getBrowser(context, id)));
-  return browsers
-    .filter(({ executionRoleArn }) => isRoleNamed(executionRoleArn, roleName))
-    .flatMap(({ recording }) =>
-      recording?.enabled ? [`s3://${recording.bucket ?? ''}/${recording.prefix ?? ''}`] : [],
-    );
+  const browsers = await findBrowsersWithRole(context, roleName);
+  return browsers.flatMap(({ recording }) =>
+    recording?.enabled ? [`s3://${recording.bucket ?? ''}/${recording.prefix ?? ''}`] : [],
+  );
 }
 
 async function readSkillUris(context: AgentCoreContext, roleName: string): Promise<string[]> {
-  const summaries = await listHarnesses(context);
-  const harnesses = await Promise.all(summaries.map(({ id }) => getHarness(context, id)));
-  return harnesses
-    .filter(({ roleArn }) => isRoleNamed(roleArn, roleName))
-    .flatMap(({ skills }) => skills.flatMap((skill) => (skill.type === 'S3' ? [skill.uri] : [])));
+  const harnesses = await findHarnessesWithRole(context, roleName);
+  return harnesses.flatMap(({ skills }) =>
+    skills.flatMap((skill) => (skill.type === 'S3' ? [skill.uri] : [])),
+  );
 }
 
 /**

@@ -221,6 +221,8 @@ describe('The permissions of a role that is used again', () => {
     };
     controlMock.on(ListHarnessesCommand).resolves({ harnesses: [harness] } as never);
     controlMock.on(GetHarnessCommand).resolves({ harness } as never);
+    expect((await callRoute(routes, '/service-roles/lc-role/usage')).body).toEqual({ inUse: true });
+    expect((await callRoute(routes, '/service-roles/lc-rol/usage')).body).toEqual({ inUse: false });
 
     // Act
     const { status, body } = await takeBack(FIRST_ID);

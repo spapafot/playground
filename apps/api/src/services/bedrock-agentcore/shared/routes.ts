@@ -5,6 +5,7 @@ import { validate } from '../../../validation.js';
 import { listServiceRoles } from '../../shared/service-role.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
 import { takeBackPermissions } from './role-permissions.js';
+import { isRoleInUse } from './role-usage.js';
 import {
   createServiceRole,
   deleteServiceRole,
@@ -66,6 +67,12 @@ export const createSharedRoutes: AgentCoreAreaRoutes = (context) => {
     const { roleName, permissionId, ...permissions } = c.req.valid('json');
     return c.json(await createServiceRole(context, roleName, permissions, permissionId), 201);
   });
+
+  routes.get(
+    '/service-roles/:roleName/usage',
+    validate('param', z.object({ roleName: roleNameSchema })),
+    async (c) => c.json({ inUse: await isRoleInUse(context, c.req.valid('param').roleName) }),
+  );
 
   routes.delete(
     '/service-roles/:roleName',

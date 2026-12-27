@@ -125,6 +125,8 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
       const withoutPermission = await createBrowser(roleArn, 'rec-c');
 
       // Assert
+      const usage = await sendLive(`/service-roles/${roleName}/usage`);
+      expect(usage.body).toEqual({ inUse: true });
       expect(second.status, JSON.stringify(second.body)).toBe(201);
       expect(refused.status).toBe(409);
       expect(takenBack.status).toBe(204);

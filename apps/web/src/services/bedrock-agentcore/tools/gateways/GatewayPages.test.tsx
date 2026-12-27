@@ -224,6 +224,7 @@ describe('Gateway pages', () => {
             created: true,
           },
         },
+        [`${deleteRole}/usage`]: { body: { inUse: false } },
         [`DELETE ${deleteRole}`]: { status: 204 },
         [`POST ${API.gateways}`]: () => {
           gatewayCreates += 1;

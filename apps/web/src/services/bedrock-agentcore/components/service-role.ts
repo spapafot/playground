@@ -35,6 +35,16 @@ export interface ServiceRoleDetails {
   skillS3Uris?: string[];
 }
 
+const rolePath = (roleName: string) =>
+  `/${AGENTCORE_SERVICE_ID}/service-roles/${encodeURIComponent(roleName)}`;
+
+/** Another save with the same new role can have gone through meanwhile. */
+async function isRoleInUse(roleArn: string): Promise<boolean> {
+  const roleName = roleArn.split('/').at(-1) ?? '';
+  const { inUse } = await request<{ inUse: boolean }>(`${rolePath(roleName)}/usage`);
+  return inUse;
+}
+
 /** Whether the save certainly stored nothing. */
 function isRefusal(error: unknown): error is ApiError {
   if (!(error instanceof ApiError)) return false;
@@ -50,9 +60,8 @@ async function takeBackPermissions(
   permissionId: string,
   saveError: ApiError,
 ): Promise<void> {
-  const role = `/${AGENTCORE_SERVICE_ID}/service-roles/${encodeURIComponent(roleName)}`;
   try {
-    await request<void>(`${role}/permissions/${permissionId}`, { method: 'DELETE' });
+    await request<void>(`${rolePath(roleName)}/permissions/${permissionId}`, { method: 'DELETE' });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new RoleLeftBehindError(
@@ -64,7 +73,7 @@ async function takeBackPermissions(
 
 /**
  * Runs `save` with the ARN of the chosen role. A new role is made first (it trusts
- * bedrock-agentcore), and deleted again when the save is refused.
+ * bedrock-agentcore), and deleted again when the save is refused and nothing else has it by then.
  */
 export async function saveWithRole<Result>(
   role: ServiceRoleChoice,
@@ -76,12 +85,13 @@ export async function saveWithRole<Result>(
     ...(skillS3Uris.length > 0 ? { skillS3Uris } : {}),
   };
   if (role.mode === 'existing' || Object.keys(permissions).length === 0) {
-    return saveWithServiceRole(role, AGENTCORE_SERVICE_ID, save);
+    return saveWithServiceRole(role, AGENTCORE_SERVICE_ID, save, { isRoleInUse });
   }
   const permissionId = crypto.randomUUID();
   try {
     return await saveWithServiceRole(role, AGENTCORE_SERVICE_ID, save, {
       details: { ...permissions, permissionId },
+      isRoleInUse,
     });
   } catch (error) {
     // A role that stayed behind as a whole is named already
