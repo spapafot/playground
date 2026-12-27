@@ -197,6 +197,25 @@ describeLive('Cognito user pool security (live)', () => {
     }
   });
 
+  it('should leave the Plus plan only after threat protection is turned off', async () => {
+    // Arrange
+    const pool = `user-pools/${await createPool()}`;
+    await save('PUT', `${pool}/threat-protection`, { standardAuthMode: 'ENFORCED' });
+
+    // Act
+    const refused = await call('PUT', `${pool}/feature-plan`, { tier: 'ESSENTIALS' });
+    await save('PUT', `${pool}/threat-protection`, { standardAuthMode: 'OFF' });
+    await save('PUT', `${pool}/feature-plan`, { tier: 'ESSENTIALS' });
+
+    // Assert
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({
+      error: { message: expect.stringContaining('Threat Protection') as string },
+    });
+    const { body } = await call('GET', pool);
+    expect(body).toMatchObject({ userPool: { tier: 'ESSENTIALS' } });
+  });
+
   it('should associate a web ACL and free it when the user pool is deleted', async () => {
     // Arrange
     const Name = uniqueName(PREFIX);
