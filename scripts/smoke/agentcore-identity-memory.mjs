@@ -246,7 +246,9 @@ async function outboundAuth(page) {
   dialog = page.getByRole('dialog', { name: 'Edit KMS key (Token vault)' });
   await dialog.getByRole('radio', { name: /Use an AWS managed key/ }).check();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
-  await page.getByText('AWS managed key').waitFor();
+  // The dialog has the same words in a label, so it has to be gone first
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByText('AWS managed key', { exact: true }).waitFor();
   const { tokenVault } = await api('/token-vault');
   if (tokenVault.keyType !== 'ServiceManagedKey') {
     throw new Error(`The token vault kept ${tokenVault.keyType}.`);
