@@ -186,10 +186,14 @@ async function createKnowledgeBase(page) {
   if ((await dataSourceInput.inputValue()) !== dataSourceName) {
     throw new Error('The data source name did not follow the KB name.');
   }
-  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/`);
+  const locationInput = page.getByRole('textbox', { name: 'S3 URI' });
+  await locationInput.fill(`s3://${bucketName}-gone/docs/`);
   await page.getByRole('button', { name: 'Additional configurations' }).click();
   await page.getByRole('textbox', { name: /KB description/ }).fill('Playground smoke test');
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
+  await page.getByText(`The bucket ${bucketName}-gone does not exist.`).first().waitFor();
+  await locationInput.fill(`s3://${bucketName}/docs/`);
   await screenshot(page, 'create-form');
   await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
 

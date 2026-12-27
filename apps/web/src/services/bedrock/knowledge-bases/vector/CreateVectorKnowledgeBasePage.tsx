@@ -2,6 +2,7 @@ import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { refusedLocationError } from '../../components/refused-location';
 import { knowledgeBasesPaths } from '../knowledge-bases-paths';
 import { useKnowledgeBaseCreation } from '../use-knowledge-base-creation';
 import { toVectorDataSourceInput } from './data-source-form';
@@ -45,25 +46,39 @@ export function CreateVectorKnowledgeBasePage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  function showErrorsOf(step: number): void {
+    setCheckedSteps((current) => new Set([...current, step]));
+    setActiveStep(step);
+  }
+
   /** Opens the first step before `step` with an error, or `step` itself. True when it did. */
   function goTo(step: number): boolean {
     const invalidStep = firstInvalidStep(errors, step);
-    if (invalidStep !== null) setCheckedSteps((current) => new Set([...current, invalidStep]));
-    setActiveStep(invalidStep ?? step);
+    if (invalidStep === null) setActiveStep(step);
+    else showErrorsOf(invalidStep);
     return invalidStep === null;
   }
 
   function submit(): void {
     if (!goTo(VECTOR_KB_STEP.review)) return;
-    creation.create({
-      role: values.role,
-      collectionArn: collectionArnOf(values),
-      toKnowledgeBase: (roleArn) => toVectorKnowledgeBaseInput(values, roleArn),
-      dataSource: toVectorDataSourceInput(values.dataSource),
-    });
+    creation.create(
+      {
+        role: values.role,
+        collectionArn: collectionArnOf(values),
+        toKnowledgeBase: (roleArn) => toVectorKnowledgeBaseInput(values, roleArn),
+        dataSource: toVectorDataSourceInput(values.dataSource),
+      },
+      () => showErrorsOf(VECTOR_KB_STEP.dataSource),
+    );
   }
 
   const isChecked = (step: number) => checkedSteps.has(step);
+  const dataSourceErrors = {
+    ...errors.dataSource,
+    s3Uri:
+      errors.dataSource.s3Uri ??
+      refusedLocationError(creation.refusedLocation, values.dataSource.s3Uri),
+  };
   return (
     <Wizard
       activeStepIndex={activeStep}
@@ -90,7 +105,7 @@ export function CreateVectorKnowledgeBasePage() {
           content: (
             <VectorDataSourceFields
               value={values.dataSource}
-              errors={isChecked(VECTOR_KB_STEP.dataSource) ? errors.dataSource : null}
+              errors={isChecked(VECTOR_KB_STEP.dataSource) ? dataSourceErrors : null}
               onChange={(changes) => change({ dataSource: { ...values.dataSource, ...changes } })}
             />
           ),

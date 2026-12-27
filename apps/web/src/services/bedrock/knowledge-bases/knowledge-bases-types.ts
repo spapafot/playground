@@ -122,6 +122,8 @@ interface NewKnowledgeBase {
   description?: string;
   roleArn: string;
   tags?: Record<string, string>;
+  /** Of the data source that comes next. Nothing is created when its bucket does not exist. */
+  dataSourceS3Uri?: string;
 }
 
 export type VectorStoreInput =

@@ -461,6 +461,88 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
   );
 });
 
+describeLive('The bucket of a Bedrock data source against the emulator', () => {
+  it.each([
+    { type: 'MANAGED' },
+    {
+      type: 'VECTOR',
+      embeddingModelArn: MODEL_ARN,
+      vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+    },
+  ])(
+    'should refuse one that does not exist and count a sync without files ($type)',
+    async (settings) => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      await createBucket(name);
+      const roleArn = await createRole(`${name}-role`);
+      const missing = `s3://${name}-gone/docs/`;
+      const knowledgeBase = { ...settings, name, roleArn };
+      const storesBefore = await vectorBucketNames();
+
+      // Act
+      const refusedCreate = await send('/api/bedrock/knowledge-bases', 'POST', {
+        ...knowledgeBase,
+        dataSourceS3Uri: missing,
+      });
+      const storesAfter = await vectorBucketNames();
+      const created = await send('/api/bedrock/knowledge-bases', 'POST', {
+        ...knowledgeBase,
+        dataSourceS3Uri: `s3://${name}/docs/`,
+      });
+      const { knowledgeBase: stored } = (await created.json()) as {
+        knowledgeBase: KnowledgeBaseDto;
+      };
+      deleteWithStore(stored);
+      const { dataSource } = await syncDocuments(stored.id, name);
+      const sourcesPath = `/api/bedrock/knowledge-bases/${stored.id}/data-sources`;
+      const path = `${sourcesPath}/${dataSource.id}`;
+      const refusedAdd = await send(sourcesPath, 'POST', {
+        type: 'S3',
+        name: 'more',
+        s3Uri: missing,
+      });
+      const refusedEdit = await send(path, 'PATCH', {
+        s3Uri: missing,
+        loaded: { s3Uri: dataSource.s3Uri },
+      });
+      const afterRefusal = await readJson<{ dataSource: DataSourceDto }>(path);
+      const moved = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/none/`,
+        loaded: { s3Uri: dataSource.s3Uri },
+      });
+      await poll(
+        async () => (await send(`${path}/ingestion-jobs`, 'POST', {})).status,
+        (status) => status === 201,
+      );
+      const { ingestionJobs } = await poll(
+        () => readJson<{ ingestionJobs: IngestionJobDto[] }>(`${path}/ingestion-jobs`),
+        (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
+      );
+
+      // Assert
+      for (const refused of [refusedCreate, refusedAdd, refusedEdit]) {
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toMatchObject({
+          error: {
+            code: 'NoSuchLocationBucket',
+            message: `The bucket ${name}-gone does not exist.`,
+          },
+        });
+      }
+      expect(storesAfter).toEqual(storesBefore);
+      expect(created.status).toBe(201);
+      expect(afterRefusal.dataSource.s3Uri).toBe(`s3://${name}/docs/`);
+      expect(moved.status).toBe(200);
+      expect(ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { documentsScanned: 0, documentsDeleted: 1, documentsFailed: 0 },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
 describeLive('Bedrock knowledge bases on OpenSearch Serverless against the emulator', () => {
   const context = createLiveBedrockContext();
   const name = uniqueName('lc-br-os');

@@ -24,6 +24,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { DeleteDataSourceModal } from './DeleteDataSourceModal';
+import { EmptySyncsAlert } from './EmptySyncsAlert';
 import {
   canStopSync,
   canSync,
@@ -44,7 +45,7 @@ import {
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
 import { DocumentsTable } from './documents/DocumentsTable';
-import { toSyncFailure } from './sync-failures';
+import { toEmptySync, toSyncFailure } from './sync-failures';
 import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
@@ -334,6 +335,7 @@ export function DataSourceDetailsPage() {
     }
     if (isPending || !dataSource) return <LoadingState text="Loading data source" />;
     const failure = toSyncFailure(dataSource, latestJob);
+    const emptySync = toEmptySync(dataSource, latestJob);
     return (
       <SpaceBetween size="l">
         {dataSource.failureReasons.length > 0 && (
@@ -347,6 +349,7 @@ export function DataSourceDetailsPage() {
             vectorStore={knowledgeBase.data?.vectorStore ?? null}
           />
         )}
+        {emptySync && <EmptySyncsAlert syncs={[emptySync]} />}
         <DataSourceOverview
           dataSource={dataSource}
           knowledgeBaseName={knowledgeBase.data?.name ?? knowledgeBaseId}

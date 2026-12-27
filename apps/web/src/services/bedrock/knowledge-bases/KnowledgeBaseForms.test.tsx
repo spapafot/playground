@@ -18,6 +18,8 @@ import {
   JOB_ID,
   KB_DETAIL_API,
   KB_ID,
+  NO_BUCKET_MESSAGE,
+  NO_BUCKET_RESPONSE,
   OPEN_SEARCH_STORE,
   ROLE_ARN,
   dataSource,
@@ -220,6 +222,32 @@ describe('AddDataSourcePage', () => {
       { type: 'CUSTOM', name: 'lc-kb-data-source-2', dataDeletionPolicy: 'DELETE' },
     ]);
   });
+
+  it.each(['MANAGED', 'VECTOR'])(
+    'should name a bucket that does not exist at the S3 URI (%s)',
+    async (type) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(
+        knowledgeBaseRoutes({
+          [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase({ type }) } },
+          [`POST ${DATA_SOURCES_API}`]: NO_BUCKET_RESPONSE,
+        }),
+      );
+      renderApp(`${KB_PATH}/data-sources/create`);
+      const field = await screen.findByRole('textbox', { name: 'S3 URI' });
+      await user.type(field, 's3://lc-dosc/docs/');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Add data source' }));
+
+      // Assert
+      expect(await screen.findByText(NO_BUCKET_MESSAGE)).toBeInTheDocument();
+      expect(field).toHaveAccessibleDescription(new RegExp(NO_BUCKET_MESSAGE));
+      await user.type(field, 'new/');
+      expect(screen.queryByText(NO_BUCKET_MESSAGE)).not.toBeInTheDocument();
+    },
+  );
 
   it('should refuse a source that is not an S3 URI', async () => {
     // Arrange

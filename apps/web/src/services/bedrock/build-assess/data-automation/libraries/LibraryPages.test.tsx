@@ -34,7 +34,7 @@ const SECOND_PROJECT_ARN = `${PROJECT_ARN}-2`;
 const PROJECT_LIBRARY_API = `${API.project(PROJECT_ARN)}/library`;
 const RUNNING_JOB = createIngestionJob({ status: 'IN_PROGRESS', completedAt: null });
 const NO_BUCKET = 'The bucket lc-results does not exist.';
-const NO_BUCKET_RESPONSE = { status: 400, body: errorBody('NoSuchOutputBucket', NO_BUCKET) };
+const NO_BUCKET_RESPONSE = { status: 400, body: errorBody('NoSuchLocationBucket', NO_BUCKET) };
 
 describe('LibrariesPage', () => {
   it('should list the libraries and delete the selected one', async () => {

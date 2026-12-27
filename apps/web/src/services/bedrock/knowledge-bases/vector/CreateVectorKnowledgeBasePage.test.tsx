@@ -23,6 +23,8 @@ import {
   KB_API,
   KB_DETAIL_API,
   knowledgeBase,
+  NO_BUCKET_MESSAGE,
+  NO_BUCKET_RESPONSE,
   ROLE_ARN,
 } from '../knowledge-bases-test-data';
 import { MODEL_OPTIONS, TITAN_V1, TITAN_V2 } from './vector-test-data';
@@ -131,6 +133,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
         embeddingModelArn: TITAN_V2.modelArn,
         embeddingDimensions: 1024,
         vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+        dataSourceS3Uri: 's3://lc-docs/',
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
@@ -193,6 +196,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
         roleArn: ROLE_ARN,
         embeddingModelArn: TITAN_V1.modelArn,
         vectorStore: { method: 'EXISTING', indexArn: INDEX_ARN },
+        dataSourceS3Uri: 's3://lc-docs/',
       },
     ]);
   });
@@ -359,6 +363,31 @@ describe('CreateVectorKnowledgeBasePage', () => {
     expect(messages.length).toBeGreaterThan(0);
     expect(screen.getByRole('textbox', { name: 'S3 URI' })).toBeInvalid();
     expect(screen.queryByRole('button', { name: 'Select model' })).not.toBeInTheDocument();
+  });
+
+  it('should go back to the S3 URI when its bucket does not exist', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes({ [`POST ${KB_API}`]: NO_BUCKET_RESPONSE }));
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    const field = await screen.findByRole('textbox', { name: 'S3 URI' });
+    expect(field).toHaveAccessibleDescription(new RegExp(NO_BUCKET_MESSAGE));
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([]);
+    fill('S3 URI', 's3://lc-other/');
+    expect(field).toBeValid();
+    await next(user);
+    await screen.findByRole('radio', { name: /Quick create a new vector store/ });
+    await next(user);
+    // The refusal of the old location is gone from the last step too
+    expect(await screen.findByText('s3://lc-other/')).toBeInTheDocument();
+    expect(screen.queryByText(NO_BUCKET_MESSAGE)).not.toBeInTheDocument();
   });
 
   it('should show a refused save on the last step and delete the new role again', async () => {

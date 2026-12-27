@@ -19,10 +19,10 @@ import {
   type VocabularyEntity,
   type VocabularyEntitySummary,
 } from '@aws-sdk/client-bedrock-data-automation';
-import { HeadBucketCommand, S3ServiceException } from '@aws-sdk/client-s3';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { type TagMap, toBedrockTags } from '../shared/bedrock-tags.js';
+import { assertLocationBucket } from '../shared/location-bucket.js';
 import {
   arnResourceId,
   isNotFoundError,
@@ -32,8 +32,6 @@ import {
 
 /** The only entity type of libraries: a custom vocabulary list. */
 const VOCABULARY = 'VOCABULARY';
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
 export const VOCABULARY_LANGUAGES = [
@@ -351,22 +349,6 @@ export async function getVocabulary(
   return { id, ...toContentDto(entity), lastModifiedAt: toIsoString(entity.lastModifiedTime) };
 }
 
-/** Bedrock says no more than that a parameter is invalid when the bucket does not exist. */
-async function assertOutputBucket(context: BedrockContext, outputUri: string): Promise<void> {
-  const bucket = new URL(outputUri).host;
-  try {
-    await context.s3().send(new HeadBucketCommand({ Bucket: bucket }));
-  } catch (error) {
-    const isMissing =
-      error instanceof S3ServiceException && error.$metadata.httpStatusCode === HTTP_NOT_FOUND;
-    if (!isMissing) throw error;
-    throw Object.assign(new Error(`The bucket ${bucket} does not exist.`), {
-      name: 'NoSuchOutputBucket',
-      $metadata: { httpStatusCode: HTTP_BAD_REQUEST },
-    });
-  }
-}
-
 async function startIngestionJob(
   context: BedrockContext,
   libraryArn: string,
@@ -374,7 +356,7 @@ async function startIngestionJob(
   inlinePayload: InlinePayload,
   outputUri: string,
 ): Promise<IngestionJobDto> {
-  await assertOutputBucket(context, outputUri);
+  await assertLocationBucket(context, outputUri);
   const { jobArn = '' } = await context.dataAutomation().send(
     new InvokeDataAutomationLibraryIngestionJobCommand({
       libraryArn,

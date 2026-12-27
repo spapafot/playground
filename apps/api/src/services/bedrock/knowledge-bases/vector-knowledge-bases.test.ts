@@ -15,6 +15,7 @@ import {
   GetIndexCommand,
   S3VectorsClient,
 } from '@aws-sdk/client-s3vectors';
+import { HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
@@ -22,6 +23,7 @@ import { createKnowledgeBasesRoutes } from './routes.js';
 
 const agentMock = mockClient(BedrockAgentClient);
 const vectorsMock = mockClient(S3VectorsClient);
+const s3Mock = mockClient(S3Client);
 const routes = withApiErrors(createKnowledgeBasesRoutes(createTestBedrockContext()));
 
 const KB_ID = 'KB12345678';
@@ -76,6 +78,8 @@ describe('knowledge bases with a vector store', () => {
   beforeEach(() => {
     agentMock.reset();
     vectorsMock.reset();
+    s3Mock.reset();
+    s3Mock.on(HeadBucketCommand).resolves({});
     vectorsMock.onAnyCommand().resolves({});
     vectorsMock.on(GetIndexCommand).resolves({ index: { indexArn: INDEX_ARN } as never });
   });

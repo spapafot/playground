@@ -20,6 +20,7 @@ import { vectorBucketPaths } from '../../s3/vector-buckets/vector-buckets-paths'
 import { ResourceTags } from '../components/ResourceTags';
 import { DataSourcesTable } from './DataSourcesTable';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
+import { EmptySyncsAlert } from './EmptySyncsAlert';
 import {
   formatKnowledgeBaseType,
   formatVectorStoreType,
@@ -33,7 +34,7 @@ import {
   useSetKnowledgeBaseTags,
 } from './knowledge-bases-queries';
 import type { KnowledgeBase, VectorStore } from './knowledge-bases-types';
-import { toSyncFailure } from './sync-failures';
+import { toEmptySync, toSyncFailure } from './sync-failures';
 import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { isMissingResource } from '../bedrock-errors';
 
@@ -160,6 +161,9 @@ export function KnowledgeBaseDetailsPage() {
     const failures = (dataSources.data ?? []).flatMap(
       (dataSource) => toSyncFailure(dataSource, dataSource.latestIngestionJob) ?? [],
     );
+    const emptySyncs = (dataSources.data ?? []).flatMap(
+      (dataSource) => toEmptySync(dataSource, dataSource.latestIngestionJob) ?? [],
+    );
     return (
       <SpaceBetween size="l">
         {knowledgeBase.failureReasons.length > 0 && (
@@ -170,6 +174,7 @@ export function KnowledgeBaseDetailsPage() {
         {failures.length > 0 && (
           <SyncFailuresAlert failures={failures} vectorStore={knowledgeBase.vectorStore} />
         )}
+        {emptySyncs.length > 0 && <EmptySyncsAlert syncs={emptySyncs} />}
         <KnowledgeBaseOverview knowledgeBase={knowledgeBase} />
         <DataSourcesTable knowledgeBaseId={knowledgeBase.id} />
         <KnowledgeBaseTags knowledgeBaseId={knowledgeBase.id} />
