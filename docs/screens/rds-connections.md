@@ -183,12 +183,15 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Source": "Source database", the Aurora clusters and the RDS instances outside a cluster (PostgreSQL, MySQL; MariaDB is not a zero-ETL source), with the engine as description. "Data filtering options - optional" (`DataFilter`, for example `include: mydb.*.*`).
 - "Target" (convention): "Target data warehouse ARN", a text field, with the note "Playground has no Amazon Redshift. Enter the ARN of a Redshift Serverless namespace or a provisioned cluster; the emulator does not check it and no data is replicated." Constraint "At least 20 characters."
 - "Tags" (shared `TagsEditor`).
+- "Encryption", with the description "By default, RDS encrypts all integrations with an AWS owned key. You can't change the encryption settings after you create the integration." and the checkbox "Customize encryption settings" (off). "Encryption", "Customize encryption settings" and the first sentence are the words of the AWS documentation. When on:
+  - "AWS KMS key": the enabled customer managed keys, with "Create an AWS KMS key" next to it (the select of Export to Amazon S3). Description "In AWS, the key policy has to allow redshift.amazonaws.com the action kms:CreateGrant. The emulator doesn't check this." Error "Choose an AWS KMS key."
+  - "Encryption context - optional": up to 6 key-value pairs ("Add encryption context"), because RDS adds `aws:redshift:integration:arn` and `aws:servicename:id` to the 8 that KMS takes. Errors "Enter a key.", "Keys must be unique.", "RDS adds this pair itself."
 - CreateIntegration; the integration goes `creating` → `active` within a second.
 
 ### Integration details (built without a capture)
 
 - Header: the integration name; "Delete" and "Modify" (primary).
-- "Details": "Integration name", "Status", "Description", "Integration ARN", "Creation date", "Source ARN", "Destination ARN", "Destination type", "Destination AWS account", "Data filter", "KMS key". "Errors" lists `Errors` when there are any.
+- "Details": "Integration name", "Status", "Description", "Integration ARN", "Creation date", "Source ARN", "Destination ARN", "Destination type", "Destination AWS account", "Data filter", "KMS key" (the key's ARN, or "AWS owned key"), "Encryption context" (a line `<key>: <value>` per pair, or "-"). "Errors" lists `Errors` when there are any.
 - "Tags": the shared `TagsTable`.
 
 ### Modify zero-ETL integration (built without a capture)
@@ -209,7 +212,6 @@ ModifyIntegration works from 1.0.553: "Integration name", "Integration descripti
 | DB load sliced by waits, SQL, hosts or users                                                                          | GetResourceMetrics `GroupBy` and `Filter` answer 501.                                            |
 | "Go to Redshift console"                                                                                              | Playground has no Redshift.                                                                      |
 | Zero-ETL target picker                                                                                                | Playground has no Redshift console, so the ARN of the target is typed.                           |
-| Zero-ETL encryption step                                                                                              | Not built yet: CreateIntegration takes `KMSKeyId` and refuses a key that does not exist.         |
 
 ## Emulator behaviour
 
@@ -227,3 +229,4 @@ Probed on release 1.0.553 (2026-11-21, `lc-rds-connections-probe-*`, deleted aft
 - **Target group:** one `default` group (`MaxConnectionsPercent` 100, `MaxIdleConnectionsPercent` 50, `ConnectionBorrowTimeout` 120). ModifyDBProxyTargetGroup checks that idle is not above the maximum ("Invalid value 40 for MaxIdleConnectionsPercent. Must be between 0 and 10.") and stores `SessionPinningFilters` and `InitQuery`.
 - **Performance Insights:** answers for every `db-...` identifier, even unknown ones, and for instances without `PerformanceInsightsEnabled`; the instance name answers `NotAuthorizedException`. GetResourceMetrics without `GroupBy` answers one point per period, all 0 even under SQL load; with `GroupBy` or `Filter` it answers 501 ("operation GetResourceMetrics with MetricQuery.GroupBy is scaffolded but not implemented in this emulator"). DescribeDimensionKeys answers no keys for any group (`rds.md`'s "wait event CPU" was not reproduced). `PeriodInSeconds` 1, 60, 300 and 3600 work; without it the period is 60 s. GetResourceMetadata reports every feature `DISABLED`.
 - **Zero-ETL:** CreateIntegration works from an Aurora cluster and from RDS PostgreSQL and MySQL instances; it checks the name (`^[a-zA-Z](?:-?[a-zA-Z0-9]+)*$`), the target length (at least 20 characters, any ARN), the source (404 `DBClusterNotFoundFault`) and duplicates (`IntegrationAlreadyExistsFault`). `creating` becomes `active` within 1.5 s. ModifyIntegration renames and changes the description and data filter (`modifying` → `active`). ModifyIntegration and DeleteIntegration need an `active` integration (`InvalidIntegrationStateFault` "Integration `<name>` is in modifying state but must be active to be deleted", 409), so Playground disables Modify and Delete while an integration is creating or modifying. DeleteIntegration answers `deleting` and the integration is gone at once; a missing one answers 404 `IntegrationNotFoundFault`. Tags given on create are returned in `Tags`.
+- **Zero-ETL encryption:** `KMSKeyId` is answered as it was given (ID, ARN or alias), and is absent without one. A key that is missing or disabled answers `KMSKeyNotAccessibleFault` (400); the key policy is not checked. `AdditionalEncryptionContext` is stored as given: more than 6 pairs, names that RDS uses itself and pairs without a key are accepted (AWS takes a context only together with a key), so Playground checks them. ModifyIntegration keeps both.

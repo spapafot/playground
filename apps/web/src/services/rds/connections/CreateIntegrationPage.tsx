@@ -19,6 +19,13 @@ import { useDbClusters, useDbInstances } from '../rds-queries';
 import { isIntegrationSource } from './connections-format';
 import { useCreateIntegration } from './connections-queries';
 import {
+  DEFAULT_ENCRYPTION,
+  encryptionErrors,
+  encryptionInput,
+  EncryptionSection,
+  hasEncryptionErrors,
+} from './zero-etl/EncryptionSection';
+import {
   DataFilterField,
   integrationIdentityErrors,
   IntegrationIdentitySection,
@@ -47,6 +54,7 @@ export function CreateIntegrationPage() {
   const [dataFilter, setDataFilter] = useState('');
   const [targetArn, setTargetArn] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
+  const [encryption, setEncryption] = useState(DEFAULT_ENCRYPTION);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const sources: SourceOption[] = [
     ...(clusters.data ?? []).filter(isIntegrationSource).map((cluster) => ({
@@ -74,11 +82,13 @@ export function CreateIntegrationPage() {
     tags: tagErrors.some((error) => error !== null) ? 'Fix the tags.' : null,
   };
   const shownErrors = hasSubmitted ? errors : null;
+  const keyErrors = encryptionErrors(encryption);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (!source || Object.values(errors).some((error) => error !== null)) return;
+    if (hasEncryptionErrors(keyErrors)) return;
     createIntegration.mutate(
       {
         name: identity.name,
@@ -86,6 +96,7 @@ export function CreateIntegrationPage() {
         sourceArn: source.arn,
         targetArn: targetArn.trim(),
         dataFilter: dataFilter.trim() || undefined,
+        ...encryptionInput(encryption),
         tags: tags.map((tag) => ({ key: tag.key.trim(), value: tag.value })),
       },
       {
@@ -185,6 +196,11 @@ export function CreateIntegrationPage() {
           <Container header={<Header variant="h2">Tags</Header>}>
             <TagsEditor tags={tags} onChange={setTags} keyErrors={hasSubmitted ? tagErrors : {}} />
           </Container>
+          <EncryptionSection
+            values={encryption}
+            onChange={(changes) => setEncryption((current) => ({ ...current, ...changes }))}
+            errors={hasSubmitted ? keyErrors : null}
+          />
         </SpaceBetween>
       </Form>
     </form>

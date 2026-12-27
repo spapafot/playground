@@ -25,6 +25,18 @@ function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
 }
 
+function EncryptionContext({ pairs }: { pairs: Readonly<Record<string, string>> }) {
+  const lines = Object.entries(pairs).map(([key, value]) => `${key}: ${value}`);
+  if (lines.length === 0) return <>{EMPTY_VALUE}</>;
+  return (
+    <>
+      {lines.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    </>
+  );
+}
+
 /** Integration details (built without a capture). */
 export function IntegrationDetailsPage() {
   const { id: name = '' } = useParams();
@@ -98,7 +110,14 @@ export function IntegrationDetailsPage() {
             { label: 'Destination type', value: formatDestinationType(details.targetArn) },
             { label: 'Destination AWS account', value: arnAccount(details.targetArn) },
             { label: 'Data filter', value: details.dataFilter ?? EMPTY_VALUE },
-            { label: 'KMS key', value: details.kmsKeyId ?? EMPTY_VALUE },
+            {
+              label: 'KMS key',
+              value: details.kmsKeyId ? copyable('KMS key', details.kmsKeyId) : 'AWS owned key',
+            },
+            {
+              label: 'Encryption context',
+              value: <EncryptionContext pairs={details.encryptionContext} />,
+            },
           ]}
         />
       </Container>
