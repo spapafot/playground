@@ -163,6 +163,7 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
             <SpaceBetween size="l">
               <EngineVersionField
                 {...props}
+                opened={opened}
                 label="DB engine version"
                 minimumVersion={database.engineVersion}
               />

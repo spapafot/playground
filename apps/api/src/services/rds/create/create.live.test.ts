@@ -214,6 +214,46 @@ describeLive('RDS create routes (live)', () => {
     expect(refused.status).toBe(409);
   });
 
+  it('should give every instance of an older Aurora cluster the version of the cluster', async () => {
+    // Arrange: 16 isn't the default major version, which RDS takes when a member names none
+    const clusterId = uniqueName(`${NAME_PREFIX}-old`);
+    const parameterGroupName = 'default.aurora-postgresql16';
+    const member = { engineVersion: '16.13', parameterGroups: [{ name: parameterGroupName }] };
+    const writer = { instanceClass: 'db.r6g.large', parameterGroupName };
+
+    // Act
+    const created = await send<{ instances: DbInstanceDto[] }>('POST', '/db-clusters', {
+      id: clusterId,
+      engine: 'aurora-postgresql',
+      engineVersion: '16.13',
+      masterUsername: 'postgres',
+      masterPassword: PASSWORD,
+      writer,
+      createReplica: true,
+    });
+    await waitUntilDBClusterAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBClusterIdentifier: clusterId },
+    );
+    const reader = await send<{ instance: DbInstanceDto }>('POST', '/db-instances', {
+      id: uniqueName(`${NAME_PREFIX}-old-reader`),
+      engine: 'aurora-postgresql',
+      clusterId,
+      ...writer,
+    });
+    const restored = await send<{ instances: DbInstanceDto[] }>(
+      'POST',
+      `/db-clusters/${clusterId}/restore-point-in-time`,
+      { id: uniqueName(`${NAME_PREFIX}-old-pitr`), writer },
+    );
+
+    // Assert
+    expect([created.status, reader.status, restored.status]).toEqual([201, 201, 201]);
+    expect(created.body.instances).toMatchObject([member, member]);
+    expect(reader.body.instance).toMatchObject(member);
+    expect(restored.body.instances).toMatchObject([member]);
+  }, 60_000);
+
   it('should keep a change pending until it is applied immediately', async () => {
     const pending = await send<{ instance: DbInstanceDto }>(
       'PATCH',
