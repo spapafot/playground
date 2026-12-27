@@ -203,7 +203,7 @@ async function readConnectionDetails(page, id, label) {
     await modal.getByText(/^arn:aws:secretsmanager:/).waitFor();
   }
   await screenshot(page, `${label}-connection-details`);
-  await modal.getByRole('button', { name: 'Close' }).click();
+  await modal.getByRole('button', { name: 'Close', exact: true }).click();
   log(`${id}: endpoint 127.0.0.1:${port}${password ? ', password shown once' : ', secret ARN'}`);
   return { port, password };
 }
@@ -331,10 +331,15 @@ async function run() {
     const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
-    await createPostgres(page);
-    await createMysql(page);
-    await createAuroraCluster(page);
-    await modifyPostgres(page);
+    try {
+      await createPostgres(page);
+      await createMysql(page);
+      await createAuroraCluster(page);
+      await modifyPostgres(page);
+    } catch (error) {
+      await screenshot(page, 'failure');
+      throw error;
+    }
   } finally {
     await browser.close();
     await cleanUp();

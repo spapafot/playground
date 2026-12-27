@@ -35,10 +35,13 @@ describe('domainEntryTargetIssue', () => {
     expect(domainEntryTargetIssue(type, target, false)).toMatch(message);
   });
 
-  it('should take a DNS name for an alias A record and refuse aliases of other types', () => {
+  it('should take the address of a resource for an alias A or AAAA record only', () => {
+    const container = '127.0.0.1:9297/lightsail-container-service/us-east-1/lc-ls-dns-api/1a2b';
     expect(domainEntryTargetIssue('A', 'lb-1.us-east-1.lb.lightsail.local', true)).toBeNull();
-    expect(domainEntryTargetIssue('A', 'not a name', true)).toMatch(/DNS name/);
-    expect(domainEntryTargetIssue('CNAME', 'x.example.com', true)).toMatch(/Only A records/);
+    expect(domainEntryTargetIssue('AAAA', container, true)).toBeNull();
+    expect(domainEntryTargetIssue('A', 'not a name', true)).toMatch(/address of a resource/);
+    expect(domainEntryTargetIssue('A', 'example.com/a/path', true)).toMatch(/address/);
+    expect(domainEntryTargetIssue('CNAME', 'x.example.com', true)).toMatch(/Only A and AAAA/);
   });
 });
 

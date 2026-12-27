@@ -1,6 +1,6 @@
 # Lightsail
 
-Playground covers instances, SSH keys, databases, container services, buckets, disks, networking, domains, certificates, snapshots and alarm notifications.
+Playground covers instances, SSH keys, databases, container services, buckets, disks, networking, web addresses, domains, certificates, snapshots and alarm notifications.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -9,7 +9,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Console area                                                                        | Kind  | Playground   | Emulator | Notes                                                                                                                             |
 | ----------------------------------------------------------------------------------- | ----- | ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Side nav: Getting started ... Snapshots, Certificates, Exports, Alarm notifications | Nav   | Built        | Works    | The console's nav has no title; Playground's shell shows "Lightsail"                                                              |
-| Side nav: Lightsail web addresses                                                   | Nav   | Missing      | Works    | -                                                                                                                                 |
+| Side nav: Lightsail web addresses                                                   | Nav   | Built        | Works    | -                                                                                                                                 |
 | Side nav: Documentation, Lightsail for Research, Get the mobile app                 | Nav   | Out of scope | -        | External links                                                                                                                    |
 | Breadcrumbs                                                                         | Shell | Built        | -        | The console shows none; Playground's shell always does ("Amazon Lightsail" > list > resource)                                     |
 | Home-style header (greeting and "Filter by name, location, tag, or type")           | Shell | Built        | -        | On Instances, Containers, Databases, Networking, Storage, Domains & DNS and Snapshots; "Good evening" after 18:00 is Playground's |
@@ -77,18 +77,21 @@ Column values are explained in the [coverage index](../service-coverage.md).
 
 ## Networking
 
-| Console area                                                                       | Kind    | Playground    | Emulator | Notes                                                                                                                    |
-| ---------------------------------------------------------------------------------- | ------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Networking (landing)                                                               | Page    | Built         | Works    | Cards when empty, three tables with resources                                                                            |
-| Create a static IP, static IP page                                                 | Page    | Built         | Works    | Releasing an attached IP is refused by Playground (the emulator silently detaches)                                       |
-| Create a load balancer                                                             | Page    | Built         | Works    | -                                                                                                                        |
-| Load balancer - Target instances                                                   | Tab     | Built         | Partial  | Targets stay "initial" (no health checks in the emulator)                                                                |
-| Load balancer - Inbound traffic                                                    | Tab     | Built         | Works    | TLS certificates (max 2), HTTPS redirection, TLS policy. The DNS name (`*.lb.lightsail.local`) does not resolve          |
-| Load balancer - Health checks, Session persistence, Tags, Delete                   | Tab     | Built         | Works    | -                                                                                                                        |
-| Create a distribution                                                              | Page    | Built         | Works    | Instance, bucket or load balancer origins; caching presets are Playground's mapping                                      |
-| Distribution - General, Origin, Caching, Custom domains, Change plan, Tags, Delete | Tab     | Built         | Works    | Cache reset; certificate attach. Custom error responses, response timeout and changing the IP address type are not built |
-| Load balancer and distribution metrics                                             | Tab     | Not supported | Partial  | The emulator answers no data                                                                                             |
-| Container service as a distribution origin                                         | Setting | Missing       | Works    | The emulator accepts it; not offered                                                                                     |
+| Console area                                                                | Kind    | Playground    | Emulator | Notes                                                                                                           |
+| --------------------------------------------------------------------------- | ------- | ------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| Networking (landing)                                                        | Page    | Built         | Works    | Cards when empty, three tables with resources                                                                   |
+| Create a static IP, static IP page                                          | Page    | Built         | Works    | Releasing an attached IP is refused by Playground (the emulator silently detaches)                              |
+| Create a load balancer                                                      | Page    | Built         | Works    | -                                                                                                               |
+| Load balancer - Target instances                                            | Tab     | Built         | Partial  | Targets stay "initial" (no health checks in the emulator)                                                       |
+| Load balancer - Inbound traffic                                             | Tab     | Built         | Works    | TLS certificates (max 2), HTTPS redirection, TLS policy. The DNS name (`*.lb.lightsail.local`) does not resolve |
+| Load balancer - Health checks, Session persistence, Tags, Delete            | Tab     | Built         | Works    | -                                                                                                               |
+| Create a distribution                                                       | Page    | Built         | Works    | Instance, bucket, load balancer or container service origins; caching presets are Playground's mapping          |
+| Distribution - Hosting settings of a bucket origin                          | Setting | Built         | Works    | Private origin access and custom error responses. The distribution serves no pages in the emulator              |
+| Distribution - Security (WAF)                                               | Tab     | Built         | Works    | Rule groups and their settings are stored; the emulator inspects no requests. Not with the smallest plan        |
+| Load balancer and distribution - Networking (IPv6)                          | Tab     | Built         | Works    | -                                                                                                               |
+| Distribution - General, Origin, Caching, Domains, Change plan, Tags, Delete | Tab     | Built         | Works    | Cache reset; a web address or a certificate. The response timeout is not offered, and a save keeps it           |
+| Load balancer and distribution metrics                                      | Tab     | Not supported | Partial  | The emulator answers no data                                                                                    |
+| Container service as a distribution origin                                  | Setting | Built         | Works    | The service cannot be deleted while a distribution uses it                                                      |
 
 ## Domains & DNS, certificates, snapshots, exports, alarm notifications, getting started
 
@@ -97,10 +100,12 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Domains & DNS (landing)                           | Page    | Built         | Works    | -                                                                                                                                                                |
 | Domains & DNS - Register a domain                 | Action  | Out of scope  | -        | Domain registration is out of scope (Route 53 Domains)                                                                                                           |
 | Create a DNS zone                                 | Page    | Built         | Works    | -                                                                                                                                                                |
-| DNS zone - DNS records                            | Tab     | Built         | Works    | A, AAAA, CNAME, MX, TXT, NS, SRV and alias A (load balancers, distributions). Playground validates targets; the emulator does not. Shows the zone's name servers |
+| DNS zone - DNS records                            | Tab     | Built         | Works    | A, AAAA, CNAME, MX, TXT, NS, SRV and aliases (load balancers, distributions). Playground validates targets; the emulator does not. Shows the zone's name servers |
 | DNS zone - Tags, Delete                           | Tab     | Built         | Works    | -                                                                                                                                                                |
-| DNS zone - alias to container services            | Setting | Missing       | Works    | -                                                                                                                                                                |
+| DNS zone - alias to container services            | Setting | Built         | Works    | A and AAAA records                                                                                                                                               |
 | SSL/TLS certificates                              | Page    | Built         | Works    | Validation records show domain and status only, because the emulator sends no CNAME values. Delete is disabled while in use                                      |
+| Web addresses - list, create, delete              | Page    | Built         | Works    | Check a name, create a child, claim a held parent. The emulator does not reserve the names that AWS keeps for itself                                             |
+| Web addresses - attach, detach, transfer          | Action  | Built         | Works    | To a distribution, as in the console. A transfer works once in 24 hours                                                                                          |
 | Create a certificate                              | Page    | Built         | Works    | Wildcard domains are refused by the emulator, which issues a certificate only when your DNS zones cover its domains                                              |
 | Snapshots                                         | Page    | Built         | Works    | Instance, disk and database sections, grouped by source                                                                                                          |
 | Snapshots - Create new instance / disk / database | Action  | Built         | Works    | Opens the create form with `?snapshot=`                                                                                                                          |

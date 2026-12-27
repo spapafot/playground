@@ -11,6 +11,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { formatTargetType } from '../tools-format';
 import type { ApiKeyLocation, Target, TargetType } from '../tools-types';
+import { ApiKeyProviderField, OAuthProviderField } from './CredentialProviderField';
 import {
   isStoredType,
   type McpAuthType,
@@ -154,17 +155,11 @@ function ProviderFields({ values, change, errors }: TargetFormFieldsProps) {
   if (type === 'OAUTH') {
     return (
       <SpaceBetween size="l">
-        <FormField
-          label="OAuth credential provider ARN"
+        <OAuthProviderField
+          value={values.oauthProviderArn}
+          onChange={(oauthProviderArn) => change({ oauthProviderArn })}
           errorText={errors?.providerArn ?? undefined}
-        >
-          <Input
-            value={values.providerArn}
-            placeholder="arn:aws:bedrock-agentcore:us-east-1:<account>:token-vault/default/oauth2credentialprovider/<name>"
-            invalid={Boolean(errors?.providerArn)}
-            onChange={({ detail }) => change({ providerArn: detail.value })}
-          />
-        </FormField>
+        />
         <FormField label="Scopes" constraintText="Separate values with commas.">
           <Input
             value={values.scopes}
@@ -178,17 +173,11 @@ function ProviderFields({ values, change, errors }: TargetFormFieldsProps) {
   if (type === 'API_KEY') {
     return (
       <SpaceBetween size="l">
-        <FormField
-          label="API key credential provider ARN"
+        <ApiKeyProviderField
+          value={values.apiKeyProviderArn}
+          onChange={(apiKeyProviderArn) => change({ apiKeyProviderArn })}
           errorText={errors?.providerArn ?? undefined}
-        >
-          <Input
-            value={values.providerArn}
-            placeholder="arn:aws:bedrock-agentcore:us-east-1:<account>:token-vault/default/apikeycredentialprovider/<name>"
-            invalid={Boolean(errors?.providerArn)}
-            onChange={({ detail }) => change({ providerArn: detail.value })}
-          />
-        </FormField>
+        />
         <FormField label="Location">
           <RadioGroup
             ariaLabel="Location"

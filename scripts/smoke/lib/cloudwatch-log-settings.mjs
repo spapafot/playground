@@ -47,12 +47,12 @@ async function createMetricFilter(context, names) {
   await page.getByRole('button', { name: 'Test pattern' }).click();
   await page.getByText('Results (1 of 1 matched)').waitFor();
   await context.screenshot(page, 'metric-filter-pattern');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('textbox', { name: 'Filter name' }).fill(names.metricFilterName);
   await page.getByRole('textbox', { name: 'Metric namespace' }).fill('Playground/lc-cw-smoke');
   await page.getByRole('textbox', { name: 'Metric name', exact: true }).fill('SmokeErrors');
   await page.getByRole('textbox', { name: 'Metric value' }).fill('1');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText('Step 2: Assign metric').waitFor();
   await context.screenshot(page, 'metric-filter-review');
   await page.getByRole('button', { name: 'Create metric filter' }).click();

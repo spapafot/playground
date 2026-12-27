@@ -129,13 +129,17 @@ describeLive('Lightsail networking against the emulator', () => {
     const attached = await send(`/load-balancers/${loadBalancerName}/instances`, 'POST', {
       instanceNames: [instanceName],
     });
+    const ipv6Off = await send(`/load-balancers/${loadBalancerName}/ip-address-type`, 'PUT', {
+      ipAddressType: 'ipv4',
+    });
     const withTarget = await waitFor(
       () => getLoadBalancer(loadBalancerName),
       (loadBalancer) => loadBalancer.instanceHealthSummary.length > 0,
     );
 
     // Assert
-    expect(attached.status).toBe(204);
+    expect([attached.status, ipv6Off.status]).toEqual([204, 204]);
+    expect(withTarget.ipAddressType).toBe('ipv4');
     expect(withTarget.instanceHealthSummary).toEqual([
       { instanceName, health: 'initial', reason: 'Lb.RegistrationInProgress' },
     ]);
@@ -434,6 +438,9 @@ describeLive('Lightsail networking against the emulator', () => {
     const disabled = await send(`/distributions/${distributionName}`, 'PATCH', {
       isEnabled: false,
     });
+    const ipv6On = await send(`/distributions/${distributionName}/ip-address-type`, 'PUT', {
+      ipAddressType: 'dualstack',
+    });
     const afterDisable = await waitFor(
       () => getDistribution(distributionName),
       (distribution) => distribution.status === 'Deployed',
@@ -442,7 +449,8 @@ describeLive('Lightsail networking against the emulator', () => {
     // Assert
     expect(missingCertificate.status).toBe(404);
     expect(disabled.status).toBe(204);
-    expect(afterDisable.isEnabled).toBe(false);
+    expect(ipv6On.status).toBe(204);
+    expect(afterDisable).toMatchObject({ isEnabled: false, ipAddressType: 'dualstack' });
 
     // Act
     const deleted = await send(`/distributions/${distributionName}`, 'DELETE');
@@ -451,6 +459,141 @@ describeLive('Lightsail networking against the emulator', () => {
     // Assert
     expect(deleted.status).toBe(204);
     expect(afterDelete.status).toBe(404);
+  });
+
+  it('should change the hosting settings of a bucket origin and keep them with other saves', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    const path = `/distributions/${distributionName}`;
+    await send('/buckets', 'POST', { bucketName, bundleId: 'small_1_0' });
+    await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: bucketName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'small_1_0',
+    });
+    const page = {
+      errorCode: 404,
+      minimumTtl: 60,
+      responsePagePath: '/404.html',
+      responseCode: '404',
+    };
+
+    // Act
+    const statuses = [
+      await send(`${path}/private-origin-access`, 'PUT', {
+        isEnabled: true,
+        loaded: { originName: bucketName },
+      }),
+      await send(`${path}/error-responses/404`, 'PUT', { errorResponse: page, loaded: null }),
+      await send(`${path}/error-responses/403`, 'PUT', {
+        errorResponse: { errorCode: 403, minimumTtl: 0 },
+        loaded: null,
+      }),
+      await send(path, 'PATCH', { isEnabled: false }),
+    ].map((response) => response.status);
+    const stale = await send(`${path}/error-responses/404`, 'PUT', {
+      errorResponse: page,
+      loaded: null,
+    });
+    const changed = await getDistribution(distributionName);
+    await send(`${path}/error-responses/404`, 'DELETE');
+    const afterDelete = await getDistribution(distributionName);
+    await send(path, 'DELETE');
+    await send(`/buckets/${bucketName}?force=true`, 'DELETE');
+
+    // Assert
+    const defaultPage = {
+      errorCode: 403,
+      minimumTtl: 0,
+      responsePagePath: null,
+      responseCode: null,
+    };
+    expect(statuses).toEqual([204, 204, 204, 204]);
+    expect(stale.status).toBe(409);
+    expect(changed.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(changed.errorResponses).toEqual([page, defaultPage]);
+    expect(afterDelete.errorResponses).toEqual([defaultPage]);
+  });
+
+  it('should turn WAF rule groups on and off one by one and refuse a stale form', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    const waf = `/distributions/${distributionName}/waf`;
+    const loginGroup = `${waf}/rule-groups/AWSManagedRulesATPRuleSet`;
+    const atpConfig = {
+      loginPath: '/login',
+      payloadType: 'JSON',
+      usernameField: '/user',
+      passwordField: '/password',
+      responseInspection: { successCodes: [200], failureCodes: [401] },
+    };
+    await send('/buckets', 'POST', { bucketName, bundleId: 'small_1_0' });
+    await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: bucketName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'large_1_0',
+      isWafEnabled: true,
+    });
+
+    // Act
+    const created = await getDistribution(distributionName);
+    const statuses = [
+      await send(`${waf}/rule-groups/AWSManagedRulesCommonRuleSet`, 'PUT', {}),
+      await send(loginGroup, 'PUT', { atpConfig, loaded: null }),
+      await send(loginGroup, 'PUT', { atpConfig, loaded: null }),
+      await send(`${waf}/rule-groups/AWSManagedRulesCommonRuleSet`, 'DELETE'),
+    ].map((response) => response.status);
+    const changed = await getDistribution(distributionName);
+    await send(waf, 'PUT', { isEnabled: false });
+    const disabled = await getDistribution(distributionName);
+    await send(`/distributions/${distributionName}`, 'DELETE');
+    await send(`/buckets/${bucketName}?force=true`, 'DELETE');
+
+    // Assert
+    expect(created.waf).toEqual({ isEnabled: true, ruleGroups: [] });
+    expect(statuses).toEqual([204, 204, 409, 204]);
+    expect(changed.waf.ruleGroups).toEqual([
+      {
+        name: 'AWSManagedRulesATPRuleSet',
+        atpConfig,
+        acfpConfig: null,
+        botControlConfig: null,
+      },
+    ]);
+    expect(disabled.waf).toEqual({ isEnabled: false, ruleGroups: [] });
+  });
+
+  it('should use a container service as an origin, and keep the service until then', async () => {
+    // Arrange
+    const serviceName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    await send('/container-services', 'POST', { serviceName, power: 'nano', scale: 1 });
+
+    // Act
+    const created = await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: serviceName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'small_1_0',
+    });
+    const distribution = await getDistribution(distributionName);
+    const deleteWhileUsed = await send(`/container-services/${serviceName}`, 'DELETE');
+    const deletedDistribution = await send(`/distributions/${distributionName}`, 'DELETE');
+    const deletedService = await send(`/container-services/${serviceName}`, 'DELETE');
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(distribution.origin).toMatchObject({
+      name: serviceName,
+      resourceType: 'ContainerService',
+      protocolPolicy: null,
+    });
+    expect(deleteWhileUsed.status).toBe(409);
+    expect([deletedDistribution.status, deletedService.status]).toEqual([204, 204]);
   });
 
   it('should answer 404 when the origin does not exist', async () => {

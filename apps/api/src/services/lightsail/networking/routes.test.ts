@@ -1,8 +1,10 @@
 import {
+  AttachCertificateToDistributionCommand,
   AttachLoadBalancerTlsCertificateCommand,
   CreateDistributionCommand,
   CreateLoadBalancerCommand,
   CreateLoadBalancerTlsCertificateCommand,
+  DeleteDistributionCommand,
   DeleteLoadBalancerCommand,
   DeleteLoadBalancerTlsCertificateCommand,
   DetachInstancesFromLoadBalancerCommand,
@@ -13,6 +15,7 @@ import {
   GetLoadBalancerTlsPoliciesCommand,
   LightsailClient,
   ResetDistributionCacheCommand,
+  SetIpAddressTypeCommand,
   UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
   UpdateLoadBalancerAttributeCommand,
@@ -360,6 +363,7 @@ describe('Lightsail networking routes', () => {
         },
       ],
       ['an IPv6-only distribution', { ipAddressType: 'ipv6' }],
+      ['a web address with three parts', { webAddressName: 'a.blog.mysite' }],
     ])('should refuse %s', async (_label, overrides) => {
       // Act
       const response = await callRoute(routes(), '/distributions', 'POST', {
@@ -380,13 +384,19 @@ describe('Lightsail networking routes', () => {
       });
 
       // Act
-      const response = await callRoute(routes(), '/distributions', 'POST', VALID_DISTRIBUTION);
+      const response = await callRoute(routes(), '/distributions', 'POST', {
+        ...VALID_DISTRIBUTION,
+        webAddressName: 'mysite',
+      });
 
       // Assert
       expect(response.status).toBe(201);
       expect(response.body).toMatchObject({
         distribution: { name: 'lc-ls-net-cdn', status: 'InProgress' },
       });
+      expect(lightsailMock.commandCalls(CreateDistributionCommand)[0]?.args[0].input).toMatchObject(
+        { subdomainName: 'mysite' },
+      );
     });
 
     it('should answer 404 with the emulator message when the origin is missing', async () => {
@@ -513,6 +523,90 @@ describe('Lightsail networking routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('IPv6 networking', () => {
+    it.each([
+      ['/distributions/lc-ls-net-cdn', 'Distribution', 'lc-ls-net-cdn'],
+      ['/load-balancers/lc-ls-net-lb', 'LoadBalancer', 'lc-ls-net-lb'],
+    ])('should set the IP address type of %s', async (path, resourceType, resourceName) => {
+      // Arrange
+      lightsailMock.on(SetIpAddressTypeCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes(), `${path}/ip-address-type`, 'PUT', {
+        ipAddressType: 'ipv4',
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(lightsailMock.commandCalls(SetIpAddressTypeCommand)[0]?.args[0].input).toEqual({
+        resourceType,
+        resourceName,
+        ipAddressType: 'ipv4',
+      });
+    });
+
+    it('should refuse a distribution without IPv4', async () => {
+      // Act
+      const response = await callRoute(
+        routes(),
+        '/distributions/lc-ls-net-cdn/ip-address-type',
+        'PUT',
+        { ipAddressType: 'ipv6' },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('a distribution with a web address', () => {
+    it.each([
+      ['delete it', 'DELETE', '', undefined],
+      ['attach a certificate', 'POST', '/certificate', { certificateName: 'cdn-cert' }],
+    ])('should refuse to %s', async (_label, method, suffix, body) => {
+      // Arrange
+      lightsailMock.on(GetDistributionsCommand).resolves({
+        distributions: [
+          { name: 'lc-ls-net-cdn', subdomain: { name: 'mysite', state: 'Attached' } },
+        ],
+      });
+
+      // Act
+      const response = await callRoute(
+        routes(),
+        `/distributions/lc-ls-net-cdn${suffix}`,
+        method,
+        body,
+      );
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        error: {
+          message: expect.stringMatching(
+            /^The web address mysite\.amazonlightsail\.com is attached to lc-ls-net-cdn\. Detach it/,
+          ),
+        },
+      });
+      expect(lightsailMock.commandCalls(DeleteDistributionCommand)).toHaveLength(0);
+      expect(lightsailMock.commandCalls(AttachCertificateToDistributionCommand)).toHaveLength(0);
+    });
+
+    it('should delete a distribution without a web address', async () => {
+      // Arrange
+      lightsailMock
+        .on(GetDistributionsCommand)
+        .resolves({ distributions: [{ name: 'lc-ls-net-cdn' }] });
+      lightsailMock.on(DeleteDistributionCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes(), '/distributions/lc-ls-net-cdn', 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
     });
   });
 });

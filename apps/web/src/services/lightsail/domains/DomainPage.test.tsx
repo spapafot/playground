@@ -137,6 +137,39 @@ describe('DomainPage', () => {
     ]);
   });
 
+  it('should add an alias AAAA record that resolves to a container service', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes({
+        [ALIAS_TARGETS_API]: { body: { aliasTargets: testAliasTargets } },
+        [`POST ${ENTRIES_API}`]: { status: 201, body: { entry: testEntry() } },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Add record' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Record type/ }));
+    await user.click(await screen.findByRole('option', { name: /^AAAA record/ }));
+
+    // Act
+    await user.click(await within(dialog).findByRole('radio', { name: /A Lightsail resource/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Resource/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-ls-dns-api/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add record' }));
+
+    // Assert
+    await screen.findByText(`Added the AAAA record ${ZONE}.`);
+    expect(getRequestBodies(fetchMock, 'POST', ENTRIES_API)).toEqual([
+      {
+        name: ZONE,
+        type: 'AAAA',
+        target: '127.0.0.1:9297/lightsail-container-service/us-east-1/lc-ls-dns-api/1a2b',
+        isAlias: true,
+      },
+    ]);
+  });
+
   it('should build an MX value from its priority and mail server', async () => {
     // Arrange
     const user = userEvent.setup();

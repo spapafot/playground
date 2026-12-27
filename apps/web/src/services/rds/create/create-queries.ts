@@ -36,6 +36,8 @@ export const createKeys = {
     [...PICKERS, 'cluster-parameter-groups', family] as const,
   optionGroups: (engine: string, majorVersion: string) =>
     [...PICKERS, 'option-groups', engine, majorVersion] as const,
+  fittingGroups: (engine: string, engineVersion: string, names: readonly string[]) =>
+    [...PICKERS, 'fitting-groups', engine, engineVersion, ...names] as const,
   kmsKeys: [...PICKERS, 'kms-keys'] as const,
   certificates: [...PICKERS, 'certificates'] as const,
   storageOptions: (engine: string, engineVersion: string, instanceClass: string) =>

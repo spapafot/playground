@@ -3,17 +3,17 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
 import { CapacityProviderField } from '../../capacity-providers/CapacityProviderField';
 import { AUTHORIZER_OPTIONS, type AuthorizerInput } from '../../components/jwt-authorizer';
 import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
+import { NetworkFields } from '../../components/NetworkFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { VpcFields } from '../../components/VpcFields';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
-import type { NetworkMode, ServerProtocol } from '../runtime-types';
+import type { ServerProtocol } from '../runtime-types';
 import {
   type AgentFormErrors,
   type AgentFormValues,
@@ -40,19 +40,6 @@ function optionalLabel(label: string) {
     </>
   );
 }
-
-const NETWORK_MODE_OPTIONS: RadioGroupProps.RadioButtonDefinition[] = [
-  {
-    value: 'PUBLIC',
-    label: 'Public',
-    description: 'The agent runtime reaches the internet and public AWS endpoints.',
-  },
-  {
-    value: 'VPC',
-    label: 'VPC',
-    description: 'The agent runtime reaches the resources in your VPC.',
-  },
-];
 
 function EnvironmentVariablesEditor({
   variables,
@@ -214,23 +201,12 @@ export function AgentRuntimeFormFields({
       </Container>
       <Container header={<Header variant="h2">Network and protocol</Header>}>
         <SpaceBetween size="l">
-          <FormField label="Network mode">
-            <RadioGroup
-              value={values.network.mode}
-              items={NETWORK_MODE_OPTIONS}
-              onChange={({ detail }) =>
-                onChange({ network: { ...values.network, mode: detail.value as NetworkMode } })
-              }
-            />
-          </FormField>
-          {values.network.mode === 'VPC' && (
-            <VpcFields
-              values={values.network}
-              errors={errors?.network ?? null}
-              description="The VPC that the agent runtime connects to."
-              onChange={(vpc) => onChange({ network: { ...values.network, ...vpc } })}
-            />
-          )}
+          <NetworkFields
+            values={values.network}
+            errors={errors?.network ?? null}
+            subject="agent runtime"
+            onChange={(network) => onChange({ network })}
+          />
           <FormField label="Server protocol">
             <RadioGroup
               value={values.serverProtocol}

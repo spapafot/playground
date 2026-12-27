@@ -257,6 +257,13 @@ describe('ExploreItemsPage', () => {
   });
 
   describe('pagination', () => {
+    /** The list of tables beside the items has a pager of its own, which comes first. */
+    function getItemsNextPage(): HTMLElement {
+      const [, itemsNextPage] = screen.getAllByRole('button', { name: 'Next page' });
+      if (!itemsNextPage) throw new Error('The items have no pager');
+      return itemsNextPage;
+    }
+
     it('should fetch the next page with the token of the previous page', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -273,7 +280,7 @@ describe('ExploreItemsPage', () => {
       await screen.findByRole('link', { name: 'user#1' });
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Next page' }));
+      await user.click(getItemsNextPage());
 
       // Assert
       expect(await screen.findByRole('link', { name: 'user#2' })).toBeInTheDocument();
@@ -282,10 +289,7 @@ describe('ExploreItemsPage', () => {
         limit: 50,
         nextToken: 'token-2',
       });
-      expect(screen.getByRole('button', { name: 'Next page' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      expect(getItemsNextPage()).toHaveAttribute('aria-disabled', 'true');
     });
   });
 

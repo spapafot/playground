@@ -16,7 +16,6 @@ import {
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
   ListAgentRuntimeVersionsCommand,
-  type NetworkConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
@@ -30,6 +29,12 @@ import {
   toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
+import {
+  type NetworkInput,
+  toNetworkConfiguration,
+  toVpcDto,
+  type VpcDto,
+} from '../shared/network.js';
 import { assertCapacityProviderExists } from '../shared/referenced-resources.js';
 import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
@@ -67,11 +72,6 @@ export interface CodeArtifactDto {
   entryPoint: string[];
 }
 
-export interface RuntimeVpcDto {
-  subnetIds: string[];
-  securityGroupIds: string[];
-}
-
 /** One version of an agent runtime (GetAgentRuntime). */
 export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   createdAt: string | null;
@@ -82,7 +82,7 @@ export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   code: CodeArtifactDto | null;
   networkMode: string | null;
   /** Set in network mode VPC. */
-  vpc: RuntimeVpcDto | null;
+  vpc: VpcDto | null;
   serverProtocol: string | null;
   /** Null when callers sign with AWS credentials. */
   jwt: JwtAuthorizerDto | null;
@@ -120,9 +120,6 @@ export type AgentSourceInput =
       entryPoint: string[];
     };
 
-export type AgentNetworkInput =
-  { mode: 'PUBLIC' } | { mode: 'VPC'; subnetIds: string[]; securityGroupIds: string[] };
-
 /** Omitted: the service's default, or the stored time. */
 interface SessionTimes {
   idleSessionTimeoutSeconds?: number;
@@ -134,7 +131,7 @@ export interface AgentRuntimeConfigurationInput extends SessionTimes {
   description?: string;
   source: AgentSourceInput;
   roleArn: string;
-  network: AgentNetworkInput;
+  network: NetworkInput;
   serverProtocol: ServerProtocolName;
   authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
@@ -222,12 +219,6 @@ function toCodeArtifactDto(artifact: AgentRuntimeArtifact | undefined): CodeArti
   };
 }
 
-function toRuntimeVpcDto(network: NetworkConfiguration | undefined): RuntimeVpcDto | null {
-  const vpc = network?.networkModeConfig;
-  if (!vpc) return null;
-  return { subnetIds: vpc.subnets ?? [], securityGroupIds: vpc.securityGroups ?? [] };
-}
-
 export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntimeDto {
   return {
     id: runtime.agentRuntimeId ?? '',
@@ -243,7 +234,7 @@ export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntim
     containerUri: runtime.agentRuntimeArtifact?.containerConfiguration?.containerUri ?? null,
     code: toCodeArtifactDto(runtime.agentRuntimeArtifact),
     networkMode: runtime.networkConfiguration?.networkMode ?? null,
-    vpc: toRuntimeVpcDto(runtime.networkConfiguration),
+    vpc: toVpcDto(runtime.networkConfiguration),
     serverProtocol: runtime.protocolConfiguration?.serverProtocol ?? null,
     jwt: toJwtAuthorizerDto(runtime.authorizerConfiguration),
     environmentVariables: { ...(runtime.environmentVariables ?? {}) },
@@ -313,21 +304,6 @@ function toArtifact(source: AgentSourceInput, stored?: AgentRuntimeArtifact): Ag
       // The service checks the name, so a runtime that is newer than this SDK can be used too
       runtime: source.runtime as AgentManagedRuntimeType,
       entryPoint: source.entryPoint,
-    },
-  };
-}
-
-function toNetworkConfiguration(
-  network: AgentNetworkInput,
-  stored?: NetworkConfiguration,
-): NetworkConfiguration {
-  if (network.mode === 'PUBLIC') return { networkMode: 'PUBLIC' };
-  return {
-    networkMode: 'VPC',
-    networkModeConfig: {
-      ...stored?.networkModeConfig,
-      subnets: network.subnetIds,
-      securityGroups: network.securityGroupIds,
     },
   };
 }

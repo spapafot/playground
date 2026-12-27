@@ -220,8 +220,8 @@ async function launchInstance(page) {
     .getByRole('button', { name: /Service or use case/ })
     .filter({ hasText: 'EC2' })
     .waitFor();
-  await rolePage.getByRole('button', { name: 'Next' }).click();
-  await rolePage.getByRole('button', { name: 'Next' }).click();
+  await rolePage.getByRole('button', { name: 'Next', exact: true }).click();
+  await rolePage.getByRole('button', { name: 'Next', exact: true }).click();
   await rolePage.getByRole('textbox', { name: 'Role name' }).fill(roleName);
   await rolePage.getByRole('button', { name: 'Create role' }).click();
   await rolePage.getByText(`:instance-profile/${roleName}`).waitFor();

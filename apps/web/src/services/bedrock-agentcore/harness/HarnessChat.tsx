@@ -24,10 +24,13 @@ import type {
   Harness,
   HarnessAnswer,
   HarnessAnswerPart,
+  HarnessHookEvent,
   HarnessMessageInput,
 } from './harness-types';
+import { HOOK_EVENT_LABELS } from './hook-values';
 
 type ToolRequest = Extract<HarnessAnswerPart, { type: 'TOOL_USE' }>;
+type HookResult = Extract<HarnessAnswerPart, { type: 'HOOK' }>;
 
 type ChatEntry =
   | { id: number; from: 'user'; title: string; text: string }
@@ -35,12 +38,29 @@ type ChatEntry =
 
 type Message = Omit<HarnessMessageInput, 'sessionId'>;
 
+/** The tools whose result the harness waits for. */
 function toolRequests(answer: HarnessAnswer | undefined): ToolRequest[] {
-  return (answer?.parts ?? []).filter((part) => part.type === 'TOOL_USE');
+  return (answer?.parts ?? [])
+    .filter((part) => part.type === 'TOOL_USE')
+    .filter(({ isDenied }) => !isDenied);
+}
+
+/** "Hook guard (Before an invocation): denied - No secrets here" */
+function HookResultLine({ result }: { result: HookResult }) {
+  const { name, event, decision, reason } = result;
+  const isDenied = decision === 'deny';
+  const point = HOOK_EVENT_LABELS[event as HarnessHookEvent] ?? event;
+  const text = `Hook ${name} (${point}): ${isDenied ? 'denied' : 'allowed'}`;
+  return (
+    <StatusIndicator type={isDenied ? 'stopped' : 'success'}>
+      {reason ? `${text} - ${reason}` : text}
+    </StatusIndicator>
+  );
 }
 
 function AnswerPart({ part }: { part: HarnessAnswerPart }) {
   if (part.type === 'TEXT') return <div className="agentcore-chat-text">{part.text}</div>;
+  if (part.type === 'HOOK') return <HookResultLine result={part} />;
   return (
     <SpaceBetween size="xxs">
       <span>

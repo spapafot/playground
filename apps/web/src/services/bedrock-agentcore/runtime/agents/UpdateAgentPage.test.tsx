@@ -232,6 +232,7 @@ describe('UpdateAgentPage', () => {
         after: { agentRuntime: createRuntime({ version: '3', containerUri: IMAGE_URI }) },
       }),
       [`POST ${API.serviceRoles}`]: { status: 201, body: { role, created: true } },
+      [`${API.serviceRoles}/${role.name}/usage`]: { body: { inUse: false } },
       [`DELETE ${API.serviceRoles}/${role.name}`]: {
         status: 403,
         body: errorBody('AccessDenied', 'Not allowed'),

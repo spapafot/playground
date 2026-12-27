@@ -202,7 +202,7 @@ describe('Create WebSocket API page', () => {
       screen.queryByRole('checkbox', { name: /Send the integration's response/ }),
     ).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Integration type/ }));
-    expect(await screen.findByRole('option', { name: /^Lambda/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /^Selected Lambda/ })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /^Mock/ })).not.toBeInTheDocument();
   });
 });

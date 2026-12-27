@@ -11,6 +11,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
 import { ModelField } from '../components/ModelField';
+import { NetworkFields } from '../components/NetworkFields';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useMemories } from '../identity-memory/identity-memory-queries';
 import type { Memory } from '../identity-memory/identity-memory-types';
@@ -23,6 +24,8 @@ import {
 } from './harness-form';
 import { formatToolResource, formatToolType, managedMemoryId, resourceId } from './harness-format';
 import type { Harness, HarnessMemory, HarnessMemoryType, HarnessTool } from './harness-types';
+import { HooksFields } from './HooksFields';
+import { SkillsFields } from './SkillsFields';
 
 interface HarnessFormFieldsProps {
   values: HarnessFormValues;
@@ -297,6 +300,17 @@ export function HarnessFormFields({
           />
         </SpaceBetween>
       </Container>
+      <SkillsFields
+        skills={values.skills}
+        errors={errors?.skills}
+        onChange={(skills) => onChange({ skills })}
+        isNewRole={values.role.mode === 'new'}
+      />
+      <HooksFields
+        hooks={values.hooks}
+        errors={errors?.hooks}
+        onChange={(hooks) => onChange({ hooks })}
+      />
       <Container
         header={
           <Header
@@ -312,6 +326,15 @@ export function HarnessFormFields({
           onChange={(role) => onChange({ role })}
           defaultRoleName={defaultRoleName}
           errorText={errors?.role}
+        />
+      </Container>
+      <Container header={<Header variant="h2">Network</Header>}>
+        <NetworkFields
+          description="The emulator keeps these settings, but it runs no harness in a VPC."
+          values={values.network}
+          errors={errors?.network ?? null}
+          subject="harness"
+          onChange={(network) => onChange({ network })}
         />
       </Container>
       <Container

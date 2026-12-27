@@ -11,6 +11,7 @@ import { monitoringRoutes } from './monitoring/monitoring-routes';
 import { networkingRoutes } from './networking/networking-routes';
 import { snapshotsRoutes } from './snapshots/snapshots-routes';
 import { storageRoutes } from './storage/storage-routes';
+import { webAddressesRoutes } from './web-addresses/web-addresses-routes';
 
 export const lightsailService: ServiceDefinition = {
   id: 'lightsail',
@@ -35,6 +36,7 @@ export const lightsailService: ServiceDefinition = {
     ...networkingRoutes,
     ...storageRoutes,
     ...domainsRoutes,
+    ...webAddressesRoutes,
     ...snapshotsRoutes,
     ...monitoringRoutes,
   ],

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import { networkSchema } from '../shared/network.js';
 import { tagsSchema } from '../shared/tags-service.js';
 import { endAgentSession, invokeAgent } from './agent-invocations-service.js';
 import {
@@ -33,7 +34,6 @@ const MAX_OBJECT_KEY_LENGTH = 1024;
 const MAX_OBJECT_VERSION_LENGTH = 1024;
 const MAX_ENTRY_POINT_PARTS = 2;
 const MAX_ENTRY_POINT_LENGTH = 128;
-const MAX_NETWORK_IDS = 16;
 const MIN_LIFECYCLE_SECONDS = 60;
 const SESSION_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{32,255}$/;
 
@@ -79,17 +79,6 @@ const sourceSchema = z.discriminatedUnion('type', [
       .array(z.string().min(1).max(MAX_ENTRY_POINT_LENGTH))
       .min(1)
       .max(MAX_ENTRY_POINT_PARTS),
-  }),
-]);
-
-const networkIdsSchema = z.array(z.string().min(1)).min(1).max(MAX_NETWORK_IDS);
-
-const networkSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('PUBLIC') }),
-  z.object({
-    mode: z.literal('VPC'),
-    subnetIds: networkIdsSchema,
-    securityGroupIds: networkIdsSchema,
   }),
 ]);
 

@@ -12,8 +12,19 @@ import {
   validateHarness,
   validateHarnessChanges,
 } from './harness-form';
-import { createHarness, MEMORY_ARN, MODEL_ID } from './harness-test-data';
-import type { Harness } from './harness-types';
+import {
+  createHarness,
+  FUNCTION_ARN,
+  HOOKS,
+  MEMORY_ARN,
+  MODEL_ID,
+  SKILLS,
+} from './harness-test-data';
+import type { Harness, HarnessHook, HarnessSkill } from './harness-types';
+import { hookValues, NEW_HOOK } from './hook-values';
+import { NEW_SKILL } from './skill-values';
+
+const VPC = { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] };
 
 /** The form after a refused save, and what its alert names. */
 function afterRefusal(opened: Harness, edited: HarnessFormValues, stored: Harness) {
@@ -42,10 +53,122 @@ describe('harness form', () => {
         { type: 'agentcore_browser' },
         { type: 'agentcore_gateway', id: 'orders-a1b2c3d4e5' },
       ],
+      skills: [],
+      hooks: [],
       memory: { type: 'EXISTING', arn: MEMORY_ARN },
+      network: { mode: 'PUBLIC' },
       maxIterations: 75,
       timeoutSeconds: 3600,
     });
+  });
+
+  it('should send every kind of skill and hook as it is stored', () => {
+    const opened = createHarness({ skills: SKILLS, hooks: HOOKS, networkMode: 'VPC', vpc: VPC });
+    expect(toCreateInput(harnessValuesFrom(opened))).toMatchObject({
+      skills: SKILLS,
+      hooks: HOOKS,
+      network: { mode: 'VPC', ...VPC },
+    });
+  });
+
+  it('should name what is wrong in the skills, hooks and network', () => {
+    const errors = validateHarness({
+      ...newHarnessValues(''),
+      skills: [
+        NEW_SKILL,
+        { ...NEW_SKILL, uri: 's3://Not_a_bucket/' },
+        { ...NEW_SKILL, uri: 's3://lc-skills/sum/' },
+        { uri: '', kept: { type: 'PATH', path: '' } },
+      ],
+      hooks: [
+        hookValues(HOOKS[1] as HarnessHook),
+        { ...NEW_HOOK, name: 'log', functionArn: FUNCTION_ARN },
+        { ...NEW_HOOK, name: 'a b', functionArn: 'lc-guard', timeout: '901' },
+      ],
+      network: { mode: 'VPC', vpcId: '', subnetIds: [], securityGroupIds: [] },
+    });
+    const uri = expect.stringContaining('Enter an S3 URI');
+    expect(errors.skills).toEqual([{ uri }, { uri }, {}, {}]);
+    expect(errors.hooks).toEqual([
+      {},
+      { name: 'Another hook has this name.' },
+      {
+        name: expect.stringContaining('Up to 64 characters.'),
+        functionArn: 'Choose a function or enter its ARN.',
+        timeout: 'Enter a whole number from 1 to 900.',
+      },
+    ]);
+    expect(errors.network?.vpcId).toBe('Choose a VPC.');
+  });
+
+  it('should check only the skills and hooks that the user changed', () => {
+    const skills: HarnessSkill[] = [{ type: 'S3', uri: 's3://Old_bucket' }];
+    const opened = harnessValuesFrom(createHarness({ skills, hooks: HOOKS }));
+    const withOther = {
+      ...opened,
+      skills: [...opened.skills, { ...NEW_SKILL, uri: 's3://lc-skills/b/' }],
+    };
+    expect(validateHarnessChanges(withOther, opened).skills).toBeUndefined();
+    const wrong = { ...opened, skills: [...opened.skills, NEW_SKILL] };
+    expect(validateHarnessChanges(wrong, opened).skills?.map(({ uri }) => Boolean(uri))).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('should send a changed hook list and network with what they replace', () => {
+    const opened = createHarness({ hooks: HOOKS, networkMode: 'VPC', vpc: VPC });
+    const values = harnessValuesFrom(opened);
+    const changes = harnessChanges(opened, {
+      ...values,
+      hooks: values.hooks.slice(1),
+      network: { ...values.network, mode: 'PUBLIC' },
+    });
+    expect(changes).toEqual({
+      hooks: HOOKS.slice(1),
+      network: { mode: 'PUBLIC' },
+      loaded: { hooks: HOOKS, network: { networkMode: 'VPC', vpc: VPC } },
+    });
+  });
+
+  it('should name the skills, hooks and network from elsewhere that a save replaces', () => {
+    // Arrange
+    const opened = createHarness();
+    const values = harnessValuesFrom(opened);
+    const edited = {
+      ...values,
+      skills: [{ ...NEW_SKILL, uri: 's3://mine/' }],
+      hooks: [{ ...NEW_HOOK, name: 'mine' }],
+      network: { mode: 'VPC' as const, vpcId: 'vpc-1', ...VPC },
+    };
+    const stored = createHarness({
+      skills: SKILLS.slice(0, 2),
+      hooks: HOOKS.slice(0, 1),
+      networkMode: 'VPC',
+      vpc: { subnetIds: ['subnet-2'], securityGroupIds: ['sg-2'] },
+    });
+
+    // Act
+    const { values: after, replaced } = afterRefusal(opened, edited, stored);
+
+    // Assert
+    expect(after).toMatchObject({
+      skills: edited.skills,
+      hooks: edited.hooks,
+      network: edited.network,
+    });
+    expect(replaced).toEqual([
+      {
+        label: 'Skills',
+        text: 'Amazon S3: s3://lc-skills/sum/; Git repository: https://git.example.com/skills.git, path sum, API key lc-git, user name lc',
+      },
+      {
+        label: 'Hooks',
+        text: `guard: Before an invocation, Lambda function ${FUNCTION_ARN}, 5 seconds, Allow the step`,
+      },
+      { label: 'Subnets', text: 'subnet-2' },
+      { label: 'Security groups', text: 'sg-2' },
+    ]);
   });
 
   it('should name what is missing or wrong in a new harness', () => {

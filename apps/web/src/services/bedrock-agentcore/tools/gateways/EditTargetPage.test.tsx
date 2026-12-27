@@ -5,6 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  API as IDENTITY_MEMORY_API,
+  createOAuthClientSummary,
+} from '../../identity-memory/identity-memory-test-data';
+import {
   API,
   GATEWAY_ID,
   gateway,
@@ -207,6 +211,32 @@ describe('EditTargetPage', () => {
     ]);
   });
 
+  it('should name a stored OAuth client that is gone and still save another change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const target = openApiTarget();
+    const fetchMock = mockApi({
+      [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
+      [IDENTITY_MEMORY_API.oauthClients]: {
+        body: { credentialProviders: [createOAuthClientSummary()] },
+      },
+      [TARGET]: { body: { target } },
+      [`PATCH ${TARGET}`]: { body: { target } },
+    });
+    await openForm();
+    expect(
+      await screen.findByText(`The list of OAuth clients doesn't have ${PROVIDER_ARN}.`),
+    ).toBeVisible();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: /Description/ }), 'Orders');
+    await user.click(save());
+
+    // Assert
+    await screen.findByText('Target orders updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TARGET)).toEqual([{ description: 'Orders' }]);
+  });
+
   it('should keep what was typed when the outbound auth was changed elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -248,10 +278,11 @@ describe('EditTargetPage', () => {
     const changed = endpointTarget('https://other.example.com/mcp');
     const fetchMock = mockChangedTarget(opened, changed);
     await openForm();
-    const provider = screen.getByRole('textbox', { name: 'OAuth credential provider ARN' });
 
     // Act
-    await user.type(provider, '-2');
+    await user.click(screen.getByRole('button', { name: /^OAuth credential provider/ }));
+    await user.click(await screen.findByRole('option', { name: 'Enter ARN' }));
+    await user.type(screen.getByRole('textbox', { name: 'OAuth credential provider ARN' }), '-2');
     await user.click(save());
     await screen.findByText('MCP endpoint: https://other.example.com/mcp');
     expect(screen.getByRole('textbox', { name: 'MCP endpoint' })).toHaveValue(

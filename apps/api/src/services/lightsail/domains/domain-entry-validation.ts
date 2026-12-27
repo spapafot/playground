@@ -25,6 +25,14 @@ export function isHostName(value: string): boolean {
   );
 }
 
+// The emulator gives a container service an address with a port and a path, not a name of its own
+const CONTAINER_SERVICE_ADDRESS_PATTERN =
+  /^[a-z0-9.-]+(:\d{1,5})?\/lightsail-container-service\/[a-z0-9._/-]+$/i;
+
+function isAliasTarget(value: string): boolean {
+  return isHostName(value) || CONTAINER_SERVICE_ADDRESS_PATTERN.test(value);
+}
+
 function isPort(value: string): boolean {
   return Number(value) <= MAX_UINT16;
 }
@@ -32,7 +40,7 @@ function isPort(value: string): boolean {
 /**
  * Why a record's target is not valid for its type, or null when it is. The emulator stores any
  * target (an A record of "not-an-ip" is accepted), so Playground checks the formats AWS does:
- * A and AAAA take an IP address (or, as an alias, a resource's DNS name), MX takes
+ * A and AAAA take an IP address (or, as an alias, a resource's address), MX takes
  * "<priority> <mail server>", SRV takes "<priority> <weight> <port> <host>".
  */
 export function domainEntryTargetIssue(
@@ -42,8 +50,10 @@ export function domainEntryTargetIssue(
 ): string | null {
   if (target.trim() === '') return 'Enter a value for the record.';
   if (isAlias) {
-    if (type !== 'A') return 'Only A records can be aliases.';
-    return isHostName(target) ? null : 'An alias resolves to a DNS name, such as a load balancer.';
+    if (type !== 'A' && type !== 'AAAA') return 'Only A and AAAA records can be aliases.';
+    return isAliasTarget(target)
+      ? null
+      : 'An alias resolves to the address of a resource, such as a load balancer.';
   }
   switch (type) {
     case 'A':

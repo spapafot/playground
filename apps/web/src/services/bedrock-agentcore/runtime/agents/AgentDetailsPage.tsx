@@ -22,17 +22,12 @@ import { formatDateTime } from '../../../../utils/format';
 import { capacityProviderId } from '../../capacity-providers/capacity-format';
 import { capacityPaths } from '../../capacity-providers/capacity-paths';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { networkItems } from '../../components/network-values';
 import { ResourceTags } from '../../components/ResourceTags';
-import { formatList } from '../../components/value-lists';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { RuntimeStatus } from '../components/RuntimeStatus';
 import { VersionSelect } from '../components/VersionSelect';
-import {
-  formatCodeRuntime,
-  formatNetworkMode,
-  formatSeconds,
-  formatServerProtocol,
-} from '../runtime-format';
+import { formatCodeRuntime, formatSeconds, formatServerProtocol } from '../runtime-format';
 import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
 import { useAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
@@ -106,18 +101,6 @@ function sourceItems({ code, containerUri }: AgentRuntime): KeyValuePairsProps.I
     ...(code.versionId ? [{ label: 'Object version', value: code.versionId }] : []),
     { label: 'Runtime', value: formatCodeRuntime(code.runtime) },
     { label: 'Entry point', value: code.entryPoint.join(' ') || EMPTY_VALUE },
-  ];
-}
-
-function networkItems({ networkMode, vpc }: AgentRuntime): KeyValuePairsProps.Item[] {
-  return [
-    { label: 'Network mode', value: formatNetworkMode(networkMode) },
-    ...(vpc
-      ? [
-          { label: 'Subnets', value: formatList(vpc.subnetIds) },
-          { label: 'Security groups', value: formatList(vpc.securityGroupIds) },
-        ]
-      : []),
   ];
 }
 

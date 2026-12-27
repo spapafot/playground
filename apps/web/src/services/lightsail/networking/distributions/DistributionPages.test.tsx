@@ -4,8 +4,18 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  CONTAINER_SERVICES_API,
+  SERVICE_NAME,
+  testContainerService,
+} from '../../containers/containers-test-data';
 import { catalogRoutes, testInstance } from '../../lightsail-test-data';
 import type { CertificateSummary } from '../../lightsail-types';
+import {
+  testWebAddress,
+  WEB_ADDRESSES_API,
+  webAddressApi,
+} from '../../web-addresses/web-addresses-test-data';
 import {
   BUCKETS_API,
   CERTIFICATES_API,
@@ -108,13 +118,17 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('radio', { name: /^Best for dynamic content/ }));
     await user.click(screen.getByRole('button', { name: 'Add override' }));
     await user.type(screen.getByRole('textbox', { name: 'Path 1' }), 'static/*');
+    const wafBefore = screen.getByRole('checkbox', { name: /^Enable WAF/ });
+    const isWafOffered = !wafBefore.hasAttribute('disabled');
     await user.click(screen.getByRole('radio', { name: /^\$5 USD per month/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable WAF/ }));
     await user.click(screen.getByRole('radio', { name: /^IPv4/ }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create distribution' }));
 
     // Assert
+    expect(isWafOffered).toBe(false);
     expect(await screen.findByText('Created the distribution Distribution-1.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toEqual([
       {
@@ -133,6 +147,7 @@ describe('CreateDistributionPage', () => {
         },
         cacheBehaviors: [{ path: 'static/*', behavior: 'cache' }],
         bundleId: 'medium_1_0',
+        isWafEnabled: true,
         ipAddressType: 'ipv4',
         tags: [],
       },
@@ -140,6 +155,30 @@ describe('CreateDistributionPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Distribution-1' }),
     ).toBeInTheDocument();
+  });
+
+  it('should create a web address with the distribution once its name is right', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateForm();
+    renderApp('/lightsail/networking/distributions/create');
+    await screen.findByRole('heading', { level: 2, name: /Choose your origin/ });
+    await choose(user, /^Origin Origin Choose/, /^lc-ls-web-1/);
+    await user.click(screen.getByRole('checkbox', { name: /^Add a web address/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    const missingName = screen.getByText('Enter a web address name.');
+    await user.type(screen.getByRole('textbox', { name: 'Web address name' }), 'mysite');
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    // Assert
+    expect(missingName).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toMatchObject([
+        { webAddressName: 'mysite' },
+      ]),
+    );
   });
 
   it('should ask for an origin before calling the API', async () => {
@@ -233,6 +272,34 @@ describe('DistributionPage', () => {
     ]);
   });
 
+  it('should change the origin to a container service, which takes no protocol', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes(testDistribution(), {
+        [CONTAINER_SERVICES_API]: { body: { containerServices: [testContainerService()] } },
+        [`PATCH ${distributionApi()}`]: { status: 204 },
+      }),
+    );
+    renderApp(`${PAGE}?tab=origin`);
+    await user.click(await screen.findByRole('radio', { name: 'Container service' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Origin/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SERVICE_NAME) }));
+    const hasProtocol = screen.queryByRole('button', { name: /^Origin protocol policy/ }) !== null;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(hasProtocol).toBe(false);
+    expect(
+      await screen.findByText(new RegExp(`now uses ${SERVICE_NAME} as its origin`)),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toMatchObject([
+      { origin: { name: SERVICE_NAME, regionName: 'us-east-1' } },
+    ]);
+  });
+
   it('should keep the chosen protocol when the origin changed elsewhere, and save it then', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -261,7 +328,7 @@ describe('DistributionPage', () => {
       await screen.findByText('The origin changed since you opened this page'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only\)\./),
+      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only, IPv4-only\)\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Origin protocol policy/ })).toHaveTextContent(
       'HTTPS only',
@@ -440,6 +507,122 @@ describe('DistributionPage', () => {
     // Assert
     expect(await screen.findByText('cdn.example.com, static.example.com')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Detach certificate' })).toBeInTheDocument();
+  });
+
+  it('should attach an unattached web address', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const attachApi = webAddressApi('mysite', '/attach');
+    const fetchMock = mockApi(
+      pageRoutes(testDistribution(), {
+        [WEB_ADDRESSES_API]: {
+          body: {
+            webAddresses: [testWebAddress(), testWebAddress({ name: 'shop', state: 'ATTACHED' })],
+          },
+        },
+        [`POST ${attachApi}`]: { status: 204 },
+      }),
+    );
+    renderApp(`${PAGE}?tab=domains`);
+    await user.click(await screen.findByRole('button', { name: /^Select web address/ }));
+
+    // Act
+    await user.click(await screen.findByRole('option', { name: 'mysite.amazonlightsail.com' }));
+    await user.click(screen.getByRole('button', { name: 'Attach web address' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Attaching mysite.amazonlightsail.com to ${DISTRIBUTION_NAME}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', attachApi)).toEqual([
+      { distributionName: DISTRIBUTION_NAME },
+    ]);
+  });
+
+  describe('with a web address', () => {
+    const webAddress = { name: 'mysite', state: 'Attached', errorDetails: null };
+    const routes = pageRoutes(testDistribution({ webAddress }), {
+      [WEB_ADDRESSES_API]: {
+        body: {
+          webAddresses: [
+            testWebAddress({
+              state: 'ATTACHED',
+              attachedResource: { arn: 'arn:cdn', name: DISTRIBUTION_NAME },
+            }),
+          ],
+        },
+      },
+      [`POST ${webAddressApi('mysite', '/detach')}`]: { status: 204 },
+    });
+
+    it('should detach it, and offer no certificate until then', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(routes);
+      renderApp(`${PAGE}?tab=domains`);
+      const customDomainsText = await screen.findByText(
+        /uses the web address mysite\.amazonlightsail\.com\. Detach it to use custom domains/,
+      );
+      const detachButton = screen.getByRole('button', { name: 'Detach web address' });
+      await waitFor(() => expect(detachButton).toBeEnabled());
+
+      // Act
+      await user.click(detachButton);
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Detach' }));
+
+      // Assert
+      expect(customDomainsText).toBeInTheDocument();
+      expect(await screen.findByText(/^Detaching mysite/)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', webAddressApi('mysite', '/detach'))).toEqual([
+        { loaded: { resourceArn: 'arn:cdn' } },
+      ]);
+    });
+
+    it('should not offer to delete the distribution', async () => {
+      // Arrange
+      mockApi(routes);
+
+      // Act
+      renderApp(`${PAGE}?tab=delete`);
+
+      // Assert
+      const button = await screen.findByRole('button', { name: /^Delete distribution/ });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  it('should offer no web address while a certificate is attached', async () => {
+    // Arrange
+    mockApi(pageRoutes(testDistribution({ certificateName: 'lc-ls-net-cdn-cert' })));
+
+    // Act
+    renderApp(`${PAGE}?tab=domains`);
+
+    // Assert
+    expect(await screen.findByText(/^This distribution uses custom domains\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Attach web address' })).not.toBeInTheDocument();
+  });
+
+  it('should turn off IPv6 networking', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ipAddressTypeApi = distributionApi(DISTRIBUTION_NAME, '/ip-address-type');
+    const fetchMock = mockApi(
+      pageRoutes(testDistribution(), { [`PUT ${ipAddressTypeApi}`]: { status: 204 } }),
+    );
+    renderApp(`${PAGE}?tab=networking`);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Turned off IPv6 networking for ${DISTRIBUTION_NAME}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', ipAddressTypeApi)).toEqual([
+      { ipAddressType: 'ipv4' },
+    ]);
   });
 
   it('should change the plan, and lock it once it was changed', async () => {

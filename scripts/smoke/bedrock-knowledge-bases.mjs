@@ -321,21 +321,21 @@ async function createVectorKnowledgeBase(page) {
   await page.getByRole('textbox', { name: 'KB name' }).fill(vectorKnowledgeBaseName);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(vectorRoleName);
   await screenshot(page, 'vector-details');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/`);
   await page.getByRole('button', { name: /^Chunking strategy/ }).click();
   await page.getByRole('option', { name: /Hierarchical chunking/ }).click();
   await page.getByRole('spinbutton', { name: 'Max parent token size' }).waitFor();
   await screenshot(page, 'vector-data-source');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   await page.getByRole('button', { name: 'Select model' }).click();
   const dialog = page.getByRole('dialog', { name: 'Select model' });
   await dialog.getByRole('option', { name: EMBEDDING_MODEL }).click();
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await screenshot(page, 'vector-storage');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   await page.getByText('Quick create vector store').waitFor();
   await screenshot(page, 'vector-review');

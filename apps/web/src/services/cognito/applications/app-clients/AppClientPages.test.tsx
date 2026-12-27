@@ -918,12 +918,25 @@ describe('EditLoginPagesPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toHaveLength(0);
   });
 
+  it('should name the remove button of a selected identity provider', async () => {
+    // Arrange
+    mockLoginPages();
+
+    // Act
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+
+    // Assert
+    expect(
+      await screen.findByRole('button', { name: 'Remove Cognito user pool directory' }),
+    ).toBeInTheDocument();
+  });
+
   it('should ask for a callback URL when the code grant has none', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockLoginPages();
     renderApp(`${DETAIL_PAGE}/edit/login-pages`);
-    await user.click(await screen.findByRole('button', { name: /Remove/ }));
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save changes' }));

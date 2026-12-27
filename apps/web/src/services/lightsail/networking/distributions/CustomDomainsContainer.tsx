@@ -14,6 +14,7 @@ import { useNotifications, useReportError } from '../../../../shell/notification
 import { lightsailPaths } from '../../lightsail-paths';
 import { useCertificates } from '../../lightsail-queries';
 import type { CertificateSummary } from '../../lightsail-types';
+import { toWebAddress } from '../../web-addresses/web-address-rules';
 import {
   useAttachDistributionCertificate,
   useDetachDistributionCertificate,
@@ -33,7 +34,7 @@ function certificateDomains(certificate: CertificateSummary): string {
  * "Custom domains" (built without a capture): attach one ISSUED certificate of the account,
  * whose domains become the distribution's alternative domain names, or detach it.
  */
-export function CustomDomainsTab({ distribution }: { distribution: DistributionSummary }) {
+export function CustomDomainsContainer({ distribution }: { distribution: DistributionSummary }) {
   const certificates = useCertificates();
   const attach = useAttachDistributionCertificate();
   const detach = useDetachDistributionCertificate();
@@ -105,6 +106,16 @@ export function CustomDomainsTab({ distribution }: { distribution: DistributionS
             },
           ]}
         />
+      </Container>
+    );
+  }
+
+  if (distribution.webAddress) {
+    return (
+      <Container header={<Header variant="h2">Custom domains</Header>}>
+        <Box variant="p">
+          {`This distribution uses the web address ${toWebAddress(distribution.webAddress.name)}. Detach it to use custom domains instead.`}
+        </Box>
       </Container>
     );
   }

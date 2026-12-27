@@ -22,13 +22,13 @@ interface RecordTypeInfo {
 export const RECORD_TYPES: Record<DomainEntryType, RecordTypeInfo> = {
   A: {
     label: 'A record',
-    description: 'Maps a domain name to an IPv4 address, or to a load balancer or distribution.',
+    description: 'Maps a domain name to an IPv4 address, or to a Lightsail resource.',
     valueLabel: 'Resolves to',
     valuePlaceholder: '192.0.2.10',
   },
   AAAA: {
     label: 'AAAA record',
-    description: 'Maps a domain name to an IPv6 address.',
+    description: 'Maps a domain name to an IPv6 address, or to a Lightsail resource.',
     valueLabel: 'Resolves to',
     valuePlaceholder: '2001:db8::1',
   },
@@ -64,6 +64,11 @@ export const RECORD_TYPES: Record<DomainEntryType, RecordTypeInfo> = {
   },
 };
 
+/** A record that resolves to an IP address can also be an alias of a Lightsail resource. */
+export function canBeAlias(type: string): boolean {
+  return type === 'A' || type === 'AAAA';
+}
+
 /** "A record", or the type itself for one Playground does not offer (SOA). */
 export function formatRecordType(type: string): string {
   return type in RECORD_TYPES ? RECORD_TYPES[type as DomainEntryType].label : type;
@@ -76,7 +81,7 @@ export interface RecordDraft {
   subdomain: string;
   /** The IP address, domain name or text of A, AAAA, CNAME, NS and TXT records. */
   value: string;
-  /** An A record that resolves to a load balancer or distribution. */
+  /** An A or AAAA record that resolves to a Lightsail resource. */
   isAlias: boolean;
   /** The alias's DNS name. */
   aliasTarget: string;
@@ -125,7 +130,9 @@ export function draftFromEntry(entry: DomainEntrySummary, zoneName: string): Rec
   const type = (entry.type in RECORD_TYPES ? entry.type : 'TXT') as DomainEntryType;
   const draft = { ...emptyRecordDraft(type), subdomain: subdomainOf(entry.name, zoneName) };
   const parts = entry.target.split(' ');
-  if (type === 'A' && entry.isAlias) return { ...draft, isAlias: true, aliasTarget: entry.target };
+  if (canBeAlias(type) && entry.isAlias) {
+    return { ...draft, isAlias: true, aliasTarget: entry.target };
+  }
   if (type === 'MX' && parts.length === 2) {
     return { ...draft, priority: parts[0] ?? '', host: parts[1] ?? '' };
   }
@@ -140,6 +147,7 @@ export function draftFromEntry(entry: DomainEntrySummary, zoneName: string): Rec
 export function draftTarget(draft: RecordDraft): string {
   switch (draft.type) {
     case 'A':
+    case 'AAAA':
       return draft.isAlias ? draft.aliasTarget : draft.value.trim();
     case 'MX':
       return `${draft.priority.trim()} ${draft.host.trim()}`;
@@ -157,7 +165,7 @@ export function toEntryInput(draft: RecordDraft, zoneName: string): DomainEntryI
     name: recordName(draft.subdomain, zoneName),
     type: draft.type,
     target: draftTarget(draft),
-    isAlias: draft.type === 'A' && draft.isAlias,
+    isAlias: canBeAlias(draft.type) && draft.isAlias,
   };
 }
 
@@ -239,8 +247,10 @@ export function recordDraftErrors(draft: RecordDraft): RecordErrors {
     errors.weight = numberError(draft.weight, 'weight');
     errors.port = numberError(draft.port, 'port');
     errors.host = hostError(draft.host);
-  } else if (draft.type === 'A' && draft.isAlias) {
-    if (!draft.aliasTarget) errors.aliasTarget = 'Choose a load balancer or distribution.';
+  } else if (canBeAlias(draft.type) && draft.isAlias) {
+    if (!draft.aliasTarget) {
+      errors.aliasTarget = 'Choose a load balancer, distribution or container service.';
+    }
   } else {
     errors.value = valueError(draft);
   }

@@ -14,9 +14,9 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatEngine } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
 import { useDbCluster, useDbInstances } from '../rds-queries';
-import type { DbCluster, DbInstance } from '../rds-types';
+import type { DbCluster } from '../rds-types';
 import { useCreateDbInstance } from './create-queries';
-import { hasErrors, validateDatabaseForm } from './database-form';
+import { type DatabaseForm, hasErrors, validateDatabaseForm } from './database-form';
 import {
   FailoverPriorityField,
   MaintenanceFields,
@@ -24,6 +24,7 @@ import {
 } from './fields/AdditionalFields';
 import { InstanceClassField } from './fields/InstanceFields';
 import { IdentifierField } from './fields/SettingsFields';
+import { FittingGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { formFromSourceCluster, toAddReaderRequest } from './restore-requests';
 import { ConnectivityContainer, MonitoringContainer } from './sections/DatabaseSections';
@@ -31,15 +32,15 @@ import { useDatabaseForm } from './use-database-form';
 
 interface AddReaderFormProps {
   cluster: DbCluster;
-  writer: DbInstance | undefined;
+  initial: DatabaseForm;
 }
 
-function AddReaderForm({ cluster, writer }: AddReaderFormProps) {
+function AddReaderForm({ cluster, initial }: AddReaderFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const state = useDatabaseForm(() => ({
-    ...formFromSourceCluster(cluster, writer),
+    ...initial,
     // The console proposes the next instance number of the cluster
     identifier: `${cluster.id}-instance-${cluster.members.length + 1}`,
     failoverPriority: '',
@@ -140,7 +141,11 @@ function ClusterWithWriter({ cluster }: { cluster: DbCluster }) {
   if (instances.isPending) return null;
   const writerId = cluster.members.find((member) => member.isWriter)?.instanceId;
   const writer = instances.data?.find((instance) => instance.id === writerId);
-  return <AddReaderForm cluster={cluster} writer={writer} />;
+  return (
+    <FittingGroups initial={formFromSourceCluster(cluster, writer)}>
+      {(initial) => <AddReaderForm cluster={cluster} initial={initial} />}
+    </FittingGroups>
+  );
 }
 
 export function AddReaderPage() {

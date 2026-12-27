@@ -38,17 +38,24 @@ import { AppPage, useAppIdParam, type AppPageContentProps } from './AppPage';
 import {
   allCountries,
   countryName,
+  enabledProtections,
   FIREWALL_DESCRIPTION,
   FIREWALL_ERROR_SOURCES,
   firewallDraft,
   firewallErrors,
   firewallInput,
+  ownProtections,
   protectionsOf,
   reapplyFirewall,
   replacedFirewall,
   type FirewallDraft,
 } from './firewall-model';
-import { describeKeptIpSets, describeKeptWebAcl, describeOtherRules } from './firewall-warnings';
+import {
+  describeKeptIpSets,
+  describeKeptWebAcl,
+  describeOtherRules,
+  describeSharedWebAcl,
+} from './firewall-warnings';
 import { FirewallWarnings } from './FirewallWarnings';
 import { hostingQueryKeys, useFirewall, useSaveFirewall, useWebAcls } from './hosting-queries';
 import type { Firewall, FirewallListAction } from './hosting-types';
@@ -132,9 +139,8 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
   const errors = showErrors ? draftErrors : {};
   const replaced = replacedFirewall(draft, stored);
   const { keptWebAcl } = stored;
-  const ownWebAclRules = stored.webAcl?.managedByPlayground
-    ? stored.rules
-    : (keptWebAcl?.rules ?? []);
+  const { rules: ownWebAclRules } = ownProtections(stored);
+  const sharedNote = describeSharedWebAcl(stored);
   const otherRules = describeOtherRules(ownWebAclRules);
 
   function submit(): void {
@@ -200,7 +206,12 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
         </SelectField>
       ) : (
         <>
-          {keptWebAcl && <Alert variation="info">{describeKeptWebAcl(keptWebAcl)}</Alert>}
+          {keptWebAcl && (
+            <Alert variation="info">
+              {describeKeptWebAcl(keptWebAcl, enabledProtections(keptWebAcl))}
+            </Alert>
+          )}
+          {sharedNote && <Alert variation="info">{sharedNote}</Alert>}
           <FirewallWarnings rules={ownWebAclRules} turnedOn={protectionsOf(draft)} />
           {otherRules && (
             <Text variation="secondary">

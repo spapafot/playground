@@ -105,7 +105,7 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - Header "Create browser"; breadcrumbs "Browser" > "Create browser".
 - **Browser details** container: "Name" (constraint "Start with a letter. Use up to 48 letters, numbers and underscores (_)."), "Description - optional" (constraint "The description can have up to 4,096 characters.").
 - **Network settings** container: "Network mode", one choice "Public" ("The browser can reach the public internet."). VPC is left out.
-- **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`, with the inline policy `AgentCoreBrowserRecordingWrite` that allows `s3:PutObject` under the S3 location). The role field's description: "The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
+- **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`, with the inline policy `AgentCoreBrowserRecordingWrite-<id>` that allows `s3:PutObject` under the S3 location). The name of a role that Playground made before uses that role again: it keeps its permissions, gets one more policy when it may not write to the location yet, and loses that policy again when the create is refused. The role field's description: "The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
 - **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create browser". Success: "Browser <name> created." and the browser's details page.
 
@@ -221,8 +221,9 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
   - MCP server: "MCP endpoint" (placeholder `https://<server>/mcp`).
 - **Outbound Auth configurations:**
   - Lambda ARN: "IAM role" only ("The gateway uses its service role to invoke the function.", `GATEWAY_IAM_ROLE`).
-  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider ARN" and "Scopes" (comma-separated). API key: "API key credential provider ARN", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
+  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider" and "Scopes" (comma-separated). API key: "API key credential provider", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
   - MCP server: "No authorization" or "OAuth client".
+  - The credential provider is a list of the OAuth clients or the API keys of Outbound Auth, with "Refresh OAuth clients" and "Add OAuth client" (for API keys "Refresh API keys" and "Add API key"), which opens the page of Outbound Auth in a new tab. Its last option, "Enter ARN", shows the field "OAuth credential provider ARN" or "API key credential provider ARN". A stored provider that is not in the list stays chosen, with the line "The list of OAuth clients doesn't have `<ARN>`.". Without one, the form says "Choose a credential provider or enter its ARN.".
 - Footer "Cancel", "Add target". Success: "Target <name> added." and the gateway's details page.
 
 ### Edit target (built without a capture)

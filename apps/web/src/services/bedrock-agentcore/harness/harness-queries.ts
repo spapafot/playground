@@ -22,6 +22,7 @@ import type {
   HarnessSummary,
   UpdateHarnessInput,
 } from './harness-types';
+import { skillS3Uris } from './skill-values';
 
 const TRANSITION_REFRESH_MS = 2000;
 
@@ -55,15 +56,20 @@ export function useHarness(id: string, enabled = true): UseQueryResult<Harness, 
 export function useCreateHarness() {
   return useAgentCoreMutation(
     ({ role, ...input }: WithRole<CreateHarnessInput>) =>
-      saveWithRole(role, (roleArn) => createHarness({ ...input, roleArn })),
+      saveWithRole(role, (roleArn) => createHarness({ ...input, roleArn }), {
+        skillS3Uris: skillS3Uris(input.skills),
+      }),
     () => [harnessKeys.list, agentCoreKeys.serviceRoles, agentCoreKeys.area('memories')],
   );
 }
 
-export function useUpdateHarness(id: string) {
+/** `harness` is what the save changes: a new role must read its skills, also the unchanged ones. */
+export function useUpdateHarness({ id, skills }: Pick<Harness, 'id' | 'skills'>) {
   return useAgentCoreMutation(
     ({ role, ...input }: WithOptionalRole<UpdateHarnessInput>) =>
-      saveWithOptionalRole(role, (roleArn) => updateHarness(id, { ...input, roleArn })),
+      saveWithOptionalRole(role, (roleArn) => updateHarness(id, { ...input, roleArn }), {
+        skillS3Uris: skillS3Uris(input.skills ?? skills),
+      }),
     () => [
       harnessKeys.harness(id),
       harnessKeys.list,

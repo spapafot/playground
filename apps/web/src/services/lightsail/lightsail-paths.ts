@@ -85,6 +85,7 @@ export const lightsailPaths = {
   domain: (name: string, tab?: string) => resourcePath(DOMAINS, name, tab),
 
   snapshots: `${LIGHTSAIL_BASE_PATH}/snapshots`,
+  webAddresses: `${LIGHTSAIL_BASE_PATH}/web-addresses`,
   certificates: CERTIFICATES,
   createCertificate: createPath(CERTIFICATES),
   exports: `${LIGHTSAIL_BASE_PATH}/exports`,

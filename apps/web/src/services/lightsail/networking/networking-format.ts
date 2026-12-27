@@ -1,6 +1,8 @@
 import { EMPTY_VALUE } from '../../../config';
 import { formatPrice, formatTransfer } from '../lightsail-format';
 import type { DistributionPlan } from '../lightsail-types';
+import { originIpAddressTypeOption } from './distribution-origin';
+import type { DistributionOrigin } from './networking-types';
 
 export const DEFAULT_STATIC_IP_PREFIX = 'StaticIp-';
 export const DEFAULT_LOAD_BALANCER_PREFIX = 'LoadBalancer-';
@@ -132,6 +134,18 @@ export function formatOriginType(resourceType: string | null): string {
 export function formatProtocolPolicy(protocolPolicy: string | null): string {
   if (!protocolPolicy) return EMPTY_VALUE;
   return PROTOCOL_POLICY_LABELS[protocolPolicy] ?? protocolPolicy;
+}
+
+/** "Instance, HTTP only, IPv4-only": what kind of origin it is and how it is reached. */
+export function describeOrigin(origin: DistributionOrigin): string {
+  const parts = [formatOriginType(origin.resourceType)];
+  if (origin.protocolPolicy) parts.push(formatProtocolPolicy(origin.protocolPolicy));
+  if (origin.resourceType === 'Instance') {
+    parts.push(
+      originIpAddressTypeOption(origin.ipAddressType)?.label ?? String(origin.ipAddressType),
+    );
+  }
+  return parts.join(', ');
 }
 
 export function formatIpAddressType(ipAddressType: string | null): string {

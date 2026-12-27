@@ -7,9 +7,11 @@ import {
   DeleteWebACLCommand,
   DisassociateWebACLCommand,
   GetIPSetCommand,
+  GetRuleGroupCommand,
   GetWebACLCommand,
   ListIPSetsCommand,
   ListResourcesForWebACLCommand,
+  ListRuleGroupsCommand,
   ListWebACLsCommand,
   UpdateIPSetCommand,
   UpdateWebACLCommand,
@@ -30,6 +32,7 @@ import { createHostingRoutes } from './routes.js';
 
 const APP_ID = 'd1a2b3c4';
 const APP_ARN = `arn:aws:amplify:us-east-1:000000000000:apps/${APP_ID}`;
+const OTHER_APP_ARN = 'arn:aws:amplify:us-east-1:000000000000:apps/dother';
 const WAF_ARN_PREFIX = 'arn:aws:wafv2:us-east-1:000000000000:global';
 const OWN_ACL: WebACLSummary = {
   Name: `amplify-${APP_ID}`,
@@ -163,6 +166,7 @@ beforeEach(() => {
   wafMock.on(CreateIPSetCommand).resolves({ Summary: IPV4_SET });
   wafMock.on(CreateWebACLCommand).resolves({ Summary: OWN_ACL });
   wafMock.on(ListResourcesForWebACLCommand).resolves({ ResourceArns: [] });
+  wafMock.on(ListRuleGroupsCommand).resolves({ RuleGroups: [] });
   givenIpSets([]);
   givenWebAcls([]);
 });
@@ -203,7 +207,7 @@ describe('Amplify firewall routes', () => {
         .resolves({ WebACL: { Rules: [RATE_RULE] } as never });
       wafMock
         .on(ListResourcesForWebACLCommand, { WebACLArn: OWN_ACL.ARN })
-        .resolves({ ResourceArns: ['arn:aws:amplify:us-east-1:000000000000:apps/dother'] });
+        .resolves({ ResourceArns: [OTHER_APP_ARN] });
 
       // Act
       const { body } = await call('/firewall');
@@ -211,6 +215,7 @@ describe('Amplify firewall routes', () => {
       // Assert
       expect(body?.firewall?.keptWebAcl).toEqual({
         name: OWN_ACL.Name,
+        settings: expect.objectContaining({ ipProtection: null }) as FirewallSettings,
         rules: [expect.objectContaining({ name: 'rate', protection: null })],
         isUsedByOtherApps: true,
       });
@@ -251,6 +256,21 @@ describe('Amplify firewall routes', () => {
         );
       },
     );
+
+    it.each([
+      { users: [APP_ARN], isUsedByOtherApps: false },
+      { users: [APP_ARN, OTHER_APP_ARN], isUsedByOtherApps: true },
+    ])('should tell whether another app uses its web ACL: $isUsedByOtherApps', async (testCase) => {
+      // Arrange
+      givenApp(OWN_ACL.ARN);
+      wafMock.on(ListResourcesForWebACLCommand).resolves({ ResourceArns: testCase.users });
+
+      // Act
+      const { body } = await call('/firewall');
+
+      // Assert
+      expect(body?.firewall?.webAcl?.isUsedByOtherApps).toBe(testCase.isUsedByOtherApps);
+    });
 
     it('should read the switches and the IP addresses back from the web ACL', async () => {
       // Arrange
@@ -715,6 +735,152 @@ describe('Amplify firewall routes', () => {
       expect(body?.keptIpSets).toEqual([IPV4_SET.Name]);
     });
 
+    describe('with an IP set that rules of somebody else use', () => {
+      const SECOND_SET: IPSetSummary = {
+        Name: `${IPV4_SET.Name}-2`,
+        Id: 'set-42',
+        ARN: `${WAF_ARN_PREFIX}/ipset/${IPV4_SET.Name}-2/set-42`,
+      };
+      const FOREIGN_RULE: Rule = { ...IP_RULE, Name: 'office', Action: { Allow: {} } };
+      const NEW_LIST = { action: 'BLOCK', addresses: ['203.0.113.0/24'] };
+
+      function givenOtherWebAcl(rules: Rule[]) {
+        givenWebAcls([OWN_ACL, OTHER_ACL]);
+        wafMock
+          .on(GetWebACLCommand, { Name: OTHER_ACL.Name })
+          .resolves({ WebACL: { Rules: rules } as never });
+      }
+
+      function expectSecondSetCreated() {
+        expect(wafInputs(UpdateIPSetCommand)).toEqual([]);
+        expect(wafInputs(CreateIPSetCommand)).toEqual([
+          expect.objectContaining({ Name: SECOND_SET.Name, Addresses: NEW_LIST.addresses }),
+        ]);
+      }
+
+      beforeEach(() => {
+        wafMock.on(CreateIPSetCommand).resolves({ Summary: SECOND_SET });
+        wafMock.on(AssociateWebACLCommand).resolves({});
+        givenIpSetInUse(IPV4_SET);
+      });
+
+      it.each(['web ACL', 'rule group'])(
+        'should put a changed list into a second set when a %s uses the first',
+        async (user) => {
+          // Arrange
+          givenOwnWebAcl([IP_RULE]);
+          if (user === 'web ACL') givenOtherWebAcl([FOREIGN_RULE]);
+          else {
+            const group = { Name: 'office-rules', Id: 'group-1' };
+            wafMock.on(ListRuleGroupsCommand).resolves({ RuleGroups: [group] });
+            wafMock
+              .on(GetRuleGroupCommand, group)
+              .resolves({ RuleGroup: { Rules: [FOREIGN_RULE] } as never });
+          }
+
+          // Act
+          const { status, body } = await call('/firewall', 'PUT', {
+            source: 'NEW',
+            ipProtection: NEW_LIST,
+            loaded: LOADED,
+          });
+
+          // Assert
+          expect(status).toBe(200);
+          expectSecondSetCreated();
+          expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([
+            { ...IP_RULE, Statement: { IPSetReferenceStatement: { ARN: SECOND_SET.ARN } } },
+          ]);
+          expect(body?.keptIpSets).toEqual([IPV4_SET.Name]);
+        },
+      );
+
+      it('should turn the protection on with a second set and leave the kept one alone', async () => {
+        // Arrange: the app has no web ACL, and its earlier IP set stayed for another one
+        givenApp();
+        givenOtherWebAcl([FOREIGN_RULE]);
+        givenWebAcls([OTHER_ACL]);
+
+        // Act
+        const { status, body } = await call('/firewall', 'POST', {
+          ...NEW_FIREWALL,
+          ipProtection: NEW_LIST,
+        });
+
+        // Assert
+        expect(status).toBe(201);
+        expectSecondSetCreated();
+        expect(body?.keptIpSets).toEqual([]);
+      });
+
+      it('should keep the set when only the action changes', async () => {
+        // Arrange
+        givenOwnWebAcl([IP_RULE]);
+        givenOtherWebAcl([FOREIGN_RULE]);
+
+        // Act
+        const { body } = await call('/firewall', 'PUT', {
+          source: 'NEW',
+          ipProtection: { ...LOADED.settings.ipProtection, action: 'ALLOW' },
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(wafInputs(CreateIPSetCommand)).toEqual([]);
+        expect(wafInputs(UpdateIPSetCommand)).toEqual([]);
+        expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([
+          { ...IP_RULE, Statement: { NotStatement: { Statement: IP_RULE.Statement } } },
+        ]);
+        expect(body?.keptIpSets).toEqual([]);
+      });
+
+      it('should change the second set in place once it has one', async () => {
+        // Arrange
+        givenIpSets([IPV4_SET, SECOND_SET]);
+        givenOwnWebAcl([
+          { ...IP_RULE, Statement: { IPSetReferenceStatement: { ARN: SECOND_SET.ARN } } },
+        ]);
+        givenOtherWebAcl([FOREIGN_RULE]);
+
+        // Act
+        const { status, body } = await call('/firewall', 'PUT', {
+          source: 'NEW',
+          ipProtection: NEW_LIST,
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(status).toBe(200);
+        expect(wafInputs(CreateIPSetCommand)).toEqual([]);
+        expect(wafInputs(UpdateIPSetCommand)).toEqual([
+          expect.objectContaining({ Name: SECOND_SET.Name, Addresses: NEW_LIST.addresses }),
+        ]);
+        expect(body?.keptIpSets).toEqual([]);
+      });
+    });
+
+    it('should not use a kept web ACL again when its protections changed meanwhile', async () => {
+      // Arrange: the app has no firewall, and somebody added an address to the kept one
+      givenApp();
+      givenOwnWebAcl([IP_RULE, RATE_RULE]);
+      const settings = {
+        ...LOADED.settings,
+        ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24'] },
+      };
+
+      // Act
+      const { status, body } = await call('/firewall', 'POST', {
+        ...NEW_FIREWALL,
+        loaded: { webAclArn: null, settings },
+      });
+
+      // Assert
+      expect(status).toBe(409);
+      expect(body?.error?.message).toContain('The IP address protection changed');
+      expect(wafMock.commandCalls(UpdateIPSetCommand)).toHaveLength(0);
+      expect(wafMock.commandCalls(UpdateWebACLCommand)).toHaveLength(0);
+    });
+
     it('should put the old addresses back when WAF refuses the rules', async () => {
       // Arrange
       givenOwnWebAcl([IP_RULE]);
@@ -831,9 +997,7 @@ describe('Amplify firewall routes', () => {
       givenApp(OWN_ACL.ARN);
       givenWebAcls([OWN_ACL]);
       wafMock.on(DisassociateWebACLCommand).resolves({});
-      wafMock
-        .on(ListResourcesForWebACLCommand)
-        .resolves({ ResourceArns: ['arn:aws:amplify:us-east-1:000000000000:apps/dother'] });
+      wafMock.on(ListResourcesForWebACLCommand).resolves({ ResourceArns: [OTHER_APP_ARN] });
 
       // Act
       const { status } = await call('/firewall', 'DELETE');

@@ -181,7 +181,7 @@ async function startManualCreate(page, appName) {
     page.getByRole('heading', { name: 'Start building with Amplify' }),
   );
   await page.getByRole('radio', { name: 'Deploy without Git' }).check({ force: true });
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('heading', { name: 'Start a manual deployment' }).waitFor();
   await page.getByRole('textbox', { name: 'App name' }).fill(appName);
 }
@@ -283,13 +283,13 @@ async function checkGitCreate(page) {
     page.getByRole('heading', { name: 'Start building with Amplify' }),
   );
   await page.getByRole('radio', { name: 'GitHub' }).check({ force: true });
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('textbox', { name: /Repository URL/ }).fill(GIT_REPOSITORY);
   await page.getByRole('textbox', { name: /Select branch/ }).fill('main');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('heading', { name: 'App settings' }).waitFor();
   await page.getByRole('textbox', { name: 'App name' }).fill(appName);
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('heading', { name: 'Review' }).waitFor();
   await screenshot(page, 'git-review');
   await page.getByRole('button', { name: 'Save and deploy' }).click();

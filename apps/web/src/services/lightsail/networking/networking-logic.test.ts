@@ -207,10 +207,15 @@ describe('distribution caching model', () => {
 });
 
 describe('distribution origin', () => {
-  it('should leave the protocol policy out for a bucket origin', () => {
+  it('should leave out how a bucket origin is reached', () => {
     // Act
     const input = toOriginInput(
-      { resourceType: 'Bucket', name: 'lc-ls-net-bucket', protocolPolicy: 'https-only' },
+      {
+        resourceType: 'Bucket',
+        name: 'lc-ls-net-bucket',
+        protocolPolicy: 'https-only',
+        ipAddressType: 'ipv6',
+      },
       'us-east-1',
     );
 
@@ -219,7 +224,25 @@ describe('distribution origin', () => {
       name: 'lc-ls-net-bucket',
       regionName: 'us-east-1',
       protocolPolicy: undefined,
+      ipAddressType: undefined,
     });
+  });
+
+  it('should send the IP address type of an instance only when one was chosen', () => {
+    const draft = toOriginDraft(testDistribution().origin);
+
+    expect(toOriginInput(draft, 'us-east-1').ipAddressType).toBeUndefined();
+    expect(toOriginInput({ ...draft, ipAddressType: 'ipv6' }, 'us-east-1').ipAddressType).toBe(
+      'ipv6',
+    );
+  });
+
+  it('should count IPv4 as unchanged for an origin without an IP address type', () => {
+    const { origin } = testDistribution();
+    const draft = toOriginDraft(origin);
+
+    expect(isOriginChanged({ ...draft, ipAddressType: 'ipv4' }, origin)).toBe(false);
+    expect(isOriginChanged({ ...draft, ipAddressType: 'dualstack' }, origin)).toBe(true);
   });
 
   it('should tell a changed protocol policy from the saved origin', () => {

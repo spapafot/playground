@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -171,6 +171,28 @@ describe('ExportSnapshotPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', API.kmsKeys)).toEqual([{}]);
     // Enter in the dialog must not submit the form under it
     expect(screen.queryByText('Enter an export identifier.')).toBeNull();
+  });
+
+  it('should create one key when two Enter presses come before the next render', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { fetchMock } = mockExport({
+      [`POST ${API.kmsKeys}`]: lateRoute({ status: 201, body: { key: NEW_KEY } }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Create an AWS KMS key' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an AWS KMS key' });
+    const form = dialog.querySelector('form')!;
+
+    // Act
+    act(() => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+
+    // Assert
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'POST', API.kmsKeys)).toEqual([{}]);
   });
 
   it('should offer only customer managed keys and create one in place', async () => {

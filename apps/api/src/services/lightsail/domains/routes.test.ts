@@ -5,6 +5,7 @@ import {
   DeleteCertificateCommand,
   DeleteDomainEntryCommand,
   type Domain,
+  GetContainerServicesCommand,
   GetDistributionsCommand,
   GetDomainCommand,
   GetDomainsCommand,
@@ -352,7 +353,7 @@ describe('Lightsail domains routes', () => {
   });
 
   describe('alias targets', () => {
-    it('should list load balancers and distributions by DNS name', async () => {
+    it('should list load balancers, distributions and container services by address', async () => {
       // Arrange
       lightsailMock.on(GetLoadBalancersCommand).resolves({
         loadBalancers: [
@@ -363,6 +364,14 @@ describe('Lightsail domains routes', () => {
         distributions: [
           { name: 'lc-ls-dns-cdn', domainName: 'd1.cdn.lightsail.local' },
           { name: 'lc-ls-dns-pending' },
+        ],
+      });
+      lightsailMock.on(GetContainerServicesCommand).resolves({
+        containerServices: [
+          {
+            containerServiceName: 'lc-ls-dns-api',
+            url: 'https://127.0.0.1:9297/lightsail-container-service/us-east-1/lc-ls-dns-api/1/',
+          },
         ],
       });
 
@@ -381,6 +390,11 @@ describe('Lightsail domains routes', () => {
             resourceType: 'Distribution',
             name: 'lc-ls-dns-cdn',
             dnsName: 'd1.cdn.lightsail.local',
+          },
+          {
+            resourceType: 'ContainerService',
+            name: 'lc-ls-dns-api',
+            dnsName: '127.0.0.1:9297/lightsail-container-service/us-east-1/lc-ls-dns-api/1',
           },
         ],
       });

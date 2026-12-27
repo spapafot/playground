@@ -3,16 +3,24 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { useContainerServices } from '../../containers/containers-queries';
 import { useInstances } from '../../lightsail-queries';
 import { useBuckets } from '../../storage/storage-queries';
 import {
   type OriginDraft,
+  ORIGIN_IP_ADDRESS_TYPE_OPTIONS,
   ORIGIN_TYPE_OPTIONS,
+  originIpAddressTypeOption,
   PROTOCOL_POLICY_OPTIONS,
+  takesIpAddressType,
   takesProtocolPolicy,
 } from '../distribution-origin';
 import { useLoadBalancers } from '../networking-queries';
-import type { OriginProtocolPolicy, OriginResourceType } from '../networking-types';
+import type {
+  OriginIpAddressType,
+  OriginProtocolPolicy,
+  OriginResourceType,
+} from '../networking-types';
 
 type LoadStatus = 'loading' | 'error' | 'finished';
 
@@ -38,6 +46,7 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
   const instances = useInstances();
   const buckets = useBuckets();
   const loadBalancers = useLoadBalancers();
+  const containerServices = useContainerServices();
   if (resourceType === 'Bucket') {
     return {
       options: (buckets.data ?? []).map((bucket) => ({ value: bucket.name, label: bucket.name })),
@@ -58,6 +67,18 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
       noun: 'load balancer',
     };
   }
+  if (resourceType === 'ContainerService') {
+    return {
+      options: (containerServices.data ?? []).map(({ name, url }) => ({
+        value: name,
+        label: name,
+        description: url ?? undefined,
+      })),
+      statusType: statusOf(containerServices),
+      onRetry: () => void containerServices.refetch(),
+      noun: 'container service',
+    };
+  }
   return {
     options: (instances.data ?? []).map((instance) => ({
       value: instance.name,
@@ -71,9 +92,9 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
 }
 
 /**
- * The origin of a distribution (built without a capture): an instance, a bucket or a load
- * balancer of the account, and for instances and load balancers the protocol the distribution
- * uses to reach it.
+ * The origin of a distribution (built without a capture): an instance, a bucket, a load balancer
+ * or a container service of the account, and how the distribution reaches it: the protocol for
+ * instances and load balancers, the IP address type for instances.
  */
 export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) {
   const choices = useOriginChoices(value.resourceType);
@@ -130,6 +151,24 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
             }
             options={PROTOCOL_POLICY_OPTIONS.map((option) => ({ ...option }))}
             ariaLabel="Origin protocol policy"
+          />
+        </FormField>
+      )}
+      {takesIpAddressType(value.resourceType) && (
+        <FormField
+          label="Origin IP address type"
+          description="The addresses of the instance that the distribution connects to."
+        >
+          <Select
+            selectedOption={originIpAddressTypeOption(value.ipAddressType)}
+            onChange={({ detail }) =>
+              onChange({
+                ...value,
+                ipAddressType: (detail.selectedOption.value ?? null) as OriginIpAddressType | null,
+              })
+            }
+            options={ORIGIN_IP_ADDRESS_TYPE_OPTIONS.map((option) => ({ ...option }))}
+            ariaLabel="Origin IP address type"
           />
         </FormField>
       )}

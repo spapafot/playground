@@ -123,7 +123,11 @@ export function EncryptionSection({ values, onChange, errors }: EncryptionSectio
               maxTags={MAX_CONTEXT_PAIRS}
               empty="No encryption context added."
               addButtonText="Add encryption context"
-              additionalInfo={(remaining) => `You can add up to ${remaining} more.`}
+              additionalInfo={(remaining) =>
+                remaining > 0
+                  ? `You can add up to ${remaining} more.`
+                  : `You have added all ${MAX_CONTEXT_PAIRS} pairs that an integration can have.`
+              }
             />
           </FormField>
         )}

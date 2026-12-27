@@ -168,10 +168,9 @@ describe('WebFunctionDetailPage', () => {
     renderApp('/lambda/web-functions/shop');
 
     // Assert
-    expect(await screen.findByRole('link', { name: ENDPOINT_URL })).toHaveAttribute(
-      'href',
-      ENDPOINT_URL,
-    );
+    expect(
+      await screen.findByRole('link', { name: (name) => name.startsWith(ENDPOINT_URL) }),
+    ).toHaveAttribute('href', ENDPOINT_URL);
     expect(screen.getByText(`${SECOND_REVISION}: 100%`)).toBeVisible();
     expect(screen.getByText('Latest revision')).toBeVisible();
   });
@@ -477,7 +476,7 @@ describe('Web Function endpoints and revisions', () => {
     // Act
     await user.click(screen.getByRole('button', { name: /Rate limit/ }));
     const options = await screen.findAllByRole('option');
-    const offered = ['No limit', '0', '100', '1,000', '10,000'].map((label) =>
+    const offered = ['Selected No limit', '0', '100', '1,000', '10,000'].map((label) =>
       screen.queryByRole('option', { name: label }),
     );
     const between = screen.queryByRole('option', { name: '1,500' });

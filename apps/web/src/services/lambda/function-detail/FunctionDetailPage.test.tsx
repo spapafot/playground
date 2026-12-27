@@ -31,10 +31,9 @@ describe('FunctionDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: FUNCTION_NAME })).toBeVisible();
     expect(await screen.findByText('Handles orders')).toBeInTheDocument();
     expect(screen.getByText(detail.functionArn)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: detail.functionUrl ?? '' })).toHaveAttribute(
-      'href',
-      detail.functionUrl,
-    );
+    expect(
+      screen.getByRole('link', { name: (name) => name.startsWith(detail.functionUrl ?? '-') }),
+    ).toHaveAttribute('href', detail.functionUrl);
     // The overview's ARN has its own copy button; the header one comes first
     const throttle = screen.getByRole('button', { name: 'Throttle' });
     const [copyArn] = screen.getAllByRole('button', { name: 'Copy ARN' });

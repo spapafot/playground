@@ -127,13 +127,21 @@ export interface FirewallRule {
 /** The app's own web ACL, which stayed in AWS WAF when the app stopped using it. */
 export interface KeptWebAcl {
   name: string;
+  settings: FirewallSettings;
   rules: FirewallRule[];
   isUsedByOtherApps: boolean;
 }
 
 export interface Firewall {
   /** Null when no web ACL is associated with the app ("Not enabled"). */
-  webAcl: { name: string; id: string; arn: string; managedByPlayground: boolean } | null;
+  webAcl: {
+    name: string;
+    id: string;
+    arn: string;
+    managedByPlayground: boolean;
+    /** Only told for the web ACL that Playground manages. */
+    isUsedByOtherApps: boolean;
+  } | null;
   wafStatus: string | null;
   statusReason: string | null;
   settings: FirewallSettings;

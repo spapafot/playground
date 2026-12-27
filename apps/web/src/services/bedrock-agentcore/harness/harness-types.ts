@@ -1,3 +1,5 @@
+import type { NetworkInput, NetworkSettings } from '../components/network-values';
+
 export interface HarnessSummary {
   id: string;
   arn: string;
@@ -26,13 +28,52 @@ export interface HarnessMemory {
   arn: string | null;
 }
 
-export interface Harness extends HarnessSummary {
+/** Where the harness gets a skill from. */
+export type HarnessSkill =
+  | { type: 'S3'; uri: string }
+  | {
+      type: 'GIT';
+      url: string;
+      path: string | null;
+      /** An API key of Outbound Auth, for a private repository. */
+      credentialArn: string | null;
+      username: string | null;
+    }
+  | { type: 'PATH'; path: string }
+  /** The skills of AWS; without paths, all of them. */
+  | { type: 'AWS'; paths: string[] };
+
+export type HarnessHookEvent =
+  'BEFORE_INVOCATION' | 'AFTER_INVOCATION' | 'BEFORE_TOOL_CALL' | 'AFTER_TOOL_CALL';
+
+export type HookDecision = 'allow' | 'deny';
+
+export type HarnessHookTarget =
+  | {
+      type: 'LAMBDA';
+      arn: string;
+      timeoutSeconds: number | null;
+      /** What counts when the function gives no decision. */
+      failureMode: HookDecision | null;
+    }
+  | { type: 'SNS' | 'EVENT_BRIDGE'; arn: string };
+
+export interface HarnessHook {
+  /** Unique within the harness. */
+  name: string;
+  event: HarnessHookEvent;
+  target: HarnessHookTarget;
+}
+
+export interface Harness extends HarnessSummary, NetworkSettings {
   roleArn: string | null;
   model: { provider: HarnessModelProvider; modelId: string } | null;
   systemPrompt: string;
   tools: HarnessTool[];
   /** The names of the tools the agent may use; "*" for every tool. */
   allowedTools: string[];
+  skills: HarnessSkill[];
+  hooks: HarnessHook[];
   memory: HarnessMemory | null;
   maxIterations: number | null;
   maxTokens: number | null;
@@ -54,7 +95,10 @@ interface HarnessSettingsInput {
   roleArn: string;
   modelId: string;
   systemPrompt: string;
+  skills: HarnessSkill[];
+  hooks: HarnessHook[];
   memory: HarnessMemoryInput;
+  network: NetworkInput;
   maxIterations: number;
   maxTokens: number;
   timeoutSeconds: number;
@@ -70,7 +114,9 @@ export interface CreateHarnessInput extends Omit<HarnessSettingsInput, 'maxToken
 export interface UpdateHarnessInput extends Partial<HarnessSettingsInput> {
   tools?: { add: HarnessToolInput[]; remove: string[] };
   /** What the form was opened with. A save is refused when it changed since. */
-  loaded?: { model?: Harness['model']; systemPrompt?: string; memory?: HarnessMemory | null };
+  loaded?: Partial<Pick<Harness, 'model' | 'systemPrompt' | 'skills' | 'hooks' | 'memory'>> & {
+    network?: NetworkSettings;
+  };
 }
 
 export interface HarnessMessageInput {
@@ -81,7 +127,10 @@ export interface HarnessMessageInput {
 
 export type HarnessAnswerPart =
   | { type: 'TEXT'; text: string }
-  | { type: 'TOOL_USE'; toolUseId: string; name: string; input: string };
+  /** `isDenied` when a hook denied it: the harness then answers it itself. */
+  | { type: 'TOOL_USE'; toolUseId: string; name: string; input: string; isDenied: boolean }
+  /** What a Lambda hook of the harness decided. */
+  | { type: 'HOOK'; name: string; event: string; decision: string | null; reason: string | null };
 
 export interface HarnessAnswer {
   parts: HarnessAnswerPart[];

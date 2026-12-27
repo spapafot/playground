@@ -10,6 +10,7 @@ import { createNetworkingRoutes } from './networking/routes.js';
 import { createSnapshotsRoutes } from './snapshots/routes.js';
 import { createStorageRoutes } from './storage/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
+import { createWebAddressesRoutes } from './web-addresses/routes.js';
 
 /**
  * Each area owns one folder and defines its full paths (/instances, /disks, /buckets ...), so
@@ -24,6 +25,7 @@ const AREA_ROUTES: readonly LightsailAreaRoutes[] = [
   createStorageRoutes,
   createNetworkingRoutes,
   createDomainsRoutes,
+  createWebAddressesRoutes,
   createSnapshotsRoutes,
   createMonitoringRoutes,
 ];
