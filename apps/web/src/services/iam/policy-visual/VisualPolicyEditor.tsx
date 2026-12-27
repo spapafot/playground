@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { findRepeatedKey } from '../../../utils/json';
 import { type PolicyService, usePolicyActionCatalog } from './policy-actions-api';
 import {
   createStatement,
@@ -117,10 +118,19 @@ export function VisualPolicyEditor({
 }: VisualPolicyEditorProps) {
   const policy = useMemo(() => draft ?? readVisualPolicy(document), [draft, document]);
   const { data: catalog, error, isPending, refetch } = usePolicyActionCatalog();
+  const repeatedKey = policy && !draft ? findRepeatedKey(document) : null;
   if (!policy) {
     return (
       <Alert type="warning" header="The visual editor needs a valid policy">
         The JSON is not a valid policy document. Fix it in JSON, then choose Visual again.
+      </Alert>
+    );
+  }
+  if (repeatedKey !== null) {
+    return (
+      <Alert type="info" header="The visual editor does not show this policy">
+        The JSON has the key {repeatedKey} twice in the same place, and a change here would keep
+        only the last one. Edit the policy in JSON.
       </Alert>
     );
   }

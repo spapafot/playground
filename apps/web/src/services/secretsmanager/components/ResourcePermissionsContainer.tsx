@@ -13,7 +13,7 @@ import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
-import { isSameJson } from '../../../utils/json';
+import { findRepeatedKey, isSameJson } from '../../../utils/json';
 import {
   addStatement,
   findPolicyGaps,
@@ -200,6 +200,7 @@ export function ResourcePermissionsContainer({
 
   if (edit) {
     const statements = readStatements(edit.text);
+    const canAddStatement = statements !== null && findRepeatedKey(edit.text) === null;
     return (
       <Container header={header}>
         <SpaceBetween size="s">
@@ -221,7 +222,7 @@ export function ResourcePermissionsContainer({
               />
               <Button
                 iconName="add-plus"
-                disabled={statements === null}
+                disabled={!canAddStatement}
                 onClick={() =>
                   showStatement(edit, addStatement(edit.text), statements?.length ?? 0)
                 }
