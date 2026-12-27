@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -100,6 +100,33 @@ describe('Placement groups', () => {
       ),
     ).toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  it('should offer the delete once the last instance of the group is terminated elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let state = 'running';
+    mockApi({
+      [API]: { body: { placementGroups: [partitionGroup] } },
+      '/api/ec2/instances': () => ({
+        body: { instances: [createInstanceSummary({ placementGroupName: 'hpc', state })] },
+      }),
+    });
+    renderApp(ec2Paths.placementGroups);
+    await user.click(await screen.findByRole('radio', { name: 'Select hpc' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete placement group' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText(/^Instances use this placement group/);
+
+    // Act
+    state = 'terminated';
+
+    // Assert
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Delete' })).toBeEnabled(), {
+      timeout: 3000,
+    });
+    expect(dialog.queryByText(/^Instances use this placement group/)).not.toBeInTheDocument();
   });
 
   it('should create a partition group with the chosen number of partitions', async () => {

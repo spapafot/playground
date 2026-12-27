@@ -22,6 +22,7 @@ import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { instanceLabel } from '../instances/instance-rules';
 import { useInstances } from '../instances/instances-queries';
+import type { InstanceSummary } from '../instances/instances-types';
 import { useDeletePlacementGroup, usePlacementGroups } from './placement-groups-queries';
 import type { PlacementGroupSummary } from './placement-group-types';
 
@@ -44,12 +45,11 @@ function DeletePlacementGroupModal({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const deleteGroup = useDeletePlacementGroup();
-  const instances = useInstances();
-
-  const usedBy = (instances.data ?? []).filter(
-    (instance) =>
-      instance.placementGroupName === group.groupName && instance.state !== 'terminated',
-  );
+  const usesGroup = (instance: InstanceSummary) =>
+    instance.placementGroupName === group.groupName && instance.state !== 'terminated';
+  // Read again while an instance uses the group: it can be terminated or moved in another tab
+  const instances = useInstances(usesGroup);
+  const usedBy = (instances.data ?? []).filter(usesGroup);
 
   function confirm(): void {
     deleteGroup.mutate(group.groupName, {

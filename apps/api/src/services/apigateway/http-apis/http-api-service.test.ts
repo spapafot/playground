@@ -798,6 +798,11 @@ describe('stage settings', () => {
       'POST /orders': { DetailedMetricsEnabled: true, LoggingLevel: 'ERROR' as const },
     },
   };
+  /** The routes that the settings of the stage belong to. */
+  const stageRoutes = Object.keys(currentStage.RouteSettings).map((routeKey): Route => ({
+    RouteKey: routeKey,
+    ApiKeyRequired: false,
+  }));
 
   it('should read one stage with its settings', async () => {
     // Arrange
@@ -839,6 +844,7 @@ describe('stage settings', () => {
   it('should keep the rate limit that was changed elsewhere when a route gets a new burst limit', async () => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves(currentStage);
+    apiGatewayMock.on(GetRoutesCommand).resolves({ Items: stageRoutes });
     apiGatewayMock.on(UpdateStageCommand).resolves(currentStage);
 
     // Act
@@ -872,6 +878,7 @@ describe('stage settings', () => {
   it('should send every route setting when one route changes', async () => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves(currentStage);
+    apiGatewayMock.on(GetRoutesCommand).resolves({ Items: stageRoutes });
     apiGatewayMock.on(UpdateStageCommand).resolves(currentStage);
 
     // Act

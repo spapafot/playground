@@ -4,8 +4,10 @@ import {
   DescribeUserPoolCommand,
   GetUserPoolMfaConfigCommand,
   SetUserPoolMfaConfigCommand,
+  type SetUserPoolMfaConfigCommandInput,
   UpdateUserPoolClientCommand,
   UpdateUserPoolCommand,
+  type UpdateUserPoolCommandInput,
   type UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -158,6 +160,70 @@ describe('updateUserPool', () => {
       SoftwareTokenMfaConfiguration: { Enabled: true },
       WebAuthnConfiguration: { RelyingPartyId: 'example.com', UserVerification: 'preferred' },
     });
+  });
+});
+
+describe('two saves of one user pool at the same time', () => {
+  const cognitoMock = mockClient(CognitoIdentityProviderClient);
+  const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+  let pool: UserPoolType;
+
+  beforeEach(() => {
+    cognitoMock.reset();
+    pool = createPool();
+    // As Cognito: an update without MfaConfiguration turns MFA off
+    cognitoMock.on(DescribeUserPoolCommand).callsFake(() => ({ UserPool: pool }));
+    cognitoMock
+      .on(GetUserPoolMfaConfigCommand)
+      .callsFake(() => ({ MfaConfiguration: pool.MfaConfiguration }));
+    cognitoMock.on(UpdateUserPoolCommand).callsFake((input: UpdateUserPoolCommandInput) => {
+      pool = { ...pool, ...input, MfaConfiguration: input.MfaConfiguration ?? 'OFF' };
+      return {};
+    });
+    cognitoMock
+      .on(SetUserPoolMfaConfigCommand)
+      .callsFake((input: SetUserPoolMfaConfigCommandInput) => {
+        pool = { ...pool, MfaConfiguration: input.MfaConfiguration };
+        return {};
+      });
+  });
+
+  it('should keep MFA on and both changes', async () => {
+    // Act
+    await Promise.all([
+      updateUserPool(client, POOL_ID, { DeletionProtection: 'ACTIVE' }),
+      updateUserPool(client, POOL_ID, { AutoVerifiedAttributes: ['phone_number'] }),
+      updateMfaConfig(client, POOL_ID, {
+        WebAuthnConfiguration: { RelyingPartyId: 'example.com' },
+      }),
+    ]);
+
+    // Assert
+    expect(pool).toMatchObject({
+      MfaConfiguration: 'OPTIONAL',
+      DeletionProtection: 'ACTIVE',
+      AutoVerifiedAttributes: ['phone_number'],
+    });
+  });
+
+  it('should save the second one after the first was refused', async () => {
+    // Arrange
+    cognitoMock
+      .on(UpdateUserPoolCommand, { PoolName: 'refused' })
+      .rejects(new Error('Not this name'));
+
+    // Act
+    const results = await Promise.allSettled([
+      updateUserPool(client, POOL_ID, { PoolName: 'refused' }),
+      updateUserPool(client, POOL_ID, { PoolName: 'accepted' }),
+    ]);
+
+    // Assert
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'fulfilled']);
+    expect(pool).toMatchObject({ Name: 'lc-cog-pool', MfaConfiguration: 'OPTIONAL' });
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand).at(-1)?.args[0].input.PoolName).toBe(
+      'accepted',
+    );
   });
 });
 

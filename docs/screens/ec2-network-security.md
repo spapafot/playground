@@ -278,7 +278,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 - Actions: refresh (aria "Refresh placement groups"), "Actions" with "Delete placement group", primary "Create placement group".
 - Filter placeholder "Filter placement groups". Columns: Group name | Group ID | Strategy | Partitions | Spread level | Parent group ID | State | Group ARN | Tags (key = value, comma separated).
 - Empty state: "No placement groups" / "You don't have any placement groups in this Region." with "Create placement group".
-- Delete: modal "Delete placement group", "Are you sure that you want to delete the placement group `<name>`?", "Cancel", "Delete". When instances use the group, "Delete" is disabled and a warning (convention) names them: "Instances use this placement group: <ids>. EC2 only deletes it after you move these instances to another placement or terminate them." Flash "Successfully deleted placement group `<name>`".
+- Delete: modal "Delete placement group", "Are you sure that you want to delete the placement group `<name>`?", "Cancel", "Delete". When instances use the group, "Delete" is disabled and a warning (convention) names them: "Instances use this placement group: <ids>. EC2 only deletes it after you move these instances to another placement or terminate them." The dialog reads the instances again every second while one uses the group, so "Delete" turns on once the last one is gone. Flash "Successfully deleted placement group `<name>`".
 
 ### Create placement group (captured)
 

@@ -131,7 +131,34 @@ function canKeepMfa({ SmsConfiguration }: UpdateUserPoolCommandInput): boolean {
   return Boolean(SmsConfiguration?.SnsCallerArn ?? SmsConfiguration?.EumsSms);
 }
 
-export async function updateUserPool(
+/** The newest save of each user pool that has saves under way. */
+const newestSaves = new Map<string, Promise<void>>();
+
+/**
+ * Runs the saves of one user pool one after the other. A save sends back everything it read and can
+ * turn MFA off for a moment, so a save that reads in that moment would keep MFA off.
+ */
+async function afterOtherSaves(userPoolId: string, save: () => Promise<void>): Promise<void> {
+  const previous = newestSaves.get(userPoolId) ?? Promise.resolve();
+  // A failed save is reported to the one who made it, and must not stop the next one
+  const current = previous.then(save, save);
+  newestSaves.set(userPoolId, current);
+  try {
+    await current;
+  } finally {
+    if (newestSaves.get(userPoolId) === current) newestSaves.delete(userPoolId);
+  }
+}
+
+export function updateUserPool(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  changes: ChangesTo<UpdateUserPoolCommandInput, UserPoolChanges>,
+): Promise<void> {
+  return afterOtherSaves(userPoolId, () => saveUserPool(client, userPoolId, changes));
+}
+
+async function saveUserPool(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   changes: ChangesTo<UpdateUserPoolCommandInput, UserPoolChanges>,
@@ -185,7 +212,15 @@ function withoutMethodsOfMfaThatIsOff(
 }
 
 /** Saves one MFA-related section (MFA enforcement, passkeys) and keeps the rest. */
-export async function updateMfaConfig(
+export function updateMfaConfig(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  changes: ChangesTo<GetUserPoolMfaConfigResponse, MfaConfigChanges>,
+): Promise<void> {
+  return afterOtherSaves(userPoolId, () => saveMfaConfig(client, userPoolId, changes));
+}
+
+async function saveMfaConfig(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   changes: ChangesTo<GetUserPoolMfaConfigResponse, MfaConfigChanges>,

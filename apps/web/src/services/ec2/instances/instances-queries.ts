@@ -63,12 +63,17 @@ const TERMINATE_AREAS: readonly Ec2QueryArea[] = [
 ];
 const INSTANCE_AREAS: readonly Ec2QueryArea[] = ['instances'];
 
-export function useInstances(): UseQueryResult<InstanceSummary[], ApiError> {
+/** Reads the list again while an instance settles, or while one is as `isAwaited` says. */
+export function useInstances(
+  isAwaited: (instance: InstanceSummary) => boolean = isSettling,
+): UseQueryResult<InstanceSummary[], ApiError> {
   return useQuery<InstanceSummary[], ApiError>({
     queryKey: instanceQueryKeys.list,
     queryFn: instancesApi.listInstances,
     refetchInterval: (query) =>
-      query.state.data?.some(isSettling) ? TRANSITION_POLL_INTERVAL_MS : false,
+      query.state.data?.some((instance) => isSettling(instance) || isAwaited(instance))
+        ? TRANSITION_POLL_INTERVAL_MS
+        : false,
   });
 }
 

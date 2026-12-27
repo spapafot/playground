@@ -18,9 +18,10 @@ import type { EmailSender, UserPoolDetail } from '../../cognito-types';
 import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
+import { useMfaConfig } from '../authentication-queries';
 import type { EmailChange, EmailSettings, MfaConfigDetail } from '../authentication-types';
 import { optionalText, validateEmailAddress } from '../authentication-validation';
-import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { EMAIL_PROVIDER_LABELS } from './methods-format';
@@ -51,7 +52,13 @@ function senderOf(pool: UserPoolDetail): EmailSender {
   return { sendingAccount, sourceArn, from, configurationSet };
 }
 
-function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConfigDetail }) {
+/** Cognito sends the codes of email MFA only with Amazon SES. */
+function usesEmailMfa(mfaConfig: MfaConfigDetail | undefined): boolean {
+  return mfaConfig !== undefined && mfaConfig.mfaConfiguration !== 'OFF' && mfaConfig.emailEnabled;
+}
+
+function EmailForm({ pool }: { pool: UserPoolDetail }) {
+  const mfaConfig = useMfaConfig(pool.id);
   const email = pool.emailConfiguration;
   const from = parseFromAddress(email.from, email.sourceArn);
   const storedFromAddress = email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '';
@@ -72,12 +79,8 @@ function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaCo
   });
 
   const isSes = sendingAccount === 'DEVELOPER';
-  // Cognito sends the codes of email MFA only with Amazon SES
   const isEmailMfaInTheWay =
-    !isSes &&
-    email.sendingAccount === 'DEVELOPER' &&
-    mfaConfig.mfaConfiguration !== 'OFF' &&
-    mfaConfig.emailEnabled;
+    !isSes && email.sendingAccount === 'DEVELOPER' && usesEmailMfa(mfaConfig.data);
   const allErrors: EmailFormErrors = {
     fromAddress: isSes ? validateEmailAddress(fromAddress, true) : undefined,
     senderName: isSes ? validateSenderName(senderName) : undefined,
@@ -137,9 +140,11 @@ function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaCo
     return replyToChange || senderChanges ? { ...replyToChange, ...senderChanges } : undefined;
   }
 
-  function onSubmit(): void {
+  async function onSubmit(): Promise<void> {
     setHasSubmitted(true);
-    if (isEmailMfaInTheWay || Object.values(errors).some((error) => error !== undefined)) return;
+    if (Object.values(errors).some((error) => error !== undefined)) return;
+    // The way to turn email MFA off is on another page, which may be open in another tab
+    if (isEmailMfaInTheWay && usesEmailMfa((await mfaConfig.refetch()).data)) return;
     submit(toChanges());
   }
 
@@ -147,9 +152,9 @@ function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaCo
     <SettingsForm
       title="Edit email"
       cancelPath={returnPath}
-      isSubmitting={isSaving}
+      isSubmitting={isSaving || mfaConfig.isRefetching}
       failure={failure}
-      onSubmit={onSubmit}
+      onSubmit={() => void onSubmit()}
     >
       <Container header={<Header variant="h2">Email</Header>}>
         <SpaceBetween size="l">
@@ -254,8 +259,6 @@ function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaCo
 export function EditEmailPage() {
   const { poolId = '' } = useParams();
   return (
-    <OpenedPoolAndMfaSettings poolId={poolId}>
-      {(pool, mfaConfig) => <EmailForm pool={pool} mfaConfig={mfaConfig} />}
-    </OpenedPoolAndMfaSettings>
+    <OpenedPoolSettings poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</OpenedPoolSettings>
   );
 }
