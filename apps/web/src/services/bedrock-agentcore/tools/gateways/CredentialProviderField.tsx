@@ -97,7 +97,8 @@ function ProviderListField({ value, onChange, errorText, texts, query }: Provide
             value={value}
             placeholder={texts.arnPlaceholder}
             invalid={Boolean(errorText)}
-            onChange={({ detail }) => onChange(detail.value)}
+            // A space that was copied along is no part of an ARN
+            onChange={({ detail }) => onChange(detail.value.trim())}
           />
         </FormField>
       )}

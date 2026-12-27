@@ -228,7 +228,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 ### Edit target (built without a capture)
 
-- Header "Edit target"; breadcrumbs "Gateways" > `<gateway>` > `<target>` > "Edit". The fields of Add target with the stored values, except "Target type", which is text.
+- Header "Edit target"; breadcrumbs "Gateways" > `<gateway>` > `<target>` > "Edit". The fields of Add target with the stored values, except "Target type", which is text. An OpenAPI schema that was stored in YAML can be changed as YAML, but a text that starts with a bracket has to be a JSON object.
 - Only what was changed is sent. The tool schema, the OpenAPI schema and the outbound auth go as a whole, with the state that the page was opened with.
 - Settings without a field are shown as text and stay: "The schema is in Amazon S3. It stays as it is.", "Playground has no form for this configuration. It stays as it is.", "<type>. Playground has no form for it. It stays as it is."
 - Footer "Cancel", "Save changes". Success: "Target <name> updated." and the target's details page.

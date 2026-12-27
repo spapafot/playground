@@ -13,17 +13,17 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { agentCorePaths } from '../agentcore-paths';
+import { GatewayLink, ReferenceLink } from '../components/ReferenceLink';
 import { formatList } from '../components/value-lists';
 import { StatusCell } from '../identity-memory/components/StatusCell';
 import { formatOptional } from '../identity-memory/identity-memory-format';
 import { identityMemoryPaths } from '../identity-memory/identity-memory-paths';
+import { useOAuthClients } from '../identity-memory/identity-memory-queries';
 import { idOfArn } from '../optimizations/optimizations-format';
 import { isSettling, NO_CHANGE_WHILE_SETTLING, toolStatus } from '../tools/tools-format';
-import { toolsPaths } from '../tools/tools-paths';
 import { PORTAL_LIMITATION } from './consent-portal-form';
 import { ConsentPortalNotFound } from './ConsentPortalNotFound';
 import { consentPortalPaths } from './consent-portals-paths';
@@ -44,11 +44,7 @@ function Details({ portal }: { portal: ConsentPortal }) {
           ...(statusReason ? [{ label: 'Status reason', value: statusReason }] : []),
           {
             label: 'Gateway',
-            value: gatewayId ? (
-              <RouterLink href={toolsPaths.gateway(gatewayId)}>{gatewayId}</RouterLink>
-            ) : (
-              EMPTY_VALUE
-            ),
+            value: gatewayId ? <GatewayLink id={gatewayId} /> : EMPTY_VALUE,
           },
           {
             label: 'Consent portal URL',
@@ -74,6 +70,7 @@ function Details({ portal }: { portal: ConsentPortal }) {
 function IdentityProvider({ portal }: { portal: ConsentPortal }) {
   const { credentialProviderArn, scopes, audience } = portal.identityProvider;
   const clientName = idOfArn(credentialProviderArn);
+  const { data: clients } = useOAuthClients();
   return (
     <Container header={<Header variant="h2">IdP credential configurations</Header>}>
       <KeyValuePairs
@@ -82,9 +79,13 @@ function IdentityProvider({ portal }: { portal: ConsentPortal }) {
           {
             label: 'IdP credential provider',
             value: (
-              <RouterLink href={identityMemoryPaths.oauthClient(clientName)}>
-                {clientName}
-              </RouterLink>
+              <ReferenceLink
+                href={identityMemoryPaths.oauthClient(clientName)}
+                name={clientName}
+                isDeleted={
+                  clients !== undefined && !clients.some(({ arn }) => arn === credentialProviderArn)
+                }
+              />
             ),
           },
           { label: 'Scopes', value: formatList(scopes) },

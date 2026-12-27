@@ -24,13 +24,15 @@ const BUNDLE_ARN_PATTERN = /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:configu
 const EVALUATION_ARN_PATTERN =
   /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:online-evaluation-config\/.+$/;
 
+const target = { targetName: z.string().min(1) };
+const bundle = {
+  bundleArn: z.string().regex(BUNDLE_ARN_PATTERN),
+  versionId: z.string().min(1),
+};
 const candidateSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('TARGET'), targetName: z.string().min(1) }),
-  z.object({
-    type: z.literal('BUNDLE'),
-    bundleArn: z.string().regex(BUNDLE_ARN_PATTERN),
-    versionId: z.string().min(1),
-  }),
+  z.object({ type: z.literal('TARGET'), ...target }),
+  z.object({ type: z.literal('BUNDLE'), ...bundle }),
+  z.object({ type: z.literal('TARGET_AND_BUNDLE'), ...target, ...bundle }),
 ]);
 
 const evaluationArnSchema = z.string().regex(EVALUATION_ARN_PATTERN).nullable();
@@ -66,10 +68,13 @@ const createSchema = z.object({
 });
 
 /** What the page was opened with can hold values that no form sends, such as a missing variant. */
+const storedTarget = { targetName: z.string() };
+const storedBundle = { bundleArn: z.string(), versionId: z.string() };
 const storedCandidateSchema = z
-  .union([
-    z.object({ type: z.literal('TARGET'), targetName: z.string() }),
-    z.object({ type: z.literal('BUNDLE'), bundleArn: z.string(), versionId: z.string() }),
+  .discriminatedUnion('type', [
+    z.object({ type: z.literal('TARGET'), ...storedTarget }),
+    z.object({ type: z.literal('BUNDLE'), ...storedBundle }),
+    z.object({ type: z.literal('TARGET_AND_BUNDLE'), ...storedTarget, ...storedBundle }),
   ])
   .nullable();
 const storedText = z.string().nullable();

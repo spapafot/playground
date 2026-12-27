@@ -14,6 +14,7 @@ import type {
   AbTestCandidate,
   AbTestEvaluation,
   AbTestSettings,
+  BundleReference,
   CreateAbTestInput,
   UpdateAbTestInput,
 } from './optimizations-types';
@@ -52,9 +53,18 @@ export interface AbTestFormValues {
 export type AbTestFormErrors = Partial<Record<keyof AbTestFormValues, string | null>>;
 
 const NO_CANDIDATE: AbTestCandidate = { type: 'TARGET', targetName: '' };
+const EMPTY_CANDIDATES: Record<AbTestCandidate['type'], AbTestCandidate> = {
+  TARGET: NO_CANDIDATE,
+  BUNDLE: { type: 'BUNDLE', bundleArn: '', versionId: '' },
+  TARGET_AND_BUNDLE: { type: 'TARGET_AND_BUNDLE', targetName: '', bundleArn: '', versionId: '' },
+};
 
-export function emptyCandidate(type: AbTestCandidate['type']): AbTestCandidate {
-  return type === 'TARGET' ? NO_CANDIDATE : { type, bundleArn: '', versionId: '' };
+/** Another type starts empty, but the one that is `stored` comes back with what it holds. */
+export function withCandidateType(
+  type: AbTestCandidate['type'],
+  stored?: AbTestCandidate,
+): AbTestCandidate {
+  return stored?.type === type ? stored : EMPTY_CANDIDATES[type];
 }
 
 export function newAbTestValues(defaultRoleName: string): AbTestFormValues {
@@ -99,10 +109,14 @@ function nameError(name: string): string | undefined {
     : 'Start with a letter. Up to 48 letters, numbers and underscores (_).';
 }
 
+/** Whether the error of a candidate is about its target, and not about its bundle. */
+export function isTargetMissing(candidate: AbTestCandidate): boolean {
+  return candidate.type !== 'BUNDLE' && !candidate.targetName;
+}
+
 function candidateError(candidate: AbTestCandidate): string | undefined {
-  if (candidate.type === 'TARGET') {
-    return candidate.targetName ? undefined : 'Choose a target.';
-  }
+  if (isTargetMissing(candidate)) return 'Choose a target.';
+  if (candidate.type === 'TARGET') return undefined;
   if (!candidate.bundleArn) return 'Choose a configuration bundle.';
   return candidate.versionId ? undefined : 'Choose a version.';
 }
@@ -223,11 +237,19 @@ export function validateAbTestChanges(
   );
 }
 
-export function describeCandidate(candidate: AbTestCandidate | null): string {
-  if (!candidate) return '';
-  if (candidate.type === 'TARGET') return candidate.targetName;
-  const { bundleArn, versionId } = candidate;
+export function describeBundle({ bundleArn, versionId }: BundleReference): string {
   return bundleArn ? `${idOfArn(bundleArn)}, version ${versionId}` : '';
+}
+
+function describeCandidate(candidate: AbTestCandidate): string {
+  switch (candidate.type) {
+    case 'TARGET':
+      return candidate.targetName;
+    case 'BUNDLE':
+      return describeBundle(candidate);
+    case 'TARGET_AND_BUNDLE':
+      return `${candidate.targetName} with ${describeBundle(candidate)}`;
+  }
 }
 
 function describeEvaluation({ isShared, ...arns }: EvaluationValues): string {

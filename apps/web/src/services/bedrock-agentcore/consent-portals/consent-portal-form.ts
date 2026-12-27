@@ -29,7 +29,7 @@ export const DESCRIPTION_CONSTRAINT = 'Up to 512 characters.';
 const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,50}$/;
 const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
 const PROVIDER_ARN_PATTERN =
-  /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:token-vault\/[^/]+\/oauth2credentialprovider\/.+$/;
+  /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:token-vault\/[\w-]{1,64}\/oauth2credentialprovider\/[\w-]{1,128}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
 /** A user signs in with OpenID Connect. */
 const DEFAULT_SCOPES = 'openid';

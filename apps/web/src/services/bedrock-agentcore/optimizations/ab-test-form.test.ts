@@ -8,6 +8,7 @@ import {
   newAbTestValues,
   validateAbTestChanges,
   validateAbTestForm,
+  withCandidateType,
   withGateway,
   withSharedEvaluation,
 } from './ab-test-form';
@@ -25,6 +26,7 @@ import {
 const stored = createAbTest();
 const values = abTestFormValues(stored);
 const bundle = { type: 'BUNDLE', bundleArn: BUNDLE_ARN, versionId: VERSION_ID } as const;
+const both = { ...bundle, type: 'TARGET_AND_BUNDLE', targetName: 'stable' } as const;
 
 describe('validateAbTestForm', () => {
   it('should ask for every missing value', () => {
@@ -47,12 +49,33 @@ describe('validateAbTestForm', () => {
     expect(errors.treatment).toBe('Choose a version.');
   });
 
+  it.each([
+    ['Choose a target.', { ...both, targetName: '' }],
+    ['Choose a configuration bundle.', { ...both, bundleArn: '', versionId: '' }],
+    ['Choose a version.', { ...both, versionId: '' }],
+    [undefined, both],
+  ])('should answer %j for a variant with a target and a bundle', (message, control) => {
+    expect(validateAbTestForm({ ...values, control }).control).toBe(message);
+  });
+
   it('should ask for the second of two evaluation configurations', () => {
     const evaluation = withSharedEvaluation(values.evaluation, false);
     expect(evaluation.controlArn).toBe(EVALUATION_ARN);
     expect(hasAbTestErrors(validateAbTestForm({ ...values, evaluation }))).toBe(true);
     const complete = { ...evaluation, treatmentArn: OTHER_EVALUATION_ARN };
     expect(hasAbTestErrors(validateAbTestForm({ ...values, evaluation: complete }))).toBe(false);
+  });
+});
+
+describe('withCandidateType', () => {
+  it('should start another type empty and bring the stored one back', () => {
+    expect(withCandidateType('BUNDLE', both)).toEqual({
+      type: 'BUNDLE',
+      bundleArn: '',
+      versionId: '',
+    });
+    expect(withCandidateType('TARGET_AND_BUNDLE', both)).toEqual(both);
+    expect(withCandidateType('TARGET')).toEqual({ type: 'TARGET', targetName: '' });
   });
 });
 
@@ -123,6 +146,7 @@ describe('describeAbTest', () => {
   it('should name bundles and evaluation configurations by their IDs', () => {
     const texts = describeAbTest({
       ...values,
+      control: both,
       treatment: bundle,
       evaluation: {
         isShared: false,
@@ -132,7 +156,7 @@ describe('describeAbTest', () => {
       },
     });
     expect(texts).toMatchObject({
-      Control: 'stable',
+      Control: `stable with ${BUNDLE_ID}, version ${VERSION_ID}`,
       Treatment: `${BUNDLE_ID}, version ${VERSION_ID}`,
       'Traffic for the treatment': '20%',
       'Evaluation configuration': `${EVALUATION_ID} for the control, lc_other-abcdefghij for the treatment`,

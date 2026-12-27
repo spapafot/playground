@@ -3,25 +3,31 @@ import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { formatDateTime } from '../../../utils/format';
 import { ResourceSelectField } from '../components/ResourceSelectField';
 import {
   useConfigurationBundles,
   useConfigurationBundleVersions,
   useTargets,
 } from '../tools/tools-queries';
-import { emptyCandidate } from './ab-test-form';
-import { idOfArn } from './optimizations-format';
-import type { AbTestCandidate } from './optimizations-types';
+import { isTargetMissing, withCandidateType } from './ab-test-form';
+import { CANDIDATE_TYPES, idOfArn } from './optimizations-format';
+import type { AbTestCandidate, BundleReference } from './optimizations-types';
 
-type BundleCandidate = Extract<AbTestCandidate, { type: 'BUNDLE' }>;
+type CandidateType = AbTestCandidate['type'];
 
-interface CandidateFieldsProps<Candidate = AbTestCandidate> {
+interface FieldProps<Value> {
   variant: 'Control' | 'Treatment';
+  value: Value;
+  onChange: (value: Value) => void;
+  errorText?: string | null;
+}
+
+interface CandidateFieldsProps extends FieldProps<AbTestCandidate> {
   /** Empty until one is chosen. */
   gatewayId: string;
-  value: Candidate;
-  onChange: (candidate: AbTestCandidate) => void;
-  errorText?: string | null;
+  /** On the edit form. */
+  stored?: AbTestCandidate;
 }
 
 function TargetField({
@@ -30,7 +36,7 @@ function TargetField({
   value,
   onChange,
   errorText,
-}: Omit<CandidateFieldsProps, 'value'> & { value: string }) {
+}: FieldProps<string> & { gatewayId: string }) {
   return (
     <ResourceSelectField
       label={`${variant} target`}
@@ -44,7 +50,7 @@ function TargetField({
       })}
       value={value}
       disabledReason={gatewayId ? undefined : 'Choose a gateway first.'}
-      onChange={(targetName) => onChange({ type: 'TARGET', targetName })}
+      onChange={onChange}
       errorText={errorText}
     />
   );
@@ -55,8 +61,9 @@ function BundleFields({
   value: { bundleArn, versionId },
   onChange,
   errorText,
-}: Omit<CandidateFieldsProps<BundleCandidate>, 'gatewayId'>) {
+}: FieldProps<BundleReference>) {
   const versions = useConfigurationBundleVersions(bundleArn ? idOfArn(bundleArn) : '');
+  const latestVersionId = versions.data?.[0]?.versionId;
   return (
     <SpaceBetween size="l">
       <ResourceSelectField
@@ -67,7 +74,7 @@ function BundleFields({
         toOption={({ id, arn, name }) => ({ value: arn, label: name, description: id })}
         value={bundleArn}
         storedLabel={idOfArn(bundleArn)}
-        onChange={(arn) => onChange({ type: 'BUNDLE', bundleArn: arn, versionId: '' })}
+        onChange={(arn) => onChange({ bundleArn: arn, versionId: '' })}
         errorText={bundleArn ? undefined : errorText}
       />
       <ResourceSelectField
@@ -77,12 +84,17 @@ function BundleFields({
         query={versions}
         toOption={(version) => ({
           value: version.versionId,
-          label: version.versionId,
-          description: version.lineage.commitMessage ?? undefined,
+          label:
+            version.versionId === latestVersionId
+              ? `${version.versionId} (latest)`
+              : version.versionId,
+          description: [formatDateTime(version.versionCreatedAt), version.lineage.commitMessage]
+            .filter(Boolean)
+            .join(' - '),
         })}
         value={versionId}
         disabledReason={bundleArn ? undefined : 'Choose a configuration bundle first.'}
-        onChange={(id) => onChange({ type: 'BUNDLE', bundleArn, versionId: id })}
+        onChange={(id) => onChange({ bundleArn, versionId: id })}
         errorText={bundleArn ? errorText : undefined}
       />
     </SpaceBetween>
@@ -90,8 +102,22 @@ function BundleFields({
 }
 
 /** Built without a capture: what one variant of an A/B test runs. */
-export function CandidateFields({ value, onChange, ...props }: CandidateFieldsProps) {
-  const { variant } = props;
+export function CandidateFields({
+  variant,
+  gatewayId,
+  value,
+  stored,
+  onChange,
+  errorText,
+}: CandidateFieldsProps) {
+  // Only for a test that was made with both, as the documentation names one or the other
+  const hasBoth = [value.type, stored?.type].includes('TARGET_AND_BUNDLE');
+  const types: CandidateType[] = [
+    'TARGET',
+    'BUNDLE',
+    ...(hasBoth ? ['TARGET_AND_BUNDLE' as const] : []),
+  ];
+  const isTargetError = isTargetMissing(value);
   return (
     <SpaceBetween size="l">
       <Box variant="h3">{variant}</Box>
@@ -100,18 +126,27 @@ export function CandidateFields({ value, onChange, ...props }: CandidateFieldsPr
           ariaLabel={`${variant} type`}
           value={value.type}
           onChange={({ detail }) =>
-            onChange(emptyCandidate(detail.value as AbTestCandidate['type']))
+            onChange(withCandidateType(detail.value as CandidateType, stored))
           }
-          items={[
-            { value: 'TARGET', label: 'Gateway target' },
-            { value: 'BUNDLE', label: 'Configuration bundle' },
-          ]}
+          items={types.map((type) => ({ value: type, label: CANDIDATE_TYPES[type] }))}
         />
       </FormField>
-      {value.type === 'TARGET' ? (
-        <TargetField {...props} value={value.targetName} onChange={onChange} />
-      ) : (
-        <BundleFields {...props} value={value} onChange={onChange} />
+      {value.type !== 'BUNDLE' && (
+        <TargetField
+          variant={variant}
+          gatewayId={gatewayId}
+          value={value.targetName}
+          onChange={(targetName) => onChange({ ...value, targetName })}
+          errorText={isTargetError ? errorText : undefined}
+        />
+      )}
+      {value.type !== 'TARGET' && (
+        <BundleFields
+          variant={variant}
+          value={value}
+          onChange={(bundle) => onChange({ ...value, ...bundle })}
+          errorText={isTargetError ? undefined : errorText}
+        />
       )}
     </SpaceBetween>
   );

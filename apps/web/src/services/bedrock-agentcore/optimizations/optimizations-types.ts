@@ -11,9 +11,23 @@ export interface AbTestSummary {
   updatedAt: string | null;
 }
 
-/** What one variant runs: a target of the gateway, or one version of a configuration bundle. */
+interface TargetReference {
+  targetName: string;
+}
+
+export interface BundleReference {
+  bundleArn: string;
+  versionId: string;
+}
+
+/**
+ * What one variant runs: a target of the gateway, or one version of a configuration bundle. The
+ * service also stores both for one variant, which no form makes but the SDK and the CLI can.
+ */
 export type AbTestCandidate =
-  { type: 'TARGET'; targetName: string } | { type: 'BUNDLE'; bundleArn: string; versionId: string };
+  | ({ type: 'TARGET' } & TargetReference)
+  | ({ type: 'BUNDLE' } & BundleReference)
+  | ({ type: 'TARGET_AND_BUNDLE' } & TargetReference & BundleReference);
 
 /** The service replaces the variants as a whole. A stored variant can lack its candidate. */
 export interface AbTestVariants<Candidate = AbTestCandidate | null> {

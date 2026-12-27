@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { API } from '../identity-memory/identity-memory-test-data';
 import {
   CLIENT_NAME,
   createPortal,
@@ -134,6 +135,25 @@ describe('Create consent portal', () => {
     ]);
   });
 
+  it('should refuse an ARN with a space inside, but not one with spaces around it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(FORM_ROUTES);
+    renderApp(`${PAGE}/consent-portals/create`);
+    await screen.findByRole('heading', { level: 1, name: 'Create consent portal' });
+    await choose(user, /^IdP credential provider/, 'Enter ARN');
+    const arn = screen.getByRole('textbox', { name: /ARN$/ });
+    const message = 'Choose an OAuth client or enter its ARN.';
+
+    // Act and assert
+    fireEvent.change(arn, { target: { value: `${PROVIDER_ARN} two` } });
+    await user.click(button('Create portal'));
+    expect(screen.getByText(message)).toBeVisible();
+    fireEvent.change(arn, { target: { value: ` ${PROVIDER_ARN} ` } });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(arn).toHaveValue(PROVIDER_ARN);
+  });
+
   it('should not offer a gateway without JSON Web Tokens as inbound auth', async () => {
     const user = userEvent.setup();
     mockApi(FORM_ROUTES);
@@ -237,6 +257,18 @@ describe('Consent portal details', () => {
     expect(screen.getByText('shop')).toBeVisible();
     expect(screen.getByText(ROLE_ARN)).toBeVisible();
     expect(screen.getByText(LIMITATION)).toBeVisible();
+  });
+
+  it('should name a deleted gateway and OAuth client without a link', async () => {
+    mockApi({
+      ...FORM_ROUTES,
+      '/api/bedrock-agentcore/gateways': { body: { gateways: [] } },
+      [API.oauthClients]: { body: { credentialProviders: [] } },
+      [PORTALS_API.portal]: { body: { consentPortal: createPortal() } },
+    });
+    renderApp(DETAILS_PAGE);
+    expect(await screen.findByText(`${GATEWAY_ID} (deleted)`)).toBeVisible();
+    expect(await screen.findByText(`${CLIENT_NAME} (deleted)`)).toBeVisible();
   });
 
   it('should offer no change while the service works on the last one', async () => {

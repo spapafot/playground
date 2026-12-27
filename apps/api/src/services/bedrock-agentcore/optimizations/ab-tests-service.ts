@@ -38,9 +38,23 @@ export interface AbTestSummaryDto {
   updatedAt: string | null;
 }
 
-/** What one variant runs: a target of the gateway, or one version of a configuration bundle. */
+interface TargetReference {
+  targetName: string;
+}
+
+interface BundleReference {
+  bundleArn: string;
+  versionId: string;
+}
+
+/**
+ * What one variant runs: a target of the gateway, or one version of a configuration bundle. The
+ * service also stores both for one variant, which no form makes but the SDK and the CLI can.
+ */
 export type AbTestCandidate =
-  { type: 'TARGET'; targetName: string } | { type: 'BUNDLE'; bundleArn: string; versionId: string };
+  | ({ type: 'TARGET' } & TargetReference)
+  | ({ type: 'BUNDLE' } & BundleReference)
+  | ({ type: 'TARGET_AND_BUNDLE' } & TargetReference & BundleReference);
 
 /** The service replaces the variants as a whole. A stored variant can lack its candidate. */
 export interface AbTestVariants<Candidate = AbTestCandidate | null> {
@@ -107,10 +121,13 @@ function toSummaryDto(test: ABTestSummary | GetABTestResponse): AbTestSummaryDto
 
 function toCandidate(variant: Variant | undefined): AbTestCandidate | null {
   const { target, configurationBundle } = variant?.variantConfiguration ?? {};
-  if (target) return { type: 'TARGET', targetName: target.name ?? '' };
-  if (!configurationBundle) return null;
-  const { bundleArn = '', bundleVersion = '' } = configurationBundle;
-  return { type: 'BUNDLE', bundleArn, versionId: bundleVersion };
+  const targetName = target?.name ?? '';
+  const { bundleArn = '', bundleVersion: versionId = '' } = configurationBundle ?? {};
+  if (target && configurationBundle) {
+    return { type: 'TARGET_AND_BUNDLE', targetName, bundleArn, versionId };
+  }
+  if (target) return { type: 'TARGET', targetName };
+  return configurationBundle ? { type: 'BUNDLE', bundleArn, versionId } : null;
 }
 
 function toEvaluation(config: ABTestEvaluationConfig | undefined): AbTestEvaluation {
@@ -146,15 +163,17 @@ function toVariant(name: string, weight: number, candidate: AbTestCandidate): Va
   return {
     name,
     weight,
-    variantConfiguration:
-      candidate.type === 'TARGET'
-        ? { target: { name: candidate.targetName } }
+    variantConfiguration: {
+      ...(candidate.type === 'BUNDLE' ? {} : { target: { name: candidate.targetName } }),
+      ...(candidate.type === 'TARGET'
+        ? {}
         : {
             configurationBundle: {
               bundleArn: candidate.bundleArn,
               bundleVersion: candidate.versionId,
             },
-          },
+          }),
+    },
   };
 }
 
