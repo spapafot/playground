@@ -1,5 +1,7 @@
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+
 interface CreatePolicyMenuProps {
   onCreate: () => void;
   onCreateSample: () => void;
@@ -13,13 +15,15 @@ export function CreatePolicyMenu({
   isCreatingSample,
 }: CreatePolicyMenuProps) {
   return (
-    <ButtonDropdown
-      variant="primary"
-      ariaLabel="More ways to create a policy"
-      mainAction={{ text: 'Create policy', onClick: onCreate }}
-      loading={isCreatingSample}
-      items={[{ id: 'sample', text: 'Create sample policy' }]}
-      onItemClick={onCreateSample}
-    />
+    <DoubleClickGuard>
+      <ButtonDropdown
+        variant="primary"
+        ariaLabel="More ways to create a policy"
+        mainAction={{ text: 'Create policy', onClick: onCreate }}
+        loading={isCreatingSample}
+        items={[{ id: 'sample', text: 'Create sample policy' }]}
+        onItemClick={onCreateSample}
+      />
+    </DoubleClickGuard>
   );
 }

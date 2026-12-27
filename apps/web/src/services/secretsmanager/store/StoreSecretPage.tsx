@@ -1,7 +1,8 @@
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { RotationFields } from '../components/RotationFields';
 import { validateRotationDraft } from '../rotation-form';
@@ -193,7 +194,7 @@ export function StoreSecretPage() {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={I18N_STRINGS}

@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { doubleClickNext } from '../../../../test/double-click';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { DOMAINS_API, testDomain, testEntry, ZONE } from '../../domains/domains-test-data';
 import { catalogRoutes } from '../../lightsail-test-data';
@@ -64,6 +65,24 @@ describe('ChangeNetworkingTypePage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', TYPE_PATH)).toEqual([
       { ipAddressType: 'ipv6', loaded: 'dualstack' },
     ]);
+  });
+
+  it('should change nothing for a double click on "Next" before the review', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPage(() => testInstanceDetail(), {
+      [`PUT ${TYPE_PATH}`]: { status: 204 },
+    });
+    renderApp(PAGE);
+    await screen.findByRole('radio', { name: /^IPv6-only/ });
+    await user.click(next());
+
+    // Act
+    await doubleClickNext('Confirm changes');
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Confirm changes' })).toBeEnabled();
+    expect(getRequestBodies(fetchMock, 'PUT', TYPE_PATH)).toEqual([]);
   });
 
   it('should ask to detach the static IP before a change to IPv6-only', async () => {

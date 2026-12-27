@@ -1,7 +1,8 @@
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../../components/FormWizard';
 import { suggestRoleName } from '../../../../components/service-role';
 import { useNotifications } from '../../../../shell/notifications';
 import { batchJobPaths } from '../batch-jobs-paths';
@@ -72,7 +73,7 @@ export function CreateBatchJobPage() {
   };
 
   return (
-    <Wizard
+    <FormWizard
       activeStepIndex={activeStepIndex}
       i18nStrings={I18N_STRINGS}
       submitButtonText="Create job"
