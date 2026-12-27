@@ -124,6 +124,13 @@ export interface FirewallRule {
   fingerprint: string;
 }
 
+/** The app's own web ACL, which stayed in AWS WAF when the app stopped using it. */
+export interface KeptWebAcl {
+  name: string;
+  rules: FirewallRule[];
+  isUsedByOtherApps: boolean;
+}
+
 export interface Firewall {
   /** Null when no web ACL is associated with the app ("Not enabled"). */
   webAcl: { name: string; id: string; arn: string; managedByPlayground: boolean } | null;
@@ -131,6 +138,14 @@ export interface Firewall {
   statusReason: string | null;
   settings: FirewallSettings;
   rules: FirewallRule[];
+  /** "Create new" uses it again. */
+  keptWebAcl: KeptWebAcl | null;
+}
+
+export interface SavedFirewall {
+  firewall: Firewall;
+  /** The names of the app's IP sets that it no longer needs and other rules still use. */
+  keptIpSets: string[];
 }
 
 export interface WebAclSummary {

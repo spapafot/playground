@@ -13,6 +13,7 @@ import {
   ListWebACLsCommand,
   UpdateIPSetCommand,
   UpdateWebACLCommand,
+  WAFAssociatedItemException,
   type IPAddressVersion,
   type IPSetSummary,
   type Rule,
@@ -39,11 +40,14 @@ import {
   type FirewallSettings,
   type FirewallSwitch,
   type IpProtection,
+  type IsOwnIpSet,
 } from './firewall-rules.js';
 
 /** Amplify apps are global, so their web ACLs and IP sets have the CloudFront scope. */
 const SCOPE: Scope = 'CLOUDFRONT';
 const LIST_LIMIT = 100;
+/** Before the app ID in the name of a web ACL that Playground makes. */
+const OWN_NAME_PREFIX = 'amplify-';
 const ARN_RESOURCE_INDEX = 5;
 const IP_ADDRESS_VERSIONS: readonly IPAddressVersion[] = ['IPV4', 'IPV6'];
 /** What GetWebACL answers and UpdateWebACL does not take. */
@@ -91,6 +95,12 @@ export interface FirewallRuleDto {
   fingerprint: string;
 }
 
+export interface KeptWebAclDto {
+  name: string;
+  rules: FirewallRuleDto[];
+  isUsedByOtherApps: boolean;
+}
+
 export interface FirewallDto {
   /** Null when no web ACL is associated with the app ("Not enabled"). */
   webAcl: { name: string; id: string; arn: string; managedByPlayground: boolean } | null;
@@ -100,6 +110,14 @@ export interface FirewallDto {
   /** The Add firewall switches as the web ACL's rules set them. */
   settings: FirewallSettings;
   rules: FirewallRuleDto[];
+  /** The app's own web ACL while the app doesn't use it. "Create new" takes it again. */
+  keptWebAcl: KeptWebAclDto | null;
+}
+
+export interface SavedFirewallDto {
+  firewall: FirewallDto;
+  /** The names of the app's IP sets that it no longer needs and other rules still use. */
+  keptIpSets: string[];
 }
 
 /**
@@ -126,11 +144,12 @@ interface WafResourceId {
 
 /** The web ACL Playground creates for an app; only this one is ever changed or deleted. */
 export function firewallWebAclName(appId: string): string {
-  return `amplify-${appId}`;
+  return `${OWN_NAME_PREFIX}${appId}`;
 }
 
-function ipSetName(appId: string, version: IPAddressVersion): string {
-  return `amplify-${appId}-${version.toLowerCase()}`;
+/** The IP sets of an app are named after its web ACL. */
+function ipSetName(webAclName: string, version: IPAddressVersion): string {
+  return `${webAclName}-${version.toLowerCase()}`;
 }
 
 /** arn:aws:wafv2:<region>:<account>:global/webacl/<name>/<id> (regional ones say "regional"). */
@@ -139,6 +158,19 @@ function parseWafArn(arn: string): WafResourceId | null {
   const [scopePart, , name, id] = resource.split('/');
   if (!name || !id) return null;
   return { name, id, scope: scopePart === 'global' ? 'CLOUDFRONT' : 'REGIONAL' };
+}
+
+/**
+ * Tells the app's own IP sets. The web ACL of another app has those of that app, which are just as
+ * much Playground's.
+ */
+function ownIpSetsIn(webAclName: string | undefined, appId: string): IsOwnIpSet {
+  const owners = [firewallWebAclName(appId)];
+  if (webAclName?.startsWith(OWN_NAME_PREFIX)) owners.push(webAclName);
+  const names = new Set(
+    owners.flatMap((owner) => IP_ADDRESS_VERSIONS.map((version) => ipSetName(owner, version))),
+  );
+  return (arn) => names.has(parseWafArn(arn)?.name ?? '');
 }
 
 /** The WAF lists answer a NextMarker even on their last page, so an empty page ends them. */
@@ -179,7 +211,8 @@ async function listOwnIpSets(
   });
   const own = new Map<IPAddressVersion, IPSetSummary>();
   for (const version of IP_ADDRESS_VERSIONS) {
-    const ipSet = ipSets.find((candidate) => candidate.Name === ipSetName(appId, version));
+    const name = ipSetName(firewallWebAclName(appId), version);
+    const ipSet = ipSets.find((candidate) => candidate.Name === name);
     if (ipSet) own.set(version, ipSet);
   }
   return own;
@@ -198,8 +231,12 @@ async function readIpAddresses(client: WAFV2Client, ipSetArns: string[]): Promis
   return addresses;
 }
 
-async function readSettings(client: WAFV2Client, rules: Rule[]): Promise<FirewallSettings> {
-  const { ipProtection, ...switches } = parseFirewallRules(rules);
+async function readSettings(
+  client: WAFV2Client,
+  rules: Rule[],
+  isOwnIpSet: IsOwnIpSet,
+): Promise<FirewallSettings> {
+  const { ipProtection, ...switches } = parseFirewallRules(rules, isOwnIpSet);
   return {
     ...switches,
     ipProtection: ipProtection
@@ -211,7 +248,7 @@ async function readSettings(client: WAFV2Client, rules: Rule[]): Promise<Firewal
   };
 }
 
-function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
+function toFirewallRuleDto(rule: Rule, isOwnIpSet: IsOwnIpSet): FirewallRuleDto {
   const group = rule.Statement?.ManagedRuleGroupStatement;
   return {
     name: rule.Name ?? '',
@@ -219,7 +256,7 @@ function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
     action: isCountOnly(rule) ? 'Count' : (Object.keys(rule.Action ?? {})[0] ?? null),
     managedRuleGroup: group ? `${group.VendorName}/${group.Name}` : null,
     protection: switchOfRule(rule),
-    isChanged: switchOfRule(rule) !== null && !isPlaygroundRule(rule),
+    isChanged: switchOfRule(rule) !== null && !isPlaygroundRule(rule, isOwnIpSet),
     fingerprint: ruleFingerprint(rule),
   };
 }
@@ -227,6 +264,28 @@ function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
 async function getAppRecord(context: AmplifyContext, appId: string): Promise<Partial<App>> {
   const { app } = await context.amplify().send(new GetAppCommand({ appId }));
   return app ?? {};
+}
+
+async function isUsedByApps(client: WAFV2Client, webAcl: WebACLSummary): Promise<boolean> {
+  const { ResourceArns: users = [] } = await client.send(
+    new ListResourcesForWebACLCommand({ WebACLArn: webAcl.ARN, ResourceType: 'AMPLIFY' }),
+  );
+  return users.length > 0;
+}
+
+/** The app's own web ACL, for an app that uses none or another one. */
+async function readKeptWebAcl(client: WAFV2Client, appId: string): Promise<KeptWebAclDto | null> {
+  const kept = await findOwnWebAcl(client, appId);
+  if (!kept) return null;
+  const { WebACL: webAcl } = await client.send(
+    new GetWebACLCommand({ Name: kept.Name, Id: kept.Id, Scope: SCOPE }),
+  );
+  const isOwnIpSet = ownIpSetsIn(kept.Name, appId);
+  return {
+    name: kept.Name ?? '',
+    rules: (webAcl?.Rules ?? []).map((rule) => toFirewallRuleDto(rule, isOwnIpSet)),
+    isUsedByOtherApps: await isUsedByApps(client, kept),
+  };
 }
 
 export async function getFirewall(context: AmplifyContext, appId: string): Promise<FirewallDto> {
@@ -237,23 +296,29 @@ export async function getFirewall(context: AmplifyContext, appId: string): Promi
   };
   const webAclArn = wafConfiguration?.webAclArn;
   const webAclId = webAclArn ? parseWafArn(webAclArn) : null;
-  if (!webAclArn || !webAclId) return { webAcl: null, ...status, settings: NO_SETTINGS, rules: [] };
-
   const client = context.wafv2();
+  if (!webAclArn || !webAclId) {
+    return {
+      webAcl: null,
+      ...status,
+      settings: NO_SETTINGS,
+      rules: [],
+      keptWebAcl: await readKeptWebAcl(client, appId),
+    };
+  }
+
   const { WebACL: webAcl } = await client.send(
     new GetWebACLCommand({ Name: webAclId.name, Id: webAclId.id, Scope: webAclId.scope }),
   );
   const rules = webAcl?.Rules ?? [];
+  const isOwnIpSet = ownIpSetsIn(webAclId.name, appId);
+  const managedByPlayground = webAclId.name === firewallWebAclName(appId);
   return {
-    webAcl: {
-      name: webAclId.name,
-      id: webAclId.id,
-      arn: webAclArn,
-      managedByPlayground: webAclId.name === firewallWebAclName(appId),
-    },
+    webAcl: { name: webAclId.name, id: webAclId.id, arn: webAclArn, managedByPlayground },
     ...status,
-    settings: await readSettings(client, rules),
-    rules: rules.map(toFirewallRuleDto),
+    settings: await readSettings(client, rules, isOwnIpSet),
+    rules: rules.map((rule) => toFirewallRuleDto(rule, isOwnIpSet)),
+    keptWebAcl: managedByPlayground ? null : await readKeptWebAcl(client, appId),
   };
 }
 
@@ -318,7 +383,7 @@ async function saveIpSets(
     }
     const { Summary: created } = await client.send(
       new CreateIPSetCommand({
-        Name: ipSetName(appId, version),
+        Name: ipSetName(firewallWebAclName(appId), version),
         Scope: SCOPE,
         IPAddressVersion: version,
         Addresses: addresses,
@@ -330,54 +395,68 @@ async function saveIpSets(
   return inUse;
 }
 
-/** The app's own IP sets that no rule names any more. */
+/**
+ * Deletes the app's own IP sets that its IP protection no longer uses, and answers the names of
+ * those that stay for other rules.
+ */
 async function deleteUnusedIpSets(
   client: WAFV2Client,
   appId: string,
   rules: Rule[],
-): Promise<void> {
+  usedArns: string[],
+): Promise<string[]> {
   // A rule that somebody added can name an IP set anywhere in its statement
   const ruleText = JSON.stringify(rules);
-  const ipSets = [...(await listOwnIpSets(client, appId)).values()];
-  await deleteIpSets(
-    client,
-    ipSets.filter((ipSet) => ipSet.ARN && !ruleText.includes(ipSet.ARN)),
-  );
+  const kept: string[] = [];
+  const deletable: IPSetSummary[] = [];
+  for (const ipSet of (await listOwnIpSets(client, appId)).values()) {
+    if (!ipSet.ARN || usedArns.includes(ipSet.ARN)) continue;
+    if (ruleText.includes(ipSet.ARN)) kept.push(ipSet.Name ?? '');
+    else deletable.push(ipSet);
+  }
+  return [...kept, ...(await deleteIpSets(client, deletable))];
 }
 
-async function deleteIpSets(client: WAFV2Client, ipSets: IPSetSummary[]): Promise<void> {
+/** Answers the names of the IP sets that stay, because rules of another web ACL use them. */
+async function deleteIpSets(client: WAFV2Client, ipSets: IPSetSummary[]): Promise<string[]> {
+  const kept: string[] = [];
   for (const ipSet of ipSets) {
     const { LockToken } = await client.send(
       new GetIPSetCommand({ Name: ipSet.Name, Id: ipSet.Id, Scope: SCOPE }),
     );
-    await client.send(
-      new DeleteIPSetCommand({ Name: ipSet.Name, Id: ipSet.Id, Scope: SCOPE, LockToken }),
-    );
+    try {
+      await client.send(
+        new DeleteIPSetCommand({ Name: ipSet.Name, Id: ipSet.Id, Scope: SCOPE, LockToken }),
+      );
+    } catch (error) {
+      if (!(error instanceof WAFAssociatedItemException)) throw error;
+      kept.push(ipSet.Name ?? '');
+    }
   }
+  return kept;
 }
 
 /**
  * Deletes the app's own web ACL and IP sets, unless another app still uses the web ACL or
- * somebody added a rule to it or changed one in it.
+ * somebody added a rule to it or changed one in it. Answers the names of the IP sets that stay
+ * without the web ACL.
  */
 async function deleteOwnWebAcl(
   client: WAFV2Client,
   appId: string,
   webAcl: WebACLSummary,
-): Promise<void> {
-  const { ResourceArns: users } = await client.send(
-    new ListResourcesForWebACLCommand({ WebACLArn: webAcl.ARN, ResourceType: 'AMPLIFY' }),
-  );
-  if (users && users.length > 0) return;
+): Promise<string[]> {
+  if (await isUsedByApps(client, webAcl)) return [];
   const { WebACL: stored, LockToken } = await client.send(
     new GetWebACLCommand({ Name: webAcl.Name, Id: webAcl.Id, Scope: SCOPE }),
   );
-  if (!(stored?.Rules ?? []).every(isPlaygroundRule)) return;
+  const isOwnIpSet = ownIpSetsIn(webAcl.Name, appId);
+  if (!(stored?.Rules ?? []).every((rule) => isPlaygroundRule(rule, isOwnIpSet))) return [];
   await client.send(
     new DeleteWebACLCommand({ Name: webAcl.Name, Id: webAcl.Id, Scope: SCOPE, LockToken }),
   );
   // An IP set can go only once no web ACL references it
-  await deleteIpSets(client, [...(await listOwnIpSets(client, appId)).values()]);
+  return deleteIpSets(client, [...(await listOwnIpSets(client, appId)).values()]);
 }
 
 async function createOwnWebAcl(
@@ -468,28 +547,33 @@ function assertLoadedProtections(
   }
 }
 
-/** Saves the switches in the app's own web ACL, which it creates first when there is none. */
+/**
+ * Saves the switches in the app's own web ACL, which it creates first when there is none. Answers
+ * the names of the IP sets that it no longer needs and that stay for other rules.
+ */
 async function saveOwnFirewall(
   client: WAFV2Client,
   { appId, appArn, isAssociated }: { appId: string; appArn: string; isAssociated: boolean },
   ownWebAcl: WebACLSummary | undefined,
   input: Extract<FirewallInput, { source: 'NEW' }>,
-): Promise<void> {
+): Promise<string[]> {
   const { WebACL: stored, LockToken } = ownWebAcl
     ? await client.send(
         new GetWebACLCommand({ Name: ownWebAcl.Name, Id: ownWebAcl.Id, Scope: SCOPE }),
       )
     : {};
   const storedRules = stored?.Rules ?? [];
+  const isOwnIpSet = ownIpSetsIn(ownWebAcl?.Name, appId);
   if (isAssociated) {
-    assertLoadedProtections(input, storedRules, await readSettings(client, storedRules));
+    const settings = await readSettings(client, storedRules, isOwnIpSet);
+    assertLoadedProtections(input, storedRules, settings);
   }
 
-  const rules = await withRollback(async (onFailure) => {
+  const { rules, usedArns } = await withRollback(async (onFailure) => {
     const ipSetArns = input.ipProtection
       ? await saveIpSets(client, appId, input.ipProtection, onFailure)
       : [];
-    const newRules = editFirewallRules(storedRules, input, ipSetArns);
+    const newRules = editFirewallRules(storedRules, input, ipSetArns, isOwnIpSet);
     let webAclArn = stored?.ARN;
     if (stored) {
       const nextLockToken = await updateWebAclRules(client, stored, newRules, LockToken);
@@ -500,12 +584,12 @@ async function saveOwnFirewall(
     if (!isAssociated) {
       await client.send(new AssociateWebACLCommand({ WebACLArn: webAclArn, ResourceArn: appArn }));
     }
-    return newRules;
+    return { rules: newRules, usedArns: ipSetArns };
   });
-  if (input.ipProtection === undefined) return;
-  await afterFinalStep(
+  if (input.ipProtection === undefined) return [];
+  return afterFinalStep(
     'The firewall was saved, but an IP set that it no longer uses could not be deleted.',
-    () => deleteUnusedIpSets(client, appId, rules),
+    () => deleteUnusedIpSets(client, appId, rules, usedArns),
   );
 }
 
@@ -518,7 +602,7 @@ export async function applyFirewall(
   context: AmplifyContext,
   appId: string,
   input: FirewallInput,
-): Promise<FirewallDto> {
+): Promise<SavedFirewallDto> {
   const app = await getAppRecord(context, appId);
   const appArn = app.appArn ?? '';
   const currentWebAclArn = app.wafConfiguration?.webAclArn ?? null;
@@ -528,30 +612,40 @@ export async function applyFirewall(
 
   if (input.source === 'NEW') {
     const isAssociated = ownWebAcl !== undefined && ownWebAcl.ARN === currentWebAclArn;
-    await saveOwnFirewall(client, { appId, appArn, isAssociated }, ownWebAcl, input);
-    return getFirewall(context, appId);
+    const target = { appId, appArn, isAssociated };
+    const keptIpSets = await saveOwnFirewall(client, target, ownWebAcl, input);
+    return { firewall: await getFirewall(context, appId), keptIpSets };
   }
   if (currentWebAclArn !== input.webAclArn) {
     await client.send(
       new AssociateWebACLCommand({ WebACLArn: input.webAclArn, ResourceArn: appArn }),
     );
   }
-  if (ownWebAcl && ownWebAcl.ARN !== input.webAclArn) {
-    await afterFinalStep(
-      'The app uses the chosen web ACL now, but its earlier one could not be deleted.',
-      () => deleteOwnWebAcl(client, appId, ownWebAcl),
-    );
-  }
-  return getFirewall(context, appId);
+  const keptIpSets =
+    ownWebAcl && ownWebAcl.ARN !== input.webAclArn
+      ? await afterFinalStep(
+          'The app uses the chosen web ACL now, but its earlier one could not be deleted.',
+          () => deleteOwnWebAcl(client, appId, ownWebAcl),
+        )
+      : [];
+  return { firewall: await getFirewall(context, appId), keptIpSets };
 }
 
-/** "Remove firewall": disassociates the web ACL and deletes the one Playground created. */
-export async function removeFirewall(context: AmplifyContext, appId: string): Promise<void> {
+/**
+ * "Remove firewall": disassociates the web ACL and deletes the one Playground created. Answers the
+ * names of the IP sets that stay, because other rules still use them.
+ */
+export async function removeFirewall(context: AmplifyContext, appId: string): Promise<string[]> {
   const app = await getAppRecord(context, appId);
   const client = context.wafv2();
   if (app.wafConfiguration?.webAclArn) {
     await client.send(new DisassociateWebACLCommand({ ResourceArn: app.appArn }));
   }
-  const ownWebAcl = await findOwnWebAcl(client, appId);
-  if (ownWebAcl) await deleteOwnWebAcl(client, appId, ownWebAcl);
+  return afterFinalStep(
+    'The app no longer has a firewall, but its web ACL and IP sets could not be deleted.',
+    async () => {
+      const ownWebAcl = await findOwnWebAcl(client, appId);
+      return ownWebAcl ? deleteOwnWebAcl(client, appId, ownWebAcl) : [];
+    },
+  );
 }

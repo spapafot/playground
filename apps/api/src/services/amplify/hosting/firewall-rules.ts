@@ -14,6 +14,9 @@ export const AMPLIFY_RECOMMENDED_RULE_GROUPS = [
 
 export type FirewallSwitch = keyof FirewallSettings;
 
+/** Whether an IP set is one that Playground made for the IP protection. */
+export type IsOwnIpSet = (ipSetArn: string) => boolean;
+
 const AWS_VENDOR = 'AWS';
 const DEFAULT_DOMAIN_SUFFIX = 'amplifyapp.com';
 const HOST_HEADER = 'host';
@@ -196,12 +199,13 @@ function contentText(part: unknown): string {
 /**
  * Whether the rule is the one that Playground made for a switch: its name, its statement and its
  * action. Only such a rule stands for the switch. A rule that somebody else added never does, also
- * when it blocks the same requests, and neither does one that somebody changed in AWS WAF. A Block
- * with a response of its own still blocks.
+ * when it blocks the same requests, and neither does one that somebody changed in AWS WAF, such as
+ * an IP protection that points to another IP set. A Block with a response of its own still blocks.
  */
-export function isPlaygroundRule(rule: Rule): boolean {
+export function isPlaygroundRule(rule: Rule, isOwnIpSet: IsOwnIpSet): boolean {
   const written = asPlaygroundWrites(rule);
   if (!written) return false;
+  if (rule.Name === IP_PROTECTION_RULE && !ipSetArnsOf(rule).every(isOwnIpSet)) return false;
   const isActionKept = written.Action
     ? Boolean(rule.Action?.Block)
     : Boolean(rule.OverrideAction?.None);
@@ -239,6 +243,7 @@ export function editFirewallRules(
   current: Rule[],
   changes: Partial<FirewallSettings>,
   ipSetArns: string[],
+  isOwnIpSet: IsOwnIpSet,
 ): Rule[] {
   let rules = current;
 
@@ -249,7 +254,7 @@ export function editFirewallRules(
       rules = [...rules, { ...rule, Priority: lastPriority + 1 }];
       return;
     }
-    const edited = isPlaygroundRule(stored)
+    const edited = isPlaygroundRule(stored, isOwnIpSet)
       ? { ...stored, Statement: rule.Statement }
       : { ...rule, Priority: stored.Priority };
     rules = rules.map((candidate) => (candidate === stored ? edited : candidate));
@@ -258,7 +263,9 @@ export function editFirewallRules(
   function edit(name: FirewallSwitch, newRules: readonly NewRule[] | null): void {
     if (newRules) newRules.forEach(put);
     else {
-      rules = rules.filter((rule) => switchOfRule(rule) !== name || !isPlaygroundRule(rule));
+      rules = rules.filter(
+        (rule) => switchOfRule(rule) !== name || !isPlaygroundRule(rule, isOwnIpSet),
+      );
     }
   }
 
@@ -291,8 +298,10 @@ export function editFirewallRules(
 }
 
 /** Reads the form's switches back from a web ACL, each from the rule that Playground made. */
-export function parseFirewallRules(rules: Rule[]): ParsedFirewallRules {
-  const own = new Map(rules.filter(isPlaygroundRule).map((rule) => [rule.Name, rule]));
+export function parseFirewallRules(rules: Rule[], isOwnIpSet: IsOwnIpSet): ParsedFirewallRules {
+  const own = new Map(
+    rules.filter((rule) => isPlaygroundRule(rule, isOwnIpSet)).map((rule) => [rule.Name, rule]),
+  );
   const ipRule = own.get(IP_PROTECTION_RULE);
   const countryRule = own.get(COUNTRY_PROTECTION_RULE);
   return {

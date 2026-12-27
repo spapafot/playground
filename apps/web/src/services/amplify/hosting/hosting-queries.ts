@@ -22,6 +22,7 @@ import type {
   CustomRulesChange,
   Firewall,
   FirewallInput,
+  SavedFirewall,
   NotificationsChange,
   SubDomainsChange,
   WebAclSummary,
@@ -170,12 +171,14 @@ export function useUpdateCustomRules(appId: string) {
 }
 
 export function useSaveFirewall(appId: string) {
-  return useAppMutation<Firewall, { input: FirewallInput; isNew: boolean }>(
+  return useAppMutation<SavedFirewall, { input: FirewallInput; isNew: boolean }>(
     appId,
     ({ input, isNew }) => hostingApi.saveFirewall(appId, input, isNew),
   );
 }
 
 export function useRemoveFirewall(appId: string) {
-  return useAppMutation<void, void>(appId, () => hostingApi.removeFirewall(appId));
+  return useAppMutation<Pick<SavedFirewall, 'keptIpSets'>, void>(appId, () =>
+    hostingApi.removeFirewall(appId),
+  );
 }
