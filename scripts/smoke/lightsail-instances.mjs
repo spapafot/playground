@@ -276,7 +276,12 @@ async function createAndDeleteKeyPair(page) {
 
 async function cleanUp() {
   const steps = [
-    () => api('DELETE', `/lightsail/instances/${encodeURIComponent(instanceName)}`),
+    // It has automatic snapshots, and without this the emulator refuses the delete
+    () =>
+      api(
+        'DELETE',
+        `/lightsail/instances/${encodeURIComponent(instanceName)}?forceDeleteAddOns=true`,
+      ),
     () => api('POST', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}/detach`),
     () => api('DELETE', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}`),
     () => api('DELETE', `/lightsail/key-pairs/${encodeURIComponent(keyPairName)}`),
