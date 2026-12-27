@@ -83,15 +83,24 @@ function Requirements({ store, role, dimension }: OpenSearchStoreFieldsProps) {
           <li>
             A data access policy that lets the service role {roleArn} read and write the index.
           </li>
+          {role.mode === 'existing' && (
+            <li>
+              The permission aoss:APIAccessAll on the collection in a policy of this service role.
+              AWS refuses the role without it, the emulator does not check it.
+            </li>
+          )}
         </ul>
         Playground has no pages for OpenSearch Serverless, so use the AWS CLI commands below. The
-        emulator does not check the index: when it is missing, the files fail in the first sync.
+        emulator does not check that the collection and the index exist: when one is missing, the
+        files fail in the first sync, and the vector store can&apos;t be changed later. An index
+        with other field names or dimensions works here, but not on AWS.
       </Alert>
       <ExpandableSection headerText="AWS CLI commands">
         <SpaceBetween size="s">
           <Box>
             The commands are for a shell such as Bash and use what you entered in this form. Replace{' '}
-            {EXAMPLE_COLLECTION_NAME} with the name of your collection.
+            {EXAMPLE_COLLECTION_NAME} with the name of your collection. Leave out what the
+            collection has already, for example for another Knowledge Base.
           </Box>
           {steps.map(({ title, command }) => (
             <SpaceBetween key={title} size="xxs">

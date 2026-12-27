@@ -189,7 +189,92 @@ describeLive('Bedrock prompt management (live)', () => {
     expect(saved.body.prompt.stopSequences).toEqual(['END', 'MINE']);
   });
 
-  it('should keep the cache point of a text prompt and refuse a system prompt for it', async () => {
+  it('should save tools and prompt caching and take them away again', async () => {
+    // Arrange
+    const { id } = await createPrompt();
+    const template = { system: '', messages: [{ role: 'user', text: 'Weather in {{city}}?' }] };
+    const toolConfiguration = {
+      tools: [
+        {
+          name: 'get_weather',
+          description: 'The weather in a city',
+          inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+          strict: null,
+        },
+      ],
+      toolChoice: { type: 'tool', name: 'get_weather' },
+    };
+    const none = { tools: [], toolChoice: { type: 'auto' } };
+
+    // Act
+    const text = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', {
+      template,
+      caching: 'MESSAGES',
+    });
+    const chat = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', { toolConfiguration });
+    const longer = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', {
+      template: { ...template, system: 'Short' },
+    });
+    const toolsOnly = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', { caching: 'TOOLS' });
+    await send(`/${id}/versions`, 'POST', {});
+    const version = await send<{ prompt: PromptDto }>(`/${id}/versions/1`);
+    const refused = await send(`/${id}`, 'PATCH', { toolConfiguration: none });
+    const cleared = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', {
+      toolConfiguration: none,
+      caching: 'NONE',
+    });
+
+    // Assert
+    expect(text.body.prompt).toMatchObject({ caching: 'MESSAGES', template: { type: 'TEXT' } });
+    expect(chat.body.prompt).toMatchObject({
+      caching: 'MESSAGES',
+      toolConfiguration,
+      template: { ...template, type: 'CHAT', variables: ['city'], hasOtherContent: false },
+    });
+    expect(longer.body.prompt).toMatchObject({
+      caching: 'MESSAGES',
+      toolConfiguration,
+      template: { system: 'Short', hasOtherContent: false },
+    });
+    expect(toolsOnly.body.prompt).toMatchObject({ caching: 'TOOLS', toolConfiguration });
+    expect(version.body.prompt).toMatchObject({ caching: 'TOOLS', toolConfiguration });
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(cleared.body.prompt).toMatchObject({ caching: 'NONE', toolConfiguration: none });
+  });
+
+  it('should refuse tools that were changed elsewhere, and save them on the second try', async () => {
+    // Arrange
+    const { id } = await createPrompt();
+    const tools = (...names: string[]) => ({
+      tools: names.map((name) => ({
+        name,
+        description: null,
+        inputSchema: { type: 'object' },
+        strict: null,
+      })),
+      toolChoice: { type: 'auto' },
+    });
+    await send(`/${id}`, 'PATCH', {
+      template: { system: '', messages: [{ role: 'user', text: 'Hello' }] },
+      toolConfiguration: tools('theirs'),
+    });
+
+    // Act
+    const refused = await send(`/${id}`, 'PATCH', {
+      toolConfiguration: tools('mine'),
+      loaded: { toolConfiguration: tools() },
+    });
+    const saved = await send<{ prompt: PromptDto }>(`/${id}`, 'PATCH', {
+      toolConfiguration: tools('mine'),
+      loaded: { toolConfiguration: tools('theirs') },
+    });
+
+    // Assert
+    expect(refused.status).toBe(HTTP_CONFLICT);
+    expect(saved.body.prompt.toolConfiguration).toEqual(tools('mine'));
+  });
+
+  it('should keep the cache point when a text prompt becomes a chat prompt', async () => {
     // Arrange
     const { id, name } = await createPrompt();
     const cachePoint = { type: 'default' as const };
@@ -208,17 +293,22 @@ describeLive('Bedrock prompt management (live)', () => {
       }),
     );
     const template = { system: '', messages: [{ role: 'user', text: 'Hello again' }] };
+    const readTemplate = async () => {
+      const stored = await context.agent().send(new GetPromptCommand({ promptIdentifier: id }));
+      return stored.variants?.[0]?.templateConfiguration;
+    };
 
     // Act
-    const refused = await send(`/${id}`, 'PATCH', { template: { ...template, system: 'Short' } });
-    const saved = await send(`/${id}`, 'PATCH', { template });
+    await send(`/${id}`, 'PATCH', { template });
+    const text = await readTemplate();
+    await send(`/${id}`, 'PATCH', { template: { ...template, system: 'Short' } });
+    const chat = await readTemplate();
 
     // Assert
-    expect([refused.status, saved.status]).toEqual([HTTP_BAD_REQUEST, 200]);
-    const stored = await context.agent().send(new GetPromptCommand({ promptIdentifier: id }));
-    expect(stored.variants?.[0]?.templateConfiguration?.text).toMatchObject({
-      text: 'Hello again',
-      cachePoint,
+    expect(text?.text).toMatchObject({ text: 'Hello again', cachePoint });
+    expect(chat?.chat).toMatchObject({
+      system: [{ text: 'Short' }],
+      messages: [{ role: 'user', content: [{ text: 'Hello again' }, { cachePoint }] }],
     });
   });
 

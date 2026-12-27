@@ -1,9 +1,8 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, renderApp } from '../../../../test/test-utils';
-import { CLICK_PAUSE_MS } from '../../components/use-click-pause';
 import type { ConverseRequest } from '../catalog-types';
 import { EMPTY_CHAT_HINT } from './ChatTranscript';
 import { EMULATOR_REPLY, mockPlayground, REPLY_END } from './converse-stream-mock';
@@ -17,9 +16,7 @@ function playgroundWith(modelId: string): string {
   return `${PLAYGROUND_PATH}?modelId=${encodeURIComponent(modelId)}`;
 }
 
-/** Stop takes the place of Run, and takes no click until a double click on Run is over. */
 async function clickStop(user: UserEvent): Promise<void> {
-  await act(() => new Promise((resolve) => setTimeout(resolve, CLICK_PAUSE_MS)));
   await user.click(screen.getByRole('button', { name: 'Stop' }));
 }
 
@@ -297,8 +294,8 @@ describe('PlaygroundPage', () => {
       await user.type(await screen.findByRole('textbox', { name: PROMPT_NAME }), 'Hello');
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      await user.dblClick(screen.getByRole('button', { name: 'Run' }));
+      expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
       replies[0]?.send({ type: 'text', text: EMULATOR_REPLY }, REPLY_END);
 
       // Assert

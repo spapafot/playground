@@ -1,6 +1,11 @@
 import { EMPTY_VALUE } from '../../../config';
 import { isS3Uri } from '../components/s3-location';
-import type { DataSource, IngestionJob, KnowledgeBaseDocument } from './knowledge-bases-types';
+import type {
+  CreateDataSourceInput,
+  DataSource,
+  IngestionJob,
+  KnowledgeBaseDocument,
+} from './knowledge-bases-types';
 import type { StatusDisplay } from '../bedrock-format';
 
 export type { StatusDisplay };
@@ -206,6 +211,11 @@ export function validateDescription(description: string): string | null {
   return description.length > MAX_DESCRIPTION_LENGTH
     ? 'The description can have up to 200 characters.'
     : null;
+}
+
+/** A custom data source has no location. */
+export function locationOf(dataSource: CreateDataSourceInput): string | undefined {
+  return dataSource.type === 'S3' ? dataSource.s3Uri : undefined;
 }
 
 export function validateS3Uri(s3Uri: string): string | null {

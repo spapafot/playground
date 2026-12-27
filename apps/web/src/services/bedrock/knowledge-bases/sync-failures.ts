@@ -1,4 +1,4 @@
-import type { IngestionJob } from './knowledge-bases-types';
+import type { DataSource, IngestionJob } from './knowledge-bases-types';
 
 const MAX_SHOWN_REASONS = 3;
 
@@ -7,6 +7,12 @@ export interface SyncFailure {
   dataSourceName: string;
   failedCount: number;
   reasons: string;
+}
+
+export interface EmptySync {
+  dataSourceId: string;
+  dataSourceName: string;
+  deletedCount: number;
 }
 
 function reasonsText(failureReasons: readonly string[]): string {
@@ -28,4 +34,15 @@ export function toSyncFailure(
     failedCount,
     reasons: reasonsText(latestSync.failureReasons),
   };
+}
+
+/** The last sync of an S3 data source when it found no file, or null. */
+export function toEmptySync(
+  { id, name, s3Uri }: Pick<DataSource, 'id' | 'name' | 's3Uri'>,
+  latestSync: IngestionJob | null,
+): EmptySync | null {
+  if (s3Uri === null || latestSync?.status !== 'COMPLETE' || !latestSync.statistics) return null;
+  const { documentsScanned, documentsDeleted } = latestSync.statistics;
+  if (documentsScanned > 0) return null;
+  return { dataSourceId: id, dataSourceName: name, deletedCount: documentsDeleted };
 }

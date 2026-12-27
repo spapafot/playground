@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { tagsSchema } from '../shared/bedrock-tags.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
+import { promptCachingSchema, toolConfigurationSchema } from '../shared/tool-configuration.js';
 
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_IDENTIFIER_LENGTH = 2048;
@@ -62,6 +63,8 @@ export const updatePromptSchema = z
     description: descriptionSchema,
     template: templateSchema,
     settings: settingsSchema,
+    toolConfiguration: toolConfigurationSchema,
+    caching: promptCachingSchema,
   })
   .partial()
   .extend({
@@ -70,6 +73,8 @@ export const updatePromptSchema = z
       .object({
         template: templateSchema.extend({ messages: z.array(z.unknown()) }).nullable(),
         settings: z.record(z.string(), z.unknown()),
+        toolConfiguration: z.record(z.string(), z.unknown()),
+        caching: z.string(),
       })
       .partial()
       .optional(),

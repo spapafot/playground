@@ -241,7 +241,7 @@ The list with models, the fields of a chosen VPC, both detail pages, the copy, d
 
 From the write probe (`bedrock.md` "Write probe") and while building:
 
-- Fine-tuning works on the base models whose catalog entry lists `FINE_TUNING` (Nova Micro, Lite and Pro, Titan Multimodal Embeddings, Llama 3.1 8B Instruct). Others answer 400 "The provided model identifier is invalid".
+- Fine-tuning works on the base models whose catalog entry lists `FINE_TUNING` (Nova Micro, Lite and Pro, Titan Multimodal Embeddings). Others answer 400 "The provided model identifier is invalid".
 - A job is "InProgress" for about half a second, then "Completed", and its custom model appears "Active". `GetModelCustomizationJob` already returns `outputModelArn` while the job runs, before the model exists; Playground links to the model only once the job has completed.
 - The training data object is not read or checked; hyperparameters are not validated (any key and value is accepted). The KMS key and the VPC are kept: the job answers both, the model its key.
 - A distillation job completes with any teacher, also one that does not exist or is the student itself. The logs and the dataset are not read. Teacher, response length, log source and filters are kept, on the job and on the model.

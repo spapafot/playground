@@ -380,7 +380,10 @@ describe('Data Automation library routes', () => {
         expect(response).toMatchObject({
           status: 400,
           body: {
-            error: { code: 'NoSuchOutputBucket', message: 'The bucket lc-results does not exist.' },
+            error: {
+              code: 'NoSuchLocationBucket',
+              message: 'The bucket lc-results does not exist.',
+            },
           },
         });
         expect(sentJobs()).toHaveLength(0);

@@ -5,15 +5,11 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../../../components/dialog-failure';
 import { FormModal } from '../../../../../components/FormModal';
 import { useNotifications } from '../../../../../shell/notifications';
+import { refusedLocation } from '../../../components/refused-location';
 import { useDeleteVocabulary } from './library-queries';
 import type { Library } from './library-types';
 import { OutputLocationField } from './OutputLocationField';
-import {
-  lastOutputUri,
-  locationError,
-  refusedLocation,
-  validateOutputUri,
-} from './vocabulary-form';
+import { lastOutputUri, locationError, validateOutputUri } from './vocabulary-form';
 
 interface DeleteVocabularyModalProps {
   library: Library;

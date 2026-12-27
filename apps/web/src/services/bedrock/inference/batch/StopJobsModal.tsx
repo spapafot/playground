@@ -4,6 +4,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStopBatchInferenceJobs } from '../inference-queries';
 
@@ -58,9 +59,11 @@ export function StopJobsModal({ jobs, onDismiss, onStopped }: StopJobsModalProps
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={stopJobs.isPending} onClick={() => void stop()}>
-              Stop job
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={stopJobs.isPending} onClick={() => void stop()}>
+                Stop job
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

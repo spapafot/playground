@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  changedTwiceElsewhere,
   countNewRoles,
+  doubleClickAroundAnswer,
   nameNewRole,
   NEW_ROLE_KEPT_TEXT,
   NEW_ROLE_ROUTES,
@@ -334,6 +336,32 @@ describe('SettingsPage', () => {
     // Assert
     expect(await screen.findByText('S3 location: s3://lc-other/logs')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'S3 location' })).toHaveValue('s3://lc-logs/mine');
+  });
+
+  it('should not save over a second change elsewhere with the end of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const theirs = (s3Uri: string) => ({ loggingConfig: createLoggingConfig({ s3Uri }) });
+    const fetchMock = mockSettingsApi(null, {
+      ...changedTwiceElsewhere({
+        read: `GET ${API.logging}`,
+        save: `PUT ${API.logging}`,
+        states: [{ loggingConfig: null }, theirs('s3://lc-first/a'), theirs('s3://lc-second/b')],
+        saved: { status: 204 },
+      }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.type(screen.getByRole('textbox', { name: 'S3 location' }), 's3://lc-logs/mine');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await screen.findByText('S3 location: s3://lc-first/a');
+
+    // Act
+    await doubleClickAroundAnswer('Save settings', 'S3 location: s3://lc-second/b');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toHaveLength(2);
+    expect(screen.getByText('S3 location: s3://lc-second/b')).toBeInTheDocument();
   });
 
   it('should show a refused save above the button', async () => {

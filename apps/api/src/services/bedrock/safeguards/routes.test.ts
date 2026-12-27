@@ -19,6 +19,7 @@ import {
   ListTagsForResourceCommand,
   ResourceInUseException,
   ResourceNotFoundException,
+  ServiceQuotaExceededException,
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
   TagResourceCommand,
   UntagResourceCommand,
@@ -1061,6 +1062,7 @@ describe('Bedrock safeguards routes', () => {
       bedrockMock
         .on(ListAutomatedReasoningPoliciesCommand)
         .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
+      bedrockMock.on(ListGuardrailsCommand).resolves({ guardrails: [] });
       bedrockMock.on(DeleteAutomatedReasoningPolicyCommand).resolves({});
 
       // Act
@@ -1077,14 +1079,43 @@ describe('Bedrock safeguards routes', () => {
       ).toEqual({ policyArn: POLICY_ARN, force });
     });
 
-    it('should answer 409 while a guardrail uses the policy', async () => {
+    it('should name the guardrails that use the policy, and delete nothing', async () => {
       // Arrange
+      const uses = (...policies: string[]) => ({
+        automatedReasoningPolicy: { policies, confidenceThreshold: 0.8 },
+      });
       bedrockMock
         .on(ListAutomatedReasoningPoliciesCommand)
         .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
       bedrockMock
-        .on(DeleteAutomatedReasoningPolicyCommand)
-        .rejects(inUse('is referenced by guardrail abc123def456, so it cannot be deleted'));
+        .on(ListGuardrailsCommand)
+        .resolves({
+          guardrails: [
+            guardrailSummary('DRAFT', { id: 'both' }),
+            guardrailSummary('DRAFT', { id: 'version' }),
+            guardrailSummary('DRAFT', { id: 'other' }),
+            guardrailSummary('DRAFT', { id: 'gone' }),
+          ],
+        })
+        .on(ListGuardrailsCommand, { guardrailIdentifier: 'both' })
+        .resolves({ guardrails: [guardrailSummary('DRAFT'), guardrailSummary('1')] })
+        .on(ListGuardrailsCommand, { guardrailIdentifier: 'version' })
+        .resolves({ guardrails: [guardrailSummary('DRAFT'), guardrailSummary('2')] })
+        .on(ListGuardrailsCommand, { guardrailIdentifier: 'other' })
+        .resolves({ guardrails: [guardrailSummary('DRAFT')] })
+        .on(ListGuardrailsCommand, { guardrailIdentifier: 'gone' })
+        .rejects(notFound('This guardrail does not exist.'));
+      bedrockMock
+        .on(GetGuardrailCommand, { guardrailIdentifier: 'both' })
+        .resolves(guardrail({ name: 'lc-both', ...uses(`${POLICY_ARN}:1`) }))
+        .on(GetGuardrailCommand, { guardrailIdentifier: 'both', guardrailVersion: '1' })
+        .resolves(guardrail({ name: 'lc-both', version: '1', ...uses(POLICY_ARN) }))
+        .on(GetGuardrailCommand, { guardrailIdentifier: 'version' })
+        .resolves(guardrail({ name: 'lc-version' }))
+        .on(GetGuardrailCommand, { guardrailIdentifier: 'version', guardrailVersion: '2' })
+        .resolves(guardrail({ name: 'lc-version', version: '2', ...uses(`${POLICY_ARN}:3`) }))
+        .on(GetGuardrailCommand, { guardrailIdentifier: 'other' })
+        .resolves(guardrail({ name: 'lc-other', ...uses(`${POLICY_ARN.slice(0, -1)}9`) }));
 
       // Act
       const response = await callRoute(
@@ -1094,10 +1125,17 @@ describe('Bedrock safeguards routes', () => {
       );
 
       // Assert
-      expect(response.status).toBe(409);
-      expect(response.body).toMatchObject({
-        error: { message: 'is referenced by guardrail abc123def456, so it cannot be deleted' },
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'PolicyInUse',
+            message:
+              'Nothing was deleted, because guardrails use the policy: lc-both (working draft, version 1); lc-version (version 2). Take the policy out of each working draft, and delete each version that uses it.',
+          },
+        },
       });
+      expect(bedrockMock.commandCalls(DeleteAutomatedReasoningPolicyCommand)).toHaveLength(0);
     });
   });
 
@@ -1461,6 +1499,36 @@ describe('Bedrock safeguards routes', () => {
 
       // Assert
       expect(response.status).toBe(409);
+    });
+
+    it('should say what to do when the policy has as many builds as it can have', async () => {
+      // Arrange
+      bedrockMock.on(StartAutomatedReasoningPolicyBuildWorkflowCommand).rejects(
+        new ServiceQuotaExceededException({
+          message: `automated reasoning policy ${POLICY_ARN} already holds the maximum of 2 build workflows; delete one or request a quota increase`,
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        { type: 'IMPORT_POLICY' },
+      );
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'TooManyBuilds',
+            message:
+              'The policy has as many builds as Bedrock allows. Completed, failed and cancelled ones count too. Delete a build of the policy, then try again.',
+          },
+        },
+      });
     });
 
     it('should refuse a document that Bedrock finds too large', async () => {

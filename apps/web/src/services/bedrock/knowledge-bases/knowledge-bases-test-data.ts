@@ -1,3 +1,4 @@
+import { errorBody } from '../../../test/test-utils';
 import type {
   DataSource,
   DataSourceWithSync,
@@ -27,6 +28,13 @@ export const OPEN_SEARCH_STORE: VectorStore = {
   indexName: 'lc-index',
   collectionArn: COLLECTION_ARN,
   fieldMapping: { vectorField: 'embeddings', textField: 'text', metadataField: 'metadata' },
+};
+
+export const NO_BUCKET_MESSAGE = 'The bucket lc-dosc does not exist.';
+/** The API's answer to `s3://lc-dosc/...`. */
+export const NO_BUCKET_RESPONSE = {
+  status: 400,
+  body: errorBody('NoSuchLocationBucket', NO_BUCKET_MESSAGE),
 };
 
 export function knowledgeBaseSummary(
@@ -89,6 +97,21 @@ export function ingestionJob(overrides: Partial<IngestionJob> = {}): IngestionJo
       documentsSkipped: 0,
     },
     ...overrides,
+  };
+}
+
+/** A sync that found no files and deleted what earlier syncs added. */
+export function emptyIngestionJob(documentsDeleted: number): IngestionJob {
+  const { statistics, ...job } = ingestionJob();
+  return {
+    ...job,
+    statistics: statistics && {
+      ...statistics,
+      documentsScanned: 0,
+      newDocumentsIndexed: 0,
+      documentsDeleted,
+      documentsFailed: 0,
+    },
   };
 }
 

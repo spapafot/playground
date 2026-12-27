@@ -229,6 +229,21 @@ describe('Bedrock shared routes', () => {
     describe('for a knowledge base on a collection', () => {
       const POLICY_NAME = 'AmazonBedrockOSSPolicyForKnowledgeBase_abc123';
 
+      it('should take the stored ARN of a collection that ends with its name', async () => {
+        // Arrange
+        iamMock.on(CreateRoleCommand).resolves({ Role: ROLE });
+        iamMock.on(PutRolePolicyCommand).resolves({});
+
+        // Act
+        const response = await callRoute(routes, '/service-roles', 'POST', {
+          roleName: 'lc-role',
+          collectionArn: 'arn:aws:aoss:us-east-1:000000000000:collection/lc-collection',
+        });
+
+        // Assert
+        expect(response.status).toBe(201);
+      });
+
       it('should let the role use exactly that collection', async () => {
         // Arrange
         iamMock.on(CreateRoleCommand).resolves({ Role: ROLE });

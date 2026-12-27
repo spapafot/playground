@@ -38,38 +38,45 @@ A dialog:
 ## Prompt details
 
 - "**Overview**" with "**Edit**": a dialog with the name and the description, button "**Save**". Only what changed is sent.
-- "**Prompt draft**" with "**Edit in prompt builder**": the messages, the model, the inference parameters, the variables, the tools and the additional fields of the saved draft.
+- "**Prompt draft**" with "**Edit in prompt builder**": the messages, the model, the inference parameters, the variables, the tools with the tool choice, the prompt caching, the tool definitions (JSON) and the additional fields of the saved draft.
 - "**Prompt versions**": Version, Description, Creation time; "**Delete**" (type "**confirm**") and "**Create version**" (a dialog with an optional description). A version opens "Version details" with its content and its own test window.
 - Tags. Header action "**Delete**": also deletes every version.
 
 ## Prompt builder
 
 - "**Prompt**" pane: "**System prompt**" - optional, then the messages. "Add message" adds an "**Assistant message**" after a "**User message**" and the other way round. Text in double curly braces is a variable.
-- "**Configurations**" pane: "**Generative AI resource**" (the shared "Select model" dialog), "**Inference parameters**" (Temperature, Top P, Maximum length, up to 4 stop sequences; an empty field takes the model's default) and "**Additional model request fields**" (JSON).
+- "**Configurations**" pane: "**Generative AI resource**" (the shared "Select model" dialog), "**Inference parameters**" (Temperature, Top P, Maximum length, up to 4 stop sequences; an empty field takes the model's default), "**Additional model request fields**" (JSON), "Tools" with "**Configure tools**" and "**Prompt caching**".
+- "**Configure tools**" dialog (large): one container "Tool 1" per tool with "Remove", and in it "Name", "Description - optional" and "Input schema" (JSON); "Add tool"; "Tool choice" with "Auto" / "The model decides whether it uses a tool.", "Any" / "The model has to use one of the tools." and each tool / "The model has to use this tool."; "Cancel" and "Apply" (primary). "Apply" changes the builder only, "Save draft" stores the tools.
+- "**Prompt caching**": "**None**" / "No prompt caching is done.", "**Tools**" / "Only tools in the prompt are cached.", "**Tools, system instructions**" / "Tools and system instructions in the prompt are cached.", "**Tools, system instructions, and messages**" / "Tools, system instructions, and messages (user and assistant) in the prompt are cached."
 - "**Test variables**" pane: one "**Test value**" per variable, not saved with the prompt.
-- "**Test window**" pane with "**Run**": sends the prompt as it stands in the form, with the variables filled in, and shows the reply, the stop reason, the tokens and the latency.
+- "**Test window**" pane with "**Run**": sends the prompt as it stands in the form, with the variables filled in, the tools and the prompt caching, and shows the reply or the tool call with its input, the stop reason, the tokens (also those of the cache) and the latency.
 - Buttons: "Exit", "**Create version**" (only without unsaved changes, because Bedrock takes the saved draft) and "**Save draft**" (primary). After a save the page stays open.
 
 ### Saving
 
-- A save sends only what changed. `UpdatePrompt` replaces the whole draft, so the API reads it first and sends the rest back: the KMS key, the variant name, metadata, tools, a cache point and, unless a model is chosen, the agent.
-- The messages (with the system prompt) are one value. The model or agent, the inference parameters, the stop sequences and the additional fields are one value too, because they are chosen for the model. When one of the two was changed both here and elsewhere, the save is refused, the builder names what is stored, and the next save replaces it with what the builder shows.
-- A cache point of a prompt with a single user message stays, and the builder says so. A system prompt or a second message is refused for such a prompt, because the cache point would be lost.
-- A prompt with one user message and no system prompt is saved as `TEXT`, unless it is a chat prompt already. Any other is saved as `CHAT`.
-- Messages that hold content other than text (images, documents, tool calls, cache points) are read-only. The configurations can still be changed.
+- A save sends only what changed. `UpdatePrompt` replaces the whole draft, so the API reads it first and sends the rest back: the KMS key, the variant name, metadata and, unless a model is chosen, the agent.
+- The messages (with the system prompt) are one value. The model or agent, the inference parameters, the stop sequences and the additional fields are one value too, because they are chosen for the model. The tools are one value with the tool choice, and the prompt caching is one. When one of these was changed both here and elsewhere, the save is refused, the builder names what is stored, and the next save replaces it with what the builder shows.
+- Prompt caching is stored as cache points: after the last tool, after the system prompt and after the last message. The last one decides what the builder shows. A save that does not change the prompt caching keeps the cache points of each part, also when the messages or the tools change.
+- "Tools" needs a tool and "Tools, system instructions" a system prompt, because a cache point needs something in front of it. When that part was removed elsewhere, or the caching was turned on elsewhere, the save is refused as a change from elsewhere, and the next save stores both parts as the builder shows them.
+- A tool name starts with a letter and has up to 64 letters, digits and underscores. No two tools have the same name, and an input schema is a JSON object. A stored tool that breaks these rules can stay as it is. Its "strict" setting is kept and shown on the details page.
+- A prompt with one user message, no system prompt and no tools is saved as `TEXT`, unless it is a chat prompt already. Any other is saved as `CHAT`.
+- Messages that hold content other than text (images, documents, tool calls, a cache point before the last message) are read-only. The configurations can still be changed, and another prompt caching takes such a cache point away.
 
 ## Left out
 
 | Console item                        | Why                                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------------------ |
 | Compare variants                    | Not supported: the emulator runs no model, so every variant would get the same reply |
-| Reasoning, prompt caching           | No model runs in the emulator                                                        |
-| Configure tools                     | Tools of a prompt are shown and kept                                                 |
+| Reasoning, Reasoning tokens         | Not supported: a reply never has reasoning, and no model says that it can reason     |
 | Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept               |
 
 ## Emulator behaviour
 
 - The test reply is the fixed notice "No language model runs in this emulator". The emulator estimates the token counts.
+- With tools, every model answers a call of the chosen tool, or of the first one, also with the tool choice "Auto". The input is made up from the input schema: a text is the name of its field, a number is 0. A tool choice that names no tool of the prompt is refused at the run, not at the save.
+- `UpdatePrompt` refuses an empty list of tools, a wrong tool name and an empty description. It takes two tools with the same name and any JSON as the input schema.
+- Cache points work with every model and from the first token. The cached tokens are counted apart from the input tokens: written with the first run, read with the next one.
+- Settings for reasoning in the additional model request fields are accepted and change nothing.
 - `Converse` with a prompt ARN as the model answers 404, so the test window sends the text of the prompt instead.
 - A prompt has at most one variant. Two prompts can have the same name.
 - Numbers are kept in single precision: a Top P of 0.9 comes back as 0.8999999761581421. Playground rounds it for display and sends it back unrounded when it was not changed.

@@ -126,7 +126,7 @@ export async function listPolicyTests(
   const tests = await Promise.all(
     testCases.map(toTestDto).map(async (test) => ({
       ...test,
-      // ListAutomatedReasoningPolicyTestResults is a stub in the emulator
+      // One by one: not every release of the emulator has ListAutomatedReasoningPolicyTestResults
       result: buildWorkflowId
         ? await readResult(context, policyArn, buildWorkflowId, test.id)
         : null,

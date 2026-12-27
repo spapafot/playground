@@ -11,6 +11,10 @@ import {
   renderApp,
 } from '../../../../test/test-utils';
 import {
+  changedTwiceElsewhere,
+  doubleClickAroundAnswer,
+} from '../../components/bedrock-component-test-utils';
+import {
   GUARDRAIL_API,
   GUARDRAIL_ID,
   GUARDRAILS_API,
@@ -398,6 +402,32 @@ describe('EditGuardrailPage', () => {
       words: [],
       loaded: { words: ['flibbertigibbet', 'gobbledygook'] },
     });
+  });
+
+  it('should not save over a second change elsewhere with the end of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const theirs = (word: string) => ({
+      guardrail: guardrail({ words: ['flibbertigibbet', word] }),
+    });
+    const fetchMock = mockDetailsApi({
+      ...changedTwiceElsewhere({
+        read: `GET ${GUARDRAIL_API}`,
+        save: `PATCH ${GUARDRAIL_API}`,
+        states: [{ guardrail: guardrail() }, theirs('gobbledygook'), theirs('zanzibar')],
+        saved: { body: { guardrail: guardrail({ words: [] }) } },
+      }),
+    });
+    renderApp(`${DETAILS_PATH}/edit?step=3`);
+    await removeWordAndSave(user);
+    await screen.findByText(/flibbertigibbet; gobbledygook/);
+
+    // Act
+    await doubleClickAroundAnswer('Save changes', 'flibbertigibbet; zanzibar');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', GUARDRAIL_API)).toHaveLength(2);
+    expect(screen.getByText(/flibbertigibbet; zanzibar/)).toBeInTheDocument();
   });
 
   it('should name the tiers that changed elsewhere and save those of the form', async () => {

@@ -84,7 +84,7 @@ export function PolicyTestsPage() {
           <UnbuiltDefinitionAlert
             policyId={policyId}
             unbuilt={unbuilt}
-            isBuildRunning={builds.running !== undefined}
+            isBuildRunning={builds.running.length > 0}
           />
         )}
         {failed.error ? (

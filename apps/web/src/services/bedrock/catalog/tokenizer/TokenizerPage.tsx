@@ -9,6 +9,7 @@ import PromptInput from '@cloudscape-design/components/prompt-input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { EMPTY_VALUE } from '../../../../config';
 import type { FoundationModel } from '../../bedrock-types';
@@ -131,14 +132,16 @@ export function TokenizerPage() {
                 />
               }
               customPrimaryAction={
-                <Button
-                  variant="primary"
-                  disabled={!canCount}
-                  loading={countTokens.isPending}
-                  onClick={count}
-                >
-                  Count tokens
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    disabled={!canCount}
+                    loading={countTokens.isPending}
+                    onClick={count}
+                  >
+                    Count tokens
+                  </Button>
+                </DoubleClickGuard>
               }
             />
             {countTokens.error && (

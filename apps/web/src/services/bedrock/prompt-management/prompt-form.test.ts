@@ -8,8 +8,12 @@ import {
   validatePromptName,
   valuesFromPrompt,
   variablesIn,
+  promptParts,
+  withCachedPart,
 } from './prompt-form';
-import { emptyPrompt, MODEL_ID, prompt } from './prompt-test-data';
+import { emptyPrompt, MODEL_ID, NO_TOOLS, prompt, WEATHER_TOOL } from './prompt-test-data';
+
+const TOOLS = { tools: [WEATHER_TOOL], toolChoice: { type: 'auto' as const } };
 
 describe('prompt form', () => {
   it('should find each variable once, also in the system prompt', () => {
@@ -71,6 +75,62 @@ describe('prompt form', () => {
       // Assert
       expect(changedPromptFields(opened, values)).toEqual({});
     });
+
+    it('should hold the tools and the prompt caching on their own', () => {
+      // Arrange
+      const values = valuesFromPrompt(prompt());
+
+      // Assert
+      expect(changedPromptFields(prompt(), { ...values, toolConfiguration: TOOLS })).toEqual({
+        toolConfiguration: TOOLS,
+      });
+      expect(changedPromptFields(prompt(), { ...values, caching: 'MESSAGES' })).toEqual({
+        caching: 'MESSAGES',
+      });
+    });
+  });
+
+  describe('withCachedPart', () => {
+    it('should bring the tools back when they were removed elsewhere and are cached here', () => {
+      // Arrange
+      const values = {
+        ...valuesFromPrompt(prompt({ toolConfiguration: TOOLS })),
+        caching: 'TOOLS' as const,
+      };
+
+      // Act
+      const changes = withCachedPart({ caching: 'TOOLS' }, values, promptParts(prompt()));
+
+      // Assert
+      expect(changes).toEqual({ caching: 'TOOLS', toolConfiguration: TOOLS });
+    });
+
+    it('should turn the caching off again when it needs the system prompt that was removed here', () => {
+      // Arrange
+      const values = valuesFromPrompt(prompt());
+      const template = { system: '', messages: values.messages };
+      const stored = {
+        ...promptParts(prompt({ caching: 'SYSTEM' })),
+        template: { ...template, system: 'Be brief' },
+      };
+
+      // Assert
+      expect(withCachedPart({ template }, values, stored)).toEqual({ template, caching: 'NONE' });
+    });
+
+    it('should leave changes alone that fit to what is stored', () => {
+      // Arrange
+      const values = valuesFromPrompt(prompt());
+
+      // Assert
+      expect(
+        withCachedPart(
+          { caching: 'TOOLS' },
+          values,
+          promptParts(prompt({ toolConfiguration: TOOLS })),
+        ),
+      ).toEqual({ caching: 'TOOLS' });
+    });
   });
 
   describe('validatePromptForm', () => {
@@ -91,6 +151,27 @@ describe('prompt form', () => {
 
       // Assert
       expect(validatePromptForm(values, prompt())[field]).toBeDefined();
+    });
+
+    it.each([
+      ['TOOLS', /The prompt has no tools/],
+      ['SYSTEM', /The prompt has no system prompt/],
+    ] as const)('should refuse to cache %s that the prompt does not have', (caching, message) => {
+      // Arrange
+      const values = { ...valuesFromPrompt(prompt()), caching };
+
+      // Assert
+      expect(validatePromptForm(values, prompt()).caching).toMatch(message);
+      expect(validatePromptForm(values, prompt({ caching })).caching).toBeUndefined();
+    });
+
+    it('should refuse to take the last tool away while only the tools are cached', () => {
+      // Arrange
+      const opened = prompt({ toolConfiguration: TOOLS, caching: 'TOOLS' });
+      const values = { ...valuesFromPrompt(opened), toolConfiguration: NO_TOOLS };
+
+      // Assert
+      expect(validatePromptForm(values, opened).caching).toMatch(/The prompt has no tools/);
     });
 
     it('should refuse an empty and a repeated stop sequence', () => {
@@ -114,7 +195,6 @@ describe('prompt form', () => {
           messages: [{ role: 'user', text: '' }],
           variables: [],
           hasOtherContent: true,
-          hasCachePoint: false,
         },
         maxTokens: 0,
         stopSequences: ['END', 'END'],
@@ -145,6 +225,8 @@ describe('prompt form', () => {
       messages: [{ role: 'user', text: 'Summarize cost is $& high' }],
       inferenceConfig: { temperature: 0.5, topP: undefined, maxTokens: 300, stopSequences: [] },
       additionalModelRequestFields: undefined,
+      toolConfiguration: undefined,
+      caching: undefined,
     });
   });
 });

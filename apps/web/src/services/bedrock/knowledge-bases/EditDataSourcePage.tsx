@@ -22,6 +22,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { isMissingResource } from '../bedrock-errors';
 import { hasErrors } from '../components/form-errors';
+import { refusedLocation, refusedLocationError } from '../components/refused-location';
 import { useModelName } from '../components/use-model-name';
 import {
   describeDataSourceEdit,
@@ -72,7 +73,10 @@ function EditDataSourceForm({ dataSource }: { dataSource: DataSource }) {
   const { values, opened, change } = form;
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateDataSourceEdit(values, opened);
-  const shown = hasSubmitted ? errors : null;
+  const refused = refusedLocation(updateDataSource.error, updateDataSource.variables?.input.s3Uri);
+  const shown = hasSubmitted
+    ? { ...errors, s3Uri: errors.s3Uri ?? refusedLocationError(refused, values.s3Uri) }
+    : null;
   const detailsPath = knowledgeBasesPaths.dataSource(knowledgeBaseId, dataSourceId);
   // A managed Knowledge Base parses and chunks on its own
   const hasIngestionSettings = dataSource.type !== MANAGED_CONNECTOR_TYPE;
@@ -102,7 +106,11 @@ function EditDataSourceForm({ dataSource }: { dataSource: DataSource }) {
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit data source</Header>}
-        errorText={saveFailure(updateDataSource.error, 'Failed to save the data source')?.content}
+        errorText={
+          refused
+            ? undefined
+            : saveFailure(updateDataSource.error, 'Failed to save the data source')?.content
+        }
         actions={
           <FormActions
             submitLabel="Submit"

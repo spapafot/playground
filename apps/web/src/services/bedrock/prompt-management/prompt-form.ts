@@ -1,5 +1,5 @@
 import { isSameJson } from '../../../utils/json';
-import type { ConverseRequest } from '../catalog/catalog-types';
+import type { ConverseRequest, PromptCaching, ToolConfiguration } from '../catalog/catalog-types';
 import type {
   JsonObject,
   Prompt,
@@ -31,6 +31,8 @@ export interface PromptFormValues {
   maxTokens: string;
   stopSequences: string[];
   additionalFields: string;
+  toolConfiguration: ToolConfiguration;
+  caching: PromptCaching;
 }
 
 export interface PromptFormErrors {
@@ -43,6 +45,7 @@ export interface PromptFormErrors {
   /** One per stop sequence. */
   stopSequences: (string | undefined)[];
   additionalFields?: string;
+  caching?: string;
 }
 
 function numberText(value: number | null): string {
@@ -60,6 +63,8 @@ export function valuesFromPrompt(prompt: Prompt): PromptFormValues {
     maxTokens: numberText(prompt.maxTokens),
     stopSequences: prompt.stopSequences,
     additionalFields: fields ? JSON.stringify(fields, null, 2) : '',
+    toolConfiguration: prompt.toolConfiguration,
+    caching: prompt.caching,
   };
 }
 
@@ -104,8 +109,8 @@ function stopSequenceErrors(stopSequences: readonly string[]): (string | undefin
   });
 }
 
-/** Blank text means that there are no additional fields. */
-function parseJsonObject(text: string): JsonObject | null | undefined {
+/** Null for blank text, undefined for text that is not a JSON object. */
+export function parseJsonObject(text: string): JsonObject | null | undefined {
   if (!text.trim()) return null;
   try {
     const value: unknown = JSON.parse(text);
@@ -128,6 +133,27 @@ function variablesError(names: readonly string[]): string | undefined {
 function isSameTemplate(first: PromptFormValues, second: PromptFormValues): boolean {
   const contentOf = ({ system, messages }: PromptFormValues) => JSON.stringify([system, messages]);
   return contentOf(first) === contentOf(second);
+}
+
+function areSameTools(first: PromptFormValues, second: PromptFormValues): boolean {
+  return JSON.stringify(first.toolConfiguration) === JSON.stringify(second.toolConfiguration);
+}
+
+/** A part that is cached has to be there, unless the prompt was opened without it. */
+function cachingError(values: PromptFormValues, opened: PromptFormValues): string | undefined {
+  const isSameCaching = values.caching === opened.caching;
+  const { tools } = values.toolConfiguration;
+  if (values.caching === 'TOOLS' && tools.length === 0) {
+    return isSameCaching && areSameTools(values, opened)
+      ? undefined
+      : 'The prompt has no tools. Configure tools or choose another option.';
+  }
+  if (values.caching === 'SYSTEM' && !values.system) {
+    return isSameCaching && values.system === opened.system
+      ? undefined
+      : 'The prompt has no system prompt. Enter one or choose another option.';
+  }
+  return undefined;
 }
 
 /**
@@ -153,6 +179,7 @@ export function validatePromptForm(values: PromptFormValues, prompt: Prompt): Pr
       : stopSequenceErrors(values.stopSequences),
     additionalFields:
       parseJsonObject(values.additionalFields) === undefined ? 'Enter a JSON object.' : undefined,
+    caching: cachingError(values, opened),
   };
 }
 
@@ -205,6 +232,37 @@ export function changedPromptFields(prompt: Prompt, values: PromptFormValues): P
     changes.template = { system: values.system, messages: values.messages };
   }
   if (!areSameSettings(opened, values)) changes.settings = promptSettings(values, prompt);
+  if (!areSameTools(opened, values)) changes.toolConfiguration = values.toolConfiguration;
+  if (opened.caching !== values.caching) changes.caching = values.caching;
+  return changes;
+}
+
+/**
+ * The changes for a prompt that was changed elsewhere meanwhile. When that took away the part that
+ * is cached, or cached a part that this form took away, both go back to what the form shows.
+ */
+export function withCachedPart(
+  changes: PromptChanges,
+  values: PromptFormValues,
+  stored: PromptParts,
+): PromptChanges {
+  const caching = changes.caching ?? stored.caching;
+  const { tools } = changes.toolConfiguration ?? stored.toolConfiguration;
+  const template = changes.template ?? stored.template;
+  if (caching === 'TOOLS' && tools.length === 0) {
+    return {
+      ...changes,
+      caching: values.caching,
+      toolConfiguration: values.toolConfiguration,
+    };
+  }
+  if (caching === 'SYSTEM' && !template?.system) {
+    return {
+      ...changes,
+      caching: values.caching,
+      template: { system: values.system, messages: values.messages },
+    };
+  }
   return changes;
 }
 
@@ -221,6 +279,8 @@ export function promptParts(prompt: Prompt): PromptParts {
       stopSequences: prompt.stopSequences,
       additionalModelRequestFields: prompt.additionalModelRequestFields,
     },
+    toolConfiguration: prompt.toolConfiguration,
+    caching: prompt.caching,
   };
 }
 
@@ -250,5 +310,8 @@ export function toTestRequest(values: PromptFormValues, testValues: TestValues):
       stopSequences: values.stopSequences,
     },
     additionalModelRequestFields: parseJsonObject(values.additionalFields) ?? undefined,
+    toolConfiguration:
+      values.toolConfiguration.tools.length > 0 ? values.toolConfiguration : undefined,
+    caching: values.caching === 'NONE' ? undefined : values.caching,
   };
 }

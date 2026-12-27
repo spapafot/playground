@@ -5,12 +5,14 @@ import {
   ResourceNotFoundException,
   UpdateDataSourceCommand,
 } from '@aws-sdk/client-bedrock-agent';
+import { HeadBucketCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
 import { createKnowledgeBasesRoutes } from './routes.js';
 
 const agentMock = mockClient(BedrockAgentClient);
+const s3Mock = mockClient(S3Client);
 const routes = withApiErrors(createKnowledgeBasesRoutes(createTestBedrockContext()));
 
 const KB_ID = 'KB12345678';
@@ -92,6 +94,8 @@ function sentUpdate() {
 describe('PATCH /knowledge-bases/:id/data-sources/:dataSourceId', () => {
   beforeEach(() => {
     agentMock.reset();
+    s3Mock.reset();
+    s3Mock.on(HeadBucketCommand).resolves({});
   });
 
   it('should send everything that is stored back with a new name', async () => {
@@ -232,6 +236,41 @@ describe('PATCH /knowledge-bases/:id/data-sources/:dataSourceId', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(sentUpdate()?.dataSourceConfiguration).toEqual(STORED_SETTINGS.dataSourceConfiguration);
+  });
+
+  it('should refuse a bucket that does not exist', async () => {
+    // Arrange
+    store();
+    s3Mock
+      .on(HeadBucketCommand, { Bucket: 'lc-dosc' })
+      .rejects(new NotFound({ message: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+
+    // Act
+    const response = await callRoute(routes, PATH, 'PATCH', { s3Uri: 's3://lc-dosc/docs/' });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 400,
+      body: {
+        error: { code: 'NoSuchLocationBucket', message: 'The bucket lc-dosc does not exist.' },
+      },
+    });
+    expect(sentUpdate()).toBeUndefined();
+  });
+
+  it('should save another field although the stored bucket is gone', async () => {
+    // Arrange
+    store();
+    s3Mock
+      .on(HeadBucketCommand)
+      .rejects(new NotFound({ message: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+
+    // Act
+    const response = await callRoute(routes, PATH, 'PATCH', { name: 'hr-docs' });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(sentUpdate()?.name).toBe('hr-docs');
   });
 
   it('should refuse an S3 URI for a data source of another type', async () => {

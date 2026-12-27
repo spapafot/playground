@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
@@ -297,14 +298,16 @@ function BlueprintActions({ blueprint, details, onDelete, onCopy }: BlueprintAct
       >
         {`Copy to ${formatStage(targetStage)}`}
       </Button>
-      <Button
-        disabled={details.stage !== lastChanged}
-        disabledReason={`A version is made of the stage that was changed last: ${formatStage(lastChanged)}.`}
-        loading={createVersion.isPending}
-        onClick={createNewVersion}
-      >
-        Create version
-      </Button>
+      <DoubleClickGuard>
+        <Button
+          disabled={details.stage !== lastChanged}
+          disabledReason={`A version is made of the stage that was changed last: ${formatStage(lastChanged)}.`}
+          loading={createVersion.isPending}
+          onClick={createNewVersion}
+        >
+          Create version
+        </Button>
+      </DoubleClickGuard>
       <Button
         variant="primary"
         onClick={() => navigate(buildAssessPaths.editBlueprint(blueprint.arn, details.stage))}

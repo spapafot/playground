@@ -40,7 +40,6 @@ export function AssociateLibraryModal({ project, onDismiss }: AssociateLibraryMo
       header="Associate a library"
       saveLabel="Associate library"
       saving={projectLibrary.isSaving}
-      saveDisabled={projectLibrary.isClickPaused}
       error={projectLibrary.failure}
       onSave={save}
       onDismiss={onDismiss}
