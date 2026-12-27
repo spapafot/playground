@@ -66,8 +66,8 @@ export function DeleteKnowledgeBasesModal({
         : `Deleting ${knowledgeBases.map(({ name }) => name).join(', ')} also deletes their data sources and sync history. You can't undo this action.`}
       {hasOwnStore && (
         <Box variant="p">
-          The vector store is not deleted. You can delete the vector index and its bucket in Amazon
-          S3.
+          The vector store is not deleted. You can delete an S3 vector index and its bucket in
+          Amazon S3, and an OpenSearch Serverless collection with the AWS CLI.
         </Box>
       )}
     </TypedConfirmationModal>

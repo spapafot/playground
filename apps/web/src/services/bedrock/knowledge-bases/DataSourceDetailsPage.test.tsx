@@ -71,6 +71,20 @@ describe('DataSourceDetailsPage', () => {
     expect(screen.queryByText('Chunking strategy')).not.toBeInTheDocument();
   });
 
+  it('should say above the overview which files failed in the last sync only', async () => {
+    // Act
+    openDataSource({ type: 'S3' }, [
+      ingestionJob({ failureReasons: ['The newest reason.'] }),
+      ingestionJob({ id: 'JOB0000001', failureReasons: ['An older reason.'] }),
+    ]);
+
+    // Assert
+    expect(
+      await screen.findByText('lc-kb-data-source: 1 file failed. The newest reason.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/An older reason/)).not.toBeInTheDocument();
+  });
+
   it('should open the texts of the warnings of a sync', async () => {
     // Arrange
     const user = userEvent.setup();

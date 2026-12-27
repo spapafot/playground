@@ -6,9 +6,11 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import {
   countNewRoles,
   nameNewRole,
+  NEW_ROLE_ARN,
   NEW_ROLE_ROUTES,
 } from '../components/bedrock-component-test-utils';
 import {
+  COLLECTION_ARN,
   DATA_SOURCE_API,
   DATA_SOURCES_API,
   DS_ID,
@@ -16,6 +18,7 @@ import {
   JOB_ID,
   KB_DETAIL_API,
   KB_ID,
+  OPEN_SEARCH_STORE,
   ROLE_ARN,
   dataSource,
   dataSourceWithSync,
@@ -69,6 +72,36 @@ describe('EditKnowledgeBasePage', () => {
     // Assert
     expect((await screen.findAllByText(refusal))[0]).toBeInTheDocument();
     expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
+  it('should let a new role use the collection of the Knowledge Base', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = knowledgeBase({ type: 'VECTOR', vectorStore: OPEN_SEARCH_STORE });
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: stored } },
+        [`PATCH ${KB_DETAIL_API}`]: { body: { knowledgeBase: stored } },
+        ...NEW_ROLE_ROUTES,
+      }),
+    );
+    renderApp(`${KB_PATH}/edit`);
+    await user.click(
+      await screen.findByRole('radio', { name: /Create and use a new service role/ }),
+    );
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base lc-kb updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/bedrock/service-roles')).toEqual([
+      { roleName: 'lc-new-role', collectionArn: COLLECTION_ARN },
+    ]);
+    expect(getRequestBodies(fetchMock, 'PATCH', KB_DETAIL_API)).toEqual([
+      { roleArn: NEW_ROLE_ARN },
+    ]);
   });
 
   it('should save the name and clear the description, keeping the role', async () => {

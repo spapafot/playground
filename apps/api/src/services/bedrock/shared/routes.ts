@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { collectionArnSchema } from './collection-arn.js';
 import {
   BEDROCK_SERVICE_PRINCIPAL,
   createServiceRole,
@@ -21,6 +22,7 @@ const createServiceRoleSchema = z.object({
     .string()
     .regex(/^[a-z0-9.-]+\.amazonaws\.com$/)
     .default(BEDROCK_SERVICE_PRINCIPAL),
+  collectionArn: collectionArnSchema.optional(),
 });
 
 /** What several areas' forms share: the model picker, the role picker and the S3 picker. */

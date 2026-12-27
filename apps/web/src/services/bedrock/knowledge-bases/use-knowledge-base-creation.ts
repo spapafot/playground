@@ -16,6 +16,8 @@ import type {
 
 interface NewKnowledgeBase {
   role: ServiceRoleChoice;
+  /** The OpenSearch Serverless collection that a new role must be allowed to use. */
+  collectionArn?: string | null;
   toKnowledgeBase: (roleArn: string) => CreateKnowledgeBaseInput;
   dataSource: CreateDataSourceInput;
 }
@@ -31,9 +33,12 @@ export function useKnowledgeBaseCreation() {
   const createKnowledgeBase = useCreateKnowledgeBase();
   const createDataSource = useCreateDataSource();
   const creation = useMutation<KnowledgeBase, ApiError, NewKnowledgeBase>({
-    mutationFn: async ({ role, toKnowledgeBase, dataSource }) => {
-      const knowledgeBase = await saveWithServiceRole(role, BEDROCK_SERVICE_ID, (roleArn) =>
-        createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn)),
+    mutationFn: async ({ role, collectionArn, toKnowledgeBase, dataSource }) => {
+      const knowledgeBase = await saveWithServiceRole(
+        role,
+        BEDROCK_SERVICE_ID,
+        (roleArn) => createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn)),
+        { details: collectionArn ? { collectionArn } : {} },
       );
       try {
         await createDataSource.mutateAsync({

@@ -3,7 +3,8 @@
 // source page with its sync history, adding and deleting a data source, editing the KB, its tags,
 // and deleting the KB from the list. Then the wizard for a KB with a vector store on Amazon S3
 // Vectors, its sync, the new index in Amazon S3 and the Test page, then a custom data source with
-// single documents. Needs the API, the web dev server and the emulator running.
+// single documents, and a KB on an OpenSearch Serverless collection that does not exist, whose failed
+// files the page has to name. Needs the API, the web dev server and the emulator running.
 // Everything it creates (KBs, roles, bucket, vector bucket) is deleted at the end.
 // Usage: node scripts/smoke/bedrock-knowledge-bases.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -42,6 +43,9 @@ const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const bucketName = `${NAME_PREFIX}-smoke-${suffix}`;
 const vectorKnowledgeBaseName = `${knowledgeBaseName}-vector`;
 const vectorRoleName = `${roleName}-vector`;
+const openSearchKnowledgeBaseName = `${knowledgeBaseName}-opensearch`;
+const MISSING_COLLECTION_ARN =
+  'arn:aws:aoss:us-east-1:000000000000:collection/lcmissing0collection';
 const customDataSourceName = `${NAME_PREFIX}-smoke-faq`;
 const EMBEDDING_MODEL = /Titan Text Embeddings V2/;
 
@@ -53,6 +57,7 @@ let screenshotIndex = 0;
 let knowledgeBaseId = '';
 let vectorKnowledgeBaseId = '';
 let vectorStore = null;
+let openSearchKnowledgeBaseId = '';
 
 function log(message) {
   console.log(`[bedrock-knowledge-bases smoke] ${message}`);
@@ -507,6 +512,60 @@ async function addDocuments(page) {
   await rowOf('whales').waitFor({ state: 'detached' });
 }
 
+async function openSearchKnowledgeBase(page) {
+  log('Create a KB on an OpenSearch Serverless collection that does not exist');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/create-knowledge-base-vector-store`,
+    page.getByRole('textbox', { name: 'KB name' }),
+  );
+  await page.getByRole('textbox', { name: 'KB name' }).fill(openSearchKnowledgeBaseName);
+  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('button', { name: /Choose a service role/ }).click();
+  await page.getByRole('option', { name: new RegExp(`${vectorRoleName}`) }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/`);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: EMBEDDING_MODEL }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+
+  await page.getByRole('radio', { name: /Use an existing vector store/ }).check();
+  await page.getByRole('button', { name: /^Vector store type.*Amazon S3 Vectors/ }).click();
+  await page.getByRole('option', { name: /Amazon OpenSearch Serverless/ }).click();
+  const fields = {
+    'Collection ARN': MISSING_COLLECTION_ARN,
+    'Vector index name': 'docs-index',
+    'Vector field name': 'embeddings',
+    'Text field name': 'text',
+    'Bedrock-managed metadata field name': 'bedrock-metadata',
+  };
+  for (const [name, value] of Object.entries(fields)) {
+    await page.getByRole('textbox', { name, exact: true }).fill(value);
+  }
+  await page.getByRole('button', { name: 'AWS CLI commands' }).click();
+  await page
+    .getByText(/create-index --id lcmissing0collection --index-name 'docs-index'/)
+    .waitFor();
+  await screenshot(page, 'opensearch-storage');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
+  await page.waitForURL(KNOWLEDGE_BASE_ID_IN_URL);
+  openSearchKnowledgeBaseId = KNOWLEDGE_BASE_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await page.getByText(MISSING_COLLECTION_ARN).waitFor();
+
+  const name = `${openSearchKnowledgeBaseName}-data-source`;
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await page.getByText('Files failed in the last sync').first().waitFor();
+  await page
+    .getByText(/could not be written to the vector store/)
+    .first()
+    .waitFor();
+  await screenshot(page, 'opensearch-failed-files');
+}
+
 async function deleteVectorKnowledgeBase() {
   if (vectorKnowledgeBaseId) {
     const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`;
@@ -523,6 +582,11 @@ async function deleteVectorKnowledgeBase() {
 }
 
 async function cleanUp() {
+  if (openSearchKnowledgeBaseId) {
+    const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${openSearchKnowledgeBaseId}`;
+    await fetch(knowledgeBasePath, { method: 'DELETE' });
+    log(`Cleaned up ${openSearchKnowledgeBaseId}`);
+  }
   if (knowledgeBaseId) {
     await fetch(`${API_URL}/bedrock/knowledge-bases/${knowledgeBaseId}`, { method: 'DELETE' });
     log(`Cleaned up ${knowledgeBaseId}`);
@@ -562,6 +626,7 @@ async function run() {
     await testKnowledgeBase(page);
     await editDataSource(page);
     await addDocuments(page);
+    await openSearchKnowledgeBase(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

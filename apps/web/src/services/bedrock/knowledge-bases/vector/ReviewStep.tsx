@@ -10,7 +10,8 @@ import { formatModelSelection } from '../../components/model-selection';
 import { formatDataDeletionPolicy, formatDataSourceType } from '../knowledge-bases-format';
 import { formatChunking, toChunkingSettings } from './chunking-form';
 import { type DataSourceDraft, formatParser } from './data-source-form';
-import { VECTOR_KB_STEP, type VectorKnowledgeBaseValues } from './vector-kb-form';
+import { trimOpenSearchStore } from './open-search-store';
+import { storeTypeOf, VECTOR_KB_STEP, type VectorKnowledgeBaseValues } from './vector-kb-form';
 
 interface ReviewSectionProps {
   title: string;
@@ -42,6 +43,17 @@ function parserText({ parser, parserModel }: DataSourceDraft): string {
 }
 
 function vectorStoreItems(values: VectorKnowledgeBaseValues) {
+  if (storeTypeOf(values) === 'OPENSEARCH_SERVERLESS') {
+    const store = trimOpenSearchStore(values.openSearchStore);
+    return [
+      { label: 'Vector store', value: 'Amazon OpenSearch Serverless' },
+      { label: 'Collection ARN', value: store.collectionArn },
+      { label: 'Vector index name', value: store.indexName },
+      { label: 'Vector field name', value: store.vectorField },
+      { label: 'Text field name', value: store.textField },
+      { label: 'Bedrock-managed metadata field name', value: store.metadataField },
+    ];
+  }
   if (values.storeMethod === 'EXISTING') {
     return [
       { label: 'Vector store', value: 'Amazon S3 Vectors' },

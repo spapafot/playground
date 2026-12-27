@@ -3,7 +3,8 @@ import {
   type DataSource,
   GetDataSourceCommand,
 } from '@aws-sdk/client-bedrock-agent';
-import { afterAll, expect, it } from 'vitest';
+import { GetRolePolicyCommand } from '@aws-sdk/client-iam';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { createLiveBedrockContext } from '../bedrock-live-context.js';
 import type { DocumentDto } from './documents-service.js';
@@ -12,6 +13,12 @@ import type {
   IngestionJobDto,
   KnowledgeBaseDto,
 } from './knowledge-bases-service.js';
+import {
+  allowLiveCollection,
+  createLiveCollection,
+  createLiveCollectionIndex,
+  deleteLiveCollection,
+} from './live-collection.js';
 import type { GeneratedResponseDto, RetrievedChunkDto } from './retrieval-service.js';
 
 const NAME_PREFIX = 'lc-br-vector';
@@ -448,6 +455,112 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
             },
           },
         },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describeLive('Bedrock knowledge bases on OpenSearch Serverless against the emulator', () => {
+  const context = createLiveBedrockContext();
+  const name = uniqueName('lc-br-os');
+  const roleName = `${name}-role`;
+  let collection = { id: '', arn: '' };
+  let roleArn = '';
+
+  beforeAll(async () => {
+    await createBucket(name);
+    collection = await createLiveCollection(context, name);
+    cleanups.push(() => deleteLiveCollection(context, name, collection.id));
+    const created = await send('/api/bedrock/service-roles', 'POST', {
+      roleName,
+      collectionArn: collection.arn,
+    });
+    cleanups.push(async () =>
+      app.request(`/api/bedrock/service-roles/${roleName}`, { method: 'DELETE' }),
+    );
+    roleArn = ((await created.json()) as { role: { arn: string } }).role.arn;
+  }, TEST_TIMEOUT_MS);
+
+  function create(knowledgeBaseName: string, indexName: string) {
+    return send('/api/bedrock/knowledge-bases', 'POST', {
+      type: 'VECTOR',
+      name: knowledgeBaseName,
+      roleArn,
+      embeddingModelArn: MODEL_ARN,
+      vectorStore: {
+        method: 'OPENSEARCH_SERVERLESS',
+        collectionArn: collection.arn,
+        indexName,
+        vectorField: 'embeddings',
+        textField: 'text',
+        metadataField: 'bedrock-metadata',
+      },
+    });
+  }
+
+  async function createOnCollection(suffix: string, indexName: string): Promise<KnowledgeBaseDto> {
+    const response = await create(`${name}-${suffix}`, indexName);
+    const { knowledgeBase } = (await response.json()) as { knowledgeBase: KnowledgeBaseDto };
+    cleanups.push(async () => send(`/api/bedrock/knowledge-bases/${knowledgeBase.id}`, 'DELETE'));
+    return knowledgeBase;
+  }
+
+  it(
+    'should need the data access policy, write the files to the index and name failed ones',
+    async () => {
+      // Arrange
+      const refused = await create(`${name}-refused`, 'lc-index');
+      await createLiveCollectionIndex(context, collection.id, 'lc-index', 1024);
+      await allowLiveCollection(context, name, roleArn);
+
+      // Act
+      const permissions = await context.iam().send(
+        new GetRolePolicyCommand({
+          RoleName: roleName,
+          PolicyName: `AmazonBedrockOSSPolicyForKnowledgeBase_${collection.id}`,
+        }),
+      );
+      const good = await createOnCollection('good', 'lc-index');
+      const synced = await syncDocuments(good.id, name);
+      const renamed = await send(`/api/bedrock/knowledge-bases/${good.id}`, 'PATCH', {
+        description: 'Edited',
+      });
+      const found = await send(`/api/bedrock/knowledge-bases/${good.id}/retrieve`, 'POST', {
+        query: 'cats sleep',
+      });
+      const noIndex = await createOnCollection('no-index', 'lc-missing');
+      const failed = await syncDocuments(noIndex.id, name);
+
+      // Assert
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain('status code: 403');
+      expect(decodeURIComponent(permissions.PolicyDocument ?? '')).toContain(collection.arn);
+      expect(good.vectorStore).toEqual({
+        type: 'OPENSEARCH_SERVERLESS',
+        vectorBucketName: null,
+        indexName: 'lc-index',
+        collectionArn: collection.arn,
+        fieldMapping: {
+          vectorField: 'embeddings',
+          textField: 'text',
+          metadataField: 'bedrock-metadata',
+        },
+      });
+      expect(synced.ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { newDocumentsIndexed: 1, documentsFailed: 0 },
+      });
+      expect(await renamed.json()).toMatchObject({
+        knowledgeBase: { description: 'Edited', vectorStore: good.vectorStore },
+      });
+      expect(((await found.json()) as { chunks: RetrievedChunkDto[] }).chunks[0]?.text).toBe(
+        DOCUMENT_TEXT,
+      );
+      expect(failed.ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { documentsFailed: 1 },
+        failureReasons: [expect.stringContaining('could not be written to the vector store')],
       });
     },
     TEST_TIMEOUT_MS,

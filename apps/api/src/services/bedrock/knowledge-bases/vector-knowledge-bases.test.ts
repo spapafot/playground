@@ -4,6 +4,7 @@ import {
   CreateKnowledgeBaseCommand,
   GetKnowledgeBaseCommand,
   type KnowledgeBase,
+  type StorageConfiguration,
   ValidationException,
 } from '@aws-sdk/client-bedrock-agent';
 import {
@@ -28,6 +29,7 @@ const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-role';
 const MODEL_ARN = 'arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0';
 const BUCKET_ARN = 'arn:aws:s3vectors:us-east-1:000000000000:bucket/lc-vectors';
 const INDEX_ARN = `${BUCKET_ARN}/index/lc-index`;
+const COLLECTION_ARN = 'arn:aws:aoss:us-east-1:000000000000:collection/abc123';
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
 const QUICK_CREATE = { method: 'QUICK_CREATE', dimension: 512, kmsKeyArn: KEY_ARN };
 
@@ -152,6 +154,51 @@ describe('knowledge bases with a vector store', () => {
     expect(response.body).toMatchObject({
       error: {
         message: `The name is taken. The new vector bucket ${newBucketName()} is still there. Delete what is left in the S3 console.`,
+      },
+    });
+  });
+
+  it('should connect to the index of an OpenSearch Serverless collection', async () => {
+    // Arrange
+    const fieldMapping = {
+      vectorField: 'embeddings',
+      textField: 'text',
+      metadataField: 'bedrock-metadata',
+    };
+    const storageConfiguration: StorageConfiguration = {
+      type: 'OPENSEARCH_SERVERLESS',
+      opensearchServerlessConfiguration: {
+        collectionArn: COLLECTION_ARN,
+        vectorIndexName: 'lc-index',
+        fieldMapping,
+      },
+    };
+    agentMock
+      .on(CreateKnowledgeBaseCommand)
+      .resolves({ knowledgeBase: { ...VECTOR_KNOWLEDGE_BASE, storageConfiguration } });
+
+    // Act
+    const response = await create({
+      vectorStore: {
+        method: 'OPENSEARCH_SERVERLESS',
+        collectionArn: COLLECTION_ARN,
+        indexName: 'lc-index',
+        ...fieldMapping,
+      },
+    });
+
+    // Assert
+    expect(vectorsMock.calls()).toHaveLength(0);
+    expect(agentMock.commandCalls(CreateKnowledgeBaseCommand)[0]?.args[0].input).toMatchObject({
+      storageConfiguration,
+    });
+    expect(response.body?.knowledgeBase).toMatchObject({
+      vectorStore: {
+        type: 'OPENSEARCH_SERVERLESS',
+        vectorBucketName: null,
+        indexName: 'lc-index',
+        collectionArn: COLLECTION_ARN,
+        fieldMapping,
       },
     });
   });

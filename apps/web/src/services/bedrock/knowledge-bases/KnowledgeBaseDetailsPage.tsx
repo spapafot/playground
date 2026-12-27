@@ -27,11 +27,14 @@ import {
 } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import {
+  useDataSources,
   useKnowledgeBase,
   useKnowledgeBaseTags,
   useSetKnowledgeBaseTags,
 } from './knowledge-bases-queries';
-import type { KnowledgeBase } from './knowledge-bases-types';
+import type { KnowledgeBase, VectorStore } from './knowledge-bases-types';
+import { toSyncFailure } from './sync-failures';
+import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { isMissingResource } from '../bedrock-errors';
 
 function copyable(label: string, value: string | null) {
@@ -43,24 +46,44 @@ function formatEmbeddingModel(knowledgeBase: KnowledgeBase): string {
   return knowledgeBase.embeddingModelType === 'MANAGED' ? 'Managed' : EMPTY_VALUE;
 }
 
+function indexItems({
+  type,
+  vectorBucketName,
+  indexName,
+  collectionArn,
+  fieldMapping,
+}: VectorStore) {
+  if (type === 'S3_VECTORS') {
+    const value =
+      vectorBucketName && indexName ? (
+        <RouterLink href={vectorBucketPaths.index({ bucketName: vectorBucketName, indexName })}>
+          {`${vectorBucketName}/${indexName}`}
+        </RouterLink>
+      ) : (
+        EMPTY_VALUE
+      );
+    return [{ label: 'S3 vector index', value }];
+  }
+  if (type !== 'OPENSEARCH_SERVERLESS') return [];
+  return [
+    { label: 'Collection ARN', value: copyable('Collection ARN', collectionArn) },
+    { label: 'Vector index name', value: indexName ?? EMPTY_VALUE },
+    { label: 'Vector field name', value: fieldMapping?.vectorField || EMPTY_VALUE },
+    { label: 'Text field name', value: fieldMapping?.textField || EMPTY_VALUE },
+    {
+      label: 'Bedrock-managed metadata field name',
+      value: fieldMapping?.metadataField || EMPTY_VALUE,
+    },
+  ];
+}
+
 /** Only a Knowledge Base with its own vector store has these. */
 function vectorStoreItems({ vectorStore, embeddingDimensions }: KnowledgeBase) {
   if (!vectorStore) return [];
-  const { type, vectorBucketName, indexName } = vectorStore;
   return [
     { label: 'Vector dimensions', value: embeddingDimensions ?? EMPTY_VALUE },
-    { label: 'Vector store', value: formatVectorStoreType(type) },
-    {
-      label: 'S3 vector index',
-      value:
-        vectorBucketName && indexName ? (
-          <RouterLink href={vectorBucketPaths.index({ bucketName: vectorBucketName, indexName })}>
-            {`${vectorBucketName}/${indexName}`}
-          </RouterLink>
-        ) : (
-          EMPTY_VALUE
-        ),
-    },
+    { label: 'Vector store', value: formatVectorStoreType(vectorStore.type) },
+    ...indexItems(vectorStore),
   ];
 }
 
@@ -109,6 +132,7 @@ export function KnowledgeBaseDetailsPage() {
   const { knowledgeBaseId = '' } = useParams();
   const navigate = useNavigate();
   const { data: knowledgeBase, error, isPending, refetch } = useKnowledgeBase(knowledgeBaseId);
+  const dataSources = useDataSources(knowledgeBaseId);
   const [isDeleting, setIsDeleting] = useState(false);
 
   if (isMissingResource(error)) {
@@ -133,12 +157,18 @@ export function KnowledgeBaseDetailsPage() {
       );
     }
     if (isPending || !knowledgeBase) return <LoadingState text="Loading Knowledge Base" />;
+    const failures = (dataSources.data ?? []).flatMap(
+      (dataSource) => toSyncFailure(dataSource, dataSource.latestIngestionJob) ?? [],
+    );
     return (
       <SpaceBetween size="l">
         {knowledgeBase.failureReasons.length > 0 && (
           <Alert type="error" header="The Knowledge Base reported failures">
             {knowledgeBase.failureReasons.join(' ')}
           </Alert>
+        )}
+        {failures.length > 0 && (
+          <SyncFailuresAlert failures={failures} vectorStore={knowledgeBase.vectorStore} />
         )}
         <KnowledgeBaseOverview knowledgeBase={knowledgeBase} />
         <DataSourcesTable knowledgeBaseId={knowledgeBase.id} />

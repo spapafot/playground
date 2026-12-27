@@ -44,6 +44,8 @@ import {
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
 import { DocumentsTable } from './documents/DocumentsTable';
+import { toSyncFailure } from './sync-failures';
+import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
 import { useModelName } from '../components/use-model-name';
@@ -331,12 +333,19 @@ export function DataSourceDetailsPage() {
       );
     }
     if (isPending || !dataSource) return <LoadingState text="Loading data source" />;
+    const failure = toSyncFailure(dataSource, latestJob);
     return (
       <SpaceBetween size="l">
         {dataSource.failureReasons.length > 0 && (
           <Alert type="error" header="The data source reported failures">
             {dataSource.failureReasons.join(' ')}
           </Alert>
+        )}
+        {failure && (
+          <SyncFailuresAlert
+            failures={[failure]}
+            vectorStore={knowledgeBase.data?.vectorStore ?? null}
+          />
         )}
         <DataSourceOverview
           dataSource={dataSource}

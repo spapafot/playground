@@ -20,10 +20,13 @@ export interface KnowledgeBaseSummary {
 }
 
 export interface VectorStore {
-  /** S3_VECTORS, or a store that Playground does not create, such as OPENSEARCH_SERVERLESS. */
+  /** S3_VECTORS, OPENSEARCH_SERVERLESS, or a store that Playground can't connect to. */
   type: string;
   vectorBucketName: string | null;
   indexName: string | null;
+  /** The collection of OpenSearch Serverless, and the fields of its index. */
+  collectionArn: string | null;
+  fieldMapping: { vectorField: string; textField: string; metadataField: string } | null;
 }
 
 export type ChunkingSettings =
@@ -123,7 +126,15 @@ interface NewKnowledgeBase {
 
 export type VectorStoreInput =
   | { method: 'QUICK_CREATE'; dimension: number; kmsKeyArn?: string }
-  | { method: 'EXISTING'; indexArn: string };
+  | { method: 'EXISTING'; indexArn: string }
+  | {
+      method: 'OPENSEARCH_SERVERLESS';
+      collectionArn: string;
+      indexName: string;
+      vectorField: string;
+      textField: string;
+      metadataField: string;
+    };
 
 export type CreateKnowledgeBaseInput =
   | ({ type: 'MANAGED' } & NewKnowledgeBase)

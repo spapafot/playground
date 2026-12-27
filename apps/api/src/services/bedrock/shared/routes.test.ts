@@ -10,6 +10,7 @@ import {
   IAMClient,
   ListRolePoliciesCommand,
   ListRolesCommand,
+  PutRolePolicyCommand,
   type Role,
 } from '@aws-sdk/client-iam';
 import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
@@ -26,6 +27,7 @@ const routes = withApiErrors(createSharedRoutes(createTestBedrockContext()));
 
 const MODEL_ARN =
   'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0';
+const COLLECTION_ARN = 'arn:aws:aoss:us-east-1:000000000000:collection/abc123';
 const ROLE = {
   RoleName: 'lc-role',
   Arn: 'arn:aws:iam::000000000000:role/lc-role',
@@ -221,6 +223,54 @@ describe('Bedrock shared routes', () => {
 
         // Assert
         expect(response.status).toBe(409);
+      });
+    });
+
+    describe('for a knowledge base on a collection', () => {
+      const POLICY_NAME = 'AmazonBedrockOSSPolicyForKnowledgeBase_abc123';
+
+      it('should let the role use exactly that collection', async () => {
+        // Arrange
+        iamMock.on(CreateRoleCommand).resolves({ Role: ROLE });
+        iamMock.on(PutRolePolicyCommand).resolves({});
+
+        // Act
+        const response = await callRoute(routes, '/service-roles', 'POST', {
+          roleName: 'lc-role',
+          collectionArn: COLLECTION_ARN,
+        });
+
+        // Assert
+        expect(response.status).toBe(201);
+        const policy = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
+        expect(policy).toMatchObject({ RoleName: 'lc-role', PolicyName: POLICY_NAME });
+        expect(JSON.parse(policy?.PolicyDocument ?? '{}')).toEqual({
+          Version: '2012-10-17',
+          Statement: [
+            { Effect: 'Allow', Action: ['aoss:APIAccessAll'], Resource: [COLLECTION_ARN] },
+          ],
+        });
+      });
+
+      it('should delete the new role again when it gets no permission', async () => {
+        // Arrange
+        iamMock.on(CreateRoleCommand).resolves({ Role: ROLE });
+        iamMock.on(PutRolePolicyCommand).rejects(new Error('No policy.'));
+        iamMock.on(GetRoleCommand).resolves({
+          Role: { ...ROLE, Description: 'Created by Playground for Amazon Bedrock' },
+        });
+        iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+        iamMock.on(DeleteRoleCommand).resolves({});
+
+        // Act
+        const response = await callRoute(routes, '/service-roles', 'POST', {
+          roleName: 'lc-role',
+          collectionArn: COLLECTION_ARN,
+        });
+
+        // Assert
+        expect(response.status).toBeGreaterThanOrEqual(400);
+        expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
       });
     });
 

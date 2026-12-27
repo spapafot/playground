@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
+import { collectionArnSchema } from '../shared/collection-arn.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
 import { updateDataSource } from './data-source-update.js';
@@ -41,6 +42,7 @@ const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const MAX_VECTOR_DIMENSION = 4096;
 const VECTOR_INDEX_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
+const MAX_OPENSEARCH_NAME_LENGTH = 2048;
 const MAX_QUERY_LENGTH = 20_000;
 const MAX_SESSION_ID_LENGTH = 100;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
@@ -60,6 +62,8 @@ const roleArn = z
 const newKnowledgeBase = { name: resourceName, description, roleArn, tags: tagsSchema.optional() };
 const vectorDimension = z.number().int().min(1).max(MAX_VECTOR_DIMENSION);
 
+const openSearchName = z.string().trim().min(1).max(MAX_OPENSEARCH_NAME_LENGTH);
+
 const vectorStoreSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('QUICK_CREATE'),
@@ -69,6 +73,14 @@ const vectorStoreSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('EXISTING'),
     indexArn: z.string().regex(VECTOR_INDEX_ARN_PATTERN, 'Expected the ARN of an S3 vector index'),
+  }),
+  z.object({
+    method: z.literal('OPENSEARCH_SERVERLESS'),
+    collectionArn: collectionArnSchema,
+    indexName: openSearchName,
+    vectorField: openSearchName,
+    textField: openSearchName,
+    metadataField: openSearchName,
   }),
 ]);
 

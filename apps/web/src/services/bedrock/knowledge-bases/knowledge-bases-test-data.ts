@@ -5,6 +5,7 @@ import type {
   KnowledgeBase,
   KnowledgeBaseDocument,
   KnowledgeBaseSummary,
+  VectorStore,
 } from './knowledge-bases-types';
 
 export const KB_ID = 'KB12345678';
@@ -17,6 +18,16 @@ export const DATA_SOURCES_API = `${KB_DETAIL_API}/data-sources`;
 export const DATA_SOURCE_API = `${DATA_SOURCES_API}/${DS_ID}`;
 export const INGESTION_JOBS_API = `${DATA_SOURCE_API}/ingestion-jobs`;
 export const DOCUMENTS_API = `${DATA_SOURCE_API}/documents`;
+
+export const COLLECTION_ARN = 'arn:aws:aoss:us-east-1:000000000000:collection/abc123';
+
+export const OPEN_SEARCH_STORE: VectorStore = {
+  type: 'OPENSEARCH_SERVERLESS',
+  vectorBucketName: null,
+  indexName: 'lc-index',
+  collectionArn: COLLECTION_ARN,
+  fieldMapping: { vectorField: 'embeddings', textField: 'text', metadataField: 'metadata' },
+};
 
 export function knowledgeBaseSummary(
   overrides: Partial<KnowledgeBaseSummary> = {},
