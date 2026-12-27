@@ -131,7 +131,10 @@ const passkeySchema = z
       .string()
       .min(1)
       .max(MAX_RELYING_PARTY_ID_LENGTH)
-      .regex(/^\S+$/, 'The relying party ID cannot contain spaces'),
+      .regex(
+        /^[a-zA-Z0-9.-]+$/,
+        'The relying party ID is a domain name: letters, numbers, hyphens and periods',
+      ),
   })
   .partial();
 

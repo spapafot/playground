@@ -1,9 +1,10 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { useLoadedState } from '../../../../api/use-loaded-state';
@@ -56,6 +57,21 @@ function SmsMethod({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
+/** Cognito sends the codes of email MFA only with Amazon SES, and not on the Lite plan. */
+function emailMfaRequirement(pool: UserPoolDetail): ReactNode | undefined {
+  if (pool.tier === 'LITE') return ESSENTIALS_PLAN_TEXT;
+  if (pool.emailConfiguration.sendingAccount === 'DEVELOPER') return undefined;
+  return (
+    <>
+      Requires Amazon SES as the email provider. Set it up in{' '}
+      <RouterLink href={cognitoPaths.section(pool.id, 'authenticationMethods')}>
+        Authentication methods
+      </RouterLink>
+      .
+    </>
+  );
+}
+
 function toMfaSettings(mfaConfig: MfaConfigDetail): MfaSettings {
   return {
     enforcement: mfaConfig.mfaConfiguration,
@@ -68,7 +84,12 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
   const returnPath = cognitoPaths.section(pool.id, 'signIn');
   const [enforcement, setEnforcement] = useState<MfaConfiguration>(mfaConfig.mfaConfiguration);
   const [authenticatorApps, setAuthenticatorApps] = useState(mfaConfig.authenticatorAppsEnabled);
-  const [email, setEmail] = useState(mfaConfig.emailEnabled);
+  const emailRequirement = emailMfaRequirement(pool);
+  const isMfaOn = mfaConfig.mfaConfiguration !== 'OFF';
+  // A pool without MFA can still store the method, which it cannot turn on without Amazon SES
+  const [email, setEmail] = useState(
+    mfaConfig.emailEnabled && (isMfaOn || emailRequirement === undefined),
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const loaded = useLoadedState(authenticationKeys.mfaConfig(pool.id), mfaConfig);
   const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setMfa, {
@@ -86,7 +107,7 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
     setHasSubmitted(true);
     if (methodsError) return;
     const opened = toMfaSettings(mfaConfig);
-    // Without MFA the form does not show the methods, so they stay as they are
+    // Turning MFA off turns off its methods, so there are none to send
     const edited: Partial<MfaSettings> =
       enforcement === 'OFF' ? { enforcement } : { enforcement, authenticatorApps, email };
     const changes = changesSince<Partial<MfaSettings>>(opened, { ...opened, ...edited });
@@ -120,6 +141,12 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
               }))}
             />
           </FormField>
+          {enforcement === 'OFF' && isMfaOn && (
+            <Alert type="info">
+              Turning off MFA also turns off its methods. Users then sign in with their first factor
+              only. To turn on MFA again, choose the methods again.
+            </Alert>
+          )}
           {enforcement !== 'OFF' && (
             <FormField
               label="MFA methods"
@@ -138,8 +165,8 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
                   label="Email message"
                   description="Users receive a code in an email message."
                   checked={email}
-                  isAvailable={pool.tier !== 'LITE'}
-                  hint={pool.tier === 'LITE' ? ESSENTIALS_PLAN_TEXT : undefined}
+                  isAvailable={emailRequirement === undefined}
+                  hint={emailRequirement}
                   onChange={setEmail}
                 />
               </SpaceBetween>

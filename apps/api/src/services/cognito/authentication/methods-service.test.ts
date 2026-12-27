@@ -195,6 +195,36 @@ describe('toEmailConfiguration with a stored configuration', () => {
 });
 
 describe('setEmailConfiguration', () => {
+  beforeEach(() => {
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({ MfaConfiguration: 'OFF' });
+  });
+
+  it('should refuse the sender of Cognito while email MFA is on, before anything changes', async () => {
+    mockPool({ EmailConfiguration: { EmailSendingAccount: 'DEVELOPER' } });
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
+      MfaConfiguration: 'OPTIONAL',
+      EmailMfaConfiguration: {},
+    });
+
+    const save = setEmailConfiguration(client, POOL_ID, { sendingAccount: 'COGNITO_DEFAULT' });
+
+    await expect(save).rejects.toThrow('Email MFA needs Amazon SES.');
+    expect(sentUpdate()).toBeUndefined();
+  });
+
+  it('should accept the sender of Cognito while MFA is off, whatever methods are stored', async () => {
+    mockPool({ EmailConfiguration: { EmailSendingAccount: 'DEVELOPER' } });
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
+      MfaConfiguration: 'OFF',
+      EmailMfaConfiguration: {},
+    });
+    cognitoMock.on(UpdateUserPoolCommand).resolves({});
+
+    await setEmailConfiguration(client, POOL_ID, { sendingAccount: 'COGNITO_DEFAULT' });
+
+    expect(sentUpdate()?.EmailConfiguration?.EmailSendingAccount).toBe('COGNITO_DEFAULT');
+  });
+
   it('should change the email configuration and keep the other settings', async () => {
     mockPool();
     cognitoMock.on(UpdateUserPoolCommand).resolves({});

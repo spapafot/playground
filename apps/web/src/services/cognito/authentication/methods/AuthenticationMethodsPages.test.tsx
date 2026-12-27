@@ -244,6 +244,26 @@ describe('EditEmailPage', () => {
     ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT', loaded: SES_SENDER }]);
   });
 
+  it('should ask to turn off email MFA before the switch to Cognito email', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks(
+        { emailConfiguration: SES_EMAIL },
+        { mfaConfiguration: 'OPTIONAL', emailEnabled: true },
+      ),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+    await user.click(await screen.findByRole('radio', { name: /Send email with Cognito/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByText(/Email MFA needs Amazon SES/)).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toHaveLength(0);
+  });
+
   it('should put the sender back only on the second save after a change elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -676,6 +696,26 @@ describe('EditPasskeyPage', () => {
       { userVerification: 'required', relyingPartyId: 'example.com' },
     ]);
   });
+
+  it.each(['https://example.com', 'example.com:8443', 'my app.com'])(
+    'should refuse %s as a relying party ID',
+    async (relyingPartyId) => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ ...poolMocks(), ...saveMock('passkey') });
+      renderApp(editPagePath('passkey'));
+
+      await user.type(
+        await screen.findByRole('textbox', { name: 'Relying party ID' }),
+        relyingPartyId,
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(screen.getByText(/Enter a domain name without a scheme/)).toBeVisible();
+      expect(
+        getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey')),
+      ).toHaveLength(0);
+    },
+  );
 
   it('should save the prefix domain host as the relying party ID', async () => {
     const user = userEvent.setup();

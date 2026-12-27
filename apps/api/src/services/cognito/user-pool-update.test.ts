@@ -12,7 +12,6 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   mergeUserPoolChanges,
-  toRestoredMfaConfigInput,
   toUpdateUserPoolInput,
   updateMfaConfig,
   updateUserPool,
@@ -231,58 +230,34 @@ describe('updateUserPool with changes worked out from the current settings', () 
   });
 });
 
-describe('toRestoredMfaConfigInput', () => {
-  const smsBefore = {
-    SnsCallerArn: 'arn:aws:iam::000000000000:role/old-sms',
-    ExternalId: 'old',
-  };
+describe('updateUserPool of a pool with an SMS configuration', () => {
+  const cognitoMock = mockClient(CognitoIdentityProviderClient);
+  const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
 
-  it('should restore SMS MFA with the SMS settings of the update, not the old ones', () => {
-    // Arrange: SMS MFA was on with the old role and message; the update changes both
-    const mfaBefore = {
-      MfaConfiguration: 'ON' as const,
-      SmsMfaConfiguration: { SmsAuthenticationMessage: 'Old {####}', SmsConfiguration: smsBefore },
-      SoftwareTokenMfaConfiguration: { Enabled: true },
-    };
-    const newSms = { SnsCallerArn: 'arn:aws:iam::000000000000:role/new-sms', ExternalId: 'new' };
+  beforeEach(() => {
+    cognitoMock.reset();
+    cognitoMock.on(UpdateUserPoolCommand).resolves({});
+  });
+
+  it.each([
+    ['Amazon SNS', { SnsCallerArn: 'arn:aws:iam::000000000000:role/sms', ExternalId: 'id' }],
+    ['AWS End User Messaging', { EumsSms: { CallerArn: 'arn:aws:iam::000000000000:role/sms' } }],
+  ])('should keep MFA on in the same request with %s', async (_service, smsConfiguration) => {
+    // Arrange
+    cognitoMock.on(DescribeUserPoolCommand).resolves({
+      UserPool: createPool({ MfaConfiguration: 'ON', SmsConfiguration: smsConfiguration }),
+    });
 
     // Act
-    const input = toRestoredMfaConfigInput(POOL_ID, mfaBefore, {
-      UserPoolId: POOL_ID,
-      SmsConfiguration: newSms,
-      SmsAuthenticationMessage: 'New {####}',
-    });
+    await updateUserPool(client, POOL_ID, { SmsAuthenticationMessage: 'New {####}' });
 
     // Assert
-    expect(input).toEqual({
-      UserPoolId: POOL_ID,
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input).toMatchObject({
       MfaConfiguration: 'ON',
-      SmsMfaConfiguration: { SmsConfiguration: newSms, SmsAuthenticationMessage: 'New {####}' },
-      SoftwareTokenMfaConfiguration: { Enabled: true },
+      SmsConfiguration: smsConfiguration,
+      SmsAuthenticationMessage: 'New {####}',
     });
-  });
-
-  it('should drop SMS MFA when the update leaves no SMS configuration', () => {
-    const mfaBefore = {
-      MfaConfiguration: 'OPTIONAL' as const,
-      SmsMfaConfiguration: { SmsAuthenticationMessage: 'Old {####}', SmsConfiguration: smsBefore },
-      SoftwareTokenMfaConfiguration: { Enabled: true },
-    };
-
-    const input = toRestoredMfaConfigInput(POOL_ID, mfaBefore, { UserPoolId: POOL_ID });
-
-    expect(input.SmsMfaConfiguration).toBeUndefined();
-    expect(input.SoftwareTokenMfaConfiguration).toEqual({ Enabled: true });
-  });
-
-  it('should not add SMS MFA that was not on before', () => {
-    const input = toRestoredMfaConfigInput(
-      POOL_ID,
-      { MfaConfiguration: 'ON', SoftwareTokenMfaConfiguration: { Enabled: true } },
-      { UserPoolId: POOL_ID, SmsConfiguration: smsBefore },
-    );
-
-    expect(input.SmsMfaConfiguration).toBeUndefined();
+    expect(cognitoMock.commandCalls(SetUserPoolMfaConfigCommand)).toHaveLength(0);
   });
 });
 
@@ -312,6 +287,48 @@ describe('updateMfaConfig', () => {
       MfaConfiguration: 'ON',
       SoftwareTokenMfaConfiguration: { Enabled: true },
       WebAuthnConfiguration: { RelyingPartyId: 'example.com', UserVerification: 'required' },
+    });
+  });
+});
+
+describe('updateMfaConfig while MFA is off', () => {
+  const cognitoMock = mockClient(CognitoIdentityProviderClient);
+  const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+
+  beforeEach(() => {
+    cognitoMock.reset();
+    cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});
+    // An UpdateUserPool of the CLI turns MFA off and keeps the methods
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
+      MfaConfiguration: 'OFF',
+      SoftwareTokenMfaConfiguration: { Enabled: true },
+      EmailMfaConfiguration: { Subject: 'Code' },
+    });
+  });
+
+  function sentInput() {
+    return cognitoMock.commandCalls(SetUserPoolMfaConfigCommand)[0]?.args[0].input;
+  }
+
+  it('should save the passkey settings without the stored methods, which are refused', async () => {
+    await updateMfaConfig(client, POOL_ID, {
+      WebAuthnConfiguration: { RelyingPartyId: 'example.com' },
+    });
+
+    expect(sentInput()).toEqual({
+      UserPoolId: POOL_ID,
+      MfaConfiguration: 'OFF',
+      WebAuthnConfiguration: { RelyingPartyId: 'example.com' },
+    });
+  });
+
+  it('should turn MFA on with the stored methods', async () => {
+    await updateMfaConfig(client, POOL_ID, { MfaConfiguration: 'OPTIONAL' });
+
+    expect(sentInput()).toMatchObject({
+      MfaConfiguration: 'OPTIONAL',
+      SoftwareTokenMfaConfiguration: { Enabled: true },
+      EmailMfaConfiguration: { Subject: 'Code' },
     });
   });
 });

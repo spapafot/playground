@@ -10,6 +10,7 @@ import { useParams } from 'react-router-dom';
 
 import { useLoadedState } from '../../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import { cognitoKeys } from '../../cognito-queries';
@@ -17,9 +18,9 @@ import type { EmailSender, UserPoolDetail } from '../../cognito-types';
 import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
-import type { EmailChange, EmailSettings } from '../authentication-types';
+import type { EmailChange, EmailSettings, MfaConfigDetail } from '../authentication-types';
 import { optionalText, validateEmailAddress } from '../authentication-validation';
-import { OpenedPoolSettings } from '../components/PoolSettingsContent';
+import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { EMAIL_PROVIDER_LABELS } from './methods-format';
@@ -50,7 +51,7 @@ function senderOf(pool: UserPoolDetail): EmailSender {
   return { sendingAccount, sourceArn, from, configurationSet };
 }
 
-function EmailForm({ pool }: { pool: UserPoolDetail }) {
+function EmailForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConfigDetail }) {
   const email = pool.emailConfiguration;
   const from = parseFromAddress(email.from, email.sourceArn);
   const storedFromAddress = email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '';
@@ -71,6 +72,12 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
   });
 
   const isSes = sendingAccount === 'DEVELOPER';
+  // Cognito sends the codes of email MFA only with Amazon SES
+  const isEmailMfaInTheWay =
+    !isSes &&
+    email.sendingAccount === 'DEVELOPER' &&
+    mfaConfig.mfaConfiguration !== 'OFF' &&
+    mfaConfig.emailEnabled;
   const allErrors: EmailFormErrors = {
     fromAddress: isSes ? validateEmailAddress(fromAddress, true) : undefined,
     senderName: isSes ? validateSenderName(senderName) : undefined,
@@ -132,7 +139,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
 
   function onSubmit(): void {
     setHasSubmitted(true);
-    if (Object.values(errors).some((error) => error !== undefined)) return;
+    if (isEmailMfaInTheWay || Object.values(errors).some((error) => error !== undefined)) return;
     submit(toChanges());
   }
 
@@ -149,6 +156,15 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
           <FormField
             label="Email provider"
             description="Choose how your user pool sends email messages to users."
+            errorText={
+              isEmailMfaInTheWay && (
+                <>
+                  Email MFA needs Amazon SES. Turn off the MFA method &quot;Email message&quot; in{' '}
+                  <RouterLink href={cognitoPaths.section(pool.id, 'signIn')}>Sign-in</RouterLink>{' '}
+                  first.
+                </>
+              )
+            }
           >
             <RadioGroup
               ariaLabel="Email provider"
@@ -238,6 +254,8 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
 export function EditEmailPage() {
   const { poolId = '' } = useParams();
   return (
-    <OpenedPoolSettings poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</OpenedPoolSettings>
+    <OpenedPoolAndMfaSettings poolId={poolId}>
+      {(pool, mfaConfig) => <EmailForm pool={pool} mfaConfig={mfaConfig} />}
+    </OpenedPoolAndMfaSettings>
   );
 }

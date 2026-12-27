@@ -81,19 +81,22 @@ describe('setSignInFactors', () => {
 });
 
 describe('setMfa', () => {
-  it('should turn MFA off and keep the configured methods', async () => {
+  it('should turn MFA off with its methods and keep the passkey and SMS settings', async () => {
     cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
       MfaConfiguration: 'ON',
       SoftwareTokenMfaConfiguration: { Enabled: true },
+      EmailMfaConfiguration: { Subject: 'Code' },
+      SmsMfaConfiguration: { SmsConfiguration: { SnsCallerArn: 'arn:role' } },
       WebAuthnConfiguration: { RelyingPartyId: 'example.com' },
     });
     cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});
 
     await setMfa(client, POOL_ID, { enforcement: 'OFF' });
 
-    expect(sentMfaConfig()).toMatchObject({
+    expect(sentMfaConfig()).toEqual({
+      UserPoolId: POOL_ID,
       MfaConfiguration: 'OFF',
-      SoftwareTokenMfaConfiguration: { Enabled: true },
+      SmsMfaConfiguration: { SmsConfiguration: { SnsCallerArn: 'arn:role' } },
       WebAuthnConfiguration: { RelyingPartyId: 'example.com' },
     });
   });

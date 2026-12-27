@@ -2,6 +2,8 @@ import {
   CognitoIdentityProviderClient,
   CreateUserPoolCommand,
   DeleteUserPoolCommand,
+  UpdateUserPoolCommand,
+  type VerifiedAttributeType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
   CreateRoleCommand,
@@ -15,6 +17,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createSesIdentity, deleteSesIdentity } from '../live-ses-identity.js';
 import type { UserPoolDetail } from '../user-pool-mappers.js';
 import type { MfaConfigDetail } from './mfa-config-mappers.js';
 import { smsRoleTrustPolicy } from './sms-service.js';
@@ -40,6 +43,8 @@ describeLive('Cognito authentication settings (live)', () => {
   let clients: ReturnType<typeof emulatorClients>;
   const poolIds: string[] = [];
   const roleNames: string[] = [];
+  const senderAddress = `${uniqueName(PREFIX)}@example.com`;
+  let senderArn = '';
   let poolPath = '';
   let smsRoleArn = '';
 
@@ -99,6 +104,7 @@ describeLive('Cognito authentication settings (live)', () => {
   beforeAll(async () => {
     clients = emulatorClients();
     poolPath = `/api/cognito/user-pools/${await createPool()}`;
+    senderArn = await createSesIdentity(senderAddress);
   });
 
   afterAll(async () => {
@@ -106,6 +112,7 @@ describeLive('Cognito authentication settings (live)', () => {
       await clients.cognito.send(new DeleteUserPoolCommand({ UserPoolId: poolId }));
     }
     for (const roleName of roleNames) await deleteRole(roleName);
+    await deleteSesIdentity(senderAddress);
   });
 
   it('should save Cognito email and pass on the refusal of an SES identity Cognito may not use', async () => {
@@ -210,7 +217,7 @@ describeLive('Cognito authentication settings (live)', () => {
   });
 
   it('should refuse a sender name after the pool went back to Cognito email', async () => {
-    // Arrange: the emulator takes no SES identity from Playground, so the form's state is made up
+    // Arrange: what the form read before the sender changed
     const loaded = {
       sendingAccount: 'DEVELOPER',
       sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
@@ -273,7 +280,27 @@ describeLive('Cognito authentication settings (live)', () => {
     ]);
   });
 
+  it('should refuse email MFA while the pool sends its email with Cognito', async () => {
+    const refused = await send('PUT', '/mfa', {
+      enforcement: 'OPTIONAL',
+      authenticatorApps: true,
+      email: true,
+    });
+
+    expect(refused.status).toBe(400);
+    expect(await readMfa()).toMatchObject({ mfaConfiguration: 'OFF', emailEnabled: false });
+  });
+
   it('should save MFA with authenticator apps and email, with SMS from the SMS configuration', async () => {
+    await save('PUT', '/email-configuration', {
+      sendingAccount: 'DEVELOPER',
+      sourceArn: senderArn,
+      fromEmailAddress: senderAddress,
+      fromSenderName: null,
+      replyToEmailAddress: null,
+      configurationSet: null,
+    });
+
     await save('PUT', '/mfa', { enforcement: 'OPTIONAL', authenticatorApps: true, email: true });
 
     expect(await readMfa()).toMatchObject({
@@ -284,6 +311,19 @@ describeLive('Cognito authentication settings (live)', () => {
       webAuthn: { relyingPartyId: 'example.com', userVerification: 'required' },
     });
     expect((await readPool()).mfaConfiguration).toBe('OPTIONAL');
+  });
+
+  it('should refuse Cognito as the sender while email MFA is on', async () => {
+    const refused = await send('PUT', '/email-configuration', {
+      sendingAccount: 'COGNITO_DEFAULT',
+    });
+
+    expect(refused).toMatchObject({
+      status: 400,
+      body: { error: { message: expect.stringContaining('Email MFA needs Amazon SES') } },
+    });
+    expect((await readPool()).emailConfiguration).toMatchObject({ sendingAccount: 'DEVELOPER' });
+    expect(await readMfa()).toMatchObject({ mfaConfiguration: 'OPTIONAL', emailEnabled: true });
   });
 
   it('should save device tracking', async () => {
@@ -459,13 +499,42 @@ describeLive('Cognito authentication settings (live)', () => {
     expect(after.smsConfiguration?.roleArn).toBe(smsRoleArn);
   });
 
-  it('should turn MFA off and keep its methods', async () => {
+  it('should turn MFA off together with its methods and keep the passkey settings', async () => {
+    const { webAuthn } = await readMfa();
+
     await save('PUT', '/mfa', { enforcement: 'OFF' });
 
     expect(await readMfa()).toMatchObject({
       mfaConfiguration: 'OFF',
+      authenticatorAppsEnabled: false,
+      emailEnabled: false,
+      webAuthn,
+    });
+  });
+
+  it('should save the passkey settings of a pool whose MFA an update turned off', async () => {
+    // Arrange: UpdateUserPool without MfaConfiguration turns MFA off and keeps its methods stored
+    await save('PUT', '/mfa', { enforcement: 'OPTIONAL', authenticatorApps: true });
+    const userPoolId = poolPath.slice(poolPath.lastIndexOf('/') + 1);
+    const current = await readPool();
+    await clients.cognito.send(
+      new UpdateUserPoolCommand({
+        UserPoolId: userPoolId,
+        AutoVerifiedAttributes: current.autoVerifiedAttributes as VerifiedAttributeType[],
+      }),
+    );
+    expect(await readMfa()).toMatchObject({
+      mfaConfiguration: 'OFF',
       authenticatorAppsEnabled: true,
-      emailEnabled: true,
+    });
+
+    // Act
+    await save('PUT', '/passkey', { userVerification: 'preferred' });
+
+    // Assert
+    expect(await readMfa()).toMatchObject({
+      mfaConfiguration: 'OFF',
+      webAuthn: { relyingPartyId: 'example.com', userVerification: 'preferred' },
     });
   });
 

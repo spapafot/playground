@@ -145,6 +145,19 @@ function changesSender(settings: EmailSettings): boolean {
   );
 }
 
+/** Only Amazon SES sends the codes of email MFA, for AWS and for the emulator. */
+async function assertNoEmailMfa(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+): Promise<void> {
+  const mfaConfig = await getMfaConfig(client, userPoolId);
+  if (mfaConfig.mfaConfiguration === 'OFF' || !mfaConfig.emailEnabled) return;
+  throw new CognitoSettingsRequestError(
+    'InvalidParameterException',
+    'Email MFA needs Amazon SES. Turn off the MFA method "Email message" first.',
+  );
+}
+
 /**
  * `loaded` is the sender that the form was opened with. The account, the SES identity, the FROM
  * address and the configuration set mean something only together; the reply-to address does not
@@ -156,6 +169,7 @@ export async function setEmailConfiguration(
   settings: EmailSettings,
   loaded?: Record<string, unknown>,
 ): Promise<void> {
+  if (settings.sendingAccount === 'COGNITO_DEFAULT') await assertNoEmailMfa(client, userPoolId);
   await updateUserPool(client, userPoolId, ({ EmailConfiguration }) => {
     if (changesSender(settings)) {
       assertLoadedState('The email sender', loaded, toEmailSender(EmailConfiguration));
