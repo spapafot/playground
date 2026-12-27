@@ -40,6 +40,14 @@ export const help: ServiceHelp = {
       A bundle keeps a version of the settings of an agent, so that you can compare versions and go
       back to an old one.
     `,
+    Policy: `
+      Rules in the Cedar language that say which tools an agent may call through a gateway, and with
+      which values. The emulator keeps them but enforces none.
+    `,
+    'Policy engines': `
+      A policy engine holds policies that are checked together. A gateway uses one policy engine,
+      which either only logs its decisions or enforces them.
+    `,
     'Batch evaluation': `
       Rates many sessions of an agent at once with evaluators, for example whether it reached the
       goal of the user or chose the right tools.

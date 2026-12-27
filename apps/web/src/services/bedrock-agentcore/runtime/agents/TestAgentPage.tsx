@@ -21,9 +21,8 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { describeFailure, useNotifications, useReportError } from '../../../../shell/notifications';
-import { getJsonErrorText } from '../../../../utils/json';
+import { getJsonErrorText, indentJson } from '../../../../utils/json';
 import { externalPaths } from '../../agentcore-paths';
-import { formatJsonText } from '../../components/exact-json';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { endAgentSession, invokeAgent } from '../runtime-api';
 import { DEFAULT_ENDPOINT_NAME } from '../runtime-format';
@@ -66,7 +65,7 @@ function EmulatorNote({ runtime }: { runtime: AgentRuntime }) {
 }
 
 function AnswerText({ text }: { text: string | null }) {
-  if (text) return <JsonBlock label="Answer" text={formatJsonText(text)} showCopyButton />;
+  if (text) return <JsonBlock label="Answer" text={indentJson(text)} showCopyButton />;
   return (
     <Box color="text-body-secondary">
       {text === null ? 'The answer is not text, so it is not shown.' : 'The answer is empty.'}

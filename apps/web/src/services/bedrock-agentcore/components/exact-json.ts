@@ -1,35 +1,12 @@
-/**
- * JSON texts whose numbers stay as they are written. A double cannot hold every number, so
- * JSON.parse and JSON.stringify alone would show and save other ones.
- */
+import { isRawJsonNumber, parseExactJson } from '../../../utils/json';
 
-/**
- * The parts of JSON that TypeScript's library does not have yet. A browser from before 2025 may
- * not have them either: a text is then shown as it came.
- */
+/** Tells how a number is written, which TypeScript's library does not have yet. */
 type SourceReviver = (key: string, value: unknown, context?: { source: string }) => unknown;
 const parseWithSource = JSON.parse as (text: string, reviver: SourceReviver) => unknown;
-const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
 
-/** The document of a text for JSON.stringify, which writes its numbers as they were. */
-function readJson(text: string, change: (value: object) => object = (value) => value): unknown {
-  return parseWithSource(text, (_key, value, context) => {
-    if (typeof value === 'number') return rawJSON(context?.source ?? String(value));
-    return typeof value === 'object' && value !== null ? change(value) : value;
-  });
-}
-
-/** A document indented for reading, or the text as it is when it is not JSON. */
-export function formatJsonText(text: string): string {
-  try {
-    return JSON.stringify(readJson(text), null, 2);
-  } catch {
-    return text;
-  }
-}
-
-function sortKeys(value: object): object {
-  if (Array.isArray(value)) return value;
+function withSortedKeys(_key: string, value: unknown): unknown {
+  const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!isObject || isRawJsonNumber(value)) return value;
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
@@ -39,7 +16,7 @@ function sortKeys(value: object): object {
  */
 export function comparableJson(text: string): string {
   try {
-    return JSON.stringify(readJson(text, sortKeys));
+    return JSON.stringify(parseExactJson(text), withSortedKeys);
   } catch {
     return text;
   }

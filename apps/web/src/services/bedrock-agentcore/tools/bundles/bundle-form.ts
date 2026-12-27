@@ -1,11 +1,7 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
-import {
-  comparableJson,
-  formatJsonText,
-  isJsonObject,
-  numberError,
-} from '../../components/exact-json';
+import { indentJson } from '../../../../utils/json';
+import { comparableJson, isJsonObject, numberError } from '../../components/exact-json';
 import type {
   BundleComponentChanges,
   ConfigurationBundle,
@@ -111,7 +107,7 @@ export function bundleFormValues(bundle: ConfigurationBundle): BundleFormValues 
     components: bundle.components.map(({ id, configuration }, key) => ({
       key,
       id,
-      configuration: formatJsonText(configuration),
+      configuration: indentJson(configuration),
     })),
   };
 }

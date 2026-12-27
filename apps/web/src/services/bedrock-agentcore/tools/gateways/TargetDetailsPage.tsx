@@ -9,7 +9,7 @@ import KeyValuePairs, {
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { formatJsonText } from '../../components/exact-json';
+import { indentJson } from '../../../../utils/json';
 
 import { isNotFound } from '../../../../api/client';
 import { JsonBlock } from '../../../../components/JsonBlock';
@@ -65,7 +65,7 @@ function TargetConfiguration({ target }: { target: Target }) {
         {configuration.openApiSchema !== null && (
           <JsonBlock
             label="OpenAPI schema"
-            text={formatJsonText(configuration.openApiSchema)}
+            text={indentJson(configuration.openApiSchema)}
             showCopyButton
           />
         )}

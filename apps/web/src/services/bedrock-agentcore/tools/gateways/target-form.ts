@@ -1,6 +1,6 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
-import { formatJsonText } from '../../components/exact-json';
+import { indentJson } from '../../../../utils/json';
 import { formatList, splitList } from '../../components/value-lists';
 import {
   formatApiKeyLocation,
@@ -264,7 +264,7 @@ export function targetFormValues(target: Target): TargetFormValues {
     targetType: configuration.type as TargetType,
     lambdaArn: configuration.lambdaArn ?? '',
     toolSchema: configuration.toolSchema ? formatJson(configuration.toolSchema) : '',
-    openApiSchema: formatJsonText(configuration.openApiSchema ?? ''),
+    openApiSchema: indentJson(configuration.openApiSchema ?? ''),
     endpoint: configuration.endpoint ?? '',
     openApiAuth: auth?.type === 'API_KEY' ? 'API_KEY' : 'OAUTH',
     mcpAuth: auth?.type === 'OAUTH' ? 'OAUTH' : 'NONE',
