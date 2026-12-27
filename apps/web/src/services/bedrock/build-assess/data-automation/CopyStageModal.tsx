@@ -66,8 +66,8 @@ export function CopyStageModal({
     >
       <SpaceBetween size="m">
         <Box>
-          Copy the schema and the KMS key of the {stageLabel(sourceStage)} of{' '}
-          <b>{blueprint.name}</b> to the {stageLabel(targetStage)}.
+          Copy the schema of the {stageLabel(sourceStage)} of <b>{blueprint.name}</b> to the{' '}
+          {stageLabel(targetStage)}.
         </Box>
         {loadedBlueprint.hasChanged && (
           <Alert type="warning" header="The blueprint changed since you opened this dialog">
@@ -78,8 +78,8 @@ export function CopyStageModal({
           <Alert type="warning" header={`This replaces the ${stageLabel(targetStage)}`}>
             <SpaceBetween size="s">
               <span>
-                The blueprint has a {stageLabel(targetStage)} already. Its schema and its KMS key (
-                {target.kmsKeyId ?? 'none'}) are lost. You can&apos;t undo this action.
+                The blueprint has a {stageLabel(targetStage)} already. Its schema is lost. You
+                can&apos;t undo this action.
               </span>
               <ExpandableSection headerText="Schema that is replaced">
                 <JsonBlock text={formatSchema(target.schema)} label="Schema that is replaced" />

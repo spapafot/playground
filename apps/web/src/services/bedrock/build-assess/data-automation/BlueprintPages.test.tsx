@@ -396,7 +396,8 @@ describe('BlueprintDetailsPage', () => {
     expect(textAtFirst).toContain('This replaces the Live stage');
     expect(textAtFirst).toContain('"class": "Invoice"');
     expect(textAfterRefusal).toContain('"class": "Newer"');
-    expect(textAfterRefusal).toContain('lc-new-key');
+    expect(textAfterRefusal).toContain('Its schema is lost.');
+    expect(textAfterRefusal).not.toMatch(/KMS key/);
     expect(await screen.findByText('Blueprint lc-invoice copied to the Live stage.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', copyPath)).toEqual([
       {

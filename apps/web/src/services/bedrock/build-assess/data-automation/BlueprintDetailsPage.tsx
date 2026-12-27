@@ -292,7 +292,7 @@ function BlueprintActions({ blueprint, details, onDelete, onCopy }: BlueprintAct
       <Button onClick={onDelete}>Delete</Button>
       <Button
         disabled={target !== undefined && hasSameContent(details, target)}
-        disabledReason="Both stages have the same schema and KMS key."
+        disabledReason="Both stages have the same schema."
         onClick={onCopy}
       >
         {`Copy to ${formatStage(targetStage)}`}
