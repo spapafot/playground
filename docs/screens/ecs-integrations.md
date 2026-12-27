@@ -135,7 +135,7 @@ What the cluster, service and task pages show or set up in other services: logs,
   - A program the emulator does not provide leaves the container `RUNNING` with the reason "This emulator performs a container's declared program itself and provides no program named ...". The task's Containers table shows it.
 - **Load balancing:**
   - `CreateListener` with the settings of a listener that exists answers that listener, so Playground looks the port up first. Without that, taking back a refused service would delete it.
-  - The tasks register in the target group once they run, and are healthy about five seconds later. The load balancer answers on `127.0.0.1` and a port of its own, which `DNSName` holds, not on the listener port.
+  - The tasks register in the target group once they run, and are healthy a few seconds later at most. The load balancer answers on `127.0.0.1` and a port of its own, which `DNSName` holds, not on the listener port.
   - `UpdateService` takes a new `loadBalancers` list, or an empty one to remove them, and starts a deployment for either.
   - ECS refuses a container that is not in the task definition, a target group that no load balancer uses, and the target type `instance`.
 - **Auto scaling:**
