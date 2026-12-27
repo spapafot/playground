@@ -8,7 +8,7 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { useSubmitOnce } from '../components/use-submit-once';
-import { resourceNameError } from '../storage/storage-format';
+import { datedSnapshotName, resourceNameError } from '../storage/storage-format';
 import { useDeleteAutoSnapshot, useKeepAutoSnapshot } from './auto-snapshots-queries';
 import type { AutoSnapshotSource } from './auto-snapshots-types';
 
@@ -20,7 +20,7 @@ interface AutoSnapshotModalProps {
 
 /** "Keep snapshot": copies the automatic snapshot of one day to a manual one. */
 export function KeepSnapshotModal({ source, date, onDismiss }: AutoSnapshotModalProps) {
-  const [snapshotName, setSnapshotName] = useState(`${source.name}-${date}`);
+  const [snapshotName, setSnapshotName] = useState(() => datedSnapshotName(source.name, date));
   const [isSubmitted, setSubmitted] = useState(false);
   const keepSnapshot = useKeepAutoSnapshot(source);
   const submitOnce = useSubmitOnce(keepSnapshot);

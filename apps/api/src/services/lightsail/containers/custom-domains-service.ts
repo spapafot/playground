@@ -2,11 +2,23 @@ import { UpdateContainerServiceCommand } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
-import { getContainerService } from './container-services-service.js';
+import { getContainerService, listContainerServices } from './container-services-service.js';
 import type { DomainAssignmentInput } from './containers-schemas.js';
+
+/** Lightsail's limit for one container service. */
+const MAX_CUSTOM_DOMAINS = 4;
 
 /** Certificate name -> the custom domains of the service that it serves. */
 type PublicDomainNames = Record<string, string[]>;
+
+let lastChange: Promise<void> = Promise.resolve();
+
+/** Each change reads the domains and then replaces all of them, so two at once would lose one. */
+function afterOtherChanges(change: () => Promise<void>): Promise<void> {
+  const result = lastChange.then(change);
+  lastChange = result.catch(() => undefined);
+  return result;
+}
 
 /**
  * UpdateContainerService replaces all certificates and domains of a service at once. Each change
@@ -15,18 +27,36 @@ type PublicDomainNames = Record<string, string[]>;
 async function changePublicDomainNames(
   context: LightsailContext,
   serviceName: string,
-  change: (current: PublicDomainNames) => PublicDomainNames,
+  change: (current: PublicDomainNames) => PublicDomainNames | Promise<PublicDomainNames>,
 ): Promise<void> {
-  const service = await getContainerService(context, serviceName);
-  const current = Object.fromEntries(
-    service.publicDomainNames.map(({ certificateName, domainNames }) => [
-      certificateName,
-      domainNames,
-    ]),
+  await afterOtherChanges(async () => {
+    const service = await getContainerService(context, serviceName);
+    const current = Object.fromEntries(
+      service.publicDomainNames.map(({ certificateName, domainNames }) => [
+        certificateName,
+        domainNames,
+      ]),
+    );
+    const publicDomainNames = await change(current);
+    await context
+      .lightsail()
+      .send(new UpdateContainerServiceCommand({ serviceName, publicDomainNames }));
+  });
+}
+
+/** The emulator accepts one domain on several services, and only one of them can answer for it. */
+async function assertDomainIsFree(context: LightsailContext, domainName: string): Promise<void> {
+  const services = await listContainerServices(context);
+  const owner = services.find(({ publicDomainNames }) =>
+    publicDomainNames.some(({ domainNames }) =>
+      domainNames.some((name) => name.toLowerCase() === domainName),
+    ),
   );
-  await context
-    .lightsail()
-    .send(new UpdateContainerServiceCommand({ serviceName, publicDomainNames: change(current) }));
+  if (!owner) return;
+  throw new LightsailRequestError(
+    'OperationFailureException',
+    `The container service ${owner.name} already has the domain ${domainName}.`,
+  );
 }
 
 /** Attaches an ISSUED certificate without a domain; the emulator refuses any other. */
@@ -65,7 +95,7 @@ export async function addServiceDomain(
   serviceName: string,
   { certificateName, domainName }: DomainAssignmentInput,
 ): Promise<void> {
-  await changePublicDomainNames(context, serviceName, (current) => {
+  await changePublicDomainNames(context, serviceName, async (current) => {
     const domainNames = current[certificateName];
     // Adding the domain would attach a certificate again that was detached meanwhile
     if (!domainNames) {
@@ -74,7 +104,15 @@ export async function addServiceDomain(
         `The certificate ${certificateName} is not attached to ${serviceName}. Attach it first.`,
       );
     }
-    return { ...current, [certificateName]: [...new Set([...domainNames, domainName])] };
+    if (domainNames.includes(domainName)) return current;
+    if (Object.values(current).flat().length >= MAX_CUSTOM_DOMAINS) {
+      throw new LightsailRequestError(
+        'OperationFailureException',
+        `${serviceName} has ${MAX_CUSTOM_DOMAINS} custom domains, and a container service can have no more. Remove one first.`,
+      );
+    }
+    await assertDomainIsFree(context, domainName);
+    return { ...current, [certificateName]: [...domainNames, domainName] };
   });
 }
 

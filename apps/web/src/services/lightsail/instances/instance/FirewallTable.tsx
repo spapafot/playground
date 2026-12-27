@@ -20,7 +20,6 @@ import {
   keyedRowsFor,
   replaceRows,
 } from './firewall-rules';
-import { FirewallRuleEditor } from './FirewallRuleEditor';
 
 interface FirewallTableProps {
   instanceName: string;
@@ -28,12 +27,8 @@ interface FirewallTableProps {
   /** Every rule of the instance, those of the other family too. */
   rules: readonly FirewallRule[];
   isLoading: boolean;
-}
-
-/** The open dialog: its row, null for a new one, and the rules that it was opened with. */
-interface Editing {
-  row: KeyedFirewallRow | null;
-  rules: readonly FirewallRule[];
+  /** Opens the dialog of a row, or of a new one for null. */
+  onEdit: (row: KeyedFirewallRow | null) => void;
 }
 
 /**
@@ -41,20 +36,20 @@ interface Editing {
  * replaces every rule, so a save sends all of them with those that the user started from, and
  * the API applies the difference.
  */
-export function FirewallTable({ instanceName, family, rules, isLoading }: FirewallTableProps) {
+export function FirewallTable({
+  instanceName,
+  family,
+  rules,
+  isLoading,
+  onEdit,
+}: FirewallTableProps) {
   const putPorts = usePutPorts();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
   const rows = keyedRowsFor(rules, family);
   const familyLabel = family === 'ipv4' ? 'IPv4' : 'IPv6';
-  const failureHeader = `Failed to update the ${familyLabel} firewall`;
   const selectedRow = rows.find((row) => row.key === selectedKey);
-
-  function openDialog(row: KeyedFirewallRow | null): void {
-    setEditing({ row, rules });
-  }
 
   function deleteSelected(): void {
     if (!selectedRow) return;
@@ -75,89 +70,74 @@ export function FirewallTable({ instanceName, family, rules, isLoading }: Firewa
             content: `Deleted the ${applicationOf(selectedRow).label} rule of ${instanceName}.`,
           });
         },
-        onError: (error) => reportError(error, failureHeader),
+        onError: (error) => reportError(error, `Failed to update the ${familyLabel} firewall`),
       },
     );
   }
 
   return (
-    <>
-      <Table
-        items={rows}
-        loading={isLoading}
-        loadingText="Loading firewall rules"
-        trackBy="key"
-        selectionType="single"
-        selectedItems={selectedRow ? [selectedRow] : []}
-        onSelectionChange={({ detail }) => setSelectedKey(detail.selectedItems[0]?.key ?? null)}
-        ariaLabels={{
-          selectionGroupLabel: `${familyLabel} rule selection`,
-          itemSelectionLabel: (_selection, row) =>
-            `Select ${applicationOf(row).label} ${formatPorts(row)}`,
-          tableLabel: `${familyLabel} firewall`,
-        }}
-        header={
-          <Header
-            variant="h2"
-            counter={`(${rows.length})`}
-            description={`Create rules to open ports to the internet, or to a specific ${familyLabel} address or range.`}
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <DoubleClickGuard>
-                  <Button
-                    disabled={!selectedRow}
-                    loading={putPorts.isPending}
-                    onClick={deleteSelected}
-                  >
-                    Delete
-                  </Button>
-                </DoubleClickGuard>
+    <Table
+      items={rows}
+      loading={isLoading}
+      loadingText="Loading firewall rules"
+      trackBy="key"
+      selectionType="single"
+      selectedItems={selectedRow ? [selectedRow] : []}
+      onSelectionChange={({ detail }) => setSelectedKey(detail.selectedItems[0]?.key ?? null)}
+      ariaLabels={{
+        selectionGroupLabel: `${familyLabel} rule selection`,
+        itemSelectionLabel: (_selection, row) =>
+          `Select ${applicationOf(row).label} ${formatPorts(row)}`,
+        tableLabel: `${familyLabel} firewall`,
+      }}
+      header={
+        <Header
+          variant="h2"
+          counter={`(${rows.length})`}
+          description={`Create rules to open ports to the internet, or to a specific ${familyLabel} address or range.`}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <DoubleClickGuard>
                 <Button
                   disabled={!selectedRow}
-                  onClick={() => selectedRow && openDialog(selectedRow)}
+                  loading={putPorts.isPending}
+                  onClick={deleteSelected}
                 >
-                  Edit
+                  Delete
                 </Button>
-                <Button onClick={() => openDialog(null)}>Add rule</Button>
-              </SpaceBetween>
-            }
-          >
-            {familyLabel} Firewall
-          </Header>
-        }
-        columnDefinitions={[
-          {
-            id: 'application',
-            header: 'Application',
-            cell: (row) => applicationOf(row).label,
-            isRowHeader: true,
-          },
-          { id: 'protocol', header: 'Protocol', cell: (row) => formatProtocol(row.protocol) },
-          { id: 'ports', header: 'Port or range / Code', cell: (row) => formatPorts(row) },
-          {
-            id: 'sources',
-            header: 'Restricted to',
-            cell: (row) => <Box>{formatSources(row, family)}</Box>,
-          },
-        ]}
-        empty={
-          <EmptyState
-            title="No rules"
-            description={`Every port is closed to ${familyLabel} traffic.`}
-            action={<Button onClick={() => openDialog(null)}>Add rule</Button>}
-          />
-        }
-      />
-      {editing && (
-        <FirewallRuleEditor
-          instanceName={instanceName}
-          family={family}
-          row={editing.row}
-          rules={editing.rules}
-          failureHeader={failureHeader}
-          onDismiss={() => setEditing(null)}
+              </DoubleClickGuard>
+              <Button disabled={!selectedRow} onClick={() => selectedRow && onEdit(selectedRow)}>
+                Edit
+              </Button>
+              <Button onClick={() => onEdit(null)}>Add rule</Button>
+            </SpaceBetween>
+          }
+        >
+          {familyLabel} Firewall
+        </Header>
+      }
+      columnDefinitions={[
+        {
+          id: 'application',
+          header: 'Application',
+          cell: (row) => applicationOf(row).label,
+          isRowHeader: true,
+        },
+        { id: 'protocol', header: 'Protocol', cell: (row) => formatProtocol(row.protocol) },
+        { id: 'ports', header: 'Port or range / Code', cell: (row) => formatPorts(row) },
+        {
+          id: 'sources',
+          header: 'Restricted to',
+          cell: (row) => <Box>{formatSources(row, family)}</Box>,
+        },
+      ]}
+      empty={
+        <EmptyState
+          title="No rules"
+          description={`Every port is closed to ${familyLabel} traffic.`}
+          action={<Button onClick={() => onEdit(null)}>Add rule</Button>}
         />
-      )}
-    </>
+      }
+    />
   );
 }

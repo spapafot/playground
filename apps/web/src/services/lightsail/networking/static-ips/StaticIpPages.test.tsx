@@ -22,7 +22,11 @@ describe('CreateStaticIpPage', () => {
       [STATIC_IPS_API]: { body: { staticIps: [testStaticIp({ name: 'StaticIp-1' })] } },
       [INSTANCES_API]: {
         body: {
-          instances: [testInstance(), testInstance({ name: 'lc-ls-web-static', isStaticIp: true })],
+          instances: [
+            testInstance(),
+            testInstance({ name: 'lc-ls-web-static', isStaticIp: true }),
+            testInstance({ name: 'lc-ls-web-ipv6', ipAddressType: 'ipv6', publicIpAddress: null }),
+          ],
         },
       },
       [`POST ${STATIC_IPS_API}`]: { status: 201, body: { staticIp: testStaticIp({ name: NAME }) } },
@@ -50,6 +54,7 @@ describe('CreateStaticIpPage', () => {
 
     // Assert
     expect(screen.queryByRole('option', { name: /lc-ls-web-static/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /lc-ls-web-ipv6/ })).toBeNull();
 
     // Act
     await user.click(await screen.findByRole('option', { name: /^lc-ls-web-1/ }));

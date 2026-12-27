@@ -157,6 +157,33 @@ describe('CreateDistributionPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should reach an IPv6-only instance over IPv6', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateForm({
+      [INSTANCES_API]: {
+        body: { instances: [testInstance({ ipAddressType: 'ipv6', publicIpAddress: null })] },
+      },
+    });
+    renderApp('/lightsail/networking/distributions/create');
+    await screen.findByRole('heading', { level: 2, name: /Choose your origin/ });
+
+    // Act
+    await choose(user, /^Origin Origin Choose/, /^lc-ls-web-1/);
+    await user.click(screen.getByRole('button', { name: /^Origin IP address type/ }));
+    const ipv4Option = await screen.findByRole('option', { name: /^IPv4-only/ });
+    const isIpv4Disabled = ipv4Option.getAttribute('aria-disabled');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    // Assert
+    expect(isIpv4Disabled).toBe('true');
+    await screen.findByText('Created the distribution Distribution-1.');
+    expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toMatchObject([
+      { origin: { name: 'lc-ls-web-1', ipAddressType: 'ipv6' } },
+    ]);
+  });
+
   it('should create a web address with the distribution once its name is right', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -250,6 +277,27 @@ describe('DistributionPage', () => {
       await screen.findByText(`Disabling the distribution ${DISTRIBUTION_NAME}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([{ isEnabled: false }]);
+  });
+
+  it('should warn when the instance lost the address that the distribution connects to', async () => {
+    // Arrange
+    mockApi(
+      pageRoutes(undefined, {
+        [INSTANCES_API]: {
+          body: { instances: [testInstance({ ipAddressType: 'ipv6', publicIpAddress: null })] },
+        },
+      }),
+    );
+
+    // Act
+    renderApp(`${PAGE}?tab=origin`);
+
+    // Assert
+    expect(
+      await screen.findByText(
+        "lc-ls-web-1 has no IPv4 address. The distribution can't reach it like this.",
+      ),
+    ).toBeVisible();
   });
 
   it('should change the origin to a load balancer', async () => {
