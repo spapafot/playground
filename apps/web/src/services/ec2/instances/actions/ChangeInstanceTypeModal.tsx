@@ -23,13 +23,25 @@ function toOption(type: InstanceTypeSummary): SelectProps.Option {
   };
 }
 
-/** The types the instance's zone offers: the emulator refuses the others at the next start. */
+function architecturesOf(type: InstanceTypeSummary | undefined): string[] {
+  return type?.architecture?.split(', ') ?? [];
+}
+
+/**
+ * The types that the instance can have: its zone offers them, or the emulator refuses its next
+ * start, and they run the architecture of its AMI, or EC2 refuses the change.
+ */
 export function offeredTypeOptions(
   types: readonly InstanceTypeSummary[],
-  availabilityZone: string | null,
+  { availabilityZone, instanceType }: Pick<InstanceSummary, 'availabilityZone' | 'instanceType'>,
 ): SelectProps.Option[] {
+  const current = architecturesOf(types.find((type) => type.instanceType === instanceType));
   return types
     .filter((type) => !availabilityZone || type.availabilityZones.includes(availabilityZone))
+    .filter(
+      (type) =>
+        current.length === 0 || architecturesOf(type).some((each) => current.includes(each)),
+    )
     .sort((first, second) => first.instanceType.localeCompare(second.instanceType))
     .map(toOption);
 }
@@ -38,8 +50,8 @@ export function ChangeInstanceTypeModal({ instance, onDismiss }: ChangeInstanceT
   const instanceTypes = useInstanceTypes();
   const [instanceType, setInstanceType] = useState(instance.instanceType ?? '');
   const options = useMemo(
-    () => offeredTypeOptions(instanceTypes.data?.instanceTypes ?? [], instance.availabilityZone),
-    [instanceTypes.data, instance.availabilityZone],
+    () => offeredTypeOptions(instanceTypes.data?.instanceTypes ?? [], instance),
+    [instanceTypes.data, instance],
   );
   const save = useSaveSetting(
     (type: string) => instancesApi.setInstanceType(instance.instanceId, type),
@@ -64,7 +76,7 @@ export function ChangeInstanceTypeModal({ instance, onDismiss }: ChangeInstanceT
       <FormField label="Current instance type">{formatValue(instance.instanceType)}</FormField>
       <FormField
         label="New instance type"
-        description={`The instance types offered in ${formatValue(instance.availabilityZone)}.`}
+        description={`The instance types offered in ${formatValue(instance.availabilityZone)} with the architecture of the current one.`}
         controlId="new-instance-type"
       >
         <Select
