@@ -127,6 +127,25 @@ describe('distribution WAF', () => {
     expect(response.status).toBe(400);
   });
 
+  it('should say in a plain sentence that WAF was disabled', async () => {
+    // Arrange
+    lightsailMock
+      .on(GetDistributionsCommand)
+      .resolves({ distributions: [{ name: 'lc-ls-net-cdn', waf: { isWafEnabled: false } }] });
+
+    // Act
+    const response = await callRoute(routes(), `${WAF}/rule-groups/${COMMON}`, 'PUT', {
+      loaded: null,
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      error: { message: expect.stringMatching(/^WAF is off for lc-ls-net-cdn\./) },
+    });
+    expect(sentUpdates()).toHaveLength(0);
+  });
+
   it('should turn off one rule group only', async () => {
     // Arrange
     mockStored([storedLogin, { name: COMMON }]);

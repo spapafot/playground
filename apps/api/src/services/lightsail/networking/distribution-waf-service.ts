@@ -1,5 +1,6 @@
 import { UpdateDistributionCommand, type WafRule } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import { toWafRuleGroup } from './distribution-waf.js';
 import { readDistribution } from './distributions-service.js';
@@ -44,6 +45,12 @@ export async function saveWafRuleGroup(
     loaded,
     current ? toWafRuleGroup(current) : null,
   );
+  if (!waf?.isWafEnabled) {
+    throw new LightsailRequestError(
+      'OperationFailureException',
+      `WAF is off for ${distributionName}. Enable it before you turn on a rule group.`,
+    );
+  }
   const saved: WafRule = { name, ...settings };
   await saveRuleGroups(
     context,

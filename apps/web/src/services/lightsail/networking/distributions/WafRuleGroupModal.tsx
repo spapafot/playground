@@ -71,6 +71,8 @@ export function WafRuleGroupModal({
   const saveRuleGroup = useSaveWafRuleGroup();
   const { notify } = useNotifications();
   const stored = findStored(form.state);
+  // Disabling WAF deletes the rule groups, and none can be turned on until it is enabled again
+  const isWafOff = !form.state.waf.isEnabled;
   const allErrors = wafSettingsErrors(settingsKind, draft);
   const draftErrors = isEditing
     ? errorsOfChanges(allErrors, draft, form.firstOpened, WAF_ERROR_SOURCES)
@@ -238,6 +240,7 @@ export function WafRuleGroupModal({
     <FormModal
       header={isEditing ? `Edit ${group.label}` : `Turn on ${group.label}`}
       saveLabel={isEditing ? 'Save' : 'Turn on'}
+      saveDisabled={isWafOff}
       saving={saveRuleGroup.isPending}
       error={saveFailure(saveRuleGroup.error, 'Failed to save the rule group')}
       onSave={save}
@@ -249,7 +252,9 @@ export function WafRuleGroupModal({
           <ChangedElsewhereAlert setting={group.label}>
             {stored
               ? `Saving again replaces the stored settings: ${describeWafSettings(settingsKind, stored)}.`
-              : 'It was turned off, and saving again turns it on.'}
+              : isWafOff
+                ? 'WAF was disabled for the distribution, which deleted its rule groups. Enable WAF before you turn this one on.'
+                : 'It was turned off, and saving again turns it on.'}
           </ChangedElsewhereAlert>
         )}
       </SpaceBetween>

@@ -261,6 +261,37 @@ describe('SecurityTab', () => {
     },
   );
 
+  it('should not save a rule group again after WAF was disabled elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const before = wafDistribution([loginGroup()]);
+    const fetchMock = mockPage(
+      before,
+      changedElsewhere({
+        read: distributionApi(),
+        save: `PUT ${ruleGroupApi(LOGIN)}`,
+        before: { distribution: before },
+        after: {
+          distribution: wafDistribution([], { waf: { isEnabled: false, ruleGroups: [] } }),
+        },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(
+      await screen.findByRole('button', { name: 'Edit Account takeover prevention' }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Password field' }), '2');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await within(dialog).findByText(/WAF was disabled for the distribution/)).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(getRequestBodies(fetchMock, 'PUT', ruleGroupApi(LOGIN))).toHaveLength(1);
+  });
+
   it('should change one setting next to a stored one that the form would refuse', async () => {
     // Arrange
     const user = userEvent.setup();
