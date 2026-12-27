@@ -5,8 +5,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { readTab } from '../../components/tab-param';
 import { HowItWorks } from '../components/HowItWorks';
-import { BROWSER_TAB_IDS, type BrowserTabId, readTab, toolsPaths } from '../tools-paths';
+import { BROWSER_TAB_IDS, type BrowserTabId, toolsPaths } from '../tools-paths';
 import { BrowsersTable } from './BrowsersTable';
 import { ProfilesTable } from './ProfilesTable';
 

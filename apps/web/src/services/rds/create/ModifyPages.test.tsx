@@ -210,6 +210,58 @@ describe('ModifyInstancePage', () => {
     );
   });
 
+  it('should keep the own groups when the new major version is taken back', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const current = engineVersion(ENGINES.postgres);
+    const instance = dbInstance({
+      engineVersion: '17.9',
+      parameterGroups: [{ name: 'lc-own-pg17', applyStatus: 'in-sync' }],
+      optionGroups: [{ name: 'lc-own-options17', status: 'in-sync' }],
+    });
+    const old = {
+      ...current,
+      version: '17.9',
+      majorVersion: '17',
+      description: 'PostgreSQL 17.9',
+      parameterGroupFamily: 'postgres17',
+    };
+    const groups = (...names: string[]) =>
+      names.map((name) => ({ name, description: null, isDefault: name.startsWith('default') }));
+    const fetchMock = mockApi({
+      ...instanceRoutes(),
+      [`${RDS}/engine-versions?engine=postgres`]: { body: { versions: [old, current] } },
+      [`${RDS}/create-options/parameter-groups?family=postgres17`]: {
+        body: { parameterGroups: groups('default.postgres17', 'lc-own-pg17') },
+      },
+      [`${RDS}/create-options/option-groups?engine=postgres&majorVersion=17`]: {
+        body: { optionGroups: groups('default:postgres-17', 'lc-own-options17') },
+      },
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+      [`PATCH ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+    const versionField = await screen.findByRole('button', { name: /^DB engine version/ });
+    await user.click(versionField);
+    await user.click(await screen.findByRole('option', { name: /18\.3/ }));
+
+    // Act
+    await user.click(versionField);
+    await user.click(await screen.findByRole('option', { name: /17\.9/ }));
+    const storage = screen.getByRole('spinbutton', { name: /^Allocated storage/ });
+    await user.clear(storage);
+    await user.type(storage, '60');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Modify DB instance' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
+        { applyImmediately: false, allocatedStorage: 60, loaded: expect.anything() },
+      ]),
+    );
+  });
+
   it('should show the group that an upgraded instance kept from its old major version', async () => {
     // Arrange
     const instance = dbInstance({

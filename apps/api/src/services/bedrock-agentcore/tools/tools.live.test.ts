@@ -77,6 +77,11 @@ describeLive('AgentCore tools (live)', () => {
     return { status: response.status, body: text ? (JSON.parse(text) as unknown) : null };
   }
 
+  async function readTags(arn: string): Promise<unknown> {
+    const response = await send(`/bedrock-agentcore/tags?arn=${encodeURIComponent(arn)}`);
+    return (response.body as { tags: unknown }).tags;
+  }
+
   async function waitForGateway(id: string): Promise<GatewayDto> {
     const deadline = Date.now() + WAIT_TIMEOUT_MS;
     for (;;) {
@@ -197,6 +202,7 @@ describeLive('AgentCore tools (live)', () => {
       description: 'Playground live test',
       executionRoleArn: roleArn,
       recordingS3Uri,
+      tags: { team: 'support' },
     });
 
     // Assert
@@ -213,6 +219,7 @@ describeLive('AgentCore tools (live)', () => {
       executionRoleArn: roleArn,
       recording: { enabled: true, bucket: recordingBucket, prefix: 'sessions/' },
     });
+    expect(await readTags(browser.arn)).toEqual({ team: 'support' });
     const list = await send('/bedrock-agentcore/browsers');
     expect((list.body as { browsers: BrowserSummaryDto[] }).browsers.map(({ id }) => id)).toContain(
       browser.id,
@@ -230,6 +237,7 @@ describeLive('AgentCore tools (live)', () => {
     const created = await send('/bedrock-agentcore/browser-profiles', 'POST', {
       name,
       description: 'Playground live test',
+      tags: { team: 'support', stage: 'test' },
     });
 
     // Assert
@@ -241,6 +249,13 @@ describeLive('AgentCore tools (live)', () => {
     expect(
       (list.body as { browserProfiles: BrowserProfileDto[] }).browserProfiles.map(({ id }) => id),
     ).toContain(browserProfile.id);
+    const changedTags = await send('/bedrock-agentcore/tags', 'PUT', {
+      arn: browserProfile.arn,
+      tags: { team: 'sales' },
+      loaded: { team: 'support', stage: 'test' },
+    });
+    expect(changedTags.status, JSON.stringify(changedTags.body)).toBe(HTTP_NO_CONTENT);
+    expect(await readTags(browserProfile.arn)).toEqual({ team: 'sales' });
     const deleted = await send(
       `/bedrock-agentcore/browser-profiles/${browserProfile.id}`,
       'DELETE',
@@ -266,9 +281,8 @@ describeLive('AgentCore tools (live)', () => {
     const gatewayId = (created.body as { gateway: GatewayDto }).gateway.id;
     gatewayIds.push(gatewayId);
     const ready = await waitForGateway(gatewayId);
-    const updated = await send(`/bedrock-agentcore/gateways/${gatewayId}`, 'PUT', {
+    const updated = await send(`/bedrock-agentcore/gateways/${gatewayId}`, 'PATCH', {
       description: 'Playground live test',
-      roleArn: gatewayRoleArn,
       authorizer: { type: 'AWS_IAM' },
     });
     const afterUpdate = await waitForGateway(gatewayId);
@@ -374,7 +388,8 @@ describeLive('AgentCore tools (live)', () => {
       name,
       description: 'Playground live test',
       commitMessage: 'First version',
-      components: [{ id: componentId, configuration: { model: 'fast', retries: 2 } }],
+      components: [{ id: componentId, configuration: '{"model":"fast"}' }],
+      tags: { team: 'support' },
     });
 
     // Assert
@@ -384,10 +399,11 @@ describeLive('AgentCore tools (live)', () => {
     expect(configurationBundle).toMatchObject({
       name,
       description: 'Playground live test',
-      components: [{ id: componentId, configuration: { model: 'fast', retries: 2 } }],
+      components: [{ id: componentId, configuration: '{"model":"fast"}' }],
       lineage: { branchName: 'mainline', commitMessage: 'First version' },
     });
     expect(configurationBundle.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await readTags(configurationBundle.arn)).toEqual({ team: 'support' });
     const version = await send(
       `/bedrock-agentcore/configuration-bundles/${configurationBundle.id}/versions/${configurationBundle.versionId}`,
     );
@@ -396,6 +412,37 @@ describeLive('AgentCore tools (live)', () => {
       versionId: configurationBundle.versionId,
       lineage: { commitMessage: 'First version' },
     });
+
+    // Act and assert: a change makes a version, and the page with the old one cannot save
+    const bundlePath = `/bedrock-agentcore/configuration-bundles/${configurationBundle.id}`;
+    const addedId = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/lc-added';
+    // Whole numbers that a double cannot hold: the service stores them as they are
+    const largeNumbers = '{"ids":[12345678901234567890,-9007199254740993]}';
+    const change = {
+      commitMessage: 'Second version',
+      components: { set: [{ id: addedId, configuration: largeNumbers }], remove: [] },
+      loaded: { versionId: configurationBundle.versionId },
+    };
+    const updated = await send(bundlePath, 'PATCH', change);
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    expect(updated.body).toMatchObject({
+      configurationBundle: {
+        description: 'Playground live test',
+        components: expect.arrayContaining([
+          { id: componentId, configuration: '{"model":"fast"}' },
+          { id: addedId, configuration: largeNumbers },
+        ]),
+        lineage: { parentVersionIds: [configurationBundle.versionId] },
+      },
+    });
+    expect((await send(bundlePath, 'PATCH', change)).status).toBe(409);
+    expect((await send(`${bundlePath}/versions`)).body).toMatchObject({
+      versions: [
+        { versionId: configurationBundle.versionId, lineage: { commitMessage: 'First version' } },
+        { lineage: { branchName: 'mainline', commitMessage: 'Second version' } },
+      ],
+    });
+
     const list = await send('/bedrock-agentcore/configuration-bundles');
     expect(
       (

@@ -13,14 +13,24 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { vectorBucketPaths } from '../../s3/vector-buckets/vector-buckets-paths';
+import { ResourceTags } from '../components/ResourceTags';
 import { DataSourcesTable } from './DataSourcesTable';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
-import { KnowledgeBaseTags } from './KnowledgeBaseTags';
-import { formatKnowledgeBaseType, knowledgeBaseStatus } from './knowledge-bases-format';
+import {
+  formatKnowledgeBaseType,
+  formatVectorStoreType,
+  knowledgeBaseStatus,
+} from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
-import { useKnowledgeBase } from './knowledge-bases-queries';
+import {
+  useKnowledgeBase,
+  useKnowledgeBaseTags,
+  useSetKnowledgeBaseTags,
+} from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
 import { isMissingResource } from '../bedrock-errors';
 
@@ -31,6 +41,27 @@ function copyable(label: string, value: string | null) {
 function formatEmbeddingModel(knowledgeBase: KnowledgeBase): string {
   if (knowledgeBase.embeddingModelArn) return knowledgeBase.embeddingModelArn;
   return knowledgeBase.embeddingModelType === 'MANAGED' ? 'Managed' : EMPTY_VALUE;
+}
+
+/** Only a Knowledge Base with its own vector store has these. */
+function vectorStoreItems({ vectorStore, embeddingDimensions }: KnowledgeBase) {
+  if (!vectorStore) return [];
+  const { type, vectorBucketName, indexName } = vectorStore;
+  return [
+    { label: 'Vector dimensions', value: embeddingDimensions ?? EMPTY_VALUE },
+    { label: 'Vector store', value: formatVectorStoreType(type) },
+    {
+      label: 'S3 vector index',
+      value:
+        vectorBucketName && indexName ? (
+          <RouterLink href={vectorBucketPaths.index({ bucketName: vectorBucketName, indexName })}>
+            {`${vectorBucketName}/${indexName}`}
+          </RouterLink>
+        ) : (
+          EMPTY_VALUE
+        ),
+    },
+  ];
 }
 
 function KnowledgeBaseOverview({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
@@ -53,12 +84,23 @@ function KnowledgeBaseOverview({ knowledgeBase }: { knowledgeBase: KnowledgeBase
           },
           { label: 'Service role', value: copyable('Service role', knowledgeBase.roleArn) },
           { label: 'Embedding model', value: formatEmbeddingModel(knowledgeBase) },
+          ...vectorStoreItems(knowledgeBase),
           { label: 'Description', value: knowledgeBase.description ?? EMPTY_VALUE },
           { label: 'Creation time', value: formatDateTime(knowledgeBase.createdAt) },
           { label: 'Last updated time', value: formatDateTime(knowledgeBase.updatedAt) },
         ]}
       />
     </Container>
+  );
+}
+
+function KnowledgeBaseTags({ knowledgeBaseId }: { knowledgeBaseId: string }) {
+  return (
+    <ResourceTags
+      query={useKnowledgeBaseTags(knowledgeBaseId)}
+      mutation={useSetKnowledgeBaseTags(knowledgeBaseId)}
+      resourceLabel="Knowledge Base"
+    />
   );
 }
 
@@ -118,6 +160,12 @@ export function KnowledgeBaseDetailsPage() {
                   onClick={() => setIsDeleting(true)}
                 >
                   Delete
+                </Button>
+                <Button
+                  disabled={knowledgeBase.status === 'DELETING'}
+                  onClick={() => navigate(knowledgeBasesPaths.test(knowledgeBase.id))}
+                >
+                  Test
                 </Button>
                 <Button
                   variant="primary"

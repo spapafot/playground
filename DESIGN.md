@@ -9,6 +9,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - **Component library:** [Cloudscape](https://cloudscape.design) (`@cloudscape-design/components`), the same library the console is built with, plus `@cloudscape-design/board-components` for the Console Home board. Use a Cloudscape component whenever one exists; build custom components only for the global top bar, the footer and the content of dashboard widgets.
 - **Theme:** the console's current light theme (body class `awsui-one-theme`). Warm grey neutrals, near-black primary buttons, a cool blue accent. There is no dark mode.
 - **Density:** comfortable.
+- **Texts of the components:** `App.tsx` loads Cloudscape's English texts once (`I18nProvider`). They name the icon buttons for screen readers ("Remove <option>", "Close popover"), so set such a label only where the console uses other words.
 
 ## 2. Branding rules
 
@@ -251,6 +252,8 @@ Messages stay in view while a long page scrolls. Up to three are shown in full, 
 ### Shared components
 
 Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `CertificateSelect` (the account's ACM certificates; only issued ones can be chosen), `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions; `inlineEdit` saves a cell that is edited in place, such as Name: send only the edited value, not the whole resource), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `FormModal` (a dialog with "Cancel" and a primary button; pass it why the last save failed as `error`, made with `dialogFailure`, because a flash message would stand behind the dialog), `DialogError` (the same error for a dialog that is not a `FormModal`), `DateTimeField` (a date and a time; the form decides the time zone), `ChangedElsewhereAlert` and `ChangedPolicyAlert` (a save that was refused because the setting changed meanwhile), `OpenedForm` (passes the state that a form was opened with to its children, also when the live state changes), `ReservedTags` (the tags of AWS, above a `TagsEditor`), `ResourceCount` (a linked resource count on a service dashboard), `ResourceMapGraph` (`resource-map/`: columns of linked resources with connector lines; hovering, focusing or pressing one highlights its chain), `focusInvalidField` (moves the focus to the first field with an error, for an answer of the API that belongs at a field).
+
+A button that saves outside `FormActions` and `FormModal` goes inside `DoubleClickGuard`, as theirs does: it drops the second click of a double click, which would otherwise create two resources.
 
 ### Metric graphs
 

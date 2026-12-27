@@ -1,5 +1,3 @@
-import type { Tag } from '@aws-sdk/client-bedrock';
-
 export interface BedrockArnParts {
   region: string;
   accountId: string;
@@ -32,14 +30,4 @@ export function parseBedrockArn(arn: string): BedrockArnParts {
 
 export function toIsoString(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;
-}
-
-export function toBedrockTags(tags: Record<string, string>): Tag[] {
-  return Object.entries(tags).map(([key, value]) => ({ key, value }));
-}
-
-export function fromBedrockTags(tags: Tag[] | undefined): Record<string, string> {
-  return Object.fromEntries(
-    (tags ?? []).flatMap((tag) => (tag.key ? [[tag.key, tag.value ?? '']] : [])),
-  );
 }

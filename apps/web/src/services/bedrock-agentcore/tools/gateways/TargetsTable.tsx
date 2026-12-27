@@ -130,7 +130,20 @@ export function TargetsTable({ gatewayId, disabled }: { gatewayId: string; disab
                 >
                   Synchronize
                 </Button>
-                <Button disabled={!actionable} onClick={() => setDeletingTarget(actionable)}>
+                <Button
+                  ariaLabel="Edit target"
+                  disabled={!actionable}
+                  onClick={() =>
+                    actionable && navigate(toolsPaths.editTarget(gatewayId, actionable.id))
+                  }
+                >
+                  Edit
+                </Button>
+                <Button
+                  ariaLabel="Delete target"
+                  disabled={!actionable}
+                  onClick={() => setDeletingTarget(actionable)}
+                >
                   Delete
                 </Button>
                 <Button

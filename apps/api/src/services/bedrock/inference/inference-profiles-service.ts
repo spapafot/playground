@@ -5,17 +5,16 @@ import {
   type GetInferenceProfileResponse,
   type InferenceProfileSummary,
   ListInferenceProfilesCommand,
-  ListTagsForResourceCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
 } from '@aws-sdk/client-bedrock';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
-  fromBedrockTags,
-  parseBedrockArn,
+  getResourceTags,
+  type SaveTagsInput,
+  saveResourceTags,
+  type TagMap,
   toBedrockTags,
-  toIsoString,
-} from './inference-format.js';
+} from '../shared/bedrock-tags.js';
+import { parseBedrockArn, toIsoString } from './inference-format.js';
 
 export const INFERENCE_PROFILE_TYPES = ['SYSTEM_DEFINED', 'APPLICATION'] as const;
 export type InferenceProfileTypeFilter = (typeof INFERENCE_PROFILE_TYPES)[number];
@@ -134,26 +133,14 @@ async function profileArn(context: BedrockContext, identifier: string): Promise<
 export async function listInferenceProfileTags(
   context: BedrockContext,
   identifier: string,
-): Promise<Record<string, string>> {
-  const resourceARN = await profileArn(context, identifier);
-  const response = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  return fromBedrockTags(response.tags);
+): Promise<TagMap> {
+  return getResourceTags(context.bedrock(), await profileArn(context, identifier));
 }
 
-/** Replaces the whole tag set: removed keys are untagged, the rest are (re)tagged. */
-export async function replaceInferenceProfileTags(
+export async function setInferenceProfileTags(
   context: BedrockContext,
   identifier: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const resourceARN = await profileArn(context, identifier);
-  const current = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  const removedKeys = Object.keys(fromBedrockTags(current.tags)).filter((key) => !(key in tags));
-  if (removedKeys.length > 0) {
-    await context.bedrock().send(new UntagResourceCommand({ resourceARN, tagKeys: removedKeys }));
-  }
-  const newTags = toBedrockTags(tags);
-  if (newTags.length > 0) {
-    await context.bedrock().send(new TagResourceCommand({ resourceARN, tags: newTags }));
-  }
+  await saveResourceTags(context.bedrock(), await profileArn(context, identifier), input);
 }

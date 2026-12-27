@@ -20,50 +20,59 @@ No create form, detail page or target page was opened in the console: those are 
 
 Static segments (`create`, `profiles`, `configuration-bundles`) are registered before the parameters. Every page sits under its side navigation path, so the nav item stays active.
 
-| Route                                                         | Page                                                           | Document title segment      |
-| ------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
-| `/bedrock-agentcore/browser`                                  | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
-| `/bedrock-agentcore/browser/create`                           | Create browser (built without a capture)                       | Create browser              |
-| `/bedrock-agentcore/browser/profiles/create`                  | Create profile (built without a capture)                       | Create profile              |
-| `/bedrock-agentcore/browser/:browserId`                       | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
-| `/bedrock-agentcore/code-interpreter`                         | Code interpreter                                               | Code Interpreter            |
-| `/bedrock-agentcore/code-interpreter/:codeInterpreterId`      | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
-| `/bedrock-agentcore/gateways`                                 | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
-| `/bedrock-agentcore/gateways/create`                          | Create gateway (built without a capture)                       | Create gateway              |
-| `/bedrock-agentcore/gateways/configuration-bundles/create`    | Create configuration bundle (built without a capture)          | Create configuration bundle |
-| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId` | Configuration bundle details (built without a capture)         | `<bundle id>`               |
-| `/bedrock-agentcore/gateways/:gatewayId`                      | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
-| `/bedrock-agentcore/gateways/:gatewayId/edit`                 | Edit gateway (built without a capture)                         | Edit gateway                |
-| `/bedrock-agentcore/gateways/:gatewayId/targets/create`       | Add target (built without a capture)                           | Add target                  |
-| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`    | Target details (built without a capture)                       | `<target id>`               |
+| Route                                                                             | Page                                                           | Document title segment      |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
+| `/bedrock-agentcore/browser`                                                      | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
+| `/bedrock-agentcore/browser/create`                                               | Create browser (built without a capture)                       | Create browser              |
+| `/bedrock-agentcore/browser/profiles/create`                                      | Create profile (built without a capture)                       | Create profile              |
+| `/bedrock-agentcore/browser/profiles/:profileId`                                  | Profile details (built without a capture)                      | `<profile id>`              |
+| `/bedrock-agentcore/browser/:browserId`                                           | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
+| `/bedrock-agentcore/code-interpreter`                                             | Code interpreter                                               | Code Interpreter            |
+| `/bedrock-agentcore/code-interpreter/:codeInterpreterId`                          | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
+| `/bedrock-agentcore/code-interpreter/:codeInterpreterId/sessions/:sessionId`      | Session of a code interpreter (built without a capture)        | `<session id>`              |
+| `/bedrock-agentcore/gateways`                                                     | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
+| `/bedrock-agentcore/gateways/create`                                              | Create gateway (built without a capture)                       | Create gateway              |
+| `/bedrock-agentcore/gateways/configuration-bundles/create`                        | Create configuration bundle (built without a capture)          | Create configuration bundle |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId`                     | Configuration bundle details (built without a capture)         | `<bundle id>`               |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId/edit`                | Edit configuration bundle (built without a capture)            | Edit configuration bundle   |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId/versions/:versionId` | Version of a configuration bundle (built without a capture)    | `<version id>`              |
+| `/bedrock-agentcore/gateways/:gatewayId`                                          | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
+| `/bedrock-agentcore/gateways/:gatewayId/edit`                                     | Edit gateway (built without a capture)                         | Edit gateway                |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/create`                           | Add target (built without a capture)                           | Add target                  |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`                        | Target details (built without a capture)                       | `<target id>`               |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId/edit`                   | Edit target (built without a capture)                          | Edit target                 |
 
 API routes (under `/api/bedrock-agentcore`):
 
-| Method and path                                      | Operation                                                       |
-| ---------------------------------------------------- | --------------------------------------------------------------- |
-| `GET /browsers`                                      | ListBrowsers, `SYSTEM` then `CUSTOM` (every page)               |
-| `POST /browsers`                                     | CreateBrowser (network mode PUBLIC), then GetBrowser; 201       |
-| `GET /browsers/:id`                                  | GetBrowser                                                      |
-| `DELETE /browsers/:id`                               | DeleteBrowser; 204                                              |
-| `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                |
-| `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201               |
-| `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                       |
-| `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`) |
-| `GET /gateways`                                      | ListGateways (every page)                                       |
-| `POST /gateways`                                     | CreateGateway (protocol MCP); 201                               |
-| `GET /gateways/:id`                                  | GetGateway                                                      |
-| `PUT /gateways/:id`                                  | GetGateway for the name, then UpdateGateway with the full set   |
-| `DELETE /gateways/:id`                               | DeleteGateway; 204 (400 while the gateway has targets)          |
-| `GET /gateways/:id/targets`                          | ListGatewayTargets (every page)                                 |
-| `POST /gateways/:id/targets`                         | CreateGatewayTarget; 201                                        |
-| `GET /gateways/:id/targets/:targetId`                | GetGatewayTarget                                                |
-| `DELETE /gateways/:id/targets/:targetId`             | DeleteGatewayTarget; 204                                        |
-| `POST /gateways/:id/synchronize`                     | SynchronizeGatewayTargets with one target id                    |
-| `GET /configuration-bundles`                         | ListConfigurationBundles (every page)                           |
-| `POST /configuration-bundles`                        | CreateConfigurationBundle, then GetConfigurationBundle; 201     |
-| `GET /configuration-bundles/:id`                     | GetConfigurationBundle                                          |
-| `GET /configuration-bundles/:id/versions/:versionId` | GetConfigurationBundleVersion                                   |
-| `DELETE /configuration-bundles/:id`                  | DeleteConfigurationBundle; 204                                  |
+| Method and path                                      | Operation                                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /browsers`                                      | ListBrowsers, `SYSTEM` then `CUSTOM` (every page)                                                                                                                                    |
+| `POST /browsers`                                     | CreateBrowser (network mode PUBLIC), then GetBrowser; 201                                                                                                                            |
+| `GET /browsers/:id`                                  | GetBrowser                                                                                                                                                                           |
+| `DELETE /browsers/:id`                               | DeleteBrowser; 204                                                                                                                                                                   |
+| `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                                                                                                                                     |
+| `GET /browser-profiles/:id`                          | GetBrowserProfile                                                                                                                                                                    |
+| `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201                                                                                                                                    |
+| `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                                                                                                                                            |
+| `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`)                                                                                                                      |
+| `GET /gateways`                                      | ListGateways (every page)                                                                                                                                                            |
+| `POST /gateways`                                     | CreateGateway (protocol MCP); 201                                                                                                                                                    |
+| `GET /gateways/:id`                                  | GetGateway                                                                                                                                                                           |
+| `PATCH /gateways/:id`                                | GetGateway, then UpdateGateway with that gateway and the changes on top; `loaded` for the authorization                                                                              |
+| `DELETE /gateways/:id`                               | DeleteGateway; 204 (400 while the gateway has targets)                                                                                                                               |
+| `GET /gateways/:id/targets`                          | ListGatewayTargets (every page)                                                                                                                                                      |
+| `POST /gateways/:id/targets`                         | CreateGatewayTarget; 201                                                                                                                                                             |
+| `GET /gateways/:id/targets/:targetId`                | GetGatewayTarget                                                                                                                                                                     |
+| `PATCH /gateways/:id/targets/:targetId`              | GetGatewayTarget, then UpdateGatewayTarget with only the changes put over it; 409 when a setting that is saved as a whole changed since the page was opened                          |
+| `DELETE /gateways/:id/targets/:targetId`             | DeleteGatewayTarget; 204                                                                                                                                                             |
+| `POST /gateways/:id/synchronize`                     | SynchronizeGatewayTargets with one target id                                                                                                                                         |
+| `GET /configuration-bundles`                         | ListConfigurationBundles (every page)                                                                                                                                                |
+| `POST /configuration-bundles`                        | CreateConfigurationBundle, then GetConfigurationBundle; 201                                                                                                                          |
+| `GET /configuration-bundles/:id`                     | GetConfigurationBundle                                                                                                                                                               |
+| `PATCH /configuration-bundles/:id`                   | GetConfigurationBundle, then UpdateConfigurationBundle with the changed components put over the stored ones; 409 when there is a newer version than the one the page was opened with |
+| `GET /configuration-bundles/:id/versions`            | ListConfigurationBundleVersions, every page                                                                                                                                          |
+| `GET /configuration-bundles/:id/versions/:versionId` | GetConfigurationBundleVersion                                                                                                                                                        |
+| `DELETE /configuration-bundles/:id`                  | DeleteConfigurationBundle; 204                                                                                                                                                       |
 
 ## Browser (`06-browser.html`, `07-browser-profiles.html`)
 
@@ -88,7 +97,7 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 
 - **Table:** "Profiles (0)" with "Info"; actions "Delete", "Create" (primary). Description: "Reusable profiles save local storage and cookies across browser sessions."
 - Filter placeholder "Find resources"; pagination; single selection.
-- **Columns:** "Profile name", "Status", "Description", "Profile ARN", "Date created (UTC+02:00)".
+- **Columns:** "Profile name" (link, convention), "Status", "Description", "Profile ARN", "Date created (UTC+02:00)".
 - **Empty state:** "No profiles" (bold only, no description or button).
 
 ### Create browser (built without a capture)
@@ -96,13 +105,15 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - Header "Create browser"; breadcrumbs "Browser" > "Create browser".
 - **Browser details** container: "Name" (constraint "Start with a letter. Use up to 48 letters, numbers and underscores (_)."), "Description - optional" (constraint "The description can have up to 4,096 characters.").
 - **Network settings** container: "Network mode", one choice "Public" ("The browser can reach the public internet."). VPC is left out.
-- **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`, with the inline policy `AgentCoreBrowserRecordingWrite` that allows `s3:PutObject` under the S3 location). The role field's description: "The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
+- **Session recording** container: checkbox "Enable session recording" ("Record browser sessions to Amazon S3 for replay."). When on: "S3 location" (`S3LocationField`, "Browse S3") and "Execution role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreBrowserRole_<suffix>`, trusted by `bedrock-agentcore.amazonaws.com`, with the inline policy `AgentCoreBrowserRecordingWrite-<id>` that allows `s3:PutObject` under the S3 location). The name of a role that Playground made before uses that role again: it keeps its permissions, gets one more policy when it may not write to the location yet, and loses that policy again when the create is refused. The role field's description: "The role the browser uses to write recordings to S3. A new role gets permission to write to the S3 location above."
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create browser". Success: "Browser <name> created." and the browser's details page.
 
 ### Create profile (built without a capture)
 
 - Header "Create profile"; breadcrumbs "Browser" > "Create profile".
 - **Profile details** container: "Name" (same rule as browsers), "Description - optional".
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create profile". Success: "Profile <name> created." and the Profiles tab.
 
 ### Browser details (built without a capture)
@@ -110,6 +121,13 @@ Console URL `/bedrock-agentcore/browser`; breadcrumbs "Amazon Bedrock AgentCore"
 - Header: the name ("AgentCore Browser Tool" for the built-in browser); "Delete" for custom browsers only.
 - **Browser details:** "Name", "Browser ID", "Browser ARN" (copy), "Status", "Type" ("Built-in" or "Custom"), "Description", "Network mode", "Execution role", "Created", "Last updated".
 - **Session recording:** "Recording" ("Enabled" or "Disabled"), "S3 location".
+- **Tags (n)** table with "Manage tags", for custom browsers only: the service has no tags for the built-in one.
+
+### Profile details (built without a capture)
+
+- Header: the name; "Delete". The page exists for the tags: a profile has no other settings, and the service cannot change them.
+- **Profile details:** "Name", "Profile ID", "Profile ARN" (copy), "Status", "Description", "Created", "Last updated".
+- **Tags (n)** table with "Manage tags".
 
 ### Delete (browsers and profiles)
 
@@ -132,6 +150,24 @@ Console URL `/bedrock-agentcore/code`; breadcrumbs "Amazon Bedrock AgentCore" > 
 
 "Code interpreter details": "Name", "Code interpreter ID", "Code interpreter ARN" (copy), "Status", "Type" ("Built-in"), "Description", "Network mode" ("Sandbox"), "Created", "Last updated". No actions.
 
+### Sessions (built without a capture)
+
+On the details pages of a browser and of the code interpreter, below the other containers.
+
+- **Sessions (n):** search "Find sessions"; columns "Session ID" (a link for the code interpreter), "Name", "Status" ("Ready", "Terminated"), "Created"; the newest first. Buttons "Stop" (one running session) and "Start session" (primary). Empty: "No sessions", "No sessions to display.", "Start session".
+- Description, browser: "The emulator only keeps the sessions. It opens no web pages in them, so there is no live view." Code interpreter: "Open a running session to run code in it."
+- **Start session** dialog: "Session name - optional" (up to 100 characters), "Session timeout" (60 to 28800 seconds; 3600 for a browser, 900 for the code interpreter). Success: "Session <id> was started."; for the code interpreter the page of the session opens.
+- Stop: "Session <id> was stopped." without a question first. The session stays in the list.
+
+### Session of the code interpreter (built without a capture)
+
+- Header: the session name, or its ID; action "Stop session", disabled once the session has ended.
+- Info alert: "The code runs inside the emulator. It has no network and no extra Python packages, and a program that runs too long is stopped."
+- **Session details:** "Session ID", "Name", "Status", "Session timeout", "Created".
+- **Run code** ("Variables and files stay from one run to the next, until the session ends. It stays open until you stop it or it times out, also when you leave this page."): "Language" ("Python", "JavaScript", "Shell command"), "Code" (editor), button "Run".
+- **Result:** "Exit code", "Duration", "Output", "Error output", all as plain text; "The code printed nothing." without either.
+- After the end of the session: "This session has ended", "Its variables and files are gone. Start another session to run code."; "Run" is disabled, the code and the last result stay.
+
 ## Gateways (`12-gateways.html`, `13-configuration-bundles.html`)
 
 Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock AgentCore" > "Gateways". The page has no h1.
@@ -152,7 +188,7 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 ### Configuration bundles tab
 
-- **Table:** "Configuration bundles (0)" with "Info"; actions "Delete", "Create configuration bundle" (primary). No description.
+- **Table:** "Configuration bundles (0)" with "Info"; actions "Edit" (built without a capture), "Delete", "Create configuration bundle" (primary). No description.
 - Filter placeholder "Find configuration bundle"; pagination; single selection; sorted by name ascending.
 - **Columns:** "Name" (link), "Description", "Bundle ID", "Creation time (UTC+02:00)".
 - **Empty state:** "No configuration bundles found".
@@ -161,15 +197,18 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 - Header "Create gateway" / "Edit gateway"; breadcrumbs "Gateways" > "Create gateway", or "Gateways" > `<name>` > "Edit".
 - **Gateway details:** "Gateway name" (constraint "Use up to 48 letters, numbers and hyphens (-). Start with a letter or number and don't use two hyphens in a row."; read-only on Edit, "The name can't be changed."), "Description - optional" (up to 200 characters), "Protocol type" (one choice "MCP").
-- **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences" and "Allowed clients" (comma-separated; at least one of the two, as AWS asks).
+- **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences", "Allowed clients" and "Allowed scopes" (comma-separated; at least one of the three, as AWS asks). Claims that a gateway already asks for are named in an info alert and saved with the other settings: "A token must also have these claims: <name> equals <value>. This form cannot change them, and saving keeps them." The same goes for the scopes that the gateway advertises. A gateway with another type ("No authorization", "Authentication only") shows it as a third option.
+- **Saving an edit** sends only what the user changed, so a setting that the form does not have (the policy engine, which the Policy pages change, interceptors, KMS key, protocol configuration) and a change made elsewhere stay. Without a change nothing is sent. The inbound authorization of a gateway is one unit, and so is the configuration of a target with its outbound auth: when a part of the unit was changed since the page opened, nothing is saved. The unit stays as the user has it, the other fields show the new values, and "The gateway changed since you opened this page" ("The target ...") names every stored value that the next save replaces. That save goes through and stores what the form shows. A schema in S3 and an outbound auth that the form has no fields for cannot be put back: the form then shows the ones that are stored now. An MCP server without authorization stores the type `GATEWAY_IAM_ROLE` without a service; the pages call it "No authorization".
 - **Permissions:** "Service role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreGatewayRole_<suffix>`).
+- Create only: container "Tags - optional", the shared tag editor.
 - Footer "Cancel", "Create gateway" / "Save changes". Success: "Gateway <name> created." / "Gateway <name> updated." and the gateway's details page.
 
 ### Gateway details (built without a capture)
 
 - Header: the gateway name; actions "Delete", "Edit" (primary). Both are disabled while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
-- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients"; "Status reasons" when the emulator gives any.
-- **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
+- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes", "Required claims" and "Advertised scopes"; "Status reasons" when the emulator gives any.
+- **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Edit", "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
+- **Tags (n)** table: "Key", "Value", with "Manage tags" (the dialog of the agent details, `agentcore-runtime.md`).
 - **Delete gateway:** the modal loads the targets first; while any exist it says "Delete the targets of this gateway first. A gateway with targets can't be deleted." and offers only "Cancel" (convention).
 
 ### Add target (built without a capture)
@@ -182,13 +221,21 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
   - MCP server: "MCP endpoint" (placeholder `https://<server>/mcp`).
 - **Outbound Auth configurations:**
   - Lambda ARN: "IAM role" only ("The gateway uses its service role to invoke the function.", `GATEWAY_IAM_ROLE`).
-  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider ARN" and "Scopes" (comma-separated). API key: "API key credential provider ARN", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
+  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider" and "Scopes" (comma-separated). API key: "API key credential provider", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
   - MCP server: "No authorization" or "OAuth client".
+  - The credential provider is a list of the OAuth clients or the API keys of Outbound Auth, with "Refresh OAuth clients" and "Add OAuth client" (for API keys "Refresh API keys" and "Add API key"), which opens the page of Outbound Auth in a new tab. Its last option, "Enter ARN", shows the field "OAuth credential provider ARN" or "API key credential provider ARN". A stored provider that is not in the list stays chosen, with the line "The list of OAuth clients doesn't have `<ARN>`.". Without one, the form says "Choose a credential provider or enter its ARN.".
 - Footer "Cancel", "Add target". Success: "Target <name> added." and the gateway's details page.
+
+### Edit target (built without a capture)
+
+- Header "Edit target"; breadcrumbs "Gateways" > `<gateway>` > `<target>` > "Edit". The fields of Add target with the stored values, except "Target type", which is text.
+- Only what was changed is sent. The tool schema, the OpenAPI schema and the outbound auth go as a whole, with the state that the page was opened with.
+- Settings without a field are shown as text and stay: "The schema is in Amazon S3. It stays as it is.", "Playground has no form for this configuration. It stays as it is.", "<type>. Playground has no form for it. It stays as it is."
+- Footer "Cancel", "Save changes". Success: "Target <name> updated." and the target's details page.
 
 ### Target details (built without a capture)
 
-- Header: the target name; actions "Delete", "Synchronize" (primary, MCP server targets only).
+- Header: the target name; actions "Edit", "Delete", "Synchronize" (primary, MCP server targets only).
 - **Target details:** "Name", "Target ID", "Status", "Target type", "Description", "Created", "Last updated", "Last synchronized", "Status reasons".
 - **Target configuration:** "Lambda ARN" and "Tool schema" (JSON), "OpenAPI schema" (JSON), or "MCP endpoint".
 - **Outbound Auth:** "Type" ("IAM role", "OAuth client", "API key"), "Credential provider ARN", "Scopes", "Location", "Parameter name", "Prefix".
@@ -198,36 +245,46 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 - Header "Create configuration bundle"; breadcrumbs "Configuration bundles" > "Create configuration bundle".
 - **Configuration bundle details:** "Name" (constraint "Start with a letter. Use up to 100 letters, numbers and underscores (_)."), "Description - optional", "Commit message - optional".
-- **Components** ("Each component maps a component identifier ARN to its configuration. The component type is inferred from the ARN."): one or more rows of "Component identifier" (placeholder `arn:aws:bedrock-agentcore:us-east-1:<account>:gateway/<id>`) and "Configuration" (JSON editor, an object); "Add component", "Remove".
+- **Components** ("Each component maps a component identifier ARN to its configuration. The component type is inferred from the ARN."): one or more rows of "Component identifier" (placeholder `arn:aws:bedrock-agentcore:us-east-1:<account>:gateway/<id>`) and "Configuration" (JSON editor, an object); "Add component", "Remove". A number that the service would round is refused: "The service cannot keep every digit of <number>. Use fewer digits, or put it in quotes."
+- **Tags - optional** container: the shared tag editor.
 - Footer "Cancel", "Create configuration bundle". Success: "Configuration bundle <name> created." and its details page.
+
+### Edit configuration bundle (built without a capture)
+
+- Header "Edit configuration bundle" with "A save makes a new version of the bundle."; the fields of the create form with the stored values. "Commit message" is empty and required ("Describes what this version changes.").
+- Only the changed name, description and components are sent, with the ID of the version that the page was opened with. A save without a change sends nothing. A stored description cannot be removed: "The service cannot remove a description. Enter another one."
+- When there is a newer version, the API answers 409. The form then shows the components of the newest version, but those that the user added, changed or removed stay as they are; the alert shows the stored configuration of each component that the next save replaces ("none" for one that was removed elsewhere).
+- Footer "Cancel", "Save changes". Success: "Configuration bundle <name> updated." and its details page.
 
 ### Configuration bundle details (built without a capture)
 
-- Header: the bundle name; action "Delete".
+- Header: the bundle name; actions "Delete", "Edit" (primary).
 - **Configuration bundle details:** "Name", "Bundle ID", "Bundle ARN" (copy), "Description", "Current version", "Branch", "Created", "Last updated".
 - **Components (n):** one expandable section per component identifier with its configuration (JSON).
-- **Versions (1):** "Version ID", "Branch", "Commit message", "Created by", "Version created" for the current version (GetConfigurationBundleVersion). Older versions are not listed: ListConfigurationBundleVersions is a stub.
+- **Versions (n):** "Version ID" (link), "Branch", "Commit message", "Created by", "Version created"; the newest first, of every branch. Search "Find versions".
+- **Tags (n)** table with "Manage tags".
+
+### Version of a configuration bundle (built without a capture)
+
+- Header: the version ID; breadcrumbs "Configuration bundles" > `<bundle>` > `<version id>`.
+- **Version details:** "Version ID", "Branch", "Commit message", "Previous version" (link), "Created by", "Version created". **Components (n)** as on the bundle's page.
 
 ## Built without a capture
 
-No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
+No create form, detail page or target page was opened in the console. These follow console conventions (DESIGN.md "Page patterns") and the SDK's inputs: Create browser, Create profile, Browser details, Profile details, Code interpreter details, Create gateway, Edit gateway, Gateway details with its Targets table, Add target, Target details, Create configuration bundle and Configuration bundle details. Delete everywhere uses the console's typed confirmation "delete". Status values read as the console writes them elsewhere ("Ready", "Creating", "Failed"). The gateway pages refresh every 2 seconds while a gateway or target is `CREATING`, `UPDATING`, `SYNCHRONIZING` or `DELETING`.
 
 ## Left out
 
-| Item                                                                                                           | Reason                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| "View results" / "Assess performance using observability" steps, "View observability", the observability alert | Observability is out of scope for AgentCore (`agentcore.md` "Scope").                                               |
-| Gateway columns "Invocations", "Error rate", "Throttle rate" and the "Last 24 hours" date range                | CloudWatch metrics of gateways; the emulator publishes none.                                                        |
-| Browser and code interpreter sessions                                                                          | `ListBrowserSessions` and `ListCodeInterpreterSessions` are stubs; a started session could never be listed.         |
-| Custom code interpreters, "Create code interpreter", Delete on Code interpreter                                | Create, get and delete work, but `ListCodeInterpreters` is a stub (501): a created one could never be listed again. |
-| Browser network mode VPC, browser signing, enterprise policies, certificates, file systems                     | Not probed; Playground has no VPC picker here. Public is the mode the emulator's built-in browser uses.             |
-| Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                  |
-| Gateway target types Smithy model, API Gateway, connector, HTTP and inference; tool schema from S3             | Not probed; the three built (Lambda, OpenAPI inline, MCP server) cover the console's main choices.                  |
-| Edit target                                                                                                    | UpdateGatewayTarget works but needs the whole configuration again; left for a later wave.                           |
-| Gateway interceptors, policy engine, KMS key, semantic search, exception level                                 | Not probed.                                                                                                         |
-| Configuration bundle edit and version history                                                                  | `UpdateConfigurationBundle` and `ListConfigurationBundleVersions` are stubs.                                        |
-| Tags                                                                                                           | `TagResource`, `UntagResource` and `ListTagsForResource` are stubs.                                                 |
-| The " - new" and "New" tab badges                                                                              | Console decoration.                                                                                                 |
+| Item                                                                                                           | Reason                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "View results" / "Assess performance using observability" steps, "View observability", the observability alert | Observability is out of scope for AgentCore (`agentcore.md` "Scope").                                                                                                                                                                           |
+| Gateway columns "Invocations", "Error rate", "Throttle rate" and the "Last 24 hours" date range                | CloudWatch metrics of gateways; the emulator publishes none.                                                                                                                                                                                    |
+| Custom code interpreters, "Create code interpreter", Delete on Code interpreter                                | Create, get and delete work, but `ListCodeInterpreters` is a stub (501), and no other call names a created one: the tagging API leaves out AgentCore, Cloud Control answers an empty list or does not know the type, and AWS Config finds none. |
+| Browser network mode VPC, browser signing, enterprise policies, certificates, file systems                     | Not built: the emulator opens no web pages, so none of them has an effect.                                                                                                                                                                      |
+| Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                                                                                                                                              |
+| Gateway target types Smithy model, API Gateway, connector, HTTP and inference; tool schema from S3             | Not probed; the three built (Lambda, OpenAPI inline, MCP server) cover the console's main choices.                                                                                                                                              |
+| Gateway interceptors, KMS key, semantic search, exception level                                                | Not probed.                                                                                                                                                                                                                                     |
+| The " - new" and "New" tab badges                                                                              | Console decoration.                                                                                                                                                                                                                             |
 
 ## Emulator behaviour
 
@@ -236,6 +293,7 @@ Release 1.0.533, probed through the JS SDK on 2026-11-20 (resources `lc_agentcor
 - **Built-ins:** `ListBrowsers` lists `aws.browser.v1` (name `aws_browser_v1`, PUBLIC, `READY`) under `type: SYSTEM`; custom browsers under `CUSTOM`. `GetCodeInterpreter aws.codeinterpreter.v1` answers `aws_codeinterpreter_v1` (SANDBOX). Neither has a description. Deleting the built-in browser answers 404.
 - **Names:** browsers and profiles `[a-zA-Z][a-zA-Z0-9_]{0,47}`; gateways `([0-9a-zA-Z][-]?){1,48}`; targets `([0-9a-zA-Z][-]?){1,100}`; bundles `[a-zA-Z][a-zA-Z0-9_]{0,99}`. Ids are `<name>-<10 characters>`. Browser descriptions up to 4,096 characters, gateway and target descriptions up to 200. Duplicate browser, profile, gateway and bundle names answer 409; duplicate target names are accepted.
 - **Browser:** create answers `READY` at once. A recording needs a valid bucket name and a non-empty prefix (400 otherwise). The bucket must exist ("S3 location 's3://<bucket>/<prefix>' does not exist or is in a different region"), and the execution role must allow `s3:PutObject` under the prefix ("The execution role '<role arn>' does not have permission to write to S3 location ..."). On create the emulator writes a check object under the prefix, so the bucket has to be emptied before it can be deleted. A new role created on a failed submit is reused on the retry with the policy for the first location, so changing the location after a failure needs another new role. Delete answers `DELETED` and the browser is gone. Profiles answer `READY`; delete answers `DELETING` and the profile is gone from the next list.
-- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` is accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update needs name, role, protocol and authorizer again and refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
-- **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later.
-- **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Delete answers `DELETING` and the bundle is gone at once.
+- **Sessions:** start answers `READY` at once for browsers and code interpreters. Names are free text and not unique. A timeout under 60 seconds is accepted, one above 28800 answers 400. A session becomes `TERMINATED` at its timeout or by a stop and stays in the list; a second stop answers 409, a call into it 400 "is not active". The live view and automation endpoints of a browser session answer 404, and its screenshot stays an empty page after typing an address. `executeCode` runs Python (RustPython, its variables stay between runs) and JavaScript (without `process`); TypeScript answers a text that no engine runs it. `executeCommand` has a small shell (`ls`, `cat`, `echo`; no `pip`). There is no network. An endless loop is stopped after about half a second, "after spending its step budget". The whole output comes in one event at the end.
+- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` and `AUTHENTICATE_ONLY` are accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update replaces the whole gateway: what it is not sent is cleared, also the policy engine, the interceptors, the KMS key and the protocol configuration, so the API sends back what it read. It refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
+- **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later. `UpdateGatewayTarget` replaces the whole target: what it is not sent is cleared, and the credential configurations are required (400 without them, also for an empty list), so a target without authorization names `GATEWAY_IAM_ROLE`. It takes another name and another type. An update answers `UPDATING` and settles in about a second.
+- **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Descriptions and commit messages take up to 500 characters. An update needs a commit message, all components (what is not sent is gone) and the newest version of the branch as the parent (409 for an older one); it makes a new version. Leaving the description out keeps it, and an empty one answers 400, so it cannot be removed. Get answers the newest version of the `mainline` branch. The service keeps whole numbers of 64 bits exactly and every other number as a double (`0.12345678901234567890` comes back as `0.12345678901234568`, `1e400` as the string "Infinity"); the keys come back in another order each time. The API passes the configuration on as JSON text in both directions, so a page and a save keep every digit. Delete answers `DELETING` and the bundle is gone at once.

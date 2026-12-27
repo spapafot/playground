@@ -315,7 +315,7 @@ export function createInstanceParams(input: CreateInstanceInput): CreateDBInstan
     ...monitoringParams(input.monitoring),
     DBInstanceIdentifier: input.id,
     Engine: input.engine,
-    EngineVersion: isClusterMember ? undefined : input.engineVersion,
+    EngineVersion: input.engineVersion,
     DBClusterIdentifier: input.clusterId,
     PromotionTier: input.promotionTier,
     PreferredMaintenanceWindow: input.preferredMaintenanceWindow,

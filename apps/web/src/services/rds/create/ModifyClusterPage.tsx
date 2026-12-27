@@ -141,6 +141,7 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
             <SpaceBetween size="l">
               <EngineVersionField
                 {...props}
+                opened={opened}
                 label="DB engine version"
                 minimumVersion={database.engineVersion}
               />

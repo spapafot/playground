@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema } from '../shared/bedrock-tags.js';
 import {
   cancelBuildWorkflow,
   createPolicy,
   createPolicyVersion,
   deletePolicy,
+  getBuildWorkflow,
   getPolicy,
   getPolicyDefinition,
   getPolicyTags,
@@ -15,7 +17,13 @@ import {
   setPolicyTags,
   startBuildWorkflow,
   updatePolicy,
+  updatePolicyDefinition,
 } from './automated-reasoning-service.js';
+import {
+  deleteBuildWorkflow,
+  getBuildResults,
+  getSourceDocument,
+} from './automated-reasoning-results-service.js';
 import {
   applyGuardrail,
   createGuardrail,
@@ -29,18 +37,21 @@ import {
   setGuardrailTags,
   updateGuardrail,
 } from './guardrails-service.js';
+import { createPolicyAnnotationsRoutes } from './policy-annotations-routes.js';
+import { createPolicyTestsRoutes } from './policy-tests-routes.js';
 import {
   applyGuardrailSchema,
   createGuardrailSchema,
   createGuardrailVersionSchema,
   createPolicySchema,
   createPolicyVersionSchema,
+  deleteBuildWorkflowQuerySchema,
   deletePolicyQuerySchema,
   guardrailVersionParamSchema,
   guardrailVersionQuerySchema,
-  replaceTagsSchema,
   startBuildWorkflowSchema,
   updateGuardrailSchema,
+  updatePolicyDefinitionSchema,
   updatePolicySchema,
 } from './safeguards-schemas.js';
 
@@ -54,6 +65,7 @@ const HTTP_NO_CONTENT = 204;
 export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
   const policyPath = '/automated-reasoning-policies/:id';
+  const buildPath = `${policyPath}/build-workflows/:workflowId` as const;
 
   routes.get('/guardrails', async (c) => c.json({ guardrails: await listGuardrails(context) }));
 
@@ -68,7 +80,7 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     }),
   );
 
-  routes.put('/guardrails/:id', validate('json', updateGuardrailSchema), async (c) =>
+  routes.patch('/guardrails/:id', validate('json', updateGuardrailSchema), async (c) =>
     c.json({ guardrail: await updateGuardrail(context, c.req.param('id'), c.req.valid('json')) }),
   );
 
@@ -108,8 +120,8 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getGuardrailTags(context, c.req.param('id')) }),
   );
 
-  routes.put('/guardrails/:id/tags', validate('json', replaceTagsSchema), async (c) => {
-    await setGuardrailTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/guardrails/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setGuardrailTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
 
@@ -143,6 +155,16 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     c.json({ definition: await getPolicyDefinition(context, c.req.param('id')) }),
   );
 
+  routes.put(
+    `${policyPath}/definition`,
+    validate('json', updatePolicyDefinitionSchema),
+    async (c) => {
+      const { definition, loaded } = c.req.valid('json');
+      await updatePolicyDefinition(context, c.req.param('id'), definition, loaded);
+      return c.body(null, HTTP_NO_CONTENT);
+    },
+  );
+
   routes.get(`${policyPath}/build-workflows`, async (c) =>
     c.json({ buildWorkflows: await listBuildWorkflows(context, c.req.param('id')) }),
   );
@@ -154,13 +176,47 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
       const buildWorkflow = await startBuildWorkflow(
         context,
         c.req.param('id'),
-        c.req.valid('json').document,
+        c.req.valid('json'),
       );
       return c.json({ buildWorkflow }, HTTP_CREATED);
     },
   );
 
-  routes.post(`${policyPath}/build-workflows/:workflowId/cancel`, async (c) => {
+  routes.get(buildPath, async (c) =>
+    c.json({
+      buildWorkflow: await getBuildWorkflow(context, c.req.param('id'), c.req.param('workflowId')),
+    }),
+  );
+
+  routes.delete(buildPath, validate('query', deleteBuildWorkflowQuerySchema), async (c) => {
+    await deleteBuildWorkflow(
+      context,
+      { policyId: c.req.param('id'), buildWorkflowId: c.req.param('workflowId') },
+      c.req.valid('query').updatedAt,
+    );
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+
+  routes.get(`${buildPath}/results`, async (c) =>
+    c.json({
+      results: await getBuildResults(context, {
+        policyId: c.req.param('id'),
+        buildWorkflowId: c.req.param('workflowId'),
+      }),
+    }),
+  );
+
+  routes.get(`${buildPath}/source-documents/:assetId`, async (c) =>
+    c.json({
+      document: await getSourceDocument(
+        context,
+        { policyId: c.req.param('id'), buildWorkflowId: c.req.param('workflowId') },
+        c.req.param('assetId'),
+      ),
+    }),
+  );
+
+  routes.post(`${buildPath}/cancel`, async (c) => {
     await cancelBuildWorkflow(context, c.req.param('id'), c.req.param('workflowId'));
     return c.body(null, HTTP_NO_CONTENT);
   });
@@ -182,10 +238,13 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getPolicyTags(context, c.req.param('id')) }),
   );
 
-  routes.put(`${policyPath}/tags`, validate('json', replaceTagsSchema), async (c) => {
-    await setPolicyTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put(`${policyPath}/tags`, validate('json', saveTagsSchema), async (c) => {
+    await setPolicyTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
+
+  routes.route('/', createPolicyTestsRoutes(context));
+  routes.route('/', createPolicyAnnotationsRoutes(context));
 
   return routes;
 };

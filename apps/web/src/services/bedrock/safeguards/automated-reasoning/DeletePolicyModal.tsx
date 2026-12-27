@@ -41,7 +41,7 @@ export function DeletePolicyModal({ policy, onDismiss, onDeleted }: DeletePolicy
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      {`Deleting ${policy.name} also deletes its versions and build workflows. A policy that a guardrail uses cannot be deleted. You can't undo this action.`}
+      {`Deleting ${policy.name} also deletes its versions, build workflows and tests. A policy that a guardrail uses cannot be deleted. You can't undo this action.`}
     </TypedConfirmationModal>
   );
 }

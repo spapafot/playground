@@ -12,17 +12,23 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../../api/client';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
+import { useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { safeguardsPaths } from '../safeguards-paths';
 import { usePolicies } from '../safeguards-queries';
 import type { PolicySummary } from '../safeguards-types';
+import { CreatePolicyMenu } from './CreatePolicyMenu';
 import { DeletePolicyModal } from './DeletePolicyModal';
+import { sampleBuild, samplePolicy } from './sample-policy';
+import { useCreatePolicyWithBuild } from './use-create-policy-with-build';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const OVERVIEW_COLUMNS = [
   {
@@ -89,10 +95,23 @@ export function PoliciesListPage() {
   const navigate = useNavigate();
   const { data: policies, error, isPending, refetch } = usePolicies();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const reportError = useReportError();
+  const createPolicy = useCreatePolicyWithBuild();
   const [deleting, setDeleting] = useState<PolicySummary | null>(null);
 
   function openCreateForm(): void {
     navigate(safeguardsPaths.createPolicy);
+  }
+
+  async function createSample(): Promise<void> {
+    try {
+      await createPolicy.create(
+        samplePolicy((policies ?? []).map(({ name }) => name)),
+        sampleBuild(),
+      );
+    } catch (creationError) {
+      reportError(creationError as ApiError, 'Failed to create the sample policy');
+    }
   }
 
   const { items, actions, collectionProps, filterProps, filteredItemsCount, paginationProps } =
@@ -104,9 +123,14 @@ export function PoliciesListPage() {
             title="No policies"
             description="There are currently no policy resources."
             action={
-              <Button variant="link" onClick={openCreateForm}>
-                Create from source content
-              </Button>
+              <SpaceBetween size="xs" alignItems="center">
+                <Button loading={createPolicy.isPending} onClick={() => void createSample()}>
+                  Create sample policy
+                </Button>
+                <Button variant="link" onClick={openCreateForm}>
+                  Create from source content
+                </Button>
+              </SpaceBetween>
             }
           />
         ),
@@ -125,7 +149,7 @@ export function PoliciesListPage() {
       selection: { trackBy: 'id' },
     });
 
-  const [selected] = collectionProps.selectedItems ?? [];
+  const [selected] = selectedRows(policies, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <ContentLayout
@@ -181,9 +205,11 @@ export function PoliciesListPage() {
                   <Button disabled={!selected} onClick={() => selected && setDeleting(selected)}>
                     Delete
                   </Button>
-                  <Button variant="primary" onClick={openCreateForm}>
-                    Create policy
-                  </Button>
+                  <CreatePolicyMenu
+                    onCreate={openCreateForm}
+                    onCreateSample={() => void createSample()}
+                    isCreatingSample={createPolicy.isPending}
+                  />
                 </SpaceBetween>
               }
             >

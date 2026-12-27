@@ -1,13 +1,18 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput } from '../bedrock-types';
 import type {
   CreateDataSourceInput,
   CreateKnowledgeBaseInput,
   DataSource,
   DataSourceWithSync,
+  GeneratedResponse,
+  GenerateResponseInput,
   IngestionJob,
   KnowledgeBase,
   KnowledgeBaseSummary,
+  RetrievedChunk,
+  RetrieveInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 
@@ -62,14 +67,10 @@ export async function getKnowledgeBaseTags(
   ).tags;
 }
 
-/** Replaces the whole tag set; an empty object removes every tag. */
-export function setKnowledgeBaseTags(
-  knowledgeBaseId: string,
-  tags: Record<string, string>,
-): Promise<void> {
+export function setKnowledgeBaseTags(knowledgeBaseId: string, input: SaveTagsInput): Promise<void> {
   return request<void>(`${knowledgeBasePath(knowledgeBaseId)}/tags`, {
     method: 'PUT',
-    body: { tags },
+    body: input,
   });
 }
 
@@ -136,4 +137,22 @@ export async function stopIngestionJob(
     { method: 'POST', body: {} },
   );
   return response.ingestionJob;
+}
+
+export async function retrieveChunks(
+  knowledgeBaseId: string,
+  input: RetrieveInput,
+): Promise<RetrievedChunk[]> {
+  const path = `${knowledgeBasePath(knowledgeBaseId)}/retrieve`;
+  return (await request<{ chunks: RetrievedChunk[] }>(path, { method: 'POST', body: input }))
+    .chunks;
+}
+
+export async function generateResponse(
+  knowledgeBaseId: string,
+  input: GenerateResponseInput,
+): Promise<GeneratedResponse> {
+  const path = `${knowledgeBasePath(knowledgeBaseId)}/retrieve-and-generate`;
+  return (await request<{ response: GeneratedResponse }>(path, { method: 'POST', body: input }))
+    .response;
 }

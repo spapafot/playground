@@ -27,3 +27,24 @@ export interface ModelOptions {
   models: FoundationModel[];
   inferenceProfiles: SystemInferenceProfile[];
 }
+
+export type Tags = Record<string, string>;
+
+/** The body of every PUT .../tags. */
+export interface SaveTagsInput {
+  tags: Tags;
+  /** The tags the dialog was opened with: only what the user changed in them is saved. */
+  loaded: Tags;
+}
+
+export type SearchType = 'HYBRID' | 'SEMANTIC';
+
+/** How a knowledge base is searched; what is left out takes the default of Bedrock. */
+/** A metadata value in a filter. */
+export type FilterScalar = string | number | boolean;
+
+export interface RetrievalSettings {
+  numberOfResults?: number;
+  searchType?: SearchType;
+  filter?: { key: string; operator: string; value: FilterScalar | FilterScalar[] };
+}

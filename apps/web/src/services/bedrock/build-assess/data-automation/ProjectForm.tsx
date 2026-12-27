@@ -6,7 +6,7 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect, { type MultiselectProps } from '@cloudscape-design/components/multiselect';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { FormActions } from '../../../../components/FormActions';
 import { arnLastSegment } from '../build-assess-format';
@@ -27,6 +27,10 @@ interface ProjectFormProps {
   nameReadOnly?: boolean;
   submitLabel: string;
   isSubmitting: boolean;
+  /** Why the last save failed, above the buttons. */
+  saveError?: string;
+  /** Shown after a save that was refused because of a change elsewhere. */
+  changedAlert?: ReactNode;
   onSubmit: (values: ProjectFormValues) => void;
   onCancel: () => void;
 }
@@ -54,13 +58,15 @@ export function ProjectForm({
   nameReadOnly = false,
   submitLabel,
   isSubmitting,
+  saveError,
+  changedAlert,
   onSubmit,
   onCancel,
 }: ProjectFormProps) {
   const [values, setValues] = useState<ProjectFormValues>(initialValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const { data: blueprints, isPending, error } = useBlueprints();
-  const errors = validateProjectForm(values);
+  const errors = validateProjectForm(values, nameReadOnly ? initialValues : undefined);
   const shown = hasSubmitted ? errors : null;
   const options = blueprintOptions(blueprints ?? [], values.blueprintArns);
 
@@ -81,7 +87,7 @@ export function ProjectForm({
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">{title}</Header>}
-        errorText={standardOutputError ? 'Fix the errors in the Document tab.' : undefined}
+        errorText={standardOutputError ? 'Fix the errors in the Document tab.' : saveError}
         actions={
           <FormActions submitLabel={submitLabel} isSubmitting={isSubmitting} onCancel={onCancel} />
         }
@@ -178,6 +184,7 @@ export function ProjectForm({
               />
             </FormField>
           </Container>
+          {changedAlert}
         </SpaceBetween>
       </Form>
     </form>

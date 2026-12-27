@@ -14,7 +14,9 @@ import {
   DeleteMemoryCommand,
   DeleteOauth2CredentialProviderCommand,
   GetMemoryCommand,
+  type CustomOauth2ProviderConfigOutput,
   GetOauth2CredentialProviderCommand,
+  type GetOauth2CredentialProviderCommandOutput,
   GetTokenVaultCommand,
   ListMemoriesCommand,
   ListOauth2CredentialProvidersCommand,
@@ -68,6 +70,16 @@ function googleProvider(clientId = 'client-1') {
     status: 'READY' as const,
     createdTime: CREATED_AT,
     lastUpdatedTime: UPDATED_AT,
+  };
+}
+
+function storedStrategy(strategyId: string) {
+  return {
+    strategyId,
+    name: strategyId.split('-')[0],
+    type: 'SEMANTIC' as const,
+    namespaces: [SEMANTIC_NAMESPACE],
+    status: 'ACTIVE' as const,
   };
 }
 
@@ -194,6 +206,10 @@ describe('AgentCore identity and memory routes', () => {
           authorizationServerMetadata: null,
           callbackUrl: null,
           clientSecretArn: SECRET_ARN,
+          clientSecretSource: null,
+          clientSecretJsonKey: null,
+          needsClientSecret: true,
+          otherSettings: [],
           createdAt: CREATED_AT.toISOString(),
           updatedAt: UPDATED_AT.toISOString(),
         },
@@ -324,32 +340,220 @@ describe('AgentCore identity and memory routes', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should update a client with the whole configuration', async () => {
-      // Arrange
-      controlMock.on(UpdateOauth2CredentialProviderCommand).resolves({});
-      controlMock.on(GetOauth2CredentialProviderCommand).resolves(googleProvider('client-2'));
+    describe('when an edited client is saved', () => {
+      const clientPath = `/oauth2-credential-providers/${PROVIDER_NAME}`;
+      const METADATA = {
+        issuer: 'https://idp.example.com',
+        authorizationEndpoint: 'https://idp.example.com/authorize',
+        tokenEndpoint: 'https://idp.example.com/token',
+      };
+      const STORED_METADATA = {
+        ...METADATA,
+        responseTypes: ['code'],
+        tokenEndpointAuthMethods: ['client_secret_post'],
+      };
+      /** Settings that the edit form does not have. */
+      const OTHER_SETTINGS = {
+        clientAuthenticationMethod: 'CLIENT_SECRET_POST' as const,
+        onBehalfOfTokenExchangeConfig: { grantType: 'TOKEN_EXCHANGE' as const },
+        tokenRefreshConfig: { refreshBeforeExpirySeconds: 120 },
+      };
 
-      // Act
-      const response = await callRoute(
-        routes,
-        `/oauth2-credential-providers/${PROVIDER_NAME}`,
-        'PUT',
-        { vendor: 'GoogleOauth2', clientId: 'client-2', clientSecret: 'new-secret' },
-      );
+      function mockCustomClient(settings: Partial<CustomOauth2ProviderConfigOutput> = {}): void {
+        mockStored({
+          credentialProviderVendor: 'CustomOauth2',
+          oauth2ProviderConfigOutput: {
+            customOauth2ProviderConfig: {
+              clientId: 'client-1',
+              oauthDiscovery: { authorizationServerMetadata: STORED_METADATA },
+              ...OTHER_SETTINGS,
+              ...settings,
+            },
+          },
+        });
+      }
 
-      // Assert
-      expect(response.status).toBe(200);
-      expect((response.body?.credentialProvider as Record<string, unknown>).clientId).toBe(
-        'client-2',
-      );
-      expect(
-        controlMock.commandCalls(UpdateOauth2CredentialProviderCommand)[0]?.args[0].input,
-      ).toEqual({
-        name: PROVIDER_NAME,
-        credentialProviderVendor: 'GoogleOauth2',
-        oauth2ProviderConfigInput: {
-          googleOauth2ProviderConfig: { clientId: 'client-2', clientSecret: 'new-secret' },
-        },
+      function mockStored(changes: Partial<GetOauth2CredentialProviderCommandOutput> = {}): void {
+        controlMock.on(UpdateOauth2CredentialProviderCommand).resolves({});
+        controlMock
+          .on(GetOauth2CredentialProviderCommand)
+          .resolves({ ...googleProvider(), ...changes });
+      }
+
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateOauth2CredentialProviderCommand)[0]?.args[0].input;
+      }
+
+      it('should send the credentials of a built-in vendor', async () => {
+        // Arrange
+        mockStored();
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'GoogleOauth2',
+          clientId: 'client-2',
+          clientSecret: 'new-secret',
+          loaded: { updatedAt: UPDATED_AT.toISOString() },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toEqual({
+          name: PROVIDER_NAME,
+          credentialProviderVendor: 'GoogleOauth2',
+          oauth2ProviderConfigInput: {
+            googleOauth2ProviderConfig: { clientId: 'client-2', clientSecret: 'new-secret' },
+          },
+        });
+      });
+
+      it('should keep the settings of a custom provider that the form does not have', async () => {
+        // Arrange
+        mockCustomClient();
+        const authorizationServerMetadata = {
+          ...METADATA,
+          tokenEndpoint: 'https://idp.example.com/v2/token',
+        };
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'CustomOauth2',
+          clientId: 'client-2',
+          clientSecret: 'new-secret',
+          authorizationServerMetadata,
+        });
+
+        // Assert
+        expect(response.body?.credentialProvider).toMatchObject({
+          needsClientSecret: true,
+          otherSettings: [
+            'clientAuthenticationMethod',
+            'onBehalfOfTokenExchangeConfig',
+            'tokenRefreshConfig',
+            'responseTypes',
+            'tokenEndpointAuthMethods',
+          ],
+        });
+        expect(sentUpdate()?.oauth2ProviderConfigInput).toEqual({
+          customOauth2ProviderConfig: {
+            ...OTHER_SETTINGS,
+            clientId: 'client-2',
+            clientSecret: 'new-secret',
+            oauthDiscovery: {
+              authorizationServerMetadata: { ...STORED_METADATA, ...authorizationServerMetadata },
+            },
+          },
+        });
+      });
+
+      it('should keep the reference to a secret that the user manages', async () => {
+        // Arrange
+        mockStored({ clientSecretSource: 'EXTERNAL', clientSecretJsonKey: 'secret' });
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'GoogleOauth2',
+          clientId: 'client-2',
+        });
+
+        // Assert
+        expect(response.body?.credentialProvider).toMatchObject({ needsClientSecret: false });
+        expect(sentUpdate()?.oauth2ProviderConfigInput).toEqual({
+          googleOauth2ProviderConfig: {
+            clientId: 'client-2',
+            clientSecretSource: 'EXTERNAL',
+            clientSecretConfig: { secretId: SECRET_ARN, jsonKey: 'secret' },
+          },
+        });
+      });
+
+      it('should keep the authorization server of a vendor that Playground cannot create', async () => {
+        // Arrange
+        mockStored({
+          credentialProviderVendor: 'OktaOauth2',
+          oauth2ProviderConfigOutput: {
+            includedOauth2ProviderConfig: {
+              clientId: 'client-1',
+              oauthDiscovery: {
+                discoveryUrl: 'https://lc.okta.com/.well-known/openid-configuration',
+              },
+            },
+          },
+        });
+
+        // Act
+        await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'OktaOauth2',
+          clientId: 'client-2',
+          clientSecret: 'new-secret',
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          credentialProviderVendor: 'OktaOauth2',
+          oauth2ProviderConfigInput: {
+            includedOauth2ProviderConfig: {
+              clientId: 'client-2',
+              clientSecret: 'new-secret',
+              issuer: 'https://lc.okta.com',
+            },
+          },
+        });
+      });
+
+      it('should save a client that signs in without a secret', async () => {
+        // Arrange
+        mockCustomClient({ clientAuthenticationMethod: 'PRIVATE_KEY_JWT' });
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'CustomOauth2',
+          clientId: 'client-2',
+          authorizationServerMetadata: METADATA,
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.oauth2ProviderConfigInput?.customOauth2ProviderConfig).toMatchObject({
+          clientId: 'client-2',
+          clientAuthenticationMethod: 'PRIVATE_KEY_JWT',
+        });
+      });
+
+      it.each([
+        ['without the secret, which the update would empty', { vendor: 'GoogleOauth2' }],
+        ['with a vendor that has no form', { vendor: 'OktaOauth2', clientSecret: 'new-secret' }],
+      ])('should refuse a save %s', async (_case, body) => {
+        // Arrange
+        mockStored();
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          clientId: 'client-2',
+          ...body,
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should answer 409 when the client was changed since the page opened', async () => {
+        // Arrange
+        mockStored();
+
+        // Act
+        const response = await callRoute(routes, clientPath, 'PUT', {
+          vendor: 'GoogleOauth2',
+          clientId: 'client-2',
+          clientSecret: 'new-secret',
+          loaded: { updatedAt: CREATED_AT.toISOString() },
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(sentUpdate()).toBeUndefined();
       });
     });
 
@@ -446,6 +650,27 @@ describe('AgentCore identity and memory routes', () => {
       expect(controlMock.commandCalls(SetTokenVaultCMKCommand)[0]?.args[0].input).toEqual({
         kmsConfiguration: { keyType: 'CustomerManagedKey', kmsKeyArn: KMS_KEY_ARN },
       });
+    });
+
+    it('should answer 409 when the key was changed since the dialog opened', async () => {
+      // Arrange
+      controlMock.on(GetTokenVaultCommand).resolves({
+        tokenVaultId: 'default',
+        kmsConfiguration: { keyType: 'CustomerManagedKey', kmsKeyArn: `${KMS_KEY_ARN}-other` },
+        lastModifiedDate: UPDATED_AT,
+      });
+
+      // Act
+      const response = await callRoute(routes, '/token-vault', 'PUT', {
+        keyType: 'CustomerManagedKey',
+        kmsKeyArn: KMS_KEY_ARN,
+        loaded: { keyType: 'ServiceManagedKey', kmsKeyArn: null },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(SetTokenVaultCMKCommand)).toHaveLength(0);
     });
 
     it('should drop the key ARN when switching back to the AWS managed key', async () => {
@@ -634,6 +859,11 @@ describe('AgentCore identity and memory routes', () => {
 
     it('should add, modify and delete strategies in one update', async () => {
       // Arrange
+      controlMock.on(GetMemoryCommand).resolves({
+        memory: memory({
+          strategies: ['Semantic-bghfccas0a', 'UserPref-nm8w4odqoi'].map(storedStrategy),
+        }),
+      });
       controlMock.on(UpdateMemoryCommand).resolves({ memory: memory({ status: 'UPDATING' }) });
 
       // Act
@@ -673,6 +903,65 @@ describe('AgentCore identity and memory routes', () => {
           deleteMemoryStrategies: [{ memoryStrategyId: 'UserPref-nm8w4odqoi' }],
         },
       });
+    });
+
+    it('should leave out a removed strategy that is already gone', async () => {
+      // Arrange
+      controlMock.on(GetMemoryCommand).resolves({
+        memory: memory({ strategies: [storedStrategy('Semantic-bghfccas0a')] }),
+      });
+      controlMock.on(UpdateMemoryCommand).resolves({ memory: memory() });
+
+      // Act
+      await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        eventExpiryDays: 7,
+        deleteStrategyIds: ['UserPref-nm8w4odqoi'],
+      });
+
+      // Assert
+      expect(controlMock.commandCalls(UpdateMemoryCommand)[0]?.args[0].input).toEqual({
+        memoryId: MEMORY_ID,
+        description: undefined,
+        eventExpiryDuration: 7,
+        memoryStrategies: undefined,
+      });
+    });
+
+    it('should answer 409 when the namespace of a changed strategy changed elsewhere', async () => {
+      // Arrange
+      const strategies = [storedStrategy('Semantic-bghfccas0a')];
+      controlMock.on(GetMemoryCommand).resolves({ memory: memory({ strategies }) });
+
+      // Act
+      const response = await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        modifyStrategies: [
+          {
+            id: 'Semantic-bghfccas0a',
+            description: 'Facts',
+            loaded: { description: null, namespaces: ['/older/{actorId}'] },
+          },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(UpdateMemoryCommand)).toHaveLength(0);
+    });
+
+    it('should answer 409 when a changed strategy was deleted elsewhere', async () => {
+      // Arrange
+      controlMock.on(GetMemoryCommand).resolves({ memory: memory({ strategies: [] }) });
+
+      // Act
+      const response = await callRoute(routes, `/memories/${MEMORY_ID}`, 'PATCH', {
+        modifyStrategies: [{ id: 'Semantic-bghfccas0a', description: 'Facts' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(controlMock.commandCalls(UpdateMemoryCommand)).toHaveLength(0);
     });
 
     it('should leave the strategies alone when only the expiry changes', async () => {

@@ -1,8 +1,14 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  countNewRoles,
+  nameNewRole,
+  NEW_ROLE_KEPT_TEXT,
+  NEW_ROLE_ROUTES,
+} from '../components/bedrock-component-test-utils';
 import {
   DATA_SOURCES_API,
   KB_API,
@@ -118,7 +124,12 @@ describe('CreateManagedKnowledgeBasePage', () => {
     }>;
     expect(roleBody?.roleName).toMatch(/^AmazonBedrockExecutionRoleForKnowledgeBase_[a-z0-9]{4}$/);
     expect(getRequestBodies(fetchMock, 'POST', KB_API)).toEqual([
-      { name: 'hr-docs', description: 'HR documents', roleArn: NEW_ROLE_ARN },
+      {
+        type: 'MANAGED',
+        name: 'hr-docs',
+        description: 'HR documents',
+        roleArn: NEW_ROLE_ARN,
+      },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
       { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/docs/' },
@@ -155,19 +166,11 @@ describe('CreateManagedKnowledgeBasePage', () => {
     ).toBeInTheDocument();
   });
 
-  it('should keep the new role for a second submit after the Knowledge Base failed', async () => {
+  it('should delete the new role again when the Knowledge Base is refused', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
-      [`POST ${ROLES_API}`]: {
-        status: 201,
-        body: { role: { name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null } },
-      },
-      [`GET ${ROLES_API}`]: {
-        body: {
-          roles: [{ name: 'role', arn: NEW_ROLE_ARN, servicePrincipals: [], createdAt: null }],
-        },
-      },
+      ...NEW_ROLE_ROUTES,
       [`POST ${KB_API}`]: {
         status: 409,
         body: errorBody('ConflictException', 'A knowledge base with the name already exists.'),
@@ -175,15 +178,36 @@ describe('CreateManagedKnowledgeBasePage', () => {
     });
     renderApp(CREATE_PATH);
     await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
+    await nameNewRole(user);
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
-    expect(await screen.findByText('Failed to create Knowledge Base')).toBeInTheDocument();
+    const refusal = 'A knowledge base with the name already exists.';
+    expect((await screen.findAllByText(refusal)).length).toBeGreaterThan(0);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
 
     // Assert
-    await screen.findAllByText('Failed to create Knowledge Base');
-    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
-    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2);
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2));
+    await waitFor(() => expect(countNewRoles(fetchMock)).toEqual({ made: 2, deleted: 2 }));
+  });
+
+  it('should keep the new role when the Knowledge Base may have been created', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...NEW_ROLE_ROUTES,
+      [`POST ${KB_API}`]: { status: 500, body: errorBody('InternalError', 'No answer.') },
+    });
+    renderApp(CREATE_PATH);
+    await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    const message = `No answer. ${NEW_ROLE_KEPT_TEXT}`;
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 0 });
   });
 });

@@ -52,6 +52,10 @@ export function createOAuthClient(overrides: Partial<OAuthClient> = {}): OAuthCl
     authorizationServerMetadata: null,
     callbackUrl: null,
     clientSecretArn: `arn:aws:secretsmanager:us-east-1:${ACCOUNT}:secret:bedrock-agentcore-identity/default/oauth2/${CLIENT_NAME}-abc123`,
+    clientSecretSource: 'MANAGED',
+    clientSecretJsonKey: null,
+    needsClientSecret: true,
+    otherSettings: [],
     ...overrides,
   };
 }

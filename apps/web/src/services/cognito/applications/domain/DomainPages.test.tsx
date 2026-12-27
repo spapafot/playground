@@ -53,7 +53,9 @@ describe('DomainPage', () => {
     expect(await screen.findByText(DOMAIN_URL)).toBeInTheDocument();
     expect(valueOf('Branding version')).toHaveTextContent('Managed login');
     expect(valueOf('Issuer type')).toHaveTextContent('Original');
-    expect(screen.getByRole('link', { name: pool.tokenSigningKeyUrl })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: (name) => name.startsWith(pool.tokenSigningKeyUrl) }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Cognito domain' })).toBeEnabled();
   });
 

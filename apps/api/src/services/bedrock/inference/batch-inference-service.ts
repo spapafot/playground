@@ -6,6 +6,7 @@ import {
   type ModelInvocationJobSummary,
   StopModelInvocationJobCommand,
 } from '@aws-sdk/client-bedrock';
+import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { parseBedrockArn, toIsoString } from './inference-format.js';
 
@@ -136,7 +137,9 @@ export async function createBatchInferenceJob(
       timeoutDurationInHours: input.timeoutHours,
     }),
   );
-  return getBatchInferenceJob(context, response.jobArn ?? '');
+  return readBack('The batch inference job was created', () =>
+    getBatchInferenceJob(context, response.jobArn ?? ''),
+  );
 }
 
 export async function stopBatchInferenceJob(

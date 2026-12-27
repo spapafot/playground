@@ -8,6 +8,7 @@ import {
   BundleBreadcrumbs,
   CodeInterpreterBreadcrumbs,
   GatewayBreadcrumbs,
+  ProfileBreadcrumbs,
   TargetBreadcrumbs,
 } from './components/ToolsBreadcrumbs';
 import { toolsPaths } from './tools-paths';
@@ -21,6 +22,9 @@ const CreateBrowserPage = lazy(async () => ({
 const CreateProfilePage = lazy(async () => ({
   default: (await import('./browser/CreateProfilePage')).CreateProfilePage,
 }));
+const ProfileDetailsPage = lazy(async () => ({
+  default: (await import('./browser/ProfileDetailsPage')).ProfileDetailsPage,
+}));
 const BrowserDetailsPage = lazy(async () => ({
   default: (await import('./browser/BrowserDetailsPage')).BrowserDetailsPage,
 }));
@@ -30,6 +34,9 @@ const CodeInterpreterPage = lazy(async () => ({
 const CodeInterpreterDetailsPage = lazy(async () => ({
   default: (await import('./code-interpreter/CodeInterpreterDetailsPage'))
     .CodeInterpreterDetailsPage,
+}));
+const CodeSessionPage = lazy(async () => ({
+  default: (await import('../tool-sessions/CodeSessionPage')).CodeSessionPage,
 }));
 const GatewaysPage = lazy(async () => ({
   default: (await import('./gateways/GatewaysPage')).GatewaysPage,
@@ -46,6 +53,9 @@ const GatewayDetailsPage = lazy(async () => ({
 const AddTargetPage = lazy(async () => ({
   default: (await import('./gateways/AddTargetPage')).AddTargetPage,
 }));
+const EditTargetPage = lazy(async () => ({
+  default: (await import('./gateways/EditTargetPage')).EditTargetPage,
+}));
 const TargetDetailsPage = lazy(async () => ({
   default: (await import('./gateways/TargetDetailsPage')).TargetDetailsPage,
 }));
@@ -55,6 +65,12 @@ const CreateConfigurationBundlePage = lazy(async () => ({
 const ConfigurationBundleDetailsPage = lazy(async () => ({
   default: (await import('./bundles/ConfigurationBundleDetailsPage'))
     .ConfigurationBundleDetailsPage,
+}));
+const EditConfigurationBundlePage = lazy(async () => ({
+  default: (await import('./bundles/EditConfigurationBundlePage')).EditConfigurationBundlePage,
+}));
+const BundleVersionPage = lazy(async () => ({
+  default: (await import('./bundles/BundleVersionPage')).BundleVersionPage,
 }));
 
 const BROWSER_CRUMB: Breadcrumb = { text: 'Browser', href: agentCorePaths.browser };
@@ -89,6 +105,11 @@ function formRoute(options: {
   };
 }
 
+function bundleCrumb(params: RouteParams): Breadcrumb {
+  const bundleId = param(params, 'bundleId');
+  return { text: bundleId, href: toolsPaths.bundle(bundleId) };
+}
+
 function gatewayCrumb(params: RouteParams): Breadcrumb {
   const gatewayId = param(params, 'gatewayId');
   return { text: gatewayId, href: toolsPaths.gateway(gatewayId) };
@@ -112,6 +133,19 @@ export const toolsRoutes: ServiceRoute[] = [
     title: 'Create profile',
     listCrumb: PROFILES_CRUMB,
   }),
+  {
+    path: toolsPaths.profilePattern,
+    component: ProfileDetailsPage,
+    pageTitle: (params) => param(params, 'profileId'),
+    breadcrumbs: (params) => [
+      PROFILES_CRUMB,
+      {
+        text: param(params, 'profileId'),
+        href: toolsPaths.profile(param(params, 'profileId')),
+      },
+    ],
+    breadcrumbGroup: ProfileBreadcrumbs,
+  },
   {
     path: toolsPaths.browserDetailsPattern,
     component: BrowserDetailsPage,
@@ -143,6 +177,21 @@ export const toolsRoutes: ServiceRoute[] = [
     ],
     breadcrumbGroup: CodeInterpreterBreadcrumbs,
   },
+  {
+    path: toolsPaths.codeSessionPattern,
+    component: CodeSessionPage,
+    pageTitle: (params) => param(params, 'sessionId'),
+    breadcrumbs: (params) => {
+      const codeInterpreterId = param(params, 'codeInterpreterId');
+      const sessionId = param(params, 'sessionId');
+      return [
+        CODE_INTERPRETER_CRUMB,
+        { text: codeInterpreterId, href: toolsPaths.codeInterpreterDetails(codeInterpreterId) },
+        { text: sessionId, href: toolsPaths.codeSession(codeInterpreterId, sessionId) },
+      ];
+    },
+    breadcrumbGroup: CodeInterpreterBreadcrumbs,
+  },
   agentCorePageRoute({ path: agentCorePaths.gateways, component: GatewaysPage, title: 'Gateways' }),
   formRoute({
     path: toolsPaths.createGateway,
@@ -160,10 +209,30 @@ export const toolsRoutes: ServiceRoute[] = [
     path: toolsPaths.bundlePattern,
     component: ConfigurationBundleDetailsPage,
     pageTitle: (params) => param(params, 'bundleId'),
+    breadcrumbs: (params) => [BUNDLES_CRUMB, bundleCrumb(params)],
+    breadcrumbGroup: BundleBreadcrumbs,
+  },
+  {
+    path: toolsPaths.editBundlePattern,
+    component: EditConfigurationBundlePage,
+    pageTitle: () => 'Edit configuration bundle',
     breadcrumbs: (params) => [
       BUNDLES_CRUMB,
-      { text: param(params, 'bundleId'), href: toolsPaths.bundle(param(params, 'bundleId')) },
+      bundleCrumb(params),
+      { text: 'Edit', href: toolsPaths.editBundle(param(params, 'bundleId')) },
     ],
+    breadcrumbGroup: BundleBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: toolsPaths.bundleVersionPattern,
+    component: BundleVersionPage,
+    pageTitle: (params) => param(params, 'versionId'),
+    breadcrumbs: (params) => {
+      const versionId = param(params, 'versionId');
+      const href = toolsPaths.bundleVersion(param(params, 'bundleId'), versionId);
+      return [BUNDLES_CRUMB, bundleCrumb(params), { text: versionId, href }];
+    },
     breadcrumbGroup: BundleBreadcrumbs,
   },
   {
@@ -210,5 +279,22 @@ export const toolsRoutes: ServiceRoute[] = [
       },
     ],
     breadcrumbGroup: TargetBreadcrumbs,
+  },
+  {
+    path: toolsPaths.editTargetPattern,
+    component: EditTargetPage,
+    pageTitle: () => 'Edit target',
+    breadcrumbs: (params) => {
+      const gatewayId = param(params, 'gatewayId');
+      const targetId = param(params, 'targetId');
+      return [
+        GATEWAYS_CRUMB,
+        gatewayCrumb(params),
+        { text: targetId, href: toolsPaths.target(gatewayId, targetId) },
+        { text: 'Edit', href: toolsPaths.editTarget(gatewayId, targetId) },
+      ];
+    },
+    breadcrumbGroup: TargetBreadcrumbs,
+    closesNavigation: true,
   },
 ];

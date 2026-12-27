@@ -3,7 +3,6 @@ import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Multiselect from '@cloudscape-design/components/multiselect';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -12,11 +11,12 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { EvaluatorsField } from '../../evaluations/EvaluatorsField';
+import { BATCH_EVALUATION_LIMITATION } from '../../evaluations/limitations';
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useStartBatchEvaluation } from '../identity-memory-queries';
 import {
   type BatchEvaluationFormValues,
-  BUILTIN_EVALUATOR_IDS,
   EMPTY_BATCH_EVALUATION_FORM,
   EVALUATORS_CONSTRAINT,
   hasBatchEvaluationFormErrors,
@@ -26,7 +26,6 @@ import {
   validateBatchEvaluationForm,
 } from './batch-evaluation-form';
 
-const EVALUATOR_OPTIONS = BUILTIN_EVALUATOR_IDS.map((id) => ({ value: id, label: id }));
 const LIST_ROWS = 3;
 
 function optional(label: string): ReactNode {
@@ -96,7 +95,7 @@ export function CreateBatchEvaluationPage() {
           <Header
             variant="h1"
             info={<InfoLink topic="Create batch evaluation" />}
-            description="Assess the traces of your agent's sessions with built-in evaluators."
+            description={`Assess the traces of your agent's sessions with built-in and custom evaluators. ${BATCH_EVALUATION_LIMITATION}`}
           >
             Create batch evaluation
           </Header>
@@ -149,25 +148,12 @@ export function CreateBatchEvaluationPage() {
               </Header>
             }
           >
-            <FormField
-              label="Evaluators"
+            <EvaluatorsField
+              value={values.evaluatorIds}
+              onChange={(evaluatorIds) => change({ evaluatorIds })}
               constraintText={EVALUATORS_CONSTRAINT}
               errorText={shownErrors?.evaluatorIds}
-            >
-              <Multiselect
-                selectedOptions={EVALUATOR_OPTIONS.filter((option) =>
-                  values.evaluatorIds.includes(option.value),
-                )}
-                options={EVALUATOR_OPTIONS}
-                placeholder="Choose evaluators"
-                invalid={Boolean(shownErrors?.evaluatorIds)}
-                onChange={({ detail }) =>
-                  change({
-                    evaluatorIds: detail.selectedOptions.map((option) => option.value ?? ''),
-                  })
-                }
-              />
-            </FormField>
+            />
           </Container>
           <Container
             header={

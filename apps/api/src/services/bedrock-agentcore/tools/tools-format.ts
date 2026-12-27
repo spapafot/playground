@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { quoteTopLevelNumbers } from '../shared/exact-json.js';
 
 /** The SDK's Date as an ISO string, or null. */
 export function toIsoString(date: Date | undefined): string | null {
@@ -18,12 +19,8 @@ export function parseS3Uri(uri: string): S3LocationParts {
   return { bucket: path.slice(0, slash), prefix: path.slice(slash + 1) };
 }
 
-/**
- * The configuration bundle timestamps: epoch seconds by the SDK model, sent by the emulator with
- * nine decimals (1795207991.954836130).
- */
-const BUNDLE_TIMESTAMP =
-  /("(?:createdAt|updatedAt|versionCreatedAt)"\s*:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,}\]])/g;
+/** In epoch seconds by the SDK model, sent by the emulator with nine decimals. */
+const BUNDLE_TIMESTAMPS = ['createdAt', 'updatedAt', 'versionCreatedAt'];
 
 /**
  * Quotes the bundle timestamps. When a response holds a document (the components of Get and Get
@@ -33,10 +30,7 @@ const BUNDLE_TIMESTAMP =
  * accepts the same number as a string.
  */
 export function quoteBundleTimestamps(json: string): string {
-  return json.replace(
-    BUNDLE_TIMESTAMP,
-    (_match, prefix: string, seconds: string) => `${prefix}"${seconds}"`,
-  );
+  return quoteTopLevelNumbers(json, BUNDLE_TIMESTAMPS);
 }
 
 interface ResponseWithBody {

@@ -5,26 +5,27 @@ import {
   type Repository,
 } from '@aws-sdk/client-ecr';
 import {
-  CreateRoleCommand,
-  ListRolesCommand,
-  PutRolePolicyCommand,
-  type Role,
+  DeleteRoleCommand,
+  EntityAlreadyExistsException,
+  GetRoleCommand,
+  type IAMClient,
 } from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
+import {
+  createServiceRole as createSharedServiceRole,
+  deletePlaygroundServiceRole,
+  readServicePrincipals,
+  type ServiceRole,
+} from '../../shared/service-role.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
-import { parseS3Uri } from '../tools/tools-format.js';
+import { listHarnesses } from '../harness/harnesses-service.js';
+import { addPermissions, type RolePermissions } from './role-permissions.js';
 
 export const AGENTCORE_SERVICE_PRINCIPAL = 'bedrock-agentcore.amazonaws.com';
 
-/** The inline policy of a new browser execution role. */
-export const RECORDING_WRITE_POLICY_NAME = 'AgentCoreBrowserRecordingWrite';
-
-export interface ServiceRoleDto {
-  name: string;
-  arn: string;
-  servicePrincipals: string[];
-  createdAt: string | null;
-}
+/** Marks the roles that Playground made for AgentCore. */
+const ROLE_DESCRIPTION = 'Created by Playground for Amazon Bedrock AgentCore';
 
 export interface S3BucketDto {
   name: string;
@@ -43,110 +44,67 @@ export interface ContainerImageDto {
   pushedAt: string | null;
 }
 
-interface TrustStatement {
-  Principal?: { Service?: string | string[] } | string;
+/** POST /service-roles: created is false when a role of that name was made here before. */
+export interface CreatedServiceRole {
+  role: ServiceRole;
+  created: boolean;
 }
 
-/** IAM returns trust policies URL-encoded; a policy that cannot be read trusts no service. */
-export function readServicePrincipals(encodedPolicy: string | undefined): string[] {
-  if (!encodedPolicy) return [];
-  try {
-    const policy = JSON.parse(decodeURIComponent(encodedPolicy)) as {
-      Statement?: TrustStatement | TrustStatement[];
-    };
-    const statements = Array.isArray(policy.Statement) ? policy.Statement : [policy.Statement];
-    return statements.flatMap((statement) => {
-      const principal = statement?.Principal;
-      if (typeof principal !== 'object' || principal === null) return [];
-      const service = principal.Service;
-      if (service === undefined) return [];
-      return Array.isArray(service) ? service : [service];
-    });
-  } catch {
-    return [];
-  }
-}
-
-function toServiceRoleDto(role: Role): ServiceRoleDto {
+/**
+ * The role of that name, when Playground made it for AgentCore. A form whose save failed after it
+ * made the role sends the same name again, which must not end in "already exists".
+ */
+async function findOwnServiceRole(iam: IAMClient, roleName: string): Promise<ServiceRole | null> {
+  const { Role: role } = await iam.send(new GetRoleCommand({ RoleName: roleName }));
+  if (role?.Description !== ROLE_DESCRIPTION) return null;
   return {
-    name: role.RoleName ?? '',
+    name: role.RoleName ?? roleName,
     arn: role.Arn ?? '',
     servicePrincipals: readServicePrincipals(role.AssumeRolePolicyDocument),
     createdAt: role.CreateDate?.toISOString() ?? null,
   };
 }
 
-export async function listServiceRoles(context: AgentCoreContext): Promise<ServiceRoleDto[]> {
-  const roles: ServiceRoleDto[] = [];
-  let marker: string | undefined;
-  do {
-    const response = await context.iam().send(new ListRolesCommand({ Marker: marker }));
-    roles.push(...(response.Roles ?? []).map(toServiceRoleDto));
-    marker = response.IsTruncated ? response.Marker : undefined;
-  } while (marker);
-  return roles;
-}
-
 /**
- * Lets a browser's execution role write session recordings under the location. Since release
- * 1.0.1341 the emulator refuses a recording browser whose role lacks s3:PutObject there.
- */
-function recordingWritePolicy(recordingS3Uri: string): string {
-  const { bucket, prefix } = parseS3Uri(recordingS3Uri);
-  return JSON.stringify({
-    Version: '2012-10-17',
-    Statement: [
-      { Effect: 'Allow', Action: 's3:PutObject', Resource: `arn:aws:s3:::${bucket}/${prefix}*` },
-    ],
-  });
-}
-
-export interface ServiceRoleOptions {
-  /** For a browser that records sessions: the role may write under this S3 location. */
-  recordingS3Uri?: string;
-}
-
-/**
- * The console's "Create and use a new service role": a role AgentCore can assume. It carries a
- * permission policy only for what the emulator checks: writing a browser's session recordings.
+ * The console's "Create and use a new service role": a role AgentCore can assume, with the
+ * permissions that the save needs. A role that is used again keeps the permissions it has.
  */
 export async function createServiceRole(
   context: AgentCoreContext,
   roleName: string,
-  options: ServiceRoleOptions = {},
-): Promise<ServiceRoleDto> {
-  const trustPolicy = {
-    Version: '2012-10-17',
-    Statement: [
-      {
-        Effect: 'Allow',
-        Principal: { Service: AGENTCORE_SERVICE_PRINCIPAL },
-        Action: 'sts:AssumeRole',
-      },
-    ],
-  };
-  const response = await context.iam().send(
-    new CreateRoleCommand({
-      RoleName: roleName,
-      AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: 'Created by Playground for Amazon Bedrock AgentCore',
-    }),
-  );
-  if (options.recordingS3Uri) {
-    await context.iam().send(
-      new PutRolePolicyCommand({
-        RoleName: roleName,
-        PolicyName: RECORDING_WRITE_POLICY_NAME,
-        PolicyDocument: recordingWritePolicy(options.recordingS3Uri),
-      }),
+  permissions: RolePermissions,
+  permissionId: string,
+): Promise<CreatedServiceRole> {
+  const iam = context.iam();
+  try {
+    const role = await withRollback(async (onFailure) => {
+      const newRole = await createSharedServiceRole(iam, {
+        roleName,
+        servicePrincipal: AGENTCORE_SERVICE_PRINCIPAL,
+        description: ROLE_DESCRIPTION,
+        policyName: '',
+        statements: [],
+      });
+      onFailure(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
+      const options = { permissionId, isNewRole: true, onFailure };
+      await addPermissions(iam, roleName, permissions, options);
+      return newRole;
+    });
+    return { role, created: true };
+  } catch (error) {
+    if (!(error instanceof EntityAlreadyExistsException)) throw error;
+    const role = await findOwnServiceRole(iam, roleName);
+    if (!role) throw error;
+    await withRollback((onFailure) =>
+      addPermissions(iam, roleName, permissions, { permissionId, isNewRole: false, onFailure }),
     );
+    return { role, created: false };
   }
-  return {
-    name: response.Role?.RoleName ?? roleName,
-    arn: response.Role?.Arn ?? '',
-    servicePrincipals: [AGENTCORE_SERVICE_PRINCIPAL],
-    createdAt: response.Role?.CreateDate?.toISOString() ?? null,
-  };
+}
+
+/** For a form whose save was refused after it made its role. Any other role is kept. */
+export function deleteServiceRole(context: AgentCoreContext, roleName: string): Promise<void> {
+  return deletePlaygroundServiceRole(context.iam(), roleName, ROLE_DESCRIPTION);
 }
 
 export async function listS3Buckets(context: AgentCoreContext): Promise<S3BucketDto[]> {
@@ -203,9 +161,9 @@ export async function listContainerImages(context: AgentCoreContext): Promise<Co
   return images;
 }
 
-/** The dashboard count. */
-export async function countAgentRuntimes(context: AgentCoreContext): Promise<number> {
-  let count = 0;
+/** The dashboard count: the agents deployed from an image or code, and the harnesses. */
+export async function countAgents(context: AgentCoreContext): Promise<number> {
+  let count = (await listHarnesses(context)).length;
   let nextToken: string | undefined;
   do {
     const response = await context.control().send(new ListAgentRuntimesCommand({ nextToken }));

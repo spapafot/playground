@@ -35,6 +35,8 @@ export interface InlineEdit<Item> {
 export interface ResourceTableProps<Item> {
   /** The plural name, for example "Pipes". Labels use it in lower case. */
   title: string;
+  /** What the labels call the resources, for a name that the title in lower case would spoil. */
+  resourceLabel?: string;
   query: ResourceQuery<Item>;
   columnDefinitions: TableProps.ColumnDefinition<Item>[];
   /** Unique per row. */
@@ -82,6 +84,7 @@ function toResourceLabel(title: string): string {
 /** The console's resource list: search, sorting, pages, preferences, refresh and row actions. */
 export function ResourceTable<Item>({
   title,
+  resourceLabel = toResourceLabel(title),
   query,
   columnDefinitions,
   getKey,
@@ -100,7 +103,6 @@ export function ResourceTable<Item>({
   defaultSorting,
   inlineEdit,
 }: ResourceTableProps<Item>) {
-  const resourceLabel = toResourceLabel(title);
   const isFullPage = variant === 'full-page';
   const { data: resources, error, isPending, isFetching, refetch } = query;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);

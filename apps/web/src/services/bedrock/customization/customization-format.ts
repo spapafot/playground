@@ -1,6 +1,7 @@
 import { EMPTY_VALUE } from '../../../config';
 import type { ModelOptions } from '../bedrock-types';
 import type { StatusDisplay } from '../bedrock-format';
+import type { Distillation } from './customization-types';
 export { formatUtcOffset } from '../bedrock-format';
 
 export type { StatusDisplay };
@@ -29,6 +30,11 @@ export function jobStatus(status: string | null): StatusDisplay | null {
   return JOB_STATUSES[status] ?? { type: 'info', label: status };
 }
 
+/** The console calls a running copy "Copying". */
+export function copyJobStatus(status: string | null): StatusDisplay | null {
+  return status === 'InProgress' ? { type: 'in-progress', label: 'Copying' } : jobStatus(status);
+}
+
 /** StopModelCustomizationJob refuses any other status (400 "no longer active"). */
 export function isJobStoppable(status: string | null): boolean {
   return status === 'InProgress';
@@ -40,7 +46,7 @@ export function isJobRunning(status: string | null): boolean {
 }
 
 const CUSTOMIZATION_TYPES: Record<string, string> = {
-  FINE_TUNING: 'Fine-tuning',
+  FINE_TUNING: 'Supervised fine-tuning',
   CONTINUED_PRE_TRAINING: 'Continued pre-training',
   DISTILLATION: 'Distillation',
   REINFORCEMENT_FINE_TUNING: 'Reinforcement fine-tuning',
@@ -90,14 +96,32 @@ export function arnLastSegment(arn: string): string {
 export interface BaseModelLookup {
   /** The catalog name of a base model id, or the id when the catalog lacks it. */
   name: (modelId: string | null) => string;
-  provider: (modelId: string | null) => string;
 }
 
 export function buildBaseModelLookup(options: ModelOptions | undefined): BaseModelLookup {
   const models = new Map((options?.models ?? []).map((model) => [model.modelId, model]));
   return {
     name: (modelId) => (modelId ? (models.get(modelId)?.modelName ?? modelId) : EMPTY_VALUE),
-    provider: (modelId) =>
-      modelId ? (models.get(modelId)?.providerName ?? EMPTY_VALUE) : EMPTY_VALUE,
   };
+}
+
+/** The models that a job or its result names: a distillation job has a teacher and a student. */
+export function sourceModelItems(
+  baseModelLabel: string,
+  { baseModelId, distillation }: { baseModelId: string | null; distillation: Distillation | null },
+  baseModels: BaseModelLookup,
+): { label: string; value: string }[] {
+  if (!distillation) return [{ label: baseModelLabel, value: baseModels.name(baseModelId) }];
+  const { teacherModelIdentifier, maxResponseLength } = distillation;
+  return [
+    {
+      label: 'Teacher model',
+      value: baseModels.name(teacherModelIdentifier && arnLastSegment(teacherModelIdentifier)),
+    },
+    { label: 'Student model', value: baseModels.name(baseModelId) },
+    {
+      label: 'Max response length',
+      value: maxResponseLength === null ? EMPTY_VALUE : String(maxResponseLength),
+    },
+  ];
 }

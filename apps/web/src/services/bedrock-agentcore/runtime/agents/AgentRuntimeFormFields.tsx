@@ -1,5 +1,4 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
-import Autosuggest from '@cloudscape-design/components/autosuggest';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -7,82 +6,38 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useQuery } from '@tanstack/react-query';
 
-import type { ApiError } from '../../../../api/client';
-import { formatDateTime } from '../../../../utils/format';
-import { type ContainerImage, listContainerImages } from '../../agentcore-api';
-import { agentCoreKeys } from '../../agentcore-queries';
+import { CapacityProviderField } from '../../capacity-providers/CapacityProviderField';
+import { AUTHORIZER_OPTIONS, type AuthorizerInput } from '../../components/jwt-authorizer';
+import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
+import { NetworkFields } from '../../components/NetworkFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
 import type { ServerProtocol } from '../runtime-types';
 import {
   type AgentFormErrors,
   type AgentFormValues,
-  CONTAINER_URI_CONSTRAINT,
   type EnvironmentVariableDraft,
   MAX_ENVIRONMENT_VARIABLES,
   NAME_CONSTRAINT,
 } from './agent-form';
+import { AgentSourceFields } from './AgentSourceFields';
 
 interface AgentRuntimeFormFieldsProps {
   values: AgentFormValues;
   /** The errors to show: null until the first submit. */
   errors: AgentFormErrors | null;
   onChange: (changes: Partial<AgentFormValues>) => void;
-  /** False on the update form: an agent keeps its name. */
-  includeName: boolean;
+  /** An agent keeps its name. */
+  isUpdate?: boolean;
   defaultRoleName: string;
 }
 
-function imageDescription(image: ContainerImage): string {
-  return image.pushedAt
-    ? `${image.repositoryName}, pushed ${formatDateTime(image.pushedAt)}`
-    : image.repositoryName;
-}
-
-/** The account's tagged ECR images as suggestions; any other URI can be typed. */
-function ContainerImageField({
-  value,
-  onChange,
-  errorText,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  errorText: string | null | undefined;
-}) {
-  const {
-    data: images,
-    isPending,
-    error,
-  } = useQuery<ContainerImage[], ApiError>({
-    queryKey: agentCoreKeys.containerImages,
-    queryFn: listContainerImages,
-  });
+function optionalLabel(label: string) {
   return (
-    <FormField
-      label="Container image URI"
-      description="The Amazon ECR image the runtime runs. Choose a tagged image from your repositories or enter a URI."
-      constraintText={CONTAINER_URI_CONSTRAINT}
-      errorText={errorText}
-      stretch
-    >
-      <Autosuggest
-        value={value}
-        onChange={({ detail }) => onChange(detail.value)}
-        options={(images ?? []).map((image) => ({
-          value: image.uri,
-          description: imageDescription(image),
-        }))}
-        placeholder="Enter or choose an image URI"
-        enteredTextLabel={(text) => `Use: "${text}"`}
-        empty="No tagged images in Amazon ECR"
-        statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
-        loadingText="Loading images"
-        errorText="The images could not be loaded."
-        invalid={Boolean(errorText)}
-      />
-    </FormField>
+    <>
+      {label} - <i>optional</i>
+    </>
   );
 }
 
@@ -147,19 +102,50 @@ function EnvironmentVariablesEditor({
   );
 }
 
+function SecondsField({
+  label,
+  description,
+  value,
+  errorText,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  value: string;
+  errorText: string | null | undefined;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <FormField
+      label={label}
+      description={description}
+      constraintText="In seconds, 60 or more."
+      errorText={errorText}
+    >
+      <Input
+        type="number"
+        inputMode="numeric"
+        value={value}
+        invalid={Boolean(errorText)}
+        onChange={({ detail }) => onChange(detail.value)}
+      />
+    </FormField>
+  );
+}
+
 /** The containers the deploy and update forms share; built without a capture. */
 export function AgentRuntimeFormFields({
   values,
   errors,
   onChange,
-  includeName,
+  isUpdate = false,
   defaultRoleName,
 }: AgentRuntimeFormFieldsProps) {
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Agent details</Header>}>
         <SpaceBetween size="l">
-          {includeName && (
+          {!isUpdate && (
             <FormField
               label="Agent name"
               constraintText={NAME_CONSTRAINT}
@@ -175,11 +161,7 @@ export function AgentRuntimeFormFields({
             </FormField>
           )}
           <FormField
-            label={
-              <>
-                Description - <i>optional</i>
-              </>
-            }
+            label={optionalLabel('Description')}
             constraintText="Up to 1,200 characters."
             errorText={errors?.description}
             stretch
@@ -194,10 +176,10 @@ export function AgentRuntimeFormFields({
         </SpaceBetween>
       </Container>
       <Container header={<Header variant="h2">Agent source</Header>}>
-        <ContainerImageField
-          value={values.containerUri}
-          onChange={(containerUri) => onChange({ containerUri })}
-          errorText={errors?.containerUri}
+        <AgentSourceFields
+          values={values.source}
+          errors={errors?.source ?? null}
+          onChange={(changes) => onChange({ source: { ...values.source, ...changes } })}
         />
       </Container>
       <Container
@@ -219,19 +201,12 @@ export function AgentRuntimeFormFields({
       </Container>
       <Container header={<Header variant="h2">Network and protocol</Header>}>
         <SpaceBetween size="l">
-          <FormField label="Network mode">
-            <RadioGroup
-              value={values.networkMode}
-              items={[
-                {
-                  value: 'PUBLIC',
-                  label: 'Public',
-                  description: 'The agent runtime reaches the internet and public AWS endpoints.',
-                },
-              ]}
-              onChange={() => onChange({ networkMode: 'PUBLIC' })}
-            />
-          </FormField>
+          <NetworkFields
+            values={values.network}
+            errors={errors?.network ?? null}
+            subject="agent runtime"
+            onChange={(network) => onChange({ network })}
+          />
           <FormField label="Server protocol">
             <RadioGroup
               value={values.serverProtocol}
@@ -243,13 +218,73 @@ export function AgentRuntimeFormFields({
           </FormField>
         </SpaceBetween>
       </Container>
+      <Container header={<Header variant="h2">Inbound Auth</Header>}>
+        <SpaceBetween size="l">
+          <RadioGroup
+            ariaLabel="Inbound Auth"
+            value={values.authorizer.type}
+            items={AUTHORIZER_OPTIONS}
+            onChange={({ detail }) =>
+              onChange({
+                authorizer: {
+                  ...values.authorizer,
+                  type: detail.value as AuthorizerInput['type'],
+                },
+              })
+            }
+          />
+          {values.authorizer.type === 'CUSTOM_JWT' && (
+            <JwtAuthorizerFields
+              values={values.authorizer}
+              errors={errors?.authorizer ?? null}
+              onChange={(changes) => onChange({ authorizer: { ...values.authorizer, ...changes } })}
+            />
+          )}
+        </SpaceBetween>
+      </Container>
+      <Container
+        header={
+          <Header variant="h2" description="How long a session of the agent is kept.">
+            Session lifecycle
+          </Header>
+        }
+      >
+        <SpaceBetween size="l">
+          <SecondsField
+            label="Idle session timeout"
+            description="A session without requests ends after this time."
+            value={values.idleSessionTimeout}
+            errorText={errors?.idleSessionTimeout}
+            onChange={(idleSessionTimeout) => onChange({ idleSessionTimeout })}
+          />
+          <SecondsField
+            label="Maximum lifetime"
+            description="A session ends after this time, also when it is in use."
+            value={values.maxLifetime}
+            errorText={errors?.maxLifetime}
+            onChange={(maxLifetime) => onChange({ maxLifetime })}
+          />
+        </SpaceBetween>
+      </Container>
       <Container
         header={
           <Header
             variant="h2"
-            description="Key-value pairs the agent's container reads at startup."
+            description="The EC2 infrastructure that the agent runs on, instead of the one of AgentCore."
           >
-            Environment variables - <i>optional</i>
+            {optionalLabel('Capacity provider')}
+          </Header>
+        }
+      >
+        <CapacityProviderField
+          value={values.capacityProviderArn}
+          onChange={(capacityProviderArn) => onChange({ capacityProviderArn })}
+        />
+      </Container>
+      <Container
+        header={
+          <Header variant="h2" description="Key-value pairs the agent reads at startup.">
+            {optionalLabel('Environment variables')}
           </Header>
         }
       >

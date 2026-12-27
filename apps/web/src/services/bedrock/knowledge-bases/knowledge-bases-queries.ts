@@ -1,18 +1,22 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput } from '../bedrock-types';
+import type { ModelSelection } from '../components/model-selection';
 import {
   createDataSource,
   createKnowledgeBase,
   deleteDataSource,
   deleteKnowledgeBase,
+  generateResponse,
   getDataSource,
   getKnowledgeBase,
   getKnowledgeBaseTags,
   listDataSources,
   listIngestionJobs,
   listKnowledgeBases,
+  retrieveChunks,
   setKnowledgeBaseTags,
   startIngestionJob,
   stopIngestionJob,
@@ -32,8 +36,10 @@ import type {
   IngestionJob,
   KnowledgeBase,
   KnowledgeBaseSummary,
+  RetrieveInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
+import type { Exchange } from './retrieval-test/exchange';
 
 const AREA = 'knowledge-bases';
 
@@ -162,7 +168,7 @@ export function useDeleteKnowledgeBases() {
 
 export function useSetKnowledgeBaseTags(knowledgeBaseId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setKnowledgeBaseTags(knowledgeBaseId, tags),
+    (input: SaveTagsInput) => setKnowledgeBaseTags(knowledgeBaseId, input),
     () => [knowledgeBasesKeys.tags(knowledgeBaseId)],
   );
 }
@@ -223,4 +229,31 @@ export function useStopIngestionJob() {
       stopIngestionJob(knowledgeBaseId, dataSourceId, ingestionJobId),
     syncKeys,
   );
+}
+
+interface Question extends RetrieveInput {
+  /** Null to retrieve source chunks only. */
+  model: ModelSelection | null;
+  sessionId?: string;
+}
+
+/** Asks a Knowledge Base. It changes nothing, so no query is refreshed. */
+export function useAskKnowledgeBase(knowledgeBaseId: string) {
+  return useMutation<Exchange['answer'], ApiError, Question>({
+    mutationFn: async ({ query, settings, model, sessionId }) => {
+      if (!model) {
+        return {
+          kind: 'chunks',
+          chunks: await retrieveChunks(knowledgeBaseId, { query, settings }),
+        };
+      }
+      const modelArn = model.invocationArn;
+      const input = { query, settings, modelArn, sessionId };
+      return {
+        kind: 'response',
+        modelName: model.model.modelName,
+        response: await generateResponse(knowledgeBaseId, input),
+      };
+    },
+  });
 }

@@ -1,4 +1,5 @@
-import { validateTags, type TagDraft } from '../../../../utils/tags';
+import { type TagDraft } from '../../../../utils/tags';
+import { validateBedrockTags } from '../../components/bedrock-tags';
 import type { ModelSelection } from '../../components/model-selection';
 
 export const MAX_PROFILE_NAME_LENGTH = 50;
@@ -50,7 +51,7 @@ export function validateProfileForm(values: ProfileFormValues): ProfileFormError
     name: validateProfileName(values.name),
     description: validateDescription(values.description),
     model: values.model ? null : 'Select a model.',
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
   };
 }
 

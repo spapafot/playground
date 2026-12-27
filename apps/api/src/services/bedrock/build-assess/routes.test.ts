@@ -1,25 +1,21 @@
 import {
-  BatchDeleteEvaluationJobCommand,
-  BedrockClient,
-  CreateEvaluationJobCommand,
-  GetEvaluationJobCommand,
-  ListEvaluationJobsCommand,
-  StopEvaluationJobCommand,
-  ValidationException,
-} from '@aws-sdk/client-bedrock';
-import {
   BedrockDataAutomationClient,
   ConflictException,
+  CopyBlueprintStageCommand,
   CreateBlueprintCommand,
   CreateBlueprintVersionCommand,
   CreateDataAutomationProjectCommand,
   DeleteBlueprintCommand,
   DeleteDataAutomationProjectCommand,
+  type DocumentExtractionGranularityType,
   GetBlueprintCommand,
   GetDataAutomationProjectCommand,
   ListBlueprintsCommand,
   ListDataAutomationProjectsCommand,
+  ListTagsForResourceCommand,
   ResourceNotFoundException,
+  TagResourceCommand,
+  UntagResourceCommand,
   UpdateBlueprintCommand,
   UpdateDataAutomationProjectCommand,
 } from '@aws-sdk/client-bedrock-data-automation';
@@ -30,7 +26,6 @@ import { createBuildAssessRoutes } from './routes.js';
 import type { StandardOutputSettings } from './standard-output.js';
 
 const dataAutomationMock = mockClient(BedrockDataAutomationClient);
-const bedrockMock = mockClient(BedrockClient);
 const routes = withApiErrors(createBuildAssessRoutes(createTestBedrockContext()));
 
 const ACCOUNT = '000000000000';
@@ -39,10 +34,6 @@ const PROJECT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:data-automation-projec
 const BLUEPRINT_ID = '20225f9a-0000000000000007';
 const BLUEPRINT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:blueprint/${BLUEPRINT_ID}`;
 const OTHER_BLUEPRINT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:blueprint/20980823-0000000000000008`;
-const JOB_ID = '00000cecjnnh';
-const JOB_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:evaluation-job/${JOB_ID}`;
-const ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/lc-bedrock-build-role`;
-const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
 const CREATED_AT = new Date('2026-11-20T19:49:20.614Z');
 const MODIFIED_AT = new Date('2026-11-20T19:49:22.614Z');
 const SCHEMA = JSON.stringify({
@@ -122,7 +113,6 @@ function blueprint(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   dataAutomationMock.reset();
-  bedrockMock.reset();
 });
 
 describe('Bedrock build-assess routes', () => {
@@ -154,6 +144,7 @@ describe('Bedrock build-assess routes', () => {
               stage: 'DEVELOPMENT',
               type: 'ASYNC',
               status: 'COMPLETED',
+              libraryArn: null,
               createdAt: CREATED_AT.toISOString(),
               lastModifiedAt: MODIFIED_AT.toISOString(),
             },
@@ -322,7 +313,7 @@ describe('Bedrock build-assess routes', () => {
       const response = await callRoute(
         routes,
         `/data-automation/projects/${encodeURIComponent(PROJECT_ARN)}`,
-        'PUT',
+        'PATCH',
         {
           description: 'Receipts',
           standardOutput: STANDARD_OUTPUT,
@@ -346,6 +337,183 @@ describe('Bedrock build-assess routes', () => {
         overrideConfiguration: OVERRIDES,
       });
       expect(input).not.toHaveProperty('projectStage');
+    });
+
+    describe('PATCH with the settings the form was opened with', () => {
+      const LOADED_OUTPUT: StandardOutputSettings = {
+        document: {
+          granularity: ['PAGE'],
+          boundingBox: true,
+          generativeSummary: false,
+          textFormats: ['MARKDOWN'],
+          additionalFileFormat: false,
+        },
+        image: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+        video: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+        audio: {
+          extractionCategories: [],
+          speakerLabeling: false,
+          channelLabeling: false,
+          generativeFields: [],
+        },
+      };
+
+      async function patchProject(current: ReturnType<typeof project>, body: unknown) {
+        dataAutomationMock.on(GetDataAutomationProjectCommand).resolves({ project: current });
+        dataAutomationMock
+          .on(UpdateDataAutomationProjectCommand)
+          .resolves({ projectArn: PROJECT_ARN });
+        const response = await callRoute(
+          routes,
+          `/data-automation/projects/${encodeURIComponent(PROJECT_ARN)}`,
+          'PATCH',
+          body,
+        );
+        const [update] = dataAutomationMock.commandCalls(UpdateDataAutomationProjectCommand);
+        return { response, input: update?.args[0].input };
+      }
+
+      function documentOutput(types: DocumentExtractionGranularityType[]) {
+        return {
+          standardOutputConfiguration: {
+            document: {
+              extraction: {
+                granularity: { types },
+                boundingBox: { state: 'ENABLED' as const },
+              },
+              outputFormat: {
+                textFormat: { types: ['MARKDOWN' as const] },
+                additionalFileFormat: { state: 'DISABLED' as const },
+              },
+            },
+          },
+        };
+      }
+
+      it('should refuse a save that would leave a document without granularity', async () => {
+        // Arrange
+        const loaded = {
+          ...LOADED_OUTPUT,
+          document: { ...LOADED_OUTPUT.document, granularity: ['DOCUMENT', 'PAGE'] },
+        };
+
+        // Act: here Document goes, elsewhere Page went
+        const { response, input } = await patchProject(project(documentOutput(['DOCUMENT'])), {
+          standardOutput: {
+            ...loaded,
+            document: { ...loaded.document, granularity: ['PAGE'] },
+          },
+          loaded: { standardOutput: loaded },
+        });
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 409,
+          body: { error: { code: 'ChangedSinceOpened' } },
+        });
+        expect(input).toBeUndefined();
+      });
+
+      it('should keep both entries of a blueprint that is there in two versions', async () => {
+        // Arrange
+        const twice = [
+          { blueprintArn: BLUEPRINT_ARN, blueprintVersion: '1' },
+          { blueprintArn: BLUEPRINT_ARN },
+        ];
+
+        // Act
+        const { input } = await patchProject(
+          project({ customOutputConfiguration: { blueprints: twice } }),
+          {
+            blueprintArns: [BLUEPRINT_ARN, OTHER_BLUEPRINT_ARN],
+            loaded: { blueprintArns: [BLUEPRINT_ARN] },
+          },
+        );
+
+        // Assert
+        expect(input?.customOutputConfiguration?.blueprints).toEqual([
+          ...twice,
+          { blueprintArn: OTHER_BLUEPRINT_ARN },
+        ]);
+      });
+
+      it('should keep the stored settings and the KMS key when only the description changes', async () => {
+        // Arrange
+        const current = project({
+          kmsKeyId: 'lc-key',
+          kmsEncryptionContext: { team: 'lc' },
+          dataAutomationLibraryConfiguration: { libraries: [{ libraryArn: 'lc-library' }] },
+        });
+
+        // Act
+        const { input } = await patchProject(current, { description: 'Receipts' });
+
+        // Assert
+        expect(input).toEqual({
+          projectArn: PROJECT_ARN,
+          projectDescription: 'Receipts',
+          standardOutputConfiguration: current.standardOutputConfiguration,
+          customOutputConfiguration: current.customOutputConfiguration,
+          overrideConfiguration: OVERRIDES,
+          dataAutomationLibraryConfiguration: { libraries: [{ libraryArn: 'lc-library' }] },
+          encryptionConfiguration: {
+            kmsKeyId: 'lc-key',
+            kmsEncryptionContext: { team: 'lc' },
+          },
+        });
+      });
+
+      it('should keep blueprints and output settings that were changed meanwhile', async () => {
+        // Arrange
+        const addedElsewhere = { blueprintArn: OTHER_BLUEPRINT_ARN, blueprintVersion: '2' };
+        const current = project({
+          customOutputConfiguration: {
+            blueprints: [
+              { blueprintArn: BLUEPRINT_ARN, blueprintStage: 'LIVE' as const },
+              addedElsewhere,
+            ],
+          },
+          standardOutputConfiguration: {
+            document: {
+              extraction: {
+                granularity: { types: ['PAGE' as const, 'WORD' as const] },
+                boundingBox: { state: 'ENABLED' as const },
+              },
+              generativeField: { state: 'DISABLED' as const },
+              outputFormat: {
+                textFormat: { types: ['MARKDOWN' as const] },
+                additionalFileFormat: { state: 'DISABLED' as const },
+              },
+            },
+          },
+        });
+
+        // Act
+        const { input } = await patchProject(current, {
+          standardOutput: {
+            ...LOADED_OUTPUT,
+            document: { ...LOADED_OUTPUT.document, generativeSummary: true },
+          },
+          blueprintArns: [],
+          loaded: { standardOutput: LOADED_OUTPUT, blueprintArns: [BLUEPRINT_ARN] },
+        });
+
+        // Assert
+        expect(input?.customOutputConfiguration).toEqual({ blueprints: [addedElsewhere] });
+        expect(input?.standardOutputConfiguration).toEqual({
+          document: {
+            extraction: {
+              granularity: { types: ['PAGE', 'WORD'] },
+              boundingBox: { state: 'ENABLED' },
+            },
+            generativeField: { state: 'ENABLED' },
+            outputFormat: {
+              textFormat: { types: ['MARKDOWN'] },
+              additionalFileFormat: { state: 'DISABLED' },
+            },
+          },
+        });
+      });
     });
 
     it('should add blueprints to a project and keep its configuration', async () => {
@@ -463,9 +631,18 @@ describe('Bedrock build-assess routes', () => {
       });
     });
 
-    it('should get a blueprint with its schema and the latest version from the list', async () => {
+    it('should get a blueprint with both stages and the latest version from the list', async () => {
       // Arrange
-      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+      const development = blueprint({
+        blueprintStage: 'DEVELOPMENT',
+        schema: '{"class":"Draft"}',
+        kmsKeyId: 'lc-key',
+      });
+      dataAutomationMock
+        .on(GetBlueprintCommand)
+        .resolves({ blueprint: development })
+        .on(GetBlueprintCommand, { blueprintStage: 'LIVE' })
+        .resolves({ blueprint: blueprint() });
       dataAutomationMock.on(ListBlueprintsCommand).resolves({
         blueprints: [
           { blueprintArn: BLUEPRINT_ARN, creationTime: CREATED_AT, blueprintVersion: '3' },
@@ -479,7 +656,22 @@ describe('Bedrock build-assess routes', () => {
       );
 
       // Assert
-      expect(response.body).toMatchObject({ blueprint: { schema: SCHEMA, latestVersion: '3' } });
+      expect(response.body).toMatchObject({
+        blueprint: {
+          stage: 'DEVELOPMENT',
+          className: 'Draft',
+          latestVersion: '3',
+          stages: [
+            { stage: 'LIVE', schema: SCHEMA, className: 'Invoice', kmsKeyId: null },
+            {
+              stage: 'DEVELOPMENT',
+              schema: '{"class":"Draft"}',
+              className: 'Draft',
+              kmsKeyId: 'lc-key',
+            },
+          ],
+        },
+      });
       expect(
         dataAutomationMock.commandCalls(ListBlueprintsCommand)[0]?.args[0].input,
       ).toMatchObject({
@@ -502,7 +694,9 @@ describe('Bedrock build-assess routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
-      expect(response.body).toMatchObject({ blueprint: { id: BLUEPRINT_ID, type: 'IMAGE' } });
+      expect(response.body).toMatchObject({
+        blueprint: { id: BLUEPRINT_ID, type: 'IMAGE', stages: [{ stage: 'LIVE', schema: SCHEMA }] },
+      });
       expect(dataAutomationMock.commandCalls(CreateBlueprintCommand)[0]?.args[0].input).toEqual({
         blueprintName: 'lc-bedrock-build-invoice',
         type: 'IMAGE',
@@ -528,7 +722,7 @@ describe('Bedrock build-assess routes', () => {
       expect(dataAutomationMock.commandCalls(CreateBlueprintCommand)).toHaveLength(0);
     });
 
-    it('should update the schema and answer the blueprint', async () => {
+    it('should update the schema of the named stage and answer the blueprint', async () => {
       // Arrange
       dataAutomationMock.on(UpdateBlueprintCommand).resolves({ blueprint: blueprint() });
       dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
@@ -539,15 +733,63 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
         'PUT',
-        { schema: '{"class":"Receipt"}' },
+        { stage: 'DEVELOPMENT', schema: '{"class":"Receipt"}' },
       );
 
       // Assert
       expect(response.status).toBe(200);
+      expect(dataAutomationMock.commandCalls(GetBlueprintCommand)[0]?.args[0].input).toEqual({
+        blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'DEVELOPMENT',
+      });
       expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)[0]?.args[0].input).toEqual({
         blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'DEVELOPMENT',
         schema: '{"class":"Receipt"}',
       });
+    });
+
+    it('should keep the KMS key of a blueprint', async () => {
+      // Arrange
+      dataAutomationMock.on(UpdateBlueprintCommand).resolves({ blueprint: blueprint() });
+      dataAutomationMock.on(GetBlueprintCommand).resolves({
+        blueprint: blueprint({ kmsKeyId: 'lc-key', kmsEncryptionContext: { team: 'lc' } }),
+      });
+      dataAutomationMock.on(ListBlueprintsCommand).resolves({ blueprints: [] });
+
+      // Act
+      await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
+        'PUT',
+        { stage: 'LIVE', schema: '{"class":"Receipt"}', loaded: SCHEMA },
+      );
+
+      // Assert
+      expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)[0]?.args[0].input).toEqual({
+        blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'LIVE',
+        schema: '{"class":"Receipt"}',
+        encryptionConfiguration: { kmsKeyId: 'lc-key', kmsEncryptionContext: { team: 'lc' } },
+      });
+    });
+
+    it('should refuse a schema that was edited from an older one', async () => {
+      // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
+        'PUT',
+        { stage: 'LIVE', schema: '{"class":"Receipt"}', loaded: '{"class":"Older"}' },
+      );
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)).toHaveLength(0);
     });
 
     it('should list the versions newest first and skip a deleted one', async () => {
@@ -595,8 +837,117 @@ describe('Bedrock build-assess routes', () => {
       });
     });
 
+    describe('stage copy', () => {
+      const COPY_PATH = `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/stage-copies`;
+      const LIVE_CONTENT = { schema: SCHEMA, kmsKeyId: null };
+      const DRAFT = blueprint({ blueprintStage: 'DEVELOPMENT', schema: '{"class":"Draft"}' });
+      const DRAFT_CONTENT = { schema: '{"class":"Draft"}', kmsKeyId: null };
+
+      beforeEach(() => {
+        dataAutomationMock.on(CopyBlueprintStageCommand).resolves({});
+        dataAutomationMock.on(ListBlueprintsCommand).resolves({ blueprints: [] });
+        dataAutomationMock
+          .on(GetBlueprintCommand)
+          .resolves({ blueprint: blueprint() })
+          .on(GetBlueprintCommand, { blueprintStage: 'DEVELOPMENT' })
+          .resolves({ blueprint: DRAFT });
+      });
+
+      it('should copy over the stage that the dialog showed', async () => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'DEVELOPMENT',
+          targetStage: 'LIVE',
+          loaded: { source: DRAFT_CONTENT, target: LIVE_CONTENT },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ blueprint: { id: BLUEPRINT_ID } });
+        expect(
+          dataAutomationMock
+            .commandCalls(CopyBlueprintStageCommand)
+            .map((call) => call.args[0].input),
+        ).toEqual([
+          { blueprintArn: BLUEPRINT_ARN, sourceStage: 'DEVELOPMENT', targetStage: 'LIVE' },
+        ]);
+      });
+
+      it('should create a stage that the blueprint does not have', async () => {
+        // Arrange
+        dataAutomationMock
+          .on(GetBlueprintCommand, { blueprintStage: 'DEVELOPMENT' })
+          .rejects(notFound('Blueprint Arn not found.'));
+
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'DEVELOPMENT',
+          loaded: { source: LIVE_CONTENT, target: null },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(1);
+      });
+
+      it.each([
+        ['the target stage was made meanwhile', { source: LIVE_CONTENT, target: null }],
+        [
+          'the KMS key of the target stage changed meanwhile',
+          { source: LIVE_CONTENT, target: { ...DRAFT_CONTENT, kmsKeyId: 'lc-old-key' } },
+        ],
+        [
+          'the source stage changed meanwhile',
+          { source: { ...LIVE_CONTENT, schema: '{"class":"Older"}' }, target: DRAFT_CONTENT },
+        ],
+      ])('should refuse the copy when %s', async (_label, loaded) => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'DEVELOPMENT',
+          loaded,
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(0);
+      });
+
+      it('should refuse to copy a stage to itself', async () => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'LIVE',
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(0);
+      });
+    });
+
+    it('should refuse a version of a stage that is not the one changed last', async () => {
+      // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/versions`,
+        'POST',
+        { stage: 'DEVELOPMENT' },
+      );
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(dataAutomationMock.commandCalls(CreateBlueprintVersionCommand)).toHaveLength(0);
+    });
+
     it('should create a version and answer 201 with its number', async () => {
       // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
       dataAutomationMock
         .on(CreateBlueprintVersionCommand)
         .resolves({ blueprint: blueprint({ blueprintVersion: '1' }) });
@@ -606,6 +957,7 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/versions`,
         'POST',
+        { stage: 'LIVE' },
       );
 
       // Assert
@@ -636,275 +988,40 @@ describe('Bedrock build-assess routes', () => {
     });
   });
 
-  describe('evaluation jobs', () => {
-    const validJob = {
-      jobName: 'lc-bedrock-build-eval',
-      modelIdentifier: NOVA_PRO_ID,
-      taskType: 'QuestionAndAnswer',
-      datasetName: 'Builtin.BoolQ',
-      metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
-      outputS3Uri: 's3://lc-bucket/out/',
-      roleArn: ROLE_ARN,
-    };
-
-    it('should list every page of model evaluations, newest first', async () => {
+  describe('data automation tags', () => {
+    it.each([
+      ['projects', PROJECT_ARN],
+      ['blueprints', BLUEPRINT_ARN],
+    ])('should save only what changed in the tags of %s', async (resource, arn) => {
       // Arrange
-      bedrockMock
-        .on(ListEvaluationJobsCommand)
-        .resolvesOnce({
-          jobSummaries: [
-            {
-              jobArn: JOB_ARN,
-              jobName: 'lc-eval',
-              status: 'Completed',
-              creationTime: CREATED_AT,
-              jobType: 'Automated',
-              evaluationTaskTypes: ['QuestionAndAnswer'],
-              modelIdentifiers: [NOVA_PRO_ID],
-              inferenceConfigSummary: { modelConfigSummary: { bedrockModelIdentifiers: [] } },
-              applicationType: 'ModelEvaluation',
-            },
-          ],
-          nextToken: 'page-2',
-        })
-        .resolvesOnce({ jobSummaries: [] });
+      const path = `/data-automation/${resource}/${encodeURIComponent(arn)}/tags`;
+      dataAutomationMock.on(ListTagsForResourceCommand).resolves({
+        tags: [
+          { key: 'team', value: 'lc' },
+          { key: 'added', value: 'elsewhere' },
+        ],
+      });
+      dataAutomationMock.on(TagResourceCommand).resolves({});
+      dataAutomationMock.on(UntagResourceCommand).resolves({});
 
       // Act
-      const response = await callRoute(routes, '/evaluation-jobs');
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: {
-          evaluationJobs: [
-            {
-              arn: JOB_ARN,
-              id: JOB_ID,
-              name: 'lc-eval',
-              status: 'Completed',
-              jobType: 'Automated',
-              applicationType: 'ModelEvaluation',
-              taskTypes: ['QuestionAndAnswer'],
-              modelIdentifiers: [NOVA_PRO_ID],
-              evaluatorModelIdentifiers: [],
-              createdAt: CREATED_AT.toISOString(),
-            },
-          ],
-        },
-      });
-      const calls = bedrockMock.commandCalls(ListEvaluationJobsCommand);
-      expect(calls.map((call) => call.args[0].input)).toEqual([
-        {
-          applicationTypeEquals: 'ModelEvaluation',
-          sortBy: 'CreationTime',
-          sortOrder: 'Descending',
-          maxResults: 100,
-          nextToken: undefined,
-        },
-        expect.objectContaining({ nextToken: 'page-2' }),
-      ]);
-    });
-
-    it('should create an automatic evaluation with a built-in dataset and answer 201', async () => {
-      // Arrange
-      bedrockMock.on(CreateEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-      bedrockMock.on(GetEvaluationJobCommand).resolves({
-        jobArn: JOB_ARN,
-        jobName: 'lc-bedrock-build-eval',
-        status: 'InProgress',
-        roleArn: ROLE_ARN,
-        jobType: 'Automated',
-        creationTime: CREATED_AT,
-        evaluationConfig: {
-          automated: {
-            datasetMetricConfigs: [
-              {
-                taskType: 'QuestionAndAnswer',
-                dataset: { name: 'Builtin.BoolQ' },
-                metricNames: ['Builtin.Accuracy'],
-              },
-            ],
-          },
-        },
-        inferenceConfig: { models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] },
-        outputDataConfig: { s3Uri: 's3://lc-bucket/out/' },
-      });
-
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs', 'POST', validJob);
-
-      // Assert
-      expect(response.status).toBe(201);
-      expect(response.body).toEqual({
-        evaluationJob: {
-          arn: JOB_ARN,
-          id: JOB_ID,
-          name: 'lc-bedrock-build-eval',
-          description: null,
-          status: 'InProgress',
-          jobType: 'Automated',
-          applicationType: null,
-          roleArn: ROLE_ARN,
-          createdAt: CREATED_AT.toISOString(),
-          lastModifiedAt: null,
-          failureMessages: [],
-          models: [{ modelIdentifier: NOVA_PRO_ID, inferenceParams: null }],
-          datasetMetricConfigs: [
-            {
-              taskType: 'QuestionAndAnswer',
-              datasetName: 'Builtin.BoolQ',
-              datasetS3Uri: null,
-              metricNames: ['Builtin.Accuracy'],
-            },
-          ],
-          evaluatorModelIdentifiers: [],
-          outputS3Uri: 's3://lc-bucket/out/',
-        },
-      });
-      expect(bedrockMock.commandCalls(CreateEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobName: 'lc-bedrock-build-eval',
-        jobDescription: undefined,
-        roleArn: ROLE_ARN,
-        applicationType: 'ModelEvaluation',
-        evaluationConfig: {
-          automated: {
-            datasetMetricConfigs: [
-              {
-                taskType: 'QuestionAndAnswer',
-                dataset: { name: 'Builtin.BoolQ', datasetLocation: undefined },
-                metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
-              },
-            ],
-          },
-        },
-        inferenceConfig: { models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] },
-        outputDataConfig: { s3Uri: 's3://lc-bucket/out/' },
-      });
-      expect(bedrockMock.commandCalls(GetEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifier: JOB_ARN,
-      });
-    });
-
-    it('should send the S3 location of a prompt dataset of your own', async () => {
-      // Arrange
-      bedrockMock.on(CreateEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-      bedrockMock.on(GetEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-
-      // Act
-      await callRoute(routes, '/evaluation-jobs', 'POST', {
-        ...validJob,
-        datasetName: 'my-prompts',
-        datasetS3Uri: 's3://lc-bucket/prompts.jsonl',
+      const read = await callRoute(routes, path);
+      const saved = await callRoute(routes, path, 'PUT', {
+        tags: { stage: 'test' },
+        loaded: { team: 'lc' },
       });
 
       // Assert
-      const input = bedrockMock.commandCalls(CreateEvaluationJobCommand)[0]?.args[0].input;
-      expect(input?.evaluationConfig?.automated?.datasetMetricConfigs?.[0]?.dataset).toEqual({
-        name: 'my-prompts',
-        datasetLocation: { s3Uri: 's3://lc-bucket/prompts.jsonl' },
+      expect(read.body).toEqual({ tags: { team: 'lc', added: 'elsewhere' } });
+      expect(saved.status).toBe(204);
+      expect(dataAutomationMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceARN: arn,
+        tagKeys: ['team'],
       });
-    });
-
-    it.each<[Record<string, unknown>, string]>([
-      [{ jobName: 'LC_Eval' }, 'uppercase letters and an underscore'],
-      [{ jobName: 'lc-eval-' }, 'a trailing hyphen'],
-      [{ jobName: 'a'.repeat(64) }, 'a 64-character name'],
-      [{ taskType: 'Custom' }, 'the Custom task type'],
-      [{ metricNames: [] }, 'no metric'],
-      [{ datasetS3Uri: 'https://lc-bucket/prompts.jsonl' }, 'a dataset that is not an S3 URI'],
-      [{ roleArn: 'lc-role' }, 'a role name instead of an ARN'],
-    ])('should refuse %j (%s)', async (changes) => {
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs', 'POST', {
-        ...validJob,
-        ...changes,
+      expect(dataAutomationMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceARN: arn,
+        tags: [{ key: 'stage', value: 'test' }],
       });
-
-      // Assert
-      expect(response.status).toBe(400);
-      expect(bedrockMock.commandCalls(CreateEvaluationJobCommand)).toHaveLength(0);
-    });
-
-    it('should read the failure messages of a failed job by its URL-encoded ARN', async () => {
-      // Arrange
-      bedrockMock.on(GetEvaluationJobCommand).resolves({
-        jobArn: JOB_ARN,
-        jobName: 'lc-eval',
-        status: 'Failed',
-        failureMessages: ['The provided model identifier is invalid.'],
-      });
-
-      // Act
-      const response = await callRoute(routes, `/evaluation-jobs/${encodeURIComponent(JOB_ARN)}`);
-
-      // Assert
-      expect(response.body).toMatchObject({
-        evaluationJob: {
-          status: 'Failed',
-          failureMessages: ['The provided model identifier is invalid.'],
-        },
-      });
-    });
-
-    it('should stop a job and pass on the 400 for one that already finished', async () => {
-      // Arrange
-      bedrockMock
-        .on(StopEvaluationJobCommand)
-        .resolvesOnce({})
-        .rejectsOnce(
-          new ValidationException({
-            message: `Evaluation job: ${JOB_ARN} is already in a stopped state.`,
-            $metadata: { httpStatusCode: 400 },
-          }),
-        );
-      const path = `/evaluation-jobs/${encodeURIComponent(JOB_ARN)}/stop`;
-
-      // Act
-      const first = await callRoute(routes, path, 'POST');
-      const second = await callRoute(routes, path, 'POST');
-
-      // Assert
-      expect(first).toEqual({ status: 204, body: null });
-      expect(second.status).toBe(400);
-      expect(bedrockMock.commandCalls(StopEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifier: JOB_ARN,
-      });
-    });
-
-    it('should delete finished jobs and report each one the emulator refused', async () => {
-      // Arrange
-      const runningArn = `arn:aws:bedrock:us-east-1:${ACCOUNT}:evaluation-job/00000running`;
-      bedrockMock.on(BatchDeleteEvaluationJobCommand).resolves({
-        evaluationJobs: [{ jobIdentifier: JOB_ID, jobStatus: 'Deleting' }],
-        errors: [{ jobIdentifier: runningArn, code: '400', message: 'The job is in progress.' }],
-      });
-
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs/batch-delete', 'POST', {
-        jobArns: [JOB_ARN, runningArn],
-      });
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: {
-          deleted: [{ arn: JOB_ARN, status: 'Deleting' }],
-          errors: [{ arn: runningArn, code: '400', message: 'The job is in progress.' }],
-        },
-      });
-      expect(bedrockMock.commandCalls(BatchDeleteEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifiers: [JOB_ARN, runningArn],
-      });
-    });
-
-    it('should refuse a delete without jobs', async () => {
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs/batch-delete', 'POST', {
-        jobArns: [],
-      });
-
-      // Assert
-      expect(response.status).toBe(400);
     });
   });
 });

@@ -2,6 +2,7 @@ import type { Breadcrumb, RouteChromeProps } from '../../../types';
 import { toolName } from '../tools-format';
 import {
   useBrowser,
+  useBrowserProfile,
   useCodeInterpreter,
   useConfigurationBundle,
   useGateway,
@@ -21,6 +22,11 @@ function withCrumbText(
 export function BrowserBreadcrumbs({ params, defaultItems, render }: RouteChromeProps<Breadcrumb>) {
   const { data } = useBrowser(params.browserId ?? '');
   return render(withCrumbText(defaultItems, 1, data ? toolName(data) : undefined));
+}
+
+export function ProfileBreadcrumbs({ params, defaultItems, render }: RouteChromeProps<Breadcrumb>) {
+  const { data } = useBrowserProfile(params.profileId ?? '');
+  return render(withCrumbText(defaultItems, 1, data?.name));
 }
 
 export function CodeInterpreterBreadcrumbs({

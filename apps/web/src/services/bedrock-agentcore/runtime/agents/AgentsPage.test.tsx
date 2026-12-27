@@ -14,11 +14,12 @@ import {
 } from '../runtime-test-data';
 
 const PAGE = '/bedrock-agentcore/agents';
+const NO_HARNESSES = { [API.harnesses]: { body: { harnesses: [] } } };
 
 describe('AgentsPage', () => {
-  it('should show the empty state without the harness choice', async () => {
+  it('should show both ways to build a first agent', async () => {
     // Arrange
-    mockApi({ [API.runtimes]: { body: { agentRuntimes: [] } } });
+    mockApi({ ...NO_HARNESSES, [API.runtimes]: { body: { agentRuntimes: [] } } });
 
     // Act
     renderApp(PAGE);
@@ -35,14 +36,18 @@ describe('AgentsPage', () => {
       'href',
       '/bedrock-agentcore/gateways',
     );
-    expect(screen.queryByText('Use a managed harness')).toBeNull();
-    expect(screen.queryByText('Start with harness')).toBeNull();
+    expect(screen.getByText('Use a managed harness')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Start with harness' })).toHaveAttribute(
+      'href',
+      '/bedrock-agentcore/harnesses/create',
+    );
     expect(document.title).toBe('Agents | Amazon Bedrock AgentCore | us-east-1');
   });
 
   it('should list the agent runtimes with their status and version', async () => {
     // Arrange
     mockApi({
+      ...NO_HARNESSES,
       [API.runtimes]: {
         body: {
           agentRuntimes: [
@@ -70,7 +75,7 @@ describe('AgentsPage', () => {
     );
     expect(within(table).getByText('Ready')).toBeInTheDocument();
     expect(within(table).getByText('Creating')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete agent' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Deploy your code' })).toBeEnabled();
   });
 
@@ -79,6 +84,7 @@ describe('AgentsPage', () => {
     const user = userEvent.setup();
     let deleted = false;
     const fetchMock = mockApi({
+      ...NO_HARNESSES,
       [API.runtimes]: () => ({
         body: { agentRuntimes: deleted ? [] : [createSummary()] },
       }),
@@ -92,7 +98,7 @@ describe('AgentsPage', () => {
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${RUNTIME_NAME}` }));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete agent' }));
     const dialog = await screen.findByRole('dialog', { name: `Delete ${RUNTIME_NAME}?` });
 
     // Act
@@ -112,6 +118,7 @@ describe('AgentsPage', () => {
     const user = userEvent.setup();
     let endpointDeleted = false;
     const fetchMock = mockApi({
+      ...NO_HARNESSES,
       [API.runtimes]: { body: { agentRuntimes: [createSummary()] } },
       [API.endpoints(RUNTIME_ID)]: {
         body: { endpoints: [createDefaultEndpoint(), createEndpoint()] },
@@ -133,7 +140,7 @@ describe('AgentsPage', () => {
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${RUNTIME_NAME}` }));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete agent' }));
     const dialog = await screen.findByRole('dialog', { name: `Delete ${RUNTIME_NAME}?` });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -158,6 +165,7 @@ describe('AgentsPage', () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({
+      ...NO_HARNESSES,
       [API.runtimes]: { body: { agentRuntimes: [createSummary()] } },
       [API.endpoints(RUNTIME_ID)]: {
         body: { endpoints: [createDefaultEndpoint(), createEndpoint()] },
@@ -169,7 +177,7 @@ describe('AgentsPage', () => {
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: `Select ${RUNTIME_NAME}` }));
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Delete agent' }));
     const dialog = await screen.findByRole('dialog', { name: `Delete ${RUNTIME_NAME}?` });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
 

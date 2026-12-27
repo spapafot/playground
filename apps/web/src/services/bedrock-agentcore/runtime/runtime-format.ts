@@ -1,7 +1,8 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../../config';
-import type { NetworkMode, ServerProtocol } from './runtime-types';
+import { formatDurationWithUnit } from '../../../utils/duration';
+import type { ServerProtocol } from './runtime-types';
 
 /** The endpoint every agent runtime comes with; it always serves the latest version. */
 export const DEFAULT_ENDPOINT_NAME = 'DEFAULT';
@@ -58,23 +59,28 @@ export function formatServerProtocol(protocol: string | null): string {
   return SERVER_PROTOCOL_OPTIONS.find((option) => option.value === protocol)?.label ?? protocol;
 }
 
-const NETWORK_MODE_LABELS: Record<NetworkMode, string> = { PUBLIC: 'Public' };
+/** The runtimes of an agent that runs code, the latest Python first. */
+export const CODE_RUNTIMES: readonly string[] = [
+  'PYTHON_3_14',
+  'PYTHON_3_13',
+  'PYTHON_3_12',
+  'PYTHON_3_11',
+  'PYTHON_3_10',
+  'NODE_22',
+];
 
-export function formatNetworkMode(mode: string | null): string {
-  if (!mode) return EMPTY_VALUE;
-  return NETWORK_MODE_LABELS[mode as NetworkMode] ?? mode;
-}
-
-/**
- * Every version from the latest down to 1. ListAgentRuntimeVersions is a stub in the emulator,
- * and versions are numbered from 1 without gaps.
- */
-export function versionNumbers(latestVersion: string): string[] {
-  const latest = Number(latestVersion);
-  if (!Number.isInteger(latest) || latest < 1) return [];
-  return Array.from({ length: latest }, (_value, index) => String(latest - index));
+/** "Python 3.13" for PYTHON_3_13. */
+export function formatCodeRuntime(runtime: string): string {
+  const [language = '', ...version] = runtime.split('_');
+  const names: Record<string, string> = { PYTHON: 'Python', NODE: 'Node.js' };
+  return names[language] ? `${names[language]} ${version.join('.')}` : runtime;
 }
 
 export function versionLabel(version: string, latestVersion: string): string {
   return version === latestVersion ? `Version ${version} (latest)` : `Version ${version}`;
+}
+
+/** "15 minutes" for 900. */
+export function formatSeconds(seconds: number | null): string {
+  return seconds === null ? EMPTY_VALUE : formatDurationWithUnit(seconds).toLowerCase();
 }

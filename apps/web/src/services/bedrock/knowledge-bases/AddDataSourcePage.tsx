@@ -7,17 +7,21 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { DataSourceFields } from './DataSourceFields';
-import {
-  defaultDataSourceName,
-  validateResourceName,
-  validateS3Uri,
-} from './knowledge-bases-format';
+import { defaultDataSourceName } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useDataSources, useKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
 import { isMissingResource } from '../bedrock-errors';
+import { hasErrors } from '../components/form-errors';
+import {
+  type DataSourceDraft,
+  initialDataSource,
+  toVectorDataSourceInput,
+  validateDataSource,
+} from './vector/data-source-form';
+import { VectorDataSourceFields } from './vector/VectorDataSourceFields';
 
 function AddDataSourceForm({
   knowledgeBase,
@@ -28,27 +32,37 @@ function AddDataSourceForm({
 }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createDataSource = useCreateDataSource();
-  const [name, setName] = useState(() => defaultDataSourceName(knowledgeBase.name, takenNames));
-  const [s3Uri, setS3Uri] = useState('');
+  const [draft, setDraft] = useState(() =>
+    initialDataSource(defaultDataSourceName(knowledgeBase.name, takenNames)),
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const nameError = validateResourceName(name);
-  const s3UriError = validateS3Uri(s3Uri);
+  const errors = validateDataSource(draft);
+  const shown = hasSubmitted ? errors : null;
+  // A managed Knowledge Base parses and chunks on its own
+  const isManaged = knowledgeBase.type === 'MANAGED';
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBase.id);
+
+  function change(changes: Partial<DataSourceDraft>): void {
+    setDraft((current) => ({ ...current, ...changes }));
+  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (nameError !== null || s3UriError !== null) return;
+    if (hasErrors(errors)) return;
     createDataSource.mutate(
-      { knowledgeBaseId: knowledgeBase.id, input: { name, s3Uri } },
+      {
+        knowledgeBaseId: knowledgeBase.id,
+        input: isManaged
+          ? { name: draft.name, s3Uri: draft.s3Uri }
+          : toVectorDataSourceInput(draft),
+      },
       {
         onSuccess: (dataSource) => {
           notify({ type: 'success', content: `Data source ${dataSource.name} added.` });
           navigate(detailsPath);
         },
-        onError: (error) => reportError(error, 'Failed to add data source'),
       },
     );
   }
@@ -57,6 +71,7 @@ function AddDataSourceForm({
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Add data source</Header>}
+        errorText={createDataSource.error?.message}
         actions={
           <FormActions
             submitLabel="Add data source"
@@ -65,14 +80,18 @@ function AddDataSourceForm({
           />
         }
       >
-        <DataSourceFields
-          name={name}
-          onNameChange={setName}
-          s3Uri={s3Uri}
-          onS3UriChange={setS3Uri}
-          nameError={hasSubmitted ? nameError : null}
-          s3UriError={hasSubmitted ? s3UriError : null}
-        />
+        {isManaged ? (
+          <DataSourceFields
+            name={draft.name}
+            onNameChange={(name) => change({ name })}
+            s3Uri={draft.s3Uri}
+            onS3UriChange={(s3Uri) => change({ s3Uri })}
+            nameError={shown?.name ?? null}
+            s3UriError={shown?.s3Uri ?? null}
+          />
+        ) : (
+          <VectorDataSourceFields value={draft} errors={shown} onChange={change} />
+        )}
       </Form>
     </form>
   );

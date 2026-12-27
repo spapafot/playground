@@ -1,6 +1,8 @@
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { DoubleClickGuard } from './DoubleClickGuard';
+
 interface FormActionsProps {
   /** Label of the primary button, which submits the surrounding form. */
   submitLabel: string;
@@ -21,9 +23,11 @@ export function FormActions({
       <Button variant="link" formAction="none" onClick={onCancel}>
         Cancel
       </Button>
-      <Button variant="primary" loading={isSubmitting} disabled={isSubmitDisabled}>
-        {submitLabel}
-      </Button>
+      <DoubleClickGuard>
+        <Button variant="primary" loading={isSubmitting} disabled={isSubmitDisabled}>
+          {submitLabel}
+        </Button>
+      </DoubleClickGuard>
     </SpaceBetween>
   );
 }

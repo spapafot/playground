@@ -15,6 +15,11 @@ export const safeguardsPaths = {
   createPolicy: `${POLICIES_PATH}/create`,
   policyPattern: `${POLICIES_PATH}/:policyId`,
   editPolicyPattern: `${POLICIES_PATH}/:policyId/edit`,
+  policyTestsPattern: `${POLICIES_PATH}/:policyId/tests`,
+  policyBuildPattern: `${POLICIES_PATH}/:policyId/builds/:buildWorkflowId`,
   policy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}`,
   editPolicy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}/edit`,
+  policyTests: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}/tests`,
+  policyBuild: (policyId: string, buildWorkflowId: string) =>
+    `${POLICIES_PATH}/${pathSegment(policyId)}/builds/${pathSegment(buildWorkflowId)}`,
 } as const;

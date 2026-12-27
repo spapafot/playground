@@ -3,24 +3,33 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
 import {
-  createFineTuningJob,
+  copyCustomModel,
+  createCustomizationJob,
   deleteCustomModel,
   deleteInvocationLogging,
   getCustomizationJob,
   getCustomModel,
+  getDataRetention,
   getInvocationLogging,
   listCustomizationJobs,
   listCustomModels,
   listLogGroups,
+  listModelCopyJobs,
+  saveDataRetention,
   saveInvocationLogging,
   stopCustomizationJob,
 } from './customization-api';
+import {
+  type CustomModelRow,
+  isRowRunning,
+  toCustomModelRows,
+} from './custom-models/custom-model-rows';
 import { isJobRunning } from './customization-format';
 import type {
+  CopyModelInput,
   CustomizationJob,
-  CustomizationJobSummary,
   CustomModel,
-  CustomModelSummary,
+  DataRetention,
   InvocationLogging,
   LogGroup,
 } from './customization-types';
@@ -33,24 +42,28 @@ const RUNNING_REFRESH_MS = 2000;
 
 export const customizationKeys = {
   models: MODELS_KEY,
-  modelList: [...MODELS_KEY, 'list'] as const,
+  modelRows: [...MODELS_KEY, 'rows'] as const,
   model: (arn: string) => bedrockKeys.resource('custom-models', arn),
   jobs: JOBS_KEY,
-  jobList: [...JOBS_KEY, 'list'] as const,
   job: (arn: string) => bedrockKeys.resource('customization-jobs', arn),
   settings: SETTINGS_KEY,
   invocationLogging: [...SETTINGS_KEY, 'invocation-logging'] as const,
+  dataRetention: [...SETTINGS_KEY, 'data-retention'] as const,
   logGroups: [...SETTINGS_KEY, 'log-groups'] as const,
 };
 
-export function useCustomModels(): UseQueryResult<CustomModelSummary[], ApiError> {
-  return useQuery<CustomModelSummary[], ApiError>({
-    queryKey: customizationKeys.modelList,
-    queryFn: listCustomModels,
+/** The jobs come first, so the models hold what every finished job has made. */
+async function listModelRows(): Promise<CustomModelRow[]> {
+  const [jobs, copyJobs] = await Promise.all([listCustomizationJobs(), listModelCopyJobs()]);
+  return toCustomModelRows(await listCustomModels(), jobs, copyJobs);
+}
+
+export function useCustomModelRows(): UseQueryResult<CustomModelRow[], ApiError> {
+  return useQuery<CustomModelRow[], ApiError>({
+    queryKey: customizationKeys.modelRows,
+    queryFn: listModelRows,
     refetchInterval: (query) =>
-      (query.state.data ?? []).some((model) => model.status === 'Creating')
-        ? RUNNING_REFRESH_MS
-        : false,
+      (query.state.data ?? []).some(isRowRunning) ? RUNNING_REFRESH_MS : false,
   });
 }
 
@@ -58,15 +71,6 @@ export function useCustomModel(arn: string): UseQueryResult<CustomModel, ApiErro
   return useQuery<CustomModel, ApiError>({
     queryKey: customizationKeys.model(arn),
     queryFn: () => getCustomModel(arn),
-  });
-}
-
-export function useCustomizationJobs(): UseQueryResult<CustomizationJobSummary[], ApiError> {
-  return useQuery<CustomizationJobSummary[], ApiError>({
-    queryKey: customizationKeys.jobList,
-    queryFn: listCustomizationJobs,
-    refetchInterval: (query) =>
-      (query.state.data ?? []).some((job) => isJobRunning(job.status)) ? RUNNING_REFRESH_MS : false,
   });
 }
 
@@ -80,8 +84,8 @@ export function useCustomizationJob(arn: string): UseQueryResult<CustomizationJo
 }
 
 /** A finished job adds a custom model; a new role shows up in every role picker. */
-export function useCreateFineTuningJob() {
-  return useBedrockMutation(createFineTuningJob, () => [
+export function useCreateCustomizationJob() {
+  return useBedrockMutation(createCustomizationJob, () => [
     JOBS_KEY,
     MODELS_KEY,
     bedrockKeys.serviceRoles,
@@ -89,7 +93,14 @@ export function useCreateFineTuningJob() {
 }
 
 export function useStopCustomizationJob() {
-  return useBedrockMutation(stopCustomizationJob, () => [JOBS_KEY]);
+  return useBedrockMutation(stopCustomizationJob, () => [JOBS_KEY, MODELS_KEY]);
+}
+
+export function useCopyCustomModel(arn: string) {
+  return useBedrockMutation(
+    (input: CopyModelInput) => copyCustomModel(arn, input),
+    () => [MODELS_KEY],
+  );
 }
 
 export function useDeleteCustomModel() {
@@ -105,6 +116,17 @@ export function useInvocationLogging(): UseQueryResult<InvocationLogging | null,
     queryKey: customizationKeys.invocationLogging,
     queryFn: getInvocationLogging,
   });
+}
+
+export function useDataRetention(): UseQueryResult<DataRetention, ApiError> {
+  return useQuery<DataRetention, ApiError>({
+    queryKey: customizationKeys.dataRetention,
+    queryFn: getDataRetention,
+  });
+}
+
+export function useSaveDataRetention() {
+  return useBedrockMutation(saveDataRetention, () => [customizationKeys.dataRetention]);
 }
 
 export function useLogGroups(enabled: boolean): UseQueryResult<LogGroup[], ApiError> {

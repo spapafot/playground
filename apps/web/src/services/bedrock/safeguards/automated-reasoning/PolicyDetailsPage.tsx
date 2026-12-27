@@ -14,7 +14,7 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { ResourceTags } from '../components/ResourceTags';
+import { ResourceTags } from '../../components/ResourceTags';
 import { isBuildRunning } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
 import {
@@ -49,6 +49,14 @@ function PolicyOverview({ policy }: { policy: Policy }) {
               </CopyableValue>
             ) : (
               EMPTY_VALUE
+            ),
+          },
+          {
+            label: 'KMS key',
+            value: policy.kmsKeyArn ? (
+              <CopyableValue label="KMS key" value={policy.kmsKeyArn} />
+            ) : (
+              'AWS owned key'
             ),
           },
           { label: 'Creation time', value: formatDateTime(policy.createdAt) },
@@ -110,7 +118,7 @@ export function PolicyDetailsPage() {
       <SpaceBetween size="l">
         <PolicyOverview policy={policy} />
         <BuildWorkflowsTable policyId={policy.id} builds={builds} />
-        <PolicyDefinitionSection policyId={policy.id} />
+        <PolicyDefinitionSection policy={policy} />
         <PolicyVersionsTable policy={policy} />
         <PolicyTags policyId={policy.id} />
       </SpaceBetween>
@@ -126,6 +134,9 @@ export function PolicyDetailsPage() {
             policy && (
               <SpaceBetween direction="horizontal" size="xs">
                 <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+                <Button onClick={() => navigate(safeguardsPaths.policyTests(policy.id))}>
+                  View tests
+                </Button>
                 <Button
                   variant="primary"
                   onClick={() => navigate(safeguardsPaths.editPolicy(policy.id))}

@@ -2,10 +2,12 @@ import type { FoundationModel, ModelOptions } from '../bedrock-types';
 import { defaultStandardOutput } from './build-assess-format';
 import type {
   Blueprint,
+  BlueprintStageDetails,
   BlueprintSummary,
   BlueprintVersion,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationResult,
   Project,
   ProjectSummary,
 } from './build-assess-types';
@@ -36,6 +38,7 @@ export function createProjectSummary(overrides: Partial<ProjectSummary> = {}): P
     stage: 'LIVE',
     type: 'ASYNC',
     status: 'COMPLETED',
+    libraryArn: null,
     createdAt: '2026-11-20T19:49:20.614Z',
     lastModifiedAt: '2026-11-20T19:49:22.614Z',
     ...overrides,
@@ -70,7 +73,21 @@ export function createBlueprintSummary(
 }
 
 export function createBlueprint(overrides: Partial<Blueprint> = {}): Blueprint {
-  return { ...createBlueprintSummary(), schema: SCHEMA, ...overrides };
+  return { ...createBlueprintSummary(), stages: [createBlueprintStage()], ...overrides };
+}
+
+export function createBlueprintStage(
+  overrides: Partial<BlueprintStageDetails> = {},
+): BlueprintStageDetails {
+  return {
+    stage: 'LIVE',
+    description: 'An invoice',
+    className: 'Invoice',
+    schema: SCHEMA,
+    kmsKeyId: null,
+    lastModifiedAt: '2026-11-20T19:49:20.539Z',
+    ...overrides,
+  };
 }
 
 export function createBlueprintVersion(
@@ -99,6 +116,8 @@ export function createJobSummary(
     applicationType: 'ModelEvaluation',
     taskTypes: ['QuestionAndAnswer'],
     modelIdentifiers: [NOVA_PRO_ID],
+    knowledgeBaseIds: [],
+    ownResponsesNames: [],
     evaluatorModelIdentifiers: [],
     createdAt: '2026-11-20T19:50:47.867Z',
     ...overrides,
@@ -127,8 +146,47 @@ export function createJob(overrides: Partial<EvaluationJob> = {}): EvaluationJob
         metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
       },
     ],
+    knowledgeBase: null,
+    ownResponsesName: null,
     evaluatorModelIdentifiers: [],
+    customMetrics: [],
+    customMetricsEvaluatorModelIdentifier: null,
     outputS3Uri: 's3://lc-bucket/results/',
+    kmsKeyArn: null,
+    ...overrides,
+  };
+}
+
+export function createResult(overrides: Partial<EvaluationResult> = {}): EvaluationResult {
+  return {
+    modelIdentifier: NOVA_PRO_ID,
+    taskType: 'QuestionAndAnswer',
+    datasetName: 'Builtin.BoolQ',
+    recordCount: 1,
+    responseCount: 1,
+    unreadableCount: 0,
+    metrics: [
+      { metricName: 'Builtin.Accuracy', average: 0.25, scoredCount: 1, unscoredMessage: null },
+      {
+        metricName: 'Builtin.Robustness',
+        average: null,
+        scoredCount: 0,
+        unscoredMessage: 'No robustness is computed.',
+      },
+    ],
+    records: [
+      {
+        prompt: 'Is the sky blue?',
+        referenceResponse: 'yes',
+        category: 'nature',
+        response: 'It is.',
+        scores: [
+          { metricName: 'Builtin.Accuracy', score: 0.25, message: null },
+          { metricName: 'Builtin.Robustness', score: null, message: 'No robustness is computed.' },
+        ],
+        error: null,
+      },
+    ],
     ...overrides,
   };
 }
@@ -173,8 +231,58 @@ export const API = {
   blueprints: '/api/bedrock/data-automation/blueprints',
   blueprint: (arn: string) => `/api/bedrock/data-automation/blueprints/${encode(arn)}`,
   jobs: '/api/bedrock/evaluation-jobs',
+  knowledgeBases: '/api/bedrock/knowledge-bases',
+  modelJobs: '/api/bedrock/evaluation-jobs?applicationType=ModelEvaluation',
+  ragJobs: '/api/bedrock/evaluation-jobs?applicationType=RagEvaluation',
   job: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}`,
+  jobTags: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/tags`,
+  jobReport: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/report`,
 };
+
+export const KNOWLEDGE_BASE_ID = 'LCKB123456';
+
+export const KNOWLEDGE_BASES_BODY = {
+  knowledgeBases: [
+    {
+      id: KNOWLEDGE_BASE_ID,
+      name: 'lc-docs',
+      description: null,
+      status: 'ACTIVE',
+      type: 'MANAGED',
+      updatedAt: null,
+      createdAt: null,
+      arn: null,
+      dataSourceCount: 0,
+      lastSyncedAt: null,
+      lastSyncWarningCount: null,
+    },
+  ],
+};
+
+/** What every create form of an evaluation asks the API for. */
+export function createEvaluationRoutes() {
+  return {
+    [API.modelOptions]: { body: MODEL_OPTIONS },
+    [API.buckets]: { body: { buckets: [{ name: 'lc-bucket', createdAt: null }] } },
+    [`POST ${API.serviceRoles}`]: {
+      status: 201,
+      body: {
+        role: {
+          name: 'lc-eval-role',
+          arn: ROLE_ARN,
+          servicePrincipals: ['bedrock.amazonaws.com'],
+          createdAt: null,
+        },
+      },
+    },
+    [`POST ${API.jobs}`]: {
+      status: 201,
+      body: { evaluationJob: createJob({ status: 'InProgress' }) },
+    },
+    [API.job(JOB_ARN)]: { body: { evaluationJob: createJob() } },
+    [API.jobReport(JOB_ARN)]: { body: { report: { results: [] } } },
+  };
+}
 
 export const PAGES = {
   dataAutomation: '/bedrock/data-automation',

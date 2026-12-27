@@ -1,10 +1,11 @@
-import { OAUTH_VENDOR_LABELS } from '../identity-memory-format';
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
+import { formatVendor, OAUTH_VENDOR_LABELS } from '../identity-memory-format';
 import {
-  OAUTH_VENDORS,
   type CreateOAuthClientInput,
+  OAUTH_VENDORS,
   type OAuthClient,
-  type OAuthClientConfigInput,
   type OAuthVendor,
+  type UpdateOAuthClientInput,
 } from '../identity-memory-types';
 
 const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -21,7 +22,8 @@ export type DiscoveryType = 'url' | 'metadata';
 
 export interface OAuthClientFormValues {
   name: string;
-  vendor: OAuthVendor;
+  /** An OAuthVendor, or the other vendor of a stored client. */
+  vendor: string;
   clientId: string;
   clientSecret: string;
   tenantId: string;
@@ -52,6 +54,29 @@ export const EMPTY_OAUTH_CLIENT_FORM: OAuthClientFormValues = {
   tokenEndpoint: '',
 };
 
+/** A client that was made elsewhere can have a vendor that the form does not offer. */
+export function vendorOptions(storedVendor: string | null) {
+  if (!storedVendor || isOAuthVendor(storedVendor)) return VENDOR_OPTIONS;
+  return [...VENDOR_OPTIONS, { value: storedVendor, label: formatVendor(storedVendor) }];
+}
+
+const OTHER_SETTING_LABELS: Record<string, string> = {
+  onBehalfOfTokenExchangeConfig: 'token exchange',
+  tokenRefreshConfig: 'token refresh',
+  clientAuthenticationMethod: 'client authentication method',
+  privateKeyJwtConfig: 'private key JWT',
+  privateEndpoint: 'private endpoint',
+  privateEndpointOverrides: 'private endpoint overrides',
+  certificateConfigurations: 'certificates',
+  responseTypes: 'response types',
+  tokenEndpointAuthMethods: 'token endpoint authentication methods',
+};
+
+/** "token exchange, certificates". */
+export function formatOtherSettings(settings: readonly string[]): string {
+  return settings.map((setting) => OTHER_SETTING_LABELS[setting] ?? setting).join(', ');
+}
+
 function isOAuthVendor(vendor: string | null): vendor is OAuthVendor {
   return OAUTH_VENDORS.some((candidate) => candidate === vendor);
 }
@@ -62,9 +87,9 @@ function tenantFromDiscoveryUrl(url: string | null): string {
   return match?.[1] && match[1] !== 'common' ? match[1] : '';
 }
 
-/** The edit form starts from what Get returns; the secret must be entered again. */
+/** The edit form starts from what Get returns, which is all but the secret. */
 export function formValuesFromClient(client: OAuthClient): OAuthClientFormValues {
-  const vendor = isOAuthVendor(client.vendor) ? client.vendor : 'CustomOauth2';
+  const vendor = client.vendor ?? 'CustomOauth2';
   const metadata = client.authorizationServerMetadata;
   return {
     ...EMPTY_OAUTH_CLIENT_FORM,
@@ -87,15 +112,26 @@ function urlError(value: string, label: string): string | undefined {
     : 'Enter a URL that starts with https:// or http://.';
 }
 
-export function validateOAuthClientForm(values: OAuthClientFormValues): OAuthClientFormErrors {
+/** Whether a save of the edit form can leave the secret out. */
+export function keepsClientSecret(client: OAuthClient, values: OAuthClientFormValues): boolean {
+  return !client.needsClientSecret && values.vendor === client.vendor;
+}
+
+/** `opened` is the client of the edit form. What it does without, a save can leave out too. */
+export function validateOAuthClientForm(
+  values: OAuthClientFormValues,
+  opened: OAuthClient | null = null,
+): OAuthClientFormErrors {
+  const needsSecret = !opened || !keepsClientSecret(opened, values);
+  const needsClientId = !opened || opened.clientId !== null || opened.vendor !== values.vendor;
   const errors: OAuthClientFormErrors = {};
   if (!values.name) errors.name = 'Enter a name.';
   else if (!NAME_PATTERN.test(values.name)) errors.name = NAME_CONSTRAINT;
-  if (!values.clientId.trim()) errors.clientId = 'Enter the client ID.';
+  if (needsClientId && !values.clientId.trim()) errors.clientId = 'Enter the client ID.';
   else if (values.clientId.length > MAX_CLIENT_ID_LENGTH) {
     errors.clientId = `Use at most ${MAX_CLIENT_ID_LENGTH} characters.`;
   }
-  if (!values.clientSecret) errors.clientSecret = 'Enter the client secret.';
+  if (needsSecret && !values.clientSecret) errors.clientSecret = 'Enter the client secret.';
   if (values.vendor !== 'CustomOauth2') return errors;
   if (values.discoveryType === 'url') {
     errors.discoveryUrl = urlError(values.discoveryUrl, 'discovery URL');
@@ -111,12 +147,12 @@ export function hasOAuthClientFormErrors(errors: OAuthClientFormErrors): boolean
   return Object.values(errors).some(Boolean);
 }
 
-export function toOAuthClientConfigInput(values: OAuthClientFormValues): OAuthClientConfigInput {
-  const input: OAuthClientConfigInput = {
-    vendor: values.vendor,
-    clientId: values.clientId.trim(),
-    clientSecret: values.clientSecret,
-  };
+type ProviderInput = Omit<UpdateOAuthClientInput, 'loaded'>;
+
+function toProviderInput(values: OAuthClientFormValues): ProviderInput {
+  const input: ProviderInput = { vendor: values.vendor };
+  if (values.clientId.trim()) input.clientId = values.clientId.trim();
+  if (values.clientSecret) input.clientSecret = values.clientSecret;
   if (values.vendor === 'MicrosoftOauth2' && values.tenantId.trim()) {
     input.tenantId = values.tenantId.trim();
   }
@@ -133,6 +169,59 @@ export function toOAuthClientConfigInput(values: OAuthClientFormValues): OAuthCl
   return input;
 }
 
+export function toUpdateOAuthClientInput(
+  opened: OAuthClient,
+  values: OAuthClientFormValues,
+): UpdateOAuthClientInput {
+  return { ...toProviderInput(values), loaded: { updatedAt: opened.updatedAt } };
+}
+
 export function toCreateOAuthClientInput(values: OAuthClientFormValues): CreateOAuthClientInput {
-  return { name: values.name, ...toOAuthClientConfigInput(values) };
+  return {
+    ...toProviderInput(values),
+    name: values.name,
+    vendor: values.vendor as OAuthVendor,
+    clientId: values.clientId.trim(),
+    clientSecret: values.clientSecret,
+  };
+}
+
+/**
+ * A save sends the whole client, so all its fields are one unit: after a change elsewhere they
+ * stay as the user sees them once one of them was changed.
+ */
+const CLIENT_FIELDS = [
+  [
+    'vendor',
+    'clientId',
+    'clientSecret',
+    'tenantId',
+    'discoveryType',
+    'discoveryUrl',
+    'issuer',
+    'authorizationEndpoint',
+    'tokenEndpoint',
+  ],
+] as const satisfies readonly (readonly (keyof OAuthClientFormValues)[])[];
+
+export function reapplyOAuthClientEdits(
+  opened: OAuthClientFormValues,
+  current: OAuthClientFormValues,
+  reopened: OAuthClientFormValues,
+): OAuthClientFormValues {
+  return reapplyFields(opened, current, reopened, CLIENT_FIELDS);
+}
+
+/** Every value that a save replaces, but for the secret, which nobody can read. */
+export function describeOAuthClient(values: OAuthClientFormValues): FieldTexts {
+  const client = { Provider: formatVendor(values.vendor), 'Client ID': values.clientId };
+  if (values.vendor === 'MicrosoftOauth2') return { ...client, 'Tenant ID': values.tenantId };
+  if (values.vendor !== 'CustomOauth2') return client;
+  if (values.discoveryType === 'url') return { ...client, 'Discovery URL': values.discoveryUrl };
+  return {
+    ...client,
+    Issuer: values.issuer,
+    'Authorization endpoint': values.authorizationEndpoint,
+    'Token endpoint': values.tokenEndpoint,
+  };
 }

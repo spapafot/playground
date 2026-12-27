@@ -4,11 +4,15 @@ Amazon Bedrock AgentCore (Wave 4), built after Bedrock (`bedrock.md`). Labels ar
 
 This file holds the shared chrome, the side navigation, the routes, the scope and the emulator behaviour. Each area's screens are in their own file:
 
-| Area            | Spec                           | Screens                                                                            |
-| --------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| runtime         | `agentcore-runtime.md`         | Overview, Agents (agent runtimes and endpoints)                                    |
-| tools           | `agentcore-tools.md`           | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles |
-| identity-memory | `agentcore-identity-memory.md` | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations                           |
+| Area               | Spec                              | Screens                                                                             |
+| ------------------ | --------------------------------- | ----------------------------------------------------------------------------------- |
+| runtime            | `agentcore-runtime.md`            | Overview, Agents (agent runtimes, endpoints, test page)                             |
+| harness            | `agentcore-harness.md`            | Harnesses, Playground                                                               |
+| tools              | `agentcore-tools.md`              | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles  |
+| identity-memory    | `agentcore-identity-memory.md`    | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations page and batch evaluations |
+| evaluations        | `agentcore-evaluations.md`        | Evaluation configurations, custom evaluators                                        |
+| policy             | `agentcore-policy.md`             | Policy engines, policies, the gateways that use them                                |
+| capacity-providers | `agentcore-capacity-providers.md` | Capacity providers, the agents that use them                                        |
 
 ## Captures
 
@@ -53,63 +57,62 @@ Feature states, not permission gaps: Observability is not enabled and Insights s
 
 Captured verbatim: title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Connections**: Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth, Payments; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps Overview, Agents; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
+Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
 
 ## Scope
 
-| Console item                                                                  | Why it is left out                                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Playground, harness agents ("Start with harness")                             | `ListHarnesses` and `InvokeAgentRuntime` are stubs (501): a harness could be created but never listed, and nothing can be invoked.                                                                                          |
-| Observability                                                                 | Feature state (not enabled); the emulator has no insights operations.                                                                                                                                                       |
-| Payments                                                                      | `ListPaymentManagers`, `ListPaymentConnectors` and `ListPaymentCredentialProviders` are stubs.                                                                                                                              |
-| Policy                                                                        | `ListPolicyEngines` and `ListPolicies` are stubs.                                                                                                                                                                           |
-| Optimizations                                                                 | Insights: no operations. Recommendations: `ListRecommendations` is a stub. A/B tests: `CreateAbTest` works but needs an online evaluation configuration, which the emulator can create but neither list nor delete (stubs). |
-| Registry                                                                      | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                                                    |
-| Evaluations: Evaluation configurations and Evaluators tabs                    | `ListOnlineEvaluationConfigs` and `ListEvaluators` are stubs.                                                                                                                                                               |
-| Outbound Auth: API key providers                                              | Create, get, update and delete work, but `ListApiKeyCredentialProviders` is a stub.                                                                                                                                         |
-| Code Interpreter: custom code interpreters                                    | Create, get and delete work, but `ListCodeInterpreters` is a stub; only the built-in `aws.codeinterpreter.v1` is shown (GetCodeInterpreter).                                                                                |
-| Agent runtime versions, browser and code interpreter sessions, memory records | List operations are stubs.                                                                                                                                                                                                  |
+| Console item                               | Why it is left out                                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Observability                              | Feature state (not enabled); the insights operations of the emulator are stubs.                                                                                                                  |
+| Payments                                   | `ListPaymentManagers`, `ListPaymentConnectors` and `ListPaymentCredentialProviders` are stubs.                                                                                                   |
+| Optimizations                              | Insights are stubs. The lists of A/B tests and recommendations answer, but the area is not built.                                                                                                |
+| Registry                                   | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                         |
+| Code Interpreter: custom code interpreters | Create, get and delete work, but `ListCodeInterpreters` is a stub and no other call names them (`agentcore-tools.md`). Only the built-in `aws.codeinterpreter.v1` is shown (GetCodeInterpreter). |
+| Harness endpoints                          | `ListHarnessEndpoints` is a stub.                                                                                                                                                                |
+| Generation of policies from text           | Every generation ends as failed (`agentcore-policy.md`).                                                                                                                                         |
 
 ## Playground routes
 
-| Route                                 | Page                                         | Area            |
-| ------------------------------------- | -------------------------------------------- | --------------- |
-| `/bedrock-agentcore/overview`         | Overview                                     | runtime         |
-| `/bedrock-agentcore/agents`           | Agents                                       | runtime         |
-| `/bedrock-agentcore/browser`          | Browser (`?tab=` for Browser profiles)       | tools           |
-| `/bedrock-agentcore/code-interpreter` | Code Interpreter                             | tools           |
-| `/bedrock-agentcore/gateways`         | Gateways (`?tab=` for Configuration bundles) | tools           |
-| `/bedrock-agentcore/outbound-auth`    | Outbound Auth                                | identity-memory |
-| `/bedrock-agentcore/memory`           | Memory                                       | identity-memory |
-| `/bedrock-agentcore/knowledge-bases`  | Knowledge Bases (KB)                         | identity-memory |
-| `/bedrock-agentcore/evaluations`      | Evaluations                                  | identity-memory |
+| Route                                     | Page                                                               | Area                         |
+| ----------------------------------------- | ------------------------------------------------------------------ | ---------------------------- |
+| `/bedrock-agentcore/overview`             | Overview                                                           | runtime                      |
+| `/bedrock-agentcore/agents`               | Agents                                                             | runtime                      |
+| `/bedrock-agentcore/harnesses/playground` | Playground                                                         | harness                      |
+| `/bedrock-agentcore/browser`              | Browser (`?tab=` for Browser profiles)                             | tools                        |
+| `/bedrock-agentcore/code-interpreter`     | Code Interpreter                                                   | tools                        |
+| `/bedrock-agentcore/gateways`             | Gateways (`?tab=` for Configuration bundles)                       | tools                        |
+| `/bedrock-agentcore/outbound-auth`        | Outbound Auth                                                      | identity-memory              |
+| `/bedrock-agentcore/memory`               | Memory                                                             | identity-memory              |
+| `/bedrock-agentcore/knowledge-bases`      | Knowledge Bases (KB)                                               | identity-memory              |
+| `/bedrock-agentcore/evaluations`          | Evaluations (`?tab=` for evaluation configurations and evaluators) | identity-memory, evaluations |
+| `/bedrock-agentcore/policy`               | Policy                                                             | policy                       |
+| `/bedrock-agentcore/capacity-providers`   | Capacity providers                                                 | capacity-providers           |
 
 ## Emulator behaviour
 
-Release 1.0.533 (commit `ec5f6fb`).
+### Source scan (release 1.0.1341)
 
-### Source scan (2026-11-20)
-
-| Crate                                   | Operations | Stubs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bedrock-agentcore-control`             | 171        | 61, among them ListCodeInterpreters, ListApiKeyCredentialProviders, ListEvaluators, ListOnlineEvaluationConfigs, ListPolicyEngines, ListPolicies, the payment lists, ListHarnesses, ListHarnessEndpoints, ListRegistries, ListAgentRuntimeVersions, ListConfigurationBundleVersions, ListGatewayRules, ListGatewayRateLimits, ListDatasetExamples, Tag/Untag/ListTagsForResource, UpdateCapacityProvider, UpdateConfigurationBundle, UpdateOnlineEvaluationConfig, DeleteOnlineEvaluationConfig, DeleteDataset, DeleteCapacityProvider, every evaluator and registry write |
-| `bedrock-agentcore` (data plane)        | 65         | 24, among them InvokeAgentRuntime, ListBrowserSessions, ListCodeInterpreterSessions, ListMemoryRecords, RetrieveMemoryRecords, the recommendation and payment operations                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `agentregistry`, `agentregistrycontrol` | 3, 15      | 0, 2 (ListRegistries, UpdateRegistry)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Crate                            | Operations | Stubs                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bedrock-agentcore-control`      | 175        | 24: ListCodeInterpreters, ListHarnessEndpoints, the three payment lists and RotatePaymentConnectorCredentials, ListPolicyGenerations with its summaries and assets, ListPolicyEngineSummaries, ResetTokenVaultKeyMaterial, three operations of the insight stores, and all of the registries except CreateRegistry and GetRegistry |
+| `bedrock-agentcore` (data plane) | 82         | 14: the insights, the generation of datasets, payment instruments and ProcessPayment, InvokeWebSearch, SaveBrowserSessionProfile, SearchRegistryRecords, DeleteCapacityProviderSession                                                                                                                                             |
 
 ### Read-only probe (2026-11-20)
 
-Every list is empty. The built-in browser `aws.browser.v1` (`READY`, network mode PUBLIC) is listed by `ListBrowsers`; the built-in code interpreter `aws.codeinterpreter.v1` (`READY`, SANDBOX) answers `GetCodeInterpreter` only. The token vault `default` uses a service-managed key.
+Every list is empty in a new emulator. The built-in browser `aws.browser.v1` (`READY`, network mode PUBLIC) is listed by `ListBrowsers`; the built-in code interpreter `aws.codeinterpreter.v1` (`READY`, SANDBOX) answers `GetCodeInterpreter` only. The token vault `default` uses a service-managed key.
 
-### Write probe (2026-11-20, AWS CLI)
+### Write probe (2026-11-20, AWS CLI, release 1.0.533)
 
-Resources were named `lc_agentcore_*` (runtimes, browsers, code interpreters, memories, bundles, harnesses: their names allow letters, digits and `_`) or `lc-agentcore-*` (gateways and targets) and deleted, except one online evaluation configuration and one dataset, which the emulator cannot delete (stubs). Duplicate names answer 409 `ConflictException`; missing resources 404.
+The area specs hold what later releases changed.
+
+Resources were named `lc_agentcore_*` (runtimes, browsers, code interpreters, memories, bundles, harnesses: their names allow letters, digits and `_`) or `lc-agentcore-*` (gateways and targets) and deleted. Duplicate names answer 409 `ConflictException`; missing resources 404.
 
 - **Agent runtimes:** create needs a name, an artifact (container URI) and a role ARN; `CREATING` > `READY`. A `DEFAULT` endpoint comes with it. Update needs the artifact and role again (`UPDATING` > `READY`, a new version; Get with `agentRuntimeVersion` works). Endpoints: create (name, optional version and description), get, update and delete work (`CREATING` > `READY`). Deleting a runtime that still has added endpoints answers 409.
 - **Browser:** create needs a name and a network configuration (recording and execution role optional); `READY` at once; delete answers `DELETED`. Browser profiles: create (name, description) `READY`, get, list, delete (`DELETING`). Sessions start, get and stop on the built-in browser.
 - **Code interpreter:** create (name, network configuration, optional role) `READY`, get and delete work; list is a stub.
 - **Gateways:** create needs a name, a role ARN and an authorizer type (CUSTOM_JWT needs its authorizer configuration); protocol MCP; `CREATING` > `READY`; update needs name, role, protocol and authorizer again. Targets need a name and a target configuration (Lambda, OpenAPI, MCP server; some need credential provider configurations); a target can end `FAILED`; Synchronize works (`SYNCHRONIZING`). A gateway with targets cannot be deleted (400) until they are.
-- **Configuration bundles:** create needs a name and components; get, get version and delete work; update and the version list are stubs.
+- **Configuration bundles:** create needs a name and components; get, get version, list versions, update and delete work.
 - **Outbound Auth:** OAuth2 credential providers (built-in vendors and custom) create `READY`, get, list, update and delete work; client secrets go to Secrets Manager. Workload identities create, list, get, update and delete work. Token vault get and set CMK work.
 - **Memory:** create needs a name and an event expiry (strategies optional); `CREATING` > `ACTIVE`; update (description, expiry, add, modify and delete strategies) `UPDATING` > `ACTIVE`; delete `DELETING`. Events, sessions and actors work on the data plane.
 - **Batch evaluations:** start needs a name and a data source configuration (evaluators optional); `PENDING` > `COMPLETED`; stop `STOPPING` > `STOPPED` (a finished one answers 409); delete.
-- **Capacity providers:** not in the AWS CLI 2.35.15. Left out on the source scan (update and delete are stubs), so not probed.
+- **Tags:** agent runtimes, gateways, memories, custom browsers, browser profiles, configuration bundles, policy engines and workload identities take tags. Evaluators, evaluation configurations and capacity providers answer 400.

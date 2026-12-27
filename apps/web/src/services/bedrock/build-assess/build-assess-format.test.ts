@@ -4,11 +4,9 @@ import {
   formatEvaluationType,
   formatGmtDateTime,
   isEvaluationJobDeletable,
-  metricOptionsFor,
   toModelId,
 } from './build-assess-format';
 import { formatSchema, validateSchema } from './data-automation/blueprint-form';
-import { initialEvaluationValues, withTaskType } from './evaluations/evaluation-form';
 
 describe('build-assess formatting', () => {
   it('should format a creation time in GMT', () => {
@@ -48,24 +46,6 @@ describe('build-assess formatting', () => {
 
     // Assert
     expect(modelId).toBe('amazon.nova-pro-v1:0');
-  });
-});
-
-describe('evaluation form', () => {
-  it('should drop toxicity and pick the dataset of text classification', () => {
-    // Arrange
-    const values = initialEvaluationValues('role');
-
-    // Act
-    const next = withTaskType(values, 'Classification');
-
-    // Assert
-    expect(next.metricNames).toEqual(['Builtin.Accuracy', 'Builtin.Robustness']);
-    expect(next.builtInDataset).toBe('Builtin.WomensEcommerceClothingReviews');
-    expect(metricOptionsFor('Classification').map((option) => option.label)).toEqual([
-      'Accuracy',
-      'Robustness',
-    ]);
   });
 });
 

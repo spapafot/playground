@@ -19,6 +19,11 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
 import { agentCorePaths } from '../../agentcore-paths';
+import { DeleteHarnessModal } from '../../harness/DeleteHarnessModal';
+import { harnessPaths } from '../../harness/harness-paths';
+import { useHarnesses } from '../../harness/harness-queries';
+import type { HarnessSummary } from '../../harness/harness-types';
+import { HarnessesTable } from '../../harness/HarnessesTable';
 import { RuntimeStatus } from '../components/RuntimeStatus';
 import { runtimePaths } from '../runtime-paths';
 import { useAgentRuntimes } from '../runtime-queries';
@@ -33,17 +38,14 @@ const PAGINATION_LABELS = {
   pageLabel: (pageNumber: number) => `Page ${pageNumber}`,
 };
 // The capture's card width: two cards side by side from the xs breakpoint
-const CARD_GRID = [{ colspan: { default: 12, xs: 6 } }];
+const CARD_WIDTH = { colspan: { default: 12, xs: 6 } };
 
 function matchesAgent(agent: AgentRuntimeSummary, filteringText: string): boolean {
   const text = filteringText.trim().toLowerCase();
   return [agent.name, agent.id].some((value) => value.toLowerCase().includes(text));
 }
 
-/**
- * The capture's empty state without "Use a managed harness": ListHarnesses is a stub, so a
- * harness agent could be created but never listed.
- */
+/** The capture's empty state. */
 function NoAgents() {
   return (
     <Container
@@ -54,7 +56,16 @@ function NoAgents() {
       }
     >
       <SpaceBetween size="l">
-        <Grid gridDefinition={CARD_GRID}>
+        <Grid gridDefinition={[CARD_WIDTH, CARD_WIDTH]}>
+          <Container fitHeight>
+            <SpaceBetween size="s">
+              <Box variant="h3">Use a managed harness</Box>
+              <Box variant="p" color="text-body-secondary">
+                Pick a model, write a prompt, and add tools. The harness runs the agent loop.
+              </Box>
+              <RouterLink href={harnessPaths.createHarness}>Start with harness</RouterLink>
+            </SpaceBetween>
+          </Container>
           <Container fitHeight>
             <SpaceBetween size="s">
               <Box variant="h3">Bring your own code</Box>
@@ -93,6 +104,7 @@ function AgentRuntimesTable({
     useCollection(agents, {
       filtering: {
         filteringFunction: matchesAgent,
+        empty: <EmptyState title="No agent runtimes" description="You deployed no agents." />,
         noMatch: (
           <EmptyState
             title="No matches"
@@ -159,6 +171,7 @@ function AgentRuntimesTable({
                   onClick={onRefresh}
                 />
                 <Button
+                  ariaLabel="Delete agent"
                   disabled={!selectedAgent || selectedAgent.status === 'DELETING'}
                   onClick={() => selectedAgent && onDelete(selectedAgent)}
                 >
@@ -194,30 +207,42 @@ function AgentRuntimesTable({
   );
 }
 
+/** The harnesses and the agents deployed from code: two kinds of agents with their own tables. */
 export function AgentsPage() {
-  const { data: agents, error, isPending, isFetching, refetch } = useAgentRuntimes();
+  const runtimes = useAgentRuntimes();
+  const harnesses = useHarnesses();
   // Kept here, because the table goes away with its last agent before the dialog is done
   const [deletingAgent, setDeletingAgent] = useState<AgentRuntimeSummary | null>(null);
+  const [deletingHarness, setDeletingHarness] = useState<HarnessSummary | null>(null);
 
   function renderContent() {
+    const error = runtimes.error ?? harnesses.error;
     if (error) {
       return (
         <ResourceErrorAlert
           error={error}
           resourceLabel={RESOURCE_LABEL}
-          onRetry={() => void refetch()}
+          onRetry={() => void Promise.all([runtimes.refetch(), harnesses.refetch()])}
         />
       );
     }
-    if (isPending || !agents) return <LoadingState text="Loading agents" />;
-    if (agents.length === 0) return <NoAgents />;
+    if (!runtimes.data || !harnesses.data) return <LoadingState text="Loading agents" />;
+    if (runtimes.data.length + harnesses.data.length === 0) return <NoAgents />;
     return (
-      <AgentRuntimesTable
-        agents={agents}
-        isFetching={isFetching}
-        onRefresh={() => void refetch()}
-        onDelete={setDeletingAgent}
-      />
+      <SpaceBetween size="l">
+        <HarnessesTable
+          harnesses={harnesses.data}
+          isFetching={harnesses.isFetching}
+          onRefresh={() => void harnesses.refetch()}
+          onDelete={setDeletingHarness}
+        />
+        <AgentRuntimesTable
+          agents={runtimes.data}
+          isFetching={runtimes.isFetching}
+          onRefresh={() => void runtimes.refetch()}
+          onDelete={setDeletingAgent}
+        />
+      </SpaceBetween>
     );
   }
 
@@ -229,6 +254,13 @@ export function AgentsPage() {
           agent={deletingAgent}
           onDismiss={() => setDeletingAgent(null)}
           onDeleted={() => setDeletingAgent(null)}
+        />
+      )}
+      {deletingHarness && (
+        <DeleteHarnessModal
+          harness={deletingHarness}
+          onDismiss={() => setDeletingHarness(null)}
+          onDeleted={() => setDeletingHarness(null)}
         />
       )}
     </ContentLayout>

@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
@@ -17,8 +16,12 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { ResourceTags } from '../../components/ResourceTags';
+import { GatewayPolicyEngineSection } from '../../policy/GatewayPolicyEngineSection';
 import { StatusCell } from '../components/StatusCell';
-import { formatAuthorizer, formatList, isSettling } from '../tools-format';
+import { StatusReasons } from '../components/StatusReasons';
+import { isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
@@ -40,13 +43,7 @@ function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
     { label: 'Inbound Auth', value: formatAuthorizer(gateway.authorizerType) },
     { label: 'Service role', value: gateway.roleArn ?? EMPTY_VALUE },
   ];
-  if (gateway.jwt) {
-    items.push(
-      { label: 'Discovery URL', value: gateway.jwt.discoveryUrl },
-      { label: 'Allowed audiences', value: formatList(gateway.jwt.allowedAudiences) },
-      { label: 'Allowed clients', value: formatList(gateway.jwt.allowedClients) },
-    );
-  }
+  if (gateway.jwt) items.push(...jwtAuthorizerItems(gateway.jwt));
   items.push(
     { label: 'Created', value: formatDateTime(gateway.createdAt) },
     { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },
@@ -82,15 +79,15 @@ export function GatewayDetailsPage() {
     if (isPending || !gateway) return <LoadingState text="Loading gateway" />;
     return (
       <SpaceBetween size="l">
-        {gateway.statusReasons.length > 0 && (
-          <Alert type="warning" header="Status reasons">
-            {gateway.statusReasons.join(' ')}
-          </Alert>
-        )}
+        <StatusReasons status={gateway.status} reasons={gateway.statusReasons} />
         <Container header={<Header variant="h2">Gateway details</Header>}>
           <KeyValuePairs columns={3} items={gatewayItems(gateway)} />
         </Container>
+        {gateway.policyEngine && (
+          <GatewayPolicyEngineSection gateway={gateway} policyEngine={gateway.policyEngine} />
+        )}
         <TargetsTable gatewayId={gateway.id} disabled={busy} />
+        <ResourceTags arn={gateway.arn} resourceType="gateway" />
       </SpaceBetween>
     );
   }

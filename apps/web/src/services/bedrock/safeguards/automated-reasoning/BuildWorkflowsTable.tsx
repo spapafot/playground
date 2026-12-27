@@ -9,33 +9,50 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { buildStatus, buildTypeLabel, canCancelBuild } from '../safeguards-format';
+import { safeguardsPaths } from '../safeguards-paths';
 import { useCancelBuildWorkflow } from '../safeguards-queries';
 import type { BuildWorkflow } from '../safeguards-types';
 import { StartBuildModal } from './StartBuildModal';
 
-const COLUMNS: TableProps.ColumnDefinition<BuildWorkflow>[] = [
-  { id: 'id', header: 'Build workflow ID', cell: (workflow) => workflow.id, isRowHeader: true },
-  { id: 'type', header: 'Type', cell: (workflow) => buildTypeLabel(workflow.type) },
-  { id: 'document', header: 'Document', cell: (workflow) => workflow.documentName ?? EMPTY_VALUE },
-  {
-    id: 'status',
-    header: 'Status',
-    cell: (workflow) => {
-      const status = buildStatus(workflow.status);
-      return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
+function columnsOf(policyId: string): TableProps.ColumnDefinition<BuildWorkflow>[] {
+  return [
+    {
+      id: 'id',
+      header: 'Build workflow ID',
+      cell: (workflow) => (
+        <RouterLink href={safeguardsPaths.policyBuild(policyId, workflow.id)}>
+          {workflow.id}
+        </RouterLink>
+      ),
+      isRowHeader: true,
     },
-  },
-  { id: 'createdAt', header: 'Created', cell: (workflow) => formatDateTime(workflow.createdAt) },
-  {
-    id: 'updatedAt',
-    header: 'Last updated',
-    cell: (workflow) => formatDateTime(workflow.updatedAt),
-  },
-];
+    { id: 'type', header: 'Type', cell: (workflow) => buildTypeLabel(workflow.type) },
+    {
+      id: 'document',
+      header: 'Document',
+      cell: (workflow) => workflow.documentName ?? EMPTY_VALUE,
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (workflow) => {
+        const status = buildStatus(workflow.status);
+        return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
+      },
+    },
+    { id: 'createdAt', header: 'Created', cell: (workflow) => formatDateTime(workflow.createdAt) },
+    {
+      id: 'updatedAt',
+      header: 'Last updated',
+      cell: (workflow) => formatDateTime(workflow.updatedAt),
+    },
+  ];
+}
 
 interface BuildWorkflowsTableProps {
   policyId: string;
@@ -75,7 +92,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
     <>
       <Table
         items={builds.data ?? []}
-        columnDefinitions={COLUMNS}
+        columnDefinitions={columnsOf(policyId)}
         loading={builds.isPending}
         loadingText="Loading build workflows"
         selectionType="single"

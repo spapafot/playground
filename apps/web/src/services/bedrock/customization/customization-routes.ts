@@ -16,6 +16,9 @@ const CustomModelsPage = lazy(async () => ({
 const CreateFineTuningJobPage = lazy(async () => ({
   default: (await import('./custom-models/CreateFineTuningJobPage')).CreateFineTuningJobPage,
 }));
+const CreateDistillationJobPage = lazy(async () => ({
+  default: (await import('./custom-models/CreateDistillationJobPage')).CreateDistillationJobPage,
+}));
 const CustomModelDetailPage = lazy(async () => ({
   default: (await import('./custom-models/CustomModelDetailPage')).CustomModelDetailPage,
 }));
@@ -27,12 +30,22 @@ const SettingsPage = lazy(async () => ({
 }));
 
 const CUSTOM_MODELS_TITLE = 'Custom models';
-const CREATE_JOB_TITLE = 'Create fine-tuning job';
 const MODELS_CRUMB: Breadcrumb = { text: CUSTOM_MODELS_TITLE, href: bedrockPaths.customModels };
-const JOBS_CRUMB: Breadcrumb = {
-  text: CUSTOM_MODELS_TITLE,
-  href: customizationPaths.customModels('jobs'),
-};
+
+/** The forms' static paths come before the pages of a model and a job. */
+function createJobRoute(
+  title: string,
+  path: string,
+  component: ServiceRoute['component'],
+): ServiceRoute {
+  return {
+    path,
+    component,
+    pageTitle: () => title,
+    breadcrumbs: () => [MODELS_CRUMB, { text: title, href: path }],
+    closesNavigation: true,
+  };
+}
 
 function modelArn(params: RouteParams): string {
   return params.modelArn ?? '';
@@ -44,7 +57,7 @@ function jobArn(params: RouteParams): string {
 
 /**
  * Custom models (models and jobs) and Settings. Detail pages show the ARN's last segment until
- * the resource has loaded; the crumb then names it. The form's static path comes first.
+ * the resource has loaded; the crumb then names it.
  */
 export const customizationRoutes: ServiceRoute[] = [
   bedrockPageRoute({
@@ -52,16 +65,16 @@ export const customizationRoutes: ServiceRoute[] = [
     component: CustomModelsPage,
     title: CUSTOM_MODELS_TITLE,
   }),
-  {
-    path: customizationPaths.createFineTuningJob,
-    component: CreateFineTuningJobPage,
-    pageTitle: () => CREATE_JOB_TITLE,
-    breadcrumbs: () => [
-      MODELS_CRUMB,
-      { text: CREATE_JOB_TITLE, href: customizationPaths.createFineTuningJob },
-    ],
-    closesNavigation: true,
-  },
+  createJobRoute(
+    'Create Fine-tuning job',
+    customizationPaths.createFineTuningJob,
+    CreateFineTuningJobPage,
+  ),
+  createJobRoute(
+    'Create Distillation job',
+    customizationPaths.createDistillationJob,
+    CreateDistillationJobPage,
+  ),
   {
     path: customizationPaths.modelPattern,
     component: CustomModelDetailPage,
@@ -77,7 +90,7 @@ export const customizationRoutes: ServiceRoute[] = [
     component: CustomizationJobDetailPage,
     pageTitle: (params) => arnLastSegment(jobArn(params)),
     breadcrumbs: (params) => [
-      JOBS_CRUMB,
+      MODELS_CRUMB,
       { text: arnLastSegment(jobArn(params)), href: customizationPaths.job(jobArn(params)) },
     ],
     breadcrumbGroup: CustomizationJobBreadcrumbs,

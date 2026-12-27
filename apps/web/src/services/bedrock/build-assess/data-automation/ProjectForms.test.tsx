@@ -1,8 +1,9 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { defaultStandardOutput } from '../build-assess-format';
 import {
   API,
@@ -13,6 +14,7 @@ import {
   PHOTO_BLUEPRINT_ARN,
   PROJECT_ARN,
 } from '../build-assess-test-data';
+import type { StandardOutputSettings } from '../build-assess-types';
 
 const BLUEPRINTS = [
   createBlueprintSummary(),
@@ -131,7 +133,7 @@ describe('EditProjectPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [API.project(PROJECT_ARN)]: (request) =>
-        request.method === 'PUT'
+        request.method === 'PATCH'
           ? { body: { project: createProject({ description: 'Receipts' }) } }
           : { body: { project: createProject() } },
       [API.blueprints]: { body: { blueprints: BLUEPRINTS } },
@@ -149,8 +151,140 @@ describe('EditProjectPage', () => {
 
     // Assert
     expect(await screen.findByText('Project lc-invoices updated.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', API.project(PROJECT_ARN))).toEqual([
-      { description: 'Receipts', standardOutput: defaultStandardOutput(), blueprintArns: [] },
+    expect(getRequestBodies(fetchMock, 'PATCH', API.project(PROJECT_ARN))).toEqual([
+      {
+        description: 'Receipts',
+        blueprintArns: [],
+        loaded: { standardOutput: defaultStandardOutput(), blueprintArns: [BLUEPRINT_ARN] },
+      },
     ]);
+  });
+
+  it('should save on the second try when no granularity would have been left', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const output = defaultStandardOutput();
+    const withGranularity = (granularity: StandardOutputSettings['document']['granularity']) => ({
+      ...output,
+      document: { ...output.document, granularity },
+    });
+    const elsewhere = {
+      ...withGranularity(['DOCUMENT']),
+      image: { ...output.image, boundingBox: true },
+    };
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${API.project(PROJECT_ARN)}`,
+        save: `PATCH ${API.project(PROJECT_ARN)}`,
+        before: {
+          project: createProject({ standardOutput: withGranularity(['DOCUMENT', 'PAGE']) }),
+        },
+        after: { project: createProject({ standardOutput: elsewhere }) },
+        saved: { body: { project: createProject() } },
+      }),
+      [API.blueprints]: { body: { blueprints: BLUEPRINTS } },
+    });
+    renderApp(`${PAGES.project(PROJECT_ARN)}/edit`);
+    await user.click(await screen.findByRole('checkbox', { name: /^Document/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(/^Granularity: Document, Output format: Markdown$/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the other settings still go with the state that the form was opened with
+    expect(await screen.findByText('Project lc-invoices updated.')).toBeVisible();
+    const [, second] = getRequestBodies(fetchMock, 'PATCH', API.project(PROJECT_ARN));
+    expect(second).toMatchObject({
+      standardOutput: withGranularity(['PAGE']),
+      loaded: { standardOutput: withGranularity(['DOCUMENT']) },
+    });
+  });
+
+  it('should list a blueprint once that the project holds in two versions', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const logError = vi.spyOn(console, 'error');
+    const [blueprint] = createProject().blueprints;
+    const project = createProject({ blueprints: [{ ...blueprint!, version: '1' }, blueprint!] });
+    const fetchMock = mockApi({
+      [API.project(PROJECT_ARN)]: { body: { project } },
+      [API.blueprints]: { body: { blueprints: BLUEPRINTS } },
+    });
+    renderApp(`${PAGES.project(PROJECT_ARN)}/edit`);
+    expect(await screen.findAllByRole('button', { name: 'Remove lc-invoice' })).toHaveLength(1);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Blueprints/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-photo/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Project lc-invoices updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.project(PROJECT_ARN))).toMatchObject([
+      {
+        blueprintArns: [BLUEPRINT_ARN, PHOTO_BLUEPRINT_ARN],
+        loaded: { blueprintArns: [BLUEPRINT_ARN] },
+      },
+    ]);
+    expect(await screen.findByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('should save a description of a project without document output', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const standardOutput = defaultStandardOutput();
+    const project = createProject({
+      standardOutput: {
+        ...standardOutput,
+        document: { ...standardOutput.document, granularity: [], textFormats: [] },
+      },
+    });
+    const fetchMock = mockApi({
+      [API.project(PROJECT_ARN)]: { body: { project } },
+      [API.blueprints]: { body: { blueprints: BLUEPRINTS } },
+    });
+    renderApp(`${PAGES.project(PROJECT_ARN)}/edit`);
+    const description = await screen.findByRole('textbox', { name: /Project description/ });
+    await user.clear(description);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Project lc-invoices updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.project(PROJECT_ARN))).toEqual([
+      {
+        description: '',
+        loaded: { standardOutput: project.standardOutput, blueprintArns: [BLUEPRINT_ARN] },
+      },
+    ]);
+  });
+
+  it('should show a refused save above the buttons and keep the typed values', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`GET ${API.project(PROJECT_ARN)}`]: { body: { project: createProject() } },
+      [`PATCH ${API.project(PROJECT_ARN)}`]: {
+        status: 409,
+        body: errorBody('ConflictException', 'The project is being updated.'),
+      },
+      [API.blueprints]: { body: { blueprints: BLUEPRINTS } },
+    });
+    renderApp(`${PAGES.project(PROJECT_ARN)}/edit`);
+    const description = await screen.findByRole('textbox', { name: /Project description/ });
+    await user.clear(description);
+    await user.type(description, 'Receipts');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('The project is being updated.')).toBeInTheDocument();
+    expect(description).toHaveValue('Receipts');
   });
 });

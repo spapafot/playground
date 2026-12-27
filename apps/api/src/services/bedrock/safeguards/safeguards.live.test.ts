@@ -1,11 +1,24 @@
+import {
+  CreateGuardrailCommand,
+  type CreateGuardrailCommandInput,
+  GetGuardrailCommand,
+} from '@aws-sdk/client-bedrock';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   BuildWorkflowDto,
   PolicyDefinitionDto,
   PolicyDto,
   PolicySummaryDto,
 } from './automated-reasoning-service.js';
+import type { BuildResultsDto, SourceDocumentDto } from './automated-reasoning-results-service.js';
+import type { AnnotationSetDto } from './policy-annotations-service.js';
+import type { PolicyTestDto, PolicyTestsDto } from './policy-tests-service.js';
 import type {
   ApplyGuardrailResultDto,
   GuardrailDto,
@@ -23,6 +36,7 @@ const POLICIES_API = '/api/bedrock/automated-reasoning-policies';
 const app = liveApp();
 const createdGuardrails: string[] = [];
 const createdPolicies: string[] = [];
+const createdKeys: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
   return app.request(path, {
@@ -111,6 +125,49 @@ const POLICY_DEFINITION = {
   ],
 };
 
+/** A guardrail with every setting that Playground's form does not show. */
+function hiddenSettingsGuardrail(name: string, kmsKeyId: string): CreateGuardrailCommandInput {
+  return {
+    name,
+    blockedInputMessaging: 'Blocked.',
+    blockedOutputsMessaging: 'Blocked.',
+    kmsKeyId,
+    crossRegionConfig: { guardrailProfileIdentifier: 'us.guardrail.v1:0' },
+    contentPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
+      filtersConfig: [
+        {
+          type: 'VIOLENCE',
+          inputStrength: 'HIGH',
+          outputStrength: 'LOW',
+          inputModalities: ['TEXT', 'IMAGE'],
+          outputModalities: ['TEXT'],
+          inputAction: 'NONE',
+          outputEnabled: false,
+        },
+      ],
+    },
+    topicPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
+      topicsConfig: [
+        { name: 'Investing', definition: 'Advice.', type: 'DENY', inputAction: 'NONE' },
+      ],
+    },
+    wordPolicyConfig: {
+      wordsConfig: [{ text: 'zanzibar', inputAction: 'NONE' }],
+      managedWordListsConfig: [{ type: 'PROFANITY', outputEnabled: false }],
+    },
+    sensitiveInformationPolicyConfig: {
+      piiEntitiesConfig: [{ type: 'EMAIL', action: 'ANONYMIZE', inputAction: 'BLOCK' }],
+      regexesConfig: [{ name: 'order', pattern: 'ORD', action: 'BLOCK', outputEnabled: false }],
+    },
+    contextualGroundingPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
+      filtersConfig: [{ type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false }],
+    },
+  };
+}
+
 afterAll(async () => {
   for (const id of createdGuardrails) {
     await app.request(`${GUARDRAILS_API}/${id}`, { method: 'DELETE' });
@@ -118,6 +175,7 @@ afterAll(async () => {
   for (const id of createdPolicies) {
     await app.request(`${POLICIES_API}/${id}?force=true`, { method: 'DELETE' });
   }
+  for (const keyId of createdKeys) await deleteLiveKmsKey(app, keyId);
 }, TEST_TIMEOUT_MS);
 
 describeLive('Bedrock guardrails against the emulator', () => {
@@ -160,8 +218,14 @@ describeLive('Bedrock guardrails against the emulator', () => {
       const { tags } = await readJson<{ tags: Record<string, string> }>(
         `${GUARDRAILS_API}/${created.id}/tags`,
       );
-      const updateResponse = await sendJson(`${GUARDRAILS_API}/${created.id}`, 'PUT', {
+      const updateResponse = await sendJson(`${GUARDRAILS_API}/${created.id}`, 'PATCH', {
         name: `${name}-2`,
+        description: '',
+        contentFilters: [],
+        deniedTopics: [],
+        profanityFilter: false,
+        piiEntities: [],
+        regexes: [],
         blockedInputMessaging: 'Blocked.',
         blockedOutputsMessaging: 'Blocked.',
         words: ['zanzibar'],
@@ -252,6 +316,112 @@ describeLive('Bedrock guardrails against the emulator', () => {
     TEST_TIMEOUT_MS,
   );
 
+  it(
+    'should store the tiers, the guardrail profile and the KMS key, and take them away again',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+      const standardTiers = {
+        guardrailProfileId: 'us.guardrail.v1:0',
+        contentFilters: 'STANDARD',
+        deniedTopics: 'STANDARD',
+        contextualGrounding: 'STANDARD',
+      };
+      const classicTiers = {
+        guardrailProfileId: null,
+        contentFilters: 'CLASSIC',
+        deniedTopics: 'CLASSIC',
+        contextualGrounding: 'CLASSIC',
+      };
+
+      // Act
+      const created = await createGuardrail({
+        ...guardrailBody(uniqueName(NAME_PREFIX)),
+        contextualGrounding: { groundingThreshold: 0.7 },
+        tiers: standardTiers,
+        kmsKeyArn,
+      });
+      const path = `${GUARDRAILS_API}/${created.id}`;
+      const updated = await sendJson(path, 'PATCH', {
+        tiers: classicTiers,
+        kmsKeyArn: null,
+        loaded: { tiers: standardTiers, kmsKeyArn },
+      });
+      const stale = await sendJson(path, 'PATCH', {
+        tiers: standardTiers,
+        loaded: { tiers: standardTiers },
+      });
+
+      // Assert
+      expect(created).toMatchObject({ tiers: standardTiers, kmsKeyArn });
+      expect(updated.status).toBe(200);
+      const { guardrail } = (await updated.json()) as { guardrail: GuardrailDto };
+      expect(guardrail).toEqual({
+        ...created,
+        tiers: classicTiers,
+        kmsKeyArn: null,
+        updatedAt: guardrail.updatedAt,
+      });
+      expect(stale.status).toBe(409);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the settings that no form shows when one word changes',
+    async () => {
+      // Arrange
+      const client = createLiveBedrockContext().bedrock();
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const { guardrailId = '' } = await client.send(
+        new CreateGuardrailCommand(hiddenSettingsGuardrail(uniqueName(NAME_PREFIX), keyId)),
+      );
+      createdGuardrails.push(guardrailId);
+      const read = () => client.send(new GetGuardrailCommand({ guardrailIdentifier: guardrailId }));
+      const before = await read();
+      const shown = await app.request(`${GUARDRAILS_API}/${guardrailId}`);
+      const { guardrail } = (await shown.json()) as { guardrail: GuardrailDto };
+
+      // Act
+      const response = await sendJson(`${GUARDRAILS_API}/${guardrailId}`, 'PATCH', {
+        words: ['zanzibar', 'gobbledygook'],
+        loaded: { words: ['zanzibar'] },
+      });
+      const stale = await sendJson(`${GUARDRAILS_API}/${guardrailId}`, 'PATCH', {
+        words: [],
+        loaded: { words: ['zanzibar'] },
+      });
+      const after = await read();
+
+      // Assert
+      expect(guardrail.limitedChecks).toEqual([
+        { list: 'contentFilters', entry: 'VIOLENCE', prompts: 'NONE', responses: 'OFF' },
+        { list: 'deniedTopics', entry: 'Investing', prompts: 'NONE', responses: null },
+        { list: 'words', entry: 'zanzibar', prompts: 'NONE', responses: null },
+        { list: 'profanityFilter', entry: 'PROFANITY', prompts: null, responses: 'OFF' },
+        { list: 'piiEntities', entry: 'EMAIL', prompts: 'BLOCK', responses: null },
+        { list: 'regexes', entry: 'order', prompts: null, responses: 'OFF' },
+        { list: 'contextualGrounding', entry: 'GROUNDING', prompts: null, responses: 'OFF' },
+      ]);
+      expect(response.status).toBe(200);
+      expect(stale.status).toBe(409);
+      const [storedWord] = before.wordPolicy?.words ?? [];
+      expect(after).toEqual({
+        ...before,
+        wordPolicy: {
+          ...before.wordPolicy,
+          words: [storedWord, expect.objectContaining({ text: 'gobbledygook' })],
+        },
+        updatedAt: after.updatedAt,
+        $metadata: after.$metadata,
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it('should answer 409 for a duplicate name and 404 for a missing guardrail', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
@@ -270,6 +440,19 @@ describeLive('Bedrock guardrails against the emulator', () => {
     expect(badVersion.status).toBe(400);
   });
 });
+
+async function runBuild(policyId: string, input: object): Promise<BuildWorkflowDto> {
+  const buildsApi = `${POLICIES_API}/${policyId}/build-workflows`;
+  const response = await sendJson(buildsApi, 'POST', input);
+  expect(response.status).toBe(201);
+  const { buildWorkflow } = (await response.json()) as { buildWorkflow: BuildWorkflowDto };
+  const finished = await poll(
+    () => readJson<{ buildWorkflow: BuildWorkflowDto }>(`${buildsApi}/${buildWorkflow.id}`),
+    (body) => FINISHED_BUILD_STATUSES.has(body.buildWorkflow.status),
+  );
+  expect(finished.buildWorkflow.status).toBe('COMPLETED');
+  return finished.buildWorkflow;
+}
 
 describeLive('Bedrock Automated Reasoning policies against the emulator', () => {
   it(
@@ -291,13 +474,11 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const buildResponse = await sendJson(
         `${POLICIES_API}/${created.id}/build-workflows`,
         'POST',
-        {
-          document,
-        },
+        { type: 'INGEST_CONTENT', document },
       );
       const { buildWorkflow } = (await buildResponse.json()) as { buildWorkflow: BuildWorkflowDto };
       const secondBuild = await sendJson(`${POLICIES_API}/${created.id}/build-workflows`, 'POST', {
-        document,
+        type: 'IMPORT_POLICY',
       });
       const builds = await poll(
         () =>
@@ -356,17 +537,33 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
     async () => {
       // Arrange
       const name = uniqueName(NAME_PREFIX);
-      const policy = await createPolicy({ name, policyDefinition: POLICY_DEFINITION });
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+      const policy = await createPolicy({ name, policyDefinition: POLICY_DEFINITION, kmsKeyArn });
 
       // Act
       const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
         `${POLICIES_API}/${policy.id}/definition`,
       );
+      const saveDefinition = (loaded: object) =>
+        sendJson(`${POLICIES_API}/${policy.id}/definition`, 'PUT', {
+          definition: { ...POLICY_DEFINITION, rules: [] },
+          loaded,
+        });
+      const definitionSave = await saveDefinition(definition);
+      const staleDefinitionSave = await saveDefinition(definition);
+      const { definition: saved } = await readJson<{ definition: PolicyDefinitionDto }>(
+        `${POLICIES_API}/${policy.id}/definition`,
+      );
+      const { policy: edited } = await readJson<{ policy: PolicyDto }>(
+        `${POLICIES_API}/${policy.id}`,
+      );
       const staleHash = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
         definitionHash: 'a'.repeat(128),
       });
       const versionResponse = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
-        definitionHash: policy.definitionHash,
+        definitionHash: edited.definitionHash,
       });
       const { version } = (await versionResponse.json()) as { version: PolicyDto };
       const { versions } = await readJson<{ versions: PolicyDto[] }>(
@@ -398,6 +595,12 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         'FULL_TIME',
         'PART_TIME',
       ]);
+      expect(definitionSave.status).toBe(204);
+      expect(staleDefinitionSave.status).toBe(409);
+      expect(saved).toEqual({ ...definition, rules: [] });
+      expect(edited).toMatchObject({ name, kmsKeyArn });
+      expect(edited.definitionHash).not.toBe(policy.definitionHash);
+      expect(policy.kmsKeyArn).toBe(kmsKeyArn);
       expect(staleHash.status).toBe(409);
       expect(versionResponse.status).toBe(201);
       expect(version).toMatchObject({ version: '1', arn: `${policy.arn}:1` });
@@ -408,6 +611,162 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       });
       expect(inUse.status).toBe(409);
       expect(deleted.status).toBe(204);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should read and annotate what a build made, and delete it in the state it was read in',
+    async () => {
+      // Arrange
+      const policy = await createPolicy({
+        name: uniqueName(NAME_PREFIX),
+        policyDefinition: POLICY_DEFINITION,
+      });
+      const buildsApi = `${POLICIES_API}/${policy.id}/build-workflows`;
+      const contentBase64 = Buffer.from([0, 255, 16, 10]).toString('base64');
+      const readResults = async (build: BuildWorkflowDto) =>
+        (await readJson<{ results: BuildResultsDto }>(`${buildsApi}/${build.id}/results`)).results;
+      const deleteBuild = (build: BuildWorkflowDto, updatedAt: string) =>
+        app.request(`${buildsApi}/${build.id}?updatedAt=${updatedAt}`, { method: 'DELETE' });
+
+      // Act
+      const ingest = await runBuild(policy.id, {
+        type: 'INGEST_CONTENT',
+        document: { name: 'leave.pdf', contentType: 'pdf', contentBase64 },
+      });
+      const ingestResults = await readResults(ingest);
+      const { document } = await readJson<{ document: SourceDocumentDto }>(
+        `${buildsApi}/${ingest.id}/source-documents/${ingestResults.sourceDocuments[0]?.assetId}`,
+      );
+      const annotationsApi = `${buildsApi}/${ingest.id}/annotations`;
+      const readAnnotations = async () =>
+        (await readJson<{ annotationSet: AnnotationSetDto }>(annotationsApi)).annotationSet;
+      const addAnnotation = (annotation: object) => sendJson(annotationsApi, 'POST', annotation);
+      const firstAnnotation = await addAnnotation({
+        type: 'addRuleFromNaturalLanguage',
+        naturalLanguage: 'Contractors accrue nothing.',
+      });
+      const oneAnnotation = await readAnnotations();
+      const secondAnnotation = await addAnnotation({
+        type: 'updateFromRulesFeedback',
+        feedback: 'Too strict.',
+        ruleIds: ['A00000000001'],
+      });
+      const twoAnnotations = await readAnnotations();
+      const deleteFirst = (hash: string) =>
+        app.request(`${annotationsApi}/0?hash=${hash}`, { method: 'DELETE' });
+      const staleAnnotationDelete = await deleteFirst(oneAnnotation.hash);
+      const annotationDelete = await deleteFirst(twoAnnotations.hash);
+      const annotationsLeft = await readAnnotations();
+      const scenarios = await runBuild(policy.id, { type: 'GENERATE_POLICY_SCENARIOS' });
+      const scenarioResults = await readResults(scenarios);
+      const staleDelete = await deleteBuild(ingest, ingest.createdAt ?? '');
+      const freshDelete = await deleteBuild(ingest, ingest.updatedAt ?? '');
+      const gone = await app.request(`${buildsApi}/${ingest.id}`);
+
+      // Assert
+      expect(ingestResults.definition?.rules.map((rule) => rule.id)).toEqual(['A00000000001']);
+      expect(ingestResults.qualityReport).toMatchObject({
+        typeCount: POLICY_DEFINITION.types.length,
+        variableCount: POLICY_DEFINITION.variables.length,
+        ruleCount: 1,
+        conflictingRules: [],
+      });
+      expect(ingestResults.scenarios).toBeNull();
+      expect(document).toEqual({ name: 'leave.pdf', contentType: 'pdf', contentBase64 });
+      expect([firstAnnotation.status, secondAnnotation.status]).toEqual([204, 204]);
+      expect(twoAnnotations.annotations.map(({ type }) => type)).toEqual([
+        'addRuleFromNaturalLanguage',
+        'updateFromRulesFeedback',
+      ]);
+      expect(staleAnnotationDelete.status).toBe(409);
+      expect(annotationDelete.status).toBe(204);
+      expect(annotationsLeft.annotations).toEqual([twoAnnotations.annotations[1]]);
+      expect(scenarioResults.scenarios).toEqual([
+        expect.objectContaining({ expectedResult: 'VALID', ruleIds: ['A00000000001'] }),
+      ]);
+      expect(staleDelete.status).toBe(409);
+      expect(freshDelete.status).toBe(204);
+      expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should run the tests of a policy, change one and delete it',
+    async () => {
+      // Arrange
+      const policy = await createPolicy({
+        name: uniqueName(NAME_PREFIX),
+        policyDefinition: POLICY_DEFINITION,
+      });
+      const testsApi = `${POLICIES_API}/${policy.id}/tests`;
+      const createTest = async (settings: object) => {
+        const response = await sendJson(testsApi, 'POST', settings);
+        expect(response.status).toBe(201);
+        return ((await response.json()) as { test: PolicyTestDto }).test;
+      };
+      const full = {
+        input: 'Do part-time employees accrue days?',
+        output: 'No.',
+        expectedResult: 'VALID',
+        confidenceThreshold: 0.8,
+      };
+
+      // Act
+      const valid = await createTest(full);
+      const untranslated = await createTest({ output: 'Hello.', expectedResult: 'NO_TRANSLATION' });
+      const beforeBuild = await readJson<PolicyTestsDto>(testsApi);
+      const build = await runBuild(policy.id, { type: 'IMPORT_POLICY' });
+      const beforeRun = await readJson<PolicyTestsDto>(testsApi);
+      const run = await sendJson(`${POLICIES_API}/${policy.id}/test-runs`, 'POST', {
+        buildWorkflowId: build.id,
+      });
+      const afterRun = await poll(
+        () => readJson<PolicyTestsDto>(testsApi),
+        ({ tests }) => tests.every(({ result }) => result?.status === 'COMPLETED'),
+      );
+      const update = await sendJson(`${testsApi}/${valid.id}`, 'PUT', {
+        output: 'They accrue none.',
+        expectedResult: 'NO_TRANSLATION',
+        loaded: full,
+      });
+      const { test: updated } = await readJson<{ test: PolicyTestDto }>(`${testsApi}/${valid.id}`);
+      const conflict = await sendJson(`${testsApi}/${valid.id}`, 'PUT', {
+        ...full,
+        output: 'Yes.',
+        loaded: full,
+      });
+      const deleteTest = (updatedAt: string | null) =>
+        app.request(`${testsApi}/${valid.id}?updatedAt=${updatedAt}`, { method: 'DELETE' });
+      const staleDelete = await deleteTest(valid.updatedAt);
+      const freshDelete = await deleteTest(updated.updatedAt);
+      const left = await readJson<PolicyTestsDto>(testsApi);
+
+      // Assert
+      expect(valid).toMatchObject(full);
+      expect(untranslated).toMatchObject({ input: null, confidenceThreshold: null });
+      expect(beforeBuild.buildWorkflowId).toBeNull();
+      expect(beforeRun.buildWorkflowId).toBe(build.id);
+      expect(beforeRun.tests.map(({ result }) => result)).toEqual([null, null]);
+      expect(run.status).toBe(204);
+      expect(afterRun.tests.map(({ id, result }) => [id, result?.runResult])).toEqual([
+        [valid.id, 'FAILED'],
+        [untranslated.id, 'PASSED'],
+      ]);
+      expect(afterRun.tests[0]?.result?.actualResult).toBe('NO_TRANSLATION');
+      expect(update.status).toBe(204);
+      expect(updated).toMatchObject({
+        input: null,
+        output: 'They accrue none.',
+        expectedResult: 'NO_TRANSLATION',
+        confidenceThreshold: null,
+      });
+      expect(conflict.status).toBe(409);
+      expect(staleDelete.status).toBe(409);
+      expect(freshDelete.status).toBe(204);
+      expect(left.tests.map(({ id }) => id)).toEqual([untranslated.id]);
     },
     TEST_TIMEOUT_MS,
   );

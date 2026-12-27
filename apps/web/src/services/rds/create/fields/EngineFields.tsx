@@ -14,6 +14,7 @@ import type { ServedEngine } from '../../rds-types';
 import { ENGINE_TYPE_LABELS, engineVersionOption } from '../create-format';
 import {
   type CreationMethod,
+  type DatabaseForm,
   engineDefaults,
   type Template,
   templateDefaults,
@@ -111,6 +112,8 @@ export function TemplatesSection({ form, update }: FieldProps) {
 }
 
 interface EngineVersionFieldProps extends FieldProps {
+  /** The stored settings on a Modify page: its groups come back with its major version. */
+  opened?: DatabaseForm;
   /** Modify offers the current version and later ones only. */
   minimumVersion?: string;
   /** Migrate offers only these versions. */
@@ -141,6 +144,7 @@ export function useDefaultEngineVersion({ form, update }: Pick<FieldProps, 'form
 export function EngineVersionField({
   form,
   update,
+  opened,
   minimumVersion,
   offered,
   label = 'Engine version',
@@ -179,17 +183,17 @@ export function EngineVersionField({
           const familyOf = (value: string) =>
             versions.data?.find((version) => version.version === value)?.parameterGroupFamily;
           // The groups belong to the version's family and major version
-          const sameFamily = familyOf(next) === familyOf(form.engineVersion);
-          update(
-            sameFamily
-              ? { engineVersion: next }
-              : {
-                  engineVersion: next,
-                  parameterGroupName: '',
-                  clusterParameterGroupName: '',
-                  optionGroupName: '',
-                },
-          );
+          if (familyOf(next) === familyOf(form.engineVersion)) {
+            update({ engineVersion: next });
+            return;
+          }
+          const isBack = opened && familyOf(next) === familyOf(opened.engineVersion);
+          update({
+            engineVersion: next,
+            parameterGroupName: isBack ? opened.parameterGroupName : '',
+            clusterParameterGroupName: isBack ? opened.clusterParameterGroupName : '',
+            optionGroupName: isBack ? opened.optionGroupName : '',
+          });
         }}
         {...lookupStatusProps(versions, 'Loading engine versions')}
       />

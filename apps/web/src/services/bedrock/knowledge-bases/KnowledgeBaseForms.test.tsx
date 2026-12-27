@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  countNewRoles,
+  nameNewRole,
+  NEW_ROLE_ROUTES,
+} from '../components/bedrock-component-test-utils';
 import {
   DATA_SOURCE_API,
   DATA_SOURCES_API,
@@ -42,6 +47,30 @@ function knowledgeBaseRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
 }
 
 describe('EditKnowledgeBasePage', () => {
+  it('should delete the new role again when the save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const refusal = 'A Knowledge Base cannot change its role now.';
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        [`PATCH ${KB_DETAIL_API}`]: { status: 409, body: errorBody('ConflictException', refusal) },
+        ...NEW_ROLE_ROUTES,
+      }),
+    );
+    renderApp(`${KB_PATH}/edit`);
+    await user.click(
+      await screen.findByRole('radio', { name: /Create and use a new service role/ }),
+    );
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect((await screen.findAllByText(refusal))[0]).toBeInTheDocument();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
   it('should save the name and clear the description, keeping the role', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -64,7 +93,7 @@ describe('EditKnowledgeBasePage', () => {
     // Assert
     expect(await screen.findByText('Knowledge Base hr-docs updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', KB_DETAIL_API)).toEqual([
-      { name: 'hr-docs', description: '', roleArn: ROLE_ARN },
+      { name: 'hr-docs', description: '' },
     ]);
     expect(
       await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
@@ -97,6 +126,38 @@ describe('AddDataSourcePage', () => {
     expect(await screen.findByText('Data source lc-kb-data-source-2 added.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
       { name: 'lc-kb-data-source-2', s3Uri: 's3://lc-docs/policies/' },
+    ]);
+  });
+
+  it('should send the chunking of a data source of a vector Knowledge Base', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase({ type: 'VECTOR' }) } },
+        [`POST ${DATA_SOURCES_API}`]: {
+          status: 201,
+          body: { dataSource: dataSource({ name: 'lc-kb-data-source-2', type: 'S3' }) },
+        },
+      }),
+    );
+    renderApp(`${KB_PATH}/data-sources/create`);
+    await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
+    await user.click(screen.getByRole('button', { name: /^Chunking strategy/ }));
+    await user.click(await screen.findByRole('option', { name: /Fixed-size chunking/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add data source' }));
+
+    // Assert
+    expect(await screen.findByText('Data source lc-kb-data-source-2 added.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      {
+        name: 'lc-kb-data-source-2',
+        s3Uri: 's3://lc-docs/',
+        dataDeletionPolicy: 'DELETE',
+        chunking: { strategy: 'FIXED_SIZE', maxTokens: 300, overlapPercentage: 20 },
+      },
     ]);
   });
 

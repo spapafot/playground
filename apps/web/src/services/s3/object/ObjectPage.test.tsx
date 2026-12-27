@@ -309,7 +309,10 @@ describe('ObjectPage', () => {
       expect(await screen.findByText(`${bucketArn}/docs/hello.txt`)).toBeInTheDocument();
       expect(
         screen.getByRole('link', {
-          name: `https://${bucketName}.s3express-use1-az4.us-east-1.amazonaws.com/docs/hello.txt`,
+          name: (name) =>
+            name.startsWith(
+              `https://${bucketName}.s3express-use1-az4.us-east-1.amazonaws.com/docs/hello.txt`,
+            ),
         }),
       ).toBeInTheDocument();
     });

@@ -1,12 +1,14 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
+import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import { resourceArnSchema, tagsSchema } from '../shared/tags-service.js';
+import { POLICY_ENGINE_MODES } from './gateways-service.js';
 
 // The emulator's (and AWS's) rules, from its validation messages
 const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const BUNDLE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,99}$/;
 const GATEWAY_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,48}$/;
 const TARGET_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,100}$/;
-const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
 const MCP_ENDPOINT_PATTERN = /^https:\/\/.+/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const LAMBDA_ARN_PATTERN = /^arn:aws(-[^:]+)?:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/;
@@ -23,7 +25,8 @@ export const recordingS3UriSchema = z
 
 const MAX_BROWSER_DESCRIPTION_LENGTH = 4096;
 const MAX_GATEWAY_DESCRIPTION_LENGTH = 200;
-const MAX_BUNDLE_DESCRIPTION_LENGTH = 1000;
+/** Of the description and of a commit message. */
+const MAX_BUNDLE_TEXT_LENGTH = 500;
 const MAX_ARN_LENGTH = 2048;
 const MAX_VALUE_LENGTH = 256;
 const MAX_LIST_LENGTH = 50;
@@ -46,6 +49,7 @@ export const createBrowserSchema = z
     description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
     executionRoleArn: roleArnSchema.optional(),
     recordingS3Uri: recordingS3UriSchema.optional(),
+    tags: tagsSchema.optional(),
   })
   .refine((input) => !input.recordingS3Uri || input.executionRoleArn, {
     message: 'A recording needs an execution role',
@@ -55,25 +59,8 @@ export const createBrowserSchema = z
 export const createBrowserProfileSchema = z.object({
   name: toolNameSchema,
   description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
+  tags: tagsSchema.optional(),
 });
-
-const authorizerSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('AWS_IAM') }),
-  z
-    .object({
-      type: z.literal('CUSTOM_JWT'),
-      discoveryUrl: z
-        .string()
-        .regex(DISCOVERY_URL_PATTERN, 'Enter a URL that ends in /.well-known/openid-configuration'),
-      allowedAudiences: valueListSchema.default([]),
-      allowedClients: valueListSchema.default([]),
-    })
-    // AWS asks for at least one of the two; the emulator accepts neither
-    .refine((jwt) => jwt.allowedAudiences.length > 0 || jwt.allowedClients.length > 0, {
-      message: 'Enter allowed audiences, allowed clients or both',
-      path: ['allowedClients'],
-    }),
-]);
 
 const gatewayDescriptionSchema = z.string().min(1).max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional();
 
@@ -81,14 +68,30 @@ export const createGatewaySchema = z.object({
   name: z.string().regex(GATEWAY_NAME_PATTERN, 'Use up to 48 letters, numbers and single hyphens'),
   description: gatewayDescriptionSchema,
   roleArn: roleArnSchema,
-  authorizer: authorizerSchema,
+  authorizer: newAuthorizerSchema,
+  tags: tagsSchema.optional(),
 });
 
-/** No name: the emulator refuses a new one, so the service sends the current name. */
+/** Only what the user changed. No name: the emulator refuses a new one. */
 export const updateGatewaySchema = z.object({
-  description: gatewayDescriptionSchema,
-  roleArn: roleArnSchema,
-  authorizer: authorizerSchema,
+  /** Empty removes the description. */
+  description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
+  roleArn: roleArnSchema.optional(),
+  authorizer: authorizerSchema.optional(),
+  /** Null takes the policy engine away. */
+  policyEngine: z
+    .object({ arn: resourceArnSchema, mode: z.enum(POLICY_ENGINE_MODES) })
+    .nullable()
+    .optional(),
+  /** The changed parts as the page was opened with them, as the gateway's route answers them. */
+  loaded: z
+    .object({
+      authorizerType: z.string().nullable(),
+      jwt: z.record(z.string(), z.unknown()).nullable(),
+      policyEngine: z.object({ arn: z.string(), mode: z.string() }).nullable(),
+    })
+    .partial()
+    .optional(),
 });
 
 const schemaTypeSchema = z.enum(['string', 'number', 'integer', 'boolean', 'array', 'object']);
@@ -110,17 +113,29 @@ const toolDefinitionSchema = z.object({
   outputSchema: schemaDefinitionSchema.optional(),
 });
 
+const lambdaArnSchema = z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN');
+const toolSchemaSchema = z.array(toolDefinitionSchema).min(1);
+const mcpEndpointSchema = z.string().regex(MCP_ENDPOINT_PATTERN, 'Enter an https:// URL');
+
 const targetConfigurationSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('LAMBDA'),
-    lambdaArn: z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN'),
-    toolSchema: z.array(toolDefinitionSchema).min(1),
+    lambdaArn: lambdaArnSchema,
+    toolSchema: toolSchemaSchema,
   }),
   z.object({ type: z.literal('OPEN_API_SCHEMA'), schema: z.string().min(1) }),
+  z.object({ type: z.literal('MCP_SERVER'), endpoint: mcpEndpointSchema }),
+]);
+
+/** One type per target: a save cannot turn a Lambda target into an MCP server. */
+const targetConfigurationChangesSchema = z.discriminatedUnion('type', [
   z.object({
-    type: z.literal('MCP_SERVER'),
-    endpoint: z.string().regex(MCP_ENDPOINT_PATTERN, 'Enter an https:// URL'),
+    type: z.literal('LAMBDA'),
+    lambdaArn: lambdaArnSchema.optional(),
+    toolSchema: toolSchemaSchema.optional(),
   }),
+  z.object({ type: z.literal('OPEN_API_SCHEMA'), schema: z.string().min(1) }),
+  z.object({ type: z.literal('MCP_SERVER'), endpoint: mcpEndpointSchema }),
 ]);
 
 const outboundAuthSchema = z.discriminatedUnion('type', [
@@ -147,11 +162,13 @@ const OUTBOUND_AUTH_BY_TARGET_TYPE: Record<string, readonly string[]> = {
   MCP_SERVER: ['NONE', 'OAUTH'],
 };
 
+const targetNameSchema = z
+  .string()
+  .regex(TARGET_NAME_PATTERN, 'Use up to 100 letters, numbers and single hyphens');
+
 export const createGatewayTargetSchema = z
   .object({
-    name: z
-      .string()
-      .regex(TARGET_NAME_PATTERN, 'Use up to 100 letters, numbers and single hyphens'),
+    name: targetNameSchema,
     description: gatewayDescriptionSchema,
     configuration: targetConfigurationSchema,
     outboundAuth: outboundAuthSchema,
@@ -162,26 +179,66 @@ export const createGatewayTargetSchema = z
     { message: 'This outbound auth does not fit the target type', path: ['outboundAuth'] },
   );
 
+/** Only what the user changed; `loaded` holds what the opened target called, and how. */
+export const updateGatewayTargetSchema = z.object({
+  name: targetNameSchema.optional(),
+  /** Empty removes the description. */
+  description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
+  configuration: targetConfigurationChangesSchema.optional(),
+  outboundAuth: outboundAuthSchema.optional(),
+  loaded: z
+    .object({
+      configuration: z.record(z.string(), z.unknown()),
+      outboundAuth: z.array(z.record(z.string(), z.unknown())),
+    })
+    .optional(),
+});
+
 export const synchronizeSchema = z.object({ targetId: z.string().min(1) });
 
+const bundleNameSchema = z
+  .string()
+  .regex(
+    BUNDLE_NAME_PATTERN,
+    'Start with a letter; use up to 100 letters, numbers and underscores',
+  );
+
+const commitMessageSchema = z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH);
+
+function isJsonObject(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
+const bundleComponentSchema = z.object({
+  id: z.string().min(1).max(MAX_ARN_LENGTH),
+  configuration: z.string().refine(isJsonObject, 'Enter the configuration as a JSON object'),
+});
+
 export const createConfigurationBundleSchema = z.object({
-  name: z
-    .string()
-    .regex(
-      BUNDLE_NAME_PATTERN,
-      'Start with a letter; use up to 100 letters, numbers and underscores',
-    ),
-  description: z.string().min(1).max(MAX_BUNDLE_DESCRIPTION_LENGTH).optional(),
-  commitMessage: z.string().min(1).max(MAX_BUNDLE_DESCRIPTION_LENGTH).optional(),
+  name: bundleNameSchema,
+  description: z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH).optional(),
+  commitMessage: commitMessageSchema.optional(),
   components: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(MAX_ARN_LENGTH),
-        configuration: z.record(z.string(), z.json()),
-      }),
-    )
+    .array(bundleComponentSchema)
     .min(1)
     .refine((components) => new Set(components.map(({ id }) => id)).size === components.length, {
       message: 'Each component identifier can be used once',
     }),
+  tags: tagsSchema.optional(),
+});
+
+/** Only what the user changed. The service has no way to remove a description. */
+export const updateConfigurationBundleSchema = z.object({
+  name: bundleNameSchema.optional(),
+  description: z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH).optional(),
+  commitMessage: commitMessageSchema,
+  components: z
+    .object({ set: z.array(bundleComponentSchema), remove: z.array(z.string().min(1)) })
+    .optional(),
+  loaded: z.object({ versionId: z.string().nullable() }).optional(),
 });

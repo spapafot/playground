@@ -19,6 +19,7 @@ import type { InferenceProfile } from '../inference-types';
 import { DeleteInferenceProfilesModal } from './DeleteInferenceProfilesModal';
 import { matchesProfile, profileColumns } from './profile-columns';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'inference profiles';
 const PAGINATION_LABELS = {
@@ -149,7 +150,7 @@ export function ApplicationProfilesTable() {
       sorting: {},
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(profiles, collectionProps.selectedItems, (profile) => profile.id);
 
   return (
     <SpaceBetween size="m">

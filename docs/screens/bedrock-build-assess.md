@@ -1,6 +1,6 @@
-# Amazon Bedrock: Data Automation and Evaluations
+# Amazon Bedrock: Data Automation
 
-The build-assess area of the Bedrock console: Data Automation (overview, projects, custom blueprints) and Evaluations (automatic model evaluation jobs). See `bedrock.md` for the shared chrome, side navigation, scope and the service-wide emulator behaviour. Labels are verbatim from the real console unless marked "(convention)". Agents (classic) is out of scope (see `bedrock.md` "Scope").
+Data Automation of the Bedrock console: overview, projects and custom blueprints. Evaluations, which share the code folder, are in `bedrock-evaluations.md`. See `bedrock.md` for the shared chrome, side navigation, scope and the service-wide emulator behaviour. Labels are verbatim from the real console unless marked "(convention)". Agents (classic) is out of scope (see `bedrock.md` "Scope").
 
 ## Captures
 
@@ -12,67 +12,76 @@ Saved console pages of 2026-11-20; values seen in them are written here as `<acc
 | `37-data-automation-projects.html`          | Projects, empty (`#/bda/project`)                                  |
 | `38-data-automation-blueprints-sample.html` | Custom output setup, Sample blueprints tab, 41 blueprints as cards |
 | `39-data-automation-blueprints-custom.html` | Custom output setup, Custom blueprints tab, empty                  |
-| `41-evaluations.html`                       | Evaluations, Models tab, empty (`#/eval/evaluation`)               |
 
-Not opened in the console: the Evaluations RAG tab, the Create menus of Evaluations, the create project and create blueprint forms, any project, blueprint or evaluation job details page, Libraries, and the demo.
+Not opened in the console: the create project and create blueprint forms, any project or blueprint details page, Libraries, and the demo.
 
 ## Playground routes
 
 ARNs hold `:` and `/`, so each travels as one URL-encoded path segment. Static segments (`create`) are registered before the parameters.
 
-| Route                                                    | Page                                                  | Document title segment      |
-| -------------------------------------------------------- | ----------------------------------------------------- | --------------------------- |
-| `/bedrock/data-automation`                               | Data Automation overview                              | Data Automation overview    |
-| `/bedrock/data-automation/projects`                      | Projects                                              | Data Automation Projects    |
-| `/bedrock/data-automation/projects/create`               | Create project (built without a capture)              | Create project              |
-| `/bedrock/data-automation/projects/:projectArn`          | Project details (built without a capture)             | `<project id>`              |
-| `/bedrock/data-automation/projects/:projectArn/edit`     | Edit project (built without a capture)                | Edit project                |
-| `/bedrock/data-automation/blueprints`                    | Custom output setup                                   | Data Automation Blueprints  |
-| `/bedrock/data-automation/blueprints/create`             | Create blueprint (built without a capture)            | Create blueprint            |
-| `/bedrock/data-automation/blueprints/:blueprintArn`      | Blueprint details (built without a capture)           | `<blueprint id>`            |
-| `/bedrock/data-automation/blueprints/:blueprintArn/edit` | Edit blueprint schema (built without a capture)       | Edit blueprint              |
-| `/bedrock/evaluations`                                   | Evaluations                                           | Evaluation Jobs List        |
-| `/bedrock/evaluations/create`                            | Create automatic model evaluation (without a capture) | Create automatic evaluation |
-| `/bedrock/evaluations/:jobArn`                           | Evaluation job details (built without a capture)      | `<job id>`                  |
+| Route                                                                       | Page                                                  | Document title segment     |
+| --------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------- |
+| `/bedrock/data-automation`                                                  | Data Automation overview                              | Data Automation overview   |
+| `/bedrock/data-automation/projects`                                         | Projects                                              | Data Automation Projects   |
+| `/bedrock/data-automation/projects/create`                                  | Create project (built without a capture)              | Create project             |
+| `/bedrock/data-automation/projects/:projectArn`                             | Project details (built without a capture)             | `<project id>`             |
+| `/bedrock/data-automation/projects/:projectArn/edit`                        | Edit project (built without a capture)                | Edit project               |
+| `/bedrock/data-automation/blueprints`                                       | Custom output setup                                   | Data Automation Blueprints |
+| `/bedrock/data-automation/blueprints/create`                                | Create blueprint (built without a capture)            | Create blueprint           |
+| `/bedrock/data-automation/blueprints/:blueprintArn`                         | Blueprint details (built without a capture)           | `<blueprint id>`           |
+| `/bedrock/data-automation/blueprints/:blueprintArn/edit`                    | Edit blueprint schema (built without a capture)       | Edit blueprint             |
+| `/bedrock/data-automation/libraries`                                        | Libraries (built without a capture)                   | Data Automation Libraries  |
+| `/bedrock/data-automation/libraries/create`                                 | Create library (built without a capture)              | Create library             |
+| `/bedrock/data-automation/libraries/:libraryArn`                            | Library details (built without a capture)             | `<library id>`             |
+| `/bedrock/data-automation/libraries/:libraryArn/add-vocabulary`             | Add custom vocabulary list (built without a capture)  | Add custom vocabulary list |
+| `/bedrock/data-automation/libraries/:libraryArn/vocabularies/:vocabularyId` | Edit custom vocabulary list (built without a capture) | `<entity id>`              |
 
 API routes (under `/api/bedrock`):
 
-| Method and path                                       | Operation                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /data-automation/projects`                       | ListDataAutomationProjects (every page, both stages), then GetDataAutomationProject of each |
-| `POST /data-automation/projects`                      | CreateDataAutomationProject, then Get; 201                                                  |
-| `GET /data-automation/projects/:arn`                  | GetDataAutomationProject                                                                    |
-| `PUT /data-automation/projects/:arn`                  | UpdateDataAutomationProject (keeps the stage and the override settings), then Get           |
-| `POST /data-automation/projects/:arn/blueprints`      | Adds blueprints to the custom output: Get, then UpdateDataAutomationProject; 204            |
-| `DELETE /data-automation/projects/:arn`               | DeleteDataAutomationProject; 204                                                            |
-| `GET /data-automation/blueprints`                     | ListBlueprints (account, every stage and page), then GetBlueprint of each                   |
-| `POST /data-automation/blueprints`                    | CreateBlueprint; 201                                                                        |
-| `GET /data-automation/blueprints/:arn`                | GetBlueprint                                                                                |
-| `PUT /data-automation/blueprints/:arn`                | UpdateBlueprint (the schema)                                                                |
-| `DELETE /data-automation/blueprints/:arn`             | DeleteBlueprint; 204                                                                        |
-| `GET /data-automation/blueprints/:arn/versions`       | GetBlueprint of each version from 1 to the latest; deleted versions are skipped             |
-| `POST /data-automation/blueprints/:arn/versions`      | CreateBlueprintVersion; 201                                                                 |
-| `DELETE /data-automation/blueprints/:arn/versions/:v` | DeleteBlueprint with `blueprintVersion`; 204                                                |
-| `GET /evaluation-jobs`                                | ListEvaluationJobs `applicationTypeEquals` `ModelEvaluation` (every page, newest first)     |
-| `POST /evaluation-jobs`                               | CreateEvaluationJob (automated, one dataset and its metrics), then Get; 201                 |
-| `GET /evaluation-jobs/:arn`                           | GetEvaluationJob                                                                            |
-| `POST /evaluation-jobs/:arn/stop`                     | StopEvaluationJob; 204                                                                      |
-| `POST /evaluation-jobs/batch-delete`                  | BatchDeleteEvaluationJob; 200 with the deleted jobs and the per-job errors                  |
+| Method and path                                                              | Operation                                                                                                                       |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /data-automation/projects`                                              | ListDataAutomationProjects (every page, both stages), then GetDataAutomationProject of each                                     |
+| `POST /data-automation/projects`                                             | CreateDataAutomationProject, then Get; 201                                                                                      |
+| `GET /data-automation/projects/:arn`                                         | GetDataAutomationProject                                                                                                        |
+| `PATCH /data-automation/projects/:arn`                                       | UpdateDataAutomationProject with what changed and the rest as it is stored, then Get                                            |
+| `POST /data-automation/projects/:arn/blueprints`                             | Adds blueprints to the custom output: Get, then UpdateDataAutomationProject; 204                                                |
+| `DELETE /data-automation/projects/:arn`                                      | DeleteDataAutomationProject; 204                                                                                                |
+| `GET /data-automation/blueprints`                                            | ListBlueprints (account, every stage and page), then GetBlueprint of each                                                       |
+| `POST /data-automation/blueprints`                                           | CreateBlueprint; 201                                                                                                            |
+| `GET /data-automation/blueprints/:arn`                                       | GetBlueprint of the stage changed last and of each stage (LIVE, DEVELOPMENT)                                                    |
+| `PUT /data-automation/blueprints/:arn`                                       | UpdateBlueprint (the schema of the named stage)                                                                                 |
+| `DELETE /data-automation/blueprints/:arn`                                    | DeleteBlueprint; 204                                                                                                            |
+| `GET /data-automation/blueprints/:arn/versions`                              | GetBlueprint of each version from 1 to the latest; deleted versions are skipped                                                 |
+| `POST /data-automation/blueprints/:arn/versions`                             | CreateBlueprintVersion; 201. Refused (409) when `stage` is not the stage changed last                                           |
+| `POST /data-automation/blueprints/:arn/stage-copies`                         | CopyBlueprintStage; refused (409) when a stage is not as in `loaded`                                                            |
+| `GET`, `PUT /data-automation/projects/:arn/tags` and `/blueprints/:arn/tags` | ListTagsForResource; TagResource and UntagResource of what changed; 204                                                         |
+| `DELETE /data-automation/blueprints/:arn/versions/:v`                        | DeleteBlueprint with `blueprintVersion`; 204                                                                                    |
+| `GET /data-automation/libraries`                                             | ListDataAutomationLibraries (every page), then GetDataAutomationLibrary of each                                                 |
+| `POST /data-automation/libraries`                                            | CreateDataAutomationLibrary, then Get; 201                                                                                      |
+| `GET /data-automation/libraries/:arn`                                        | GetDataAutomationLibrary, the ingestion jobs with their details, then ListDataAutomationLibraryEntities                         |
+| `PUT /data-automation/libraries/:arn`                                        | UpdateDataAutomationLibrary (the description)                                                                                   |
+| `DELETE /data-automation/libraries/:arn`                                     | DeleteDataAutomationLibrary; 204. Refused (409) while an ingestion job of the library runs                                      |
+| `GET`, `PUT /data-automation/libraries/:arn/tags`                            | As for projects and blueprints                                                                                                  |
+| `GET /data-automation/libraries/:arn/vocabularies/:id`                       | GetDataAutomationLibraryEntity                                                                                                  |
+| `POST /data-automation/libraries/:arn/vocabularies`                          | InvokeDataAutomationLibraryIngestionJob (UPSERT) for a new ID; 201 with the job. Refused (409) when the ID exists or a job runs |
+| `PUT /data-automation/libraries/:arn/vocabularies/:id`                       | The same for a list that exists; refused (409) when it is not as in `loaded` or a job runs                                      |
+| `POST /data-automation/libraries/:arn/vocabularies/:id/delete`               | InvokeDataAutomationLibraryIngestionJob (DELETE); a POST, because the job needs an output location                              |
+| `PUT /data-automation/projects/:arn/library`                                 | UpdateDataAutomationProject with another library or none; refused (409) when the stored one is not `loaded`                     |
 
 ## Shared chrome
 
-- **Document titles:** "Data Automation overview | Amazon Bedrock | <region>", "Data Automation Projects | Amazon Bedrock | <region>", "Data Automation Blueprints - sample blueprints | Amazon Bedrock | <region>" (both blueprint tabs) and "Evaluation Jobs List | AmazonBedrock | <region>" (sic). Playground keeps the segments, drops " - sample blueprints" (Playground shows no sample blueprints) and names the form and details pages.
-- **Breadcrumbs:** "Amazon Bedrock" > "Data Automation"; "Amazon Bedrock" > "Data Automation" > "Projects"; "Amazon Bedrock" > "Data Automation" > "Custom output setup"; "Amazon Bedrock" > "Evaluations". Form and details pages add the resource name and the form name (convention).
-- **Side nav:** "Data Automation" under **Build** and "Evaluations" under **Assess** (see `bedrock.md`). The projects and blueprints pages are reached from the Data Automation overview, as in the console.
+- **Document titles:** "Data Automation overview | Amazon Bedrock | <region>", "Data Automation Projects | Amazon Bedrock | <region>", "Data Automation Blueprints - sample blueprints | Amazon Bedrock | <region>" (both blueprint tabs). Playground keeps the segments, drops " - sample blueprints" (Playground shows no sample blueprints) and names the form and details pages.
+- **Breadcrumbs:** "Amazon Bedrock" > "Data Automation"; "Amazon Bedrock" > "Data Automation" > "Projects"; "Amazon Bedrock" > "Data Automation" > "Custom output setup". Form and details pages add the resource name and the form name (convention).
+- **Side nav:** "Data Automation" under **Build** (see `bedrock.md`). The projects, blueprints and libraries pages are reached from the Data Automation overview, as in the console.
 
 ## Data Automation overview
 
 - h1 "Data Automation" with "Info". Description: "Bedrock Data Automation (BDA) enables you to automate the generation of valuable insights from unstructured multimodal content such as documents, images, video, and audio to build generative AI (e.g. Retrieval Augmented Generation or RAG) and other data-driven (e.g. Extract-Transform-Load or ETL) applications."
-- Container "Overview": an illustration (files into a "Project" funnel, out to "Standard output" and "Custom output") on the left, and the steps stacked on the right, each with an h4 title, a secondary description and a normal button link. Playground stacks the two steps it keeps, without the illustration:
+- Container "Overview": an illustration (files into a "Project" funnel, out to "Standard output" and "Custom output") on the left, and the steps stacked on the right, each with an h4 title, a secondary description and a normal button link. Playground stacks the three steps it keeps, without the illustration:
   1. "Quick start with demo": "Get started with BDA by experimenting with sample files or uploading your own documents. Choose "Try demo" to explore the features and see how Data Automation works." Button "Try demo". **Left out** (see "Left out").
   2. "Custom output setup": "BDA Custom output lets you define exactly what information to extract using customizable templates called "blueprints." Create blueprints to specify your desired output fields and formatting requirements. Choose "Manage blueprints" to browse our curated catalog or build your own." Button "Manage blueprints" (opens Custom output setup).
   3. "Project configuration": "Create a project to configure standard output and/or custom output to extract information based on your specific use case. Once your project is created, you can test it in console or use it for inference via a BDA API call." Button "Set up projects" (opens Projects).
-  4. "Libraries" (badge "new"): "Enhance recognition accuracy by adding custom entities to your libraries. Train the system to improve audio transcription with specialized vocabulary. Your libraries work across audio content types—for consistent, cross-modal recognition." Button "Manage libraries". **Left out.**
+  4. "Libraries" (badge "new"): "Enhance recognition accuracy by adding custom entities to your libraries. Train the system to improve audio transcription with specialized vocabulary. Your libraries work across audio content types - for consistent, cross-modal recognition." Button "Manage libraries" (opens Libraries). The console has a long dash for the hyphen. Playground leaves out the badge.
 - Container "Use cases": four selectable cards "RAG indexing" ("Standard output recommended"), "IDP (Intelligent document processing)" ("Custom output recommended"), "Media analysis" ("Standard output + Custom output"), "Audio analysis" ("Standard output + Custom output"); the selected card's details below ("RAG indexing - Standard output recommended", "Try demo", "Your objective:", "How BDA can help:"). **Left out.**
 
 ## Projects
@@ -105,11 +114,13 @@ All labels are convention. Breadcrumbs "Projects" > "Create project".
 - h1 the project name; actions "Delete", "Edit" (primary).
 - Container "Project details": "Project name", "Project ID", "Project ARN" (copy), "Description", "Status" ("In progress", "Completed", "Failed"), "Stage" ("Development", "Live"), "Project type" ("Async"), "Created", "Last modified". The page refreshes every 2 seconds while the status is "In progress".
 - Container "Standard output": one column per file type (Document, Image, Video, Audio) listing what is turned on, or "-".
-- Table "Custom output blueprints (n)": "Name" (links to the blueprint), "Modality", "Blueprint Id", "Stage"; empty "No blueprints" / "This project has no custom output." A blueprint that no longer exists shows its id.
+- Table "Custom output blueprints (n)": "Name" (links to the blueprint), "Modality", "Blueprint Id", "Version" (Playground adds it, because a project can hold one blueprint in two versions), "Stage"; empty "No blueprints" / "This project has no custom output." A blueprint that no longer exists shows its id.
+- Container "Associated library" (a tab in the console, after the AWS docs): the library's name and description with "Dissociate library", or "No associated library" with "Associate a library". That opens the modal "Associate a library" with a "Library" select and the button "Associate library". A project can use one library: one that already has another is refused until that one is dissociated. When the library was changed elsewhere meanwhile, both modals name the library that is stored now, and the next save replaces or dissociates that one.
+- Container "Tags" with "Manage tags", as on the other Bedrock pages.
 
 ### Edit project (built without a capture)
 
-The create form with the name read-only; footer "Cancel", "Save changes". UpdateDataAutomationProject replaces the whole configuration, so Playground sends the form's standard output, the chosen blueprints and the project's current override settings, without a stage (the project keeps its stage).
+The create form with the name read-only; footer "Cancel", "Save changes". Only what the user changed is saved: UpdateDataAutomationProject replaces the whole configuration, so the API applies each changed setting and each added or removed blueprint to the current project and sends the rest back as it is stored (override settings, libraries, KMS key), without a stage (the project keeps its stage). A project needs at least one granularity and one text format for documents: when this edit and one made elsewhere would together remove the last one, the save is refused and the form says what is stored now. A blueprint that is in the project in two versions keeps both. A failure shows above the buttons.
 
 ### Delete project (built without a capture)
 
@@ -135,88 +146,67 @@ Convention labels; the console's create flow (upload a sample, generate with a p
 
 ### Blueprint details (built without a capture)
 
-- h1 the blueprint name; actions "Delete", "Create version", "Edit schema" (primary).
-- Container "Blueprint details": "Blueprint name", "Blueprint ID", "Blueprint ARN" (copy), "Modality", "Class", "Description", "Stage", "Latest version", "Created On", "Last modified".
+- h1 the blueprint name; actions "Delete", "Copy to Development" or "Copy to Live" (the stage that is not shown), "Create version", "Edit schema" (primary).
+- A blueprint has up to two stages, each with its own schema. The page opens with the stage that was changed last. With two stages, a segmented control "Stage" ("Live stage", "Development stage") switches between them, and `?stage=` keeps the choice.
+- Container "Blueprint details": "Blueprint name", "Blueprint ID", "Blueprint ARN" (copy), "Modality", "Class", "Description", "Stage", "KMS key", "Latest version", "Created On", "Last modified". Class, description and last change are those of the shown stage.
 - Container "Schema": the schema as read-only JSON with a copy button.
 - Table "Versions (n)": "Version" (a link that opens the version's schema in a modal), "Class", "Description", "Last modified"; single selection, action "Delete" (deletes that version). Empty: "No versions" / "Create a version to keep a copy of the current schema."
-- "Create version" answers "Version <n> of blueprint <name> created."
+- "Create version" answers "Version <n> of blueprint <name> created." Bedrock makes a version only of the stage that was changed last, so on the other stage the button is disabled and says why.
+- Container "Tags" with "Manage tags", as on the other Bedrock pages.
+
+### Copy to the other stage (built without a capture)
+
+Modal "Copy to the <stage> stage": "Copy the schema of the <stage> stage of <name> to the <stage> stage." When the blueprint has the target stage already, a warning "This replaces the <stage> stage" says before the copy that its schema is lost and holds it in "Schema that is replaced". Without it: "The blueprint has no <stage> stage yet, so the copy creates it. The two stages then change apart from each other." Buttons "Cancel", "Copy". A copy is refused when one of the stages changed since the dialog opened; the dialog then shows what is stored now, and the next "Copy" goes through. The page moves to the target stage. The button is disabled while both stages hold the same schema.
+
+A project has one stage and no copy: UpdateDataAutomationProject with another stage moves the project. Playground shows the stage and leaves it alone, because the AWS docs say that the console does not show projects of the Development stage.
 
 ### Edit blueprint schema (built without a capture)
 
-h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint).
+h1 "Edit blueprint" with the description "The <stage> stage of <name>."; the schema of the stage that the details page showed in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint, with the KMS key the stage has). When the schema was changed elsewhere meanwhile, the save is refused and "Stored schema" shows it; saving again replaces it. Any other failure shows above the buttons.
 
-## Evaluations
+## Libraries (built without a capture)
 
-- h1 "Evaluations" with "Info".
-- Tabs "Models" and "RAG". **RAG is left out**, so Playground shows the Models content without the tab bar.
-- h2 "Model evaluation" with "Info", description "Create and review model evaluation jobs".
-- Expandable container "How it works" (expanded), two cards:
-  - h3 "Automatic": "The automatic approach offers 2 options for evaluation:" with the bullets "**Programmatic**: Evaluate performances using just the model and metrics you select." and "**LLM as a judge**: A pre-trained model evaluates your model's responses using metrics you've selected." Button dropdown "Create" (items not captured).
-  - h3 "Human": "**Bring your own work team**: Evaluate responses from up to 2 models using your own work team. You can define evaluation metrics specific to your job." Button "Create". **Left out.**
-  - Playground keeps the Automatic card with only the Programmatic bullet (without the "2 options" sentence) and a plain "Create" button that opens the programmatic form.
-- Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
-- Playground: refresh first, "Compare" left out, "Create" is a plain primary button (the only built form). "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
-- "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
+The pages follow the console steps and the labels in the AWS docs ("Data Automation Library").
 
-### Create automatic model evaluation (built without a capture)
-
-Convention labels after the console's create form. Breadcrumbs "Evaluations" > "Create automatic evaluation".
-
-- Container "Evaluation details": "Evaluation name" (constraint "Up to 63 lowercase letters, numbers and hyphens. Start and end with a letter or number."), "Description - optional" (up to 200 characters).
-- Container "Model": "Model" with "Select model" (on-demand foundation models only: `includeInferenceProfiles={false}`).
-- Container "Task type": "Task type" select "General text generation", "Text summarization", "Question and answer", "Text classification".
-- Container "Metrics and datasets": "Metrics" checkboxes "Toxicity", "Accuracy", "Robustness" (text classification offers Accuracy and Robustness); "Prompt dataset" radio "Use a built-in dataset" or "Use your own prompt dataset"; "Built-in dataset" select, by task type: General text generation "BOLD", "RealToxicityPrompts", "T-REx", "WikiText2"; Text summarization "Gigaword"; Question and answer "BoolQ", "NaturalQuestions", "TriviaQA"; Text classification "Women's Ecommerce Clothing Reviews"; own dataset: "Dataset name" and "S3 URI for your prompt dataset" (a `.jsonl` object; S3 picker).
-- Container "Evaluation results": "S3 URI for evaluation results" (S3 picker).
-- Container "Permissions": "Service role" via the shared service role field, a new role suggested as `AmazonBedrockExecutionRoleForEvaluation_<suffix>`.
-- Footer "Cancel", "Create". Success: "Evaluation job <name> created." and the job details page.
-
-### Evaluation job details (built without a capture)
-
-- h1 the job name; actions "Stop" while in progress, "Delete" once finished.
-- Container "Evaluation details": "Evaluation name", "Job ARN" (copy), "Status", "Evaluation type", "Description", "Service role", "Creation time", "Last modified time", "Failure messages" (when the job failed).
-- Container "Models": "Model" (name and id).
-- Container "Task type and metrics": "Task type", "Prompt dataset" (built-in name, or the dataset name and its S3 URI), "Metrics".
-- Container "Evaluation results": "S3 URI" of the output location (copy); the emulator writes `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`.
-- Refreshes every 3 seconds while the job is in progress or stopping.
+- **Libraries:** table "Libraries (n)" with "Library name", "Description", "Library ID", "Status" ("Active", "Deleting"), "Created"; actions "Delete library", "Create library" (primary). Description: the first two sentences of the overview step. Empty: "No libraries".
+- **Create library:** "Library name" ("Up to 128 letters, numbers, hyphens and underscores."), "Description - optional" (300 characters), "KMS key selection", "Tags"; footer "Cancel", "Create library".
+- **Library details:** actions "Delete library", "Edit" (the description, the only setting that can change). Container "Library details"; tables "Custom vocabulary lists (n)", "Associated projects (n)", "Ingestion jobs (n)"; container "Tags". The page refreshes every 2 seconds while a job runs.
+- **Custom vocabulary lists:** "Entity ID" (opens the list), "Description", "Language", "Phrases" (their number), "Last modified"; actions "Delete custom vocabulary list", "Add custom vocabulary list" (primary). Both are disabled while a job runs, with the reason.
+- **Add custom vocabulary list** and **Edit custom vocabulary list:** "Entity ID" (read-only in the edit form), "Description - optional", "Language" (the 11 languages of Bedrock's custom vocabulary), "Phrases" (rows with "Phrase" and "Display as - optional", up to 256 characters each, up to 100 rows, "Add phrase"), "S3 location of the job result" (filled in with that of the last job). Buttons "Add custom vocabulary list" and "Save updates".
+- Each change of a list is an ingestion job that replaces the whole list. Adding a list with an ID that exists is refused, because the job would replace that list. The edit form is refused when the list changed since it was opened; it then shows the stored description, language and phrases, and saving again replaces them. Without a change, "Save updates" starts no job. While a job of the library runs, the forms say so and can't be saved; when it ends, an edit form without a change shows the list as it is now.
+- **Delete custom vocabulary list:** a modal with the output location, because deleting is a job too.
+- **Associated projects:** "Project name", "Description", "Status"; actions "Dissociate project" (a modal) and "Associate projects" (a modal with a "Projects" multiselect and "Associate project"). A project with another library is shown there but can't be chosen. When some of the projects fail, the modal stays open with these and says why. A project that got another library meanwhile leaves the choice with "<name> uses another library now and is no longer chosen. Dissociate that one first."
+- **Ingestion jobs** (Playground's own table, as the AWS docs describe the statuses only for the API): "Job ID", "Operation" ("Add or update", "Delete"), "Status" ("In progress", "Completed", "Completed with errors", "Failed", with the error), "Started", "Ended", "Output location". Its description says that the emulator writes no result files.
+- **Delete library:** the typed confirmation "delete"; refused while a job of the library runs or a project uses it.
 
 ## Left out
 
-| Item                                                    | Why                                                                                                                                                                                                      |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Quick start with demo", "Try demo", the use case cards | The demo runs InvokeDataAutomationAsync on real files and shows the extraction; the emulator never runs a model. The use cases are static text around "Try demo", and only one of the four was captured. |
-| Libraries ("Manage libraries")                          | Not opened in the console; ListDataAutomationLibraryEntities is a stub (501), so a library's entities could never be shown.                                                                              |
-| Sample blueprints tab                                   | `ListBlueprints` with `resourceOwner` `SERVICE` is always empty: the emulator has none of Bedrock's 41 sample blueprints, so the tab could never fill.                                                   |
-| Create blueprint from a sample file or a prompt         | Needs a model to generate the schema; Playground's form takes the schema JSON.                                                                                                                           |
-| Test a project in the console, project inference        | InvokeDataAutomationAsync on files; out of scope like the demo.                                                                                                                                          |
-| Copy a blueprint stage (DEVELOPMENT to LIVE)            | The console screens captured show no stage action; the emulator keeps one stage per blueprint, so the details page only shows it.                                                                        |
-| Tags on projects and blueprints                         | Not on any captured screen; the emulator supports them (`ListTagsForResource`).                                                                                                                          |
-| Evaluations RAG tab                                     | Not opened in the console. RAG evaluation jobs need a knowledge base that can retrieve, and Retrieve fails on managed knowledge bases (see `bedrock.md`).                                                |
-| "Compare"                                               | Compares the result reports of completed jobs; the emulator's results hold no model output (every score 0).                                                                                              |
-| Human evaluation ("Bring your own work team")           | Needs a SageMaker flow definition and a work team the emulator does not model.                                                                                                                           |
-| LLM as a judge                                          | Not probed with an evaluator model; the Create menu's items were not captured.                                                                                                                           |
-| Evaluation result report (metric scores)                | Not built: the job writes `output.jsonl` with each record's scores to S3, and the details page shows the results location instead.                                                                       |
-| Evaluation inference parameters, KMS key, tags          | Not needed by the emulator; the form keeps to the model, task, dataset, metrics, output and role.                                                                                                        |
+| Item                                                       | Why                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Quick start with demo", "Try demo", the use case cards    | The demo runs InvokeDataAutomationAsync on real files and shows the extraction; the emulator never runs a model. The use cases are static text around "Try demo", and only one of the four was captured. |
+| Vocabulary from a manifest file ("Upload/select manifest") | The job of a manifest in the JSON Lines format that Bedrock documents always ends "Failed" in the emulator. Phrases are entered in the form.                                                             |
+| Sample blueprints tab                                      | `ListBlueprints` with `resourceOwner` `SERVICE` is always empty: the emulator has none of Bedrock's 41 sample blueprints, so the tab could never fill.                                                   |
+| Create blueprint from a sample file or a prompt            | Needs a model to generate the schema; Playground's form takes the schema JSON.                                                                                                                           |
+| Test a project in the console, project inference           | InvokeDataAutomationAsync on files; out of scope like the demo.                                                                                                                                          |
+| Blueprint optimization                                     | InvokeBlueprintOptimizationAsync ends with "Success", but the schema stays as it was and no result file is written.                                                                                      |
+| Tags on the create forms                                   | The details pages have them.                                                                                                                                                                             |
 
 ## Emulator behaviour
 
 Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 
-- **Blueprint lists hold no names:** `ListBlueprints` summaries carry only `blueprintArn`, `creationTime` and the latest `blueprintVersion` (no name, stage or modality), so Playground reads each blueprint with GetBlueprint.
-- **Blueprint stages:** a blueprint holds one stage. Created without one it is `LIVE`; GetBlueprint without a stage answers whatever stage it has, and with the other stage 404. CopyBlueprintStage succeeds even when the blueprint already has the target stage.
+- **Blueprint lists** hold one entry for each blueprint, with the stage changed last and the latest `blueprintVersion`, but no modality, class or description, so Playground reads each blueprint with GetBlueprint.
+- **Blueprint stages:** `LIVE` and `DEVELOPMENT` are independent, each with its own schema and last modified time. The KMS key belongs to the whole blueprint: an update of one stage sets it for both. Created without a stage, a blueprint is `LIVE`. GetBlueprint and UpdateBlueprint without a stage take the stage that was changed last; GetBlueprint with a stage that the blueprint does not have answers 404. CopyBlueprintStage creates the target stage or replaces its schema without a question. DeleteBlueprint removes both stages.
 - **Blueprint schemas** are not validated (`{not json` is stored). Modalities DOCUMENT, IMAGE, VIDEO and AUDIO are all accepted.
-- **Blueprint versions:** CreateBlueprintVersion numbers 1, 2, ...; GetBlueprint with `blueprintVersion` answers the snapshot (its stage reads `LIVE`); DeleteBlueprint with `blueprintVersion` deletes only that version; there is no ListBlueprintVersions. UpdateBlueprint changes the working schema, not the versions.
+- **Blueprint versions:** CreateBlueprintVersion takes no stage: it copies the one that was changed last, and numbers 1, 2, ...; GetBlueprint with `blueprintVersion` answers the snapshot (its stage reads `LIVE`); DeleteBlueprint with `blueprintVersion` deletes only that version; there is no ListBlueprintVersions. UpdateBlueprint changes the working schema, not the versions.
 - **Project lists** carry name, stage, type and creation time but no description, status or last modified time, so Playground reads each project with GetDataAutomationProject. `ListDataAutomationProjects` without a filter lists both stages.
 - **Project stages:** created without `projectStage` a project is `LIVE`. GetDataAutomationProject without a stage answers either stage; UpdateDataAutomationProject without a stage keeps it (with one, it moves the project to that stage).
 - **Project status:** `IN_PROGRESS` for about a second after create, update and delete, then `COMPLETED`.
 - **Standard output defaults:** a file type left out of `standardOutputConfiguration` gets the emulator's defaults (document: page and element granularity, Markdown; image: text detection, bounding boxes, image summary; video: text detection, bounding boxes, video and chapter summaries; audio: transcript).
 - **Update replaces:** UpdateDataAutomationProject without `customOutputConfiguration` removes every blueprint from the project. An unknown blueprint ARN is refused on update but accepted on create.
 - **Deleting a blueprint** that a project uses succeeds.
-- **Update without a description** clears it: UpdateDataAutomationProject without `projectDescription` removes the description, so Playground always sends the current one.
+- **Update without a description** clears it: UpdateDataAutomationProject without `projectDescription` removes the description, so Playground always sends the current one. UpdateDataAutomationProject and UpdateBlueprint without `encryptionConfiguration` also remove the KMS key.
 - **Filters:** `ListBlueprints` with `blueprintArn` works (Playground reads the latest version that way); `ListDataAutomationProjects` with `blueprintFilter` answers no projects even when one uses the blueprint.
-- **Evaluation jobs by ARN only:** GetEvaluationJob, StopEvaluationJob and BatchDeleteEvaluationJob refuse a bare job id (400), so Playground's routes carry the job ARN.
-- **Deleting a running job:** (up to 1.0.1111, when jobs still ran) BatchDeleteEvaluationJob of an `InProgress` job fails the whole request with 400 `ValidationException` "Evaluation job: <arn> is in status InProgress and cannot be deleted. An evaluation job can only be deleted if it has following status FAILED, COMPLETED, and STOPPED." A missing job comes back in `errors` (code 404). Deleted jobs come back by id, not ARN; their results stay in S3.
-- **ListEvaluationJobs** answers 5 jobs per page when `maxResults` is not set; `applicationTypeEquals`, `statusEquals`, `nameContains` and sorting work. Summaries carry `modelIdentifiers`, `evaluationTaskTypes`, `jobType` and `applicationType`.
-- **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
-- **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
-- **Job run:** since 1.0.1166 a job is already `Completed` in the CreateEvaluationJob answer (up to 1.0.1111 it ran `InProgress` to `Completed` in about three seconds), so Stop and the delete refusal can no longer be reached; deleting it answers status `Deleting`, then 404. The output (`output.jsonl`) holds each prompt, the emulator's fixed model response and `automatedEvaluationResult.scores` per metric.
-- **Stop** of a finished job is 400 "Evaluation job: <arn> is already in a stopped state."
+- **Library limits:** a project takes one library. The limits of Bedrock for the number of libraries, for phrases in a library and for one ingestion job at a time are not checked, and a library can be deleted while a job runs; Playground checks the last two itself.
+- **Ingestion jobs** end after about 3 seconds. UPSERT replaces the whole list. The bucket of the output location must exist (400 "Invalid input parameter provided."), but nothing is written to it. Playground looks for the bucket first and names a missing one at the location field. The characters of a phrase are not checked against the language. A DELETE job for an ID that does not exist ends as completed, so Playground looks for the list first.
+- **Libraries in projects:** DeleteDataAutomationLibrary answers 400 while a project uses the library. The emulator does not check the KMS key of a library.

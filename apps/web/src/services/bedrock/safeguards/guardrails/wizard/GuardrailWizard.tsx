@@ -1,6 +1,8 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
+import type { TieredPolicy } from '../../safeguards-types';
 import {
   GUARDRAIL_STEP,
   GUARDRAIL_STEP_TITLES,
@@ -9,6 +11,7 @@ import {
   validateGrounding,
   validateReasoning,
   validateSensitiveInformation,
+  validateTier,
   validateWords,
   type GuardrailFormValues,
 } from '../guardrail-form';
@@ -39,6 +42,10 @@ interface GuardrailWizardProps {
   initialValues: GuardrailFormValues;
   initialStepIndex?: number;
   isSubmitting: boolean;
+  /** Why the last save failed, above the buttons of the last step. */
+  errorText?: string;
+  /** Shown at the end of the last step, such as a change made elsewhere. */
+  renderNotice?: (values: GuardrailFormValues) => ReactNode;
   /** Called with values that passed every step's validation. */
   onSubmit: (values: GuardrailFormValues) => void;
   onCancel: () => void;
@@ -50,14 +57,6 @@ function stepTitles(mode: GuardrailWizardMode): string[] {
   return titles;
 }
 
-/** The first step before `end` whose fields are not valid, or null. */
-function firstInvalidStep(values: GuardrailFormValues, end: number): number | null {
-  for (let step = 0; step < end; step += 1) {
-    if (!isStepValid(step, values)) return step;
-  }
-  return null;
-}
-
 /**
  * The "Create guardrail" wizard (34-create-guardrail.html; steps after the first are built
  * without a capture). Editing reuses it on the working draft.
@@ -67,6 +66,8 @@ export function GuardrailWizard({
   initialValues,
   initialStepIndex = GUARDRAIL_STEP.details,
   isSubmitting,
+  errorText,
+  renderNotice,
   onSubmit,
   onCancel,
 }: GuardrailWizardProps) {
@@ -76,6 +77,7 @@ export function GuardrailWizard({
   const [checkedSteps, setCheckedSteps] = useState<ReadonlySet<number>>(new Set());
   const titles = stepTitles(mode);
   const showTags = mode === 'create';
+  const openedValues = mode === 'edit' ? initialValues : undefined;
 
   function change(update: Partial<GuardrailFormValues>): void {
     setValues((current) => ({ ...current, ...update }));
@@ -85,9 +87,17 @@ export function GuardrailWizard({
     setCheckedSteps((current) => new Set([...current, step]));
   }
 
+  /** The first step before `end` whose fields are not valid, or null. */
+  function firstInvalidStep(end: number): number | null {
+    for (let step = 0; step < end; step += 1) {
+      if (!isStepValid(step, values, openedValues)) return step;
+    }
+    return null;
+  }
+
   function navigate({ requestedStepIndex }: WizardProps.NavigateDetail): void {
     if (requestedStepIndex > activeStepIndex) {
-      const invalid = firstInvalidStep(values, requestedStepIndex);
+      const invalid = firstInvalidStep(requestedStepIndex);
       if (invalid !== null) {
         check(invalid);
         setActiveStepIndex(invalid);
@@ -98,7 +108,7 @@ export function GuardrailWizard({
   }
 
   function submit(): void {
-    const invalid = firstInvalidStep(values, GUARDRAIL_STEP.review);
+    const invalid = firstInvalidStep(GUARDRAIL_STEP.review);
     if (invalid !== null) {
       check(invalid);
       setActiveStepIndex(invalid);
@@ -108,13 +118,17 @@ export function GuardrailWizard({
   }
 
   const isChecked = (step: number) => checkedSteps.has(step);
+  const tierError = (step: number, policy: TieredPolicy) =>
+    isChecked(step) ? validateTier(policy, values, openedValues) : undefined;
   const steps: WizardProps.Step[] = [
     {
       title: titles[GUARDRAIL_STEP.details] ?? '',
       content: (
         <GuardrailDetailsStep
           values={values}
-          errors={isChecked(GUARDRAIL_STEP.details) ? validateDetails(values) : { tags: [] }}
+          errors={
+            isChecked(GUARDRAIL_STEP.details) ? validateDetails(values, openedValues) : { tags: [] }
+          }
           showTags={showTags}
           onChange={change}
         />
@@ -123,15 +137,22 @@ export function GuardrailWizard({
     {
       title: titles[GUARDRAIL_STEP.contentFilters] ?? '',
       isOptional: true,
-      content: <ContentFiltersStep values={values} onChange={change} />,
+      content: (
+        <ContentFiltersStep
+          values={values}
+          tierError={tierError(GUARDRAIL_STEP.contentFilters, 'contentFilters')}
+          onChange={change}
+        />
+      ),
     },
     {
       title: titles[GUARDRAIL_STEP.deniedTopics] ?? '',
       isOptional: true,
       content: (
         <DeniedTopicsStep
-          topics={values.deniedTopics}
-          onChange={(deniedTopics) => change({ deniedTopics })}
+          values={values}
+          tierError={tierError(GUARDRAIL_STEP.deniedTopics, 'deniedTopics')}
+          onChange={change}
         />
       ),
     },
@@ -141,7 +162,9 @@ export function GuardrailWizard({
       content: (
         <WordFiltersStep
           values={values}
-          wordErrors={isChecked(GUARDRAIL_STEP.wordFilters) ? validateWords(values) : []}
+          wordErrors={
+            isChecked(GUARDRAIL_STEP.wordFilters) ? validateWords(values, openedValues) : []
+          }
           onChange={change}
         />
       ),
@@ -154,7 +177,7 @@ export function GuardrailWizard({
           values={values}
           errors={
             isChecked(GUARDRAIL_STEP.sensitiveInformation)
-              ? validateSensitiveInformation(values)
+              ? validateSensitiveInformation(values, openedValues)
               : { piiEntities: [], regexes: [] }
           }
           onChange={change}
@@ -167,7 +190,12 @@ export function GuardrailWizard({
       content: (
         <ContextualGroundingStep
           values={values}
-          errors={isChecked(GUARDRAIL_STEP.contextualGrounding) ? validateGrounding(values) : {}}
+          errors={
+            isChecked(GUARDRAIL_STEP.contextualGrounding)
+              ? validateGrounding(values, openedValues)
+              : {}
+          }
+          tierError={tierError(GUARDRAIL_STEP.contextualGrounding, 'contextualGrounding')}
           onChange={change}
         />
       ),
@@ -187,8 +215,12 @@ export function GuardrailWizard({
     },
     {
       title: titles[GUARDRAIL_STEP.review] ?? '',
+      errorText,
       content: (
-        <GuardrailReviewStep values={values} showTags={showTags} onEdit={setActiveStepIndex} />
+        <SpaceBetween size="l">
+          <GuardrailReviewStep values={values} showTags={showTags} onEdit={setActiveStepIndex} />
+          {renderNotice?.(values)}
+        </SpaceBetween>
       ),
     },
   ];

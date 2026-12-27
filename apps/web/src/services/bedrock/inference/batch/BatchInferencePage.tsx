@@ -16,7 +16,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { HowItWorks } from '../components/HowItWorks';
+import { HowItWorks } from '../../components/HowItWorks';
 import { StatusCell } from '../../components/StatusCell';
 import { useModelNames } from '../components/use-model-names';
 import { formatUtcOffset, isJobStoppable, jobStatus, type ModelNames } from '../inference-format';
@@ -25,6 +25,7 @@ import { useBatchInferenceJobs } from '../inference-queries';
 import type { BatchInferenceJob } from '../inference-types';
 import { StopJobsModal } from './StopJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'jobs';
 
@@ -115,7 +116,7 @@ export function BatchInferencePage() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.id);
   const stoppable = selected.filter((job) => isJobStoppable(job.status));
 
   return (

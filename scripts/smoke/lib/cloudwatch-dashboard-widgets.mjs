@@ -47,7 +47,7 @@ async function chooseWidgetType(page, typeLabel) {
   await page.getByRole('button', { name: 'Add widget' }).first().click();
   const typeDialog = page.getByRole('dialog', { name: 'Add widget' });
   await typeDialog.getByRole('radio', { name: typeLabel, exact: true }).check();
-  await typeDialog.getByRole('button', { name: 'Next' }).click();
+  await typeDialog.getByRole('button', { name: 'Next', exact: true }).click();
 }
 
 async function saveDashboard(context) {
@@ -154,7 +154,7 @@ async function useCustomWidgetAction(context) {
   // The function read the widget's form field from widgetContext.forms.all
   await popup.getByRole('heading', { name: 'Rebooted now' }).waitFor();
   await context.screenshot(page, 'dashboard-custom-widget-action');
-  await popup.getByRole('button', { name: 'Close' }).click();
+  await popup.getByRole('button', { name: 'Close', exact: true }).click();
   await popup.waitFor({ state: 'detached' });
 }
 

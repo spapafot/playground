@@ -1,0 +1,80 @@
+import { isS3Uri } from '../../../components/s3-location';
+import { isSameValue } from '../../../utils/changed-fields';
+import { resourceId } from './harness-format';
+import type { HarnessSkill } from './harness-types';
+
+export const SKILL_TYPE_LABELS: Record<HarnessSkill['type'], string> = {
+  S3: 'Amazon S3',
+  GIT: 'Git repository',
+  PATH: 'Path in the runtime',
+  AWS: 'AWS skills',
+};
+
+export interface SkillValues {
+  uri: string;
+  /** A stored skill of another source than Amazon S3, which the form keeps as it is. */
+  kept: HarnessSkill | null;
+}
+
+export type SkillErrors = Partial<Record<'uri', string>>;
+
+export const NEW_SKILL: SkillValues = { uri: '', kept: null };
+
+export function skillValues(skill: HarnessSkill): SkillValues {
+  return skill.type === 'S3' ? { uri: skill.uri, kept: null } : { uri: '', kept: skill };
+}
+
+export function toSkill({ uri, kept }: SkillValues): HarnessSkill {
+  return kept ?? { type: 'S3', uri };
+}
+
+/** One entry per skill, or undefined without an error. A skill that is `stored` has none. */
+export function validateSkills(
+  skills: readonly SkillValues[],
+  stored: readonly SkillValues[] = [],
+): SkillErrors[] | undefined {
+  const errors = skills.map((skill): SkillErrors => {
+    const isValid =
+      skill.kept || isS3Uri(skill.uri) || stored.some((other) => isSameValue(other, skill));
+    return isValid ? {} : { uri: 'Enter an S3 URI, such as s3://bucket/skills/my-skill/.' };
+  });
+  return errors.some(({ uri }) => uri) ? errors : undefined;
+}
+
+/** What the role of a harness has to read. */
+export function skillS3Uris(skills: readonly HarnessSkill[]): string[] {
+  return skills.flatMap((skill) => (skill.type === 'S3' ? [skill.uri] : []));
+}
+
+/** The objects of a skill, as the resource of an IAM permission. */
+export function skillObjectsArn(uri: string): string {
+  const path = uri.replace(/^s3:\/\//, '');
+  return `arn:aws:s3:::${path.includes('/') ? path : `${path}/`}*`;
+}
+
+export function skillLocation(skill: HarnessSkill): string {
+  switch (skill.type) {
+    case 'S3':
+      return skill.uri;
+    case 'GIT':
+      return skill.path ? `${skill.url}, path ${skill.path}` : skill.url;
+    case 'PATH':
+      return skill.path;
+    case 'AWS':
+      return skill.paths.length > 0 ? skill.paths.join(', ') : 'All';
+  }
+}
+
+/** The API key for a private repository; null without one. */
+export function skillCredentials(skill: HarnessSkill): string | null {
+  if (skill.type !== 'GIT' || !skill.credentialArn) return null;
+  const apiKey = resourceId(skill.credentialArn);
+  return skill.username ? `${apiKey}, user name ${skill.username}` : apiKey;
+}
+
+/** "Amazon S3: s3://bucket/skills/my-skill/" */
+export function describeSkill(skill: HarnessSkill): string {
+  const credentials = skillCredentials(skill);
+  const text = `${SKILL_TYPE_LABELS[skill.type]}: ${skillLocation(skill)}`;
+  return credentials ? `${text}, API key ${credentials}` : text;
+}

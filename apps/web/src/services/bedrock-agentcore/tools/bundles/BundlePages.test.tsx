@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
   bundle,
@@ -44,6 +44,36 @@ describe('Configuration bundle pages', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', API.bundle(BUNDLE_ID))).toHaveLength(1);
   });
 
+  it('should offer nothing for a selected bundle that was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      [API.bundles]: () => ({ body: { configurationBundles: isDeleted ? [] : [bundle()] } }),
+      [`DELETE ${API.bundle(BUNDLE_ID)}`]: () => {
+        isDeleted = true;
+        return { status: 404, body: errorBody('ResourceNotFoundException', 'No such bundle') };
+      },
+    });
+    renderApp('/bedrock-agentcore/gateways?tab=configuration-bundles');
+    await user.click(
+      await screen.findByRole('radio', { name: 'Select lc_agentcore_tools_bundle' }),
+    );
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act: the failed delete refreshes the list
+    await user.type(dialog.getByRole('textbox'), 'delete');
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('No such bundle')).toBeVisible();
+    expect(await screen.findByText('No configuration bundles found')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
   it('should refuse an identifier used twice and a configuration that is not an object', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -72,7 +102,8 @@ describe('Configuration bundle pages', () => {
     const fetchMock = mockApi({
       [`POST ${API.bundles}`]: { status: 201, body: { configurationBundle: bundle() } },
       [API.bundle(BUNDLE_ID)]: { body: { configurationBundle: bundle() } },
-      [API.bundleVersion(BUNDLE_ID, VERSION_ID)]: { body: { version: bundleVersion() } },
+      [API.bundleVersions(BUNDLE_ID)]: { body: { versions: [bundleVersion()] } },
+      [API.readTags(bundle().arn)]: { body: { tags: { team: 'support' } } },
     });
     renderApp(PAGE);
     await user.type(await screen.findByPlaceholderText('Enter name'), 'lc_agentcore_tools_bundle');
@@ -81,6 +112,9 @@ describe('Configuration bundle pages', () => {
     fireEvent.change(screen.getByLabelText('Configuration of component 1'), {
       target: { value: '{"model": "fast"}' },
     });
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+    await user.type(screen.getByPlaceholderText('Enter value'), 'support');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create configuration bundle' }));
@@ -93,9 +127,11 @@ describe('Configuration bundle pages', () => {
       {
         name: 'lc_agentcore_tools_bundle',
         commitMessage: 'First version',
-        components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+        components: [{ id: COMPONENT_ID, configuration: '{"model": "fast"}' }],
+        tags: { team: 'support' },
       },
     ]);
+    expect(await screen.findByRole('row', { name: 'team support' })).toBeVisible();
     expect(
       await screen.findByRole('heading', { level: 1, name: 'lc_agentcore_tools_bundle' }),
     ).toBeVisible();

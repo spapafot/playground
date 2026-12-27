@@ -26,6 +26,7 @@ import type { BlueprintSummary } from '../build-assess-types';
 import { AddToProjectModal } from './AddToProjectModal';
 import { DeleteBlueprintsModal } from './DeleteBlueprintsModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'blueprints';
 const ADD_TO_EXISTING = 'existing';
@@ -150,7 +151,7 @@ export function BlueprintsPage() {
       },
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(blueprints, collectionProps.selectedItems, ({ arn }) => arn);
 
   return (
     <ContentLayout

@@ -7,6 +7,7 @@ import { buildAssessPaths } from './build-assess-paths';
 import {
   BlueprintBreadcrumbs,
   EvaluationBreadcrumbs,
+  LibraryBreadcrumbs,
   ProjectBreadcrumbs,
 } from './components/BuildAssessBreadcrumbs';
 
@@ -38,11 +39,37 @@ const BlueprintDetailsPage = lazy(async () => ({
 const EditBlueprintPage = lazy(async () => ({
   default: (await import('./data-automation/EditBlueprintPage')).EditBlueprintPage,
 }));
+const LibrariesPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/LibrariesPage')).LibrariesPage,
+}));
+const CreateLibraryPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/CreateLibraryPage')).CreateLibraryPage,
+}));
+const LibraryDetailsPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/LibraryDetailsPage')).LibraryDetailsPage,
+}));
+const AddVocabularyPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/AddVocabularyPage')).AddVocabularyPage,
+}));
+const EditVocabularyPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/EditVocabularyPage')).EditVocabularyPage,
+}));
 const EvaluationsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationsPage')).EvaluationsPage,
 }));
-const CreateEvaluationPage = lazy(async () => ({
-  default: (await import('./evaluations/CreateEvaluationPage')).CreateEvaluationPage,
+const CreateProgrammaticEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/programmatic/CreateProgrammaticEvaluationPage'))
+    .CreateProgrammaticEvaluationPage,
+}));
+const CreateJudgeEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/judge/CreateJudgeEvaluationPage'))
+    .CreateJudgeEvaluationPage,
+}));
+const CreateRagEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/rag/CreateRagEvaluationPage')).CreateRagEvaluationPage,
+}));
+const CompareEvaluationsPage = lazy(async () => ({
+  default: (await import('./evaluations/compare/CompareEvaluationsPage')).CompareEvaluationsPage,
 }));
 const EvaluationJobDetailsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationJobDetailsPage')).EvaluationJobDetailsPage,
@@ -57,6 +84,7 @@ const BLUEPRINTS_CRUMB: Breadcrumb = {
   text: 'Custom output setup',
   href: buildAssessPaths.blueprints,
 };
+const LIBRARIES_CRUMB: Breadcrumb = { text: 'Libraries', href: buildAssessPaths.libraries };
 const EVALUATIONS_CRUMB: Breadcrumb = { text: 'Evaluations', href: buildAssessPaths.evaluations };
 
 function projectArnOf(params: RouteParams): string {
@@ -65,6 +93,10 @@ function projectArnOf(params: RouteParams): string {
 
 function blueprintArnOf(params: RouteParams): string {
   return params.blueprintArn ?? '';
+}
+
+function libraryArnOf(params: RouteParams): string {
+  return params.libraryArn ?? '';
 }
 
 function jobArnOf(params: RouteParams): string {
@@ -90,13 +122,22 @@ function blueprintCrumbs(params: RouteParams): Breadcrumb[] {
   ];
 }
 
+function libraryCrumbs(params: RouteParams): Breadcrumb[] {
+  const arn = libraryArnOf(params);
+  return [
+    DATA_AUTOMATION_CRUMB,
+    LIBRARIES_CRUMB,
+    { text: arnLastSegment(arn), href: buildAssessPaths.library(arn) },
+  ];
+}
+
 function evaluationCrumbs(params: RouteParams): Breadcrumb[] {
   const arn = jobArnOf(params);
   return [EVALUATIONS_CRUMB, { text: arnLastSegment(arn), href: buildAssessPaths.evaluation(arn) }];
 }
 
 /**
- * Data Automation (overview, projects, blueprints) and Evaluations. The document title segments
+ * Data Automation (overview, projects, blueprints, libraries) and Evaluations. The document title segments
  * are the console's ("Data Automation overview", "Data Automation Projects", "Evaluation Jobs
  * List"); static segments come before the parameter routes.
  */
@@ -177,6 +218,58 @@ export const buildAssessRoutes: ServiceRoute[] = [
     breadcrumbGroup: BlueprintBreadcrumbs,
     closesNavigation: true,
   },
+  {
+    path: buildAssessPaths.libraries,
+    component: LibrariesPage,
+    pageTitle: () => 'Data Automation Libraries',
+    breadcrumbs: () => [DATA_AUTOMATION_CRUMB, LIBRARIES_CRUMB],
+  },
+  {
+    path: buildAssessPaths.createLibrary,
+    component: CreateLibraryPage,
+    pageTitle: () => 'Create library',
+    breadcrumbs: () => [
+      DATA_AUTOMATION_CRUMB,
+      LIBRARIES_CRUMB,
+      { text: 'Create library', href: buildAssessPaths.createLibrary },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.libraryPattern,
+    component: LibraryDetailsPage,
+    pageTitle: (params) => arnLastSegment(libraryArnOf(params)),
+    breadcrumbs: libraryCrumbs,
+    breadcrumbGroup: LibraryBreadcrumbs,
+  },
+  {
+    path: buildAssessPaths.addVocabularyPattern,
+    component: AddVocabularyPage,
+    pageTitle: () => 'Add custom vocabulary list',
+    breadcrumbs: (params) => [
+      ...libraryCrumbs(params),
+      {
+        text: 'Add custom vocabulary list',
+        href: buildAssessPaths.addVocabulary(libraryArnOf(params)),
+      },
+    ],
+    breadcrumbGroup: LibraryBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.vocabularyPattern,
+    component: EditVocabularyPage,
+    pageTitle: ({ vocabularyId = '' }) => vocabularyId,
+    breadcrumbs: (params) => [
+      ...libraryCrumbs(params),
+      {
+        text: params.vocabularyId ?? '',
+        href: buildAssessPaths.vocabulary(libraryArnOf(params), params.vocabularyId ?? ''),
+      },
+    ],
+    breadcrumbGroup: LibraryBreadcrumbs,
+    closesNavigation: true,
+  },
   bedrockPageRoute({
     path: buildAssessPaths.evaluations,
     component: EvaluationsPage,
@@ -184,12 +277,44 @@ export const buildAssessRoutes: ServiceRoute[] = [
     crumbText: EVALUATIONS_CRUMB.text,
   }),
   {
+    path: buildAssessPaths.compareEvaluations,
+    component: CompareEvaluationsPage,
+    pageTitle: () => 'Compare evaluations',
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      { text: 'Compare evaluations', href: buildAssessPaths.compareEvaluations },
+    ],
+  },
+  {
     path: buildAssessPaths.createEvaluation,
-    component: CreateEvaluationPage,
+    component: CreateProgrammaticEvaluationPage,
     pageTitle: () => 'Create automatic evaluation',
     breadcrumbs: () => [
       EVALUATIONS_CRUMB,
       { text: 'Create automatic evaluation', href: buildAssessPaths.createEvaluation },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.createJudgeEvaluation,
+    component: CreateJudgeEvaluationPage,
+    pageTitle: () => 'Create automatic evaluation using LLM as a judge',
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      {
+        text: 'Create automatic evaluation using LLM as a judge',
+        href: buildAssessPaths.createJudgeEvaluation,
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.createRagEvaluation,
+    component: CreateRagEvaluationPage,
+    pageTitle: () => 'Create automatic RAG evaluation',
+    breadcrumbs: () => [
+      { text: 'Evaluations', href: buildAssessPaths.evaluationsTab('rag') },
+      { text: 'Create automatic RAG evaluation', href: buildAssessPaths.createRagEvaluation },
     ],
     closesNavigation: true,
   },

@@ -25,6 +25,7 @@ import { useGuardrails } from '../safeguards-queries';
 import type { GuardrailSummary } from '../safeguards-types';
 import { DeleteGuardrailModal } from './DeleteGuardrailModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const CREATE_LABEL = 'Create guardrail';
 
@@ -143,7 +144,7 @@ export function GuardrailsListPage() {
       selection: { trackBy: 'id' },
     });
 
-  const [selected] = collectionProps.selectedItems ?? [];
+  const [selected] = selectedRows(guardrails, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <ContentLayout
