@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AgentCoreAreaRoutes, AgentCoreContext } from './agentcore-context.js';
 import { createCapacityProviderRoutes } from './capacity-providers/routes.js';
+import { createConsentPortalsRoutes } from './consent-portals/routes.js';
 import { createEvaluationsRoutes } from './evaluations/routes.js';
 import { createHarnessRoutes } from './harness/routes.js';
 import { createIdentityRoutes } from './identity/routes.js';
@@ -26,6 +27,7 @@ import { createToolsRoutes } from './tools/routes.js';
  * - optimizations: /ab-tests
  * - policy: /policy-engines
  * - capacity-providers: /capacity-providers
+ * - consent-portals: /consent-portals
  * - identity: /api-key-credential-providers, /workload-identities
  * - memory-contents: /memories/:id/actors, /sessions, /events, /records
  */
@@ -37,6 +39,7 @@ const AREA_ROUTES: readonly AgentCoreAreaRoutes[] = [
   createToolSessionsRoutes,
   createIdentityMemoryRoutes,
   createIdentityRoutes,
+  createConsentPortalsRoutes,
   createEvaluationsRoutes,
   createOptimizationsRoutes,
   createPolicyRoutes,
