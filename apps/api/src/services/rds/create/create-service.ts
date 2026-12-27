@@ -78,13 +78,21 @@ export async function createDbInstance(
   context: RdsContext,
   input: CreateInstanceInput,
 ): Promise<DbInstanceDto> {
-  const result = await context.rds().send(new CreateDBInstanceCommand(createInstanceParams(input)));
+  const { engineVersion } = input.clusterId
+    ? await describeCluster(context, input.clusterId)
+    : input;
+  const params = createInstanceParams({ ...input, engineVersion });
+  const result = await context.rds().send(new CreateDBInstanceCommand(params));
   return toInstance(context, result.DBInstance);
 }
 
+/**
+ * Every member is created with the version of its cluster. Without one the emulator takes the
+ * default version of the engine and refuses the parameter groups of the cluster's version.
+ */
 async function createClusterInstance(
   context: RdsContext,
-  cluster: { id: string; engine: string },
+  cluster: Pick<DbClusterDto, 'id' | 'engine' | 'engineVersion'>,
   instanceId: string,
   instance: ClusterInstanceInput,
   monitoring: CreateClusterInput['monitoring'],
@@ -94,6 +102,7 @@ async function createClusterInstance(
       DBInstanceIdentifier: instanceId,
       DBClusterIdentifier: cluster.id,
       Engine: cluster.engine,
+      EngineVersion: cluster.engineVersion,
       DBInstanceClass: instance.instanceClass,
       AvailabilityZone: instance.availabilityZone,
       PubliclyAccessible: instance.publiclyAccessible,
@@ -126,7 +135,6 @@ async function addClusterInstances(
   writer: ClusterInstanceInput,
   options: { createReplica: boolean; monitoring?: CreateClusterInput['monitoring'] },
 ): Promise<ClusterWithInstancesDto> {
-  const target = { id: cluster.id, engine: cluster.engine };
   const writerInstance = await withReportedRollback(
     `The DB cluster ${cluster.id} stays without a DB instance.`,
     (onFailure) => {
@@ -140,7 +148,7 @@ async function addClusterInstances(
       );
       return createClusterInstance(
         context,
-        target,
+        cluster,
         writerInstanceId(cluster.id),
         writer,
         options.monitoring,
@@ -155,7 +163,7 @@ async function addClusterInstances(
       () =>
         createClusterInstance(
           context,
-          target,
+          cluster,
           replicaInstanceId(cluster.id, zone),
           { ...writer, availabilityZone: zone },
           options.monitoring,

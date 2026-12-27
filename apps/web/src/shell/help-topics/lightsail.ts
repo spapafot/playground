@@ -89,6 +89,14 @@ export const help: ServiceHelp = {
       The disk is an SSD that you attach to an instance, in addition to its system disk. A disk
       cannot shrink. To make it larger, take a snapshot and create a larger disk from it.
     `,
+    'Lightsail web addresses': `
+      A web address is a name under amazonlightsail.com, such as mysite.amazonlightsail.com. It
+      works with HTTPS and needs no domain of your own. Attach it to a distribution to reach your
+      content there.
+
+      A web address with a period, such as blog.mysite, is a child of mysite. Each one is attached
+      by itself.
+    `,
     'SSL/TLS certificates': `
       A certificate lets browsers reach your domain with HTTPS. Lightsail validates it with a DNS
       record that you add to the domain, and renews it as long as this record exists.
@@ -106,8 +114,15 @@ export const help: ServiceHelp = {
       set the name servers of the zone at the company where you registered the domain.
     `,
     'Choose your origin': `
-      The origin is the resource with your content: an instance with a static IP, a load balancer or
-      a bucket. The distribution reads a file from there when it does not have it in its cache.
+      The origin is the resource with your content: an instance with a static IP, a load balancer, a
+      bucket or a container service. The distribution reads a file from there when it does not have
+      it in its cache.
+    `,
+    'Web Application Firewall (WAF)': `
+      WAF looks at each request before the distribution answers it. A rule group is a set of rules
+      against one kind of attack. Turn on only those that fit your application, because a rule
+      group can also block a request that you want. The emulator stores the rule groups and blocks
+      nothing.
     `,
     'Choose your caching preset': `
       Best for static content caches everything except what you exclude. Best for dynamic content

@@ -16,6 +16,7 @@ import { changedFields, isSameValue } from '../../../utils/changed-fields';
 import { errorsOfChanges } from '../../../utils/edited-form';
 import { lightsailQueryKeys } from '../lightsail-queries';
 import {
+  canBeAlias,
   draftFromEntry,
   emptyRecordDraft,
   formatRecordType,
@@ -37,9 +38,10 @@ import {
 const RESOURCE_TYPE_LABELS: Record<AliasTarget['resourceType'], string> = {
   LoadBalancer: 'Load balancer',
   Distribution: 'Distribution',
+  ContainerService: 'Container service',
 };
 
-/** What an A record resolves to: the switch and the field of each choice. */
+/** What an A or AAAA record resolves to: the switch and the field of each choice. */
 const TARGET_FIELDS = ['isAlias', 'value', 'aliasTarget'] as const;
 
 interface DnsRecordModalProps {
@@ -63,8 +65,8 @@ function aliasOptions(targets: readonly AliasTarget[]): SelectProps.Option[] {
 
 /**
  * Add or edit one DNS record (built without a capture): the type (fixed while editing), the
- * record name under the zone and the type's own value fields. An A record can instead be an
- * alias of a load balancer or distribution, when the account has one.
+ * record name under the zone and the type's own value fields. An A or AAAA record can
+ * instead be an alias of a load balancer, distribution or container service of the account.
  */
 export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalProps) {
   const zoneName = domain.name;
@@ -95,7 +97,7 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
   const storedEntry = findEntry(form.state, entryId);
   const typeInfo = RECORD_TYPES[draft.type];
   const targets = aliasTargets.data ?? [];
-  const canAlias = draft.type === 'A' && (targets.length > 0 || draft.isAlias);
+  const canAlias = canBeAlias(draft.type) && (targets.length > 0 || draft.isAlias);
   const isSaving = createEntry.isPending || updateEntry.isPending;
 
   function save(): void {
@@ -187,17 +189,18 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
                 {
                   value: 'alias',
                   label: 'A Lightsail resource',
-                  description: 'An alias of a load balancer or distribution, by its DNS name.',
+                  description:
+                    'An alias of a load balancer, distribution or container service, by its address.',
                 },
               ]}
             />
           </FormField>
         )}
-        {draft.type === 'A' && draft.isAlias ? (
+        {canBeAlias(draft.type) && draft.isAlias ? (
           <FormField label="Resource" errorText={errors.aliasTarget}>
             <Select
               ariaLabel="Resource"
-              placeholder="Choose a load balancer or distribution"
+              placeholder="Choose a resource"
               selectedOption={
                 aliasOptions(targets).find((option) => option.value === draft.aliasTarget) ??
                 (draft.aliasTarget ? { value: draft.aliasTarget, label: draft.aliasTarget } : null)
@@ -206,7 +209,7 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
               onChange={({ detail }) => change({ aliasTarget: detail.selectedOption.value ?? '' })}
               statusType={aliasTargets.isPending ? 'loading' : 'finished'}
               loadingText="Loading resources"
-              empty="No load balancers or distributions"
+              empty="No load balancers, distributions or container services"
             />
           </FormField>
         ) : (

@@ -304,22 +304,37 @@ export async function listKmsKeys(context: RdsContext): Promise<KmsKeyDto[]> {
     .map((metadata) => toKmsKeyDto(metadata, aliasesByKey.get(metadata.KeyId ?? '') ?? []));
 }
 
-/** A symmetric customer managed key, with an alias when one is given ("alias/" optional). */
+async function assertAliasFree(context: RdsContext, aliasName: string): Promise<void> {
+  for await (const page of paginateListAliases({ client: context.kms() }, {})) {
+    if (page.Aliases?.some((alias) => alias.AliasName === aliasName)) {
+      throw Object.assign(new Error(`An alias with the name ${aliasName} already exists.`), {
+        name: 'AlreadyExistsException',
+        $metadata: { httpStatusCode: 400 },
+      });
+    }
+  }
+}
+
+/**
+ * A symmetric customer managed key, with an alias when one is given ("alias/" optional). The
+ * alias is checked first, so a taken name fails before a key exists that nobody asked for.
+ */
 export async function createKmsKey(
   context: RdsContext,
   input: { alias?: string; description?: string },
 ): Promise<KmsKeyDto> {
+  const aliasName = input.alias && `alias/${input.alias.replace(/^alias\//, '')}`;
+  if (aliasName) await assertAliasFree(context, aliasName);
   const created = await context.kms().send(
     new CreateKeyCommand({
-      Description: input.description ?? 'Created by Playground for Amazon RDS exports',
+      Description: input.description ?? 'Created by Playground for Amazon RDS',
       KeyUsage: 'ENCRYPT_DECRYPT',
       KeySpec: 'SYMMETRIC_DEFAULT',
     }),
   );
   const metadata: KeyMetadata = created.KeyMetadata ?? { KeyId: '' };
   const aliases: string[] = [];
-  if (input.alias) {
-    const aliasName = input.alias.startsWith('alias/') ? input.alias : `alias/${input.alias}`;
+  if (aliasName) {
     await context
       .kms()
       .send(new CreateAliasCommand({ AliasName: aliasName, TargetKeyId: metadata.KeyId }));

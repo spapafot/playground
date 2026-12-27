@@ -55,7 +55,7 @@ export const ENGINES: Record<'postgres' | 'mysql' | 'aurora-postgresql', EngineF
   },
 };
 
-function engineVersion(fixture: EngineFixture): EngineVersion {
+export function engineVersion(fixture: EngineFixture): EngineVersion {
   return {
     engine: fixture.engine,
     version: fixture.version,

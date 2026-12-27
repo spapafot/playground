@@ -124,6 +124,43 @@ describe('LoadBalancerPage', () => {
     );
   });
 
+  it('should turn on IPv6 networking', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ipAddressTypeApi = loadBalancerApi(LOAD_BALANCER_NAME, '/ip-address-type');
+    const fetchMock = mockApi({
+      ...catalogRoutes,
+      [loadBalancerApi()]: { body: { loadBalancer: testLoadBalancer({ ipAddressType: 'ipv4' }) } },
+      [`PUT ${ipAddressTypeApi}`]: { status: 204 },
+    });
+    renderApp(`${PAGE}?tab=networking`);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+
+    // Assert
+    expect(await screen.findByText(/^Turned on IPv6 networking/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', ipAddressTypeApi)).toEqual([
+      { ipAddressType: 'dualstack' },
+    ]);
+  });
+
+  it('should keep IPv6 on for a load balancer without an IPv4 address', async () => {
+    // Arrange
+    mockApi({
+      ...catalogRoutes,
+      [loadBalancerApi()]: { body: { loadBalancer: testLoadBalancer({ ipAddressType: 'ipv6' }) } },
+    });
+
+    // Act
+    renderApp(`${PAGE}?tab=networking`);
+
+    // Assert
+    const toggle = await screen.findByRole('checkbox', { name: 'IPv6 networking' });
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeDisabled();
+  });
+
   it('should attach an instance and detach a target', async () => {
     // Arrange
     const user = userEvent.setup();

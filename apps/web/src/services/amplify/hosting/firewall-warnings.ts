@@ -58,23 +58,38 @@ export function describeRemoval({ webAcl, rules }: Firewall): string {
         `somebody added or changed these rules there: ${listNames(others)}.`;
 }
 
-/** What a save does with the web ACL that the app left in AWS WAF. */
-export function describeKeptWebAcl({ name, isUsedByOtherApps }: KeptWebAcl): string {
-  return (
-    `The web ACL ${name} of this app is still in AWS WAF. Saving uses it again instead of ` +
-    'creating a new one, and sets its protections as they are below.' +
-    (isUsedByOtherApps
-      ? ' Another app uses it too, so the change applies to that app as well.'
-      : '')
-  );
+const OTHER_APP_TEXT = 'Another app uses it too, so the change applies to that app as well.';
+
+/**
+ * What a save does with the web ACL that the app left in AWS WAF. `protections` are those that are
+ * enabled in it, such as "Country protection: Enabled - Block Germany".
+ */
+export function describeKeptWebAcl(
+  { name, isUsedByOtherApps }: KeptWebAcl,
+  protections: readonly string[],
+): string {
+  const sentences = [
+    `The web ACL ${name} of this app is still in AWS WAF.`,
+    'Saving uses it again instead of creating a new one, and sets its protections as they are below.',
+  ];
+  if (protections.length > 0) sentences.push(`Stored there now: ${protections.join('; ')}.`);
+  if (isUsedByOtherApps) sentences.push(OTHER_APP_TEXT);
+  return sentences.join(' ');
+}
+
+/** Before an edit of the app's web ACL that another app chose as its existing configuration. */
+export function describeSharedWebAcl({ webAcl }: Firewall): string | null {
+  return webAcl?.managedByPlayground && webAcl.isUsedByOtherApps
+    ? `This edits the web ACL ${webAcl.name}. ${OTHER_APP_TEXT}`
+    : null;
 }
 
 /** A sentence to go after a success message, or nothing when no IP set stayed. */
 export function describeKeptIpSets(names: readonly string[]): string {
   if (names.length === 0) return '';
   return names.length === 1
-    ? ` The IP set ${names[0]} stays in AWS WAF, because other rules still use it.`
-    : ` The IP sets ${names.join(' and ')} stay in AWS WAF, because other rules still use them.`;
+    ? ` The IP set ${names[0]} stays in AWS WAF as it is, because other rules still use it.`
+    : ` The IP sets ${names.join(' and ')} stay in AWS WAF as they are, because other rules still use them.`;
 }
 
 /** The rules that somebody added in AWS WAF, in the order that WAF evaluates them. */

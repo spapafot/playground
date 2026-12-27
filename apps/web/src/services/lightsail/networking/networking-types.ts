@@ -101,11 +101,57 @@ export interface LoadBalancerAttributesInput {
   loaded?: LoadBalancerSummary['configurationOptions'];
 }
 
+/** With IPv6 or without it. */
+export type IpAddressType = 'dualstack' | 'ipv4';
+export interface PrivateOriginAccessChange {
+  name: string;
+  isEnabled: boolean;
+  loaded: { originName: string | null };
+}
+
+export interface SaveErrorResponseInput {
+  name: string;
+  /** The code of the entry to replace, or of the new one. */
+  errorCode: number;
+  errorResponse: {
+    errorCode: number;
+    minimumTtl: number;
+    responsePagePath?: string;
+    responseCode?: string;
+  };
+  /** The stored entry that the form was opened with; null for none. */
+  loaded: DistributionErrorResponse | null;
+}
+
+type WithInspection<Settings> = {
+  [Field in Exclude<keyof Settings, 'responseInspection'>]?: string;
+} & { responseInspection?: WafResponseCodes };
+
+/** The settings of a rule group. Most rule groups have none. */
+export interface WafRuleGroupSettings {
+  atpConfig?: WithInspection<WafLoginSettings>;
+  acfpConfig?: WithInspection<WafSignUpSettings>;
+  botControlConfig?: { inspectionLevel: string };
+}
+
+export interface SaveWafRuleGroupInput {
+  name: string;
+  ruleGroup: string;
+  settings: WafRuleGroupSettings;
+  /** The stored rule group that the form was opened with; null when it was off. */
+  loaded?: WafRuleGroup | null;
+}
+
+export interface IpAddressTypeChange {
+  name: string;
+  ipAddressType: IpAddressType;
+}
+
 export type CacheBehavior = 'cache' | 'dont-cache';
 export type ForwardOption = 'none' | 'allow-list' | 'all';
+export type OriginIpAddressType = 'ipv4' | 'dualstack' | 'ipv6';
 export type OriginProtocolPolicy = 'http-only' | 'https-only';
-/** The origin types Playground offers (the emulator also takes container services). */
-export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer';
+export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer' | 'ContainerService';
 
 export interface DistributionOrigin {
   name: string;
@@ -113,6 +159,10 @@ export interface DistributionOrigin {
   regionName: string | null;
   protocolPolicy: string | null;
   responseTimeout: number | null;
+  /** ipv4, dualstack or ipv6; null when it was never chosen. */
+  ipAddressType: string | null;
+  /** The distribution can serve the private objects of a bucket origin. */
+  isPrivateAccessEnabled: boolean;
 }
 
 export interface CacheBehaviorPerPath {
@@ -129,6 +179,63 @@ export interface DistributionCacheSettings {
   forwardedCookies: { option: ForwardOption; cookiesAllowList: string[] } | null;
   forwardedHeaders: { option: ForwardOption; headersAllowList: string[] } | null;
   forwardedQueryStrings: { option: boolean; queryStringsAllowList: string[] } | null;
+}
+
+/** The Lightsail web address that leads to a distribution. */
+export interface DistributionWebAddress {
+  /** "mysite", without amazonlightsail.com. */
+  name: string;
+  /** Creating, Attaching, Attached or Error. */
+  state: string;
+  errorDetails: string | null;
+}
+
+/** What the distribution answers when the origin answers with an HTTP error code. */
+export interface DistributionErrorResponse {
+  errorCode: number;
+  /** How many seconds the error stays in the cache. */
+  minimumTtl: number;
+  /** The page and the code that the viewer gets; null for the default error page. */
+  responsePagePath: string | null;
+  responseCode: string | null;
+}
+
+export interface WafResponseCodes {
+  successCodes: number[];
+  failureCodes: number[];
+}
+
+/** Account takeover prevention: where the application takes its logins. */
+export interface WafLoginSettings {
+  loginPath: string | null;
+  /** JSON or FORM_ENCODED. */
+  payloadType: string | null;
+  usernameField: string | null;
+  passwordField: string | null;
+  responseInspection: WafResponseCodes | null;
+}
+
+/** Account creation fraud prevention: where the application takes new accounts. */
+export interface WafSignUpSettings {
+  registrationPagePath: string | null;
+  creationPath: string | null;
+  payloadType: string | null;
+  responseInspection: WafResponseCodes | null;
+}
+
+export interface WafRuleGroup {
+  /** For example AWSManagedRulesCommonRuleSet. */
+  name: string;
+  atpConfig: WafLoginSettings | null;
+  acfpConfig: WafSignUpSettings | null;
+  /** COMMON or TARGETED. */
+  botControlConfig: { inspectionLevel: string | null } | null;
+}
+
+export interface DistributionWaf {
+  isEnabled: boolean;
+  /** The rule groups that are on. */
+  ruleGroups: WafRuleGroup[];
 }
 
 export interface DistributionSummary {
@@ -150,6 +257,9 @@ export interface DistributionSummary {
   certificateName: string | null;
   alternativeDomainNames: string[];
   ipAddressType: string | null;
+  webAddress: DistributionWebAddress | null;
+  errorResponses: DistributionErrorResponse[];
+  waf: DistributionWaf;
   tags: LightsailTag[];
 }
 
@@ -163,6 +273,7 @@ export interface OriginInput {
   name: string;
   regionName?: string;
   protocolPolicy?: OriginProtocolPolicy;
+  ipAddressType?: OriginIpAddressType;
 }
 
 /** The settings as the API takes them. A create sends every field. */
@@ -187,7 +298,10 @@ export interface CreateDistributionInput extends CachingInput {
   distributionName: string;
   origin: OriginInput;
   bundleId: string;
-  ipAddressType: 'dualstack' | 'ipv4';
+  ipAddressType: IpAddressType;
+  /** A new web address to attach to the distribution. */
+  webAddressName?: string;
+  isWafEnabled?: boolean;
   tags: LightsailTagInput[];
 }
 

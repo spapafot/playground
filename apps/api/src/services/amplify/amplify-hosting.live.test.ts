@@ -717,6 +717,63 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
 
   const APP_IP_PROTECTION = { ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24'] } };
 
+  it('should never change the addresses of an IP set that rules of somebody else use', async () => {
+    // Arrange: another web ACL uses the IP set of the firewall
+    const path = `/apps/${appId}/firewall`;
+    const readAddresses = async (key: { Name?: string; Id?: string } | undefined) => {
+      const { IPSet } = await waf().send(
+        new GetIPSetCommand({ Name: key?.Name, Id: key?.Id, Scope: 'CLOUDFRONT' }),
+      );
+      return IPSet?.Addresses;
+    };
+    const save = (method: 'POST' | 'PUT', addresses: string[]) =>
+      send<{ firewall: FirewallDto; keptIpSets: string[] }>(path, method, {
+        source: 'NEW',
+        ...(method === 'POST' ? NO_PROTECTIONS : {}),
+        ipProtection: { action: 'BLOCK', addresses },
+      });
+    await save('POST', ['192.0.2.0/24']);
+    const [firstSet] = await listAppIpSets();
+    const webAclName = `lc-amp-shares-${appId}`;
+    const { Summary: otherAcl } = await waf().send(
+      new CreateWebACLCommand({
+        Name: webAclName,
+        Scope: 'CLOUDFRONT',
+        DefaultAction: { Allow: {} },
+        VisibilityConfig: FIREWALL_METRICS,
+        Rules: [
+          {
+            Name: 'lc-amp-block',
+            Priority: 0,
+            Action: { Block: {} },
+            Statement: { IPSetReferenceStatement: { ARN: firstSet?.ARN } },
+            VisibilityConfig: FIREWALL_METRICS,
+          },
+        ],
+      }),
+    );
+
+    // Act: edit the list, then turn it off and on again
+    const edited = await save('PUT', ['198.51.100.0/24']);
+    const setsAfterEdit = (await listAppIpSets()).map(({ Name }) => Name).sort();
+    await send(path, 'DELETE');
+    const setsAfterRemove = (await listAppIpSets()).map(({ Name }) => Name);
+    const added = await save('POST', ['203.0.113.0/24']);
+    const addressesOfOther = await readAddresses(firstSet);
+    await send(path, 'DELETE');
+    await deleteKeptWebAcl({ Name: webAclName, Id: otherAcl?.Id, Scope: 'CLOUDFRONT' });
+
+    // Assert
+    expect([edited.status, edited.body.keptIpSets]).toEqual([200, [firstSet?.Name]]);
+    expect(edited.body.firewall.settings.ipProtection?.addresses).toEqual(['198.51.100.0/24']);
+    expect(setsAfterEdit).toEqual([firstSet?.Name, `${firstSet?.Name}-2`]);
+    expect(setsAfterRemove).toEqual([firstSet?.Name]);
+    expect([added.status, added.body.keptIpSets]).toEqual([201, []]);
+    expect(added.body.firewall.settings.ipProtection?.addresses).toEqual(['203.0.113.0/24']);
+    expect(addressesOfOther).toEqual(['192.0.2.0/24']);
+    expect(await listAppIpSets()).toEqual([]);
+  });
+
   it('should remove the firewall and keep an IP set that another web ACL uses', async () => {
     // Arrange: the IPv4 set is used elsewhere, the IPv6 set is not
     const path = `/apps/${appId}/firewall`;
@@ -800,6 +857,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(rulesAfterRemove).toEqual([officeRule]);
     expect(afterRemove.keptWebAcl).toEqual({
       name: `amplify-${appId}`,
+      settings: opened.settings,
       rules: opened.rules,
       isUsedByOtherApps: false,
     });

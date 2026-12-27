@@ -5,7 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { isAwsManagedKey, kmsKeyLabel } from '../backups-format';
@@ -31,13 +31,15 @@ interface CreateKeyModalProps {
 }
 
 /**
- * Playground has no KMS console, so "Create an AWS KMS key" creates a symmetric customer
- * managed key in the emulator here. Mount it while it is open.
+ * "Create an AWS KMS key" makes a symmetric customer managed key without leaving the form.
+ * Mount it while it is open.
  */
 function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createKey = useCreateKmsKey();
+  // Two Enter presses can come before the next render, so before isPending is true
+  const isCreatingRef = useRef(false);
   const [alias, setAlias] = useState('');
   const trimmed = alias.trim().replace(/^alias\//, '');
   const aliasError = trimmed && !ALIAS_PATTERN.test(trimmed) ? 'Enter a valid alias.' : null;
@@ -46,8 +48,8 @@ function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
     event?.preventDefault();
     // React passes the event on to the form that this dialog was opened from
     event?.stopPropagation();
-    // Enter in the field submits too, and a key without an alias could be made twice
-    if (aliasError || createKey.isPending) return;
+    if (aliasError || isCreatingRef.current) return;
+    isCreatingRef.current = true;
     createKey.mutate(trimmed ? { alias: trimmed } : {}, {
       onSuccess: (key) => {
         notify({
@@ -57,6 +59,9 @@ function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
         onCreated(key);
       },
       onError: (error) => reportError(error, 'Failed to create the AWS KMS key'),
+      onSettled: () => {
+        isCreatingRef.current = false;
+      },
     });
   }
 

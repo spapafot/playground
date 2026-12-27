@@ -123,9 +123,26 @@ const IN_PROGRESS_STATES = new Set([
   'shutting-down',
   // A container service deployment between DEPLOYING and ACTIVE
   'activating',
+  'attaching',
+  'detaching',
+  'transferring',
 ]);
-const STOPPED_STATES = new Set(['stopped', 'disabled', 'inactive', 'detached', 'never synced']);
-const ERROR_STATES = new Set(['error', 'failed', 'failed validation', 'revoked', 'expired']);
+const STOPPED_STATES = new Set([
+  'stopped',
+  'disabled',
+  'inactive',
+  'detached',
+  'unattached',
+  'never synced',
+]);
+const ERROR_STATES = new Set([
+  'error',
+  'failed',
+  'create failed',
+  'failed validation',
+  'revoked',
+  'expired',
+]);
 
 /** The status icon for a state, matched case-insensitively. */
 export function stateIndicatorType(state: string | null | undefined): StatusIndicatorProps.Type {

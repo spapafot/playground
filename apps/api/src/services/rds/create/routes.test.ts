@@ -55,6 +55,7 @@ function clusterResponse(overrides: Record<string, unknown> = {}) {
       DBClusterIdentifier: CLUSTER_ID,
       Status: 'creating',
       Engine: 'aurora-postgresql',
+      EngineVersion: '16.13',
       Endpoint: '0.0.0.0',
       Port: 9301,
       AvailabilityZones: ZONES,
@@ -110,7 +111,8 @@ describe('RDS create routes', () => {
       expect(input?.KmsKeyId).toBeUndefined();
     });
 
-    it('should add a reader to a cluster without credentials, storage or backups', async () => {
+    it('should add a reader with the version of its cluster and no cluster settings', async () => {
+      rdsMock.on(DescribeDBClustersCommand).resolves({ DBClusters: [clusterResponse().DBCluster] });
       rdsMock.on(CreateDBInstanceCommand).resolves(instanceResponse('lc-rds-create-reader'));
 
       const response = await callRoute(routes(), '/db-instances', 'POST', {
@@ -129,7 +131,7 @@ describe('RDS create routes', () => {
       expect(input).toMatchObject({ DBClusterIdentifier: CLUSTER_ID, PromotionTier: 2 });
       expect(input?.MasterUsername).toBeUndefined();
       expect(input?.BackupRetentionPeriod).toBeUndefined();
-      expect(input?.EngineVersion).toBeUndefined();
+      expect(input?.EngineVersion).toBe('16.13');
     });
 
     it('should refuse an identifier with two consecutive hyphens without calling RDS', async () => {
@@ -199,10 +201,12 @@ describe('RDS create routes', () => {
         DBInstanceIdentifier: `${CLUSTER_ID}-instance-1`,
         DBClusterIdentifier: CLUSTER_ID,
         DBInstanceClass: 'db.serverless',
+        EngineVersion: '16.13',
       });
       expect(replica).toMatchObject({
         DBInstanceIdentifier: `${CLUSTER_ID}-instance-1-us-east-1b`,
         AvailabilityZone: 'us-east-1b',
+        EngineVersion: '16.13',
       });
     });
 

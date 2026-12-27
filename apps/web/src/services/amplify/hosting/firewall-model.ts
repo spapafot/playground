@@ -124,6 +124,24 @@ export function firewallDraft({ settings, webAcl }: Firewall): FirewallDraft {
   };
 }
 
+const NO_SETTINGS: FirewallSettings = {
+  amplifyRecommended: false,
+  restrictDefaultDomain: false,
+  ipProtection: null,
+  countryProtection: null,
+};
+
+/** The protections of the web ACL that "Create new" writes: the app's own, used or only kept. */
+export function ownProtections({
+  webAcl,
+  settings,
+  rules,
+  keptWebAcl,
+}: Firewall): Pick<Firewall, 'settings' | 'rules'> {
+  if (webAcl?.managedByPlayground) return { settings, rules };
+  return keptWebAcl ?? { settings: NO_SETTINGS, rules: [] };
+}
+
 export interface FirewallErrors {
   webAclArn?: string;
   addresses?: string;
@@ -176,7 +194,8 @@ function draftSettings(draft: FirewallDraft): FirewallSettings {
 
 /** What a save sends, or null when nothing was changed. */
 export function firewallInput(draft: FirewallDraft, opened: Firewall): FirewallInput | null {
-  const { settings, webAcl, rules } = opened;
+  const { webAcl } = opened;
+  const { settings, rules } = ownProtections(opened);
   const ownRules = Object.fromEntries(
     rules.flatMap(({ name, protection, fingerprint }) => (protection ? [[name, fingerprint]] : [])),
   );
@@ -233,22 +252,39 @@ export function describeCountryProtection({ countryProtection }: FirewallSetting
   return describeProtection(countryProtection?.action, countries);
 }
 
+/** Each stored protection as text, such as "Country protection: Not enabled". */
+function describeProtections({
+  settings,
+  rules,
+}: Pick<Firewall, 'settings' | 'rules'>): Record<Protection, string> {
+  const onOff = (isOn: boolean) => (isOn ? 'Enabled' : 'Not enabled');
+  const change = (name: Protection) => describeChangeOf(name, rules);
+  return {
+    amplifyRecommended: `Amplify-recommended protection: ${onOff(settings.amplifyRecommended)}${change('amplifyRecommended')}`,
+    restrictDefaultDomain: `Restrict access to amplifyapp.com: ${onOff(settings.restrictDefaultDomain)}${change('restrictDefaultDomain')}`,
+    ipProtection: `IP address protection: ${describeIpProtection(settings)}${change('ipProtection')}`,
+    countryProtection: `Country protection: ${describeCountryProtection(settings)}${change('countryProtection')}`,
+  };
+}
+
+/** The protections that are enabled in a web ACL, for the note about a kept one. */
+export function enabledProtections(webAcl: Pick<Firewall, 'settings' | 'rules'>): string[] {
+  const texts = describeProtections(webAcl);
+  return (Object.keys(texts) as Protection[])
+    .filter((name) => webAcl.settings[name])
+    .map((name) => texts[name]);
+}
+
 /** The stored settings that the next save replaces, such as "Country protection: Not enabled". */
 export function replacedFirewall(draft: FirewallDraft, stored: Firewall): string[] {
   const input = firewallInput(draft, stored);
   if (!input) return [];
-  const { webAcl, settings, rules } = stored;
-  if (input.source === 'EXISTING' || !webAcl?.managedByPlayground) {
-    return [`Web ACL: ${webAcl?.name ?? 'none'}`];
-  }
-  const onOff = (isOn: boolean) => (isOn ? 'Enabled' : 'Not enabled');
-  const texts: Record<Protection, string> = {
-    amplifyRecommended: `Amplify-recommended protection: ${onOff(settings.amplifyRecommended)}`,
-    restrictDefaultDomain: `Restrict access to amplifyapp.com: ${onOff(settings.restrictDefaultDomain)}`,
-    ipProtection: `IP address protection: ${describeIpProtection(settings)}`,
-    countryProtection: `Country protection: ${describeCountryProtection(settings)}`,
-  };
-  return (Object.keys(texts) as Protection[])
-    .filter((name) => name in input)
-    .map((name) => `${texts[name]}${describeChangeOf(name, rules)}`);
+  const { webAcl, keptWebAcl } = stored;
+  const isEditing = webAcl?.managedByPlayground === true;
+  const chosenWebAcl =
+    isEditing && input.source === 'NEW' ? [] : [`Web ACL: ${webAcl?.name ?? 'none'}`];
+  if (input.source === 'EXISTING' || (!isEditing && !keptWebAcl)) return chosenWebAcl;
+  const texts = describeProtections(ownProtections(stored));
+  const protections = (Object.keys(texts) as Protection[]).filter((name) => name in input);
+  return [...chosenWebAcl, ...protections.map((name) => texts[name])];
 }
