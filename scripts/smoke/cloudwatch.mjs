@@ -694,7 +694,7 @@ async function chooseWidgetType(page, typeLabel) {
   await page.getByRole('button', { name: 'Add widget' }).first().click();
   const typeDialog = page.getByRole('dialog', { name: 'Add widget' });
   await typeDialog.getByRole('radio', { name: typeLabel, exact: true }).check();
-  await typeDialog.getByRole('button', { name: 'Next' }).click();
+  await typeDialog.getByRole('button', { name: 'Next', exact: true }).click();
 }
 
 async function chooseDashboardAction(page, actionText) {

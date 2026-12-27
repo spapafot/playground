@@ -192,7 +192,7 @@ async function checkPermissions(page) {
   const keyDialog = page.getByRole('dialog', { name: 'Access key created' });
   await keyDialog.getByText(accessKey.secretAccessKey, { exact: true }).waitFor();
   await screenshot(page, 'access-key-created');
-  await keyDialog.getByRole('button', { name: 'Close' }).click();
+  await keyDialog.getByRole('button', { name: 'Close', exact: true }).click();
   await keyDialog.waitFor({ state: 'detached' });
   if ((await page.getByText(accessKey.secretAccessKey).count()) > 0) {
     problems.push('the access key secret is still shown after its dialog closed');

@@ -203,7 +203,7 @@ async function readConnectionDetails(page, id, label) {
     await modal.getByText(/^arn:aws:secretsmanager:/).waitFor();
   }
   await screenshot(page, `${label}-connection-details`);
-  await modal.getByRole('button', { name: 'Close' }).click();
+  await modal.getByRole('button', { name: 'Close', exact: true }).click();
   log(`${id}: endpoint 127.0.0.1:${port}${password ? ', password shown once' : ', secret ARN'}`);
   return { port, password };
 }
