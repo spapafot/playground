@@ -7,6 +7,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { SnapshotEncryption } from '../use-snapshot-encryption';
 import { KmsKeySelect } from './KmsKeySelect';
 
+const SOURCE_KEY_REPLACED =
+  "The key of the source snapshot can't be used, for example because it is disabled. aws/rds is selected instead.";
+
 interface SnapshotEncryptionContainerProps {
   encryption: SnapshotEncryption;
   description: string;
@@ -32,7 +35,11 @@ export function SnapshotEncryptionContainer({
           Enable encryption
         </Checkbox>
         {encryption.isEncrypted && (
-          <FormField label="AWS KMS key" errorText={isInvalid ? 'Choose an AWS KMS key.' : null}>
+          <FormField
+            label="AWS KMS key"
+            warningText={encryption.isSourceKeyReplaced ? SOURCE_KEY_REPLACED : null}
+            errorText={isInvalid ? 'Choose an AWS KMS key.' : null}
+          >
             <KmsKeySelect
               keys="all"
               value={encryption.keyArn}

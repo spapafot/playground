@@ -85,6 +85,25 @@ describe('CopySnapshotPage', () => {
     );
   });
 
+  it('should say that aws/rds replaces the key of the source until a key is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCopy(
+      createSnapshot('instance', 'lc-snap', { encrypted: true, kmsKeyId: 'key-that-is-disabled' }),
+    );
+    renderApp('/rds/snapshots/instances/lc-snap/copy');
+
+    // Act and assert
+    const warning = await screen.findByText(/^The key of the source snapshot can't be used/);
+    expect(screen.getByRole('button', { name: /^AWS KMS key/ })).toHaveTextContent(
+      '(default) aws/rds',
+    );
+    await user.click(
+      (await openSelect(user, /^AWS KMS key/)).getByRole('option', { name: /lc-rds-backups/ }),
+    );
+    expect(warning).not.toBeInTheDocument();
+  });
+
   it('should send no key for an unencrypted copy', async () => {
     // Arrange
     const user = userEvent.setup();

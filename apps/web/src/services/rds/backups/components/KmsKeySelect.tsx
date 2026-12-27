@@ -5,7 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type FormEvent, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
 
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -15,7 +15,14 @@ import type { KmsKey } from '../backups-types';
 
 // KMS aliases: letters, digits, "/", "_" and "-"; "aws/" is reserved for AWS managed keys
 const ALIAS_PATTERN = /^(?!aws\/)[\w/-]{1,250}$/;
-const SELECT_MIN_WIDTH_PX = 360;
+// The select fills the row next to the button. On a narrow screen the button goes below it.
+const ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  gap: 8,
+};
+const SELECT_STYLE: CSSProperties = { flex: '1 1 240px', minWidth: 0 };
 
 function toOption(key: KmsKey): SelectProps.Option {
   return {
@@ -146,8 +153,8 @@ export function KmsKeySelect({
   const selected = sorted.find((key) => key.arn === value);
 
   return (
-    <SpaceBetween direction="horizontal" size="xs" alignItems="center">
-      <div style={{ minWidth: SELECT_MIN_WIDTH_PX }}>
+    <div style={ROW_STYLE}>
+      <div style={SELECT_STYLE}>
         <Select
           ariaLabel="AWS KMS key"
           selectedOption={selected ? toOption(selected) : null}
@@ -177,6 +184,6 @@ export function KmsKeySelect({
           }}
         />
       )}
-    </SpaceBetween>
+    </div>
   );
 }

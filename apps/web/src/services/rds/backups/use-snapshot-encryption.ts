@@ -12,6 +12,8 @@ export interface SnapshotEncryption {
   keyArn: string | null;
   setKeyArn: (keyArn: string) => void;
   isKeyMissing: boolean;
+  /** The source's key can't be used, so aws/rds is preselected instead. */
+  isSourceKeyReplaced: boolean;
   /** The key for the request; undefined without encryption. */
   requestedKey: string | undefined;
 }
@@ -25,8 +27,8 @@ export function useSnapshotEncryption(snapshot: Snapshot): SnapshotEncryption {
   // Until a key is chosen, the source's key (or aws/rds) is preselected. Not before the list is
   // there, or a snapshot with its own key would get aws/rds.
   const keys = data ? withDefaultRdsKey(data) : [];
-  const defaultKey =
-    keys.find((key) => isSameKey(key, snapshot.kmsKeyId)) ?? findDefaultRdsKey(keys);
+  const sourceKey = keys.find((key) => isSameKey(key, snapshot.kmsKeyId));
+  const defaultKey = sourceKey ?? findDefaultRdsKey(keys);
   const keyArn = chosenKeyArn ?? defaultKey?.arn ?? null;
   return {
     isEncrypted,
@@ -35,6 +37,8 @@ export function useSnapshotEncryption(snapshot: Snapshot): SnapshotEncryption {
     keyArn,
     setKeyArn,
     isKeyMissing: isEncrypted && !keyArn,
+    isSourceKeyReplaced:
+      data !== undefined && snapshot.kmsKeyId !== null && !sourceKey && chosenKeyArn === null,
     requestedKey: isEncrypted ? (keyArn ?? undefined) : undefined,
   };
 }
