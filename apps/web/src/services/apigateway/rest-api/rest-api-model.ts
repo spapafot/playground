@@ -1,4 +1,5 @@
 import { EMPTY_VALUE } from '../../../config';
+import { indentJson } from '../../../utils/json';
 import type {
   CreateRestApiInput,
   IpAddressType,
@@ -297,9 +298,5 @@ export function parseHeaderLines(text: string): ParsedHeaders {
 
 /** Pretty-prints JSON bodies; any other text is shown unchanged. */
 export function formatResponseBody(body: string): string {
-  try {
-    return JSON.stringify(JSON.parse(body), null, 2);
-  } catch {
-    return body;
-  }
+  return indentJson(body);
 }

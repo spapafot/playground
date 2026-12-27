@@ -11,11 +11,17 @@ const KnowledgeBaseListPage = lazy(async () => ({
 const CreateManagedKnowledgeBasePage = lazy(async () => ({
   default: (await import('./CreateManagedKnowledgeBasePage')).CreateManagedKnowledgeBasePage,
 }));
+const CreateVectorKnowledgeBasePage = lazy(async () => ({
+  default: (await import('./vector/CreateVectorKnowledgeBasePage')).CreateVectorKnowledgeBasePage,
+}));
 const KnowledgeBaseDetailsPage = lazy(async () => ({
   default: (await import('./KnowledgeBaseDetailsPage')).KnowledgeBaseDetailsPage,
 }));
 const EditKnowledgeBasePage = lazy(async () => ({
   default: (await import('./EditKnowledgeBasePage')).EditKnowledgeBasePage,
+}));
+const TestKnowledgeBasePage = lazy(async () => ({
+  default: (await import('./retrieval-test/TestKnowledgeBasePage')).TestKnowledgeBasePage,
 }));
 const AddDataSourcePage = lazy(async () => ({
   default: (await import('./AddDataSourcePage')).AddDataSourcePage,
@@ -28,6 +34,7 @@ const DataSourceDetailsPage = lazy(async () => ({
 const DOCUMENT_TITLE = 'Knowledge Base';
 const LIST_TITLE = 'Knowledge Bases (KB)';
 const CREATE_TITLE = 'Create Managed Knowledge Base (KB)';
+const CREATE_VECTOR_TITLE = 'Create Knowledge Base (KB) with vector store';
 const LIST_CRUMB: Breadcrumb = { text: LIST_TITLE, href: knowledgeBasesPaths.list };
 
 function knowledgeBaseIdOf(params: RouteParams): string {
@@ -62,6 +69,15 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     closesNavigation: true,
   },
   {
+    path: knowledgeBasesPaths.createVector,
+    component: CreateVectorKnowledgeBasePage,
+    pageTitle: () => CREATE_VECTOR_TITLE,
+    breadcrumbs: () => [
+      LIST_CRUMB,
+      { text: CREATE_VECTOR_TITLE, href: knowledgeBasesPaths.createVector },
+    ],
+  },
+  {
     path: knowledgeBasesPaths.knowledgeBasePattern,
     component: KnowledgeBaseDetailsPage,
     pageTitle: (params) => `${knowledgeBaseIdOf(params)} | ${DOCUMENT_TITLE}`,
@@ -78,6 +94,16 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     ],
     breadcrumbGroup: KnowledgeBaseBreadcrumbs,
     closesNavigation: true,
+  },
+  {
+    path: knowledgeBasesPaths.testPattern,
+    component: TestKnowledgeBasePage,
+    pageTitle: (params) => `Test | ${knowledgeBaseIdOf(params)} | ${DOCUMENT_TITLE}`,
+    breadcrumbs: (params) => [
+      ...knowledgeBaseCrumbs(params),
+      { text: 'Test', href: knowledgeBasesPaths.test(knowledgeBaseIdOf(params)) },
+    ],
+    breadcrumbGroup: KnowledgeBaseBreadcrumbs,
   },
   {
     path: knowledgeBasesPaths.addDataSourcePattern,

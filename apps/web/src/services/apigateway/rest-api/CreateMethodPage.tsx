@@ -15,7 +15,7 @@ import { REST_METHODS } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateMethod, useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   buildMethodIntegration,
   createDefaultMethodValues,

@@ -54,6 +54,8 @@ describe('SnapshotsPage', () => {
       return mockApi({
         [API.instanceSnapshots]: { body: { snapshots: [instanceSnapshot] } },
         [API.clusterSnapshots]: { body: { snapshots: [clusterSnapshot] } },
+        [API.snapshot('instance', 'lc-snap')]: { body: { snapshot: instanceSnapshot } },
+        [API.upgradeTargets('lc-snap')]: { body: { upgradeTargets: [] } },
         [API.instances]: { body: { instances: [createInstance('lc-pg')] } },
         [API.clusters]: { body: { clusters: [] } },
         [`DELETE ${API.snapshot('instance', 'lc-snap')}`]: { status: 204 },
@@ -139,6 +141,127 @@ describe('SnapshotsPage', () => {
         'aria-disabled',
         'true',
       );
+    });
+
+    describe('Upgrade snapshot and Migrate snapshot', () => {
+      async function openActions(snapshotName: string) {
+        const user = userEvent.setup();
+        mockSnapshots();
+        renderApp(PAGE);
+        await user.click(await screen.findByRole('checkbox', { name: `Select ${snapshotName}` }));
+        await user.click(screen.getByRole('button', { name: 'Actions' }));
+        return user;
+      }
+
+      it('should open the upgrade page of a DB instance snapshot', async () => {
+        // Arrange
+        const user = await openActions('lc-snap');
+
+        // Act
+        await user.click(screen.getByRole('menuitem', { name: 'Upgrade snapshot' }));
+
+        // Assert
+        expect(
+          await screen.findByRole('heading', { name: 'Upgrade snapshot' }),
+        ).toBeInTheDocument();
+      });
+
+      it('should open the migrate page of a DB instance snapshot', async () => {
+        const user = await openActions('lc-snap');
+
+        await user.click(screen.getByRole('menuitem', { name: 'Migrate snapshot' }));
+
+        expect(
+          await screen.findByRole('heading', { name: 'Migrate database' }),
+        ).toBeInTheDocument();
+      });
+
+      it.each([/Upgrade snapshot/, /Migrate snapshot/])(
+        'should be off for a DB cluster snapshot, with the reason: %s',
+        async (name) => {
+          await openActions('lc-clsnap');
+
+          expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+        },
+      );
+    });
+  });
+
+  describe('on the System tab', () => {
+    const SYSTEM_ID = 'rds:lc-pg-2026-11-21-08-31';
+
+    function mockSystemSnapshots() {
+      const system = createSnapshot('instance', SYSTEM_ID, { snapshotType: 'automated' });
+      return mockApi({
+        [API.instanceSnapshots]: {
+          body: { snapshots: [createSnapshot('instance', 'lc-snap'), system] },
+        },
+        [API.clusterSnapshots]: { body: { snapshots: [] } },
+        [API.snapshot('instance', encodeURIComponent(SYSTEM_ID))]: { body: { snapshot: system } },
+        [API.instances]: { body: { instances: [createInstance('lc-pg')] } },
+        [API.clusters]: { body: { clusters: [] } },
+      });
+    }
+
+    it('should list only the snapshots that RDS took itself', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSystemSnapshots();
+      renderApp(PAGE);
+      expect(await screen.findByRole('link', { name: 'lc-snap' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: SYSTEM_ID })).toBeNull();
+
+      // Act
+      await user.click(screen.getByRole('tab', { name: 'System' }));
+
+      // Assert
+      expect(await screen.findByRole('link', { name: SYSTEM_ID })).toHaveAttribute(
+        'href',
+        `/rds/snapshots/instances/${encodeURIComponent(SYSTEM_ID)}`,
+      );
+      expect(within(rowOf(SYSTEM_ID)).getByText('Automated')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'lc-snap' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 2, name: /System snapshots/ })).toHaveTextContent(
+        '(1)',
+      );
+      expect(screen.getByPlaceholderText('Filter by system snapshots')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Take snapshot' })).toBeNull();
+    });
+
+    it('should offer a copy but no upgrade and no delete', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSystemSnapshots();
+      renderApp(`${PAGE}?tab=system`);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${SYSTEM_ID}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      for (const name of [/Upgrade snapshot/, /Delete snapshot/]) {
+        expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+      }
+      await user.click(screen.getByRole('menuitem', { name: 'Copy snapshot' }));
+      expect(await screen.findByRole('textbox', { name: 'Source DB snapshot' })).toHaveValue(
+        SYSTEM_ID,
+      );
+    });
+
+    it('should say where system snapshots come from when there are none', async () => {
+      // Arrange
+      mockApi({
+        [API.instanceSnapshots]: { body: { snapshots: [createSnapshot('instance', 'lc-snap')] } },
+        [API.clusterSnapshots]: { body: { snapshots: [] } },
+        [API.instances]: { body: { instances: [] } },
+        [API.clusters]: { body: { clusters: [] } },
+      });
+
+      // Act
+      renderApp(`${PAGE}?tab=system`);
+
+      // Assert
+      expect(await screen.findByText(/^No system snapshots found\./)).toBeInTheDocument();
     });
   });
 

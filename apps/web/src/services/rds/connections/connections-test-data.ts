@@ -4,6 +4,7 @@ import type userEvent from '@testing-library/user-event';
 import type {
   Integration,
   Proxy,
+  ProxyEndpoint,
   ProxyTarget,
   ProxyTargetGroup,
   Secret,
@@ -28,6 +29,7 @@ export const API = {
   proxySecrets: '/api/rds/proxies/options/secrets',
   proxyRoles: '/api/rds/proxies/options/service-roles',
   integrations: '/api/rds/integrations',
+  kmsKeys: '/api/rds/export/kms-keys',
 };
 
 export function createSecret(name: string, overrides: Partial<Secret> = {}): Secret {
@@ -103,6 +105,26 @@ export function createTarget(overrides: Partial<ProxyTarget> = {}): ProxyTarget 
   };
 }
 
+export function createProxyEndpoint(
+  name: string,
+  overrides: Partial<ProxyEndpoint> = {},
+): ProxyEndpoint {
+  return {
+    name,
+    arn: `arn:aws:rds:us-east-1:${ACCOUNT}:db-proxy-endpoint:${name}`,
+    proxyName: 'lc-proxy',
+    status: 'available',
+    targetRole: 'READ_ONLY',
+    isDefault: false,
+    endpoint: { address: '127.0.0.1', port: 9319 },
+    vpcId: VPC_ID,
+    subnetIds: [SUBNET_A, SUBNET_B],
+    securityGroupIds: ['sg-a'],
+    createdAt: '2026-11-21T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
 export function createIntegration(name: string, overrides: Partial<Integration> = {}): Integration {
   return {
     name,
@@ -114,6 +136,7 @@ export function createIntegration(name: string, overrides: Partial<Integration> 
     createdAt: '2026-11-21T08:59:35.000Z',
     dataFilter: null,
     kmsKeyId: null,
+    encryptionContext: {},
     errors: [],
     tags: [],
     ...overrides,

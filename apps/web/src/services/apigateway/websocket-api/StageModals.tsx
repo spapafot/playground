@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { validateRestStageName } from '../apigateway-format';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useCreateWebSocketStage, useDeployWebSocketApi } from './websocket-queries';
 
 interface CreateStageModalProps {

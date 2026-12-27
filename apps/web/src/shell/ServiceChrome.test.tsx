@@ -247,6 +247,7 @@ describe('ServiceBreadcrumbs', () => {
         activeRoute={activeRoute}
         searchParams={new URLSearchParams()}
         onFollow={vi.fn()}
+        onPageTitleChange={vi.fn()}
       />,
     );
 
@@ -269,6 +270,7 @@ describe('ServiceBreadcrumbs', () => {
         activeRoute={activeRoute}
         searchParams={new URLSearchParams()}
         onFollow={vi.fn()}
+        onPageTitleChange={vi.fn()}
       />,
     );
 
@@ -276,5 +278,34 @@ describe('ServiceBreadcrumbs', () => {
     const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
     expect(breadcrumbs.getAllByText('Blue widget (w-1)').length).toBeGreaterThan(0);
     expect(breadcrumbs.getByRole('link', { name: 'Demo Service' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { title: 'w-1', expected: 'Blue widget (w-1)' },
+    { title: 'Edit w-1', expected: 'Edit Blue widget (w-1)' },
+    { title: 'Parts | w-1 | Widgets', expected: 'Parts | Blue widget (w-1) | Widgets' },
+    { title: 'Parts of w-12', expected: 'Parts of w-12' },
+  ])('should put the loaded name into the page title "$title"', ({ title, expected }) => {
+    // Arrange
+    const onPageTitleChange = vi.fn();
+    const activeRoute = buildActiveRoute(
+      { breadcrumbGroup: WidgetBreadcrumbs, pageTitle: () => title },
+      { widgetId: 'w-1' },
+    );
+
+    // Act
+    const { unmount } = renderWithQueries(
+      <ServiceBreadcrumbs
+        activeRoute={activeRoute}
+        searchParams={new URLSearchParams()}
+        onFollow={vi.fn()}
+        onPageTitleChange={onPageTitleChange}
+      />,
+    );
+
+    // Assert
+    expect(onPageTitleChange).toHaveBeenLastCalledWith(expected);
+    unmount();
+    expect(onPageTitleChange).toHaveBeenLastCalledWith(null);
   });
 });

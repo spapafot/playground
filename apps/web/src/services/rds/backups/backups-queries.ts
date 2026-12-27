@@ -1,13 +1,8 @@
-import {
-  type QueryKey,
-  useQuery,
-  type UseMutationResult,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { ServiceRoleOption } from '../../../components/service-role';
-import { serviceRolesQueryKey } from '../../../components/service-role';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
+import { type ServiceRoleChoice, serviceRolesQueryKey } from '../../../components/service-role';
 import type { DatabaseKind } from '../rds-paths';
 import {
   isTransitionalStatus,
@@ -19,12 +14,14 @@ import { backupsApi, EXPORT_PICKERS_SERVICE_ID } from './backups-api';
 import { isExportRunning } from './backups-format';
 import type {
   AutomatedBackup,
+  AutomatedBackupRef,
   CopySnapshotInput,
   CreateKmsKeyInput,
   ExportTask,
   KmsKey,
   Snapshot,
   StartExportTaskInput,
+  UpgradeTarget,
 } from './backups-types';
 
 function snapshotsArea(kind: DatabaseKind) {
@@ -46,7 +43,7 @@ export const backupsKeys = {
   exportRoles: serviceRolesQueryKey(EXPORT_PICKERS_SERVICE_ID),
 };
 
-/** Snapshots settle in under a second; the lists poll while one is creating or copying. */
+/** Snapshots settle in under a second; the lists poll while one is creating, copying or upgrading. */
 function pollWhileChanging(items: readonly { status: string }[] | undefined): number | false {
   return items?.some((item) => isTransitionalStatus(item.status))
     ? TRANSITION_POLL_INTERVAL_MS
@@ -94,6 +91,29 @@ export function useCopySnapshot(): UseMutationResult<
   );
 }
 
+/** The key holds the snapshot's version, so the targets are read again after an upgrade. */
+export function useUpgradeTargets(snapshot: Snapshot): UseQueryResult<UpgradeTarget[], ApiError> {
+  return useQuery<UpgradeTarget[], ApiError>({
+    queryKey: [
+      ...backupsKeys.snapshot('instance', snapshot.id),
+      'upgrade-targets',
+      snapshot.engineVersion,
+    ],
+    queryFn: () => backupsApi.listUpgradeTargets(snapshot.id),
+  });
+}
+
+export function useUpgradeSnapshot(): UseMutationResult<
+  Snapshot,
+  ApiError,
+  { id: string; engineVersion: string }
+> {
+  return useRdsMutation(
+    ({ id, engineVersion }) => backupsApi.upgradeSnapshot(id, engineVersion),
+    () => [backupsKeys.snapshots('instance')],
+  );
+}
+
 export interface SnapshotRef {
   kind: DatabaseKind;
   id: string;
@@ -121,12 +141,22 @@ export function useExportTasks(): UseQueryResult<ExportTask[], ApiError> {
   });
 }
 
-export function useStartExportTask(): UseMutationResult<
-  ExportTask,
-  ApiError,
-  StartExportTaskInput
-> {
-  return useRdsMutation(backupsApi.startExportTask, () => [backupsKeys.exportTasks]);
+export interface StartExportRequest extends Omit<StartExportTaskInput, 'iamRoleArn'> {
+  role: ServiceRoleChoice;
+}
+
+/** A new role gets write access to the export's bucket. */
+export function useStartExportTask(): UseMutationResult<ExportTask, ApiError, StartExportRequest> {
+  return useRdsMutation(
+    ({ role, ...input }) =>
+      saveWithServiceRole(
+        role,
+        EXPORT_PICKERS_SERVICE_ID,
+        (iamRoleArn) => backupsApi.startExportTask({ ...input, iamRoleArn }),
+        { details: { bucketName: input.s3Bucket } },
+      ),
+    () => [backupsKeys.exportTasks, backupsKeys.exportRoles],
+  );
 }
 
 /** Cancels each export in turn; the first failure stops the rest. */
@@ -146,10 +176,8 @@ export function useAutomatedBackups(): UseQueryResult<AutomatedBackup[], ApiErro
   });
 }
 
-export function useDeleteInstanceAutomatedBackup(): UseMutationResult<void, ApiError, string> {
-  return useRdsMutation(backupsApi.deleteInstanceAutomatedBackup, () => [
-    backupsKeys.automatedBackups,
-  ]);
+export function useDeleteAutomatedBackup(): UseMutationResult<void, ApiError, AutomatedBackupRef> {
+  return useRdsMutation(backupsApi.deleteAutomatedBackup, () => [backupsKeys.automatedBackups]);
 }
 
 export function useKmsKeys(): UseQueryResult<KmsKey[], ApiError> {
@@ -161,15 +189,4 @@ export function useKmsKeys(): UseQueryResult<KmsKey[], ApiError> {
 
 export function useCreateKmsKey(): UseMutationResult<KmsKey, ApiError, CreateKmsKeyInput> {
   return useRdsMutation(backupsApi.createKmsKey, () => [backupsKeys.kmsKeys]);
-}
-
-export function useCreateExportRole(): UseMutationResult<
-  ServiceRoleOption,
-  ApiError,
-  { roleName: string; bucketName: string }
-> {
-  return useRdsMutation(
-    ({ roleName, bucketName }) => backupsApi.createExportRole(roleName, bucketName),
-    () => [backupsKeys.exportRoles as QueryKey],
-  );
 }

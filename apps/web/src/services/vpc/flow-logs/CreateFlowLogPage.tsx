@@ -18,7 +18,7 @@ import { formatValue } from '../../ec2/ec2-format';
 import { useNetworkInterfaces } from '../../ec2/network-interfaces/network-interfaces-queries';
 import { useSubnets, useVpcs } from '../../ec2/shared/network-queries';
 import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import {

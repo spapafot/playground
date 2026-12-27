@@ -2,8 +2,10 @@
 // wizard (content filters, a denied topic, a custom word, a PII type), the guardrail page's test
 // panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
 // policy from typed text with its build, a policy version, the refused delete while a guardrail
-// uses the version, and the delete from the list. Needs the API, the web dev server and the
-// emulator running. Everything it creates is deleted at the end.
+// uses the version, and the delete from the list; then the import fields of Create policy, the
+// sample policy, its tests with a generated scenario, and the results and annotations of its build.
+// Needs the API, the web dev server and the emulator running. Everything it creates is deleted at
+// the end.
 // Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -12,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -46,6 +49,8 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let guardrailId = '';
 let policyId = '';
+let samplePolicyId = '';
+let samplePolicyName = '';
 let helperGuardrailId = '';
 
 function log(message) {
@@ -139,11 +144,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function chooseOption(page, trigger, option) {
   await page.getByRole('button', { name: trigger }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
@@ -167,6 +167,16 @@ async function guardrailsList(page) {
   await screenshot(page, 'guardrails');
 }
 
+function expectTiers({ tiers }, guardrailProfileId, contentFilters, deniedTopics) {
+  if (
+    tiers.guardrailProfileId !== guardrailProfileId ||
+    tiers.contentFilters !== contentFilters ||
+    tiers.deniedTopics !== deniedTopics
+  ) {
+    throw new Error(`Unexpected safeguard tiers: ${JSON.stringify(tiers)}`);
+  }
+}
+
 async function createGuardrail(page) {
   log('Create guardrail wizard');
   await page.getByRole('button', { name: 'Create guardrail', exact: true }).last().click();
@@ -174,12 +184,20 @@ async function createGuardrail(page) {
   await expectTitle(page, 'Create Guardrails | Amazon Bedrock');
   await page.getByPlaceholder('Enter name').fill(guardrailName);
   await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await page.getByRole('button', { name: /^Cross-Region inference/ }).click();
+  await page.getByRole('checkbox', { name: /^Enable Cross-Region inference/ }).check();
+  await page.getByRole('button', { name: /^KMS key selection/ }).click();
+  const customKey = page.getByRole('checkbox', { name: /^Customize encryption settings/ });
+  await customKey.check();
   await screenshot(page, 'wizard-details');
+  await customKey.uncheck();
 
   await nextStep(page, 'Configure content filters');
   await page.getByRole('checkbox', { name: 'Configure harmful categories filters' }).check();
   await chooseOption(page, /Violence responses/, 'Medium');
   await page.getByRole('checkbox', { name: 'Configure prompt attacks filter' }).check();
+  await page.getByRole('radio', { name: /^Standard/ }).check();
+  await screenshot(page, 'wizard-content-filters');
 
   await nextStep(page, 'Add denied topics');
   await page.getByRole('button', { name: 'Add denied topic', exact: true }).click();
@@ -193,6 +211,8 @@ async function createGuardrail(page) {
     .fill('Which stock should I buy?');
   await topicDialog.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('rowheader', { name: 'Investment advice' }).waitFor();
+  await page.getByRole('radio', { name: /^Standard/ }).check();
+  await screenshot(page, 'wizard-denied-topics');
 
   await nextStep(page, 'Add word filters');
   await page.getByRole('checkbox', { name: /Filter profanity/ }).check();
@@ -216,11 +236,12 @@ async function createGuardrail(page) {
   await expectFlash(page, `Guardrail ${guardrailName} created.`);
   await page.getByRole('heading', { level: 1, name: guardrailName }).waitFor();
   await page.getByText('Ready', { exact: true }).first().waitFor();
-  await expectTitle(page, `${guardrailId} | Guardrails | Amazon Bedrock`);
+  await expectTitle(page, `${guardrailName} | Guardrails | Amazon Bedrock`);
   const { guardrail } = await api(`/bedrock/guardrails/${guardrailId}`);
   if (guardrail.contentFilters.length !== 6 || guardrail.words[0] !== 'flibbertigibbet') {
     throw new Error(`Unexpected guardrail policies: ${JSON.stringify(guardrail)}`);
   }
+  expectTiers(guardrail, 'us.guardrail.v1:0', 'STANDARD', 'STANDARD');
   log(`Created ${guardrailId}`);
   await screenshot(page, 'guardrail');
 }
@@ -270,11 +291,16 @@ async function editGuardrail(page) {
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Provide guardrail details' }).waitFor();
   await page.getByPlaceholder('Enter description').fill('Edited by the smoke test');
+  await nextStep(page, 'Configure content filters');
+  await nextStep(page, 'Add denied topics');
+  await page.getByRole('radio', { name: /^Classic/ }).check();
   await page.getByRole('button', { name: 'Skip to Review and save', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Review and save' }).waitFor();
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expectFlash(page, `Guardrail ${guardrailName} updated.`);
   await page.getByText('Edited by the smoke test').first().waitFor();
+  const { guardrail } = await api(`/bedrock/guardrails/${guardrailId}`);
+  expectTiers(guardrail, 'us.guardrail.v1:0', 'STANDARD', 'CLASSIC');
 
   log('Delete version 1');
   await page.getByRole('radio', { name: 'Select Version 1' }).check();
@@ -342,7 +368,7 @@ async function createPolicy(page) {
     `Policy ${policyName} created. The build of source-content.txt has started.`,
   );
   await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
-  await expectTitle(page, `${policyId} | Automated Reasoning | Amazon Bedrock`);
+  await expectTitle(page, `${policyName} | Automated Reasoning | Amazon Bedrock`);
   log(`Created ${policyId}; waiting for its build`);
   await page
     .getByRole('table', { name: 'Build workflows' })
@@ -403,7 +429,151 @@ async function policyVersionAndDelete(page) {
   await screenshot(page, 'after-delete');
 }
 
+async function importFields(page) {
+  log('Create policy: the import fields and the advanced settings');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+  await page.getByRole('radio', { name: /Import from existing policy/ }).check();
+  await page.getByRole('checkbox', { name: /Add a document to extend/ }).check();
+  await page.getByRole('button', { name: 'Show an example' }).click();
+  await page.getByText('Question: Can I take my kids to work?').waitFor();
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
+  await page.getByRole('radio', { name: /Choose a different AWS KMS key/ }).check();
+  await page.getByRole('combobox', { name: 'AWS KMS key' }).waitFor();
+  await screenshot(page, 'create-policy-import');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+}
+
+/** As a definition is sent: null marks what it has not. */
+function withoutNulls(definition) {
+  return JSON.stringify(definition, (_key, value) => value ?? undefined);
+}
+
+async function samplePolicy(page) {
+  log('Create sample policy');
+  await page.getByRole('button', { name: 'More ways to create a policy' }).click();
+  await page.getByRole('menuitem', { name: 'Create sample policy' }).click();
+  await page.waitForURL(POLICY_ID_IN_URL);
+  samplePolicyId = POLICY_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await page.getByText(/The build of remote-work-policy.txt has started/).waitFor();
+  await page.getByRole('rowheader', { name: 'REMOTEWORK01' }).waitFor();
+  await page
+    .getByRole('table', { name: 'Build workflows' })
+    .getByText('Completed', { exact: true })
+    .waitFor({ timeout: BUILD_TIMEOUT_MS });
+  samplePolicyName = await page.getByRole('heading', { level: 1 }).innerText();
+  await screenshot(page, 'sample-policy');
+
+  log('Edit definition');
+  await page.getByRole('button', { name: 'Edit definition' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit definition' });
+  await dialog.getByText('"WorkerType"', { exact: true }).first().waitFor();
+  const { definition } = await api(
+    `/bedrock/automated-reasoning-policies/${samplePolicyId}/definition`,
+  );
+  definition.variables.push({ name: 'isIntern', type: 'BOOL', description: 'An intern.' });
+  definition.rules.push({ id: 'REMOTEWORK04', expression: '(=> isIntern (not mayWorkRemotely))' });
+  await dialog.locator('.ace_content').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(withoutNulls(definition));
+  await screenshot(page, 'edit-definition');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByRole('rowheader', { name: 'REMOTEWORK04' }).waitFor();
+  await page
+    .getByRole('table', { name: 'Build workflows' })
+    .getByText('Completed', { exact: true })
+    .nth(1)
+    .waitFor({ timeout: BUILD_TIMEOUT_MS });
+}
+
+async function policyTests(page) {
+  log('Policy tests');
+  await page.getByRole('button', { name: 'View tests', exact: true }).click();
+  await page.getByText('No tests', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add tests' });
+  await addDialog.getByRole('textbox', { name: /^Input/ }).fill('Can a contractor work remotely?');
+  await addDialog.getByRole('textbox', { name: 'Output', exact: true }).fill('No.');
+  await addDialog.getByRole('button', { name: /^Expected result/ }).click();
+  await page.getByRole('option', { name: 'Valid', exact: true }).click();
+  await screenshot(page, 'add-test');
+  await addDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await addDialog.waitFor({ state: 'detached' });
+
+  log('Generate scenarios');
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  const scenarioDialog = page.getByRole('dialog', { name: 'Generate scenarios' });
+  await scenarioDialog
+    .getByRole('button', { name: 'Regenerate scenario' })
+    .click({ timeout: BUILD_TIMEOUT_MS });
+  await scenarioDialog.getByText('Show SMT-LIB').click();
+  await screenshot(page, 'generate-scenarios');
+  await scenarioDialog.getByRole('button', { name: 'Save and close' }).click();
+  await scenarioDialog.waitFor({ state: 'detached' });
+
+  log('Run, edit and delete a test');
+  await page.getByRole('button', { name: 'Validate all tests' }).click();
+  const table = page.getByRole('table', { name: 'Tests' });
+  await table.getByText('Failed', { exact: true }).nth(1).waitFor();
+  await screenshot(page, 'policy-tests');
+  const [row] = await table.getByRole('button', { name: /^Actions for/ }).all();
+  await row.click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editDialog = page.getByRole('dialog', { name: /^Edit test/ });
+  await editDialog.getByRole('button', { name: /^Expected result/ }).click();
+  await page.getByRole('option', { name: 'No translation' }).click();
+  await editDialog.getByRole('button', { name: 'Save changes' }).click();
+  await table.getByText('Passed', { exact: true }).waitFor();
+  await row.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete test' });
+  await deleteDialog.getByRole('textbox').fill('delete');
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText(/^Test .* was deleted\.$/).waitFor();
+  await page.getByRole('link', { name: samplePolicyName, exact: true }).click();
+}
+
+async function buildResults(page) {
+  log('Build results');
+  // The first build, the one of the document, stands last
+  const builds = page.getByRole('table', { name: 'Build workflows' });
+  await builds.getByRole('link').last().click();
+  await page.getByRole('heading', { level: 1, name: /^Build / }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Quality report' }).waitFor();
+  await page.getByRole('rowheader', { name: 'REMOTEWORK03' }).waitFor();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download remote-work-policy.txt' }).click(),
+  ]);
+  if (download.suggestedFilename() !== 'remote-work-policy.txt') {
+    throw new Error(`The source document was saved as ${download.suggestedFilename()}.`);
+  }
+
+  log('Annotations');
+  await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+  const annotationDialog = page.getByRole('dialog', { name: 'Add annotation' });
+  await annotationDialog
+    .getByRole('textbox', { name: 'Rule', exact: true })
+    .fill('Interns may not work remotely.');
+  await annotationDialog.getByRole('button', { name: 'Add annotation', exact: true }).click();
+  await page.getByRole('table', { name: 'Annotations' }).getByText('Interns may').waitFor();
+  await screenshot(page, 'build-results');
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Delete build' });
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText(/^Build .* was deleted\.$/).waitFor();
+  await builds.getByRole('link').nth(2).waitFor({ state: 'detached' });
+}
+
 async function cleanUp() {
+  if (samplePolicyId) {
+    await api(`/bedrock/automated-reasoning-policies/${samplePolicyId}?force=true`, {
+      method: 'DELETE',
+    });
+    log(`Cleaned up the sample policy ${samplePolicyId}`);
+  }
   const { guardrails } = await api('/bedrock/guardrails');
   for (const guardrail of guardrails) {
     if (guardrail.name.endsWith(suffix) && guardrail.name.startsWith(NAME_PREFIX)) {
@@ -440,6 +610,10 @@ async function run() {
     await policiesList(page);
     await createPolicy(page);
     await policyVersionAndDelete(page);
+    await importFields(page);
+    await samplePolicy(page);
+    await policyTests(page);
+    await buildResults(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

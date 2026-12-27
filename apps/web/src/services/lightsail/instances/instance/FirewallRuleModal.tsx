@@ -1,14 +1,13 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
+import { FormModal } from '../../../../components/FormModal';
+import type { FailureMessage } from '../../../../shell/notifications';
 import {
   ANY_SOURCE,
   applicationOf,
@@ -16,6 +15,8 @@ import {
   FIREWALL_APPLICATIONS,
   type FirewallFamily,
   type FirewallRow,
+  formatPorts,
+  formatProtocol,
   isValidSource,
   parsePortRange,
 } from './firewall-rules';
@@ -25,11 +26,17 @@ const CUSTOM_PROTOCOLS = [
   { value: 'udp', label: 'UDP' },
 ] as const;
 
+/** The entry of a stored rule that is neither a preset nor a TCP or UDP one, such as other ICMP. */
+const STORED_APPLICATION_ID = 'stored';
+
 interface FirewallRuleModalProps {
   family: FirewallFamily;
   /** The row being edited, or null to add one. */
   row: FirewallRow | null;
   isSaving: boolean;
+  error?: FailureMessage;
+  /** Stands above the buttons once the rule was changed elsewhere. */
+  changedAlert: ReactNode;
   onDismiss: () => void;
   onSave: (row: FirewallRow) => void;
 }
@@ -42,6 +49,13 @@ interface Draft {
   sourcesText: string;
 }
 
+function isCustomIcmp(row: FirewallRow): boolean {
+  return (
+    applicationOf(row).id === CUSTOM_APPLICATION_ID &&
+    !CUSTOM_PROTOCOLS.some(({ value }) => value === row.protocol)
+  );
+}
+
 function toDraft(row: FirewallRow | null, family: FirewallFamily): Draft {
   if (!row) {
     return {
@@ -52,10 +66,9 @@ function toDraft(row: FirewallRow | null, family: FirewallFamily): Draft {
       sourcesText: '',
     };
   }
-  const application = applicationOf(row);
   const isAnywhere = row.sources.includes(ANY_SOURCE[family]);
   return {
-    applicationId: application.id,
+    applicationId: isCustomIcmp(row) ? STORED_APPLICATION_ID : applicationOf(row).id,
     protocol: row.protocol === 'udp' ? 'udp' : 'tcp',
     portRange: row.fromPort === row.toPort ? String(row.fromPort) : `${row.fromPort}-${row.toPort}`,
     isRestricted: !isAnywhere,
@@ -78,10 +91,13 @@ export function FirewallRuleModal({
   family,
   row,
   isSaving,
+  error,
+  changedAlert,
   onDismiss,
   onSave,
 }: FirewallRuleModalProps) {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(row, family));
+  const [opened] = useState<Draft>(() => toDraft(row, family));
+  const [draft, setDraft] = useState(opened);
   const [isSubmitted, setSubmitted] = useState(false);
   const applications = FIREWALL_APPLICATIONS.filter((application) =>
     application.families.includes(family),
@@ -90,15 +106,33 @@ export function FirewallRuleModal({
     value: application.id,
     label: application.label,
   }));
+  if (row && isCustomIcmp(row)) {
+    applicationOptions.push({
+      value: STORED_APPLICATION_ID,
+      label: `${formatProtocol(row.protocol)}: ${formatPorts(row)}`,
+    });
+  }
   const isCustom = draft.applicationId === CUSTOM_APPLICATION_ID;
   const ports = isCustom ? parsePortRange(draft.portRange) : null;
-  const sources = draft.isRestricted ? sourceLines(draft.sourcesText) : [ANY_SOURCE[family]];
-  const invalidSource = sources.find((source) => !isValidSource(source, family));
+  const hasSameSources =
+    draft.isRestricted === opened.isRestricted && draft.sourcesText === opened.sourcesText;
+  const sources =
+    row && hasSameSources
+      ? row.sources
+      : draft.isRestricted
+        ? sourceLines(draft.sourcesText)
+        : [ANY_SOURCE[family]];
+  // A stored source works already, so it does not block another change
+  const invalidSource = sources.find(
+    (source) => !isValidSource(source, family) && !row?.sources.includes(source),
+  );
+  // An edit keeps the console's browser SSH alias; it has no field here
+  const aliases = row?.aliases ?? [];
   const portError =
     isCustom && !ports ? 'Enter a port or a range from 0 to 65535, such as 8000-8100.' : null;
   const sourceError = !draft.isRestricted
     ? null
-    : sources.length === 0
+    : sources.length === 0 && aliases.length === 0
       ? 'Enter at least one address.'
       : invalidSource
         ? `${invalidSource} is not a valid ${family === 'ipv4' ? 'IPv4' : 'IPv6'} address or CIDR block.`
@@ -112,35 +146,28 @@ export function FirewallRuleModal({
   function save(): void {
     setSubmitted(true);
     if (portError || sourceError) return;
-    const application = applications.find((candidate) => candidate.id === draft.applicationId);
+    const application =
+      draft.applicationId === STORED_APPLICATION_ID
+        ? row
+        : applications.find((candidate) => candidate.id === draft.applicationId);
     if (!application) return;
     onSave({
       protocol: isCustom ? draft.protocol : application.protocol,
       fromPort: isCustom && ports ? ports[0] : application.fromPort,
       toPort: isCustom && ports ? ports[1] : application.toPort,
       sources,
-      // An edit keeps the console's browser SSH alias; it has no field here
-      aliases: row?.aliases ?? [],
+      aliases,
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={row ? 'Edit rule' : 'Add rule'}
+      saveLabel="Save"
+      saving={isSaving}
+      error={error}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSaving} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <FormField label="Application">
@@ -202,7 +229,8 @@ export function FirewallRuleModal({
             />
           </FormField>
         )}
+        {changedAlert}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

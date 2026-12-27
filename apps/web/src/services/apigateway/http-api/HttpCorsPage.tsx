@@ -15,7 +15,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteCors } from '../apigateway-queries';
 import type { HttpApiDetail } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 
 const CORS_DOCUMENTATION_URL =

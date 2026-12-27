@@ -14,6 +14,7 @@ import {
   type RegexRow,
   type SensitiveInformationErrors,
 } from '../guardrail-form';
+import { limitText } from '../limited-checks';
 
 const PII_TYPE_OPTIONS: SelectProps.Option[] = PII_TYPES.map((type) => ({
   value: type.value,
@@ -105,6 +106,7 @@ export function SensitiveInformationStep({
                   }
                 />
               ),
+              constraintText: ({ type }) => limitText(values.limitedChecks, 'piiEntities', type),
             },
           ]}
           addButtonText="Add new PII"
@@ -168,6 +170,8 @@ export function SensitiveInformationStep({
                   }
                 />
               ),
+              constraintText: ({ name, storedName }) =>
+                limitText(values.limitedChecks, 'regexes', storedName ?? name),
             },
             {
               label: 'Description - optional',

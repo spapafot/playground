@@ -216,7 +216,8 @@ describe('DashboardPage', () => {
       await user.click(await screen.findByRole('button', { name: 'All services' }));
 
       // Assert
-      expect(screen.getByRole('navigation', { name: 'Services' })).toBeInTheDocument();
+      const servicesMenu = within(screen.getByRole('navigation', { name: 'Services' }));
+      expect(servicesMenu.getByRole('list', { name: 'All services' })).toBeInTheDocument();
     });
   });
 

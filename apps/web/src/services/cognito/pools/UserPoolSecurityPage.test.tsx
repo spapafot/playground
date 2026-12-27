@@ -49,7 +49,9 @@ describe('UserPoolSecurityPage', () => {
     renderApp(SECURITY_PATH);
     await user.click(await screen.findByRole('button', { name: 'Edit deletion protection' }));
     await screen.findByRole('heading', { level: 1, name: 'Edit deletion protection' });
-    expect(document.title).toBe(`Edit deletion protection | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe(
+      'Edit deletion protection | lc-cog-test-pool | Cognito | us-east-1',
+    );
 
     // Act
     await user.click(screen.getByRole('checkbox', { name: /Activate deletion protection/ }));

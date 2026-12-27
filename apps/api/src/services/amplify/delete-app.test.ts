@@ -5,7 +5,12 @@ import {
   ListBranchesCommand,
   NotFoundException,
 } from '@aws-sdk/client-amplify';
-import { DeleteTopicCommand, ListTopicsCommand, SNSClient } from '@aws-sdk/client-sns';
+import {
+  DeleteTopicCommand,
+  ListSubscriptionsByTopicCommand,
+  ListTopicsCommand,
+  SNSClient,
+} from '@aws-sdk/client-sns';
 import {
   DeleteWebACLCommand,
   DisassociateWebACLCommand,
@@ -36,6 +41,9 @@ beforeEach(() => {
   amplifyMock.on(ListBranchesCommand).resolves({ branches: [] });
   amplifyMock.on(DeleteAppCommand).resolves({});
   snsMock.on(ListTopicsCommand).resolves({ Topics: [] });
+  snsMock
+    .on(ListSubscriptionsByTopicCommand)
+    .resolves({ Subscriptions: [{ Protocol: 'email', Endpoint: 'team@example.com' }] });
   wafMock.on(ListWebACLsCommand).resolves({ WebACLs: [] });
   wafMock.on(ListIPSetsCommand).resolves({ IPSets: [] });
 });
@@ -71,6 +79,22 @@ describe('deleteAppWithResources', () => {
     expect(amplifyMock.commandCalls(DeleteAppCommand)[0]?.args[0].input).toEqual({
       appId: APP_ID,
     });
+  });
+
+  it('should keep a notification topic that also feeds a queue', async () => {
+    // Arrange
+    amplifyMock.on(GetAppCommand).resolves({ app: { appId: APP_ID, appArn: APP_ARN } as never });
+    snsMock.on(ListTopicsCommand).resolves({ Topics: [{ TopicArn: TOPIC_ARN }] });
+    snsMock
+      .on(ListSubscriptionsByTopicCommand)
+      .resolves({ Subscriptions: [{ Protocol: 'sqs' }, { Protocol: 'email' }] });
+
+    // Act
+    await deleteAppWithResources(createTestContext(), APP_ID);
+
+    // Assert
+    expect(snsMock.commandCalls(DeleteTopicCommand)).toHaveLength(0);
+    expect(amplifyMock.commandCalls(DeleteAppCommand)).toHaveLength(1);
   });
 
   it('should still delete the app when the clean-up fails', async () => {

@@ -20,6 +20,7 @@ import {
   ResetDBClusterParameterGroupCommand,
   ResetDBParameterGroupCommand,
 } from '@aws-sdk/client-rds';
+import { afterFinalStep } from '../../shared/reported-rollback.js';
 import type { RdsContext } from '../rds-context.js';
 import { chunk, engineOfFamily, GROUPS_MAX_RECORDS, notFound } from './groups-common.js';
 
@@ -252,15 +253,18 @@ export async function copyParameterGroup(
   return toDbClusterParameterGroupDto(result.DBClusterParameterGroup ?? {});
 }
 
-/** Sends the changes in calls of at most 20; a failed call leaves the earlier ones applied. */
+/**
+ * Sends the changes in calls of at most 20. A failed call leaves the earlier ones applied, and then
+ * the error says how many.
+ */
 export async function modifyParameters(
   context: RdsContext,
   kind: ParameterGroupKind,
   name: string,
   changes: readonly ParameterChange[],
 ): Promise<void> {
-  for (const batch of chunk(changes, MAX_PARAMETERS_PER_MODIFY)) {
-    const parameters = batch.map((change) => ({
+  async function sendBatch(batch: readonly ParameterChange[]): Promise<void> {
+    const Parameters = batch.map((change) => ({
       ParameterName: change.name,
       ParameterValue: change.value,
       ApplyMethod: change.applyMethod,
@@ -268,17 +272,25 @@ export async function modifyParameters(
     if (kind === 'instance') {
       await context
         .rds()
-        .send(
-          new ModifyDBParameterGroupCommand({ DBParameterGroupName: name, Parameters: parameters }),
-        );
+        .send(new ModifyDBParameterGroupCommand({ DBParameterGroupName: name, Parameters }));
     } else {
       await context.rds().send(
         new ModifyDBClusterParameterGroupCommand({
           DBClusterParameterGroupName: name,
-          Parameters: parameters,
+          Parameters,
         }),
       );
     }
+  }
+
+  let savedCount = 0;
+  for (const batch of chunk(changes, MAX_PARAMETERS_PER_MODIFY)) {
+    await (savedCount === 0
+      ? sendBatch(batch)
+      : afterFinalStep(`${savedCount} of the ${changes.length} parameters were saved.`, () =>
+          sendBatch(batch),
+        ));
+    savedCount += batch.length;
   }
 }
 

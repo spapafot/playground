@@ -5,15 +5,13 @@ import {
   DeleteGuardrailCommand,
   GetGuardrailCommand,
   type GetGuardrailResponse,
+  type GuardrailContentFiltersTierName,
   type GuardrailContentFilterType,
   type GuardrailFilterStrength,
   type GuardrailPiiEntityType,
   type GuardrailSensitiveInformationAction,
   type GuardrailSummary,
   ListGuardrailsCommand,
-  ListTagsForResourceCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
   UpdateGuardrailCommand,
 } from '@aws-sdk/client-bedrock';
 import {
@@ -24,12 +22,19 @@ import {
 } from '@aws-sdk/client-bedrock-runtime';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
-  diffTags,
-  fromBedrockTags,
-  textOrNull,
+  getResourceTags,
+  type SaveTagsInput,
+  saveResourceTags,
+  type TagMap,
   toBedrockTags,
-  toIsoString,
-} from './safeguards-format.js';
+} from '../shared/bedrock-tags.js';
+import { type LimitedCheckDto, toLimitedCheckDtos } from './guardrail-limits.js';
+import {
+  assertLoadedParts,
+  type GuardrailUpdateInput,
+  toUpdateGuardrailInput,
+} from './guardrail-update.js';
+import { textOrNull, toIsoString } from './safeguards-format.js';
 
 export const DRAFT_VERSION = 'DRAFT';
 
@@ -81,6 +86,17 @@ export interface AutomatedReasoningCheckDto {
   confidenceThreshold: number | null;
 }
 
+/** The safeguard tier of a policy, CLASSIC unless Bedrock stores another one. */
+export type TierName = GuardrailContentFiltersTierName;
+
+/** The tiers with the guardrail profile (Cross-Region inference) that the Standard tier needs. */
+export interface GuardrailTiersDto {
+  guardrailProfileId: string | null;
+  contentFilters: string;
+  deniedTopics: string;
+  contextualGrounding: string;
+}
+
 export interface GuardrailDto extends GuardrailSummaryDto {
   blockedInputMessaging: string;
   blockedOutputsMessaging: string;
@@ -92,6 +108,9 @@ export interface GuardrailDto extends GuardrailSummaryDto {
   regexes: RegexDto[];
   contextualGrounding: ContextualGroundingDto | null;
   automatedReasoning: AutomatedReasoningCheckDto | null;
+  tiers: GuardrailTiersDto;
+  kmsKeyArn: string | null;
+  limitedChecks: LimitedCheckDto[];
   statusReasons: string[];
   failureRecommendations: string[];
 }
@@ -121,6 +140,13 @@ export interface GuardrailConfigInput {
   }>;
   contextualGrounding?: { groundingThreshold?: number; relevanceThreshold?: number };
   automatedReasoning?: { policyArns: string[]; confidenceThreshold?: number };
+  tiers?: {
+    guardrailProfileId: string | null;
+    contentFilters: TierName;
+    deniedTopics: TierName;
+    contextualGrounding: TierName;
+  };
+  kmsKeyArn?: string;
 }
 
 export interface CreateGuardrailInput extends GuardrailConfigInput {
@@ -180,6 +206,7 @@ type GuardrailPolicyConfig = Pick<
   | 'sensitiveInformationPolicyConfig'
   | 'contextualGroundingPolicyConfig'
   | 'automatedReasoningPolicyConfig'
+  | 'crossRegionConfig'
 >;
 
 export function toGuardrailSummaryDto(summary: GuardrailSummary): GuardrailSummaryDto {
@@ -205,6 +232,17 @@ function toContextualGroundingDto(
   return {
     groundingThreshold: thresholdOf('GROUNDING'),
     relevanceThreshold: thresholdOf('RELEVANCE'),
+  };
+}
+
+function toTiersDto(guardrail: GetGuardrailResponse): GuardrailTiersDto {
+  const tierOf = (policy: { tier?: { tierName: string | undefined } } | undefined) =>
+    policy?.tier?.tierName ?? 'CLASSIC';
+  return {
+    guardrailProfileId: guardrail.crossRegionDetails?.guardrailProfileId ?? null,
+    contentFilters: tierOf(guardrail.contentPolicy),
+    deniedTopics: tierOf(guardrail.topicPolicy),
+    contextualGrounding: tierOf(guardrail.contextualGroundingPolicy),
   };
 }
 
@@ -253,6 +291,9 @@ export function toGuardrailDto(guardrail: GetGuardrailResponse): GuardrailDto {
             confidenceThreshold: reasoning.confidenceThreshold ?? null,
           }
         : null,
+    tiers: toTiersDto(guardrail),
+    kmsKeyArn: textOrNull(guardrail.kmsKeyArn),
+    limitedChecks: toLimitedCheckDtos(guardrail),
     statusReasons: guardrail.statusReasons ?? [],
     failureRecommendations: guardrail.failureRecommendations ?? [],
   };
@@ -262,10 +303,11 @@ function nonEmpty<Item>(items: Item[] | undefined): Item[] | undefined {
   return items && items.length > 0 ? items : undefined;
 }
 
-/**
- * The policy members of CreateGuardrail and UpdateGuardrail. UpdateGuardrail replaces the whole
- * guardrail, so a policy left out here is removed.
- */
+export function tierConfigOf(tierName: TierName | undefined): { tierName: TierName } | undefined {
+  return tierName && { tierName };
+}
+
+/** The policy members of CreateGuardrail, with the guardrail profile that their tiers need. */
 export function toGuardrailPolicyConfig(input: GuardrailConfigInput): GuardrailPolicyConfig {
   const contentFilters = nonEmpty(input.contentFilters);
   const topics = nonEmpty(input.deniedTopics);
@@ -281,10 +323,14 @@ export function toGuardrailPolicyConfig(input: GuardrailConfigInput): GuardrailP
       ? []
       : [{ type: 'RELEVANCE' as const, threshold: grounding.relevanceThreshold }]),
   ]);
-  const reasoning = input.automatedReasoning;
+  const { automatedReasoning: reasoning, tiers } = input;
   return {
-    contentPolicyConfig: contentFilters && { filtersConfig: contentFilters },
+    contentPolicyConfig: contentFilters && {
+      filtersConfig: contentFilters,
+      tierConfig: tierConfigOf(tiers?.contentFilters),
+    },
     topicPolicyConfig: topics && {
+      tierConfig: tierConfigOf(tiers?.deniedTopics),
       topicsConfig: topics.map((topic) => ({
         name: topic.name,
         definition: topic.definition,
@@ -309,11 +355,17 @@ export function toGuardrailPolicyConfig(input: GuardrailConfigInput): GuardrailP
             })),
           }
         : undefined,
-    contextualGroundingPolicyConfig: groundingFilters && { filtersConfig: groundingFilters },
+    contextualGroundingPolicyConfig: groundingFilters && {
+      filtersConfig: groundingFilters,
+      tierConfig: tierConfigOf(tiers?.contextualGrounding),
+    },
     automatedReasoningPolicyConfig:
       reasoning && reasoning.policyArns.length > 0
         ? { policies: reasoning.policyArns, confidenceThreshold: reasoning.confidenceThreshold }
         : undefined,
+    crossRegionConfig: tiers?.guardrailProfileId
+      ? { guardrailProfileIdentifier: tiers.guardrailProfileId }
+      : undefined,
   };
 }
 
@@ -353,28 +405,24 @@ export async function createGuardrail(
       blockedInputMessaging: input.blockedInputMessaging,
       blockedOutputsMessaging: input.blockedOutputsMessaging,
       ...toGuardrailPolicyConfig(input),
+      kmsKeyId: input.kmsKeyArn,
       tags: nonEmpty(tags),
     }),
   );
   return getGuardrail(context, response.guardrailId ?? '');
 }
 
-/** Replaces the working draft; versions stay as they are. */
+/** Changes what the input names in the working draft; versions stay as they are. */
 export async function updateGuardrail(
   context: BedrockContext,
   identifier: string,
-  input: GuardrailConfigInput,
+  input: GuardrailUpdateInput,
 ): Promise<GuardrailDto> {
-  await context.bedrock().send(
-    new UpdateGuardrailCommand({
-      guardrailIdentifier: identifier,
-      name: input.name,
-      description: input.description || undefined,
-      blockedInputMessaging: input.blockedInputMessaging,
-      blockedOutputsMessaging: input.blockedOutputsMessaging,
-      ...toGuardrailPolicyConfig(input),
-    }),
-  );
+  const current = await context
+    .bedrock()
+    .send(new GetGuardrailCommand({ guardrailIdentifier: identifier }));
+  assertLoadedParts(toGuardrailDto(current), input);
+  await context.bedrock().send(new UpdateGuardrailCommand(toUpdateGuardrailInput(current, input)));
   return getGuardrail(context, identifier);
 }
 
@@ -448,27 +496,16 @@ async function guardrailArn(context: BedrockContext, identifier: string): Promis
 export async function getGuardrailTags(
   context: BedrockContext,
   identifier: string,
-): Promise<Record<string, string>> {
-  const resourceARN = await guardrailArn(context, identifier);
-  const response = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  return fromBedrockTags(response.tags);
+): Promise<TagMap> {
+  return getResourceTags(context.bedrock(), await guardrailArn(context, identifier));
 }
 
-/** Replaces the whole tag set: removed keys are untagged, new and changed ones tagged. */
 export async function setGuardrailTags(
   context: BedrockContext,
   identifier: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const resourceARN = await guardrailArn(context, identifier);
-  const current = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  const { removedKeys, changedTags } = diffTags(fromBedrockTags(current.tags), tags);
-  if (removedKeys.length > 0) {
-    await context.bedrock().send(new UntagResourceCommand({ resourceARN, tagKeys: removedKeys }));
-  }
-  if (changedTags.length > 0) {
-    await context.bedrock().send(new TagResourceCommand({ resourceARN, tags: changedTags }));
-  }
+  await saveResourceTags(context.bedrock(), await guardrailArn(context, identifier), input);
 }
 
 /**

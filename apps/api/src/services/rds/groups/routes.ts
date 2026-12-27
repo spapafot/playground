@@ -1,13 +1,17 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { RdsAreaRoutes, RdsContext } from '../rds-context.js';
 import {
+  addOption,
   copyOptionGroup,
   createOptionGroup,
   deleteOptionGroup,
   getOptionGroup,
+  listAvailableOptions,
   listOptionGroups,
+  modifyOption,
   removeOptions,
 } from './option-groups-service.js';
 import {
@@ -39,6 +43,9 @@ const MAX_SUBNETS = 50;
 const MAX_PARAMETERS_PER_REQUEST = 500;
 const MAX_PARAMETER_VALUE_LENGTH = 4096;
 const MAX_OPTIONS_PER_REQUEST = 50;
+const MIN_OPTION_PORT = 1150;
+const MAX_PORT = 65535;
+const MAX_SECURITY_GROUPS = 50;
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
@@ -46,6 +53,7 @@ const HTTP_NO_CONTENT = 204;
 // underscores, and periods are allowed."
 const SUBNET_GROUP_NAME_PATTERN = /^[A-Za-z0-9 ._-]+$/;
 const SUBNET_ID_PATTERN = /^subnet-[0-9a-f]+$/;
+const SECURITY_GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
 // Parameter and option group names: a letter first, letters, digits and hyphens, no trailing
 // hyphen and no two hyphens in a row
 const GROUP_IDENTIFIER_PATTERN = /^[A-Za-z](?:-?[A-Za-z0-9])*$/;
@@ -75,7 +83,10 @@ const createSubnetGroupSchema = z.object({
   subnetIds,
 });
 
-const modifySubnetGroupSchema = z.object({ description, subnetIds });
+const modifySubnetGroupSchema = editBody(
+  { description, subnetIds },
+  z.object({ description: z.string(), subnetIds: z.array(z.string()) }),
+);
 
 const createParameterGroupSchema = z.object({
   name: groupIdentifier,
@@ -109,6 +120,36 @@ const createOptionGroupSchema = z.object({
   engine: z.string().min(1).max(MAX_ENGINE_LENGTH),
   majorEngineVersion: z.string().min(1).max(MAX_VERSION_LENGTH),
 });
+
+const optionName = z.string().min(1).max(MAX_NAME_LENGTH);
+
+const optionValuesSchema = z.object({
+  port: z.number().int().min(MIN_OPTION_PORT).max(MAX_PORT).optional(),
+  securityGroupIds: z
+    .array(z.string().regex(SECURITY_GROUP_ID_PATTERN, 'Not a security group id'))
+    .max(MAX_SECURITY_GROUPS)
+    .optional(),
+  settings: z.record(optionName, z.string().max(MAX_PARAMETER_VALUE_LENGTH)).optional(),
+  applyImmediately: z.boolean(),
+});
+
+const addOptionSchema = optionValuesSchema.extend({ name: optionName });
+
+const modifyOptionSchema = optionValuesSchema
+  .extend({
+    loaded: z
+      .object({
+        port: z.number().nullable().optional(),
+        securityGroupIds: z.array(z.string()).optional(),
+        settings: z.record(z.string(), z.string().nullable()).optional(),
+      })
+      .optional(),
+  })
+  .refine(
+    ({ port, securityGroupIds, settings = {} }) =>
+      port !== undefined || securityGroupIds !== undefined || Object.keys(settings).length > 0,
+    'Change at least one value of the option',
+  );
 
 const removeOptionsSchema = z.object({
   optionNames: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).min(1).max(MAX_OPTIONS_PER_REQUEST),
@@ -217,6 +258,28 @@ function addOptionGroupRoutes(routes: Hono, context: RdsContext): void {
       { optionGroup: await copyOptionGroup(context, c.req.param('name'), c.req.valid('json')) },
       HTTP_CREATED,
     ),
+  );
+
+  routes.get('/option-groups/:name/available-options', async (c) =>
+    c.json({ availableOptions: await listAvailableOptions(context, c.req.param('name')) }),
+  );
+
+  routes.post('/option-groups/:name/options', validate('json', addOptionSchema), async (c) =>
+    c.json(
+      { optionGroup: await addOption(context, c.req.param('name'), c.req.valid('json')) },
+      HTTP_CREATED,
+    ),
+  );
+
+  routes.patch(
+    '/option-groups/:name/options/:option',
+    validate('json', modifyOptionSchema),
+    async (c) => {
+      const { name, option } = c.req.param();
+      return c.json({
+        optionGroup: await modifyOption(context, name, option, c.req.valid('json')),
+      });
+    },
   );
 
   routes.post(

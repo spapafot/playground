@@ -29,6 +29,11 @@ export function formatProgress(snapshot: Pick<Snapshot, 'status' | 'percentProgr
   return snapshot.percentProgress === null ? EMPTY_VALUE : `${snapshot.percentProgress}%`;
 }
 
+/** Whether RDS took the snapshot itself; it also deletes such a snapshot itself. */
+export function isSystemSnapshot(snapshot: Pick<Snapshot, 'snapshotType'>): boolean {
+  return snapshot.snapshotType === 'automated';
+}
+
 /** "manual" → "Manual", as the console's Snapshot type column. */
 export function formatSnapshotType(type: string | null): string {
   if (!type) return EMPTY_VALUE;

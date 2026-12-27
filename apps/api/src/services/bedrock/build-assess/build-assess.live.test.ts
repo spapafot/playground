@@ -1,10 +1,26 @@
+import {
+  CreateEvaluationJobCommand,
+  type EvaluationInferenceConfig,
+} from '@aws-sdk/client-bedrock';
+import {
+  CreateBlueprintCommand,
+  CreateDataAutomationProjectCommand,
+  GetBlueprintCommand,
+  GetDataAutomationProjectCommand,
+} from '@aws-sdk/client-bedrock-data-automation';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   BlueprintDto,
   BlueprintSummaryDto,
   BlueprintVersionDto,
 } from './blueprints-service.js';
+import type { EvaluationReportDto } from './evaluation-report.js';
 import type {
   DeleteEvaluationJobsResultDto,
   EvaluationJobDto,
@@ -73,6 +89,8 @@ describeLive('Bedrock build-assess (live)', () => {
   const createdBlueprintArns: string[] = [];
   const createdProjectArns: string[] = [];
   const createdJobArns: string[] = [];
+  const createdKeyIds: string[] = [];
+  const { dataAutomation } = createLiveBedrockContext();
   let roleArn = '';
 
   async function send(path: string, method = 'GET', body?: unknown) {
@@ -131,16 +149,21 @@ describeLive('Bedrock build-assess (live)', () => {
     }
   }
 
-  async function createJob(prefix: string, dataset: Record<string, string>) {
+  async function createJob(prefix: string, settings: Record<string, unknown> = {}) {
     const created = await send('/evaluation-jobs', 'POST', {
       jobName: uniqueName(prefix),
       description: 'Playground live test',
-      modelIdentifier: NOVA_PRO_ID,
-      taskType: 'QuestionAndAnswer',
-      metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
+      source: { type: 'model', modelIdentifier: NOVA_PRO_ID },
+      datasets: [
+        {
+          taskType: 'QuestionAndAnswer',
+          name: 'Builtin.BoolQ',
+          metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
+        },
+      ],
       outputS3Uri: `s3://${bucketName}/results/`,
       roleArn,
-      ...dataset,
+      ...settings,
     });
     expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
     const { evaluationJob } = created.body as { evaluationJob: EvaluationJobDto };
@@ -174,6 +197,7 @@ describeLive('Bedrock build-assess (live)', () => {
         await waitForJob(arn, (status) => FINAL_JOB_STATUSES.has(status));
       await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: createdJobArns });
     }
+    for (const keyId of createdKeyIds) await deleteLiveKmsKey(app, keyId);
     await app.request(`/api/s3/buckets/${bucketName}/empty`, { method: 'POST' });
     await app.request(`/api/s3/buckets/${bucketName}`, { method: 'DELETE' });
     await app.request(`/api/iam/roles/${roleName}`, { method: 'DELETE' });
@@ -185,11 +209,16 @@ describeLive('Bedrock build-assess (live)', () => {
 
     // Act
     const listed = await send('/data-automation/blueprints');
-    const firstVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const firstVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST', {
+      stage: 'LIVE',
+    });
     const updated = await send(blueprintPath(blueprint.arn), 'PUT', {
+      stage: 'LIVE',
       schema: SCHEMA.replace('An invoice', 'A receipt'),
     });
-    const secondVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const secondVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST', {
+      stage: 'LIVE',
+    });
     const deletedVersion = await send(`${blueprintPath(blueprint.arn)}/versions/1`, 'DELETE');
     const versions = await send(`${blueprintPath(blueprint.arn)}/versions`);
 
@@ -228,6 +257,158 @@ describeLive('Bedrock build-assess (live)', () => {
     expect((await send(blueprintPath(blueprint.arn))).status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should copy a stage, keep the two apart and refuse to replace a newer schema', async () => {
+    // Arrange
+    const blueprint = await createBlueprint('lc-bedrock-build-stage');
+    const path = blueprintPath(blueprint.arn);
+    const draftSchema = SCHEMA.replace('An invoice', 'A draft');
+    const live = { schema: SCHEMA, kmsKeyId: null };
+    const stagesOf = (response: { body: unknown }) =>
+      (response.body as { blueprint: BlueprintDto }).blueprint.stages.map((stage) => [
+        stage.stage,
+        stage.description,
+      ]);
+
+    // Act
+    const copied = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'LIVE',
+      targetStage: 'DEVELOPMENT',
+      loaded: { source: live, target: null },
+    });
+    const edited = await send(path, 'PUT', {
+      stage: 'DEVELOPMENT',
+      schema: draftSchema,
+      loaded: SCHEMA,
+    });
+    const versionOfLive = await send(`${path}/versions`, 'POST', { stage: 'LIVE' });
+    const stale = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'LIVE',
+      targetStage: 'DEVELOPMENT',
+      loaded: { source: live, target: live },
+    });
+    const published = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'DEVELOPMENT',
+      targetStage: 'LIVE',
+      loaded: { source: { ...live, schema: draftSchema }, target: live },
+    });
+
+    // Assert
+    expect(blueprint.stages.map((stage) => stage.stage)).toEqual(['LIVE']);
+    expect(copied.status, JSON.stringify(copied.body)).toBe(HTTP_OK);
+    expect(stagesOf(edited)).toEqual([
+      ['LIVE', 'An invoice'],
+      ['DEVELOPMENT', 'A draft'],
+    ]);
+    expect(versionOfLive.status).toBe(HTTP_CONFLICT);
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(stagesOf(published)).toEqual([
+      ['LIVE', 'A draft'],
+      ['DEVELOPMENT', 'A draft'],
+    ]);
+  });
+
+  it('should change the tags of a blueprint', async () => {
+    // Arrange
+    const blueprint = await createBlueprint('lc-bedrock-build-tags');
+    const path = `${blueprintPath(blueprint.arn)}/tags`;
+
+    // Act
+    const saved = await send(path, 'PUT', { tags: { team: 'lc', stage: 'test' } });
+    const changed = await send(path, 'PUT', {
+      tags: { team: 'core' },
+      loaded: { team: 'lc', stage: 'test' },
+    });
+
+    // Assert
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    expect(changed.status).toBe(HTTP_NO_CONTENT);
+    expect((await send(path)).body).toEqual({ tags: { team: 'core' } });
+  });
+
+  it('should keep the KMS key of a blueprint and refuse an edit of an older schema', async () => {
+    // Arrange
+    const keyId = await createLiveKmsKey(app, uniqueName('lc-bedrock-build'));
+    createdKeyIds.push(keyId);
+    const { blueprint } = await dataAutomation().send(
+      new CreateBlueprintCommand({
+        blueprintName: uniqueName('lc-bedrock-build-kms'),
+        type: 'DOCUMENT',
+        schema: SCHEMA,
+        encryptionConfiguration: { kmsKeyId: keyId, kmsEncryptionContext: { team: 'lc' } },
+      }),
+    );
+    const blueprintArn = blueprint?.blueprintArn ?? '';
+    createdBlueprintArns.push(blueprintArn);
+    const read = async () =>
+      (await dataAutomation().send(new GetBlueprintCommand({ blueprintArn }))).blueprint;
+    const before = await read();
+
+    // Act
+    const saved = await send(blueprintPath(blueprintArn), 'PUT', {
+      stage: 'LIVE',
+      schema: SCHEMA.replace('An invoice', 'A receipt'),
+      loaded: SCHEMA,
+    });
+    const stale = await send(blueprintPath(blueprintArn), 'PUT', {
+      stage: 'LIVE',
+      schema: SCHEMA,
+      loaded: SCHEMA,
+    });
+    const after = await read();
+
+    // Assert
+    expect(before?.kmsKeyId).toContain(keyId);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(after).toEqual({
+      ...before,
+      schema: SCHEMA.replace('An invoice', 'A receipt'),
+      lastModifiedTime: after?.lastModifiedTime,
+    });
+  });
+
+  it(
+    'should keep the settings of a project that no form shows when its description changes',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName('lc-bedrock-build'));
+      createdKeyIds.push(keyId);
+      const { projectArn = '' } = await dataAutomation().send(
+        new CreateDataAutomationProjectCommand({
+          projectName: uniqueName('lc-bedrock-build-kms'),
+          projectStage: 'LIVE',
+          standardOutputConfiguration: {
+            document: {
+              extraction: { granularity: { types: ['WORD'] }, boundingBox: { state: 'ENABLED' } },
+            },
+          },
+          overrideConfiguration: { document: { splitter: { state: 'ENABLED' } } },
+          encryptionConfiguration: { kmsKeyId: keyId, kmsEncryptionContext: { team: 'lc' } },
+        }),
+      );
+      createdProjectArns.push(projectArn);
+      await waitForProject(projectArn);
+      const read = async () =>
+        (await dataAutomation().send(new GetDataAutomationProjectCommand({ projectArn }))).project;
+      const before = await read();
+
+      // Act
+      const saved = await send(projectPath(projectArn), 'PATCH', { description: 'Changed' });
+      await waitForProject(projectArn);
+      const after = await read();
+
+      // Assert
+      expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+      expect(before?.kmsKeyId).toContain(keyId);
+      expect(after).toEqual({
+        ...before,
+        projectDescription: 'Changed',
+        lastModifiedTime: after?.lastModifiedTime,
+      });
+    },
+    WAIT_TIMEOUT_MS,
+  );
+
   it(
     'should create a project, edit it, add a blueprint and delete it',
     async () => {
@@ -260,7 +441,7 @@ describeLive('Bedrock build-assess (live)', () => {
         description: 'Playground live test',
       });
 
-      const edited = await send(projectPath(project.arn), 'PUT', {
+      const edited = await send(projectPath(project.arn), 'PATCH', {
         description: 'Edited',
         standardOutput: {
           ...STANDARD_OUTPUT,
@@ -304,7 +485,7 @@ describeLive('Bedrock build-assess (live)', () => {
     'should run an evaluation on a built-in dataset, write its results and delete it',
     async () => {
       // Act
-      const job = await createJob('lc-bedrock-build-eval', { datasetName: 'Builtin.BoolQ' });
+      const job = await createJob('lc-bedrock-build-eval');
 
       // Assert
       expect(job).toMatchObject({
@@ -326,6 +507,20 @@ describeLive('Bedrock build-assess (live)', () => {
         `/api/s3/buckets/${bucketName}/objects?prefix=${encodeURIComponent(`results/${job.name}/`)}`,
       );
       expect(await objects.text()).toContain(`results/${job.name}/${job.id}/`);
+      const { report } = (await send(`${jobPath(job.arn)}/report`)).body as {
+        report: EvaluationReportDto;
+      };
+      expect(report.results).toHaveLength(1);
+      expect(report.results[0]).toMatchObject({
+        modelIdentifier: NOVA_PRO_ID,
+        taskType: 'QuestionAndAnswer',
+        datasetName: 'Builtin.BoolQ',
+        unreadableCount: 0,
+      });
+      expect(report.results[0]?.metrics.map(({ metricName }) => metricName)).toContain(
+        'Builtin.Accuracy',
+      );
+      expect(report.results[0]?.records[0]?.prompt).toBeTruthy();
       expect((await send(`${jobPath(job.arn)}/stop`, 'POST')).status).toBe(HTTP_BAD_REQUEST);
 
       const deleted = await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: [job.arn] });
@@ -339,4 +534,117 @@ describeLive('Bedrock build-assess (live)', () => {
     },
     WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
   );
+
+  it.each([
+    { name: 'responses of a model of your own', source: { type: 'ownModelResponses', name: 'm' } },
+    {
+      name: 'a knowledge base',
+      source: {
+        type: 'knowledgeBase',
+        knowledgeBaseId: 'ABCDEFGHIJ',
+        responseModelIdentifier: NOVA_PRO_ID,
+        retrieval: { numberOfResults: 3, filter: { key: 'a', operator: 'equals', value: 'b' } },
+      },
+    },
+  ])(
+    'should run an evaluation of $name with a judge and keep its tags',
+    async ({ source }) => {
+      // Arrange
+      const dataset = {
+        taskType: 'QuestionAndAnswer',
+        name: 'prompts',
+        s3Uri: `s3://${bucketName}/${DATASET_KEY}`,
+        metricNames: ['Builtin.Correctness', 'Tone'],
+      };
+      const metric = { name: 'Tone', instructions: 'Rate {{prediction}}' };
+
+      // Act
+      const job = await createJob('lc-br-judge', {
+        source,
+        datasets: [dataset],
+        evaluatorModelIdentifier: NOVA_PRO_ID,
+        customMetrics: { evaluatorModelIdentifier: NOVA_PRO_ID, metrics: [metric] },
+        tags: { team: 'lc' },
+      });
+      const saved = await send(`${jobPath(job.arn)}/tags`, 'PUT', { tags: { team: 'new' } });
+      const finished = await waitForJob(job.arn, (status) => FINAL_JOB_STATUSES.has(status));
+
+      // Assert
+      expect(saved.status).toBe(HTTP_NO_CONTENT);
+      expect(finished).toMatchObject({
+        status: 'Completed',
+        evaluatorModelIdentifiers: [NOVA_PRO_ID],
+        customMetrics: [{ ...metric, ratingScale: [] }],
+      });
+      expect((await send(`${jobPath(job.arn)}/tags`)).body).toEqual({ tags: { team: 'new' } });
+      expect((await send(`${jobPath(job.arn)}/report`)).body).toEqual({ report: { results: [] } });
+      const isRag = source.type === 'knowledgeBase';
+      const type = isRag ? 'RagEvaluation' : 'ModelEvaluation';
+      const { body } = await send(`/evaluation-jobs?applicationType=${type}`);
+      const { evaluationJobs } = body as { evaluationJobs: EvaluationJobSummaryDto[] };
+      expect(evaluationJobs.find(({ arn }) => arn === job.arn)).toMatchObject({
+        knowledgeBaseIds: isRag ? ['ABCDEFGHIJ'] : [],
+        ownResponsesNames: isRag ? [] : ['m'],
+      });
+    },
+    WAIT_TIMEOUT_MS,
+  );
+
+  it('should list a job that was made without a type in the tab that fits', async () => {
+    // Arrange
+    const make = async (inferenceConfig: EvaluationInferenceConfig) => {
+      const { jobArn = '' } = await createLiveBedrockContext()
+        .bedrock()
+        .send(
+          new CreateEvaluationJobCommand({
+            jobName: uniqueName('lc-bedrock-build-untyped'),
+            roleArn,
+            evaluationConfig: {
+              automated: {
+                datasetMetricConfigs: [
+                  {
+                    taskType: 'QuestionAndAnswer',
+                    dataset: {
+                      name: 'own',
+                      datasetLocation: { s3Uri: `s3://${bucketName}/${DATASET_KEY}` },
+                    },
+                    metricNames: ['Builtin.Correctness'],
+                  },
+                ],
+                evaluatorModelConfig: {
+                  bedrockEvaluatorModels: [{ modelIdentifier: NOVA_PRO_ID }],
+                },
+              },
+            },
+            inferenceConfig,
+            outputDataConfig: { s3Uri: `s3://${bucketName}/results/` },
+          }),
+        );
+      createdJobArns.push(jobArn);
+      return jobArn;
+    };
+    const modelJob = await make({ models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] });
+    const ragJob = await make({
+      ragConfigs: [
+        {
+          precomputedRagSourceConfig: {
+            retrieveSourceConfig: { ragSourceIdentifier: 'mine' },
+          },
+        },
+      ],
+    });
+    const listed = async (type: string) => {
+      const { body } = await send(`/evaluation-jobs?applicationType=${type}`);
+      const { evaluationJobs } = body as { evaluationJobs: EvaluationJobSummaryDto[] };
+      return evaluationJobs.map(({ arn }) => arn).filter((arn) => [modelJob, ragJob].includes(arn));
+    };
+
+    // Act
+    const tabs = [await listed('ModelEvaluation'), await listed('RagEvaluation')];
+    const details = await send(jobPath(ragJob));
+
+    // Assert
+    expect(tabs).toEqual([[modelJob], [ragJob]]);
+    expect(details.body).toMatchObject({ evaluationJob: { applicationType: 'RagEvaluation' } });
+  });
 });

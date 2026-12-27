@@ -275,7 +275,7 @@ export function RegistrationSection({ kind }: { kind: SocialProviderKind }) {
   return (
     <Header
       variant="h3"
-      info={<InfoLink topic={`Register your app with ${label}`} />}
+      info={<InfoLink topic="Register your app" />}
       description={
         <>
           {registration}{' '}

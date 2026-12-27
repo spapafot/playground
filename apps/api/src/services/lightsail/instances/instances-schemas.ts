@@ -79,8 +79,20 @@ export const firewallRuleSchema = z
     }
   });
 
+/** A rule as the GET route answered it. */
+const loadedFirewallRuleSchema = z.object({
+  protocol: z.string(),
+  fromPort: z.number(),
+  toPort: z.number(),
+  cidrs: z.array(z.string()),
+  ipv6Cidrs: z.array(z.string()),
+  cidrListAliases: z.array(z.string()),
+});
+
 export const putPortsSchema = z.object({
   ports: z.array(firewallRuleSchema).max(MAX_FIREWALL_RULES),
+  /** The rules that the form was opened with. */
+  loaded: z.array(loadedFirewallRuleSchema).optional(),
 });
 
 export const autoSnapshotSchema = z.object({

@@ -5,8 +5,10 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { EMPTY_VALUE } from '../../../../../config';
+import { toKmsKeyArn } from '../../../components/kms-key-draft';
 import { GuardrailPolicySections } from '../GuardrailPolicySections';
 import { GUARDRAIL_STEP, previewPolicies, type GuardrailFormValues } from '../guardrail-form';
+import { DEFAULT_KEY, NOT_ENABLED } from '../guardrail-tiers';
 
 interface GuardrailReviewStepProps {
   values: GuardrailFormValues;
@@ -19,6 +21,7 @@ export function GuardrailReviewStep({ values, showTags, onEdit }: GuardrailRevie
   const blockedResponses = values.sameMessageForResponses
     ? values.blockedInputMessaging
     : values.blockedOutputsMessaging;
+  const policies = previewPolicies(values);
   return (
     <SpaceBetween size="l">
       <Container
@@ -45,6 +48,11 @@ export function GuardrailReviewStep({ values, showTags, onEdit }: GuardrailRevie
             { label: 'Description', value: values.description.trim() || EMPTY_VALUE },
             { label: 'Messaging for blocked prompts', value: values.blockedInputMessaging },
             { label: 'Messaging for blocked responses', value: blockedResponses },
+            {
+              label: 'Cross-Region inference',
+              value: policies.tiers.guardrailProfileId ?? NOT_ENABLED,
+            },
+            { label: 'KMS key', value: toKmsKeyArn(values.kmsKey) ?? DEFAULT_KEY },
             ...(showTags
               ? [
                   {
@@ -59,7 +67,7 @@ export function GuardrailReviewStep({ values, showTags, onEdit }: GuardrailRevie
           ]}
         />
       </Container>
-      <GuardrailPolicySections policies={previewPolicies(values)} onEdit={onEdit} />
+      <GuardrailPolicySections policies={policies} onEdit={onEdit} />
     </SpaceBetween>
   );
 }

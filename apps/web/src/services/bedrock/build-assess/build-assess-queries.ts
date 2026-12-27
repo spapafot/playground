@@ -2,8 +2,10 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput, Tags } from '../bedrock-types';
 import {
   addBlueprintsToProject,
+  copyBlueprintStage,
   createBlueprint,
   createBlueprintVersion,
   createEvaluationJob,
@@ -13,12 +15,17 @@ import {
   deleteEvaluationJobs,
   deleteProject,
   getBlueprint,
+  getDataAutomationTags,
   getEvaluationJob,
+  getEvaluationJobTags,
+  getEvaluationReport,
   getProject,
   listBlueprints,
   listBlueprintVersions,
   listEvaluationJobs,
   listProjects,
+  setDataAutomationTags,
+  setEvaluationJobTags,
   stopEvaluationJob,
   updateBlueprintSchema,
   updateProject,
@@ -26,13 +33,19 @@ import {
 import { isEvaluationJobRunning, isProjectInProgress } from './build-assess-format';
 import type {
   Blueprint,
+  BlueprintStage,
   BlueprintSummary,
   BlueprintVersion,
+  CopyBlueprintStageInput,
+  EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationReport,
   Project,
-  ProjectInput,
   ProjectSummary,
+  TaggedResource,
+  UpdateBlueprintInput,
+  UpdateProjectInput,
 } from './build-assess-types';
 
 const DATA_AUTOMATION_KEY = bedrockKeys.area('data-automation');
@@ -45,6 +58,9 @@ const EVALUATION_REFRESH_MS = 3000;
 
 export const buildAssessKeys = {
   dataAutomation: DATA_AUTOMATION_KEY,
+  /** Under the key of the resource, so that they go when it is deleted. */
+  dataAutomationTags: (resource: TaggedResource, arn: string) =>
+    [...DATA_AUTOMATION_KEY, resource, arn, 'tags'] as const,
   projects: PROJECTS_KEY,
   projectList: [...PROJECTS_KEY, 'list'] as const,
   project: (arn: string) => [...PROJECTS_KEY, arn] as const,
@@ -53,9 +69,30 @@ export const buildAssessKeys = {
   blueprint: (arn: string) => [...BLUEPRINTS_KEY, arn] as const,
   blueprintVersions: (arn: string) => [...BLUEPRINTS_KEY, arn, 'versions'] as const,
   evaluations: EVALUATIONS_KEY,
-  evaluationList: [...EVALUATIONS_KEY, 'list'] as const,
+  evaluationList: (applicationType: EvaluationApplicationType) =>
+    [...EVALUATIONS_KEY, 'list', applicationType] as const,
   evaluation: (arn: string) => bedrockKeys.resource('evaluations', arn),
+  evaluationReport: (arn: string) =>
+    [...bedrockKeys.resource('evaluations', arn), 'report'] as const,
+  evaluationTags: (arn: string) => [...bedrockKeys.resource('evaluations', arn), 'tags'] as const,
 };
+
+export function useDataAutomationTags(
+  resource: TaggedResource,
+  arn: string,
+): UseQueryResult<Tags, ApiError> {
+  return useQuery<Tags, ApiError>({
+    queryKey: buildAssessKeys.dataAutomationTags(resource, arn),
+    queryFn: () => getDataAutomationTags(resource, arn),
+  });
+}
+
+export function useSetDataAutomationTags(resource: TaggedResource, arn: string) {
+  return useBedrockMutation(
+    (input: SaveTagsInput) => setDataAutomationTags(resource, arn, input),
+    () => [buildAssessKeys.dataAutomationTags(resource, arn)],
+  );
+}
 
 export function useProjects(): UseQueryResult<ProjectSummary[], ApiError> {
   return useQuery<ProjectSummary[], ApiError>({
@@ -83,7 +120,7 @@ export function useCreateProject() {
 
 export function useUpdateProject() {
   return useBedrockMutation(
-    ({ arn, input }: { arn: string; input: ProjectInput }) => updateProject(arn, input),
+    ({ arn, input }: { arn: string; input: UpdateProjectInput }) => updateProject(arn, input),
     () => [PROJECTS_KEY],
   );
 }
@@ -131,7 +168,16 @@ export function useCreateBlueprint() {
 
 export function useUpdateBlueprintSchema() {
   return useBedrockMutation(
-    ({ arn, schema }: { arn: string; schema: string }) => updateBlueprintSchema(arn, schema),
+    ({ arn, ...input }: { arn: string } & UpdateBlueprintInput) =>
+      updateBlueprintSchema(arn, input),
+    () => [BLUEPRINTS_KEY],
+  );
+}
+
+export function useCopyBlueprintStage() {
+  return useBedrockMutation(
+    ({ arn, ...input }: { arn: string } & CopyBlueprintStageInput) =>
+      copyBlueprintStage(arn, input),
     () => [BLUEPRINTS_KEY],
   );
 }
@@ -146,7 +192,10 @@ export function useDeleteBlueprint() {
 }
 
 export function useCreateBlueprintVersion() {
-  return useBedrockMutation(createBlueprintVersion, () => [BLUEPRINTS_KEY]);
+  return useBedrockMutation(
+    ({ arn, stage }: { arn: string; stage: BlueprintStage }) => createBlueprintVersion(arn, stage),
+    () => [BLUEPRINTS_KEY],
+  );
 }
 
 export function useDeleteBlueprintVersion() {
@@ -156,10 +205,12 @@ export function useDeleteBlueprintVersion() {
   );
 }
 
-export function useEvaluationJobs(): UseQueryResult<EvaluationJobSummary[], ApiError> {
+export function useEvaluationJobs(
+  applicationType: EvaluationApplicationType,
+): UseQueryResult<EvaluationJobSummary[], ApiError> {
   return useQuery<EvaluationJobSummary[], ApiError>({
-    queryKey: buildAssessKeys.evaluationList,
-    queryFn: listEvaluationJobs,
+    queryKey: buildAssessKeys.evaluationList(applicationType),
+    queryFn: () => listEvaluationJobs(applicationType),
     refetchInterval: (query) =>
       (query.state.data ?? []).some((job) => isEvaluationJobRunning(job.status))
         ? EVALUATION_REFRESH_MS
@@ -174,6 +225,28 @@ export function useEvaluationJob(arn: string): UseQueryResult<EvaluationJob, Api
     refetchInterval: (query) =>
       isEvaluationJobRunning(query.state.data?.status ?? null) ? EVALUATION_REFRESH_MS : false,
   });
+}
+
+/** Ask only for a job that ended: Bedrock writes the results at the end of the run. */
+export function useEvaluationReport(arn: string): UseQueryResult<EvaluationReport, ApiError> {
+  return useQuery<EvaluationReport, ApiError>({
+    queryKey: buildAssessKeys.evaluationReport(arn),
+    queryFn: () => getEvaluationReport(arn),
+  });
+}
+
+export function useEvaluationJobTags(arn: string): UseQueryResult<Tags, ApiError> {
+  return useQuery<Tags, ApiError>({
+    queryKey: buildAssessKeys.evaluationTags(arn),
+    queryFn: () => getEvaluationJobTags(arn),
+  });
+}
+
+export function useSetEvaluationJobTags(arn: string) {
+  return useBedrockMutation(
+    (input: SaveTagsInput) => setEvaluationJobTags(arn, input),
+    () => [buildAssessKeys.evaluationTags(arn)],
+  );
 }
 
 /** A new role shows up in the service role picker of every Bedrock form. */

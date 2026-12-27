@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
+import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
   createSmsConfiguration,
@@ -45,7 +45,7 @@ describe('AuthenticationMethodsPage', () => {
     renderApp(METHODS_PATH);
 
     expect(await screen.findByText('Send email with Cognito')).toBeVisible();
-    expect(document.title).toBe(`Authentication methods | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Authentication methods | lc-cog-test-pool | Cognito | us-east-1');
     expect(within(container('Email')).getByText('no-reply@verificationemail.com')).toBeVisible();
     expect(within(container('Email')).getByText('US East (N. Virginia)')).toBeVisible();
     expect(within(container('SMS')).getAllByText('-')).toHaveLength(4);
@@ -130,7 +130,7 @@ describe('EditEmailPage', () => {
     renderApp(METHODS_PATH);
     await user.click(await screen.findByRole('button', { name: 'Edit email' }));
     await screen.findByRole('heading', { level: 1, name: 'Edit email' });
-    expect(document.title).toBe(`Edit email | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Edit email | lc-cog-test-pool | Cognito | us-east-1');
 
     // Act
     await user.click(screen.getByRole('radio', { name: /Send email with Amazon SES/ }));

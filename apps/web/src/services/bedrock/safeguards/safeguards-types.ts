@@ -56,6 +56,36 @@ export interface AutomatedReasoningCheck {
   confidenceThreshold: number | null;
 }
 
+/** OFF, or the action of one direction; NONE only detects. */
+export type LimitedAction = 'OFF' | SensitiveAction;
+
+/** A stored filter that is off or acts in another way than its entry says. No form sets this. */
+export interface LimitedCheck {
+  list:
+    | 'contentFilters'
+    | 'deniedTopics'
+    | 'words'
+    | 'profanityFilter'
+    | 'piiEntities'
+    | 'regexes'
+    | 'contextualGrounding';
+  /** The type, the name or the text of the entry. */
+  entry: string;
+  /** Null when the filter works as its entry says. */
+  prompts: LimitedAction | null;
+  responses: LimitedAction | null;
+}
+
+export type GuardrailTier = 'CLASSIC' | 'STANDARD';
+
+/** The policies that have a safeguard tier. */
+export type TieredPolicy = 'contentFilters' | 'deniedTopics' | 'contextualGrounding';
+
+/** The tiers with the guardrail profile (Cross-Region inference) that the Standard tier needs. */
+export interface GuardrailTiers extends Record<TieredPolicy, GuardrailTier> {
+  guardrailProfileId: string | null;
+}
+
 /** What a guardrail's policies hold; the details page and the wizard's review show it. */
 export interface GuardrailPolicies {
   contentFilters: ContentFilter[];
@@ -66,16 +96,19 @@ export interface GuardrailPolicies {
   regexes: RegexFilter[];
   contextualGrounding: ContextualGrounding | null;
   automatedReasoning: AutomatedReasoningCheck | null;
+  tiers: GuardrailTiers;
+  limitedChecks: LimitedCheck[];
 }
 
 export interface Guardrail extends GuardrailSummary, GuardrailPolicies {
   blockedInputMessaging: string;
   blockedOutputsMessaging: string;
+  kmsKeyArn: string | null;
   statusReasons: string[];
   failureRecommendations: string[];
 }
 
-/** The body of POST /guardrails (with tags) and PUT /guardrails/:id. */
+/** The body of POST /guardrails. */
 export interface GuardrailInput {
   name: string;
   description?: string;
@@ -93,7 +126,37 @@ export interface GuardrailInput {
   regexes?: Array<{ name: string; pattern: string; action: SensitiveAction; description?: string }>;
   contextualGrounding?: { groundingThreshold?: number; relevanceThreshold?: number };
   automatedReasoning?: { policyArns: string[]; confidenceThreshold?: number };
+  tiers?: GuardrailTiers;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
+}
+
+/** The parts of a guardrail that go in as a whole. */
+export type GuardrailParts = Omit<GuardrailPolicies, 'profanityFilter' | 'limitedChecks'> &
+  Pick<Guardrail, 'kmsKeyArn'>;
+
+/**
+ * The body of PATCH /guardrails/:id: only what the user changed. An empty text or list and null
+ * remove what is stored.
+ */
+export interface GuardrailChanges extends Partial<
+  Omit<
+    GuardrailInput,
+    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning' | 'kmsKeyArn' | 'tags'
+  >
+> {
+  /** `storedName` is the name that a renamed entry had. */
+  deniedTopics?: Array<NonNullable<GuardrailInput['deniedTopics']>[number] & StoredName>;
+  regexes?: Array<NonNullable<GuardrailInput['regexes']>[number] & StoredName>;
+  contextualGrounding?: GuardrailInput['contextualGrounding'] | null;
+  automatedReasoning?: GuardrailInput['automatedReasoning'] | null;
+  kmsKeyArn?: string | null;
+  /** The state that the changed parts were built from; a save from an older one is refused. */
+  loaded?: Partial<GuardrailParts>;
+}
+
+interface StoredName {
+  storedName?: string;
 }
 
 export interface ApplyGuardrailInput {
@@ -145,6 +208,7 @@ export interface PolicySummary {
 
 export interface Policy extends PolicySummary {
   definitionHash: string | null;
+  kmsKeyArn: string | null;
 }
 
 export interface PolicyDefinition {
@@ -181,6 +245,42 @@ export interface BuildWorkflow {
   updatedAt: string | null;
 }
 
+export interface QualityReport {
+  typeCount: number;
+  variableCount: number;
+  ruleCount: number;
+  unusedTypes: string[];
+  unusedTypeValues: Array<{ typeName: string; valueName: string }>;
+  unusedVariables: string[];
+  /** Rule ids. */
+  conflictingRules: string[];
+  disjointRuleSets: Array<{ variables: string[]; rules: string[] }>;
+}
+
+export interface PolicyScenario {
+  /** The formal logic (SMT-LIB). */
+  expression: string;
+  /** The same in natural language. */
+  alternateExpression: string;
+  expectedResult: string;
+  ruleIds: string[];
+}
+
+/** Null for what this build didn't make. */
+export interface BuildResults {
+  definition: PolicyDefinition | null;
+  qualityReport: QualityReport | null;
+  scenarios: PolicyScenario[] | null;
+  sourceDocuments: Array<{ assetId: string; name: string }>;
+}
+
+export interface SourceDocument {
+  name: string;
+  /** "txt" or "pdf". */
+  contentType: string;
+  contentBase64: string;
+}
+
 export type PolicyDocumentType = 'txt' | 'pdf';
 
 export interface PolicyDocument {
@@ -190,14 +290,18 @@ export interface PolicyDocument {
   description?: string;
 }
 
+/** Every build starts from the policy's working draft. */
+export type StartBuildInput =
+  | { type: 'INGEST_CONTENT'; document: PolicyDocument }
+  | { type: 'IMPORT_POLICY' | 'GENERATE_POLICY_SCENARIOS' };
+
 export interface CreatePolicyInput {
   name: string;
   description?: string;
   policyDefinition?: PolicyDefinitionInput;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
 }
 
-export interface UpdatePolicyInput {
-  name: string;
-  description?: string;
-}
+/** Only what the user changed; a field that is left out stays as it is. */
+export type UpdatePolicyInput = Partial<Record<'name' | 'description', string>>;

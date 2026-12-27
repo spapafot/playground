@@ -4,7 +4,7 @@ import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
@@ -15,8 +15,10 @@ import {
   BackupFields,
   ClusterParameterGroupField,
   DeletionProtectionField,
+  MaintenanceFields,
   ParameterGroupField,
 } from './fields/AdditionalFields';
+import { EngineVersionField } from './fields/EngineFields';
 import { CapacityFields, InstanceClassField, ScalabilityField } from './fields/InstanceFields';
 import { LogExportsField } from './fields/MonitoringFields';
 import {
@@ -43,18 +45,21 @@ interface NewClusterFormProps {
   initial: DatabaseForm;
   source: { label: string; value: string }[];
   restore?: { window: RestoreWindow | null; latestRestorableTime: string | null };
+  /** What only a migration to Aurora can choose; a restore keeps the version and the key. */
+  migration?: { versions: readonly string[]; versionDescription: string; encryption: ReactNode };
   cancelHref: string;
   isSubmitting: boolean;
   onSubmit: (submission: NewClusterSubmission) => void;
 }
 
-/** The form of Restore to point in time and Restore snapshot for Aurora clusters. */
+/** The form of Restore to point in time, Restore snapshot and Migrate snapshot to Aurora. */
 export function NewClusterForm({
   title,
   submitLabel,
   initial,
   source,
   restore,
+  migration,
   cancelHref,
   isSubmitting,
   onSubmit,
@@ -119,6 +124,14 @@ export function NewClusterForm({
           <Container header={<Header variant="h2">Settings</Header>}>
             <SpaceBetween size="l">
               <KeyValuePairs columns={3} items={source} />
+              {migration && (
+                <EngineVersionField
+                  {...props}
+                  label="DB engine version"
+                  offered={migration.versions}
+                  description={migration.versionDescription}
+                />
+              )}
               <IdentifierField {...props} kind="cluster" />
             </SpaceBetween>
           </Container>
@@ -144,8 +157,15 @@ export function NewClusterForm({
           <ConnectivityContainer
             {...props}
             kind="cluster"
-            show={{ subnetGroup: true, publicAccess: true, securityGroups: true, port: true }}
+            show={{
+              subnetGroup: true,
+              publicAccess: true,
+              securityGroups: true,
+              availabilityZone: migration !== undefined,
+              port: true,
+            }}
           />
+          {migration?.encryption}
           <Container header={<Header variant="h2">Database authentication</Header>}>
             <DatabaseAuthenticationField {...props} />
           </Container>
@@ -160,6 +180,7 @@ export function NewClusterForm({
               <Header variant="h3">Backup</Header>
               <BackupFields {...props} kind="cluster" showEnable={false} />
               <LogExportsField {...props} />
+              {migration && <MaintenanceFields {...props} showWindow={false} />}
               <DeletionProtectionField {...props} />
             </SpaceBetween>
           </ExpandableSection>

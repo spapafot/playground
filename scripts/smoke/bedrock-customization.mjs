@@ -1,10 +1,10 @@
 // Browser smoke test for the Bedrock customization area: the Custom models page (Models and Jobs
 // tabs), the fine-tuning job form (a new service role, the job and its custom model), the job and
 // model pages, deleting a custom model from its page and another from the list, and the Settings
-// page's model invocation logging (save with S3 and CloudWatch Logs, then turn it off). Needs the
-// API, the web dev server and the emulator running. Everything it creates (custom models, roles,
-// bucket, log group) is deleted at the end and the logging setting is put back; the emulator keeps
-// the customization jobs listed (Bedrock cannot delete them).
+// page's model invocation logging (save with S3 and CloudWatch Logs, then turn it off) and data
+// retention mode. Needs the API, the web dev server and the emulator running. Everything it creates
+// (custom models, roles, bucket, log group) is deleted at the end and both settings are put back;
+// the emulator keeps the customization jobs listed (Bedrock cannot delete them).
 // Usage: node scripts/smoke/bedrock-customization.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -38,6 +38,9 @@ const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 
 const jobName = `${NAME_PREFIX}-smoke-job-${suffix}`;
 const modelName = `${NAME_PREFIX}-smoke-model-${suffix}`;
 const listJobName = `${NAME_PREFIX}-smoke-job2-${suffix}`;
+const copyName = `${NAME_PREFIX}-smoke-copy-${suffix}`;
+const distillationJobName = `${NAME_PREFIX}-smoke-distill-${suffix}`;
+const distilledModelName = `${NAME_PREFIX}-smoke-distilled-${suffix}`;
 const listModelName = `${NAME_PREFIX}-smoke-model2-${suffix}`;
 const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const loggingRoleName = `${NAME_PREFIX}-smoke-logs-${suffix}`;
@@ -51,6 +54,8 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let loggingBefore = null;
 let loggingTouched = false;
+let retentionModeBefore = null;
+let expectedConflictPath = null;
 
 function log(message) {
   console.log(`[bedrock-customization smoke] ${message}`);
@@ -83,11 +88,22 @@ async function screenshot(page, label) {
   await takePagePicture(page, path.join(screenshotDirectory, fileName));
 }
 
+/** A save that this script lets the API refuse on purpose; any other 409 is still a problem. */
+function isExpectedConflict(response) {
+  return (
+    expectedConflictPath !== null &&
+    response.status() === 409 &&
+    response.request().method() === 'PUT' &&
+    response.url().includes(expectedConflictPath)
+  );
+}
+
 function watchForProblems(page) {
   watchConsole(page, recordProblem);
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    if (isExpectedConflict(response)) return;
     recordProblem(`API ${response.request().method()} ${url} -> ${response.status()}`);
   });
   page.on('requestfailed', (request) => {
@@ -162,31 +178,46 @@ async function prepare() {
 }
 
 async function listPage(page) {
-  log('Custom models, Models tab');
+  log('Custom models');
   await openPage(
     page,
     `${BASE_URL}/bedrock/custom-models`,
     page.getByRole('heading', { level: 1, name: 'Custom models' }),
   );
-  await page.getByRole('heading', { level: 2, name: 'How it works' }).waitFor();
+  await page.getByText('Customization techniques').waitFor();
   await page.getByText(/no longer be able to access Continued pre-training/).waitFor();
   await page.getByPlaceholder('Find model').waitFor();
   await expectTitle(page, 'Custom models | Amazon Bedrock');
-  await screenshot(page, 'models-tab');
+  await page.getByRole('heading', { level: 2, name: /^Models/ }).waitFor();
+  await screenshot(page, 'list');
+}
 
-  log('Custom models, Jobs tab');
-  await page.getByRole('tab', { name: 'Jobs' }).click();
-  await page.waitForURL(/tab=jobs/);
-  await page.getByPlaceholder('Find job').waitFor();
-  await page.getByRole('heading', { level: 2, name: /^Jobs/ }).waitFor();
-  await screenshot(page, 'jobs-tab');
+/** The default VPC with its first subnet and its default security group. */
+async function chooseDefaultVpc(page) {
+  await page.getByRole('button', { name: /VPC settings/ }).click();
+  await page.getByRole('button', { name: /^VPC No VPC/ }).click();
+  await page.getByRole('option', { name: /default/ }).click();
+  await page.getByRole('button', { name: /^Subnets/ }).click();
+  await page
+    .getByRole('option', { name: /^subnet-/ })
+    .first()
+    .click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Security groups/ }).click();
+  await page
+    .getByRole('option', { name: /default/ })
+    .first()
+    .click();
+  await page.keyboard.press('Escape');
 }
 
 async function createFineTuningJob(page) {
   log('Create fine-tuning job');
-  await page.getByRole('button', { name: 'Fine-tune model' }).first().click();
-  await page.getByRole('heading', { level: 1, name: 'Create fine-tuning job' }).waitFor();
-  await expectTitle(page, 'Create fine-tuning job | Amazon Bedrock');
+  await page.getByRole('button', { name: 'Create', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Supervised fine-tuning job' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create Fine-tuning job' }).waitFor();
+  await expectTitle(page, 'Create Fine-tuning job | Amazon Bedrock');
+  await screenshot(page, 'create-form-empty');
   await page.getByRole('button', { name: 'Select model' }).click();
   const dialog = page.getByRole('dialog', { name: 'Select model' });
   await dialog.getByRole('option', { name: 'Amazon', exact: true }).click();
@@ -194,21 +225,22 @@ async function createFineTuningJob(page) {
     .getByRole('listbox', { name: '2. Models' })
     .getByRole('option', { name: 'Nova Micro', exact: true })
     .click();
+  await screenshot(page, 'select-model');
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await page.getByText('Nova Micro', { exact: true }).waitFor();
-  await page.getByPlaceholder('Enter a model name').fill(modelName);
-  await page.getByPlaceholder('Enter a job name').fill(jobName);
+  await page.getByRole('textbox', { name: 'Fine-tuned model name' }).fill(modelName);
+  await page.getByRole('textbox', { name: 'Job name' }).fill(jobName);
   await page
     .getByRole('textbox', { name: 'Training data S3 location' })
     .fill(`s3://${bucketName}/${TRAINING_KEY}`);
-  await page.getByRole('textbox', { name: 'Epochs' }).fill('2');
-  await page.getByRole('textbox', { name: 'Learning rate' }).fill('0.00001');
+  await page.getByRole('textbox', { name: 'Epochs' }).fill('3');
   await page
     .getByRole('textbox', { name: 'Output data S3 location' })
     .fill(`s3://${bucketName}/output/`);
+  await chooseDefaultVpc(page);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
   await screenshot(page, 'create-form');
-  await page.getByRole('button', { name: 'Create fine-tuning job', exact: true }).click();
+  await page.getByRole('button', { name: 'Create job', exact: true }).click();
 
   await page.waitForURL(JOB_ARN_IN_URL);
   await expectFlash(page, `Fine-tuning job ${jobName} created.`);
@@ -223,10 +255,34 @@ async function createFineTuningJob(page) {
   const { job } = await api(`/bedrock/customization-jobs/${encodeURIComponent(jobArn)}`);
   if (!job.roleArn.endsWith(`:role/${roleName}`))
     throw new Error(`Unexpected role: ${job.roleArn}`);
-  if (job.hyperParameters.epochCount !== '2') {
+  if (job.vpc?.subnetIds.length !== 1 || job.vpc.securityGroupIds.length !== 1) {
+    throw new Error(`Unexpected VPC: ${JSON.stringify(job.vpc)}`);
+  }
+  if (job.hyperParameters.epochCount !== '3') {
     throw new Error(`Unexpected hyperparameters: ${JSON.stringify(job.hyperParameters)}`);
   }
   await screenshot(page, 'job');
+}
+
+async function copyModel(page) {
+  log('Copy the custom model');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('radio', { name: `Select ${modelName}` }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Copy' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Copy model' });
+  await dialog.getByRole('textbox', { name: 'Model name' }).fill(copyName);
+  await screenshot(page, 'copy-dialog');
+  await dialog.getByRole('button', { name: 'Copy model' }).click();
+  await expectFlash(page, `Copying ${modelName} to ${copyName}.`);
+  // The name turns into a link once the copy job has made the model
+  await page.getByRole('link', { name: copyName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: copyName }).waitFor();
+  await page.getByText('Copied from', { exact: true }).waitFor();
+  await screenshot(page, 'copied-model');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('link', { name: copyName, exact: true }).waitFor();
+  await screenshot(page, 'list-with-models');
 }
 
 async function deleteModelFromItsPage(page) {
@@ -241,11 +297,56 @@ async function deleteModelFromItsPage(page) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Custom model ${modelName} deleted.`);
-  await page.waitForURL(/\/bedrock\/custom-models\?tab=models$/);
+  await page.waitForURL(/\/bedrock\/custom-models$/);
   await page.getByRole('heading', { level: 2, name: /^Models/ }).waitFor();
-  if (await page.getByRole('link', { name: modelName, exact: true }).count()) {
-    throw new Error('The deleted model is still listed.');
-  }
+  // The job of a deleted model stays listed, with the name as plain text
+  await page.getByRole('link', { name: modelName, exact: true }).waitFor({ state: 'detached' });
+  await page.getByRole('row', { name: modelName }).getByText('Completed').waitFor();
+}
+
+async function createDistillationJob(page) {
+  log('Create distillation job');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('button', { name: 'Create', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Distillation job' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create Distillation job' }).waitFor();
+  await expectTitle(page, 'Create Distillation job | Amazon Bedrock');
+  await screenshot(page, 'distillation-form-empty');
+  await page.getByRole('textbox', { name: 'Job name' }).fill(distillationJobName);
+  await page.getByRole('textbox', { name: 'Distilled model name' }).fill(distilledModelName);
+  await page.getByRole('button', { name: 'Select Teacher Model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: 'Amazon', exact: true }).click();
+  await dialog
+    .getByRole('listbox', { name: '2. Models' })
+    .getByRole('option', { name: 'Nova Pro', exact: true })
+    .click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('button', { name: /Select a student model/ }).click();
+  await page.getByRole('option', { name: 'Nova Micro' }).click();
+  await page.getByRole('radio', { name: /Provide access to invocation logs/ }).check();
+  await page
+    .getByRole('textbox', { name: 'S3 location to access logs' })
+    .fill(`s3://${bucketName}/logs/`);
+  await page.getByRole('button', { name: 'Add filters for request metadata' }).click();
+  const filter = page.getByRole('group', { name: 'Filter 1' });
+  await filter.getByRole('textbox', { name: 'Key' }).fill('Department');
+  await filter.getByRole('textbox', { name: 'Value' }).fill('Human Resources');
+  await page
+    .getByRole('textbox', { name: 'Output data S3 location' })
+    .fill(`s3://${bucketName}/output/`);
+  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('button', { name: /Choose a service role|Service role/ }).click();
+  await page.getByRole('option', { name: roleName }).click();
+  await screenshot(page, 'distillation-form');
+  await page.getByRole('button', { name: 'Create job', exact: true }).click();
+
+  await page.waitForURL(JOB_ARN_IN_URL);
+  await expectFlash(page, `Distillation job ${distillationJobName} created.`);
+  await page.getByText('Completed', { exact: true }).waitFor();
+  await page.getByText('Nova Pro', { exact: true }).waitFor();
+  await page.getByText('Department equals Human Resources').waitFor();
+  await screenshot(page, 'distillation-job');
 }
 
 async function waitForModel(name) {
@@ -264,6 +365,7 @@ async function deleteModelFromList(page) {
   await api(
     '/bedrock/customization-jobs',
     jsonInit('POST', {
+      customizationType: 'FINE_TUNING',
       jobName: listJobName,
       customModelName: listModelName,
       baseModelIdentifier: BASE_MODEL_ID,
@@ -275,7 +377,7 @@ async function deleteModelFromList(page) {
   await waitForModel(listModelName);
   await openPage(
     page,
-    `${BASE_URL}/bedrock/custom-models?tab=models`,
+    `${BASE_URL}/bedrock/custom-models`,
     page.getByRole('link', { name: listModelName, exact: true }),
   );
   await page.getByPlaceholder('Find model').fill(listModelName);
@@ -336,6 +438,26 @@ async function invocationLogging(page) {
   await page.getByRole('button', { name: 'Save settings' }).isDisabled();
   await screenshot(page, 'settings-saved');
 
+  log('Settings: a save is refused once when logging was turned off elsewhere');
+  await api('/bedrock/invocation-logging', { method: 'DELETE' });
+  expectedConflictPath = '/bedrock/invocation-logging';
+  await page.getByRole('checkbox', { name: /^Image/ }).uncheck();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const changedAlert = page.getByText(
+    'Model invocation logging changed since you opened this page',
+  );
+  await changedAlert.waitFor();
+  await screenshot(page, 'settings-changed-elsewhere');
+  const { loggingConfig: untouched } = await api('/bedrock/invocation-logging');
+  if (untouched !== null) throw new Error('The refused save turned logging on.');
+  expectedConflictPath = null;
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await changedAlert.waitFor({ state: 'detached' });
+  const { loggingConfig: replaced } = await api('/bedrock/invocation-logging');
+  if (replaced?.dataTypes.image !== false) {
+    throw new Error(`The second save did not go through: ${JSON.stringify(replaced)}`);
+  }
+
   log('Settings: turn model invocation logging off');
   await page.getByRole('checkbox', { name: /Model invocation logging/ }).uncheck();
   await page.getByRole('button', { name: 'Save settings' }).click();
@@ -344,10 +466,29 @@ async function invocationLogging(page) {
   if (after.loggingConfig !== null) throw new Error('Logging is still on.');
 }
 
+async function dataRetention(page) {
+  log('Settings: choose another data retention mode');
+  const readMode = async () => (await api('/bedrock/data-retention')).dataRetention.mode;
+  retentionModeBefore = await readMode();
+  const select = page.getByRole('button', { name: /Account data retention mode/ });
+  await select.click();
+  const option = retentionModeBefore === 'none' ? /^AWS review/ : /^No data retention/;
+  await page.getByRole('option', { name: option }).click();
+  await screenshot(page, 'settings-data-retention');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, 'Data retention settings saved.');
+  const expected = retentionModeBefore === 'none' ? 'aws_review' : 'none';
+  const actual = await readMode();
+  if (actual !== expected) throw new Error(`Unexpected data retention mode: ${actual}`);
+}
+
 async function cleanUp() {
+  if (retentionModeBefore) {
+    await api('/bedrock/data-retention', jsonInit('PUT', { mode: retentionModeBefore }));
+  }
   const { customModels } = await api('/bedrock/custom-models');
   for (const model of customModels) {
-    if (model.name === modelName || model.name === listModelName) {
+    if ([modelName, copyName, distilledModelName, listModelName].includes(model.name)) {
       await fetch(`${API_URL}/bedrock/custom-models/${encodeURIComponent(model.arn)}`, {
         method: 'DELETE',
       });
@@ -383,9 +524,12 @@ async function run() {
     await warmUp(page);
     await listPage(page);
     await createFineTuningJob(page);
+    await copyModel(page);
     await deleteModelFromItsPage(page);
+    await createDistillationJob(page);
     await deleteModelFromList(page);
     await invocationLogging(page);
+    await dataRetention(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

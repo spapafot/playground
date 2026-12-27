@@ -1,3 +1,5 @@
+import { indentJson } from '../../utils/json';
+
 /** One row of the Key/value editor while it is being edited; keys may be empty or repeated. */
 export interface KeyValueRow {
   key: string;
@@ -52,11 +54,7 @@ export function parseKeyValueRows(secretString: string): KeyValueRow[] | null {
 
 /** Indents valid JSON for display; anything else comes back as it is. */
 export function formatJsonForDisplay(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, JSON_INDENT);
-  } catch {
-    return text;
-  }
+  return indentJson(text);
 }
 
 /** A draft that edits an existing value: Key/value when the value fits rows, else Plaintext. */

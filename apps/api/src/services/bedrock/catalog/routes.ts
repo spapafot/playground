@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { listFoundationModels } from '../shared/shared-service.js';
-import { converse, countTokens, getFoundationModel } from './catalog-service.js';
+import { converse, converseStream, countTokens, getFoundationModel } from './catalog-service.js';
 
 /** A model ARN or an inference profile ARN fits easily; AWS allows up to 2048 characters. */
 const MAX_MODEL_ID_LENGTH = 2048;
@@ -36,11 +37,12 @@ const converseSchema = z.object({
       stopSequences: z.array(z.string().min(1)).max(MAX_STOP_SEQUENCES).optional(),
     })
     .optional(),
+  additionalModelRequestFields: z.record(z.string(), z.json()).optional(),
 });
 
 const countTokensSchema = z.object(conversationFields);
 
-/** Model catalog details, the playground (Converse) and the tokenizer (CountTokens). */
+/** Model catalog details, the playground and the prompt builder (Converse) and the tokenizer (CountTokens). */
 export const createCatalogRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
 
@@ -56,6 +58,15 @@ export const createCatalogRoutes: BedrockAreaRoutes = (context) => {
   routes.post('/runtime/converse', validate('json', converseSchema), async (c) =>
     c.json({ reply: await converse(context, c.req.valid('json')) }),
   );
+
+  // One JSON object a line. The signal fires when the browser closes the connection
+  routes.post('/runtime/converse-stream', validate('json', converseSchema), async (c) => {
+    const events = await converseStream(context, c.req.valid('json'), c.req.raw.signal);
+    c.header('Content-Type', 'application/x-ndjson');
+    return stream(c, async (output) => {
+      for await (const event of events) await output.writeln(JSON.stringify(event));
+    });
+  });
 
   routes.post('/runtime/count-tokens', validate('json', countTokensSchema), async (c) =>
     c.json(await countTokens(context, c.req.valid('json'))),

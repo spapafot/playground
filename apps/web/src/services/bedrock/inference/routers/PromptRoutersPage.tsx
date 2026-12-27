@@ -6,8 +6,9 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
-import { HowItWorks } from '../components/HowItWorks';
-import { inferencePaths, readTab, ROUTER_TAB_IDS, type RouterTabId } from '../inference-paths';
+import { HowItWorks } from '../../components/HowItWorks';
+import { readTab } from '../../bedrock-paths';
+import { inferencePaths, ROUTER_TAB_IDS, type RouterTabId } from '../inference-paths';
 import { ConfiguredRoutersTable, DefaultRoutersCards } from './RouterLists';
 
 /** The console's two tabs; the tab is kept in ?tab= so it can be linked. */

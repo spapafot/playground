@@ -1,5 +1,4 @@
 import type { FoundationModel, ModelOptions, SystemInferenceProfile } from '../bedrock-types';
-import type { ConverseReply } from './catalog-types';
 
 const FOUNDATION_MODEL_ARN_PREFIX = 'arn:aws:bedrock:us-east-1::foundation-model/';
 
@@ -63,15 +62,3 @@ export const modelOptions: ModelOptions = {
   models: catalogModels,
   inferenceProfiles: [novaMicroProfile],
 };
-
-export function createReply(overrides: Partial<ConverseReply> = {}): ConverseReply {
-  return {
-    text: 'No language model runs in this emulator.',
-    stopReason: 'end_turn',
-    inputTokens: 12,
-    outputTokens: 9,
-    totalTokens: 21,
-    latencyMs: 4,
-    ...overrides,
-  };
-}

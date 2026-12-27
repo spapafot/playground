@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSameJson } from './json';
+import { indentJson, isSameJson } from './json';
+
+describe('indentJson', () => {
+  it('should keep every digit of a number that a double cannot hold', () => {
+    expect(indentJson('{"maximum":9223372036854775807,"rate":[0.12345678901234567891]}')).toBe(
+      '{\n  "maximum": 9223372036854775807,\n  "rate": [\n    0.12345678901234567891\n  ]\n}',
+    );
+  });
+
+  it('should indent as far as the caller asks', () => {
+    expect(indentJson('{"a":1}', 4)).toBe('{\n    "a": 1\n}');
+  });
+
+  it('should return text that is not JSON as it is', () => {
+    expect(indentJson('{not JSON')).toBe('{not JSON');
+  });
+});
 
 describe('isSameJson', () => {
   it('should ignore the layout and the order of the keys', () => {
@@ -10,6 +26,7 @@ describe('isSameJson', () => {
   it('should see a changed value and a changed order of a list', () => {
     expect(isSameJson('{"a":1}', '{"a":2}')).toBe(false);
     expect(isSameJson('[1,2]', '[2,1]')).toBe(false);
+    expect(isSameJson('{"id":12345678901234567890}', '{"id":12345678901234567891}')).toBe(false);
   });
 
   it('should compare text that is not JSON as it is', () => {

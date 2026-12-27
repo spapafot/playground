@@ -12,6 +12,7 @@ import type {
   CreateInstanceRequest,
   InstanceSnapshotSource,
   KmsKeyOption,
+  MigrateSnapshotRequest,
   ModifyClusterRequest,
   ModifyInstanceRequest,
   OptionGroupOption,
@@ -237,6 +238,17 @@ export function useRestoreClusterFromSnapshot(): UseMutationResult<
 > {
   return useRdsMutation(
     ({ snapshotId, request }) => createApi.restoreClusterFromSnapshot(snapshotId, request),
+    () => DATABASE_LISTS,
+  );
+}
+
+export function useMigrateSnapshot(): UseMutationResult<
+  ClusterWithInstances,
+  ApiError,
+  { snapshotId: string; request: MigrateSnapshotRequest }
+> {
+  return useRdsMutation(
+    ({ snapshotId, request }) => createApi.migrateSnapshot(snapshotId, request),
     () => DATABASE_LISTS,
   );
 }

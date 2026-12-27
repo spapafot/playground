@@ -1,13 +1,22 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import {
   API,
   BLUEPRINT_ARN,
   BLUEPRINT_ID,
   createBlueprint,
+  createBlueprintStage,
   createBlueprintSummary,
   createBlueprintVersion,
   createProjectSummary,
@@ -16,6 +25,21 @@ import {
   PROJECT_ARN,
   SCHEMA,
 } from '../build-assess-test-data';
+
+const DRAFT = createBlueprintStage({
+  stage: 'DEVELOPMENT',
+  description: 'A draft',
+  className: 'Draft',
+  schema: '{"class":"Draft"}',
+  kmsKeyId: 'lc-draft-key',
+});
+const LIVE_CONTENT = { schema: SCHEMA, kmsKeyId: null };
+const DRAFT_CONTENT = { schema: DRAFT.schema, kmsKeyId: DRAFT.kmsKeyId };
+
+/** A blueprint whose development stage was changed last. */
+function createTwoStageBlueprint() {
+  return createBlueprint({ stage: 'DEVELOPMENT', stages: [createBlueprintStage(), DRAFT] });
+}
 
 const PHOTO = createBlueprintSummary({
   arn: PHOTO_BLUEPRINT_ARN,
@@ -88,6 +112,36 @@ describe('BlueprintsPage', () => {
     ]);
   });
 
+  it('should show in the dialog why blueprints could not be added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The project is being updated.';
+    mockApi({
+      [API.blueprints]: { body: { blueprints: [createBlueprintSummary()] } },
+      [API.projects]: { body: { projects: [createProjectSummary()] } },
+      [`POST ${API.project(PROJECT_ARN)}/blueprints`]: {
+        status: 409,
+        body: errorBody('ConflictException', message),
+      },
+    });
+    renderApp(PAGES.blueprints);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-invoice' }));
+    await user.click(screen.getByRole('button', { name: 'Add to project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to an existing project' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add to project' });
+    await user.click(within(dialog).getByRole('button', { name: /Project/ }));
+    await user.click(await within(dialog).findByRole('option', { name: /lc-invoices/ }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add to project' }));
+
+    // Assert
+    await expectErrorInDialog('Add to project', {
+      header: 'Failed to add blueprints to the project',
+      message,
+    });
+  });
+
   it('should open Create project with the selected blueprints for a new project', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -133,6 +187,26 @@ describe('BlueprintsPage', () => {
 });
 
 describe('CreateBlueprintPage', () => {
+  it('should show above the buttons why the blueprint was not created', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'A blueprint with this name already exists.';
+    mockApi({
+      [`POST ${API.blueprints}`]: { status: 409, body: errorBody('ConflictException', message) },
+    });
+    renderApp(`${PAGES.blueprints}/create`);
+    await user.type(await screen.findByPlaceholderText('Enter a blueprint name'), 'lc-invoice');
+    fireEvent.change(screen.getByLabelText('Blueprint schema'), { target: { value: SCHEMA } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create blueprint' }));
+
+    // Assert
+    const form = screen.getByRole('button', { name: 'Create blueprint' }).closest('form')!;
+    expect((await within(form).findAllByText(message))[0]).toBeVisible();
+    expect(screen.getByPlaceholderText('Enter a blueprint name')).toHaveValue('lc-invoice');
+  });
+
   it('should refuse a schema that is not a JSON object', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -229,8 +303,171 @@ describe('BlueprintDetailsPage', () => {
     // Assert
     expect(await screen.findByText('Version 3 of blueprint lc-invoice created.')).toBeVisible();
     expect(await screen.findByText('Version 2 of blueprint lc-invoice deleted.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'POST', versionsPath)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'POST', versionsPath)).toEqual([{ stage: 'LIVE' }]);
     expect(getRequestBodies(fetchMock, 'DELETE', `${versionsPath}/2`)).toHaveLength(1);
+  });
+
+  it('should open the stage changed last and switch to the other one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [API.blueprint(BLUEPRINT_ARN)]: { body: { blueprint: createTwoStageBlueprint() } },
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+    });
+    renderApp(PAGES.blueprint(BLUEPRINT_ARN));
+    const draftSchema = (await screen.findByLabelText('lc-invoice schema')).textContent;
+    const isKeyOfDraftShown = screen.queryByText('lc-draft-key') !== null;
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Live stage' }));
+
+    // Assert
+    expect(draftSchema).toContain('Draft');
+    expect(isKeyOfDraftShown).toBe(true);
+    expect(screen.getByLabelText('lc-invoice schema')).toHaveTextContent('"class": "Invoice"');
+    expect(screen.queryByText('lc-draft-key')).toBeNull();
+    // Bedrock makes a version only of the stage that was changed last
+    expect(screen.getByRole('button', { name: 'Create version' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('should create the other stage with a copy', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const copyPath = `${API.blueprint(BLUEPRINT_ARN)}/stage-copies`;
+    const fetchMock = mockApi({
+      [API.blueprint(BLUEPRINT_ARN)]: { body: { blueprint: createBlueprint() } },
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+      [`POST ${copyPath}`]: { body: { blueprint: createTwoStageBlueprint() } },
+    });
+    renderApp(PAGES.blueprint(BLUEPRINT_ARN));
+    await user.click(await screen.findByRole('button', { name: 'Copy to Development' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Copy to the Development stage' });
+    const isWarned = within(dialog).queryByText('This replaces the Development stage') !== null;
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+
+    // Assert
+    expect(isWarned).toBe(false);
+    expect(
+      await screen.findByText('Blueprint lc-invoice copied to the Development stage.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', copyPath)).toEqual([
+      {
+        sourceStage: 'LIVE',
+        targetStage: 'DEVELOPMENT',
+        loaded: { source: LIVE_CONTENT, target: null },
+      },
+    ]);
+  });
+
+  it('should name what a copy replaces, also after a change made elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const copyPath = `${API.blueprint(BLUEPRINT_ARN)}/stage-copies`;
+    const newerLive = createBlueprintStage({ schema: '{"class":"Newer"}', kmsKeyId: 'lc-new-key' });
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${API.blueprint(BLUEPRINT_ARN)}`,
+        save: `POST ${copyPath}`,
+        before: { blueprint: createTwoStageBlueprint() },
+        after: {
+          blueprint: createBlueprint({ stage: 'DEVELOPMENT', stages: [newerLive, DRAFT] }),
+        },
+        saved: { status: 200, body: { blueprint: createTwoStageBlueprint() } },
+      }),
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+    });
+    renderApp(PAGES.blueprint(BLUEPRINT_ARN));
+    await user.click(await screen.findByRole('button', { name: 'Copy to Live' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Copy to the Live stage' });
+    const textAtFirst = dialog.textContent;
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+    await within(dialog).findByText('The blueprint changed since you opened this dialog');
+    const textAfterRefusal = dialog.textContent;
+    await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
+
+    // Assert
+    expect(textAtFirst).toContain('This replaces the Live stage');
+    expect(textAtFirst).toContain('"class": "Invoice"');
+    expect(textAfterRefusal).toContain('"class": "Newer"');
+    expect(textAfterRefusal).toContain('Its schema is lost.');
+    expect(textAfterRefusal).not.toMatch(/KMS key/);
+    expect(await screen.findByText('Blueprint lc-invoice copied to the Live stage.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', copyPath)).toEqual([
+      {
+        sourceStage: 'DEVELOPMENT',
+        targetStage: 'LIVE',
+        loaded: { source: DRAFT_CONTENT, target: LIVE_CONTENT },
+      },
+      {
+        sourceStage: 'DEVELOPMENT',
+        targetStage: 'LIVE',
+        loaded: {
+          source: DRAFT_CONTENT,
+          target: { schema: '{"class":"Newer"}', kmsKeyId: 'lc-new-key' },
+        },
+      },
+    ]);
+  });
+
+  it('should save the tags', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsPath = `${API.blueprint(BLUEPRINT_ARN)}/tags`;
+    const fetchMock = mockApi({
+      [API.blueprint(BLUEPRINT_ARN)]: { body: { blueprint: createBlueprint() } },
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+      [tagsPath]: { body: { tags: { team: 'lc' } } },
+      [`PUT ${tagsPath}`]: { status: 204 },
+    });
+    renderApp(PAGES.blueprint(BLUEPRINT_ARN));
+    await screen.findByText('team');
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: /Remove/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
+        { tags: {}, loaded: { team: 'lc' } },
+      ]),
+    );
+  });
+
+  it('should save an edited schema to the stage that was shown', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newSchema = '{"class":"Receipt"}';
+    const fetchMock = mockApi({
+      [API.blueprint(BLUEPRINT_ARN)]: { body: { blueprint: createTwoStageBlueprint() } },
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+    });
+    renderApp(PAGES.blueprint(BLUEPRINT_ARN));
+    await user.click(await screen.findByRole('button', { name: 'Live stage' }));
+    await user.click(screen.getByRole('button', { name: 'Edit schema' }));
+    fireEvent.change(await screen.findByLabelText('Blueprint schema'), {
+      target: { value: newSchema },
+    });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Blueprint lc-invoice updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', API.blueprint(BLUEPRINT_ARN))).toEqual([
+      { stage: 'LIVE', schema: newSchema, loaded: SCHEMA },
+    ]);
+    // Back on the stage that was edited, not on the one that was changed last
+    expect(await screen.findByLabelText('lc-invoice schema')).toHaveTextContent('Invoice');
   });
 
   it('should save an edited schema', async () => {
@@ -252,7 +489,52 @@ describe('BlueprintDetailsPage', () => {
     // Assert
     expect(await screen.findByText('Blueprint lc-invoice updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', API.blueprint(BLUEPRINT_ARN))).toEqual([
-      { schema: newSchema },
+      { stage: 'LIVE', schema: newSchema, loaded: SCHEMA },
     ]);
+  });
+
+  it('should show the stored schema after a change made elsewhere and save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typedSchema = '{"class":"Receipt"}';
+    const storedSchema = '{"class":"CreditNote"}';
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${API.blueprint(BLUEPRINT_ARN)}`,
+        save: `PUT ${API.blueprint(BLUEPRINT_ARN)}`,
+        before: { blueprint: createBlueprint() },
+        after: {
+          blueprint: createBlueprint({ stages: [createBlueprintStage({ schema: storedSchema })] }),
+        },
+        saved: {
+          status: 200,
+          body: {
+            blueprint: createBlueprint({ stages: [createBlueprintStage({ schema: typedSchema })] }),
+          },
+        },
+      }),
+      [`${API.blueprint(BLUEPRINT_ARN)}/versions`]: { body: { versions: [] } },
+    });
+    renderApp(`${PAGES.blueprint(BLUEPRINT_ARN)}/edit`);
+    fireEvent.change(await screen.findByLabelText('Blueprint schema'), {
+      target: { value: typedSchema },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const stored = await screen.findByLabelText('Stored schema', { selector: 'pre' });
+    const editor = screen.getByLabelText('Blueprint schema');
+
+    // Act
+    const typedAfterRefusal = (editor as HTMLTextAreaElement).value;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(stored).toHaveTextContent('CreditNote');
+    expect(typedAfterRefusal).toBe(typedSchema);
+    expect(await screen.findByText('Blueprint lc-invoice updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', API.blueprint(BLUEPRINT_ARN))[1]).toEqual({
+      stage: 'LIVE',
+      schema: typedSchema,
+      loaded: storedSchema,
+    });
   });
 });

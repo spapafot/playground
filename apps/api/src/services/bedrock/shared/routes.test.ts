@@ -3,21 +3,35 @@ import {
   ListFoundationModelsCommand,
   ListInferenceProfilesCommand,
 } from '@aws-sdk/client-bedrock';
-import { CreateRoleCommand, IAMClient, ListRolesCommand } from '@aws-sdk/client-iam';
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  GetRoleCommand,
+  IAMClient,
+  ListRolePoliciesCommand,
+  ListRolesCommand,
+} from '@aws-sdk/client-iam';
 import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestBedrockContext } from '../bedrock-test-context.js';
+import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
 import { createSharedRoutes } from './routes.js';
 import { readServicePrincipals } from './shared-service.js';
 
 const bedrockMock = mockClient(BedrockClient);
 const iamMock = mockClient(IAMClient);
 const s3Mock = mockClient(S3Client);
-const routes = createSharedRoutes(createTestBedrockContext());
+const routes = withApiErrors(createSharedRoutes(createTestBedrockContext()));
 
 const MODEL_ARN =
   'arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-3-haiku-20240307-v1:0';
+const ROLE = {
+  RoleName: 'lc-role',
+  Arn: 'arn:aws:iam::000000000000:role/lc-role',
+  Path: '/',
+  RoleId: 'r2',
+  CreateDate: new Date('2026-11-20T10:00:00Z'),
+};
 const BEDROCK_TRUST = encodeURIComponent(
   JSON.stringify({
     Statement: [{ Effect: 'Allow', Principal: { Service: 'bedrock.amazonaws.com' } }],
@@ -173,6 +187,38 @@ describe('Bedrock shared routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('DELETE /service-roles/:roleName', () => {
+    it('should delete a role that Playground made', async () => {
+      // Arrange
+      iamMock.on(GetRoleCommand).resolves({
+        Role: { ...ROLE, Description: 'Created by Playground for Amazon Bedrock' },
+      });
+      iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+      iamMock.on(DeleteRoleCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/service-roles/lc-role', 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+        RoleName: 'lc-role',
+      });
+    });
+
+    it('should keep a role that somebody else made', async () => {
+      // Arrange
+      iamMock.on(GetRoleCommand).resolves({ Role: { ...ROLE, Description: 'Admins' } });
+
+      // Act
+      const response = await callRoute(routes, '/service-roles/lc-role', 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
     });
   });
 

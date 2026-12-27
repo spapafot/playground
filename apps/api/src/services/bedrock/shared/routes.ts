@@ -5,14 +5,18 @@ import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import {
   BEDROCK_SERVICE_PRINCIPAL,
   createServiceRole,
+  deleteServiceRole,
   getModelOptions,
   listS3Buckets,
   listServiceRoles,
 } from './shared-service.js';
 
+// IAM's own rule for role names
+const roleNameSchema = z.string().regex(/^[\w+=,.@-]{1,64}$/);
+const roleNameParamSchema = z.object({ roleName: roleNameSchema });
+
 const createServiceRoleSchema = z.object({
-  // IAM's own rule for role names
-  roleName: z.string().regex(/^[\w+=,.@-]{1,64}$/),
+  roleName: roleNameSchema,
   servicePrincipal: z
     .string()
     .regex(/^[a-z0-9.-]+\.amazonaws\.com$/)
@@ -30,6 +34,10 @@ export const createSharedRoutes: BedrockAreaRoutes = (context) => {
   routes.post('/service-roles', validate('json', createServiceRoleSchema), async (c) => {
     const role = await createServiceRole(context, c.req.valid('json'));
     return c.json({ role }, 201);
+  });
+  routes.delete('/service-roles/:roleName', validate('param', roleNameParamSchema), async (c) => {
+    await deleteServiceRole(context, c.req.valid('param').roleName);
+    return c.body(null, 204);
   });
 
   routes.get('/s3-buckets', async (c) => c.json({ buckets: await listS3Buckets(context) }));

@@ -14,7 +14,12 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { DataContainer, HyperparametersContainer } from '../components/CustomizationDetails';
+import { NoTrainingAlert } from '../components/NoTrainingAlert';
+import {
+  DataContainer,
+  HyperparametersContainer,
+  VpcContainer,
+} from '../components/CustomizationDetails';
 import { OutputModelLink } from '../components/OutputModelLink';
 import { StatusCell } from '../../components/StatusCell';
 import { useBaseModels } from '../components/use-base-models';
@@ -23,6 +28,7 @@ import {
   formatCustomizationType,
   isJobStoppable,
   jobStatus,
+  sourceModelItems,
 } from '../customization-format';
 import { customizationPaths } from '../customization-paths';
 import { useCustomizationJob } from '../customization-queries';
@@ -34,6 +40,7 @@ function JobContent({ job }: { job: CustomizationJob }) {
   const baseModels = useBaseModels();
   return (
     <SpaceBetween size="l">
+      <NoTrainingAlert />
       {job.status === 'Failed' && (
         <Alert type="error" header="The job failed">
           {job.failureMessage ?? 'The emulator gave no reason.'}
@@ -47,9 +54,10 @@ function JobContent({ job }: { job: CustomizationJob }) {
             { label: 'Job ARN', value: <CopyableValue label="Job ARN" value={job.arn} /> },
             { label: 'Status', value: <StatusCell status={jobStatus(job.status)} /> },
             { label: 'Job type', value: formatCustomizationType(job.customizationType) },
-            { label: 'Source model', value: baseModels.name(job.baseModelId) },
+            ...sourceModelItems('Source model', job, baseModels),
             { label: 'Custom model name', value: <OutputModelLink job={job} /> },
             { label: 'Service role', value: job.roleArn ?? EMPTY_VALUE },
+            { label: 'KMS key', value: job.kmsKeyArn ?? 'AWS owned key' },
             { label: 'Creation time', value: formatDateTime(job.creationTime) },
             { label: 'Last modified time', value: formatDateTime(job.lastModifiedTime) },
             { label: 'End time', value: formatDateTime(job.endTime) },
@@ -58,10 +66,13 @@ function JobContent({ job }: { job: CustomizationJob }) {
       </Container>
       <DataContainer
         trainingDataS3Uri={job.trainingDataS3Uri}
+        invocationLogs={job.invocationLogs}
         validationDataS3Uris={job.validationDataS3Uris}
         outputDataS3Uri={job.outputDataS3Uri}
       />
-      <HyperparametersContainer hyperParameters={job.hyperParameters} />
+      {/* A distillation job takes none */}
+      {!job.distillation && <HyperparametersContainer hyperParameters={job.hyperParameters} />}
+      {job.vpc && <VpcContainer vpc={job.vpc} />}
     </SpaceBetween>
   );
 }
@@ -77,7 +88,7 @@ export function CustomizationJobDetailPage() {
       <NotFoundState
         title="Customization job not found"
         message={`Customization job ${arnLastSegment(jobArn)} does not exist in the emulator.`}
-        backHref={customizationPaths.customModels('jobs')}
+        backHref={customizationPaths.customModels}
         backText="Go to Custom models"
       />
     );

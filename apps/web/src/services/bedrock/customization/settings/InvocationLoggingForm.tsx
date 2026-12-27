@@ -11,18 +11,26 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { type FormEvent, type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { useLoadedState } from '../../../../api/use-loaded-state';
 import { RouterLink } from '../../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import {
+  RoleLeftBehindError,
+  saveWithServiceRole,
+} from '../../../../components/save-with-service-role';
+import { suggestRoleName } from '../../../../components/service-role';
+import { useNotifications } from '../../../../shell/notifications';
 import { bedrockPaths } from '../../bedrock-paths';
+import { BEDROCK_SERVICE_ID } from '../../components/bedrock-service-ids';
 import { S3LocationField } from '../../components/S3LocationField';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
 import {
+  customizationKeys,
   useDeleteInvocationLogging,
   useLogGroups,
   useSaveInvocationLogging,
 } from '../customization-queries';
 import type { InvocationLogging, InvocationLoggingDataTypes } from '../customization-types';
+import { ChangedLoggingAlert } from './ChangedLoggingAlert';
 import {
   hasLoggingFormErrors,
   type InvocationLoggingFormValues,
@@ -98,23 +106,25 @@ function LogGroupSelect({
 interface InvocationLoggingFormProps {
   /** The saved configuration; null while logging is off. */
   config: InvocationLogging | null;
+  onSaved: () => void;
 }
 
 /**
  * The capture shows the toggle off; the fields behind it are built from the console's
- * documented options. Mount it again (key) when the saved configuration changes.
+ * documented options. Mount it again (key) after a save.
  */
-export function InvocationLoggingForm({ config }: InvocationLoggingFormProps) {
+export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingFormProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const loadedLogging = useLoadedState(customizationKeys.invocationLogging, config);
+  const [saveError, setSaveError] = useState<string>();
   const saveLogging = useSaveInvocationLogging();
   const deleteLogging = useDeleteInvocationLogging();
   const [defaultRoleName] = useState(() => suggestRoleName(LOGGING_ROLE_NAME_PREFIX));
   const [savedValues] = useState(() => toFormValues(config, defaultRoleName));
   const [values, setValues] = useState<InvocationLoggingFormValues>(savedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateLoggingForm(values);
+  const [isSaving, setIsSaving] = useState(false);
+  const errors = validateLoggingForm(values, savedValues);
   const shownErrors = hasSubmitted ? errors : null;
   const isChanged = !isSameForm(values, savedValues);
 
@@ -122,174 +132,164 @@ export function InvocationLoggingForm({ config }: InvocationLoggingFormProps) {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  async function turnOff(): Promise<void> {
-    try {
+  async function save(): Promise<void> {
+    if (!values.enabled) {
       await deleteLogging.mutateAsync(undefined);
       notify({ type: 'success', content: 'Model invocation logging turned off.' });
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to turn off model invocation logging');
+      return;
     }
-  }
-
-  async function resolveRoleArn(): Promise<string | null> {
-    if (!usesCloudWatch(values.destination)) return null;
-    const roleArn = await resolveServiceRoleArn(values.serviceRole);
-    // A failed save must not create the same role again on the next try
-    change({ serviceRole: { mode: 'existing', roleArn } });
-    return roleArn;
+    const saveSettings = (roleArn: string | null) =>
+      saveLogging.mutateAsync({
+        ...toInvocationLogging(values, roleArn),
+        loaded: loadedLogging.state,
+      });
+    await (usesCloudWatch(values.destination)
+      ? saveWithServiceRole(values.serviceRole, BEDROCK_SERVICE_ID, saveSettings)
+      : saveSettings(null));
+    notify({ type: 'success', content: 'Model invocation logging settings saved.' });
   }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!values.enabled) {
-      await turnOff();
-      return;
-    }
+    setSaveError(undefined);
     if (hasLoggingFormErrors(errors)) return;
-    let roleArn: string | null;
-    setIsCreatingRole(true);
+    setIsSaving(true);
     try {
-      roleArn = await resolveRoleArn();
+      await save();
+      onSaved();
     } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
+      const apiError = error as ApiError;
+      if (!loadedLogging.reloadAfter(apiError)) setSaveError(apiError.message);
+      else if (error instanceof RoleLeftBehindError) setSaveError(error.leftover);
     } finally {
-      setIsCreatingRole(false);
-    }
-    // Awaited rather than per-call callbacks: the page mounts a new form (key) once the saved
-    // configuration refreshes, and TanStack Query drops the callbacks of an unmounted form
-    try {
-      await saveLogging.mutateAsync(toInvocationLogging(values, roleArn));
-      notify({ type: 'success', content: 'Model invocation logging settings saved.' });
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to save model invocation logging settings');
+      setIsSaving(false);
     }
   }
 
   return (
     <form onSubmit={(event) => void submit(event)} noValidate>
       <Form
+        errorText={saveError}
         actions={
-          <Button
-            variant="primary"
-            disabled={!isChanged}
-            loading={isCreatingRole || saveLogging.isPending || deleteLogging.isPending}
-          >
+          <Button variant="primary" disabled={!isChanged} loading={isSaving}>
             Save settings
           </Button>
         }
       >
-        <Container
-          header={
-            <Header
-              variant="h2"
-              description={
-                <>
-                  This is a region-specific setting. Use model invocation logging to collect
-                  metadata, requests, and responses for all model invocations in your account. This
-                  setting doesn&apos;t apply to Knowledge Bases. Enable CloudWatch logs for
-                  individual Knowledge Bases on the{' '}
-                  <RouterLink href={bedrockPaths.knowledgeBases}>Knowledge Base</RouterLink> page.
-                </>
-              }
-            >
-              Model invocation logging
-            </Header>
-          }
-        >
-          <SpaceBetween size="l">
-            <Toggle
-              checked={values.enabled}
-              onChange={({ detail }) => change({ enabled: detail.checked })}
-              description="Enabling model invocation logging will start publishing invocation logs."
-            >
-              Model invocation logging
-            </Toggle>
-            {values.enabled && (
-              <SpaceBetween size="l">
-                <FormField label="Select the data types to include with logs">
-                  <SpaceBetween size="xs">
-                    {DATA_TYPES.map(({ key, label }) => (
-                      <Checkbox
-                        key={key}
-                        checked={values.dataTypes[key]}
-                        onChange={({ detail }) =>
-                          change({ dataTypes: { ...values.dataTypes, [key]: detail.checked } })
-                        }
-                      >
-                        {label}
-                      </Checkbox>
-                    ))}
-                  </SpaceBetween>
-                </FormField>
-                <FormField label="Select the logging destinations">
-                  <RadioGroup
-                    value={values.destination}
-                    onChange={({ detail }) =>
-                      change({ destination: detail.value as LoggingDestination })
-                    }
-                    items={[
-                      { value: 's3', label: 'S3 only' },
-                      { value: 'cloudWatch', label: 'CloudWatch Logs only' },
-                      { value: 'both', label: 'Both S3 and CloudWatch Logs' },
-                    ]}
-                  />
-                </FormField>
-                {usesS3(values.destination) && (
-                  <SpaceBetween size="xs">
-                    <Header variant="h3">S3 configurations</Header>
-                    <FormField label="S3 location" errorText={shownErrors?.s3Uri ?? undefined}>
-                      <S3LocationField
-                        value={values.s3Uri}
-                        onChange={(s3Uri) => change({ s3Uri })}
-                        ariaLabel="S3 location"
-                        placeholder="s3://bucket/prefix"
-                        invalid={Boolean(shownErrors?.s3Uri)}
-                      />
-                    </FormField>
-                  </SpaceBetween>
-                )}
-                {usesCloudWatch(values.destination) && (
-                  <SpaceBetween size="xs">
-                    <Header variant="h3">CloudWatch Logs configurations</Header>
-                    <SpaceBetween size="l">
-                      <LogGroupSelect
-                        value={values.logGroupName}
-                        onChange={(logGroupName) => change({ logGroupName })}
-                        errorText={shownErrors?.logGroupName ?? null}
-                      />
-                      <FormField
-                        label="Choose a method to authorize Bedrock"
-                        description="Amazon Bedrock assumes this role to publish the logs to CloudWatch Logs."
-                      >
-                        <ServiceRoleField
-                          value={values.serviceRole}
-                          onChange={(serviceRole) => change({ serviceRole })}
-                          defaultRoleName={defaultRoleName}
-                          errorText={shownErrors?.serviceRole}
-                        />
-                      </FormField>
-                      <FormField
-                        label={optionalLabel('S3 bucket for large data delivery')}
-                        description="Log records larger than 100 KB and binary image data are delivered to this S3 location."
-                        errorText={shownErrors?.largeDataS3Uri ?? undefined}
-                      >
+        <SpaceBetween size="l">
+          <Container
+            header={
+              <Header
+                variant="h2"
+                description={
+                  <>
+                    This is a region-specific setting. Use model invocation logging to collect
+                    metadata, requests, and responses for all model invocations in your account.
+                    This setting doesn&apos;t apply to Knowledge Bases. Enable CloudWatch logs for
+                    individual Knowledge Bases on the{' '}
+                    <RouterLink href={bedrockPaths.knowledgeBases}>Knowledge Base</RouterLink> page.
+                  </>
+                }
+              >
+                Model invocation logging
+              </Header>
+            }
+          >
+            <SpaceBetween size="l">
+              <Toggle
+                checked={values.enabled}
+                onChange={({ detail }) => change({ enabled: detail.checked })}
+                description="Enabling model invocation logging will start publishing invocation logs."
+              >
+                Model invocation logging
+              </Toggle>
+              {values.enabled && (
+                <SpaceBetween size="l">
+                  <FormField label="Select the data types to include with logs">
+                    <SpaceBetween size="xs">
+                      {DATA_TYPES.map(({ key, label }) => (
+                        <Checkbox
+                          key={key}
+                          checked={values.dataTypes[key]}
+                          onChange={({ detail }) =>
+                            change({ dataTypes: { ...values.dataTypes, [key]: detail.checked } })
+                          }
+                        >
+                          {label}
+                        </Checkbox>
+                      ))}
+                    </SpaceBetween>
+                  </FormField>
+                  <FormField label="Select the logging destinations">
+                    <RadioGroup
+                      value={values.destination}
+                      onChange={({ detail }) =>
+                        change({ destination: detail.value as LoggingDestination })
+                      }
+                      items={[
+                        { value: 's3', label: 'S3 only' },
+                        { value: 'cloudWatch', label: 'CloudWatch Logs only' },
+                        { value: 'both', label: 'Both S3 and CloudWatch Logs' },
+                      ]}
+                    />
+                  </FormField>
+                  {usesS3(values.destination) && (
+                    <SpaceBetween size="xs">
+                      <Header variant="h3">S3 configurations</Header>
+                      <FormField label="S3 location" errorText={shownErrors?.s3Uri ?? undefined}>
                         <S3LocationField
-                          value={values.largeDataS3Uri}
-                          onChange={(largeDataS3Uri) => change({ largeDataS3Uri })}
-                          ariaLabel="S3 bucket for large data delivery"
+                          value={values.s3Uri}
+                          onChange={(s3Uri) => change({ s3Uri })}
+                          ariaLabel="S3 location"
                           placeholder="s3://bucket/prefix"
-                          invalid={Boolean(shownErrors?.largeDataS3Uri)}
+                          invalid={Boolean(shownErrors?.s3Uri)}
                         />
                       </FormField>
                     </SpaceBetween>
-                  </SpaceBetween>
-                )}
-              </SpaceBetween>
-            )}
-          </SpaceBetween>
-        </Container>
+                  )}
+                  {usesCloudWatch(values.destination) && (
+                    <SpaceBetween size="xs">
+                      <Header variant="h3">CloudWatch Logs configurations</Header>
+                      <SpaceBetween size="l">
+                        <LogGroupSelect
+                          value={values.logGroupName}
+                          onChange={(logGroupName) => change({ logGroupName })}
+                          errorText={shownErrors?.logGroupName ?? null}
+                        />
+                        <FormField
+                          label="Choose a method to authorize Bedrock"
+                          description="Amazon Bedrock assumes this role to publish the logs to CloudWatch Logs."
+                        >
+                          <ServiceRoleField
+                            value={values.serviceRole}
+                            onChange={(serviceRole) => change({ serviceRole })}
+                            defaultRoleName={defaultRoleName}
+                            errorText={shownErrors?.serviceRole}
+                          />
+                        </FormField>
+                        <FormField
+                          label={optionalLabel('S3 bucket for large data delivery')}
+                          description="Log records larger than 100 KB and binary image data are delivered to this S3 location."
+                          errorText={shownErrors?.largeDataS3Uri ?? undefined}
+                        >
+                          <S3LocationField
+                            value={values.largeDataS3Uri}
+                            onChange={(largeDataS3Uri) => change({ largeDataS3Uri })}
+                            ariaLabel="S3 bucket for large data delivery"
+                            placeholder="s3://bucket/prefix"
+                            invalid={Boolean(shownErrors?.largeDataS3Uri)}
+                          />
+                        </FormField>
+                      </SpaceBetween>
+                    </SpaceBetween>
+                  )}
+                </SpaceBetween>
+              )}
+            </SpaceBetween>
+          </Container>
+          {loadedLogging.hasChanged && <ChangedLoggingAlert stored={loadedLogging.state} />}
+        </SpaceBetween>
       </Form>
     </form>
   );

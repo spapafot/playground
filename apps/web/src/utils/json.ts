@@ -1,5 +1,50 @@
 import { hashKey } from '@tanstack/react-query';
 
+/** A JSON number as its text writes it. JSON.stringify writes it back with every digit. */
+export interface RawJsonNumber {
+  readonly rawJSON: string;
+}
+
+/**
+ * The parts of JSON that TypeScript's library does not have yet. A browser from before 2025 may
+ * not have them either: numbers are then read as doubles.
+ */
+interface ExactJson {
+  parse: (
+    text: string,
+    reviver: (key: string, value: unknown, context?: { source?: string }) => unknown,
+  ) => unknown;
+  rawJSON?: (text: string) => RawJsonNumber;
+  isRawJSON?: (value: unknown) => boolean;
+}
+
+const exactJson = JSON as unknown as ExactJson;
+const JSON_NUMBER_PATTERN = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
+const DEFAULT_INDENT = 2;
+
+export function isRawJsonNumber(value: unknown): value is RawJsonNumber {
+  return exactJson.isRawJSON?.(value) ?? false;
+}
+
+/** The number that a text writes, or null when it is not a JSON number or the browser is too old. */
+export function toRawJsonNumber(text: string): RawJsonNumber | null {
+  return JSON_NUMBER_PATTERN.test(text) ? (exactJson.rawJSON?.(text) ?? null) : null;
+}
+
+/**
+ * JSON.parse for a document that is shown or saved again. A double cannot hold every number, such
+ * as 12345678901234567890, so a number that would come back as another text is kept as written.
+ */
+export function parseExactJson(text: string): unknown {
+  return exactJson.parse(text, (_key, value, context) => {
+    const source = context?.source;
+    if (typeof value !== 'number' || source === undefined || String(value) === source) {
+      return value;
+    }
+    return toRawJsonNumber(source) ?? value;
+  });
+}
+
 /**
  * Returns the reason a text is not valid JSON, or undefined when it parses. Blank text counts
  * as valid, so optional fields decide for themselves whether a value is required.
@@ -17,10 +62,13 @@ export function getJsonErrorText(text: string): string | undefined {
   }
 }
 
-/** A JSON document indented for reading, such as a policy the emulator stores in its own layout. */
-export function indentJson(text: string): string {
+/**
+ * A JSON document indented for reading, such as a policy the emulator stores in its own layout.
+ * Its numbers keep every digit. Text that is not JSON comes back as it is.
+ */
+export function indentJson(text: string, indent = DEFAULT_INDENT): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    return JSON.stringify(parseExactJson(text), null, indent);
   } catch {
     return text;
   }
@@ -34,7 +82,7 @@ export function indentJson(text: string): string {
 export function isSameJson(first: string, second: string): boolean {
   if (first === second) return true;
   try {
-    return hashKey([JSON.parse(first)]) === hashKey([JSON.parse(second)]);
+    return hashKey([parseExactJson(first)]) === hashKey([parseExactJson(second)]);
   } catch {
     return false;
   }

@@ -160,7 +160,7 @@ describe('Memory', () => {
       expect(table.getByText('SemanticMemory')).toBeVisible();
       expect(table.getByText('User preferences')).toBeVisible();
       await waitFor(() =>
-        expect(document.title).toBe(`${MEMORY_ID} | Amazon Bedrock AgentCore | us-east-1`),
+        expect(document.title).toBe('lc_memory | Amazon Bedrock AgentCore | us-east-1'),
       );
     });
 

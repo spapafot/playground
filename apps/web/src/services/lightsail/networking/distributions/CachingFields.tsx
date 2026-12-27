@@ -169,6 +169,7 @@ function SettingsFields({
               }
               options={FORWARDABLE_HEADERS.map((header) => ({ value: header, label: header }))}
               placeholder="Choose headers"
+              deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
               ariaLabel="Headers"
             />
           </FormField>

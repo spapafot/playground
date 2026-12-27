@@ -1,7 +1,7 @@
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useDeleteApis } from '../apigateway-queries';
 import type { ApiProtocol } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 const CONFIRMATION_TEXT = 'confirm';
 

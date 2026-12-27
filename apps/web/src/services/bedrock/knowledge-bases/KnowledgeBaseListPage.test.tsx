@@ -55,7 +55,7 @@ describe('KnowledgeBaseListPage', () => {
       ).toHaveTextContent('(2)');
       expect(screen.getByRole('heading', { level: 2, name: /How it works/ })).toBeInTheDocument();
       expect(screen.getByText('1. Create a KB')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Test' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Test' })).toBeDisabled();
     });
 
     it('should filter the list by name', async () => {
@@ -137,6 +137,24 @@ describe('KnowledgeBaseListPage', () => {
   });
 
   describe('when the emulator has no knowledge bases', () => {
+    it('should open the wizard for a vector store from the Create menu', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [KB_API]: { body: { knowledgeBases: [] } } });
+      renderApp(LIST_PATH);
+      await screen.findByText('No Knowledge Base to display');
+      const menus = screen.getAllByRole('button', { name: 'More Knowledge Base types' });
+
+      // Act
+      await user.click(menus[0] as HTMLElement);
+      await user.click(await screen.findByRole('menuitem', { name: /Unstructured Vector Store/ }));
+
+      // Assert
+      expect(
+        await screen.findByRole('heading', { name: 'Provide Knowledge Base details' }),
+      ).toBeInTheDocument();
+    });
+
     it('should show the empty state and open the create form from it', async () => {
       // Arrange
       const user = userEvent.setup();

@@ -19,17 +19,29 @@ export interface ConverseRequest {
   modelId: string;
   system?: string;
   messages: ChatMessage[];
-  inferenceConfig: InferenceSettings;
+  /** A setting that is left out takes the model's default. */
+  inferenceConfig: Partial<InferenceSettings>;
+  additionalModelRequestFields?: Record<string, unknown>;
 }
 
-export interface ConverseReply {
-  text: string;
+/** What Bedrock says about a complete reply. */
+export interface ReplyUsage {
   stopReason: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
-  totalTokens: number | null;
   latencyMs: number | null;
 }
+
+export interface ConverseReply extends ReplyUsage {
+  text: string;
+  totalTokens: number | null;
+}
+
+/** One line of a reply while it arrives: a piece of its text, its end or what cut it off. */
+export type ConverseEvent =
+  | { type: 'text'; text: string }
+  | ({ type: 'end' } & Omit<ConverseReply, 'text'>)
+  | { type: 'error'; error: { code: string; message: string } };
 
 export interface CountTokensRequest {
   modelId: string;

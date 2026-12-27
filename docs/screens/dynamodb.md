@@ -438,6 +438,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
   - Saving changes only the attributes that the user edited, added or removed (UpdateItem), so a value that an application changed meanwhile stays. The page then returns to Explore items with a green flash. Without a change it returns without a request.
   - When an edited attribute has another stored value by now, nothing is saved: a warning "The item changed since you opened this page" stands above the buttons, with the stored item in "Stored item". The typed values stay, and saving again replaces only the edited attributes.
   - In plain JSON, an attribute that was not edited keeps its type (a set, a binary value).
+  - In plain JSON, a number is shown and saved with every digit, also one longer than a browser can calculate with.
 - **Duplicate item**: the Create item page (h1 "Create item"), prefilled with every attribute of the selected item. Key values can be edited. Footer as for Create item.
 
 ## Other pages built without a capture

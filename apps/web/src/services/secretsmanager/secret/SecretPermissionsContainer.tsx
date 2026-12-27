@@ -7,7 +7,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { ResourcePermissionsContainer } from '../components/ResourcePermissionsContainer';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { useSecretsManagerMutation } from '../secretsmanager-queries';
-import type { SecretDetail } from '../secretsmanager-types';
+import type { PolicyInput, SecretDetail } from '../secretsmanager-types';
 import { useSecretPolicyWhile } from './secret-policy-query';
 import type { SecretRestrictions } from './secret-restrictions';
 import { SecretModal } from './SecretModal';
@@ -68,13 +68,13 @@ export function SecretPermissionsContainer({
   const policy = useSecretPolicyWhile(secret.name, canReadPolicy && !isMarked);
   const [isDeleting, setIsDeleting] = useState(false);
   const putPolicy = useSecretsManagerMutation(
-    (text: string) => secretsManagerApi.putPolicy(secret.name, text),
+    (input: PolicyInput) => secretsManagerApi.putPolicy(secret.name, input),
     () => [secret.name],
   );
 
   // A rejected promise shows its message inside the container's editor
-  async function savePolicy(text: string): Promise<void> {
-    await putPolicy.mutateAsync(text);
+  async function savePolicy(text: string, loaded: string | null): Promise<void> {
+    await putPolicy.mutateAsync({ policy: text, loaded });
     notify({ type: 'success', content: `Resource policy of secret ${secret.name} saved.` });
   }
 

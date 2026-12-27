@@ -18,8 +18,9 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { rdsPaths } from '../../rds-paths';
 import { DeleteGroupsModal } from '../components/DeleteGroupsModal';
+import { GroupTabs } from '../components/GroupTabs';
 import { formatCounter } from '../components/table-parts';
-import { formatValue, formatYesNo } from '../groups-format';
+import { DEFAULT_OPTION_GROUP_NOTICE, formatValue, formatYesNo } from '../groups-format';
 import { useDeleteOptionGroup, useOptionGroup } from '../groups-queries';
 import type { OptionGroup, OptionGroupOption } from '../groups-types';
 import { CopyOptionGroupModal } from './CopyOptionGroupModal';
@@ -47,6 +48,12 @@ const OPTION_COLUMNS: TableProps.ColumnDefinition<OptionGroupOption>[] = [
         </SpaceBetween>
       ),
   },
+  { id: 'port', header: 'Port', cell: (option) => option.port ?? EMPTY_VALUE },
+  {
+    id: 'securityGroups',
+    header: 'Security groups',
+    cell: (option) => formatValue(option.securityGroupIds.join(', ')),
+  },
   { id: 'persistent', header: 'Persistent', cell: (option) => formatYesNo(option.persistent) },
   { id: 'permanent', header: 'Permanent', cell: (option) => formatYesNo(option.permanent) },
 ];
@@ -60,7 +67,9 @@ function OptionsTable({ group, onDeleteOptions }: OptionsTableProps) {
   const { items, collectionProps } = useCollection(group.options, {
     selection: { trackBy: 'name' },
   });
+  const navigate = useNavigate();
   const selected = collectionProps.selectedItems ?? [];
+  const [single] = selected.length === 1 ? selected : [];
 
   return (
     <Table
@@ -81,12 +90,27 @@ function OptionsTable({ group, onDeleteOptions }: OptionsTableProps) {
         <Header
           counter={formatCounter(group.options.length, selected.length)}
           actions={
-            <Button
-              disabled={selected.length === 0}
-              onClick={() => onDeleteOptions(selected.map((option) => option.name))}
-            >
-              Delete option
-            </Button>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={group.isDefault}
+                disabledReason={group.isDefault ? DEFAULT_OPTION_GROUP_NOTICE : undefined}
+                onClick={() => navigate(rdsPaths.addOption(group.name))}
+              >
+                Add option
+              </Button>
+              <Button
+                disabled={!single}
+                onClick={() => single && navigate(rdsPaths.modifyOption(group.name, single.name))}
+              >
+                Modify option
+              </Button>
+              <Button
+                disabled={selected.length === 0}
+                onClick={() => onDeleteOptions(selected.map((option) => option.name))}
+              >
+                Delete option
+              </Button>
+            </SpaceBetween>
           }
         >
           Options
@@ -97,7 +121,7 @@ function OptionsTable({ group, onDeleteOptions }: OptionsTableProps) {
   );
 }
 
-/** Built without a capture, from console conventions. No "Add option": see rds-groups.md. */
+/** Built without a capture, from console conventions. */
 export function OptionGroupDetailsPage() {
   const { name = '' } = useParams();
   const navigate = useNavigate();
@@ -155,12 +179,20 @@ export function OptionGroupDetailsPage() {
           ]}
         />
       </Container>
-      <OptionsTable
+      <GroupTabs
         group={details}
-        onDeleteOptions={(names) => {
-          setOptionNames(names);
-          setOpenModal('delete-option');
-        }}
+        isDefault={details.isDefault}
+        contentLabel="Options"
+        content={
+          <OptionsTable
+            group={details}
+            onDeleteOptions={(names) => {
+              setOptionNames(names);
+              setOpenModal('delete-option');
+            }}
+          />
+        }
+        noTagsText="This option group has no tags."
       />
       {openModal === 'copy' && (
         <CopyOptionGroupModal sourceName={details.name} onDismiss={() => setOpenModal(null)} />

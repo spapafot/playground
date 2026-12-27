@@ -11,7 +11,7 @@ import { ReservedTags } from '../../components/ReservedTags';
 import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../components/TagsEditor';
 import { TagsTable } from '../../components/TagsTable';
-import { useFormFlash } from './use-form-flash';
+import { useFormFlash } from '../../shell/use-form-flash';
 import { changedFields } from '../../utils/changed-fields';
 import { editableTags, fromTagMap, toTagMap, validateTags } from '../../utils/tags';
 import { useApiTags, useSetApiTags } from './apigateway-queries';

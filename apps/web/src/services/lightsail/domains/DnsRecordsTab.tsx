@@ -161,12 +161,12 @@ export function DnsRecordsTab({ domain }: { domain: DomainSummary }) {
         </Container>
       )}
       {openModal?.kind === 'add' && (
-        <DnsRecordModal zoneName={domain.name} onDismiss={() => setOpenModal(null)} />
+        <DnsRecordModal domain={domain} onDismiss={() => setOpenModal(null)} />
       )}
       {openModal?.kind === 'edit' && (
         <DnsRecordModal
-          zoneName={domain.name}
-          entry={openModal.entry}
+          domain={domain}
+          entryId={openModal.entry.id}
           onDismiss={() => setOpenModal(null)}
         />
       )}

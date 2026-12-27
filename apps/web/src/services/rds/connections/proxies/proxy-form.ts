@@ -216,6 +216,8 @@ export function idleTimeoutError(values: Pick<ProxyFormValues, 'idleHours' | 'id
     : null;
 }
 
+export const NO_SECURITY_GROUP_TEXT = 'Choose at least one security group.';
+
 export function createErrors(values: ProxyFormValues, subnetIds: readonly string[]) {
   return {
     name: identifierError(values.name, PROXY_NAME_MAX, 'proxy identifier'),
@@ -246,9 +248,5 @@ export function changedPool(
     changes.connectionBorrowTimeout = Number(values.connectionBorrowTimeout);
   }
   if (values.initQuery !== before.initQuery) changes.initQuery = values.initQuery;
-  // The emulator checks idle against the maximum it is sent, so a lower maximum carries both
-  if (changes.maxConnectionsPercent !== undefined) {
-    changes.maxIdleConnectionsPercent = Number(values.maxIdleConnectionsPercent);
-  }
   return Object.keys(changes).length > 0 ? changes : null;
 }

@@ -6,6 +6,7 @@ import {
   DeleteDBClusterCommand,
   DescribeDBClusterSnapshotsCommand,
   DescribeDBClustersCommand,
+  DescribeDBSnapshotsCommand,
   ModifyDBClusterCommand,
   ModifyDBInstanceCommand,
   RestoreDBClusterFromSnapshotCommand,
@@ -13,6 +14,7 @@ import {
   RestoreDBInstanceFromDBSnapshotCommand,
   RestoreDBInstanceToPointInTimeCommand,
 } from '@aws-sdk/client-rds';
+import { afterFinalStep, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { RdsContext } from '../rds-context.js';
 import {
   type DbClusterDto,
@@ -20,6 +22,7 @@ import {
   toDbClusterDto,
   toDbInstanceDto,
 } from '../shared/rds-dtos.js';
+import { editIdList, getDbCluster, getDbInstance } from '../shared/shared-service.js';
 import {
   type ClusterInstanceInput,
   type CreateClusterInput,
@@ -27,6 +30,7 @@ import {
   createInstanceParams,
   instanceSettingsParams,
   masterCredentialsParams,
+  type MigrateSnapshotInput,
   modifyClusterParams,
   modifyInstanceParams,
   type ModifyClusterInput,
@@ -38,6 +42,7 @@ import {
   scalingParams,
   toRdsTags,
 } from './create-params.js';
+import { assertClusterUnits, assertInstanceUnits } from './modify-units.js';
 
 /** A cluster create or restore answers the cluster and the instances it added. */
 export interface ClusterWithInstancesDto {
@@ -112,7 +117,8 @@ function replicaZone(cluster: DbClusterDto, writer: DbInstanceDto): string | und
 
 /**
  * Adds the writer, and the replica when asked, to a cluster that was just created or restored.
- * A cluster without a writer is of no use, so a failed writer deletes the cluster again.
+ * A cluster without a writer is of no use, so a failed writer deletes the cluster again. One
+ * without its replica works, so then only the error says what is missing.
  */
 async function addClusterInstances(
   context: RdsContext,
@@ -121,36 +127,41 @@ async function addClusterInstances(
   options: { createReplica: boolean; monitoring?: CreateClusterInput['monitoring'] },
 ): Promise<ClusterWithInstancesDto> {
   const target = { id: cluster.id, engine: cluster.engine };
-  let writerInstance: DbInstanceDto;
-  try {
-    writerInstance = await createClusterInstance(
-      context,
-      target,
-      writerInstanceId(cluster.id),
-      writer,
-      options.monitoring,
-    );
-  } catch (error) {
-    await context
-      .rds()
-      .send(
-        new DeleteDBClusterCommand({ DBClusterIdentifier: cluster.id, SkipFinalSnapshot: true }),
-      )
-      .catch(() => undefined);
-    throw error;
-  }
+  const writerInstance = await withReportedRollback(
+    `The DB cluster ${cluster.id} stays without a DB instance.`,
+    (onFailure) => {
+      onFailure(() =>
+        context.rds().send(
+          new DeleteDBClusterCommand({
+            DBClusterIdentifier: cluster.id,
+            SkipFinalSnapshot: true,
+          }),
+        ),
+      );
+      return createClusterInstance(
+        context,
+        target,
+        writerInstanceId(cluster.id),
+        writer,
+        options.monitoring,
+      );
+    },
+  );
   const instances = [writerInstance];
   const zone = options.createReplica ? replicaZone(cluster, writerInstance) : undefined;
   if (zone) {
-    instances.push(
-      await createClusterInstance(
-        context,
-        target,
-        replicaInstanceId(cluster.id, zone),
-        { ...writer, availabilityZone: zone },
-        options.monitoring,
-      ),
+    const replica = await afterFinalStep(
+      `The DB cluster ${cluster.id} was created with its writer, but without the reader.`,
+      () =>
+        createClusterInstance(
+          context,
+          target,
+          replicaInstanceId(cluster.id, zone),
+          { ...writer, availabilityZone: zone },
+          options.monitoring,
+        ),
     );
+    instances.push(replica);
   }
   return { cluster: await describeCluster(context, cluster.id), instances };
 }
@@ -197,14 +208,32 @@ export async function createDbCluster(
   );
 }
 
+/** The security groups to save: those of the database now, with the user's changes. */
+function mergedGroups(
+  { loaded, vpcSecurityGroupIds }: ModifyInstanceInput | ModifyClusterInput,
+  current: DbInstanceDto | DbClusterDto,
+): string[] | undefined {
+  if (!vpcSecurityGroupIds) return undefined;
+  const currentIds = current.securityGroups
+    .filter((group) => group.status !== 'removing')
+    .map((group) => group.id);
+  return editIdList(currentIds, loaded?.vpcSecurityGroupIds, vpcSecurityGroupIds);
+}
+
 export async function modifyDbInstance(
   context: RdsContext,
   id: string,
   input: ModifyInstanceInput,
 ): Promise<DbInstanceDto> {
+  let vpcSecurityGroupIds = input.vpcSecurityGroupIds;
+  if (input.loaded) {
+    const current = await getDbInstance(context, id);
+    assertInstanceUnits(id, input, current);
+    vpcSecurityGroupIds = mergedGroups(input, current);
+  }
   const result = await context
     .rds()
-    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, input)));
+    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, { ...input, vpcSecurityGroupIds })));
   return toInstance(context, result.DBInstance);
 }
 
@@ -213,9 +242,15 @@ export async function modifyDbCluster(
   id: string,
   input: ModifyClusterInput,
 ): Promise<DbClusterDto> {
+  let vpcSecurityGroupIds = input.vpcSecurityGroupIds;
+  if (input.loaded) {
+    const current = await getDbCluster(context, id);
+    assertClusterUnits(id, input, current);
+    vpcSecurityGroupIds = mergedGroups(input, current);
+  }
   const result = await context
     .rds()
-    .send(new ModifyDBClusterCommand(modifyClusterParams(id, input)));
+    .send(new ModifyDBClusterCommand(modifyClusterParams(id, { ...input, vpcSecurityGroupIds })));
   if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');
   return toDbClusterDto(result.DBCluster, context.emulatorHost);
 }
@@ -335,6 +370,56 @@ export async function restoreClusterFromSnapshot(
       // RestoreDBClusterFromSnapshot needs the engine although the snapshot records it
       Engine: snapshot?.Engine,
       EngineVersion: snapshot?.EngineVersion,
+    }),
+  );
+  if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');
+  return addClusterInstances(
+    context,
+    toDbClusterDto(result.DBCluster, context.emulatorHost),
+    input.writer,
+    { createReplica: false },
+  );
+}
+
+/** The Aurora engine that takes a DB snapshot of each engine. */
+const AURORA_ENGINES: Record<string, string> = {
+  mysql: 'aurora-mysql',
+  postgres: 'aurora-postgresql',
+};
+
+function rdsError(name: string, httpStatusCode: number, message: string): Error {
+  return Object.assign(new Error(message), { name, $metadata: { httpStatusCode } });
+}
+
+/** Restores a DB snapshot of RDS for MySQL or PostgreSQL, data included, as an Aurora cluster. */
+export async function migrateInstanceSnapshot(
+  context: RdsContext,
+  snapshotId: string,
+  input: MigrateSnapshotInput,
+): Promise<ClusterWithInstancesDto> {
+  const { DBSnapshots } = await context
+    .rds()
+    .send(new DescribeDBSnapshotsCommand({ DBSnapshotIdentifier: snapshotId }));
+  const snapshot = DBSnapshots?.[0];
+  if (!snapshot) {
+    throw rdsError('DBSnapshotNotFoundFault', 404, `DBSnapshot ${snapshotId} not found.`);
+  }
+  const engine = AURORA_ENGINES[snapshot.Engine ?? ''];
+  if (!engine) {
+    throw rdsError(
+      'InvalidParameterCombination',
+      400,
+      'Only a DB snapshot of MySQL or PostgreSQL can be migrated to Aurora.',
+    );
+  }
+  const result = await context.rds().send(
+    new RestoreDBClusterFromSnapshotCommand({
+      ...restoreClusterParams(input),
+      // RDS takes the name of a DB cluster snapshot here, but only the ARN of a DB snapshot
+      SnapshotIdentifier: snapshot.DBSnapshotArn,
+      Engine: engine,
+      EngineVersion: input.engineVersion,
+      KmsKeyId: input.kmsKeyId,
     }),
   );
   if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');

@@ -4,21 +4,24 @@ import type { ApiError } from '../../../api/client';
 import { rdsKeys, TRANSITION_POLL_INTERVAL_MS, useRdsMutation } from '../rds-queries';
 import { connectionsApi } from './connections-api';
 import type {
-  ConnectionPoolInput,
   CreateIntegrationInput,
+  CreateProxyEndpointInput,
   CreateProxyInput,
   DimensionKey,
   InsightsWindow,
   Integration,
   MetricSeries,
   ModifyIntegrationInput,
+  ModifyProxyEndpointInput,
   ModifyProxyInput,
   Proxy,
+  ProxyEndpoint,
   ProxyTarget,
   ProxyTargetGroup,
   Secret,
   TopDimensionGroup,
 } from './connections-types';
+import type { OpenedProxy } from './proxies/proxy-changes';
 
 const HEALTHY_TARGET_STATE = 'AVAILABLE';
 // Proxies and integrations have their own settled states ('active', 'incompatible-network'...),
@@ -41,9 +44,15 @@ export const connectionsKeys = {
   queryEditorSecrets: [...rdsKeys.area('query-editor'), 'secrets'] as const,
   proxies: rdsKeys.area('proxies'),
   proxy: (name: string) => rdsKeys.resource('proxies', name),
+  /** The proxy with its target group, as Modify proxy edits them. */
+  proxyToModify: (name: string) => [...rdsKeys.resource('proxies', name), 'modify'] as const,
   proxySecrets: [...rdsKeys.area('proxies'), 'options', 'secrets'] as const,
   targetGroups: (name: string) => [...rdsKeys.resource('proxies', name), 'target-groups'] as const,
   targets: (name: string) => [...rdsKeys.resource('proxies', name), 'targets'] as const,
+  proxyEndpoints: (proxyName: string) =>
+    [...rdsKeys.resource('proxies', proxyName), 'endpoints'] as const,
+  proxyEndpoint: (proxyName: string, endpointName: string) =>
+    [...rdsKeys.resource('proxies', proxyName), 'endpoint', endpointName] as const,
   insights: rdsKeys.area('insights'),
   dbLoad: (resourceId: string, window: InsightsWindow) =>
     [
@@ -107,6 +116,19 @@ export function useProxy(name: string): UseQueryResult<Proxy, ApiError> {
   });
 }
 
+export function useProxyToModify(name: string): UseQueryResult<OpenedProxy, ApiError> {
+  return useQuery<OpenedProxy, ApiError>({
+    queryKey: connectionsKeys.proxyToModify(name),
+    queryFn: async () => {
+      const [proxy, groups] = await Promise.all([
+        connectionsApi.getProxy(name),
+        connectionsApi.listTargetGroups(name),
+      ]);
+      return { proxy, targetGroup: groups.find((group) => group.isDefault) ?? groups[0] };
+    },
+  });
+}
+
 export function useProxySecrets(): UseQueryResult<Secret[], ApiError> {
   return useQuery<Secret[], ApiError>({
     queryKey: connectionsKeys.proxySecrets,
@@ -137,21 +159,13 @@ export function useCreateProxy(): UseMutationResult<Proxy, ApiError, CreateProxy
   return useRdsMutation(connectionsApi.createProxy, () => [connectionsKeys.proxies]);
 }
 
-export interface ModifyProxyVariables {
-  name: string;
-  proxy: ModifyProxyInput | null;
-  /** The default target group's pool settings, or null when unchanged. */
-  pool: ConnectionPoolInput | null;
-  targetGroupName: string;
-}
-
-/** The pool first, under the current name, then the proxy, which may rename it. */
-export function useModifyProxy(): UseMutationResult<Proxy | null, ApiError, ModifyProxyVariables> {
+export function useModifyProxy(): UseMutationResult<
+  Proxy,
+  ApiError,
+  { name: string; input: ModifyProxyInput }
+> {
   return useRdsMutation(
-    async ({ name, proxy, pool, targetGroupName }) => {
-      if (pool) await connectionsApi.modifyTargetGroup(name, targetGroupName, pool);
-      return proxy ? connectionsApi.modifyProxy(name, proxy) : null;
-    },
+    ({ name, input }) => connectionsApi.modifyProxy(name, input),
     ({ name }) => [connectionsKeys.proxies, connectionsKeys.proxy(name)],
   );
 }
@@ -161,6 +175,62 @@ export function useDeleteProxy(): UseMutationResult<void, ApiError, string> {
     connectionsApi.deleteProxy,
     () => [connectionsKeys.proxies],
     (name) => [connectionsKeys.proxy(name)],
+  );
+}
+
+export function useProxyEndpoints(proxyName: string): UseQueryResult<ProxyEndpoint[], ApiError> {
+  return useQuery<ProxyEndpoint[], ApiError>({
+    queryKey: connectionsKeys.proxyEndpoints(proxyName),
+    queryFn: () => connectionsApi.listProxyEndpoints(proxyName),
+    refetchInterval: (query) =>
+      query.state.data?.some((endpoint) => isChangingStatus(endpoint.status))
+        ? TRANSITION_POLL_INTERVAL_MS
+        : false,
+  });
+}
+
+export function useProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseQueryResult<ProxyEndpoint, ApiError> {
+  return useQuery<ProxyEndpoint, ApiError>({
+    queryKey: connectionsKeys.proxyEndpoint(proxyName, endpointName),
+    queryFn: () => connectionsApi.getProxyEndpoint(proxyName, endpointName),
+    refetchInterval: (query) => pollWhileChanging(query.state.data?.status),
+  });
+}
+
+export function useCreateProxyEndpoint(
+  proxyName: string,
+): UseMutationResult<ProxyEndpoint, ApiError, CreateProxyEndpointInput> {
+  return useRdsMutation(
+    (input) => connectionsApi.createProxyEndpoint(proxyName, input),
+    () => [connectionsKeys.proxyEndpoints(proxyName)],
+  );
+}
+
+export function useModifyProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseMutationResult<ProxyEndpoint, ApiError, ModifyProxyEndpointInput> {
+  const endpointKey = connectionsKeys.proxyEndpoint(proxyName, endpointName);
+  return useRdsMutation(
+    (input) => connectionsApi.modifyProxyEndpoint(proxyName, endpointName, input),
+    ({ newName }) => [
+      connectionsKeys.proxyEndpoints(proxyName),
+      ...(newName === undefined ? [endpointKey] : []),
+    ],
+  );
+}
+
+export function useDeleteProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseMutationResult<void, ApiError, void> {
+  return useRdsMutation(
+    () => connectionsApi.deleteProxyEndpoint(proxyName, endpointName),
+    () => [connectionsKeys.proxyEndpoints(proxyName)],
+    () => [connectionsKeys.proxyEndpoint(proxyName, endpointName)],
   );
 }
 

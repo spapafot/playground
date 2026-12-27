@@ -41,7 +41,11 @@ import {
   useStopIngestionJob,
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
+import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
+import { useModelName } from '../components/use-model-name';
+import { formatChunking } from './vector/chunking-form';
+import { formatParser } from './vector/data-source-form';
 
 function statisticColumn(
   id: string,
@@ -77,7 +81,11 @@ const SYNC_COLUMNS: TableProps.ColumnDefinition<IngestionJob>[] = [
   statisticColumn('modified', 'Modified', (statistics) => statistics.modifiedDocumentsIndexed),
   statisticColumn('deleted', 'Deleted', (statistics) => statistics.documentsDeleted),
   statisticColumn('failed', 'Failed', (statistics) => statistics.documentsFailed),
-  { id: 'warnings', header: 'Warnings', cell: (job) => job.failureReasons.length },
+  {
+    id: 'warnings',
+    header: 'Warnings',
+    cell: (job) => <SyncWarnings reasons={job.failureReasons} />,
+  },
 ];
 
 interface SyncHistoryProps {
@@ -175,6 +183,32 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
   );
 }
 
+/** A managed connector parses and chunks on its own, so only an S3 source has these. */
+function ingestionItems(
+  { type, chunking, parsing, kmsKeyArn }: DataSource,
+  modelName: (modelIdentifier: string) => string,
+) {
+  if (type !== 'S3') return [];
+  const parser = formatParser(parsing?.strategy);
+  return [
+    { label: 'Chunking strategy', value: formatChunking(chunking) },
+    {
+      label: 'Parsing strategy',
+      value:
+        parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL'
+          ? `${parser} (${modelName(parsing.modelArn)})`
+          : parser,
+    },
+    ...(parsing?.strategy === 'BEDROCK_FOUNDATION_MODEL' && parsing.prompt
+      ? [{ label: 'Instructions for the parser', value: parsing.prompt }]
+      : []),
+    {
+      label: 'KMS key for transient data storage',
+      value: kmsKeyArn ? <CopyableValue value={kmsKeyArn} label="KMS key ARN" /> : EMPTY_VALUE,
+    },
+  ];
+}
+
 function DataSourceOverview({
   dataSource,
   knowledgeBaseName,
@@ -183,6 +217,7 @@ function DataSourceOverview({
   knowledgeBaseName: string;
 }) {
   const status = dataSourceStatus(dataSource.status);
+  const modelName = useModelName();
   return (
     <Container header={<Header variant="h2">Data source overview</Header>}>
       <KeyValuePairs
@@ -218,6 +253,7 @@ function DataSourceOverview({
             label: 'Data deletion policy',
             value: formatDataDeletionPolicy(dataSource.dataDeletionPolicy),
           },
+          ...ingestionItems(dataSource, modelName),
           { label: 'Description', value: dataSource.description ?? EMPTY_VALUE },
           { label: 'Creation time', value: formatDateTime(dataSource.createdAt) },
           { label: 'Last updated time', value: formatDateTime(dataSource.updatedAt) },

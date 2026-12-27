@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { SubnetAssociationsForm } from '../components/SubnetAssociationsForm';
 import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';

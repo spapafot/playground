@@ -10,6 +10,14 @@ const REGION_LOCATIONS: Readonly<Record<string, RegionLocation>> = {
   'us-east-1': { geography: 'United States', location: 'N. Virginia' },
 };
 
+/** What the console shows instead of a Region for a service that has one set of resources. */
+export const GLOBAL_REGION_LABEL = 'Global';
+const GLOBAL_SERVICE_IDS: ReadonlySet<string> = new Set(['iam']);
+
+export function isGlobalService(serviceId: string | undefined): boolean {
+  return serviceId !== undefined && GLOBAL_SERVICE_IDS.has(serviceId);
+}
+
 export function findRegionLocation(regionCode: string): RegionLocation | null {
   return REGION_LOCATIONS[regionCode] ?? null;
 }

@@ -1,3 +1,4 @@
+import { indentJson } from '../../../utils/json';
 import type { CodeBindingLanguage, SchemaType } from './schema-types';
 
 const JSON_INDENT = 2;
@@ -16,11 +17,7 @@ export const CODE_BINDING_LANGUAGE_LABELS: Record<CodeBindingLanguage, string> =
 
 /** Pretty-prints JSON; text that does not parse is returned unchanged. */
 export function formatJson(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, JSON_INDENT);
-  } catch {
-    return text;
-  }
+  return indentJson(text);
 }
 
 export function formatSchemaType(type: string): string {

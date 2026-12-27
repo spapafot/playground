@@ -6,7 +6,7 @@ import { mockApi, renderApp } from '../../../../test/test-utils';
 import { API, PAGES } from '../build-assess-test-data';
 
 describe('DataAutomationOverviewPage', () => {
-  it('should offer the blueprints and projects steps without the demo', async () => {
+  it('should offer the blueprints, projects and libraries steps without the demo', async () => {
     // Arrange
     mockApi({});
 
@@ -17,6 +17,7 @@ describe('DataAutomationOverviewPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Data Automation' })).toBeVisible();
     expect(screen.getByText('Custom output setup')).toBeVisible();
     expect(screen.getByText('Project configuration')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Manage libraries' })).toBeVisible();
     expect(screen.queryByText('Quick start with demo')).toBeNull();
     expect(screen.queryByText('Try demo')).toBeNull();
     expect(document.title).toBe('Data Automation overview | Amazon Bedrock | us-east-1');

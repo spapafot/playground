@@ -5,7 +5,7 @@ import type {
   AutoSnapshot,
   AutoSnapshotSetting,
   CreateInstancesInput,
-  FirewallRule,
+  FirewallEdit,
   FirewallRuleState,
   InstanceAccessInfo,
   InstanceAction,
@@ -46,8 +46,8 @@ export const instancesApi = {
       .accessDetails,
   getPorts: async (name: string): Promise<FirewallRuleState[]> =>
     (await request<{ ports: FirewallRuleState[] }>(instancePath(name, '/ports'))).ports,
-  putPorts: async ({ name, ports }: { name: string; ports: FirewallRule[] }): Promise<void> => {
-    await request<void>(instancePath(name, '/ports'), { method: 'PUT', body: { ports } });
+  putPorts: async ({ name, ports, loaded }: FirewallEdit): Promise<void> => {
+    await request<void>(instancePath(name, '/ports'), { method: 'PUT', body: { ports, loaded } });
   },
   listOperations: async (name: string): Promise<InstanceOperation[]> =>
     (await request<{ operations: InstanceOperation[] }>(instancePath(name, '/operations')))

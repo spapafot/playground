@@ -56,9 +56,9 @@ describe('InferenceProfileDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert
-    expect(await screen.findByText('Tags for inference profile lc-team-chat saved.')).toBeVisible();
+    expect(await screen.findByText('Tags of the inference profile updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
-      { tags: { team: 'lc', env: '' } },
+      { tags: { team: 'lc', env: '' }, loaded: { team: 'lc' } },
     ]);
   });
 

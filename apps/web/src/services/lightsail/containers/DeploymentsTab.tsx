@@ -12,12 +12,15 @@ import StatusIndicator, {
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { formatState, stateIndicatorType } from '../lightsail-format';
+import { lightsailQueryKeys } from '../lightsail-queries';
 import { formatCommand } from './containers-format';
 import {
   isContainerServiceTransitional,
@@ -137,10 +140,13 @@ function PublicEndpointDetails({ endpoint }: { endpoint: ContainerPublicEndpoint
 
 function CurrentDeployment({
   deployment,
+  hasNextDeployment,
   canEdit,
   onEdit,
 }: {
   deployment: ContainerDeployment | null;
+  /** True while a disabled service holds its first deployment back. */
+  hasNextDeployment: boolean;
   canEdit: boolean;
   onEdit: () => void;
 }) {
@@ -152,7 +158,7 @@ function CurrentDeployment({
           description="A deployment specifies the containers you want to launch on your container service, and their configuration."
           action={
             <Button variant="primary" disabled={!canEdit} onClick={onEdit}>
-              Create your first deployment
+              {hasNextDeployment ? 'Modify your deployment' : 'Create your first deployment'}
             </Button>
           }
         />
@@ -235,30 +241,41 @@ function DeploymentVersions({ serviceName }: { serviceName: string }) {
   );
 }
 
-/**
- * The Deployments tab (built without a capture): the current deployment, the deployment form
- * behind "Modify your deployment" / "Create your first deployment", and the versions table.
- */
-export function DeploymentsTab({ service }: { service: ContainerServiceDetail }) {
+/** A disabled service holds a new deployment back until it is enabled, so that is the newest one. */
+function newestDeployment(service: ContainerServiceDetail): ContainerDeployment | null {
+  return service.nextDeployment ?? service.currentDeployment;
+}
+
+interface DeploymentFormProps {
+  service: ContainerServiceDetail;
+  onClose: () => void;
+}
+
+/** "Modify your deployment" from the newest deployment, or "Create your first deployment". */
+function DeploymentForm({ service, onClose }: DeploymentFormProps) {
   const createDeployment = useCreateDeployment();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [draft, setDraft] = useState<DeploymentDraft | null>(null);
+  const { state, hasChanged, reloadAfter } = useLoadedState(
+    lightsailQueryKeys.containerService(service.name),
+    service,
+  );
+  const loadedDeployment = newestDeployment(state);
+  const [draft, setDraft] = useState<DeploymentDraft>(() => deploymentDraftFrom(loadedDeployment));
   const [isSubmitted, setSubmitted] = useState(false);
-  const canEdit = !isContainerServiceTransitional(service.state);
-  const errors = draft ? validateDeploymentDraft(draft) : null;
-  const isFirst = service.currentDeployment === null;
-
-  function startEditing(): void {
-    setDraft(deploymentDraftFrom(service.currentDeployment));
-    setSubmitted(false);
-  }
+  const errors = validateDeploymentDraft(draft);
 
   function deploy(): void {
     setSubmitted(true);
-    if (!draft || errors) return;
+    if (errors) return;
     createDeployment.mutate(
-      { name: service.name, deployment: toDeploymentInput(draft) },
+      {
+        name: service.name,
+        deployment: {
+          ...toDeploymentInput(draft),
+          loadedVersion: loadedDeployment?.version ?? null,
+        },
+      },
       {
         onSuccess: (updated) => {
           const version = updated.nextDeployment?.version;
@@ -268,47 +285,69 @@ export function DeploymentsTab({ service }: { service: ContainerServiceDetail })
               ? `Deploying version ${version} of ${service.name}.`
               : `Deploying ${service.name}.`,
           });
-          setDraft(null);
+          onClose();
         },
-        onError: (error) => reportError(error, `Failed to deploy ${service.name}`),
+        onError: (error) => {
+          const wasChanged = reloadAfter(error, (newState) =>
+            // The form does not show these, so it takes the new ones
+            setDraft((current) => ({
+              ...current,
+              healthCheckTimings: deploymentDraftFrom(newestDeployment(newState))
+                .healthCheckTimings,
+            })),
+          );
+          if (!wasChanged) reportError(error, `Failed to deploy ${service.name}`);
+        },
       },
     );
   }
 
-  if (draft) {
-    return (
-      <Form
-        header={
-          <Header variant="h2">
-            {isFirst ? 'Create your first deployment' : 'Modify your deployment'}
-          </Header>
-        }
-        actions={
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={createDeployment.isPending} onClick={deploy}>
-              Save and deploy
-            </Button>
-          </SpaceBetween>
-        }
-      >
-        <SpaceBetween size="l">
-          {service.state === DISABLED_STATE && (
-            <Alert type="info">
-              This container service is disabled. The new deployment starts when you enable it.
-            </Alert>
-          )}
-          <DeploymentFields
-            draft={draft}
-            onChange={setDraft}
-            errors={isSubmitted ? errors : null}
-          />
+  return (
+    <Form
+      header={
+        <Header variant="h2">
+          {loadedDeployment ? 'Modify your deployment' : 'Create your first deployment'}
+        </Header>
+      }
+      actions={
+        <SpaceBetween direction="horizontal" size="xs">
+          <Button variant="link" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={createDeployment.isPending} onClick={deploy}>
+            Save and deploy
+          </Button>
         </SpaceBetween>
-      </Form>
-    );
-  }
+      }
+    >
+      <SpaceBetween size="l">
+        {service.state === DISABLED_STATE && (
+          <Alert type="info">
+            This container service is disabled. The new deployment starts when you enable it.
+          </Alert>
+        )}
+        <DeploymentFields draft={draft} onChange={setDraft} errors={isSubmitted ? errors : null} />
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The deployment">
+            {loadedDeployment
+              ? `Saving again deploys the containers and the public endpoint as you see them, without what version ${loadedDeployment.version} changed. The versions table still lists that version.`
+              : 'Saving again deploys the containers and the public endpoint as you see them.'}
+          </ChangedElsewhereAlert>
+        )}
+      </SpaceBetween>
+    </Form>
+  );
+}
+
+/**
+ * The Deployments tab (built without a capture): the current deployment, the deployment form
+ * behind "Modify your deployment" / "Create your first deployment", and the versions table.
+ */
+export function DeploymentsTab({ service }: { service: ContainerServiceDetail }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const canEdit = !isContainerServiceTransitional(service.state);
+
+  if (isEditing) return <DeploymentForm service={service} onClose={() => setIsEditing(false)} />;
 
   return (
     <SpaceBetween size="l">
@@ -325,8 +364,9 @@ export function DeploymentsTab({ service }: { service: ContainerServiceDetail })
       )}
       <CurrentDeployment
         deployment={service.currentDeployment}
+        hasNextDeployment={service.nextDeployment !== null}
         canEdit={canEdit}
-        onEdit={startEditing}
+        onEdit={() => setIsEditing(true)}
       />
       <DeploymentVersions serviceName={service.name} />
     </SpaceBetween>

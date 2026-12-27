@@ -53,6 +53,30 @@ export interface CreatePromptRouterInput {
   responseQualityDifference: number;
 }
 
+export type CommitmentTerm = 'OneMonth' | 'SixMonths';
+
+export interface ProvisionedThroughput {
+  arn: string;
+  name: string;
+  status: string | null;
+  failureMessage: string | null;
+  modelArn: string;
+  modelUnits: number;
+  /** Null without a commitment. */
+  commitmentTerm: string | null;
+  commitmentEndsAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface PurchaseProvisionedThroughputInput {
+  name: string;
+  modelId: string;
+  modelUnits: number;
+  commitmentTerm: CommitmentTerm;
+  tags: Record<string, string>;
+}
+
 export type ModelInvocationType = 'InvokeModel' | 'Converse';
 
 export interface BatchInferenceRecordCounts {

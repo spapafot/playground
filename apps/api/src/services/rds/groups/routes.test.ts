@@ -6,6 +6,7 @@ import {
   DescribeDBClusterParametersCommand,
   DescribeDBParameterGroupsCommand,
   DescribeDBSubnetGroupsCommand,
+  DescribeOptionGroupOptionsCommand,
   DescribeOptionGroupsCommand,
   ModifyDBParameterGroupCommand,
   ModifyDBSubnetGroupCommand,
@@ -26,6 +27,31 @@ const PARAMETERS_PER_MODIFY = 20;
 
 function routes() {
   return withApiErrors(createGroupsRoutes(createTestRdsContext()));
+}
+
+/** An option group for MySQL 8.0 with the option MEMCACHED. */
+function mockStoredOption(): void {
+  const group = {
+    OptionGroupName: 'lc-og',
+    EngineName: 'mysql',
+    MajorEngineVersion: '8.0',
+    Options: [
+      {
+        OptionName: 'MEMCACHED',
+        Port: 11211,
+        VpcSecurityGroupMemberships: ['sg-1', 'sg-2', 'sg-3'].map((VpcSecurityGroupId) => ({
+          VpcSecurityGroupId,
+        })),
+        OptionSettings: [{ Name: 'MDL', Value: '0' }],
+      },
+    ],
+  };
+  rdsMock.on(DescribeOptionGroupsCommand).resolves({ OptionGroupsList: [group] });
+  rdsMock.on(ModifyOptionGroupCommand).resolves({ OptionGroup: group });
+}
+
+function modifyInputs() {
+  return rdsMock.commandCalls(ModifyOptionGroupCommand).map((call) => call.args[0].input);
 }
 
 function subnet(id: string, zone: string) {
@@ -129,6 +155,32 @@ describe('RDS groups routes', () => {
       });
     });
 
+    it('should keep a subnet and a description that changed since the form was opened', async () => {
+      rdsMock.on(DescribeDBSubnetGroupsCommand).resolves({
+        DBSubnetGroups: [
+          {
+            DBSubnetGroupName: 'lc-rds-groups-a',
+            DBSubnetGroupDescription: 'Changed elsewhere',
+            Subnets: [{ SubnetIdentifier: SUBNET_A }, { SubnetIdentifier: 'subnet-elsewhere' }],
+          },
+        ],
+      });
+      rdsMock.on(ModifyDBSubnetGroupCommand).resolves({ DBSubnetGroup: {} });
+
+      const response = await callRoute(routes(), '/subnet-groups/lc-rds-groups-a', 'PATCH', {
+        description: 'Before',
+        subnetIds: [SUBNET_A, SUBNET_B],
+        loaded: { description: 'Before', subnetIds: [SUBNET_A] },
+      });
+
+      expect(response.status).toBe(200);
+      expect(rdsMock.commandCalls(ModifyDBSubnetGroupCommand)[0]?.args[0].input).toEqual({
+        DBSubnetGroupName: 'lc-rds-groups-a',
+        DBSubnetGroupDescription: 'Changed elsewhere',
+        SubnetIds: [SUBNET_A, 'subnet-elsewhere', SUBNET_B],
+      });
+    });
+
     it('should answer 409 with the message for a group in use', async () => {
       rdsMock
         .on(DeleteDBSubnetGroupCommand)
@@ -224,6 +276,32 @@ describe('RDS groups routes', () => {
         ParameterName: 'parameter_0',
         ParameterValue: '1',
         ApplyMethod: 'pending-reboot',
+      });
+    });
+
+    it('should say how many parameters were saved when a later batch fails', async () => {
+      rdsMock
+        .on(ModifyDBParameterGroupCommand)
+        .resolvesOnce({})
+        .rejects(rdsFault('InvalidParameterValue', 400, 'Invalid parameter value.'));
+      const parameters = Array.from({ length: PARAMETERS_PER_MODIFY + 1 }, (_, index) => ({
+        name: `parameter_${index}`,
+        value: '1',
+        applyMethod: 'immediate',
+      }));
+
+      const response = await callRoute(
+        routes(),
+        '/parameter-groups/lc-rds-groups-d/parameters',
+        'PATCH',
+        { parameters },
+      );
+
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({
+        message: expect.stringContaining(
+          `${PARAMETERS_PER_MODIFY} of the ${PARAMETERS_PER_MODIFY + 1} parameters were saved.`,
+        ),
       });
     });
 
@@ -342,6 +420,170 @@ describe('RDS groups routes', () => {
           },
         ],
       });
+    });
+
+    it('should list the options of the engine and major version of the group', async () => {
+      // Arrange
+      mockStoredOption();
+      rdsMock.on(DescribeOptionGroupOptionsCommand).resolves({
+        OptionGroupOptions: [
+          {
+            Name: 'MEMCACHED',
+            PortRequired: true,
+            DefaultPort: 11211,
+            OptionGroupOptionSettings: [
+              {
+                SettingName: 'EVENTS',
+                DefaultValue: 'CONNECT,QUERY',
+                AllowedValues: 'CONNECT,QUERY,TABLE',
+                IsModifiable: true,
+              },
+            ],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoute(routes(), '/option-groups/lc-og/available-options');
+
+      // Assert
+      expect(rdsMock.commandCalls(DescribeOptionGroupOptionsCommand)[0]?.args[0].input).toEqual({
+        EngineName: 'mysql',
+        MajorEngineVersion: '8.0',
+        MaxRecords: 100,
+      });
+      expect(response.body?.availableOptions).toEqual([
+        {
+          name: 'MEMCACHED',
+          description: null,
+          persistent: false,
+          permanent: false,
+          requiresPort: true,
+          defaultPort: 11211,
+          settings: [
+            {
+              name: 'EVENTS',
+              value: 'CONNECT,QUERY',
+              defaultValue: 'CONNECT,QUERY',
+              description: null,
+              allowedValues: 'CONNECT,QUERY,TABLE',
+              isModifiable: true,
+              isCollection: true,
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('should add an option with the values that the user set', async () => {
+      mockStoredOption();
+
+      const response = await callRoute(routes(), '/option-groups/lc-og/options', 'POST', {
+        name: 'MARIADB_AUDIT_PLUGIN',
+        settings: { SERVER_AUDIT_FILE_ROTATIONS: '20' },
+        applyImmediately: false,
+      });
+
+      expect(response.status).toBe(201);
+      expect(modifyInputs()).toEqual([
+        {
+          OptionGroupName: 'lc-og',
+          OptionsToInclude: [
+            {
+              OptionName: 'MARIADB_AUDIT_PLUGIN',
+              OptionSettings: [{ Name: 'SERVER_AUDIT_FILE_ROTATIONS', Value: '20' }],
+            },
+          ],
+          ApplyImmediately: false,
+        },
+      ]);
+    });
+
+    it('should not change an option that somebody else added meanwhile', async () => {
+      mockStoredOption();
+
+      const response = await callRoute(routes(), '/option-groups/lc-og/options', 'POST', {
+        name: 'MEMCACHED',
+        port: 11300,
+        applyImmediately: true,
+      });
+
+      expect(response.status).toBe(409);
+      expect(response.body?.error).toMatchObject({ code: 'OptionAlreadyExistsFault' });
+      expect(modifyInputs()).toEqual([]);
+    });
+
+    it('should apply only the changed security groups on top of the current ones', async () => {
+      mockStoredOption();
+
+      const response = await callRoute(
+        routes(),
+        '/option-groups/lc-og/options/MEMCACHED',
+        'PATCH',
+        {
+          securityGroupIds: ['sg-1', 'sg-4'],
+          loaded: { securityGroupIds: ['sg-1', 'sg-2'] },
+          applyImmediately: false,
+        },
+      );
+
+      expect(response.status).toBe(200);
+      expect(modifyInputs()).toEqual([
+        {
+          OptionGroupName: 'lc-og',
+          OptionsToInclude: [
+            { OptionName: 'MEMCACHED', VpcSecurityGroupMemberships: ['sg-1', 'sg-3', 'sg-4'] },
+          ],
+          ApplyImmediately: false,
+        },
+      ]);
+    });
+
+    it.each([
+      ['the port', { port: 11300, loaded: { port: 11000 } }],
+      ['a setting', { settings: { MDL: '1' }, loaded: { settings: { MDL: '2' } } }],
+    ])('should refuse a change of %s that was changed elsewhere too', async (_value, change) => {
+      mockStoredOption();
+
+      const response = await callRoute(
+        routes(),
+        '/option-groups/lc-og/options/MEMCACHED',
+        'PATCH',
+        { ...change, applyImmediately: true },
+      );
+
+      expect(response.status).toBe(409);
+      expect(response.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+      expect(modifyInputs()).toEqual([]);
+    });
+
+    it('should not add back an option that was removed meanwhile', async () => {
+      mockStoredOption();
+
+      const response = await callRoute(routes(), '/option-groups/lc-og/options/GONE', 'PATCH', {
+        port: 11300,
+        applyImmediately: true,
+      });
+
+      expect(response.status).toBe(404);
+      expect(response.body?.error).toMatchObject({
+        message: 'The option group lc-og no longer has the option GONE.',
+      });
+      expect(modifyInputs()).toEqual([]);
+    });
+
+    it.each([
+      ['a change without a value', { applyImmediately: true }],
+      ['a port that RDS does not take', { port: 80, applyImmediately: true }],
+    ])('should refuse %s', async (_reason, body) => {
+      const response = await callRoute(
+        routes(),
+        '/option-groups/lc-og/options/MEMCACHED',
+        'PATCH',
+        body,
+      );
+
+      expect(response.status).toBe(400);
     });
 
     it('should remove options with ModifyOptionGroup', async () => {

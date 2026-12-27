@@ -220,6 +220,29 @@ export interface LogExportsChange {
   disable: string[];
 }
 
+/** What the form was opened with. The API compares the parts that a save changes. */
+export interface LoadedDatabase {
+  /** The API applies the difference to the security groups that the database has now. */
+  vpcSecurityGroupIds: string[];
+  monitoring: Pick<
+    DbInstance,
+    'databaseInsightsMode' | 'performanceInsightsEnabled' | 'performanceInsightsRetentionPeriod'
+  >;
+  hasBackups: boolean;
+  hasManagedPassword: boolean;
+}
+
+export interface LoadedInstance extends LoadedDatabase {
+  storage: Pick<
+    DbInstance,
+    'storageType' | 'allocatedStorage' | 'iops' | 'storageThroughput' | 'maxAllocatedStorage'
+  >;
+}
+
+export interface LoadedCluster extends LoadedDatabase {
+  capacity: DbCluster['serverlessV2Scaling'];
+}
+
 interface ModifyCommonRequest extends BackupRequest {
   applyImmediately: boolean;
   newId?: string;
@@ -238,6 +261,7 @@ interface ModifyCommonRequest extends BackupRequest {
 }
 
 export interface ModifyInstanceRequest extends ModifyCommonRequest {
+  loaded: LoadedInstance;
   instanceClass?: string;
   multiAZ?: boolean;
   storageType?: string;
@@ -253,8 +277,10 @@ export interface ModifyInstanceRequest extends ModifyCommonRequest {
 }
 
 export interface ModifyClusterRequest extends ModifyCommonRequest {
+  loaded: LoadedCluster;
   storageType?: AuroraStorageType;
-  serverlessV2Scaling?: ServerlessV2Scaling;
+  /** Only the end of the range that was changed. */
+  serverlessV2Scaling?: Partial<ServerlessV2Scaling>;
   enableHttpEndpoint?: boolean;
   clusterParameterGroupName?: string;
 }
@@ -273,4 +299,12 @@ export interface RestoreInstanceRequest extends InstanceSettingsRequest, BackupR
 export interface RestoreClusterRequest extends ClusterSettingsRequest {
   id: string;
   restoreTime?: string;
+}
+
+/** A DB instance snapshot that becomes an Aurora cluster. */
+export interface MigrateSnapshotRequest extends ClusterSettingsRequest {
+  id: string;
+  engineVersion: string;
+  /** Left out, the cluster keeps the encryption of the snapshot. */
+  kmsKeyId?: string;
 }

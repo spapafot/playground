@@ -8,11 +8,14 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
-  CustomRuleInput,
+  CustomHeaders,
+  CustomHeadersChange,
+  CustomRulesChange,
   Firewall,
   FirewallInput,
-  NotificationInput,
-  SubDomainInput,
+  SavedFirewall,
+  NotificationsChange,
+  SubDomainsChange,
   WebAclSummary,
 } from './hosting-types';
 
@@ -36,12 +39,12 @@ export const hostingApi = {
       .notifications,
   updateNotifications: async (
     appId: string,
-    notifications: NotificationInput[],
+    change: NotificationsChange,
   ): Promise<BuildNotification[]> =>
     (
       await request<{ notifications: BuildNotification[] }>(appApiPath(appId, '/notifications'), {
         method: 'PUT',
-        body: { notifications },
+        body: change,
       })
     ).notifications,
   listDomains: async (appId: string): Promise<CustomDomain[]> =>
@@ -56,25 +59,20 @@ export const hostingApi = {
   updateDomain: async (
     appId: string,
     domainName: string,
-    subDomains: SubDomainInput[],
+    change: SubDomainsChange,
   ): Promise<CustomDomain> =>
     (
       await request<{ domain: CustomDomain }>(domainApiPath(appId, domainName), {
         method: 'PUT',
-        body: { subDomains },
+        body: change,
       })
     ).domain,
   deleteDomain: (appId: string, domainName: string): Promise<void> =>
     request<void>(domainApiPath(appId, domainName), { method: 'DELETE' }),
-  getCustomHeaders: async (appId: string): Promise<string> =>
-    (await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'))).customHeaders,
-  updateCustomHeaders: async (appId: string, customHeaders: string): Promise<string> =>
-    (
-      await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'), {
-        method: 'PUT',
-        body: { customHeaders },
-      })
-    ).customHeaders,
+  getCustomHeaders: (appId: string): Promise<CustomHeaders> =>
+    request<CustomHeaders>(appApiPath(appId, '/custom-headers')),
+  updateCustomHeaders: (appId: string, change: CustomHeadersChange): Promise<CustomHeaders> =>
+    request<CustomHeaders>(appApiPath(appId, '/custom-headers'), { method: 'PUT', body: change }),
   updateCache: async (appId: string, cacheConfigType: CacheConfigType): Promise<AmplifyApp> =>
     (
       await request<{ app: AmplifyApp }>(appApiPath(appId, '/cache'), {
@@ -82,25 +80,25 @@ export const hostingApi = {
         body: { cacheConfigType },
       })
     ).app,
-  updateCustomRules: async (appId: string, customRules: CustomRuleInput[]): Promise<AmplifyApp> =>
+  updateCustomRules: async (appId: string, change: CustomRulesChange): Promise<AmplifyApp> =>
     (
       await request<{ app: AmplifyApp }>(appApiPath(appId, '/custom-rules'), {
         method: 'PUT',
-        body: { customRules },
+        body: change,
       })
     ).app,
   getFirewall: async (appId: string): Promise<Firewall> =>
     (await request<{ firewall: Firewall }>(appApiPath(appId, '/firewall'))).firewall,
   /** POST adds a firewall; PUT saves the one the app has. */
-  saveFirewall: async (appId: string, input: FirewallInput, isNew: boolean): Promise<Firewall> =>
-    (
-      await request<{ firewall: Firewall }>(appApiPath(appId, '/firewall'), {
-        method: isNew ? 'POST' : 'PUT',
-        body: input,
-      })
-    ).firewall,
-  removeFirewall: (appId: string): Promise<void> =>
-    request<void>(appApiPath(appId, '/firewall'), { method: 'DELETE' }),
+  saveFirewall: (appId: string, input: FirewallInput, isNew: boolean): Promise<SavedFirewall> =>
+    request<SavedFirewall>(appApiPath(appId, '/firewall'), {
+      method: isNew ? 'POST' : 'PUT',
+      body: input,
+    }),
+  removeFirewall: (appId: string): Promise<Pick<SavedFirewall, 'keptIpSets'>> =>
+    request<Pick<SavedFirewall, 'keptIpSets'>>(appApiPath(appId, '/firewall'), {
+      method: 'DELETE',
+    }),
   listWebAcls: async (appId: string): Promise<WebAclSummary[]> =>
     (await request<{ webAcls: WebAclSummary[] }>(appApiPath(appId, '/web-acls'))).webAcls,
 };

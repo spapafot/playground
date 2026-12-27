@@ -5,6 +5,7 @@ import {
   IAMClient,
   ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
+import { KMSClient, ScheduleKeyDeletionCommand } from '@aws-sdk/client-kms';
 import {
   CreateDBClusterCommand,
   CreateDBInstanceCommand,
@@ -25,9 +26,11 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { KmsKeyDto } from '../backups/exports-service.js';
 import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
 import type { IntegrationDto } from './integrations-service.js';
 import type { ProxyDto, ProxyTargetDto } from './proxies-service.js';
+import type { ProxyEndpointDto } from './proxy-endpoints-service.js';
 import type { StatementResultDto } from './query-editor-service.js';
 import type { SecretDto } from './secrets-service.js';
 
@@ -40,6 +43,8 @@ const SOCKET_TIMEOUT_MS = 5000;
 const SUBNETS = ['subnet-00000000000000007', 'subnet-00000000000000009'];
 // PostgreSQL's SSLRequest: length 8, then the request code 80877103
 const POSTGRES_SSL_REQUEST = Buffer.from([0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]);
+// ScheduleKeyDeletion's shortest window: keys cannot be deleted at once
+const KEY_DELETION_DAYS = 7;
 const REDSHIFT_TARGET =
   'arn:aws:redshift-serverless:us-east-1:000000000000:namespace/00000000-0000-0000-0000-000000000000';
 
@@ -50,6 +55,7 @@ const secrets = clients.provider(
   'rds-connections-live-secrets',
   (baseConfig) => new SecretsManagerClient(baseConfig),
 );
+const kms = clients.provider('rds-connections-live-kms', (baseConfig) => new KMSClient(baseConfig));
 const iam = clients.provider('rds-connections-live-iam', (baseConfig) => new IAMClient(baseConfig));
 const app = liveApp();
 
@@ -60,7 +66,9 @@ const proxyName = uniqueName(`${NAME_PREFIX}-px`);
 const renamedProxyName = `${proxyName}-b`;
 const roleName = uniqueName(`${NAME_PREFIX}-role`);
 const integrationName = uniqueName(`${NAME_PREFIX}-int`);
+const encryptedIntegrationName = uniqueName(`${NAME_PREFIX}-enc`);
 const secretArns: string[] = [];
+const keyIds: string[] = [];
 
 interface JsonResponse<Body> {
   status: number;
@@ -170,9 +178,18 @@ describeLive('RDS connections routes (live)', () => {
         .send(new DeleteDBProxyCommand({ DBProxyName: name }))
         .catch(ignore);
     }
-    await rds()
-      .send(new DeleteIntegrationCommand({ IntegrationIdentifier: integrationName }))
-      .catch(ignore);
+    for (const name of [integrationName, encryptedIntegrationName]) {
+      await rds()
+        .send(new DeleteIntegrationCommand({ IntegrationIdentifier: name }))
+        .catch(ignore);
+    }
+    for (const keyId of keyIds) {
+      await kms()
+        .send(
+          new ScheduleKeyDeletionCommand({ KeyId: keyId, PendingWindowInDays: KEY_DELETION_DAYS }),
+        )
+        .catch(ignore);
+    }
     const policies = await iam()
       .send(new ListRolePoliciesCommand({ RoleName: roleName }))
       .catch(() => ({ PolicyNames: [] }));
@@ -279,16 +296,77 @@ describeLive('RDS connections routes (live)', () => {
     expect(groups.body.targetGroups[0]?.maxConnectionsPercent).toBe(90);
   });
 
+  it('should create, rename and delete an endpoint of the proxy', async () => {
+    // Arrange
+    const endpointsPath = `/proxies/${proxyName}/endpoints`;
+    const endpointName = `${proxyName}-ep`;
+    const readEndpoint = (name: string) =>
+      call<{ endpoint: ProxyEndpointDto }>(`${endpointsPath}/${name}`);
+
+    // Act
+    const created = await call(endpointsPath, 'POST', {
+      name: endpointName,
+      targetRole: 'READ_WRITE',
+      subnetIds: SUBNETS,
+      securityGroupIds: [],
+    });
+    const available = await poll(
+      async () => (await readEndpoint(endpointName)).body.endpoint,
+      (endpoint) => endpoint.status === 'available',
+    );
+    const answer = await firstByte(
+      '127.0.0.1',
+      available.endpoint?.port ?? 0,
+      POSTGRES_SSL_REQUEST,
+    );
+    const renamed = await call(`${endpointsPath}/${endpointName}`, 'PATCH', {
+      newName: `${endpointName}-b`,
+    });
+    const listed = await call<{ endpoints: ProxyEndpointDto[] }>(endpointsPath);
+    const defaultEndpoint = listed.body.endpoints.find(({ isDefault }) => isDefault);
+    const refused = await call(`${endpointsPath}/${defaultEndpoint?.name}`, 'DELETE');
+    await poll(
+      async () => (await readEndpoint(`${endpointName}-b`)).body.endpoint,
+      (endpoint) => endpoint.status === 'available',
+    );
+    const deleted = await call(`${endpointsPath}/${endpointName}-b`, 'DELETE');
+    const gone = await poll(
+      () => readEndpoint(`${endpointName}-b`),
+      (response) => response.status === 404,
+    );
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(answer).toBe('S');
+    expect(renamed.status).toBe(200);
+    expect(listed.body.endpoints.map(({ name }) => name).sort()).toEqual([
+      proxyName,
+      `${endpointName}-b`,
+    ]);
+    expect(refused.status).toBe(409);
+    expect(deleted.status).toBe(204);
+    expect(gone.status).toBe(404);
+  });
+
   it('should modify, rename and delete the proxy', async () => {
-    const pool = await call(`/proxies/${proxyName}/target-groups/default`, 'PATCH', {
-      maxConnectionsPercent: 60,
-      maxIdleConnectionsPercent: 30,
+    // The second secret was added after the form was opened with the first one
+    await call(`/proxies/${proxyName}`, 'PATCH', { auth: { secretArns } });
+    const refused = await call(`/proxies/${proxyName}`, 'PATCH', {
+      connectionPool: { maxIdleConnectionsPercent: 20 },
+      loaded: { poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 } },
     });
     const modified = await call<{ proxy: ProxyDto }>(`/proxies/${proxyName}`, 'PATCH', {
       newName: renamedProxyName,
       idleClientTimeout: 900,
       debugLogging: true,
+      auth: { iamAuth: 'REQUIRED' },
+      connectionPool: { maxConnectionsPercent: 60 },
+      loaded: { secretArns: [secretArns[0]], securityGroupIds: [] },
     });
+    const { proxy } = (await call<{ proxy: ProxyDto }>(`/proxies/${renamedProxyName}`)).body;
+    const pools = await call<{ targetGroups: { maxConnectionsPercent: number }[] }>(
+      `/proxies/${renamedProxyName}/target-groups`,
+    );
     const deleted = await call(`/proxies/${renamedProxyName}`, 'DELETE');
     // The proxy is listed as deleting for a moment
     const gone = await poll(
@@ -296,7 +374,12 @@ describeLive('RDS connections routes (live)', () => {
       (response) => response.status === 404,
     );
 
-    expect(pool.status).toBe(200);
+    // The pool has 90 percent since the create
+    expect(refused.status).toBe(409);
+    expect(pools.body.targetGroups[0]?.maxConnectionsPercent).toBe(60);
+    expect(proxy.auth.map((entry) => [entry.secretArn, entry.iamAuth])).toEqual(
+      secretArns.map((secretArn) => [secretArn, 'REQUIRED']),
+    );
     expect(modified.body.proxy).toMatchObject({
       name: renamedProxyName,
       idleClientTimeout: 900,
@@ -327,6 +410,41 @@ describeLive('RDS connections routes (live)', () => {
     expect(top.status).toBe(200);
   });
 
+  it('should encrypt an integration with a chosen key and keep both when it is modified', async () => {
+    // Arrange
+    const name = encryptedIntegrationName;
+    const path = `/integrations/${name}`;
+    const { body: made } = await call<{ key: KmsKeyDto }>('/export/kms-keys', 'POST', {});
+    keyIds.push(made.key.id);
+    const body = { name, sourceArn: cluster.arn, targetArn: REDSHIFT_TARGET, tags: [] };
+    const encryptionContext = { Department: 'Analytics' };
+    const untilActive = () =>
+      poll(
+        async () => (await call<{ integration: IntegrationDto }>(path)).body.integration,
+        (integration) => integration.status === 'active',
+      );
+
+    // Act
+    const refused = await call('/integrations', 'POST', { ...body, kmsKeyId: `${made.key.arn}0` });
+    const created = await call('/integrations', 'POST', {
+      ...body,
+      kmsKeyId: made.key.arn,
+      encryptionContext,
+    });
+    await untilActive();
+    await call(path, 'PATCH', { description: 'Orders' });
+    const modified = await untilActive();
+
+    // Assert
+    expect(refused.status).toBe(400);
+    expect(created.status).toBe(201);
+    expect(modified).toMatchObject({
+      description: 'Orders',
+      kmsKeyId: made.key.arn,
+      encryptionContext,
+    });
+  });
+
   it('should create, modify and delete a zero-ETL integration', async () => {
     const created = await call<{ integration: IntegrationDto }>('/integrations', 'POST', {
       name: integrationName,
@@ -352,6 +470,10 @@ describeLive('RDS connections routes (live)', () => {
           .integration,
       (integration) => integration.status === 'active',
     );
+    const refused = await call(`/integrations/${integrationName}`, 'PATCH', {
+      dataFilter: 'include: mine.*.*',
+      loaded: { dataFilter: null },
+    });
     const deleted = await call(`/integrations/${integrationName}`, 'DELETE');
 
     expect(created.status).toBe(201);
@@ -360,6 +482,7 @@ describeLive('RDS connections routes (live)', () => {
       description: 'Orders to Redshift',
       dataFilter: 'include: postgres.*.*',
     });
+    expect(refused.status).toBe(409);
     expect(deleted.status).toBe(204);
   });
 });

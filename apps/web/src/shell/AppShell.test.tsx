@@ -2,7 +2,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { serviceRegistry } from '../services/registry';
 import { errorBody, mockApi, renderApp } from '../test/test-utils';
 
 const emptyQueueApi = {
@@ -41,6 +40,23 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(document.title).toBe('Queues | Simple Queue Service | us-east-1');
     });
+  });
+
+  it('should show "Global" instead of the Region on the pages of a global service', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ '/api/iam/roles': { body: { roles: [] } } });
+
+    // Act
+    renderApp('/iam/roles');
+
+    // Assert
+    await waitFor(() => {
+      expect(document.title).toBe('Roles | IAM | Global');
+    });
+    await user.click(screen.getByRole('button', { name: 'Regions (Global)' }));
+    const regions = within(screen.getByRole('group', { name: 'Regions' }));
+    expect(regions.getByText(/is a global service: it needs no Region/)).toBeInTheDocument();
   });
 
   it('should show breadcrumbs from the service root to the current page', () => {
@@ -108,78 +124,7 @@ describe('AppShell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Buckets' })).toBeInTheDocument();
   });
 
-  it('should open a registered service from the services menu', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    mockApi(emptyQueueApi);
-    renderApp('/');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Services' }));
-    const servicesMenu = within(screen.getByRole('navigation', { name: 'Services' }));
-    await user.click(servicesMenu.getByRole('link', { name: /Simple Queue Service/ }));
-
-    // Assert
-    expect(await screen.findByText('No queues')).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Services' })).not.toBeInTheDocument();
-  });
-
-  it('should list every registered service with its description in the services menu', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    mockApi({});
-    renderApp('/');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Services' }));
-
-    // Assert
-    const servicesMenu = within(screen.getByRole('navigation', { name: 'Services' }));
-    expect(servicesMenu.getAllByText('All services').length).toBeGreaterThan(0);
-    for (const service of serviceRegistry) {
-      expect(servicesMenu.getByText(service.description)).toBeInTheDocument();
-    }
-  });
-
-  it('should list only the services of a category when the category is selected', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const category = 'Application Integration';
-    mockApi({});
-    renderApp('/');
-    await user.click(screen.getByRole('button', { name: 'Services' }));
-    const servicesMenu = within(screen.getByRole('navigation', { name: 'Services' }));
-
-    // Act
-    await user.click(servicesMenu.getByRole('button', { name: category }));
-
-    // Assert
-    const categoryList = within(servicesMenu.getByRole('list', { name: category }));
-    for (const service of serviceRegistry) {
-      const description = categoryList.queryByText(service.description);
-      if (service.category === category) {
-        expect(description).toBeInTheDocument();
-      } else {
-        expect(description).not.toBeInTheDocument();
-      }
-    }
-  });
-
-  it('should close the services menu with its close button', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    mockApi({});
-    renderApp('/');
-    await user.click(screen.getByRole('button', { name: 'Services' }));
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Close services menu' }));
-
-    // Assert
-    expect(screen.queryByRole('navigation', { name: 'Services' })).not.toBeInTheDocument();
-  });
-
-  it('should show the account, region and endpoint in the account menu', async () => {
+  it('should show the account, user, region and endpoint in the account menu', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({});
@@ -193,6 +138,8 @@ describe('AppShell', () => {
     expect(accountDetails.getByText('0000-0000-0000')).toBeInTheDocument();
     expect(accountDetails.getByText('United States (N. Virginia) (us-east-1)')).toBeInTheDocument();
     expect(await accountDetails.findByText('https://127.0.0.1:9297')).toBeInTheDocument();
+    expect(accountDetails.getByText('IAM user')).toBeInTheDocument();
+    expect(accountDetails.getByText('emulator')).toBeInTheDocument();
     expect(accountDetails.getByRole('button', { name: 'Copy Endpoint' })).toBeInTheDocument();
   });
 
@@ -251,6 +198,24 @@ describe('AppShell', () => {
     // Assert
     const helpPanel = within(screen.getByRole('complementary', { name: 'Help panel' }));
     expect(helpPanel.getByRole('heading', { name: 'Amazon SQS' })).toBeInTheDocument();
+  });
+
+  it('should open the help of a topic from its Info link until the page changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(emptyQueueApi);
+    renderApp('/sqs/queues/create');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Info: Configuration' }));
+
+    // Assert
+    const helpPanel = within(screen.getByRole('complementary', { name: 'Help panel' }));
+    expect(await helpPanel.findByRole('heading', { name: 'Configuration' })).toBeInTheDocument();
+    expect(helpPanel.getByText(/how long the queue keeps a message/)).toBeInTheDocument();
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    await user.click(breadcrumbs.getByRole('link', { name: 'Queues' }));
+    expect(await helpPanel.findByRole('heading', { name: 'Amazon SQS' })).toBeInTheDocument();
   });
 
   it('should open the help panel from the help and support menu', async () => {
@@ -358,6 +323,7 @@ describe('AppShell', () => {
             endpoint: 'https://127.0.0.1:9297',
             region: 'us-east-1',
             accountId: null,
+            userArn: null,
             error: 'connect ECONNREFUSED 127.0.0.1:9297',
           },
         },

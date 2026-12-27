@@ -97,7 +97,7 @@ function instanceRoutes(context: LightsailContext): Hono {
       c.json({ ports: await getPortStates(context, c.req.param('name')) }),
     )
     .put('/instances/:name/ports', validate('json', putPortsSchema), async (c) => {
-      await putPublicPorts(context, c.req.param('name'), c.req.valid('json').ports);
+      await putPublicPorts(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .get('/instances/:name/operations', async (c) =>

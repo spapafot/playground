@@ -16,7 +16,7 @@ import {
   type ModelFormValues,
   validateModel,
 } from '../rest-models/model-form-model';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useCreateWebSocketModel, useUpdateWebSocketModel } from './websocket-queries';
 import type { WebSocketModel } from './websocket-types';
 

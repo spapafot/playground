@@ -65,7 +65,7 @@ describe('AgentDetailsPage', () => {
     expect(within(endpoints).getByRole('radio', { name: 'Select DEFAULT' })).toBeDisabled();
     expect(within(endpoints).getByRole('radio', { name: `Select ${ENDPOINT_NAME}` })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Edit endpoint' })).toBeDisabled();
-    expect(document.title).toBe(`${RUNTIME_ID} | Amazon Bedrock AgentCore | us-east-1`);
+    expect(document.title).toBe(`${RUNTIME_NAME} | Amazon Bedrock AgentCore | us-east-1`);
   });
 
   it('should show the code, the VPC and the token rules of an agent', async () => {

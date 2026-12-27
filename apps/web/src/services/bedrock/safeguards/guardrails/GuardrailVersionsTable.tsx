@@ -9,10 +9,13 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
+import { selectedRows } from '../../selected-rows';
 import { guardrailStatus, versionLabel } from '../safeguards-format';
 import {
   useCreateGuardrailVersion,
@@ -57,7 +60,6 @@ interface ModalProps {
 
 function CreateVersionModal({ guardrailId, guardrailName, onDismiss }: ModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createVersion = useCreateGuardrailVersion(guardrailId);
   const [description, setDescription] = useState('');
   const descriptionError =
@@ -75,28 +77,17 @@ function CreateVersionModal({ guardrailId, guardrailName, onDismiss }: ModalProp
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to create version'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Create version"
-      closeAriaLabel="Close dialog"
+      saveLabel="Create version"
+      saving={createVersion.isPending}
+      error={dialogFailure(createVersion.error, 'Failed to create version')}
+      onSave={create}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={createVersion.isPending} onClick={create}>
-              Create version
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Box>A version is a snapshot of the working draft that applications can use.</Box>
@@ -112,7 +103,7 @@ function CreateVersionModal({ guardrailId, guardrailName, onDismiss }: ModalProp
           <Textarea value={description} onChange={({ detail }) => setDescription(detail.value)} />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -171,7 +162,8 @@ export function GuardrailVersionsTable({
   guardrailName: string;
 }) {
   const { data: versions, error, isPending, refetch } = useGuardrailVersions(guardrailId);
-  const [selected, setSelected] = useState<GuardrailSummary[]>([]);
+  const [selection, setSelection] = useState<GuardrailSummary[]>([]);
+  const selected = selectedRows(versions, selection, ({ version }) => version);
   const [isCreating, setIsCreating] = useState(false);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [deletingVersion, setDeletingVersion] = useState<string | null>(null);
@@ -192,7 +184,7 @@ export function GuardrailVersionsTable({
         loadingText="Loading versions"
         selectionType="single"
         selectedItems={selected}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
+        onSelectionChange={({ detail }) => setSelection(detail.selectedItems)}
         trackBy="version"
         ariaLabels={{
           selectionGroupLabel: 'Version selection',
@@ -241,7 +233,7 @@ export function GuardrailVersionsTable({
           guardrailName={guardrailName}
           version={deletingVersion}
           onDismiss={() => setDeletingVersion(null)}
-          onDeleted={() => setSelected([])}
+          onDeleted={() => setSelection([])}
         />
       )}
     </>

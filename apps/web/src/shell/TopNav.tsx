@@ -5,10 +5,12 @@ import { Link } from 'react-router-dom';
 
 import { useEmulatorConnection, type EmulatorConnectionState } from '../api/queries';
 import { DEFAULT_REGION, PRODUCT_NAME } from '../config';
+import type { ServiceDefinition } from '../services/types';
 import { AccountMenu } from './AccountMenu';
 import { HelpMenu } from './HelpMenu';
 import { PlaygroundLogo } from './PlaygroundLogo';
 import { RegionMenu } from './RegionMenu';
+import { isGlobalService } from './regions';
 import { ServiceSearch } from './ServiceSearch';
 import { ServicesMenu } from './ServicesMenu';
 
@@ -30,7 +32,7 @@ const CONNECTION_INDICATORS: Record<
  * notifications or settings buttons, because Playground has nothing behind them. The emulator
  * connection status takes the place of those icon buttons.
  */
-export function TopNav() {
+export function TopNav({ activeService }: { activeService: ServiceDefinition | undefined }) {
   const { state, health } = useEmulatorConnection();
   const indicator = CONNECTION_INDICATORS[state];
 
@@ -58,7 +60,12 @@ export function TopNav() {
           <div className="playground-top-nav-divided">
             <HelpMenu />
           </div>
-          <RegionMenu regionCode={health?.region ?? DEFAULT_REGION} />
+          <RegionMenu
+            regionCode={health?.region ?? DEFAULT_REGION}
+            globalServiceName={
+              isGlobalService(activeService?.id) ? activeService?.fullName : undefined
+            }
+          />
           <AccountMenu health={health} />
         </div>
       </nav>

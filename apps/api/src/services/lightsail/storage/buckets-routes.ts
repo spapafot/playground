@@ -55,10 +55,11 @@ const createBucketSchema = z.object({
 
 const updateBucketSchema = z
   .object({
+    // A rule that is left out stays as it is
     accessRules: z
       .object({
-        getObject: z.enum(['private', 'public']),
-        allowPublicOverrides: z.boolean(),
+        getObject: z.enum(['private', 'public']).optional(),
+        allowPublicOverrides: z.boolean().optional(),
       })
       .optional(),
     // NeverEnabled is a state, not a setting: once turned on, versioning can only be suspended
@@ -70,10 +71,20 @@ const updateBucketSchema = z
         message: 'Each account can be listed once',
       })
       .optional(),
+    /** What the page showed: the access rules, and the accounts to save the difference of. */
+    loaded: z
+      .object({
+        accessRules: z.object({ getObject: z.string(), allowPublicOverrides: z.boolean() }),
+        readonlyAccessAccounts: z.array(z.string()),
+      })
+      .partial()
+      .optional(),
   })
-  .refine((body) => Object.values(body).some((value) => value !== undefined), {
-    message: 'Name at least one change',
-  });
+  .refine(
+    ({ accessRules, versioning, readonlyAccessAccounts }) =>
+      [accessRules, versioning, readonlyAccessAccounts].some((change) => change !== undefined),
+    { message: 'Name at least one change' },
+  );
 
 const bundleSchema = z.object({ bundleId: bundleIdSchema });
 

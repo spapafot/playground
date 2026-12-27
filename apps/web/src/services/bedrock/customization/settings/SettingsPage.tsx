@@ -4,12 +4,15 @@ import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
+import { freshData } from '../../../../api/fresh-data';
 import { InfoLink } from '../../../../components/InfoLink';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink, useFollowLink } from '../../../../components/RouterLink';
-import { useInvocationLogging } from '../customization-queries';
+import { useDataRetention, useInvocationLogging } from '../customization-queries';
+import { DataRetentionForm } from './DataRetentionForm';
 import { InvocationLoggingForm } from './InvocationLoggingForm';
 
 // Linked by path only, so this area does not import the IAM service
@@ -42,11 +45,41 @@ function ModelPermissions() {
   );
 }
 
-/** Settings, from 42-settings.html. */
+function DataRetention() {
+  const query = useDataRetention();
+  const dataRetention = freshData(query);
+  if (dataRetention) return <DataRetentionForm storedMode={dataRetention.mode} />;
+  if (query.error) {
+    return (
+      <ResourceErrorAlert
+        error={query.error}
+        resourceLabel="data retention settings"
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+  return <LoadingState text="Loading data retention settings" />;
+}
+
+/** Settings, from 42-settings.html. "Data retention" is from the console's newer Settings page. */
 export function SettingsPage() {
-  const { data: config, error, isPending, refetch } = useInvocationLogging();
+  const query = useInvocationLogging();
+  const { error, refetch } = query;
+  // Null while logging is off
+  const config = freshData(query);
+  const [saveCount, setSaveCount] = useState(0);
 
   function renderLogging() {
+    if (config !== undefined) {
+      return (
+        <InvocationLoggingForm
+          // A save starts the form again from what is stored
+          key={saveCount}
+          config={config}
+          onSaved={() => setSaveCount((count) => count + 1)}
+        />
+      );
+    }
     if (error) {
       return (
         <ResourceErrorAlert
@@ -56,9 +89,7 @@ export function SettingsPage() {
         />
       );
     }
-    if (isPending) return <LoadingState text="Loading model invocation logging settings" />;
-    // A new saved configuration starts the form again from it
-    return <InvocationLoggingForm key={JSON.stringify(config)} config={config ?? null} />;
+    return <LoadingState text="Loading model invocation logging settings" />;
   }
 
   return (
@@ -72,6 +103,7 @@ export function SettingsPage() {
       <SpaceBetween size="l">
         <ModelPermissions />
         {renderLogging()}
+        <DataRetention />
       </SpaceBetween>
     </ContentLayout>
   );

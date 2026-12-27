@@ -1,4 +1,3 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
@@ -18,28 +17,9 @@ import { RdsStatusIndicator } from '../../components/RdsStatusIndicator';
 import { formatStatus } from '../../rds-format';
 import { type DatabaseKind, rdsPaths } from '../../rds-paths';
 import type { DbCluster, DbInstance } from '../../rds-types';
-import {
-  formatBackupRetention,
-  formatEnabled,
-  formatPendingValue,
-  formatWindow,
-  pendingModificationLabel,
-} from '../databases-format';
+import { formatBackupRetention, formatEnabled, formatWindow } from '../databases-format';
 import { useDatabaseSnapshots, usePendingMaintenanceActions } from '../databases-queries';
-
-function PendingModifications({ values }: { values: Record<string, string | number | boolean> }) {
-  const entries = Object.entries(values);
-  if (entries.length === 0) return <>None</>;
-  return (
-    <SpaceBetween size="xxxs">
-      {entries.map(([name, value]) => (
-        <Box key={name}>
-          {pendingModificationLabel(name)}: {formatPendingValue(value)}
-        </Box>
-      ))}
-    </SpaceBetween>
-  );
-}
+import { PendingModifications } from './PendingModifications';
 
 function PendingMaintenanceTable({ kind, id }: { kind: DatabaseKind; id: string }) {
   const { data: actions, error, isPending, refetch } = usePendingMaintenanceActions(kind, id);

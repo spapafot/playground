@@ -14,7 +14,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { SubnetSelect } from '../../ec2/components/SubnetSelect';
 import { useSubnets } from '../../ec2/shared/network-queries';
 import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { natGatewayPaths } from '../vpc-paths';
 import { ElasticIpField } from './ElasticIpField';

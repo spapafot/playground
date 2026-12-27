@@ -1,5 +1,7 @@
 import {
   type Blueprint,
+  type BlueprintStage,
+  CopyBlueprintStageCommand,
   CreateBlueprintCommand,
   CreateBlueprintVersionCommand,
   DeleteBlueprintCommand,
@@ -9,6 +11,11 @@ import {
   type Type,
   UpdateBlueprintCommand,
 } from '@aws-sdk/client-bedrock-data-automation';
+import {
+  assertLoadedPolicy,
+  assertLoadedState,
+  changedSinceOpenedError,
+} from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { arnResourceId, settledExceptNotFound, toIsoString } from './build-assess-format.js';
 
@@ -20,6 +27,13 @@ export const BLUEPRINT_TYPES = [
 ] as const satisfies readonly Type[];
 export type BlueprintTypeValue = (typeof BLUEPRINT_TYPES)[number];
 
+export const BLUEPRINT_STAGES = [
+  'LIVE',
+  'DEVELOPMENT',
+] as const satisfies readonly BlueprintStage[];
+export type BlueprintStageValue = (typeof BLUEPRINT_STAGES)[number];
+
+/** The stage, class, description and last change are those of the stage that was changed last. */
 export interface BlueprintSummaryDto {
   arn: string;
   /** The last segment of the ARN, the console's "Blueprint Id". */
@@ -38,9 +52,20 @@ export interface BlueprintSummaryDto {
   lastModifiedAt: string | null;
 }
 
-export interface BlueprintDto extends BlueprintSummaryDto {
+/** What a stage holds. The two stages of a blueprint change apart from each other. */
+export interface BlueprintStageDto {
+  stage: string | null;
+  description: string | null;
+  className: string | null;
   /** The working schema as stored; the emulator does not check that it is JSON. */
   schema: string;
+  kmsKeyId: string | null;
+  lastModifiedAt: string | null;
+}
+
+export interface BlueprintDto extends BlueprintSummaryDto {
+  /** The stages that the blueprint has, LIVE first. */
+  stages: BlueprintStageDto[];
 }
 
 export interface BlueprintVersionDto {
@@ -56,6 +81,23 @@ export interface CreateBlueprintInput {
   name: string;
   type: BlueprintTypeValue;
   schema: string;
+}
+
+export interface UpdateBlueprintInput {
+  stage: BlueprintStageValue;
+  schema: string;
+  /** The schema as the GET route answered it when the form was opened. */
+  loaded?: string;
+}
+
+/** The part of a stage that a copy to it replaces. */
+type StageContent = Pick<BlueprintStageDto, 'schema' | 'kmsKeyId'>;
+
+export interface CopyBlueprintStageInput {
+  sourceStage: BlueprintStageValue;
+  targetStage: BlueprintStageValue;
+  /** Both stages as the dialog showed them; null for a stage that the blueprint did not have. */
+  loaded?: { source: StageContent; target: StageContent | null };
 }
 
 interface SchemaLabels {
@@ -81,7 +123,7 @@ export function readSchemaLabels(schema: string | undefined): SchemaLabels {
   }
 }
 
-export function toBlueprintDto(blueprint: Blueprint, latestVersion: string | null): BlueprintDto {
+function toSummaryDto(blueprint: Blueprint, latestVersion: string | null): BlueprintSummaryDto {
   const arn = blueprint.blueprintArn ?? '';
   return {
     arn,
@@ -93,22 +135,16 @@ export function toBlueprintDto(blueprint: Blueprint, latestVersion: string | nul
     ...readSchemaLabels(blueprint.schema),
     createdAt: toIsoString(blueprint.creationTime),
     lastModifiedAt: toIsoString(blueprint.lastModifiedTime),
-    schema: blueprint.schema ?? '',
   };
 }
 
-function toSummaryDto(blueprint: BlueprintDto): BlueprintSummaryDto {
+function toStageDto(blueprint: Blueprint): BlueprintStageDto {
   return {
-    arn: blueprint.arn,
-    id: blueprint.id,
-    name: blueprint.name,
-    type: blueprint.type,
-    stage: blueprint.stage,
-    latestVersion: blueprint.latestVersion,
-    description: blueprint.description,
-    className: blueprint.className,
-    createdAt: blueprint.createdAt,
-    lastModifiedAt: blueprint.lastModifiedAt,
+    stage: blueprint.blueprintStage ?? null,
+    ...readSchemaLabels(blueprint.schema),
+    schema: blueprint.schema ?? '',
+    kmsKeyId: blueprint.kmsKeyId ?? null,
+    lastModifiedAt: toIsoString(blueprint.lastModifiedTime),
   };
 }
 
@@ -143,15 +179,18 @@ async function listBlueprintSummaries(
   return summaries;
 }
 
+/** Without a stage, the stage that was changed last. */
 async function readBlueprint(
   context: BedrockContext,
   blueprintArn: string,
-  latestVersion: string | null,
-): Promise<BlueprintDto> {
-  const response = await context.dataAutomation().send(new GetBlueprintCommand({ blueprintArn }));
+  blueprintStage?: BlueprintStageValue,
+): Promise<Blueprint> {
+  const response = await context
+    .dataAutomation()
+    .send(new GetBlueprintCommand({ blueprintArn, blueprintStage }));
   if (!response.blueprint)
     throw new Error(`GetBlueprint answered no blueprint for ${blueprintArn}`);
-  return toBlueprintDto(response.blueprint, latestVersion);
+  return response.blueprint;
 }
 
 /**
@@ -160,23 +199,39 @@ async function readBlueprint(
  */
 export async function listBlueprints(context: BedrockContext): Promise<BlueprintSummaryDto[]> {
   const summaries = await listBlueprintSummaries(context);
-  const blueprints = await settledExceptNotFound(
-    summaries.map((summary) =>
-      readBlueprint(context, summary.blueprintArn ?? '', summary.blueprintVersion ?? null),
+  return settledExceptNotFound(
+    summaries.map(async (summary) =>
+      toSummaryDto(
+        await readBlueprint(context, summary.blueprintArn ?? ''),
+        summary.blueprintVersion ?? null,
+      ),
     ),
   );
-  return blueprints.map(toSummaryDto);
+}
+
+/** The stages of the asked ones that the blueprint has. */
+function readStages(
+  context: BedrockContext,
+  arn: string,
+  stages: readonly BlueprintStageValue[],
+): Promise<Blueprint[]> {
+  return settledExceptNotFound(stages.map((stage) => readBlueprint(context, arn, stage)));
 }
 
 /** Get carries no version number, so the list filtered to this ARN supplies the latest one. */
 export async function getBlueprint(context: BedrockContext, arn: string): Promise<BlueprintDto> {
-  const [blueprint, summaries] = await Promise.all([
-    readBlueprint(context, arn, null),
+  const [blueprint, summaries, stages] = await Promise.all([
+    readBlueprint(context, arn),
     listBlueprintSummaries(context, arn),
+    readStages(context, arn, BLUEPRINT_STAGES),
   ]);
-  return { ...blueprint, latestVersion: summaries[0]?.blueprintVersion ?? null };
+  return {
+    ...toSummaryDto(blueprint, summaries[0]?.blueprintVersion ?? null),
+    stages: stages.map(toStageDto),
+  };
 }
 
+/** Created without a stage, so the blueprint is LIVE, as Bedrock's default. */
 export async function createBlueprint(
   context: BedrockContext,
   input: CreateBlueprintInput,
@@ -190,18 +245,66 @@ export async function createBlueprint(
   );
   if (!response.blueprint)
     throw new Error(`CreateBlueprint answered no blueprint for ${input.name}`);
-  return toBlueprintDto(response.blueprint, null);
+  return { ...toSummaryDto(response.blueprint, null), stages: [toStageDto(response.blueprint)] };
 }
 
+/**
+ * Replaces the working schema of a stage. `loaded` is the schema the form was opened with: a save from an
+ * older one is refused. UpdateBlueprint removes the KMS key when a request names none.
+ */
 export async function updateBlueprintSchema(
   context: BedrockContext,
   arn: string,
-  schema: string,
+  { stage, schema, loaded }: UpdateBlueprintInput,
 ): Promise<BlueprintDto> {
-  await context.dataAutomation().send(new UpdateBlueprintCommand({ blueprintArn: arn, schema }));
+  const { schema: currentSchema = '', ...current } = await readBlueprint(context, arn, stage);
+  assertLoadedPolicy(
+    `The schema of blueprint ${current.blueprintName ?? arnResourceId(arn)}`,
+    loaded,
+    currentSchema,
+  );
+  const { kmsKeyId, kmsEncryptionContext } = current;
+  await context.dataAutomation().send(
+    new UpdateBlueprintCommand({
+      blueprintArn: arn,
+      blueprintStage: stage,
+      schema,
+      encryptionConfiguration: kmsKeyId ? { kmsKeyId, kmsEncryptionContext } : undefined,
+    }),
+  );
   return getBlueprint(context, arn);
 }
 
+function contentOf(blueprint: Blueprint | undefined): StageContent | null {
+  if (!blueprint) return null;
+  const { schema, kmsKeyId } = toStageDto(blueprint);
+  return { schema, kmsKeyId };
+}
+
+/**
+ * Bedrock replaces the schema and the KMS key of the target stage without a question, so the copy
+ * is refused when one of the stages is no longer what the dialog showed.
+ */
+export async function copyBlueprintStage(
+  context: BedrockContext,
+  arn: string,
+  { sourceStage, targetStage, loaded }: CopyBlueprintStageInput,
+): Promise<BlueprintDto> {
+  const [source, [target]] = await Promise.all([
+    readBlueprint(context, arn, sourceStage),
+    readStages(context, arn, [targetStage]),
+  ]);
+  assertLoadedState(`Blueprint ${source.blueprintName ?? arnResourceId(arn)}`, loaded, {
+    source: contentOf(source),
+    target: contentOf(target),
+  });
+  await context
+    .dataAutomation()
+    .send(new CopyBlueprintStageCommand({ blueprintArn: arn, sourceStage, targetStage }));
+  return getBlueprint(context, arn);
+}
+
+/** Deletes both stages and every version. */
 export async function deleteBlueprint(context: BedrockContext, arn: string): Promise<void> {
   await context.dataAutomation().send(new DeleteBlueprintCommand({ blueprintArn: arn }));
 }
@@ -230,11 +333,19 @@ export async function listBlueprintVersions(
   );
 }
 
-/** A snapshot of the current schema, numbered after the latest version. */
+/**
+ * A snapshot of a schema, numbered after the latest version. Bedrock takes the stage that was
+ * changed last and no other; `stage` is the one that the caller expects.
+ */
 export async function createBlueprintVersion(
   context: BedrockContext,
   arn: string,
+  stage: BlueprintStageValue,
 ): Promise<BlueprintVersionDto> {
+  const { blueprintName, blueprintStage } = await readBlueprint(context, arn);
+  if (blueprintStage !== stage) {
+    throw changedSinceOpenedError(`Blueprint ${blueprintName ?? arnResourceId(arn)}`);
+  }
   const response = await context
     .dataAutomation()
     .send(new CreateBlueprintVersionCommand({ blueprintArn: arn }));

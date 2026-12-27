@@ -25,6 +25,7 @@ import {
   StartInstanceCommand,
   StopInstanceCommand,
 } from '@aws-sdk/client-lightsail';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import { listBlueprints, listBundles } from '../catalog/catalog-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
@@ -450,12 +451,96 @@ export async function getPortStates(
   return (output.portStates ?? []).map(toFirewallRuleState);
 }
 
-/** Replaces every firewall rule of the instance; an empty list closes every port. */
+const SOURCE_FIELDS = ['cidrs', 'ipv6Cidrs', 'cidrListAliases'] as const;
+type FirewallOpening = [
+  protocol: string,
+  fromPort: number,
+  toPort: number,
+  sourceField: (typeof SOURCE_FIELDS)[number],
+  source: string,
+];
+
+/** One text for each source of each rule: what stands for itself in a firewall. */
+function toOpenings(rules: readonly FirewallRule[]): string[] {
+  return rules.flatMap((rule) =>
+    SOURCE_FIELDS.flatMap((field) =>
+      rule[field].map((source) => {
+        const opening: FirewallOpening = [rule.protocol, rule.fromPort, rule.toPort, field, source];
+        return JSON.stringify(opening);
+      }),
+    ),
+  );
+}
+
+/** The rules again, with the sources of the same protocol and ports in one rule. */
+function toRules(openings: readonly string[]): FirewallRule[] {
+  const rules = new Map<string, FirewallRule>();
+  for (const opening of openings) {
+    const [protocol, fromPort, toPort, field, source] = JSON.parse(opening) as FirewallOpening;
+    const key = `${protocol}:${fromPort}:${toPort}`;
+    const rule = rules.get(key) ?? {
+      protocol,
+      fromPort,
+      toPort,
+      cidrs: [],
+      ipv6Cidrs: [],
+      cidrListAliases: [],
+    };
+    rule[field].push(source);
+    rules.set(key, rule);
+  }
+  return [...rules.values()];
+}
+
+/** The rule of one firewall table that an opening is part of: IPv4 and IPv6 have their own. */
+function tableRuleOf(opening: string): string {
+  const [protocol, fromPort, toPort, field] = JSON.parse(opening) as FirewallOpening;
+  const family = field === 'ipv6Cidrs' ? 'ipv6' : 'ipv4';
+  return JSON.stringify([protocol, fromPort, toPort, family]);
+}
+
+/**
+ * An edited rule is saved as the user saw it, so it has to be the one that is stored: a port that
+ * was closed elsewhere must not open again. A save that only removes sources needs no check, and
+ * neither does a rule that the page did not show.
+ */
+function assertLoadedRules(
+  instanceName: string,
+  { current, loaded, desired }: Record<'current' | 'loaded' | 'desired', readonly string[]>,
+): void {
+  const added = desired.filter((opening) => !loaded.includes(opening));
+  if (added.length === 0) return;
+  const removed = loaded.filter((opening) => !desired.includes(opening));
+  const sourcesOf = (openings: readonly string[], rule: string) =>
+    openings.filter((opening) => tableRuleOf(opening) === rule).sort();
+  for (const rule of new Set([...removed, ...added].map(tableRuleOf))) {
+    const opened = sourcesOf(loaded, rule);
+    if (opened.length > 0) {
+      assertLoadedState(`The firewall of ${instanceName}`, opened, sourcesOf(current, rule));
+    }
+  }
+}
+
+/**
+ * Saves the firewall rules of the instance; an empty list closes every port. The call replaces
+ * every rule. With `loaded`, the rules that the page showed, only the sources that the user added
+ * and removed are applied to the rules as they are now.
+ */
 export async function putPublicPorts(
   context: LightsailContext,
   instanceName: string,
-  rules: readonly FirewallRule[],
+  { ports, loaded }: { ports: readonly FirewallRule[]; loaded?: readonly FirewallRule[] },
 ): Promise<void> {
+  let rules = ports;
+  if (loaded) {
+    const edit = {
+      current: toOpenings(await getPortStates(context, instanceName)),
+      loaded: toOpenings(loaded),
+      desired: toOpenings(ports),
+    };
+    assertLoadedRules(instanceName, edit);
+    rules = toRules(applyListEdit(edit.current, edit.loaded, edit.desired));
+  }
   await context
     .lightsail()
     .send(new PutInstancePublicPortsCommand({ instanceName, portInfos: rules.map(toSdkPortInfo) }));

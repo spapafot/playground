@@ -162,6 +162,19 @@ describeLive('Lightsail storage against the emulator', () => {
       versioning: 'Enabled',
       readonlyAccessAccounts: ['111122223333'],
     });
+    // One access rule alone, and an account added by a page that did not see the first one
+    const overrides = await send(`/buckets/${bucketName}`, 'PATCH', {
+      accessRules: { allowPublicOverrides: true },
+      loaded: { accessRules: { getObject: 'public', allowPublicOverrides: false } },
+    });
+    const outdatedOverrides = await send(`/buckets/${bucketName}`, 'PATCH', {
+      accessRules: { allowPublicOverrides: false },
+      loaded: { accessRules: { getObject: 'private', allowPublicOverrides: true } },
+    });
+    const secondAccount = await send(`/buckets/${bucketName}`, 'PATCH', {
+      readonlyAccessAccounts: ['444455556666'],
+      loaded: { readonlyAccessAccounts: [] },
+    });
     const firstPlanChange = await send(`/buckets/${bucketName}/bundle`, 'PUT', {
       bundleId: 'medium_1_0',
     });
@@ -174,10 +187,12 @@ describeLive('Lightsail storage against the emulator', () => {
     expect([update.status, firstPlanChange.status, secondPlanChange.status]).toEqual([
       204, 204, 409,
     ]);
+    expect([overrides.status, secondAccount.status]).toEqual([204, 204]);
+    expect(outdatedOverrides.status).toBe(409);
     expect(bucket).toMatchObject({
-      accessRules: { getObject: 'public', allowPublicOverrides: false },
+      accessRules: { getObject: 'public', allowPublicOverrides: true },
       objectVersioning: 'Enabled',
-      readonlyAccessAccounts: ['111122223333'],
+      readonlyAccessAccounts: ['111122223333', '444455556666'],
       bundleId: 'medium_1_0',
       ableToUpdateBundle: false,
     });

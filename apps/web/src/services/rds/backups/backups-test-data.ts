@@ -17,6 +17,7 @@ export const API = {
   clusterSnapshots: '/api/rds/db-cluster-snapshots',
   snapshot: (kind: DatabaseKind, id: string) =>
     `/api/rds/${kind === 'instance' ? 'db-snapshots' : 'db-cluster-snapshots'}/${id}`,
+  upgradeTargets: (id: string) => `/api/rds/db-snapshots/${id}/upgrade-targets`,
   tags: (arn: string) => `/api/rds/tags?resourceArn=${encodeURIComponent(arn)}`,
   exportTasks: '/api/rds/export-tasks',
   automatedBackups: '/api/rds/automated-backups',

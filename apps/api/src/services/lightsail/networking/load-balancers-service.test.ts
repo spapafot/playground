@@ -199,6 +199,7 @@ describe('load balancers service', () => {
   describe('updateLoadBalancerAttributes', () => {
     it('should send one UpdateLoadBalancerAttribute per attribute', async () => {
       // Arrange
+      lightsailMock.on(GetLoadBalancerCommand).resolves({ loadBalancer: activeLoadBalancer });
       lightsailMock.on(UpdateLoadBalancerAttributeCommand).resolves({});
 
       // Act
@@ -219,6 +220,58 @@ describe('load balancers service', () => {
           attributeName: 'SessionStickinessEnabled',
           attributeValue: 'false',
         },
+      ]);
+    });
+
+    it('should refuse a new cookie duration when somebody turned session persistence off', async () => {
+      // Arrange
+      lightsailMock.on(GetLoadBalancerCommand).resolves({
+        loadBalancer: {
+          ...activeLoadBalancer,
+          configurationOptions: {
+            SessionStickinessEnabled: 'false',
+            SessionStickiness_LB_CookieDurationSeconds: '500',
+          },
+        },
+      });
+
+      // Act
+      const save = updateLoadBalancerAttributes(context, 'lc-ls-net-lb', {
+        cookieDurationSeconds: 900,
+        loaded: { sessionStickinessEnabled: true, cookieDurationSeconds: 500 },
+      });
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(lightsailMock.commandCalls(UpdateLoadBalancerAttributeCommand)).toHaveLength(0);
+    });
+
+    it('should put the first attribute back when the second one is refused', async () => {
+      // Arrange
+      lightsailMock.on(GetLoadBalancerCommand).resolves({ loadBalancer: activeLoadBalancer });
+      lightsailMock.on(UpdateLoadBalancerAttributeCommand).resolves({});
+      lightsailMock
+        .on(UpdateLoadBalancerAttributeCommand, {
+          attributeName: 'SessionStickiness_LB_CookieDurationSeconds',
+        })
+        .rejects(new Error('Refused.'));
+
+      // Act
+      const save = updateLoadBalancerAttributes(context, 'lc-ls-net-lb', {
+        sessionStickinessEnabled: false,
+        cookieDurationSeconds: 600,
+      });
+
+      // Assert
+      await expect(save).rejects.toThrow('Refused.');
+      expect(
+        lightsailMock
+          .commandCalls(UpdateLoadBalancerAttributeCommand)
+          .map(({ args }) => `${args[0].input.attributeName}=${args[0].input.attributeValue}`),
+      ).toEqual([
+        'SessionStickinessEnabled=false',
+        'SessionStickiness_LB_CookieDurationSeconds=600',
+        'SessionStickinessEnabled=true',
       ]);
     });
   });

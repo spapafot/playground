@@ -15,7 +15,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { toVpcOption } from '../../ec2/components/VpcSelect';
 import { useVpcs } from '../../ec2/shared/network-queries';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { vpcPaths } from '../vpc-paths';
 import {

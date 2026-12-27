@@ -9,7 +9,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   useChangeStageDeployment,

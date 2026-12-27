@@ -19,7 +19,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { changedFields } from '../../../utils/changed-fields';
 import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { validateVpcLinkDescription, validateVpcLinkName } from './vpc-link-form-model';
 import {
   useDeleteVpcLink,

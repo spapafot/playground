@@ -2,6 +2,10 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
+import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
+import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
+import { bedrockModelArnSchema, chunkingSchema, parsingSchema } from './ingestion-settings.js';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -19,6 +23,7 @@ import {
   stopIngestionJob,
   updateKnowledgeBase,
 } from './knowledge-bases-service.js';
+import { generateResponse, retrieveChunks } from './retrieval-service.js';
 
 // Bedrock's own rules (the console's "Valid characters are a-z, A-Z, 0-9, _ and -")
 const RESOURCE_NAME_PATTERN = /^([0-9a-zA-Z][_-]?){1,100}$/;
@@ -26,10 +31,12 @@ const MAX_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_ROLE_ARN_LENGTH = 2048;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
+const MAX_VECTOR_DIMENSION = 4096;
+const VECTOR_INDEX_ARN_PATTERN =
+  /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
+const MAX_QUERY_LENGTH = 20_000;
+const MAX_SESSION_ID_LENGTH = 100;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
-const MAX_TAG_COUNT = 50;
-const MAX_TAG_KEY_LENGTH = 128;
-const MAX_TAG_VALUE_LENGTH = 256;
 
 const resourceName = z
   .string()
@@ -43,31 +50,56 @@ const roleArn = z
   .max(MAX_ROLE_ARN_LENGTH)
   .regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 
-const tags = z
-  .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
-  .refine((value) => Object.keys(value).length <= MAX_TAG_COUNT, {
-    message: `At most ${MAX_TAG_COUNT} tags`,
-  });
+const newKnowledgeBase = { name: resourceName, description, roleArn, tags: tagsSchema.optional() };
+const vectorDimension = z.number().int().min(1).max(MAX_VECTOR_DIMENSION);
 
-const createKnowledgeBaseSchema = z.object({
-  name: resourceName,
-  description,
-  roleArn,
-  tags: tags.optional(),
-});
+const vectorStoreSchema = z.discriminatedUnion('method', [
+  z.object({
+    method: z.literal('QUICK_CREATE'),
+    dimension: vectorDimension,
+    kmsKeyArn: kmsKeyArnSchema.optional(),
+  }),
+  z.object({
+    method: z.literal('EXISTING'),
+    indexArn: z.string().regex(VECTOR_INDEX_ARN_PATTERN, 'Expected the ARN of an S3 vector index'),
+  }),
+]);
 
-const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn });
+const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('MANAGED'), ...newKnowledgeBase }),
+  z.object({
+    type: z.literal('VECTOR'),
+    ...newKnowledgeBase,
+    embeddingModelArn: bedrockModelArnSchema,
+    embeddingDimensions: vectorDimension.optional(),
+    vectorStore: vectorStoreSchema,
+  }),
+]);
 
-const tagsSchema = z.object({ tags });
+/** A field that is left out stays as it is; an empty description removes it. */
+const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
 const createDataSourceSchema = z.object({
   name: resourceName,
   description,
   s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
   dataDeletionPolicy: z.enum(['DELETE', 'RETAIN']).optional(),
+  chunking: chunkingSchema.optional(),
+  parsing: parsingSchema.optional(),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
 });
 
 const startIngestionJobSchema = z.object({ description });
+
+const retrieveSchema = z.object({
+  query: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
+  settings: retrievalSettingsSchema.optional(),
+});
+
+const generateResponseSchema = retrieveSchema.extend({
+  modelArn: bedrockModelArnSchema,
+  sessionId: z.string().min(1).max(MAX_SESSION_ID_LENGTH).optional(),
+});
 
 /** Knowledge bases, their data sources and ingestion jobs (syncs). */
 export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
@@ -102,10 +134,23 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getKnowledgeBaseTags(context, c.req.param('id')) }),
   );
 
-  routes.put('/knowledge-bases/:id/tags', validate('json', tagsSchema), async (c) => {
-    await setKnowledgeBaseTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/knowledge-bases/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setKnowledgeBaseTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, 204);
   });
+
+  routes.post('/knowledge-bases/:id/retrieve', validate('json', retrieveSchema), async (c) =>
+    c.json({ chunks: await retrieveChunks(context, c.req.param('id'), c.req.valid('json')) }),
+  );
+
+  routes.post(
+    '/knowledge-bases/:id/retrieve-and-generate',
+    validate('json', generateResponseSchema),
+    async (c) =>
+      c.json({
+        response: await generateResponse(context, c.req.param('id'), c.req.valid('json')),
+      }),
+  );
 
   routes.get('/knowledge-bases/:id/data-sources', async (c) =>
     c.json({ dataSources: await listDataSources(context, c.req.param('id')) }),

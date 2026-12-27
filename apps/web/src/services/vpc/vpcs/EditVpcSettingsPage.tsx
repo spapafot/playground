@@ -12,7 +12,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
 import { NO_DHCP_OPTION_SET } from '../components/network-links';

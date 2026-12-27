@@ -44,6 +44,13 @@ export interface CopySnapshotInput {
   kmsKeyId?: string;
 }
 
+/** An engine version that a DB instance snapshot can be upgraded to. */
+export interface UpgradeTarget {
+  version: string;
+  description: string | null;
+  isMajorUpgrade: boolean;
+}
+
 export interface ExportTask {
   id: string;
   sourceArn: string;
@@ -91,6 +98,9 @@ export interface AutomatedBackup {
   backupRetentionPeriod: number | null;
   databaseCreateTime: string | null;
 }
+
+/** What names one backup: the resource ID stays after its database is gone. */
+export type AutomatedBackupRef = Pick<AutomatedBackup, 'kind' | 'resourceId'>;
 
 export interface KmsKey {
   id: string;

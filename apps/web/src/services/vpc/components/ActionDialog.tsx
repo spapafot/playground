@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { type ApiError, isUnsupported } from '../../../api/client';
 import { UNCHANGED, type Unchanged } from './changed-values';
-import { useFormFlash } from './use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 interface ActionDialogProps<Input> {
   title: string;

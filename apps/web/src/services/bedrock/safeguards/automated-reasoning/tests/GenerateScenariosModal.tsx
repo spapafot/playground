@@ -1,0 +1,199 @@
+import Alert from '@cloudscape-design/components/alert';
+import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Modal from '@cloudscape-design/components/modal';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Toggle from '@cloudscape-design/components/toggle';
+import type { UseQueryResult } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import type { ApiError } from '../../../../../api/client';
+import { DialogError } from '../../../../../components/DialogError';
+import { dialogFailure } from '../../../../../components/dialog-failure';
+import { LoadingState } from '../../../../../components/LoadingState';
+import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
+import { useNotifications } from '../../../../../shell/notifications';
+import { isBuildRunning, testResultLabel } from '../../safeguards-format';
+import { useBuildResults, useBuildWorkflow } from '../../safeguards-queries';
+import type { BuildResults, BuildWorkflow, PolicyScenario } from '../../safeguards-types';
+import { useCreatePolicyTest } from './policy-tests-queries';
+import type { PolicyTest } from './policy-tests-types';
+
+interface GenerateScenariosModalProps {
+  policyId: string;
+  /** The build that generates the scenarios, running or completed. */
+  workflowId: string;
+  tests: readonly PolicyTest[];
+  onDismiss: () => void;
+}
+
+/** What a test of the scenario checks. */
+function scenarioText({ alternateExpression, expression }: PolicyScenario): string {
+  return alternateExpression || expression;
+}
+
+function ScenarioDetails({
+  scenario,
+  definition,
+}: {
+  scenario: PolicyScenario;
+  definition: BuildResults['definition'];
+}) {
+  const [showsLogic, setShowsLogic] = useState(false);
+  const rules = scenario.ruleIds.map((ruleId) => {
+    const rule = definition?.rules.find(({ id }) => id === ruleId);
+    const text = showsLogic ? rule?.expression : rule?.alternateExpression;
+    return { ruleId, text: text ?? rule?.expression };
+  });
+  return (
+    <SpaceBetween size="m">
+      <Toggle checked={showsLogic} onChange={({ detail }) => setShowsLogic(detail.checked)}>
+        Show SMT-LIB
+      </Toggle>
+      <KeyValuePairs
+        items={[
+          {
+            label: 'Scenario',
+            value: showsLogic ? (
+              <Box variant="code">{scenario.expression}</Box>
+            ) : (
+              scenarioText(scenario)
+            ),
+          },
+          {
+            label: 'Related rules',
+            value: (
+              <ul>
+                {rules.map(({ ruleId, text }) => (
+                  <li key={ruleId}>{text ? `${ruleId}: ${text}` : ruleId}</li>
+                ))}
+              </ul>
+            ),
+          },
+          { label: 'Expected result', value: testResultLabel(scenario.expectedResult) },
+        ]}
+      />
+    </SpaceBetween>
+  );
+}
+
+/** Why there is no scenario to review yet, or at all. */
+function ScenariosProgress({
+  build,
+  results,
+}: {
+  build: UseQueryResult<BuildWorkflow, ApiError>;
+  results: UseQueryResult<BuildResults, ApiError>;
+}) {
+  const failed = build.error ? build : results;
+  if (failed.error) {
+    return (
+      <ResourceErrorAlert
+        error={failed.error}
+        resourceLabel="scenarios"
+        onRetry={() => void failed.refetch()}
+      />
+    );
+  }
+  if (results.data) {
+    return results.data.scenarios?.length
+      ? 'Every scenario of the policy is a test already.'
+      : 'The policy has no rules to generate scenarios from.';
+  }
+  if (build.data && build.data.status !== 'COMPLETED' && !isBuildRunning(build.data.status)) {
+    return <Alert type="error">The build of the scenarios did not complete.</Alert>;
+  }
+  return <LoadingState text="Generating scenarios" />;
+}
+
+/**
+ * "Generate scenarios", built without a capture: the scenarios of a GENERATE_POLICY_SCENARIOS
+ * build, one after the other. Mount it only while it is open.
+ */
+export function GenerateScenariosModal({
+  policyId,
+  workflowId,
+  tests,
+  onDismiss,
+}: GenerateScenariosModalProps) {
+  const { notify } = useNotifications();
+  const build = useBuildWorkflow(policyId, workflowId);
+  const results = useBuildResults(policyId, workflowId, build.data?.status === 'COMPLETED');
+  const createTest = useCreatePolicyTest(policyId);
+  const [position, setPosition] = useState(0);
+  // A saved scenario leaves the list, so the next one moves up to its position
+  const unsaved = (results.data?.scenarios ?? []).filter(
+    (candidate) => !tests.some((test) => test.output === scenarioText(candidate)),
+  );
+  const scenario = unsaved[position % Math.max(unsaved.length, 1)];
+  const failure = dialogFailure(createTest.error, 'Failed to create the test');
+
+  function save(shown: PolicyScenario, onSaved?: () => void): void {
+    createTest.mutate(
+      { output: scenarioText(shown), expectedResult: shown.expectedResult },
+      {
+        onSuccess: ({ id }) => {
+          notify({ type: 'success', content: `Test ${id} created.` });
+          onSaved?.();
+        },
+      },
+    );
+  }
+
+  function showNext(): void {
+    createTest.reset();
+    setPosition((current) => (current + 1) % unsaved.length);
+  }
+
+  return (
+    <Modal
+      visible
+      size="large"
+      header="Generate scenarios"
+      closeAriaLabel="Close dialog"
+      onDismiss={onDismiss}
+      footer={
+        <Box float="right">
+          <SpaceBetween direction="horizontal" size="xs">
+            <Button variant="link" onClick={onDismiss}>
+              Cancel
+            </Button>
+            {scenario && (
+              <Button disabled={createTest.isPending || unsaved.length < 2} onClick={showNext}>
+                Regenerate scenario
+              </Button>
+            )}
+            {scenario && (
+              <Button loading={createTest.isPending} onClick={() => save(scenario)}>
+                Save and add another
+              </Button>
+            )}
+            {scenario && (
+              <Button
+                variant="primary"
+                disabled={createTest.isPending}
+                onClick={() => save(scenario, onDismiss)}
+              >
+                Save and close
+              </Button>
+            )}
+          </SpaceBetween>
+        </Box>
+      }
+    >
+      {scenario ? (
+        <SpaceBetween size="l">
+          <Box>
+            Save the scenario as a test if it can happen. If it can&apos;t, a rule of the policy is
+            wrong or missing.
+          </Box>
+          <ScenarioDetails scenario={scenario} definition={results.data?.definition ?? null} />
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
+      ) : (
+        <ScenariosProgress build={build} results={results} />
+      )}
+    </Modal>
+  );
+}

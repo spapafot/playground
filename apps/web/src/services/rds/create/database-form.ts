@@ -1,3 +1,4 @@
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { type TagDraft, validateTags } from '../../../utils/tags';
 import { isAuroraEngine } from '../rds-format';
 import type { DbCluster, DbInstance, EngineVersion, ServedEngine } from '../rds-types';
@@ -564,6 +565,24 @@ export function validateDatabaseForm(form: DatabaseForm, scope: ValidationScope)
     if (tagErrors.some(Boolean)) errors.tags = tagErrors;
   }
   return errors;
+}
+
+/** The errors of Modify, without those about stored settings that the user left alone. */
+export function modifyErrors(
+  initial: DatabaseForm,
+  form: DatabaseForm,
+  scope: ValidationScope,
+): FormErrors {
+  return errorsOfChanges(validateDatabaseForm(form, scope), form, initial, {
+    confirmPassword: ['password', 'confirmPassword', 'changePassword'],
+    password: ['password', 'changePassword'],
+    minCapacity: ['minCapacity', 'maxCapacity'],
+    iops: ['iops', 'storageType', 'allocatedStorage'],
+    throughput: ['throughput', 'iops', 'storageType', 'allocatedStorage'],
+    allocatedStorage: ['allocatedStorage', 'storageType'],
+    maxAllocatedStorage: ['maxAllocatedStorage', 'allocatedStorage', 'storageAutoscaling'],
+    restoreTime: [],
+  });
 }
 
 export function hasErrors(errors: FormErrors): boolean {

@@ -29,8 +29,8 @@ interface StorageFieldsProps extends FieldProps {
   /** The storage types the chosen class offers, in the catalog's order. */
   storageTypes: string[];
   limits: StorageLimits | null;
-  /** Modify cannot turn autoscaling off for a type that does not support it; others can. */
-  showAutoscaling?: boolean;
+  /** For Modify: the emulator refuses to turn the autoscaling of a DB instance off. */
+  keepsAutoscaling?: boolean;
 }
 
 const PREFERRED_STORAGE_TYPE = 'gp3';
@@ -50,7 +50,7 @@ export function StorageFields({
   errors,
   storageTypes,
   limits,
-  showAutoscaling = true,
+  keepsAutoscaling = false,
 }: StorageFieldsProps) {
   const options = storageTypes.map(storageTypeOption);
 
@@ -148,7 +148,7 @@ export function StorageFields({
           workload and instance type.
         </Alert>
       )}
-      {showAutoscaling && limits?.supportsStorageAutoscaling !== false && (
+      {limits?.supportsStorageAutoscaling !== false && (
         <ExpandableSection headerText="Additional storage configuration" defaultExpanded>
           <SpaceBetween size="l">
             <FormField
@@ -158,7 +158,12 @@ export function StorageFields({
             >
               <Checkbox
                 checked={form.storageAutoscaling}
-                description="Enabling this feature will allow the storage to increase after the specified threshold is exceeded."
+                disabled={keepsAutoscaling}
+                description={
+                  keepsAutoscaling
+                    ? 'The emulator cannot turn storage autoscaling off again.'
+                    : 'Enabling this feature will allow the storage to increase after the specified threshold is exceeded.'
+                }
                 onChange={({ detail }) => update({ storageAutoscaling: detail.checked })}
               >
                 Enable storage autoscaling

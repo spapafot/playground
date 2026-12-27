@@ -1,6 +1,7 @@
 // Browser smoke test for the Amplify app settings: Hosting, Monitoring and App settings pages.
 // Needs the API, the web dev server and the emulator. Steps: a 301 rule on Manage redirects,
 // Edit custom headers, a branch password that makes the site answer 401 with a Basic challenge,
+// Add firewall with a blocked country, then the same protection turned off and the firewall removed,
 // Create alarm with a new SNS topic and its deletion, and Delete app with its toast on All apps.
 // Every app it makes is named lc-amp-* and deleted at the end, with the alarms and topics it made.
 // Usage: node scripts/smoke/amplify-hosting.mjs [screenshot directory]
@@ -235,6 +236,39 @@ async function protectBranch(page, appId, siteUrl) {
 }
 
 /** Create alarm with a new SNS topic, then delete the alarm from the list. */
+async function addAndEditFirewall(page, appId) {
+  await openPage(
+    page,
+    `${BASE_URL}/amplify/apps/${appId}/firewall/add`,
+    page.getByRole('heading', { name: 'Add firewall', level: 1 }),
+  );
+  const countrySwitch = page.getByRole('switch', { name: 'Enable country protection' });
+  // The input itself is hidden under its track
+  await countrySwitch.check({ force: true });
+  await page.getByRole('combobox', { name: 'Countries' }).fill('Germany');
+  await page.getByRole('option', { name: 'Germany (DE)' }).click();
+  await screenshot(page, 'add-firewall');
+  await page.getByRole('button', { name: 'Add firewall' }).click();
+  await expectToast(page, 'Successfully added firewall.');
+  await page.getByText('Enabled - Block Germany').waitFor();
+  await screenshot(page, 'firewall');
+
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { name: 'Edit firewall', level: 1 }).waitFor();
+  await countrySwitch.uncheck({ force: true });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expectToast(page, 'Successfully updated firewall.');
+  await page.getByText('Enabled - Block Germany').waitFor({ state: 'detached' });
+  log('The firewall blocked a country, and its protection was turned off again');
+
+  await page.getByRole('button', { name: 'Remove firewall' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove firewall?' });
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expectToast(page, 'Successfully removed firewall.');
+  await page.getByText('Not enabled', { exact: true }).waitFor();
+  log('Remove firewall took it away');
+}
+
 async function createAndDeleteAlarm(page, appId) {
   const alarmName = `lc-amp-alarm-${suffix}`;
   createdAlarms.push({ appId, alarmName });
@@ -306,6 +340,7 @@ async function runSteps(page) {
   await editRewriteRule(page, app.appId, siteUrl);
   await editCustomHeaders(page, app.appId);
   await protectBranch(page, app.appId, siteUrl);
+  await addAndEditFirewall(page, app.appId);
   await createAndDeleteAlarm(page, app.appId);
   await deleteApp(page, app);
 }

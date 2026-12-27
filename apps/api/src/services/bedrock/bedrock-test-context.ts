@@ -6,6 +6,7 @@ import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { S3Client } from '@aws-sdk/client-s3';
+import { S3VectorsClient } from '@aws-sdk/client-s3vectors';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { BedrockContext } from './bedrock-context.js';
@@ -28,6 +29,7 @@ export function createTestBedrockContext(): BedrockContext {
   const dataAutomation = new BedrockDataAutomationClient(TEST_CLIENT_CONFIG);
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const s3 = new S3Client({ ...TEST_CLIENT_CONFIG, forcePathStyle: true });
+  const s3Vectors = new S3VectorsClient(TEST_CLIENT_CONFIG);
   const logs = new CloudWatchLogsClient(TEST_CLIENT_CONFIG);
   return {
     bedrock: () => bedrock,
@@ -37,6 +39,7 @@ export function createTestBedrockContext(): BedrockContext {
     dataAutomation: () => dataAutomation,
     iam: () => iam,
     s3: () => s3,
+    s3Vectors: () => s3Vectors,
     logs: () => logs,
   };
 }

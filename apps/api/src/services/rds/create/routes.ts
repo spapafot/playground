@@ -19,6 +19,7 @@ import {
   createDbCluster,
   createDbInstance,
   createReadReplica,
+  migrateInstanceSnapshot,
   modifyDbCluster,
   modifyDbInstance,
   restoreClusterFromSnapshot,
@@ -133,13 +134,15 @@ const createInstanceSchema = z.object({
   monitoring: monitoringSchema.optional(),
 });
 
+const CAPACITY_RANGE_MESSAGE = 'Minimum capacity must be less than or equal to maximum capacity';
+
 const scalingSchema = z
   .object({
     minCapacity: z.number().min(0).max(MAX_ACU),
     maxCapacity: z.number().min(1).max(MAX_ACU),
   })
   .refine((scaling) => scaling.minCapacity <= scaling.maxCapacity, {
-    message: 'Minimum capacity must be less than or equal to maximum capacity',
+    message: CAPACITY_RANGE_MESSAGE,
   });
 
 const clusterInstanceSchema = z.object({
@@ -192,6 +195,48 @@ const logExportsChangeSchema = z.object({
   disable: z.array(z.string().min(1)),
 });
 
+const modifyScalingSchema = z
+  .object({
+    minCapacity: z.number().min(0).max(MAX_ACU).optional(),
+    maxCapacity: z.number().min(1).max(MAX_ACU).optional(),
+  })
+  .refine(({ minCapacity = 0, maxCapacity = MAX_ACU }) => minCapacity <= maxCapacity, {
+    message: CAPACITY_RANGE_MESSAGE,
+  });
+
+const loadedCommonFields = {
+  vpcSecurityGroupIds: z.array(z.string()).optional(),
+  monitoring: z
+    .object({
+      databaseInsightsMode: z.string().nullable(),
+      performanceInsightsEnabled: z.boolean(),
+      performanceInsightsRetentionPeriod: z.number().nullable(),
+    })
+    .optional(),
+  hasBackups: z.boolean().optional(),
+  hasManagedPassword: z.boolean().optional(),
+};
+
+const loadedInstanceSchema = z.object({
+  ...loadedCommonFields,
+  storage: z
+    .object({
+      storageType: z.string().nullable(),
+      allocatedStorage: z.number().nullable(),
+      iops: z.number().nullable(),
+      storageThroughput: z.number().nullable(),
+      maxAllocatedStorage: z.number().nullable(),
+    })
+    .optional(),
+});
+
+const loadedClusterSchema = z.object({
+  ...loadedCommonFields,
+  capacity: z
+    .object({ minCapacity: z.number().nullable(), maxCapacity: z.number().nullable() })
+    .nullish(),
+});
+
 const modifyCommonFields = {
   applyImmediately: z.boolean(),
   newId: identifier.optional(),
@@ -212,6 +257,7 @@ const modifyCommonFields = {
 
 const modifyInstanceSchema = z.object({
   ...modifyCommonFields,
+  loaded: loadedInstanceSchema.optional(),
   instanceClass: z.string().startsWith('db.').optional(),
   multiAZ: z.boolean().optional(),
   storageType: z.string().min(1).optional(),
@@ -229,8 +275,9 @@ const modifyInstanceSchema = z.object({
 
 const modifyClusterSchema = z.object({
   ...modifyCommonFields,
+  loaded: loadedClusterSchema.optional(),
   storageType: z.enum(AURORA_STORAGE_TYPES).optional(),
-  serverlessV2Scaling: scalingSchema.optional(),
+  serverlessV2Scaling: modifyScalingSchema.optional(),
   enableHttpEndpoint: z.boolean().optional(),
   clusterParameterGroupName: z.string().min(1).optional(),
 });
@@ -254,6 +301,14 @@ const restoreClusterSchema = z.object({
   ...clusterFields,
   ...restoreTimeField,
   id: identifier,
+});
+
+const migrateSnapshotSchema = z.object({
+  ...clusterFields,
+  id: identifier,
+  engineVersion: z.string().min(1),
+  /** Left out, the cluster keeps the encryption of the snapshot. */
+  kmsKeyId: z.string().min(1).optional(),
 });
 
 const familyQuerySchema = z.object({ family: z.string().min(1) });
@@ -352,6 +407,10 @@ export const createCreateRoutes: RdsAreaRoutes = (context) => {
       },
       201,
     ),
+  );
+
+  routes.post('/db-snapshots/:id/migrate', validate('json', migrateSnapshotSchema), async (c) =>
+    c.json(await migrateInstanceSnapshot(context, c.req.param('id'), c.req.valid('json')), 201),
   );
 
   routes.post(

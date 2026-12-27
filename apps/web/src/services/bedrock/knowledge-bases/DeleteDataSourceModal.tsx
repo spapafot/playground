@@ -1,14 +1,24 @@
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteDataSource } from './knowledge-bases-queries';
+import type { DataSource } from './knowledge-bases-types';
 
 const CONFIRMATION_TEXT = 'delete';
+const MANAGED_CONNECTOR_TYPE = 'MANAGED_KNOWLEDGE_BASE_CONNECTOR';
 
 interface DeleteDataSourceModalProps {
   knowledgeBaseId: string;
-  dataSource: { id: string; name: string };
+  dataSource: Pick<DataSource, 'id' | 'name' | 'type' | 'dataDeletionPolicy'>;
   onDismiss: () => void;
   onDeleted: () => void;
+}
+
+/** Only a vector store keeps content: the emulator deletes that of a managed connector anyway. */
+function keepsContent({
+  type,
+  dataDeletionPolicy,
+}: DeleteDataSourceModalProps['dataSource']): boolean {
+  return dataDeletionPolicy === 'RETAIN' && type !== MANAGED_CONNECTOR_TYPE;
 }
 
 /** Built without a capture. Mount it only while it is open. */
@@ -47,8 +57,10 @@ export function DeleteDataSourceModal({
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      Deleting the data source also deletes its sync history and the content it added to the
-      Knowledge Base. You can&apos;t undo this action.
+      {keepsContent(dataSource)
+        ? 'Deleting the data source also deletes its sync history. Its data deletion policy is Retain: the content that it added stays in the vector store, and the Knowledge Base still finds it.'
+        : 'Deleting the data source also deletes its sync history and the content that it added to the Knowledge Base.'}{' '}
+      You can&apos;t undo this action.
     </TypedConfirmationModal>
   );
 }

@@ -3,7 +3,15 @@ import type userEvent from '@testing-library/user-event';
 
 import type { SubnetSummary } from '../../ec2/shared/ec2-shared-types';
 import type { EngineVersion } from '../rds-types';
-import type { OptionGroup, Parameter, ParameterGroup, SubnetGroup } from './groups-types';
+import type {
+  AvailableOption,
+  OptionGroup,
+  OptionGroupOption,
+  OptionSetting,
+  Parameter,
+  ParameterGroup,
+  SubnetGroup,
+} from './groups-types';
 
 export const VPC_ID = 'vpc-00000000000000001';
 export const SUBNET_A = 'subnet-00000000000000007';
@@ -111,17 +119,93 @@ export function createOptionGroup(name: string, overrides: Partial<OptionGroup> 
   };
 }
 
-export const AUDIT_OPTION: OptionGroup['options'][number] = {
+function createSetting(
+  name: string,
+  value: string,
+  overrides: Partial<OptionSetting> = {},
+): OptionSetting {
+  return {
+    name,
+    value,
+    defaultValue: value,
+    description: null,
+    allowedValues: null,
+    isModifiable: true,
+    isCollection: false,
+    ...overrides,
+  };
+}
+
+const AUDIT_SETTINGS: OptionSetting[] = [
+  createSetting('SERVER_AUDIT', 'FORCE_PLUS_PERMANENT', { isModifiable: false }),
+  createSetting('SERVER_AUDIT_EVENTS', 'CONNECT,QUERY', {
+    allowedValues: 'CONNECT,QUERY,QUERY_DDL',
+    isCollection: true,
+  }),
+  createSetting('SERVER_AUDIT_FILE_ROTATIONS', '9', { allowedValues: '0-100' }),
+  createSetting('SERVER_AUDIT_EXCL_USERS', ''),
+];
+const MEMCACHED_SETTINGS: OptionSetting[] = [
+  createSetting('INNODB_API_ENABLE_MDL', '0', { allowedValues: '0,1' }),
+];
+
+/** The options that RDS has for MySQL. */
+export const AVAILABLE_OPTIONS: AvailableOption[] = [
+  {
+    name: 'MARIADB_AUDIT_PLUGIN',
+    description: 'MariaDB Audit Plugin',
+    persistent: false,
+    permanent: false,
+    requiresPort: false,
+    defaultPort: null,
+    settings: AUDIT_SETTINGS,
+  },
+  {
+    name: 'MEMCACHED',
+    description: 'Memcached interface to InnoDB',
+    persistent: false,
+    permanent: false,
+    requiresPort: true,
+    defaultPort: 11211,
+    settings: MEMCACHED_SETTINGS,
+  },
+];
+
+export const AUDIT_OPTION: OptionGroupOption = {
   name: 'MARIADB_AUDIT_PLUGIN',
   description: 'MariaDB Audit Plugin',
   persistent: false,
   permanent: false,
   port: null,
+  securityGroupIds: [],
   version: null,
-  settings: [
-    { name: 'SERVER_AUDIT_EVENTS', value: 'CONNECT,QUERY', description: null, isModifiable: true },
-  ],
+  settings: AUDIT_SETTINGS,
 };
+
+export const MEMCACHED_OPTION: OptionGroupOption = {
+  name: 'MEMCACHED',
+  description: 'Memcached interface to InnoDB',
+  persistent: false,
+  permanent: false,
+  port: 11211,
+  securityGroupIds: ['sg-00000000000000013'],
+  version: null,
+  settings: MEMCACHED_SETTINGS,
+};
+
+/** The option with other stored values. */
+export function withSettings(
+  option: OptionGroupOption,
+  values: Record<string, string>,
+): OptionGroupOption {
+  return {
+    ...option,
+    settings: option.settings.map((setting) => ({
+      ...setting,
+      value: values[setting.name] ?? setting.value,
+    })),
+  };
+}
 
 export function engineVersion(
   engine: string,

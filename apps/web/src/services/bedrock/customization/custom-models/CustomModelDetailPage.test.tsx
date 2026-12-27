@@ -39,7 +39,7 @@ describe('CustomModelDetailPage', () => {
     expect(screen.queryByRole('button', { name: /playground/i })).toBeNull();
   });
 
-  it('should delete the model and return to the Models tab', async () => {
+  it('should delete the model and return to the list', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -47,6 +47,8 @@ describe('CustomModelDetailPage', () => {
       [API.model(MODEL_ARN)]: { body: { customModel: createCustomModel() } },
       [`DELETE ${API.model(MODEL_ARN)}`]: { status: 204 },
       [API.models]: { body: { customModels: [] } },
+      [API.jobs]: { body: { jobs: [] } },
+      [API.copyJobs]: { body: { copyJobs: [] } },
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('button', { name: 'Delete' }));
@@ -58,7 +60,7 @@ describe('CustomModelDetailPage', () => {
 
     // Assert
     expect(await screen.findByText('Custom model lc-model deleted.')).toBeVisible();
-    expect(await screen.findByText('No custom models')).toBeVisible();
+    expect(await screen.findByText('No models')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'DELETE', API.model(MODEL_ARN))).toHaveLength(1);
   });
 
@@ -78,5 +80,32 @@ describe('CustomModelDetailPage', () => {
     // Assert
     expect(await screen.findByText('Custom model not found')).toBeVisible();
     expect(screen.getByText(/000007aa1nj0 does not exist in the emulator/)).toBeVisible();
+  });
+
+  it('should name the source of a copy instead of a job and its data', async () => {
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.model(MODEL_ARN)]: {
+        body: {
+          customModel: createCustomModel({
+            name: 'lc-copy',
+            customizationType: 'IMPORTED',
+            copiedFromArn: `${MODEL_ARN}x`,
+            jobArn: null,
+            jobName: null,
+          }),
+        },
+      },
+    });
+
+    renderApp(PAGE);
+
+    expect(await screen.findByRole('link', { name: '000007aa1nj0x' })).toHaveAttribute(
+      'href',
+      `/bedrock/custom-models/models/${encodeURIComponent(`${MODEL_ARN}x`)}`,
+    );
+    expect(screen.getByText('Copied from')).toBeInTheDocument();
+    expect(screen.queryByText('Hyperparameters')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeVisible();
   });
 });

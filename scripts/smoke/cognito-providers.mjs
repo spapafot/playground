@@ -18,6 +18,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -180,11 +181,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, start) {
-  const title = await page.title();
-  if (!title.startsWith(start)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function confirmDelete(page, dialogName) {
   const dialog = page.getByRole('dialog', { name: dialogName });
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -241,7 +237,7 @@ async function providersList(page) {
     poolPage('authentication/social-and-custom-providers'),
     page.getByRole('heading', { level: 1, name: 'Social and custom providers' }),
   );
-  await expectTitle(page, `Social and external providers | ${poolId}`);
+  await expectTitle(page, `Social and external providers | ${names.pool}`);
   await page.getByText('No identity providers', { exact: true }).waitFor();
   await screenshot(page, 'providers-empty');
   await page.getByRole('button', { name: 'View signing certificate' }).click();
@@ -296,7 +292,7 @@ async function editProviders(page) {
   log('Google details and edit');
   await page.getByRole('link', { name: 'Google', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: /Google/ }).waitFor();
-  await expectTitle(page, `Google | ${poolId}`);
+  await expectTitle(page, `Google | ${names.pool}`);
   await page.getByText('********').waitFor();
   await page.getByRole('rowheader', { name: 'username' }).waitFor();
   await screenshot(page, 'google-details');
@@ -358,7 +354,7 @@ async function lambdaTriggers(page) {
     poolPage('authentication/extensions'),
     page.getByRole('heading', { level: 1, name: /Extensions/ }),
   );
-  await expectTitle(page, `Extensions | ${poolId}`);
+  await expectTitle(page, `Extensions | ${names.pool}`);
   await page.getByText('No Lambda triggers', { exact: true }).waitFor();
   await screenshot(page, 'extensions-empty');
 

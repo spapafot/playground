@@ -1,12 +1,23 @@
+import {
+  GetModelInvocationLoggingConfigurationCommand,
+  PutModelInvocationLoggingConfigurationCommand,
+} from '@aws-sdk/client-bedrock';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   CustomizationJobDto,
   CustomizationJobSummaryDto,
   CustomModelDto,
   CustomModelSummaryDto,
 } from './custom-models-service.js';
+import type { DataRetentionDto } from './data-retention-service.js';
 import type { InvocationLoggingDto, LogGroupDto } from './invocation-logging-service.js';
+import type { ModelCopyJobDto } from './model-copy-service.js';
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
@@ -64,6 +75,7 @@ describeLive('Bedrock customization (live)', () => {
 
   async function createJob(overrides: Record<string, unknown> = {}) {
     return send('/bedrock/customization-jobs', 'POST', {
+      customizationType: 'FINE_TUNING',
       jobName: uniqueName('lc-bedrock-customization-job'),
       customModelName: uniqueName('lc-bedrock-customization-model'),
       baseModelIdentifier: BASE_MODEL_ID,
@@ -81,6 +93,18 @@ describeLive('Bedrock customization (live)', () => {
       expect(response.status).toBe(200);
       const { job } = response.body as { job: CustomizationJobDto };
       if (FINAL_JOB_STATUSES.has(job.status ?? '') || Date.now() > deadline) return job;
+      await sleep(POLL_INTERVAL_MS);
+    }
+  }
+
+  async function waitForCopyJob(arn: string): Promise<ModelCopyJobDto | undefined> {
+    const deadline = Date.now() + JOB_TIMEOUT_MS;
+    for (;;) {
+      const { body } = await send('/bedrock/model-copy-jobs');
+      const job = (body as { copyJobs: ModelCopyJobDto[] }).copyJobs.find(
+        (candidate) => candidate.arn === arn,
+      );
+      if (FINAL_JOB_STATUSES.has(job?.status ?? '') || Date.now() > deadline) return job;
       await sleep(POLL_INTERVAL_MS);
     }
   }
@@ -172,6 +196,143 @@ describeLive('Bedrock customization (live)', () => {
   );
 
   it(
+    'should keep the key and the network of a job, and the key on its model',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName('lc-br-customization'));
+      try {
+        const { vpcs } = (await send('/ec2/network/vpcs')).body as { vpcs: { vpcId: string }[] };
+        const { subnets } = (await send('/ec2/network/subnets')).body as {
+          subnets: { subnetId: string; vpcId: string }[];
+        };
+        const { securityGroups } = (await send('/ec2/network/security-groups')).body as {
+          securityGroups: { groupId: string; vpcId: string }[];
+        };
+        const vpcId = vpcs[0]?.vpcId;
+        const vpc = {
+          subnetIds: subnets.filter((subnet) => subnet.vpcId === vpcId).map((s) => s.subnetId),
+          securityGroupIds: securityGroups
+            .filter((group) => group.vpcId === vpcId)
+            .slice(0, 1)
+            .map((group) => group.groupId),
+        };
+        const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+
+        // Act
+        const created = await createJob({ kmsKeyArn, vpc });
+        expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+        const { job } = created.body as { job: CustomizationJobDto };
+        const modelArn = (await waitForJob(job.arn)).customModelArn ?? '';
+        createdModelArns.push(modelArn);
+
+        // Assert
+        expect(job).toMatchObject({ kmsKeyArn, vpc });
+        const model = await send(modelPath(modelArn));
+        expect((model.body as { customModel: CustomModelDto }).customModel.kmsKeyArn).toBe(
+          kmsKeyArn,
+        );
+      } finally {
+        await deleteLiveKmsKey(app, keyId);
+      }
+    },
+    JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it.each([
+    [
+      'a dataset',
+      { s3Uri: 's3://lc-br-logs/prompts.jsonl' },
+      { trainingDataS3Uri: 's3://lc-br-logs/prompts.jsonl', invocationLogs: null },
+    ],
+    [
+      'invocation logs',
+      {
+        invocationLogs: {
+          s3Uri: 's3://lc-br-logs/logs/',
+          usesResponses: true,
+          metadataFilters: [
+            { key: 'department', condition: 'equals', value: 'HR' },
+            { key: 'team', condition: 'notEquals', value: 'lab' },
+          ],
+        },
+      },
+      {
+        trainingDataS3Uri: null,
+        invocationLogs: {
+          s3Uri: 's3://lc-br-logs/logs/',
+          usesResponses: true,
+          matchesAnyFilter: false,
+          metadataFilters: [
+            { key: 'department', condition: 'equals', value: 'HR' },
+            { key: 'team', condition: 'notEquals', value: 'lab' },
+          ],
+        },
+      },
+    ],
+  ])(
+    'should distill a model from %s and keep its teacher',
+    async (_source, trainingData, expected) => {
+      const teacherModelIdentifier = 'amazon.nova-pro-v1:0';
+
+      const created = await createJob({
+        customizationType: 'DISTILLATION',
+        teacherModelIdentifier,
+        maxResponseLength: 2048,
+        trainingData,
+      });
+
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const finished = await waitForJob((created.body as { job: CustomizationJobDto }).job.arn);
+      createdModelArns.push(finished.customModelArn ?? '');
+      expect(finished).toMatchObject({
+        status: 'Completed',
+        customizationType: 'DISTILLATION',
+        distillation: { teacherModelIdentifier, maxResponseLength: 2048 },
+        ...expected,
+      });
+      const model = await send(modelPath(finished.customModelArn ?? ''));
+      expect((model.body as { customModel: CustomModelDto }).customModel).toMatchObject({
+        customizationType: 'DISTILLATION',
+        distillation: { teacherModelIdentifier },
+        ...expected,
+      });
+    },
+    JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it(
+    'should copy a custom model, name its source and keep the copy when the source is deleted',
+    async () => {
+      // Arrange
+      const created = await createJob();
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const { arn: jobArn } = (created.body as { job: CustomizationJobDto }).job;
+      const sourceArn = (await waitForJob(jobArn)).customModelArn ?? '';
+      createdModelArns.push(sourceArn);
+      const targetModelName = uniqueName('lc-bedrock-customization-copy');
+
+      // Act
+      const copy = await send(`${modelPath(sourceArn)}/copy`, 'POST', { targetModelName });
+      expect(copy.status, JSON.stringify(copy.body)).toBe(HTTP_CREATED);
+      const { copyJob } = copy.body as { copyJob: ModelCopyJobDto };
+      createdModelArns.push(copyJob.targetModelArn ?? '');
+      const finished = await waitForCopyJob(copyJob.arn);
+
+      // Assert
+      expect(finished).toMatchObject({ status: 'Completed', sourceModelArn: sourceArn });
+      expect((await send(modelPath(sourceArn), 'DELETE')).status).toBe(HTTP_NO_CONTENT);
+      const model = await send(modelPath(copyJob.targetModelArn ?? ''));
+      expect((model.body as { customModel: CustomModelDto }).customModel).toMatchObject({
+        name: targetModelName,
+        baseModelId: BASE_MODEL_ID,
+        copiedFromArn: sourceArn,
+        jobArn: null,
+      });
+    },
+    JOB_TIMEOUT_MS * 2,
+  );
+
+  it(
     'should answer 409 for a job name in use and 400 for stopping a finished job',
     async () => {
       // Arrange
@@ -205,6 +366,27 @@ describeLive('Bedrock customization (live)', () => {
     expect(response.status).toBe(HTTP_BAD_REQUEST);
   });
 
+  it('should save and read every data retention mode of the account', async () => {
+    // Arrange: one setting for the whole account, so put back what was there
+    const read = async () =>
+      ((await send('/bedrock/data-retention')).body as { dataRetention: DataRetentionDto })
+        .dataRetention.mode;
+    const before = await read();
+
+    // Act
+    const modes: (string | null)[] = [];
+    for (const mode of ['inherit', 'provider_data_share', 'aws_review', 'none', 'default']) {
+      const saved = await send('/bedrock/data-retention', 'PUT', { mode });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_NO_CONTENT);
+      modes.push(await read());
+    }
+    await send('/bedrock/data-retention', 'PUT', { mode: before });
+
+    // Assert
+    expect(modes).toEqual(['inherit', 'provider_data_share', 'aws_review', 'none', 'default']);
+    expect(await read()).toBe(before);
+  });
+
   it('should save, read and turn off model invocation logging', async () => {
     // Arrange
     const logGroups = (await send('/bedrock/invocation-logging/log-groups')).body as {
@@ -230,5 +412,51 @@ describeLive('Bedrock customization (live)', () => {
     expect(missingGroup.status).toBe(HTTP_BAD_REQUEST);
     expect((await send('/bedrock/invocation-logging', 'DELETE')).status).toBe(HTTP_NO_CONTENT);
     expect((await send('/bedrock/invocation-logging')).body).toEqual({ loggingConfig: null });
+  });
+
+  it('should keep the prefix and the data types that the form was not opened with', async () => {
+    // Arrange
+    const { bedrock } = createLiveBedrockContext();
+    const opened: InvocationLoggingDto = {
+      s3Uri: `s3://${bucketName}/invocations/`,
+      cloudWatch: null,
+      dataTypes: { text: true, image: false, embedding: false, video: false, audio: false },
+    };
+    await bedrock().send(
+      new PutModelInvocationLoggingConfigurationCommand({
+        loggingConfig: {
+          s3Config: { bucketName, keyPrefix: 'invocations/' },
+          textDataDeliveryEnabled: true,
+          imageDataDeliveryEnabled: false,
+          embeddingDataDeliveryEnabled: false,
+          videoDataDeliveryEnabled: false,
+          audioDataDeliveryEnabled: true,
+        },
+      }),
+    );
+
+    // Act
+    const saved = await send('/bedrock/invocation-logging', 'PUT', {
+      ...opened,
+      dataTypes: { ...opened.dataTypes, image: true },
+      loaded: opened,
+    });
+    const { loggingConfig } = await bedrock().send(
+      new GetModelInvocationLoggingConfigurationCommand({}),
+    );
+    await send('/bedrock/invocation-logging', 'DELETE');
+    const stale = await send('/bedrock/invocation-logging', 'PUT', { ...opened, loaded: opened });
+    const second = await send('/bedrock/invocation-logging', 'PUT', { ...opened, loaded: null });
+
+    // Assert
+    expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_NO_CONTENT);
+    expect(loggingConfig?.s3Config).toEqual({ bucketName, keyPrefix: 'invocations/' });
+    expect(loggingConfig).toMatchObject({
+      textDataDeliveryEnabled: true,
+      imageDataDeliveryEnabled: true,
+      audioDataDeliveryEnabled: true,
+    });
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(second.status).toBe(HTTP_NO_CONTENT);
   });
 });

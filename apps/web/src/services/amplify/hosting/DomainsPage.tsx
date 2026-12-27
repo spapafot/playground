@@ -12,6 +12,9 @@ import {
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
+import { useEditForm } from '../../../api/use-edit-form';
+import { isSameValue } from '../../../utils/changed-fields';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
 import type { AmplifyApp } from '../amplify-types';
@@ -19,6 +22,7 @@ import {
   AmplifyDialog,
   AmplifyTable,
   CardField,
+  ChangedElsewhereWarning,
   ErrorState,
   HEADING_FONT_SIZE,
   Icon,
@@ -31,13 +35,20 @@ import {
 import { productionBranchOf } from '../overview/production-branch';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import {
+  describeSubDomainSave,
   DOMAINS_DESCRIPTION,
   domainStatusLabel,
   domainStatusTone,
+  reapplySubDomains,
+  subDomainDrafts,
   subDomainInputs,
-  type SubDomainDraft,
 } from './domain-model';
-import { useCustomDomains, useDeleteDomain, useUpdateDomain } from './hosting-queries';
+import {
+  hostingQueryKeys,
+  useCustomDomains,
+  useDeleteDomain,
+  useUpdateDomain,
+} from './hosting-queries';
 import type { CustomDomain } from './hosting-types';
 import { SubDomainRows, subDomainRowsValid } from './SubDomainRows';
 
@@ -165,7 +176,7 @@ function CustomDomainCards({ app }: { app: AmplifyApp }) {
   const appId = app.appId;
   const domains = useCustomDomains(appId);
   const [toDelete, setToDelete] = useState<string | null>(null);
-  const [toManage, setToManage] = useState<CustomDomain | null>(null);
+  const [toManage, setToManage] = useState<string | null>(null);
   if (domains.isPending) {
     return <LoadingState text="Loading domains" />;
   }
@@ -200,14 +211,19 @@ function CustomDomainCards({ app }: { app: AmplifyApp }) {
                 </MenuButton>
               }
             >
-              <MenuItem onClick={() => setToManage(domain)}>Manage subdomains</MenuItem>
+              <MenuItem onClick={() => setToManage(domain.domainName)}>Manage subdomains</MenuItem>
               <MenuItem onClick={() => setToDelete(domain.domainName)}>Delete domain</MenuItem>
             </Menu>
           }
         />
       ))}
       {toManage && (
-        <ManageSubdomainsDialog app={app} domain={toManage} onClose={() => setToManage(null)} />
+        <ManageSubdomainsDialog
+          app={app}
+          domainName={toManage}
+          openedWith={domains.data}
+          onClose={() => setToManage(null)}
+        />
       )}
       <DeleteDomainDialog appId={appId} domainName={toDelete} onClose={() => setToDelete(null)} />
     </>
@@ -224,7 +240,9 @@ function domainRows(domain: CustomDomain): DomainRow[] {
 
 interface ManageSubdomainsDialogProps {
   app: AmplifyApp;
-  domain: CustomDomain;
+  domainName: string;
+  /** The domains of the app when the dialog opened. */
+  openedWith: CustomDomain[];
   onClose: () => void;
 }
 
@@ -233,33 +251,57 @@ interface ManageSubdomainsDialogProps {
  * UpdateDomainAssociation, which the emulator does not implement yet: the dialog then shows the
  * unsupported state, and works as soon as the emulator does.
  */
-function ManageSubdomainsDialog({ app, domain, onClose }: ManageSubdomainsDialogProps) {
+function ManageSubdomainsDialog({
+  app,
+  domainName,
+  openedWith,
+  onClose,
+}: ManageSubdomainsDialogProps) {
   const toast = useAmplifyToast();
   const branches = useAmplifyBranches(app.appId);
   const update = useUpdateDomain(app.appId);
-  const [rows, setRows] = useState<SubDomainDraft[]>(() =>
-    domain.subDomains.map((subDomain, index) => ({
-      key: index,
-      prefix: subDomain.prefix,
-      branchName: subDomain.branchName,
-    })),
+  const {
+    opened,
+    values: { rows },
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(
+    hostingQueryKeys.domains(app.appId),
+    openedWith,
+    (domains) => ({
+      rows: subDomainDrafts(domains.find((domain) => domain.domainName === domainName)),
+    }),
+    {
+      reapply: (before, current, reopened) => ({
+        rows: reapplySubDomains(before.rows, current.rows, reopened.rows),
+      }),
+    },
   );
   const [showErrors, setShowErrors] = useState(false);
   const branchList = branches.data ?? [];
   const defaultBranch = productionBranchOf(app, branchList)?.branchName ?? '';
+  const nextSave = describeSubDomainSave(rows, opened.rows);
 
   function save(): void {
     setShowErrors(true);
     if (!subDomainRowsValid(rows)) {
       return;
     }
+    const subDomains = subDomainInputs(rows);
+    const loaded = { subDomains: subDomainInputs(opened.rows) };
+    if (isSameValue(subDomains, loaded.subDomains)) {
+      onClose();
+      return;
+    }
     update.mutate(
-      { domainName: domain.domainName, subDomains: subDomainInputs(rows) },
+      { domainName, change: { subDomains, loaded } },
       {
         onSuccess: () => {
-          toast.show({ type: 'success', message: `Successfully updated ${domain.domainName}.` });
+          toast.show({ type: 'success', message: `Successfully updated ${domainName}.` });
           onClose();
         },
+        onError: (error) => reloadAfter(error),
       },
     );
   }
@@ -284,7 +326,7 @@ function ManageSubdomainsDialog({ app, domain, onClose }: ManageSubdomainsDialog
       }
     >
       <section className="pg-amh-stack pg-amh-stack--medium" aria-label="Subdomains">
-        <Text>{domain.domainName}</Text>
+        <Text>{domainName}</Text>
         {branches.isError ? (
           <ErrorState
             heading="Failed to load branches"
@@ -297,10 +339,16 @@ function ManageSubdomainsDialog({ app, domain, onClose }: ManageSubdomainsDialog
             branchNames={branchList.map((branch) => branch.branchName)}
             defaultBranch={defaultBranch}
             showErrors={showErrors}
-            onChange={setRows}
+            onChange={(newRows) => change({ rows: newRows })}
           />
         )}
-        {update.isError && (
+        {hasChanged && (
+          <ChangedElsewhereWarning setting="The subdomains">
+            The ones that you left alone are the new ones.
+            {nextSave && ` Saving again ${nextSave}.`}
+          </ChangedElsewhereWarning>
+        )}
+        {update.isError && !isChangedSinceOpened(update.error) && (
           <ErrorState heading="Failed to update the subdomains" error={update.error} />
         )}
       </section>

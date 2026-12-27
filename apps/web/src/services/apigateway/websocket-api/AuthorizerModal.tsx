@@ -12,7 +12,7 @@ import { FormModal } from '../../../components/FormModal';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { changedFields } from '../../../utils/changed-fields';
 import { errorsOfEdits } from '../edit-errors';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   type AuthorizerDraft,
   createAuthorizerDraft,

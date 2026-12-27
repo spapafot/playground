@@ -1,9 +1,7 @@
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import ButtonDropdown, {
-  type ButtonDropdownProps,
-} from '@cloudscape-design/components/button-dropdown';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
@@ -25,7 +23,7 @@ import { formatDateTime } from '../../../utils/format';
 import { formatEngine } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
 import { formatValue, formatYesNo } from './backups-format';
-import { useAutomatedBackups, useDeleteInstanceAutomatedBackup } from './backups-queries';
+import { useAutomatedBackups, useDeleteAutomatedBackup } from './backups-queries';
 import type { AutomatedBackup } from './backups-types';
 import {
   DELETE_CONFIRMATION_LABEL,
@@ -33,8 +31,8 @@ import {
 } from './components/DeleteSnapshotsModal';
 
 const TAB_PARAM = 'tab';
-const CLUSTER_DELETE_UNSUPPORTED =
-  'The emulator does not implement DeleteDBClusterAutomatedBackup.';
+
+const DATABASE_LABELS = { instance: 'DB instance', cluster: 'DB cluster' };
 
 type BackupsTabId = 'current-region' | 'retained';
 
@@ -120,20 +118,11 @@ function columnDefinitions(tabId: BackupsTabId): TableProps.ColumnDefinition<Aut
   ];
 }
 
-function backupActions(tabId: BackupsTabId, backup: AutomatedBackup | null) {
-  if (tabId === 'current-region') {
-    return [{ id: 'restore', text: 'Restore to point in time', disabled: !backup }];
-  }
-  const isCluster = backup?.kind === 'cluster';
-  const item: ButtonDropdownProps.Item = {
-    id: 'delete',
-    text: 'Delete',
-    disabled: !backup || isCluster,
-    disabledReason: isCluster ? CLUSTER_DELETE_UNSUPPORTED : undefined,
-  };
-  return [item];
+function backupActions(tabId: BackupsTabId) {
+  return tabId === 'current-region'
+    ? [{ id: 'restore', text: 'Restore to point in time' }]
+    : [{ id: 'delete', text: 'Delete' }];
 }
-
 function DeleteBackupModal({
   backup,
   onDismiss,
@@ -143,10 +132,10 @@ function DeleteBackupModal({
 }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const deleteBackup = useDeleteInstanceAutomatedBackup();
+  const deleteBackup = useDeleteAutomatedBackup();
 
   function confirm(): void {
-    deleteBackup.mutate(backup.resourceId, {
+    deleteBackup.mutate(backup, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -171,7 +160,8 @@ function DeleteBackupModal({
       onDismiss={onDismiss}
     >
       The retained automated backups of <Box variant="strong">{backup.databaseId}</Box> will be
-      permanently deleted. You can't restore the DB instance from them afterwards.
+      permanently deleted. You can't restore the {DATABASE_LABELS[backup.kind]} from them
+      afterwards.
     </TypedConfirmationModal>
   );
 }
@@ -221,7 +211,7 @@ function BackupsTable({ tabId }: { tabId: BackupsTabId }) {
     if (!selected) return;
     if (actionId === 'restore')
       navigate(rdsPaths.restorePointInTime(selected.kind, selected.databaseId));
-    if (actionId === 'delete' && selected.kind === 'instance') setDeleting(selected);
+    if (actionId === 'delete') setDeleting(selected);
   }
 
   return (
@@ -255,7 +245,7 @@ function BackupsTable({ tabId }: { tabId: BackupsTabId }) {
                 <Button iconName="refresh" ariaLabel="Refresh" onClick={() => void refetch()} />
                 <ButtonDropdown
                   disabled={!selected}
-                  items={backupActions(tabId, selected)}
+                  items={backupActions(tabId)}
                   onItemClick={({ detail }) => runAction(detail.id)}
                 >
                   Actions

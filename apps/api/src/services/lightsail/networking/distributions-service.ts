@@ -13,6 +13,7 @@ import {
   UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -179,6 +180,13 @@ export function toDistributionSummary(
   };
 }
 
+/** Without the settings that a request left out. */
+function definedSettings(settings: CacheSettings): CacheSettings {
+  return Object.fromEntries(
+    Object.entries(settings).filter(([, value]) => value !== undefined),
+  ) as CacheSettings;
+}
+
 /** The SDK's CacheSettings; allow lists are sent only with the "allow-list" option. */
 export function toSdkCacheSettings(settings: CacheSettingsInput): CacheSettings {
   const { forwardedCookies, forwardedHeaders, forwardedQueryStrings } = settings;
@@ -234,14 +242,21 @@ export async function listDistributions(context: LightsailContext): Promise<Dist
 }
 
 /** The emulator answers NotFoundException for a missing name; an empty list is treated the same. */
+async function readDistribution(
+  context: LightsailContext,
+  distributionName: string,
+): Promise<LightsailDistribution> {
+  const output = await context.lightsail().send(new GetDistributionsCommand({ distributionName }));
+  const distribution = output.distributions?.find((item) => item.name === distributionName);
+  if (!distribution) throw distributionNotFound(distributionName);
+  return distribution;
+}
+
 export async function getDistribution(
   context: LightsailContext,
   distributionName: string,
 ): Promise<DistributionSummary> {
-  const output = await context.lightsail().send(new GetDistributionsCommand({ distributionName }));
-  const distribution = output.distributions?.find((item) => item.name === distributionName);
-  if (!distribution) throw distributionNotFound(distributionName);
-  return toDistributionSummary(distribution, context.region);
+  return toDistributionSummary(await readDistribution(context, distributionName), context.region);
 }
 
 /** Created InProgress, Deployed within a second. A missing origin answers 404. */
@@ -268,23 +283,77 @@ export async function createDistribution(
     : getDistribution(context, input.distributionName);
 }
 
+type CacheSettingField = keyof DistributionCacheSettings;
+
+/** Cache settings that must fit each other: the default TTL lies between the other two. */
+const TTL_FIELDS: readonly CacheSettingField[] = ['minimumTTL', 'defaultTTL', 'maximumTTL'];
+/** Only a method that is allowed can be cached. */
+const METHOD_FIELDS: readonly CacheSettingField[] = ['allowedHTTPMethods', 'cachedHTTPMethods'];
+
+/** The form does not show the response timeout, and a save keeps it. */
+function withoutResponseTimeout(origin: object | null | undefined): object | null | undefined {
+  return origin && { ...origin, responseTimeout: null };
+}
+
+/** Refuses a save when a part that it changes is no longer as the form was opened with. */
+function assertLoadedDistribution(
+  current: DistributionSummary,
+  { loaded, ...update }: UpdateDistributionInput,
+): void {
+  if (!loaded) return;
+  const { name } = current;
+  if (update.origin) {
+    const [opened, stored] = [loaded.origin, current.origin].map(withoutResponseTimeout);
+    assertLoadedState(`The origin of ${name}`, opened, stored);
+  }
+  // An override says what differs from the default behavior
+  if (update.cacheBehaviors || update.defaultCacheBehavior) {
+    const { defaultCacheBehavior, cacheBehaviors } = loaded;
+    assertLoadedState(`The caching of ${name}`, cacheBehaviors, current.cacheBehaviors);
+    assertLoadedState(`The caching of ${name}`, defaultCacheBehavior, current.defaultCacheBehavior);
+  }
+  const loadedSettings = loaded.cacheBehaviorSettings;
+  if (!update.cacheBehaviorSettings || loadedSettings === undefined) return;
+  const fields = Object.keys(update.cacheBehaviorSettings) as CacheSettingField[];
+  const changedUnits = [TTL_FIELDS, METHOD_FIELDS].filter((unit) =>
+    unit.some((field) => fields.includes(field)),
+  );
+  for (const field of new Set([...fields, ...changedUnits.flat()])) {
+    assertLoadedState(
+      `The caching of ${name}`,
+      loadedSettings?.[field] ?? null,
+      current.cacheBehaviorSettings?.[field] ?? null,
+    );
+  }
+}
+
 /**
- * Changes the origin, the caching or isEnabled; each change deploys again (InProgress). The
- * emulator replaces cacheBehaviorSettings and cacheBehaviors as a whole.
+ * Changes the origin, the caching or isEnabled; each change deploys again (InProgress).
+ * UpdateDistribution replaces the origin, cacheBehaviorSettings and cacheBehaviors each as a whole,
+ * so with `loaded` the settings that the form did not change are added from a fresh read.
  */
 export async function updateDistribution(
   context: LightsailContext,
   distributionName: string,
   update: UpdateDistributionInput,
 ): Promise<void> {
+  const current = update.loaded && (await readDistribution(context, distributionName));
+  if (current) assertLoadedDistribution(toDistributionSummary(current, context.region), update);
+  const isSameOrigin = current?.origin?.name === update.origin?.name;
   await context.lightsail().send(
     new UpdateDistributionCommand({
       distributionName,
-      origin: update.origin && toSdkOrigin(update.origin, context.region),
+      origin: update.origin && {
+        // The form has no fields for these, which a request without them sets back
+        responseTimeout: isSameOrigin ? current?.origin?.responseTimeout : undefined,
+        ipAddressType: isSameOrigin ? current?.origin?.ipAddressType : undefined,
+        ...toSdkOrigin(update.origin, context.region),
+      },
       defaultCacheBehavior: update.defaultCacheBehavior,
-      cacheBehaviorSettings: update.cacheBehaviorSettings
-        ? toSdkCacheSettings(update.cacheBehaviorSettings)
-        : undefined,
+      cacheBehaviorSettings: update.cacheBehaviorSettings && {
+        ...current?.cacheBehaviorSettings,
+        ...definedSettings(toSdkCacheSettings(update.cacheBehaviorSettings)),
+      },
       cacheBehaviors: update.cacheBehaviors,
       isEnabled: update.isEnabled,
     }),

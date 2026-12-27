@@ -144,11 +144,8 @@ function buildRequestInit({
   return { method, signal, headers };
 }
 
-/**
- * Calls the Playground API under /api and returns the parsed JSON body, or undefined for 204.
- * Every failure, including an unreachable API, is thrown as an ApiError.
- */
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/** Every failure, including an unreachable API, is thrown as an ApiError. */
+async function send(path: string, options: RequestOptions): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_PATH}${path}`, buildRequestInit(options));
@@ -162,10 +159,52 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (!response.ok) {
     throw await toApiError(response);
   }
+  return response;
+}
+
+/**
+ * Calls the Playground API under /api and returns the parsed JSON body, or undefined for 204.
+ * Every failure, including an unreachable API, is thrown as an ApiError.
+ */
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
   if (response.status === HTTP_NO_CONTENT) {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+/**
+ * The same for a route that answers piece by piece: yields each line of the body, which is one
+ * JSON value, as soon as it is there. Aborting `signal` closes the connection.
+ */
+export async function* requestLines<T>(
+  path: string,
+  options: RequestOptions = {},
+): AsyncGenerator<T, void, undefined> {
+  const { body } = await send(path, options);
+  if (!body) return;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let unfinishedLine = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => {
+        throw new ApiError(
+          NETWORK_ERROR_STATUS,
+          NETWORK_ERROR_CODE,
+          'The connection to the Playground API broke off.',
+        );
+      });
+      if (done) return;
+      const lines = (unfinishedLine + decoder.decode(value, { stream: true })).split('\n');
+      unfinishedLine = lines.pop() ?? '';
+      for (const line of lines) yield JSON.parse(line) as T;
+    }
+  } finally {
+    // Also when the reader of the lines stops early
+    void reader.cancel().catch(() => undefined);
+  }
 }
 
 function queuePath(name: string): string {

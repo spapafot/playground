@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { comparableJson, formatJsonText, numberError } from './exact-json';
+import { comparableJson, numberError } from './exact-json';
 
 describe('exact JSON', () => {
-  it('should lay out a text without a change to its numbers', () => {
-    expect(formatJsonText('{"id":12345678901234567890,"price":1.10,"note":"\\u03b1"}')).toBe(
-      '{\n  "id": 12345678901234567890,\n  "price": 1.10,\n  "note": "α"\n}',
-    );
-    expect(formatJsonText('not JSON')).toBe('not JSON');
-  });
-
   it('should compare texts by what they hold', () => {
     const text = '{"b":[1,{"d":1,"c":2}],"a":12345678901234567890}';
     expect(comparableJson('{ "a": 12345678901234567890, "b": [1, {"c": 2, "d": 1}] }')).toBe(

@@ -6,6 +6,7 @@ import {
   ModifyIntegrationCommand,
   paginateDescribeIntegrations,
 } from '@aws-sdk/client-rds';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { RdsContext } from '../rds-context.js';
 import { type TagDto, toIsoString, toTagDtos } from '../shared/rds-dtos.js';
 
@@ -20,7 +21,9 @@ export interface IntegrationDto {
   targetArn: string | null;
   createdAt: string | null;
   dataFilter: string | null;
+  /** Null for the AWS owned key, which RDS uses when nobody chose one. */
   kmsKeyId: string | null;
+  encryptionContext: Record<string, string>;
   errors: { code: string | null; message: string | null }[];
   tags: TagDto[];
 }
@@ -36,6 +39,7 @@ export function toIntegrationDto(integration: Integration): IntegrationDto {
     createdAt: toIsoString(integration.CreateTime),
     dataFilter: integration.DataFilter || null,
     kmsKeyId: integration.KMSKeyId ?? null,
+    encryptionContext: integration.AdditionalEncryptionContext ?? {},
     errors: (integration.Errors ?? []).map((error) => ({
       code: error.ErrorCode ?? null,
       message: error.ErrorMessage ?? null,
@@ -77,6 +81,10 @@ export interface CreateIntegrationInput {
   sourceArn: string;
   targetArn: string;
   dataFilter?: string;
+  /** A customer managed key in place of the AWS owned one; it can't be changed later. */
+  kmsKeyId?: string;
+  /** RDS takes it only together with a key. */
+  encryptionContext?: Record<string, string>;
   tags: TagDto[];
 }
 
@@ -91,6 +99,8 @@ export async function createIntegration(
       SourceArn: input.sourceArn,
       TargetArn: input.targetArn,
       DataFilter: input.dataFilter || undefined,
+      KMSKeyId: input.kmsKeyId,
+      AdditionalEncryptionContext: input.encryptionContext,
       Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
     }),
   );
@@ -100,14 +110,21 @@ export async function createIntegration(
 export interface ModifyIntegrationInput {
   newName?: string;
   description?: string;
+  /** All filters in one text, which RDS replaces as a whole. */
   dataFilter?: string;
+  /** What the form was opened with. */
+  loaded?: { dataFilter: string | null };
 }
 
 export async function modifyIntegration(
   context: RdsContext,
   name: string,
-  input: ModifyIntegrationInput,
+  { loaded, ...input }: ModifyIntegrationInput,
 ): Promise<IntegrationDto> {
+  if (loaded && input.dataFilter !== undefined) {
+    const { dataFilter } = await getIntegration(context, name);
+    assertLoadedState(`The data filter of ${name}`, loaded.dataFilter, dataFilter);
+  }
   const result = await context.rds().send(
     new ModifyIntegrationCommand({
       IntegrationIdentifier: name,

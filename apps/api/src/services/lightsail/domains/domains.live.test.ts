@@ -81,6 +81,12 @@ describeLive('Lightsail domains against the emulator', () => {
       type: 'A',
       target: '192.0.2.30',
     });
+    const staleUpdate = await send(`/domains/${zone}/entries/${aRecord.id}`, 'PUT', {
+      name: aRecord.name,
+      type: 'A',
+      target: '192.0.2.40',
+      loaded: aRecord,
+    });
     const deleted = await send(`/domains/${zone}/entries/${txtRecord.id}`, 'DELETE');
     const deletedAgain = await send(`/domains/${zone}/entries/${txtRecord.id}`, 'DELETE');
     const afterChanges = await getDomain(zone);
@@ -97,6 +103,7 @@ describeLive('Lightsail domains against the emulator', () => {
     expect(await duplicate.json()).toMatchObject({ error: { message: /already an entry/ } });
     expect(outside.status).toBe(400);
     expect([update.status, deleted.status, deletedAgain.status]).toEqual([204, 204, 404]);
+    expect(staleUpdate.status).toBe(409);
     expect(afterChanges.entries.map((entry) => [entry.type, entry.name, entry.target])).toEqual(
       expect.arrayContaining([
         ['A', `www2.${zone}`, '192.0.2.30'],

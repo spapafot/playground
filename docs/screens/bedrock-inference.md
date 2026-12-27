@@ -13,6 +13,7 @@ All are saved console pages of 2026-11-20; see `bedrock.md` "Captures" for how t
 | `14-create-application-inference-profile.html` | Create application inference profile                      |
 | `15-batch-inference.html`                      | Batch inference, empty                                    |
 | `16-create-batch-inference.html`               | Create batch inference job                                |
+| `17-provisioned-throughput.html`               | Provisioned Throughput, empty                             |
 | `20-prompt-routers-configured.html`            | Prompt Routers, Configured tab, empty                     |
 | `21-prompt-routers-default.html`               | Prompt Routers, Default tab, 2 default routers (as cards) |
 
@@ -20,36 +21,44 @@ All are saved console pages of 2026-11-20; see `bedrock.md` "Captures" for how t
 
 Ids that hold `:` or `/` (system profile ids, router ARNs) are one URL-encoded path segment. Static segments (`create`) are registered before the parameters.
 
-| Route                                | Page                                                         | Document title segment               |
-| ------------------------------------ | ------------------------------------------------------------ | ------------------------------------ |
-| `/bedrock/inference-profiles`        | Inference profiles; `?tab=system` (default) or `application` | Cross-region inference               |
-| `/bedrock/inference-profiles/create` | Create application inference profile                         | Create application inference profile |
-| `/bedrock/inference-profiles/:id`    | Inference profile details (system or application)            | `<profile id>`                       |
-| `/bedrock/prompt-routers`            | Prompt Routers; `?tab=configured` (default) or `default`     | Prompt Routers                       |
-| `/bedrock/prompt-routers/create`     | Configure prompt router (built without a capture)            | Configure prompt router              |
-| `/bedrock/prompt-routers/:arn`       | Prompt router details (built without a capture)              | `<router id>`                        |
-| `/bedrock/batch-inference`           | Batch inference                                              | Batch Inference                      |
-| `/bedrock/batch-inference/create`    | Create batch inference job                                   | Create batch inference job           |
-| `/bedrock/batch-inference/:jobId`    | Batch inference job details (built without a capture)        | `<job id>`                           |
+| Route                                      | Page                                                         | Document title segment               |
+| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------ |
+| `/bedrock/inference-profiles`              | Inference profiles; `?tab=system` (default) or `application` | Cross-region inference               |
+| `/bedrock/inference-profiles/create`       | Create application inference profile                         | Create application inference profile |
+| `/bedrock/inference-profiles/:id`          | Inference profile details (system or application)            | `<profile id>`                       |
+| `/bedrock/prompt-routers`                  | Prompt Routers; `?tab=configured` (default) or `default`     | Prompt Routers                       |
+| `/bedrock/prompt-routers/create`           | Configure prompt router (built without a capture)            | Configure prompt router              |
+| `/bedrock/prompt-routers/:arn`             | Prompt router details (built without a capture)              | `<router id>`                        |
+| `/bedrock/batch-inference`                 | Batch inference                                              | Batch Inference                      |
+| `/bedrock/batch-inference/create`          | Create batch inference job                                   | Create batch inference job           |
+| `/bedrock/batch-inference/:jobId`          | Batch inference job details (built without a capture)        | `<job id>`                           |
+| `/bedrock/provisioned-throughput`          | Provisioned Throughput                                       | Provisioned Throughput               |
+| `/bedrock/provisioned-throughput/purchase` | Purchase Provisioned Throughput (built without a capture)    | Purchase Provisioned Throughput      |
+| `/bedrock/provisioned-throughput/:arn`     | Provisioned Throughput details (built without a capture)     | `<id>`                               |
 
 API routes (under `/api/bedrock`):
 
-| Method and path                               | Operation                                                                        |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GET /inference-profiles?type=SYSTEM_DEFINED` | ListInferenceProfiles (every page); `type=APPLICATION` for application profiles  |
-| `GET /inference-profiles/:id`                 | GetInferenceProfile (id or ARN)                                                  |
-| `POST /inference-profiles`                    | CreateInferenceProfile (`modelSource.copyFrom`), then Get; 201                   |
-| `DELETE /inference-profiles/:id`              | DeleteInferenceProfile; 204                                                      |
-| `GET /inference-profiles/:id/tags`            | ListTagsForResource (application profiles only)                                  |
-| `PUT /inference-profiles/:id/tags`            | Replaces the tag set: UntagResource of the removed keys, TagResource of the rest |
-| `GET /prompt-routers?type=default`            | ListPromptRouters (every page); `type=custom` for configured routers             |
-| `GET /prompt-routers/:arn`                    | GetPromptRouter                                                                  |
-| `POST /prompt-routers`                        | CreatePromptRouter, then Get; 201                                                |
-| `DELETE /prompt-routers/:arn`                 | DeletePromptRouter; 204                                                          |
-| `GET /batch-inference-jobs`                   | ListModelInvocationJobs (every page, newest first)                               |
-| `GET /batch-inference-jobs/:id`               | GetModelInvocationJob (job id or ARN)                                            |
-| `POST /batch-inference-jobs`                  | CreateModelInvocationJob, then Get; 201                                          |
-| `POST /batch-inference-jobs/:id/stop`         | StopModelInvocationJob; 204                                                      |
+| Method and path                                 | Operation                                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET /inference-profiles?type=SYSTEM_DEFINED`   | ListInferenceProfiles (every page); `type=APPLICATION` for application profiles |
+| `GET /inference-profiles/:id`                   | GetInferenceProfile (id or ARN)                                                 |
+| `POST /inference-profiles`                      | CreateInferenceProfile (`modelSource.copyFrom`), then Get; 201                  |
+| `DELETE /inference-profiles/:id`                | DeleteInferenceProfile; 204                                                     |
+| `GET /inference-profiles/:id/tags`              | ListTagsForResource (application profiles only)                                 |
+| `PUT /inference-profiles/:id/tags`              | UntagResource of the removed keys, TagResource of the new and changed ones      |
+| `GET /prompt-routers?type=default`              | ListPromptRouters (every page); `type=custom` for configured routers            |
+| `GET /prompt-routers/:arn`                      | GetPromptRouter                                                                 |
+| `POST /prompt-routers`                          | CreatePromptRouter, then Get; 201                                               |
+| `DELETE /prompt-routers/:arn`                   | DeletePromptRouter; 204                                                         |
+| `GET /batch-inference-jobs`                     | ListModelInvocationJobs (every page, newest first)                              |
+| `GET /batch-inference-jobs/:id`                 | GetModelInvocationJob (job id or ARN)                                           |
+| `POST /batch-inference-jobs`                    | CreateModelInvocationJob, then Get; 201                                         |
+| `POST /batch-inference-jobs/:id/stop`           | StopModelInvocationJob; 204                                                     |
+| `GET /provisioned-throughputs`                  | ListProvisionedModelThroughputs (every page)                                    |
+| `POST /provisioned-throughputs`                 | CreateProvisionedModelThroughput, then Get; 201                                 |
+| `GET /provisioned-throughputs/:arn`             | GetProvisionedModelThroughput                                                   |
+| `DELETE /provisioned-throughputs/:arn`          | DeleteProvisionedModelThroughput; 204                                           |
+| `GET`, `PUT /provisioned-throughputs/:arn/tags` | ListTagsForResource; UntagResource and TagResource of what changed              |
 
 ## Shared chrome
 
@@ -99,7 +108,7 @@ API routes (under `/api/bedrock`):
 - Title: the profile name. Actions: "Delete" (application profiles only).
 - Container "Inference profile details" (convention): "Name", "Inference profile ID", "Inference profile ARN" (copy), "Status", "Type" ("System-defined" or "Application"), "Description", "Creation time", "Last updated".
 - Table "Models (n)": "Model", "Model ARN", "AWS Region".
-- Application profiles only: "Tags (n)" table with "Manage tags" (a modal with the tags editor and "Save changes"; success "Tags for inference profile <name> saved.").
+- Application profiles only: "Tags (n)" table with "Manage tags" (a modal with the tags editor and "Save changes"; success "Tags of the inference profile updated.").
 - Delete: a modal "Delete <name>?" with the typed confirmation "delete" ('To confirm deletion, type "delete" in the field.'); the list's "Delete" uses the same modal for one or several profiles ("Delete 2 inference profiles?"). Success: "Inference profile <name> deleted." / "2 inference profiles deleted.".
 
 ## Prompt Routers
@@ -139,7 +148,7 @@ The console's form was not opened. Playground builds it from the API and console
 
 ### Prompt router details (built without a capture)
 
-- Title: the router name (the document title keeps the id from the URL; the breadcrumbs show the name once it loads). Actions: "Delete" (configured routers only; typed confirmation "delete").
+- Title: the router name (the document title and the breadcrumbs show the id from the URL until the name has loaded). Actions: "Delete" (configured routers only; typed confirmation "delete").
 - Container "Prompt router details": "Name", "Prompt router ARN" (copy), "Description", "Status", "Type" ("Configured" or "Default"), "Created at", "Last updated".
 - Container "Routing configuration": "Models" (model name and inference profile, one per line), "Fallback model", "Response quality difference" ("25%").
 
@@ -171,7 +180,7 @@ The console's form was not opened. Playground builds it from the API and console
 - Expandable section "Tags - optional" (collapsed): "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs."
 - Footer: "Cancel", "Create batch inference job" (primary).
 - Playground:
-  - The service role is the shared field ("Create and use a new service role" / "Use an existing service role", convention), with the suggested name `AmazonBedrockExecutionRoleForBatchInference_<suffix>`. A new role is created in IAM before the job (the emulator checks that the role exists).
+  - The service role is the shared field ("Create and use a new service role" / "Use an existing service role", convention), with the suggested name `AmazonBedrockExecutionRoleForBatchInference_<suffix>`. A new role is created in IAM before the job (the emulator checks that the role exists) and deleted again when the job is refused. The refusal shows above the buttons.
   - "Browse S3" picks a bucket; "View" is left out (it opens the S3 console).
   - The input constraint adds (convention): "Enter the S3 URI of a .jsonl file." (see "Emulator behaviour").
   - "Timeout - optional" (convention, not in the capture) sits in the "Job details" container: "The number of hours after which the job times out, from 24 to 168. Leave empty for the default."
@@ -183,6 +192,31 @@ The console's form was not opened. Playground builds it from the API and console
 - Container "Job details": "Job name", "Job ARN" (copy), "Status", "Model", "Invocation type", "Service role", "Submission time", "Last modified time", "End time", "Timeout" ("24 hours"), "Job expiration time", "Message" (the emulator's failure text) and, once the job has read its input, "Records" ("3 of 3 processed, 3 succeeded, 0 failed").
 - Containers "Input data" and "Output data": "S3 location".
 - The page refreshes every 3 seconds while the job is in a non-final status.
+
+## Provisioned Throughput
+
+### List
+
+- H1 "Provisioned Throughput" + Info, "Provisioned Throughput allows you to have dedicated capacity to deploy your models."
+- Container "Overview" with four large numbers: "Active", "Failed", "Updating", "Inactive". The capture has no rows. Convention: they count In service, Failed, Updating, and every other status (Creating).
+- Table "Provisioned Throughput (n)", description "Provisioned Throughput": refresh, "Actions" (menu), "Purchase Provisioned Throughput" (primary); search "Find Provisioned Throughput"; one row can be selected. Columns "Name" (link), "Status" ("Creating", "In service", "Updating", "Failed"), "Model" (link to the model), "Model units", "Commitment term" ("1 month", "6 months", "No commitment"), "Creation time", "End time". Empty: "No Provisioned Throughput" / "There are currently no resources." with the purchase button.
+- "Actions" holds only "Delete": the emulator can't change a Provisioned Throughput.
+- The pages refresh every 3 seconds while one is Creating or Updating.
+
+### Purchase Provisioned Throughput (built without a capture)
+
+The section names, the first field names and the button texts are those of the AWS user guide; the other texts are Playground's.
+
+- An info alert: "The emulator stores a Provisioned Throughput but gives it no capacity: a model call with its ARN is refused. Nothing is billed." The details page has it too.
+- "Provisioned Throughput details": "Provisioned Throughput name" (letters, digits, `_` and `-`, one separator at a time, up to 63), "Select model" (only models whose inference types name Provisioned; the shared modal without its third column; the model ID shows under the choice), "Tags" (collapsed).
+- "Commitment term & model units": "Select commitment term" ("1 month", "6 months"; nothing is chosen at first), "Model units" (a whole number of 1 or more, default 1).
+- "Purchase Provisioned Throughput" opens the dialog "Confirm purchase of Provisioned Throughput" with the name, the model, the term and the units, a warning (AWS bills each hour, does not allow a delete before the term ends, and starts the term again until you delete it; the emulator bills nothing) and the checkbox "I acknowledge the commitment term of 1 month and its price.". "Confirm purchase" works once the box is checked.
+- Success opens the list with "Provisioned Throughput <name> purchased.". A refused purchase closes the dialog and shows its reason above the buttons of the form.
+
+### Details (built without a capture)
+
+- H1 the name; action "Delete". Container "Provisioned Throughput overview" (the user guide's name): "Name", "Status", "ARN" (copy), "Model" (link), "Model ID", "Model units", "Commitment term", "Creation time", "End time". "Tags" with "Manage tags". A failed one shows the reason in an error alert.
+- "Delete" opens "Delete <name>?" with "Deletion is permanent." and "Confirm" (the user guide names both), and says that AWS refuses to delete one with a commitment before its term ends, while the emulator allows it.
 
 ## Left out
 
@@ -197,6 +231,9 @@ The console's form was not opened. Playground builds it from the API and console
 | The model link in the profile tables                     | The model details page belongs to the catalog area; the model name is plain text.                                                             |
 | Delete for batch jobs                                    | Bedrock has no delete for invocation jobs; jobs stay listed until the emulator restarts.                                                      |
 | VPC settings for batch jobs                              | Not in the console's form.                                                                                                                    |
+| Provisioned Throughput without a commitment              | The emulator has no model units for it and refuses each purchase with a quota error.                                                          |
+| "Provisioning mode" (By Tokens, By Model Units)          | The API of the emulator knows model units only.                                                                                               |
+| Edit a Provisioned Throughput                            | `UpdateProvisionedModelThroughput` is a stub (501).                                                                                           |
 
 ## Emulator behaviour
 
@@ -212,3 +249,4 @@ Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 - **Batch timeout:** optional; from 24 to 168 hours. A job created without one reports no `timeoutDurationInHours` and no `jobExpirationTime`.
 - **Batch tags** are accepted on create but cannot be read back (ListTagsForResource 404).
 - **Job names** follow `[a-zA-Z0-9]{1,63}(-*[a-zA-Z0-9\+\-\.]){0,63}`, up to 63 characters: no underscores or spaces, no leading hyphen; duplicates are allowed.
+- **Provisioned Throughput:** 11 models list `PROVISIONED`, and no other inference type (Titan Embed Image and Text, Command, Command Light, Embed English and Multilingual in two sizes each, Llama 3.1 8B and 70B, Llama 3.3 70B). Every other model is refused (400 "The provided model is not supported for provisioned throughput."), a custom model answers 404. An account has 64 model units with a commitment and none without. A name that is in use is refused (400). The status is `Creating` for about a second, then `InService`; the end time is 30 days or 6 months later. Get takes the name or the ARN, not the bare ID. Tags work. Delete works during the term, which AWS refuses. Converse with the ARN answers 404.

@@ -24,6 +24,13 @@ export interface FirewallRule {
   cidrListAliases: string[];
 }
 
+/** Every rule after an edit, and the rules that the edit started from. */
+export interface FirewallEdit {
+  name: string;
+  ports: FirewallRule[];
+  loaded: FirewallRule[];
+}
+
 export interface FirewallRuleState extends FirewallRule {
   state: string | null;
 }

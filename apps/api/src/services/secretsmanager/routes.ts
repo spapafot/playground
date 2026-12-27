@@ -1,12 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { isReservedTagKey, RESERVED_TAG_PREFIX } from '../shared/tags.js';
 import type { LookupsService } from './lookups-service.js';
-import {
-  isReservedTagKey,
-  RESERVED_TAG_PREFIX,
-  type SecretsManagerService,
-} from './secretsmanager-service.js';
+import type { SecretsManagerService } from './secretsmanager-service.js';
 
 // AWS limits; the console's own form limits (250-character descriptions) live in the web app
 const MAX_NAME_LENGTH = 512;
@@ -98,14 +95,18 @@ const valueQuerySchema = z.object({ versionId: z.string().min(1).optional() });
 
 const secretValueSchema = z.object({
   secretString: z.string().min(1).max(MAX_SECRET_STRING_LENGTH),
+  // Only the version: a request never carries the old value for a comparison
+  loaded: z.object({ versionId: z.string().nullable() }).optional(),
 });
 
 const policySchema = z.object({ policy: z.string().min(1).max(MAX_POLICY_LENGTH) });
 
+const putPolicySchema = policySchema.extend({ loaded: z.string().nullable().optional() });
+
 const validatePolicySchema = policySchema.extend({ secretId: z.string().min(1).optional() });
 
 const rotationSchema = z.object({
-  lambdaArn: z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN'),
+  lambdaArn: z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN').optional(),
   rules: z
     .object({
       automaticallyAfterDays: z.number().int().min(1).max(MAX_ROTATION_DAYS).optional(),
@@ -116,8 +117,18 @@ const rotationSchema = z.object({
       (rules) =>
         (rules.automaticallyAfterDays === undefined) !== (rules.scheduleExpression === undefined),
       { message: 'Give either automaticallyAfterDays or scheduleExpression' },
-    ),
+    )
+    .optional(),
   rotateImmediately: z.boolean().default(true),
+  loaded: z
+    .object({
+      enabled: z.boolean(),
+      lambdaArn: z.string().nullable().optional(),
+      automaticallyAfterDays: z.number().nullable(),
+      scheduleExpression: z.string().nullable(),
+      duration: z.string().nullable(),
+    })
+    .optional(),
 });
 
 const addReplicasSchema = z.object({
@@ -128,7 +139,10 @@ const removeReplicasSchema = z.object({
   regions: z.array(z.string().regex(REGION_PATTERN)).min(1).max(MAX_REPLICA_REGIONS),
 });
 
-const setTagsSchema = z.object({ tags: tagsSchema });
+const setTagsSchema = z.object({
+  tags: tagsSchema,
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 
 const databasesQuerySchema = z.object({ type: z.enum(['rds', 'docdb']) });
 
@@ -177,7 +191,7 @@ export function createSecretsManagerRoutes(
       return context.json({ value });
     })
     .put('/secrets/:id/value', validate('json', secretValueSchema), async (context) => {
-      await service.putSecretValue(context.req.param('id'), context.req.valid('json').secretString);
+      await service.putSecretValue(context.req.param('id'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .get('/secrets/:id/versions', async (context) =>
@@ -186,8 +200,8 @@ export function createSecretsManagerRoutes(
     .get('/secrets/:id/policy', async (context) =>
       context.json({ policy: await service.getPolicy(context.req.param('id')) }),
     )
-    .put('/secrets/:id/policy', validate('json', policySchema), async (context) => {
-      await service.putPolicy(context.req.param('id'), context.req.valid('json').policy);
+    .put('/secrets/:id/policy', validate('json', putPolicySchema), async (context) => {
+      await service.putPolicy(context.req.param('id'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .delete('/secrets/:id/policy', async (context) => {
@@ -223,7 +237,7 @@ export function createSecretsManagerRoutes(
       },
     )
     .put('/secrets/:id/tags', validate('json', setTagsSchema), async (context) => {
-      await service.setTags(context.req.param('id'), context.req.valid('json').tags);
+      await service.setTags(context.req.param('id'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .get('/encryption-keys', async (context) =>

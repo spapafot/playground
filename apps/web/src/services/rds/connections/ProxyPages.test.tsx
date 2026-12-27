@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   API,
@@ -129,6 +130,7 @@ describe('Proxies', () => {
     it('should show the dialable endpoint and the target health', async () => {
       mockApi({
         [PROXY_API]: { body: { proxy: createProxy('lc-proxy') } },
+        [`${PROXY_API}/endpoints`]: { body: { endpoints: [] } },
         [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
         [`${PROXY_API}/targets`]: {
           body: {
@@ -195,9 +197,6 @@ describe('Proxies', () => {
             ],
           },
         },
-        [`PATCH ${PROXY_API}/target-groups/default`]: {
-          body: { targetGroup: createTargetGroup() },
-        },
         [`PATCH ${PROXY_API}`]: { body: { proxy: createProxy('lc-proxy') } },
       });
       renderApp('/rds/proxies/lc-proxy/edit');
@@ -215,13 +214,117 @@ describe('Proxies', () => {
 
       // Assert
       expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([{ requireTls: false }]);
-      expect(getRequestBodies(fetchMock, 'PATCH', `${PROXY_API}/target-groups/default`)).toEqual([
-        { maxConnectionsPercent: 80, maxIdleConnectionsPercent: 50 },
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([
+        {
+          requireTls: false,
+          connectionPool: { maxConnectionsPercent: 80 },
+          loaded: {
+            secretArns: [SECRET.arn],
+            securityGroupIds: [],
+            poolShares: { maxConnectionsPercent: 100, maxIdleConnectionsPercent: 50 },
+          },
+        },
       ]);
       await waitFor(() =>
         expect(screen.getByRole('heading', { name: 'lc-proxy', level: 1 })).toBeInTheDocument(),
       );
+    });
+
+    it('should name the stored shares before a second save replaces both', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const shares = { maxConnectionsPercent: 60, maxIdleConnectionsPercent: 10 };
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy: createProxy('lc-proxy') } },
+        ...changedElsewhere({
+          read: `${PROXY_API}/target-groups`,
+          save: `PATCH ${PROXY_API}`,
+          before: { targetGroups: [createTargetGroup()] },
+          after: { targetGroups: [{ ...createTargetGroup(), ...shares }] },
+          saved: { body: { proxy: createProxy('lc-proxy') } },
+        }),
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      const maxConnections = await screen.findByRole('spinbutton', {
+        name: /Connection pool maximum connections/,
+      });
+      await user.clear(maxConnections);
+      await user.type(maxConnections, '80');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+      await screen.findByText('Connection pool maximum connections: 60%');
+      const alert = screen.getByText('Maximum idle connections: 10%');
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(alert).toBeInTheDocument();
+      expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)[1]).toEqual({
+        connectionPool: { maxConnectionsPercent: 80, maxIdleConnectionsPercent: 50 },
+        loaded: expect.objectContaining({ poolShares: shares }),
+      });
+    });
+
+    it('should not take away the last security group, and show why in the closed section', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const proxy = createProxy('lc-proxy', { securityGroupIds: ['sg-a'] });
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy } },
+        [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      const section = await screen.findByRole('button', {
+        name: 'Additional connectivity configuration',
+      });
+      await user.click(section);
+      await user.click(await screen.findByRole('button', { name: 'Remove sg-a' }));
+      await user.click(section);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(screen.getByText('Choose at least one security group.')).toBeInTheDocument();
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toHaveLength(0);
+    });
+
+    it('should modify a proxy that has no role and no secret', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const proxy = createProxy('lc-proxy', { roleArn: null, auth: [] });
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy } },
+        [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+        [`PATCH ${PROXY_API}`]: { body: { proxy } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      await user.click(
+        await screen.findByRole('checkbox', { name: /Require Transport Layer Security/ }),
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(await screen.findByText('Successfully modified proxy lc-proxy.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toEqual([
+        {
+          requireTls: false,
+          loaded: expect.objectContaining({ secretArns: [], securityGroupIds: [] }),
+        },
+      ]);
     });
   });
 });

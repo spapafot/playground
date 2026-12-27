@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -133,11 +134,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 function sideNavigationLink(page, name) {
   return page
     .getByRole('navigation', { name: 'Service navigation' })
@@ -213,7 +209,7 @@ async function renamePool(page) {
   log('Overview and rename');
   await page.getByRole('button', { name: 'Copy User pool ID' }).waitFor();
   await page.getByText('Current Region', { exact: true }).waitFor();
-  await expectTitle(page, `Overview | ${poolId} | Cognito`);
+  await expectTitle(page, 'Overview | User pool - ');
   await screenshot(page, 'overview');
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Rename user pool' });
@@ -221,6 +217,7 @@ async function renamePool(page) {
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `User pool renamed to ${poolName}.`);
   await page.getByRole('heading', { level: 1, name: `Overview: ${poolName}` }).waitFor();
+  await expectTitle(page, `Overview | ${poolName} | Cognito`);
 }
 
 async function createOtherPool() {

@@ -66,6 +66,12 @@ export interface EventSubscriptionInput {
   enabled: boolean;
 }
 
+/** Only the changed settings; another source type goes with its sources and categories. */
+export interface ModifyEventSubscriptionInput extends Partial<EventSubscriptionInput> {
+  /** What the form was opened with. The API refuses to mix it with a newer selection. */
+  loaded: Pick<EventSubscription, 'sourceType' | 'sourceIds' | 'eventCategories'>;
+}
+
 export interface NewEventSubscriptionInput extends EventSubscriptionInput {
   name: string;
 }

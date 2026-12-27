@@ -14,7 +14,7 @@ import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 import type { ResourcePaths } from '../vpc-paths';
 import { type EmulatorLimit, EmulatorLimitAlert } from './EmulatorLimitAlert';
 import { NameTagField, TagsContainer } from './NameAndTagsFields';
-import { useFormFlash } from './use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from './use-name-and-tags';
 
 export interface NameAndTagsInput {

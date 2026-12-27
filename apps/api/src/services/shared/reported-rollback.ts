@@ -1,7 +1,7 @@
 import { withRollback } from './with-rollback.js';
 
 /** Registers how to undo a finished step, and the sentence that says what stays if that fails. */
-type OnFailure = (undo: () => Promise<unknown>, leftover?: string) => void;
+export type OnFailure = (undo: () => Promise<unknown>, leftover?: string) => void;
 
 /** AWS messages end with or without a period. */
 function asSentence(message: string): string {

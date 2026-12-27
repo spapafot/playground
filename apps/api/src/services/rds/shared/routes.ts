@@ -11,7 +11,7 @@ import {
   listEngineVersions,
   listOrderableInstanceClasses,
   listTags,
-  replaceTags,
+  updateTags,
 } from './shared-service.js';
 
 const MAX_TAGS = 50;
@@ -25,8 +25,9 @@ const orderableQuerySchema = z.object({
 
 const tagsQuerySchema = z.object({ resourceArn: z.string().startsWith('arn:') });
 
-const replaceTagsSchema = z.object({
+const saveTagsSchema = z.object({
   resourceArn: z.string().startsWith('arn:'),
+  loaded: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
   tags: z
     .array(z.object({ key: z.string().min(1).max(128), value: z.string().max(256) }))
     .max(MAX_TAGS),
@@ -66,9 +67,9 @@ export const createSharedRoutes: RdsAreaRoutes = (context) => {
     c.json({ tags: await listTags(context, c.req.valid('query').resourceArn) }),
   );
 
-  routes.put('/tags', validate('json', replaceTagsSchema), async (c) => {
-    const { resourceArn, tags } = c.req.valid('json');
-    await replaceTags(context, resourceArn, tags);
+  routes.put('/tags', validate('json', saveTagsSchema), async (c) => {
+    const { resourceArn, ...change } = c.req.valid('json');
+    await updateTags(context, resourceArn, change);
     return c.body(null, 204);
   });
 

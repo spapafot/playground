@@ -1,134 +1,123 @@
-import { useCollection } from '@cloudscape-design/collection-hooks';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Header from '@cloudscape-design/components/header';
-import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table, { type TableProps } from '@cloudscape-design/components/table';
-import TextFilter from '@cloudscape-design/components/text-filter';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import Tabs from '@cloudscape-design/components/tabs';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../../components/RouterLink';
-import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
-import { EMPTY_VALUE } from '../../../../config';
+import { readTab } from '../../bedrock-paths';
+import { useModelName } from '../../components/use-model-name';
+import { useKnowledgeBases } from '../../knowledge-bases/knowledge-bases-queries';
 import {
-  evaluationStatus,
-  formatEvaluationType,
-  formatGmtDateTime,
-  isEvaluationJobDeletable,
-  isEvaluationJobStoppable,
-} from '../build-assess-format';
-import { buildAssessPaths } from '../build-assess-paths';
-import { useEvaluationJobs } from '../build-assess-queries';
-import type { EvaluationJobSummary } from '../build-assess-types';
-import { StatusCell } from '../../components/StatusCell';
-import { useModelName } from '../components/use-model-name';
-import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
-import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
-import { matchCountText } from '../../../../utils/match-count';
+  buildAssessPaths,
+  compareEvaluationsOf,
+  EVALUATIONS_TAB_IDS,
+  type EvaluationsTabId,
+} from '../build-assess-paths';
+import { CreateEvaluationMenu } from './CreateEvaluationMenu';
+import { EvaluationJobsTable } from './EvaluationJobsTable';
 
-const RESOURCE_LABEL = 'evaluations';
-
-function jobColumns(
-  modelName: (modelIdentifier: string) => string,
-): TableProps.ColumnDefinition<EvaluationJobSummary>[] {
-  return [
-    {
-      id: 'name',
-      width: 280,
-      header: 'Evaluation name',
-      cell: (job) => (
-        <RouterLink href={buildAssessPaths.evaluation(job.arn)}>{job.name}</RouterLink>
-      ),
-      sortingField: 'name',
-      isRowHeader: true,
-    },
-    {
-      id: 'createdAt',
-      width: 280,
-      header: 'Creation time (GMT)',
-      cell: (job) => formatGmtDateTime(job.createdAt),
-      sortingField: 'createdAt',
-    },
-    {
-      id: 'status',
-      width: 150,
-      header: 'Status',
-      cell: (job) => <StatusCell status={evaluationStatus(job.status)} />,
-      sortingField: 'status',
-    },
-    {
-      id: 'inferenceSource',
-      width: 220,
-      header: 'Inference source',
-      cell: (job) =>
-        job.modelIdentifiers.length > 0
-          ? job.modelIdentifiers.map(modelName).join(', ')
-          : EMPTY_VALUE,
-    },
-    {
-      id: 'evaluationType',
-      width: 220,
-      header: 'Evaluation type',
-      cell: (job) => formatEvaluationType(job),
-    },
-  ];
+function ModelEvaluationsTab() {
+  const navigate = useNavigate();
+  const modelName = useModelName();
+  return (
+    <SpaceBetween size="l">
+      <Header
+        variant="h2"
+        info={<InfoLink topic="Model evaluation" />}
+        description="Create and review model evaluation jobs"
+      >
+        Model evaluation
+      </Header>
+      <ExpandableSection variant="container" headerText="How it works" defaultExpanded>
+        <SpaceBetween size="xs">
+          <Box variant="h3">Automatic</Box>
+          <Box>The automatic approach offers 2 options for evaluation:</Box>
+          <ul>
+            <li>
+              <b>Programmatic</b>: Evaluate performances using just the model and metrics you
+              select.
+            </li>
+            <li>
+              <b>LLM as a judge</b>: A pre-trained model evaluates your model&apos;s responses using
+              metrics you&apos;ve selected.
+            </li>
+          </ul>
+          <Box>
+            <CreateEvaluationMenu variant="normal" />
+          </Box>
+        </SpaceBetween>
+      </ExpandableSection>
+      <EvaluationJobsTable
+        applicationType="ModelEvaluation"
+        title="Model evaluations"
+        description="Assess the performance or effectiveness of your model."
+        filterLabel="Find evaluation"
+        createControl={<CreateEvaluationMenu variant="primary" />}
+        onCompare={(jobs) => navigate(compareEvaluationsOf(jobs.map(({ arn }) => arn)))}
+        describeSource={({ modelIdentifiers, ownResponsesNames }) =>
+          [...modelIdentifiers.map(modelName), ...ownResponsesNames].join(', ')
+        }
+      />
+    </SpaceBetween>
+  );
 }
 
-function matchesJob(job: EvaluationJobSummary, filteringText: string): boolean {
-  const searchText = filteringText.trim().toLowerCase();
-  return [job.name, job.id, job.status ?? '', ...job.modelIdentifiers].some((field) =>
-    field.toLowerCase().includes(searchText),
+function RagEvaluationsTab() {
+  const navigate = useNavigate();
+  const { data: knowledgeBases } = useKnowledgeBases();
+  const openCreate = () => navigate(buildAssessPaths.createRagEvaluation);
+  const knowledgeBaseName = (knowledgeBaseId: string) =>
+    knowledgeBases?.find(({ id }) => id === knowledgeBaseId)?.name ?? knowledgeBaseId;
+  return (
+    <SpaceBetween size="l">
+      <Header
+        variant="h2"
+        info={<InfoLink topic="RAG evaluation" />}
+        description="Dive into the details of retrieval-augmented generation (RAG) system performance using metrics such as context relevance, correctness, completeness, and more. Define metric criteria and use LLMs to evaluate your RAG system, whether it's your own custom system or built on Amazon Bedrock Knowledge Bases."
+      >
+        RAG evaluation
+      </Header>
+      <ExpandableSection variant="container" headerText="How it works" defaultExpanded>
+        <SpaceBetween size="xs">
+          <Box variant="h3">Automatic</Box>
+          <Box>
+            <b>LLM as a judge</b>: Use LLMs to evaluate your RAG systems using metrics such as
+            context relevance, correctness, completeness, and more.
+          </Box>
+          <Box>
+            <Button onClick={openCreate}>Create</Button>
+          </Box>
+        </SpaceBetween>
+      </ExpandableSection>
+      <EvaluationJobsTable
+        applicationType="RagEvaluation"
+        title="RAG evaluations"
+        description="Assess the performance or effectiveness of your Knowledge Base."
+        filterLabel="Find evaluations"
+        createControl={
+          <Button variant="primary" onClick={openCreate}>
+            Create
+          </Button>
+        }
+        describeSource={({ knowledgeBaseIds, ownResponsesNames }) =>
+          [...knowledgeBaseIds.map(knowledgeBaseName), ...ownResponsesNames].join(', ')
+        }
+      />
+    </SpaceBetween>
   );
 }
 
 /**
- * The console's Models tab with what Playground builds: the RAG tab, Compare, Human and LLM as
- * a judge are left out (see docs/screens/bedrock-build-assess.md), so Create opens the
- * programmatic form directly.
+ * The console's two tabs; the tab is kept in ?tab= so it can be linked. The human evaluations and
+ * Compare for RAG are left out (see docs/screens/bedrock-evaluations.md).
  */
 export function EvaluationsPage() {
-  const { data: jobs, error, isPending, isFetching, refetch } = useEvaluationJobs();
-  const modelName = useModelName();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  // Kept apart from the selection, which the refreshed list can drop before the dialogs are done
-  const [stoppingJobs, setStoppingJobs] = useState<readonly EvaluationJobSummary[]>([]);
-  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobSummary[]>([]);
-  const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
-    useCollection(jobs ?? [], {
-      filtering: {
-        filteringFunction: matchesJob,
-        empty: (
-          <EmptyState title="No model evaluations" description="No model evaluations to display" />
-        ),
-        noMatch: (
-          <EmptyState
-            title="No matches"
-            description="No evaluations match the filter."
-            action={<Button onClick={() => actions.setFiltering('')}>Clear filter</Button>}
-          />
-        ),
-      },
-      pagination: { pageSize },
-      sorting: {
-        defaultState: { sortingColumn: { sortingField: 'createdAt' }, isDescending: true },
-      },
-      selection: { trackBy: 'arn', keepSelection: true },
-    });
-  const selected = collectionProps.selectedItems ?? [];
-  const canStop =
-    selected.length > 0 && selected.every((job) => isEvaluationJobStoppable(job.status));
-  const canDelete =
-    selected.length > 0 && selected.every((job) => isEvaluationJobDeletable(job.status));
-  const openCreate = () => navigate(buildAssessPaths.createEvaluation);
-
   return (
     <ContentLayout
       header={
@@ -137,118 +126,18 @@ export function EvaluationsPage() {
         </Header>
       }
     >
-      <SpaceBetween size="l">
-        <Header
-          variant="h2"
-          info={<InfoLink topic="Model evaluation" />}
-          description="Create and review model evaluation jobs"
-        >
-          Model evaluation
-        </Header>
-        <ExpandableSection variant="container" headerText="How it works" defaultExpanded>
-          <SpaceBetween size="xs">
-            <Box variant="h3">Automatic</Box>
-            <ul>
-              <li>
-                <b>Programmatic</b>: Evaluate performances using just the model and metrics you
-                select.
-              </li>
-            </ul>
-            <Box>
-              <Button onClick={openCreate}>Create</Button>
-            </Box>
-          </SpaceBetween>
-        </ExpandableSection>
-        {error && (
-          <ResourceErrorAlert
-            error={error}
-            resourceLabel="model evaluations"
-            onRetry={() => void refetch()}
-          />
-        )}
-        <Table
-          {...collectionProps}
-          items={items}
-          columnDefinitions={jobColumns(modelName)}
-          variant="container"
-          resizableColumns
-          selectionType="multi"
-          trackBy="arn"
-          loading={isPending}
-          loadingText="Loading model evaluations"
-          ariaLabels={{
-            selectionGroupLabel: 'Evaluation selection',
-            allItemsSelectionLabel: () => 'Select all evaluations',
-            itemSelectionLabel: (_selection, job) => `Select ${job.name}`,
-            tableLabel: 'Model evaluations',
-          }}
-          header={
-            <Header
-              description="Assess the performance or effectiveness of your model."
-              actions={
-                <SpaceBetween direction="horizontal" size="xs">
-                  <Button
-                    iconName="refresh"
-                    ariaLabel="Refresh model evaluations"
-                    loading={isFetching && !isPending}
-                    onClick={() => void refetch()}
-                  />
-                  <Button disabled={!canStop} onClick={() => setStoppingJobs(selected)}>
-                    Stop
-                  </Button>
-                  <Button disabled={!canDelete} onClick={() => setDeletingJobs(selected)}>
-                    Delete
-                  </Button>
-                  <Button variant="primary" onClick={openCreate}>
-                    Create
-                  </Button>
-                </SpaceBetween>
-              }
-            >
-              Model evaluations
-            </Header>
-          }
-          filter={
-            <TextFilter
-              {...filterProps}
-              filteringPlaceholder="Find evaluation"
-              filteringAriaLabel="Find evaluation"
-              countText={matchCountText(filteredItemsCount)}
-            />
-          }
-          pagination={
-            <Pagination
-              {...paginationProps}
-              ariaLabels={{
-                nextPageLabel: 'Next page',
-                previousPageLabel: 'Previous page',
-                pageLabel: (pageNumber) => `Page ${pageNumber}`,
-              }}
-            />
-          }
-          preferences={
-            <TablePreferences
-              pageSize={pageSize}
-              resourceLabel={RESOURCE_LABEL}
-              onPageSizeChange={setPageSize}
-            />
-          }
-        />
-      </SpaceBetween>
-      {stoppingJobs.length > 0 && (
-        <StopEvaluationJobsModal
-          jobs={stoppingJobs}
-          onDismiss={() => setStoppingJobs([])}
-          onStopped={() => actions.setSelectedItems([])}
-        />
-      )}
-      {deletingJobs.length > 0 && (
-        <DeleteEvaluationJobsModal
-          jobs={deletingJobs}
-          onDismiss={() => setDeletingJobs([])}
-          onDeleted={() => actions.setSelectedItems([])}
-        />
-      )}
+      <Tabs
+        activeTabId={readTab(searchParams, EVALUATIONS_TAB_IDS)}
+        onChange={({ detail }) =>
+          navigate(buildAssessPaths.evaluationsTab(detail.activeTabId as EvaluationsTabId), {
+            replace: true,
+          })
+        }
+        tabs={[
+          { id: 'models', label: 'Models', content: <ModelEvaluationsTab /> },
+          { id: 'rag', label: 'RAG', content: <RagEvaluationsTab /> },
+        ]}
+      />
     </ContentLayout>
   );
 }

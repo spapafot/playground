@@ -8,7 +8,7 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ApiStageFields } from './ApiStageSelects';
 import { useAddApiStage, useRemoveApiStage } from './usage-plans-queries';
 import type { UsagePlan, UsagePlanStage } from './usage-plans-types';

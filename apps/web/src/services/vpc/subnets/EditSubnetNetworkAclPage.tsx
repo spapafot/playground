@@ -10,7 +10,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { LookupSelect } from '../components/LookupSelect';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { NetworkAclRulesTable } from '../network-acls/NetworkAclRulesTable';
 import { useNetworkAcls, useSetSubnetNetworkAcl } from '../network-acls/network-acls-queries';
 import { formatIdWithName } from '../vpc-format';

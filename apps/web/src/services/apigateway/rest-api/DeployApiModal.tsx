@@ -12,7 +12,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { apigatewayApi } from '../apigateway-api';
 import { validateRestStageName } from '../apigateway-format';
 import { useDeployRestApi, useRestStages } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 /** The console marks the "create a stage" choice with asterisks. */
 const NEW_STAGE_VALUE = '*New stage*';

@@ -7,6 +7,7 @@ import {
 import { ListKnowledgeBasesCommand } from '@aws-sdk/client-bedrock-agent';
 import { CreateRoleCommand, ListRolesCommand, type Role } from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
+import { deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import type { BedrockContext } from '../bedrock-context.js';
 
 export const BEDROCK_SERVICE_PRINCIPAL = 'bedrock.amazonaws.com';
@@ -159,6 +160,9 @@ export interface CreateServiceRoleInput {
   servicePrincipal: string;
 }
 
+/** Marks the roles that Playground made, so that nothing else can be deleted through it. */
+const ROLE_DESCRIPTION = 'Created by Playground for Amazon Bedrock';
+
 /**
  * The console's "Create and use a new service role": a role the given service can assume. The
  * emulator does not evaluate policies like AWS, so the role carries no permission policy.
@@ -181,7 +185,7 @@ export async function createServiceRole(
     new CreateRoleCommand({
       RoleName: input.roleName,
       AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: 'Created by Playground for Amazon Bedrock',
+      Description: ROLE_DESCRIPTION,
     }),
   );
   return {
@@ -190,6 +194,11 @@ export async function createServiceRole(
     servicePrincipals: [input.servicePrincipal],
     createdAt: response.Role?.CreateDate?.toISOString() ?? null,
   };
+}
+
+/** For a form that is refused after it made its role. A role of somebody else is kept. */
+export function deleteServiceRole(context: BedrockContext, roleName: string): Promise<void> {
+  return deletePlaygroundServiceRole(context.iam(), roleName, ROLE_DESCRIPTION);
 }
 
 export async function listS3Buckets(context: BedrockContext): Promise<S3BucketDto[]> {

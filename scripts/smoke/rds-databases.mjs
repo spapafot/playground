@@ -249,7 +249,11 @@ async function checkInstanceDetails(page) {
   const instancePath = `${BASE_URL}/rds/databases/instances/${names.postgres}`;
   await openPage(page, instancePath, page.getByRole('heading', { name: 'Summary' }));
   await page.getByText('127.0.0.1', { exact: true }).first().waitFor();
-  const command = await page.getByText(/^psql "host=127\.0\.0\.1 port=\d+/).innerText();
+  // The second command is the one that verifies the certificate
+  const command = await page
+    .getByText(/^psql "host=127\.0\.0\.1 port=\d+/)
+    .first()
+    .innerText();
   const port = Number(/port=(\d+)/.exec(command)?.[1]);
   checkListenerPort('PostgreSQL endpoint', port);
   if (!command.includes('sslmode=require')) problems.push('The psql command lacks sslmode=require');
@@ -272,6 +276,12 @@ async function checkInstanceDetails(page) {
   await page.getByText('No pending maintenance', { exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Tags' }).click();
   await page.getByRole('button', { name: 'Manage tags' }).waitFor();
+  await page.getByRole('tab', { name: 'Zero-ETL integrations' }).click();
+  await page.getByText('No integrations', { exact: true }).waitFor();
+  await screenshot(page, 'instance-zero-etl');
+  await page.getByRole('tab', { name: 'Recommendations' }).click();
+  await page.getByText('Encryption at rest is turned off.').first().waitFor();
+  await screenshot(page, 'instance-recommendations');
   log(`PostgreSQL details show the endpoint 127.0.0.1:${port} and every tab`);
 
   await openPage(

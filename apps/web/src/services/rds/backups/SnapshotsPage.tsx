@@ -26,6 +26,7 @@ import {
   formatSnapshotType,
   formatValue,
   formatYesNo,
+  isSystemSnapshot,
   ownerFromArn,
   snapshotKey,
 } from './backups-format';
@@ -37,7 +38,25 @@ import { SnapshotActionsMenu } from './components/SnapshotActionsMenu';
 const RESOURCE_LABEL = 'snapshots';
 const TAB_PARAM = 'tab';
 const MANUAL_TAB = 'manual';
+const SYSTEM_TAB = 'system';
 const EXPORTS_TAB = 'exports';
+
+type SnapshotsTab = typeof MANUAL_TAB | typeof SYSTEM_TAB;
+
+const TABLE_TEXTS: Readonly<
+  Record<SnapshotsTab, { title: string; filterLabel: string; empty: string }>
+> = {
+  [MANUAL_TAB]: {
+    title: 'Manual snapshots',
+    filterLabel: 'Filter by manual snapshots',
+    empty: 'No Snapshots found, you can take a snapshot using Take Snapshot button',
+  },
+  [SYSTEM_TAB]: {
+    title: 'System snapshots',
+    filterLabel: 'Filter by system snapshots',
+    empty: 'No system snapshots found. RDS takes them itself, the first one for a new DB instance.',
+  },
+};
 
 interface SnapshotRow extends Snapshot {
   key: string;
@@ -145,8 +164,10 @@ function matchesRow(row: SnapshotRow, filteringText: string): boolean {
   );
 }
 
-function ManualSnapshotsTable() {
+/** The manual snapshots, or the ones that RDS took itself, of DB instances and clusters. */
+function SnapshotsTable({ tab }: { tab: SnapshotsTab }) {
   const navigate = useNavigate();
+  const { title, filterLabel, empty } = TABLE_TEXTS[tab];
   const instanceSnapshots = useSnapshots('instance');
   const clusterSnapshots = useSnapshots('cluster');
   const { data: instances } = useDbInstances();
@@ -156,16 +177,16 @@ function ManualSnapshotsTable() {
   const rows = useMemo<SnapshotRow[]>(() => {
     const instanceIds = new Set((instances ?? []).map((instance) => instance.id));
     const clusterIds = new Set((clusters ?? []).map((cluster) => cluster.id));
-    return [...(instanceSnapshots.data ?? []), ...(clusterSnapshots.data ?? [])].map(
-      (snapshot) => ({
+    return [...(instanceSnapshots.data ?? []), ...(clusterSnapshots.data ?? [])]
+      .filter((snapshot) => isSystemSnapshot(snapshot) === (tab === SYSTEM_TAB))
+      .map((snapshot) => ({
         ...snapshot,
         key: snapshotKey(snapshot),
         databaseExists:
           snapshot.databaseId !== null &&
           (snapshot.kind === 'instance' ? instanceIds : clusterIds).has(snapshot.databaseId),
-      }),
-    );
-  }, [instanceSnapshots.data, clusterSnapshots.data, instances, clusters]);
+      }));
+  }, [instanceSnapshots.data, clusterSnapshots.data, instances, clusters, tab]);
 
   const takeSnapshot = () => navigate(rdsPaths.takeSnapshot);
   const { items, actions, collectionProps, filterProps, paginationProps } = useCollection(rows, {
@@ -173,7 +194,7 @@ function ManualSnapshotsTable() {
       filteringFunction: matchesRow,
       empty: (
         <Box textAlign="center" color="inherit" padding={{ vertical: 'm' }}>
-          No Snapshots found, you can take a snapshot using Take Snapshot button
+          {empty}
         </Box>
       ),
       noMatch: (
@@ -216,7 +237,7 @@ function ManualSnapshotsTable() {
           selectionGroupLabel: 'Items selection',
           allItemsSelectionLabel: () => 'Select all snapshots',
           itemSelectionLabel: (_selection, row) => `Select ${row.id}`,
-          tableLabel: 'Manual snapshots',
+          tableLabel: title,
         }}
         header={
           <Header
@@ -228,20 +249,22 @@ function ManualSnapshotsTable() {
                   selected={selected}
                   onDeleted={() => actions.setSelectedItems([])}
                 />
-                <Button variant="primary" onClick={takeSnapshot}>
-                  Take snapshot
-                </Button>
+                {tab === MANUAL_TAB && (
+                  <Button variant="primary" onClick={takeSnapshot}>
+                    Take snapshot
+                  </Button>
+                )}
               </SpaceBetween>
             }
           >
-            Manual snapshots
+            {title}
           </Header>
         }
         filter={
           <TextFilter
             {...filterProps}
-            filteringPlaceholder="Filter by manual snapshots"
-            filteringAriaLabel="Filter by manual snapshots"
+            filteringPlaceholder={filterLabel}
+            filteringAriaLabel={filterLabel}
           />
         }
         pagination={<Pagination {...paginationProps} />}
@@ -257,10 +280,12 @@ function ManualSnapshotsTable() {
   );
 }
 
-/** Snapshots, as captured: the Manual tab and the Exports in Amazon S3 tab. */
+/** Snapshots: the Manual tab as captured, the System tab and the Exports in Amazon S3 tab. */
 export function SnapshotsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get(TAB_PARAM) === EXPORTS_TAB ? EXPORTS_TAB : MANUAL_TAB;
+  const requestedTab = searchParams.get(TAB_PARAM);
+  const activeTab =
+    requestedTab === SYSTEM_TAB || requestedTab === EXPORTS_TAB ? requestedTab : MANUAL_TAB;
 
   return (
     <ContentLayout header={<Header variant="h1">Snapshots</Header>}>
@@ -274,7 +299,8 @@ export function SnapshotsPage() {
           )
         }
         tabs={[
-          { id: MANUAL_TAB, label: 'Manual', content: <ManualSnapshotsTable /> },
+          { id: MANUAL_TAB, label: 'Manual', content: <SnapshotsTable tab={MANUAL_TAB} /> },
+          { id: SYSTEM_TAB, label: 'System', content: <SnapshotsTable tab={SYSTEM_TAB} /> },
           {
             id: EXPORTS_TAB,
             label: 'Exports in Amazon S3',

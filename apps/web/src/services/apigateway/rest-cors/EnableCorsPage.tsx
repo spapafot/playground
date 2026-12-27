@@ -20,7 +20,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   ANY_METHOD,
   buildCorsInput,

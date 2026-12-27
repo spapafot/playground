@@ -4,6 +4,7 @@ import type {
   DbInstance,
   EngineVersion,
   OrderableInstanceClass,
+  SaveTagsInput,
   ServedEngine,
   Tag,
 } from './rds-types';
@@ -51,6 +52,6 @@ export const rdsSharedApi = {
     (await request<{ tags: Tag[] }>(`${RDS_API_PATH}/tags?resourceArn=${encode(resourceArn)}`))
       .tags,
 
-  replaceTags: (resourceArn: string, tags: Tag[]): Promise<void> =>
-    request<void>(`${RDS_API_PATH}/tags`, { method: 'PUT', body: { resourceArn, tags } }),
+  saveTags: (input: SaveTagsInput): Promise<void> =>
+    request<void>(`${RDS_API_PATH}/tags`, { method: 'PUT', body: input }),
 };

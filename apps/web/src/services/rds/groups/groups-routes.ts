@@ -22,6 +22,10 @@ const ParameterGroupsPage = lazy(async () => ({
 const CreateParameterGroupPage = lazy(async () => ({
   default: (await import('./parameter-groups/CreateParameterGroupPage')).CreateParameterGroupPage,
 }));
+const CompareParameterGroupsPage = lazy(async () => ({
+  default: (await import('./parameter-groups/CompareParameterGroupsPage'))
+    .CompareParameterGroupsPage,
+}));
 const InstanceParameterGroupDetailsPage = lazy(async () => ({
   default: (await import('./parameter-groups/ParameterGroupDetailsPage'))
     .InstanceParameterGroupDetailsPage,
@@ -44,6 +48,13 @@ const CreateOptionGroupPage = lazy(async () => ({
 }));
 const OptionGroupDetailsPage = lazy(async () => ({
   default: (await import('./option-groups/OptionGroupDetailsPage')).OptionGroupDetailsPage,
+}));
+
+const AddOptionPage = lazy(async () => ({
+  default: (await import('./option-groups/AddOptionPage')).AddOptionPage,
+}));
+const ModifyOptionPage = lazy(async () => ({
+  default: (await import('./option-groups/ModifyOptionPage')).ModifyOptionPage,
 }));
 
 const SUBNET_GROUPS = crumb('Subnet groups', rdsPaths.subnetGroups);
@@ -100,6 +111,15 @@ export const groupsRoutes: ServiceRoute[] = [
       crumb('Create parameter group', rdsPaths.createParameterGroup),
     ],
     closesNavigation: true,
+  },
+  {
+    path: rdsPaths.compareParameterGroupsPattern,
+    component: CompareParameterGroupsPage,
+    pageTitle: () => 'Compare Parameter Groups',
+    breadcrumbs: () => [
+      PARAMETER_GROUPS,
+      crumb('Compare parameter groups', rdsPaths.compareParameterGroupsPattern),
+    ],
   },
   {
     path: rdsPaths.instanceParameterGroupPattern,
@@ -162,5 +182,27 @@ export const groupsRoutes: ServiceRoute[] = [
       OPTION_GROUPS,
       crumb(name(params), rdsPaths.optionGroup(name(params))),
     ],
+  },
+  {
+    path: rdsPaths.addOptionPattern,
+    component: AddOptionPage,
+    pageTitle: () => 'Add option',
+    breadcrumbs: (params) => [
+      OPTION_GROUPS,
+      crumb(name(params), rdsPaths.optionGroup(name(params))),
+      crumb('Add option', rdsPaths.addOption(name(params))),
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: rdsPaths.modifyOptionPattern,
+    component: ModifyOptionPage,
+    pageTitle: () => 'Modify option',
+    breadcrumbs: (params) => [
+      OPTION_GROUPS,
+      crumb(name(params), rdsPaths.optionGroup(name(params))),
+      crumb('Modify option', rdsPaths.modifyOption(name(params), params.option ?? '')),
+    ],
+    closesNavigation: true,
   },
 ];

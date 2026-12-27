@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { secretsManagerPaths } from '../secretsmanager-paths';
 import {
@@ -139,10 +140,88 @@ describe('Secret page Overview tab', () => {
         await screen.findByText(`Secret value of ${SECRET_NAME} updated.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', VALUE_URL)).toEqual([
-        { secretString: JSON.stringify({ username: 'admin', password: 'new-password' }) },
+        {
+          secretString: JSON.stringify({ username: 'admin', password: 'new-password' }),
+          loaded: { versionId: 'v1-current' },
+        },
       ]);
       expect(await screen.findByText('new-password')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'GET', VALUE_URL)).toHaveLength(2);
+    });
+
+    it('should say that the value was rotated meanwhile and store the typed one then', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const secretUrl = secretApiUrl(SECRET_NAME);
+      const secret = createSecretDetail(SECRET_NAME, {
+        versionStages: { 'v1-current': ['AWSCURRENT'] },
+      });
+      const fetchMock = mockApi(
+        secretPageRoutes(secret, {
+          [VALUE_URL]: { body: { value: createSecretValue() } },
+          ...changedElsewhere({
+            read: `GET ${secretUrl}`,
+            save: `PUT ${VALUE_URL}`,
+            before: { secret },
+            after: {
+              secret: {
+                ...secret,
+                versionStages: { 'v1-current': ['AWSPREVIOUS'], v2: ['AWSCURRENT'] },
+              },
+            },
+          }),
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Retrieve secret value' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit secret value' });
+      const password = within(dialog).getByRole('textbox', { name: 'Secret value 2' });
+      await user.clear(password);
+      await user.type(password, 'typed');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await within(dialog).findByText('The secret value changed since you opened this page'),
+      ).toBeInTheDocument();
+      expect(password).toHaveValue('typed');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Secret value of ${SECRET_NAME} updated.`);
+      const secretString = JSON.stringify({ username: 'admin', password: 'typed' });
+      expect(getRequestBodies(fetchMock, 'PUT', VALUE_URL)).toEqual([
+        { secretString, loaded: { versionId: 'v1-current' } },
+        { secretString, loaded: { versionId: 'v2' } },
+      ]);
+    });
+
+    it('should store nothing when the value was not changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [VALUE_URL]: { body: { value: createSecretValue() } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Retrieve secret value' }));
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit secret value' });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Edit secret value' })).toBeNull(),
+      );
+      expect(getRequestBodies(fetchMock, 'PUT', VALUE_URL)).toEqual([]);
     });
   });
 
@@ -349,8 +428,50 @@ describe('Secret page Overview tab', () => {
       expect(getRequestBodies(fetchMock, 'POST', POLICY_VALIDATE_URL)).toEqual([
         { policy: POLICY, secretId: SECRET_NAME },
       ]);
-      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([{ policy: POLICY }]);
+      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([
+        { policy: POLICY, loaded: null },
+      ]);
       expect(await screen.findByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    });
+
+    it('should show the policy that was stored meanwhile and replace it with a second save', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const elsewhere = POLICY.replace('GetSecretValue', 'DescribeSecret');
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          ...changedElsewhere({
+            read: `GET ${POLICY_URL}`,
+            save: `PUT ${POLICY_URL}`,
+            before: { policy: null },
+            after: { policy: elsewhere },
+          }),
+          [`POST ${POLICY_VALIDATE_URL}`]: { body: { validation: { valid: true, errors: [] } } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The resource policy changed since you opened this page'),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Stored resource policy')).toHaveTextContent('DescribeSecret');
+      expect(screen.getByLabelText('Resource policy')).toHaveValue(POLICY);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Resource policy of secret ${SECRET_NAME} saved.`);
+      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([
+        { policy: POLICY, loaded: null },
+        { policy: POLICY, loaded: elsewhere },
+      ]);
     });
 
     it('should delete the resource policy after a confirmation', async () => {

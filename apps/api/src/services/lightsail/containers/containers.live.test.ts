@@ -169,6 +169,12 @@ describeLive('Lightsail container services against the emulator', () => {
     const deployed = await send(`/container-services/${serviceName}/deployments`, 'POST', {
       containers: { web: { image: 'nginx:1.27', ports: { '8080': 'HTTP' } } },
       publicEndpoint: { containerName: 'web', containerPort: 8080 },
+      loadedVersion: 1,
+    });
+    // A form that was opened before that deployment
+    const stale = await send(`/container-services/${serviceName}/deployments`, 'POST', {
+      containers: { web: { image: 'nginx:1.26' } },
+      loadedVersion: 1,
     });
     const redeployed = await waitForState(serviceName, 'RUNNING');
     const deploymentsResponse = await send(`/container-services/${serviceName}/deployments`);
@@ -178,6 +184,7 @@ describeLive('Lightsail container services against the emulator', () => {
 
     // Assert
     expect(deployed.status).toBe(201);
+    expect(stale.status).toBe(409);
     expect(redeployed.currentDeploymentVersion).toBe(2);
     expect(redeployed.currentDeployment?.publicEndpoint?.healthCheck).toMatchObject({
       path: '/',
@@ -198,6 +205,15 @@ describeLive('Lightsail container services against the emulator', () => {
     // Assert
     expect(resized.status).toBe(204);
     expect(afterResize).toMatchObject({ power: 'small', powerId: 'small-1', scale: 3 });
+
+    // Act
+    const outdated = await send(`/container-services/${serviceName}`, 'PATCH', {
+      power: 'micro',
+      loaded: { power: 'small', scale: 1 },
+    });
+
+    // Assert
+    expect(outdated.status).toBe(409);
 
     // Act
     const disabled = await send(`/container-services/${serviceName}`, 'PATCH', {

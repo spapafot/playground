@@ -1,6 +1,5 @@
-import Box from '@cloudscape-design/components/box';
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
-import FileUpload from '@cloudscape-design/components/file-upload';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -12,24 +11,26 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../../components/FormActions';
-import { TagsEditor } from '../../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { MAX_TAG_COUNT, toTagMap } from '../../../../utils/tags';
+import { toTagMap } from '../../../../utils/tags';
+import { toKmsKeyArn } from '../../components/kms-key-draft';
 import { safeguardsPaths } from '../safeguards-paths';
-import { useCreatePolicy, useStartBuildWorkflow } from '../safeguards-queries';
-import type { Policy, PolicyDefinitionInput, PolicyDocument } from '../safeguards-types';
-import { DocumentSourceFields, fileUploadStrings } from './DocumentSourceFields';
+import type { PolicyDefinitionInput, StartBuildInput } from '../safeguards-types';
+import { DocumentSourceFields } from './DocumentSourceFields';
+import { ImportSourceFields } from './ImportSourceFields';
 import {
   defaultCreatePolicyValues,
+  hasAdvancedErrors,
   hasCreatePolicyErrors,
+  NO_POLICY_ERRORS,
   parsePolicyDefinition,
   readDocument,
+  usesDocument,
   validateCreatePolicy,
   type CreatePolicyFormValues,
   type PolicySourceType,
 } from './policy-form';
-
-const DEFINITION_UPLOAD_STRINGS = fileUploadStrings('Choose JSON file');
+import { PolicyAdvancedSettings } from './PolicyAdvancedSettings';
+import { useCreatePolicyWithBuild } from './use-create-policy-with-build';
 
 const SOURCE_TYPE_ITEMS = [
   {
@@ -45,101 +46,84 @@ const SOURCE_TYPE_ITEMS = [
   },
 ];
 
-type PreparedSource =
-  | { kind: 'document'; document: PolicyDocument }
-  | { kind: 'import'; definition: PolicyDefinitionInput };
-
-function tagsInfo(remaining: number): string {
-  return remaining === MAX_TAG_COUNT
-    ? `You can add up to ${MAX_TAG_COUNT} tags.`
-    : `You can add up to ${remaining} more tags.`;
+interface PreparedSource {
+  definition?: PolicyDefinitionInput;
+  build: StartBuildInput;
 }
 
-/** "Create policy", from 28-create-automated-reasoning-policy.html. */
+/** Which of the chosen files could not be read, and why. */
+type FileErrors = Partial<Record<'definition' | 'document', string>>;
+
+function readFailure(error: unknown): string {
+  return error instanceof Error ? error.message : 'The file could not be read.';
+}
+
+/** "Create policy", from the saved console pages. */
 export function CreatePolicyPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const createPolicy = useCreatePolicy();
-  const startBuild = useStartBuildWorkflow();
+  const createPolicy = useCreatePolicyWithBuild();
   const [values, setValues] = useState<CreatePolicyFormValues>(defaultCreatePolicyValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [fileError, setFileError] = useState<string>();
+  const [fileErrors, setFileErrors] = useState<FileErrors>({});
   const [isReading, setIsReading] = useState(false);
-  const errors = hasSubmitted ? validateCreatePolicy(values) : { document: {}, tags: [] };
-  const tagKeyErrors = Object.fromEntries(errors.tags.map((error, index) => [index, error]));
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const errors = hasSubmitted ? validateCreatePolicy(values) : NO_POLICY_ERRORS;
+  const documentErrors = {
+    ...errors.document,
+    file: errors.document.file ?? fileErrors.document,
+  };
 
   function change(update: Partial<CreatePolicyFormValues>): void {
-    setFileError(undefined);
+    setFileErrors({});
     setValues((current) => ({ ...current, ...update }));
   }
 
   async function prepareSource(): Promise<PreparedSource | null> {
-    setIsReading(true);
-    try {
-      if (values.sourceType === 'import' && values.definitionFile) {
-        return {
-          kind: 'import',
-          definition: parsePolicyDefinition(await values.definitionFile.text()),
-        };
+    const source: PreparedSource = { build: { type: 'IMPORT_POLICY' } };
+    if (values.sourceType === 'import' && values.definitionFile) {
+      try {
+        source.definition = parsePolicyDefinition(await values.definitionFile.text());
+      } catch (error) {
+        setFileErrors({ definition: readFailure(error) });
+        return null;
       }
-      return { kind: 'document', document: await readDocument(values.document) };
-    } catch (error) {
-      setFileError(error instanceof Error ? error.message : 'The file could not be read.');
-      return null;
-    } finally {
-      setIsReading(false);
     }
-  }
-
-  function startDocumentBuild(policy: Policy, document: PolicyDocument): void {
-    startBuild.mutate(
-      { policyId: policy.id, document },
-      {
-        onSuccess: () =>
-          notify({
-            type: 'success',
-            content: `Policy ${policy.name} created. The build of ${document.name} has started.`,
-          }),
-        onError: (error) => reportError(error, 'Failed to start the policy build'),
-        onSettled: () => navigate(safeguardsPaths.policy(policy.id)),
-      },
-    );
+    if (usesDocument(values)) {
+      try {
+        source.build = { type: 'INGEST_CONTENT', document: await readDocument(values.document) };
+      } catch (error) {
+        setFileErrors({ document: readFailure(error) });
+        return null;
+      }
+    }
+    return source;
   }
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasCreatePolicyErrors(validateCreatePolicy(values))) return;
-    const source = await prepareSource();
+    const found = validateCreatePolicy(values);
+    if (hasAdvancedErrors(found)) setIsAdvancedOpen(true);
+    if (hasCreatePolicyErrors(found)) return;
+    setIsReading(true);
+    const source = await prepareSource().finally(() => setIsReading(false));
     if (!source) return;
     const tags = toTagMap(values.tags);
-    createPolicy.mutate(
-      {
-        name: values.name.trim(),
-        description: values.description.trim() || undefined,
-        policyDefinition: source.kind === 'import' ? source.definition : undefined,
-        tags: Object.keys(tags).length > 0 ? tags : undefined,
-      },
-      {
-        onSuccess: (policy) => {
-          if (source.kind === 'document') {
-            startDocumentBuild(policy, source.document);
-            return;
-          }
-          notify({ type: 'success', content: `Policy ${policy.name} created.` });
-          navigate(safeguardsPaths.policy(policy.id));
+    try {
+      await createPolicy.create(
+        {
+          name: values.name.trim(),
+          description: values.description.trim() || undefined,
+          policyDefinition: source.definition,
+          kmsKeyArn: toKmsKeyArn(values.kmsKey),
+          tags: Object.keys(tags).length > 0 ? tags : undefined,
         },
-        onError: (error) => reportError(error, 'Failed to create policy'),
-      },
-    );
+        source.build,
+      );
+    } catch {
+      // The form shows the error of the mutation
+    }
   }
-
-  const isSubmitting = isReading || createPolicy.isPending || startBuild.isPending;
-  const documentErrors =
-    values.sourceType === 'document' && fileError
-      ? { ...errors.document, file: values.document.inputType === 'file' ? fileError : undefined }
-      : errors.document;
 
   return (
     <form onSubmit={(event) => void submit(event)}>
@@ -152,10 +136,11 @@ export function CreatePolicyPage() {
             Create policy
           </Header>
         }
+        errorText={createPolicy.error?.message}
         actions={
           <FormActions
             submitLabel="Create policy"
-            isSubmitting={isSubmitting}
+            isSubmitting={isReading || createPolicy.isPending}
             onCancel={() => navigate(safeguardsPaths.policies)}
           />
         }
@@ -220,45 +205,36 @@ export function CreatePolicyPage() {
                   onChange={(update) => change({ document: { ...values.document, ...update } })}
                 />
               ) : (
-                <FormField
-                  label="Policy definition file"
-                  description="A JSON file with the policy's types, variables and rules, as an exported policy version holds them."
-                  errorText={errors.definitionFile ?? fileError}
-                >
-                  <FileUpload
-                    value={values.definitionFile ? [values.definitionFile] : []}
-                    accept=".json,application/json"
-                    showFileSize
-                    i18nStrings={DEFINITION_UPLOAD_STRINGS}
-                    onChange={({ detail }) => change({ definitionFile: detail.value[0] ?? null })}
-                  />
-                </FormField>
-              )}
-            </SpaceBetween>
-          </Container>
-          <Container header={<Header variant="h2">Advanced settings</Header>}>
-            <SpaceBetween size="l">
-              <Box>
-                Automated Reasoning checks uses cross-region inference profiles. Requests from the
-                US are processed in our US regions and requests from the EU are processed in our EU
-                regions.
-              </Box>
-              <FormField
-                label={
-                  <>
-                    Tags - <i>optional</i>
-                  </>
-                }
-              >
-                <TagsEditor
-                  tags={values.tags}
-                  keyErrors={tagKeyErrors}
-                  additionalInfo={tagsInfo}
-                  onChange={(tags) => change({ tags })}
+                <ImportSourceFields
+                  values={values}
+                  errors={{
+                    definitionFile: errors.definitionFile ?? fileErrors.definition,
+                    document: documentErrors,
+                  }}
+                  onChange={change}
                 />
-              </FormField>
+              )}
+              <Alert type="info">
+                The emulator reads no document and extracts no rules from one. A policy has only the
+                rules of an imported definition.
+              </Alert>
             </SpaceBetween>
           </Container>
+          <PolicyAdvancedSettings
+            expanded={isAdvancedOpen}
+            onExpandedChange={setIsAdvancedOpen}
+            tags={values.tags}
+            tagErrors={errors.tags}
+            onTagsChange={(tags) => change({ tags })}
+            kmsKey={values.kmsKey}
+            kmsKeyError={errors.kmsKey}
+            onKmsKeyChange={(kmsKey) => change({ kmsKey })}
+          />
+          <Alert type="info">
+            Automated Reasoning checks uses cross-region inference profiles. Requests from the US
+            are processed in our US regions and requests from the EU are processed in our EU
+            regions.
+          </Alert>
         </SpaceBetween>
       </Form>
     </form>

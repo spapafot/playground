@@ -1,16 +1,18 @@
 import { request } from '../../../api/client';
 import { encode, RDS_API_PATH } from '../rds-api';
 import type {
-  ConnectionPoolInput,
   CreateIntegrationInput,
+  CreateProxyEndpointInput,
   CreateProxyInput,
   DimensionKey,
   InsightsWindow,
   Integration,
   MetricSeries,
   ModifyIntegrationInput,
+  ModifyProxyEndpointInput,
   ModifyProxyInput,
   Proxy,
+  ProxyEndpoint,
   ProxyTarget,
   ProxyTargetGroup,
   RunStatementInput,
@@ -31,6 +33,10 @@ export const PROXY_OPTIONS_SERVICE_ID = `${PROXIES}/options`.slice(1);
 
 function proxyPath(name: string, suffix = ''): string {
   return `${PROXIES}/${encode(name)}${suffix}`;
+}
+
+function proxyEndpointPath(proxyName: string, endpointName = ''): string {
+  return proxyPath(proxyName, `/endpoints${endpointName && `/${encode(endpointName)}`}`);
 }
 
 function windowQuery(window: Pick<InsightsWindow, 'startTime' | 'endTime'>): URLSearchParams {
@@ -79,18 +85,6 @@ export const connectionsApi = {
   modifyProxy: async (name: string, input: ModifyProxyInput): Promise<Proxy> =>
     (await request<{ proxy: Proxy }>(proxyPath(name), { method: 'PATCH', body: input })).proxy,
 
-  modifyTargetGroup: async (
-    name: string,
-    targetGroupName: string,
-    pool: ConnectionPoolInput,
-  ): Promise<ProxyTargetGroup> =>
-    (
-      await request<{ targetGroup: ProxyTargetGroup }>(
-        proxyPath(name, `/target-groups/${encode(targetGroupName)}`),
-        { method: 'PATCH', body: pool },
-      )
-    ).targetGroup,
-
   deleteProxy: (name: string): Promise<void> =>
     request<void>(proxyPath(name), { method: 'DELETE' }),
 
@@ -100,6 +94,39 @@ export const connectionsApi = {
 
   listTargets: async (name: string): Promise<ProxyTarget[]> =>
     (await request<{ targets: ProxyTarget[] }>(proxyPath(name, '/targets'))).targets,
+
+  listProxyEndpoints: async (proxyName: string): Promise<ProxyEndpoint[]> =>
+    (await request<{ endpoints: ProxyEndpoint[] }>(proxyEndpointPath(proxyName))).endpoints,
+
+  getProxyEndpoint: async (proxyName: string, endpointName: string): Promise<ProxyEndpoint> =>
+    (await request<{ endpoint: ProxyEndpoint }>(proxyEndpointPath(proxyName, endpointName)))
+      .endpoint,
+
+  createProxyEndpoint: async (
+    proxyName: string,
+    input: CreateProxyEndpointInput,
+  ): Promise<ProxyEndpoint> =>
+    (
+      await request<{ endpoint: ProxyEndpoint }>(proxyEndpointPath(proxyName), {
+        method: 'POST',
+        body: input,
+      })
+    ).endpoint,
+
+  modifyProxyEndpoint: async (
+    proxyName: string,
+    endpointName: string,
+    input: ModifyProxyEndpointInput,
+  ): Promise<ProxyEndpoint> =>
+    (
+      await request<{ endpoint: ProxyEndpoint }>(proxyEndpointPath(proxyName, endpointName), {
+        method: 'PATCH',
+        body: input,
+      })
+    ).endpoint,
+
+  deleteProxyEndpoint: (proxyName: string, endpointName: string): Promise<void> =>
+    request<void>(proxyEndpointPath(proxyName, endpointName), { method: 'DELETE' }),
 
   getDbLoad: async (resourceId: string, window: InsightsWindow): Promise<MetricSeries[]> => {
     const query = windowQuery(window);

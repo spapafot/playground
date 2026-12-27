@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { catalogRoutes } from '../lightsail-test-data';
 import {
@@ -179,8 +180,105 @@ describe('DomainPage', () => {
     // Assert
     expect(await screen.findByText(`Saved the A record www.${ZONE}.`)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)).toEqual([
-      { name: `www.${ZONE}`, type: 'A', target: '192.0.2.30', isAlias: false },
+      {
+        name: `www.${ZONE}`,
+        type: 'A',
+        target: '192.0.2.30',
+        isAlias: false,
+        loaded: testEntry(),
+      },
     ]);
+  });
+
+  it('should save the record as the form shows it after somebody else renamed it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const renamed = testEntry({ name: `web.${ZONE}` });
+    const fetchMock = mockApi(
+      pageRoutes(
+        changedElsewhere({
+          read: domainApi(),
+          save: `PUT ${A_ENTRY_API}`,
+          before: { domain: testDomain() },
+          after: { domain: testDomain({ entries: [renamed] }) },
+        }),
+      ),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: `Edit A record www.${ZONE}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit record' });
+    const value = within(dialog).getByRole('textbox', { name: 'Resolves to' });
+    await user.clear(value);
+    await user.type(value, '192.0.2.30');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await within(dialog).findByText('The record changed since you opened this page'),
+    ).toBeVisible();
+    expect(value).toHaveValue('192.0.2.30');
+    expect(within(dialog).getByRole('textbox', { name: 'Record name' })).toHaveValue('www');
+    expect(
+      within(dialog).getByText(
+        `Nothing was saved. What you entered is still here. Saving again replaces the stored record: web.${ZONE} resolves to ${renamed.target}.`,
+      ),
+    ).toBeVisible();
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(`Saved the A record www.${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)[1]).toEqual({
+      name: `www.${ZONE}`,
+      type: 'A',
+      target: '192.0.2.30',
+      isAlias: false,
+      loaded: renamed,
+    });
+  });
+
+  it('should rename a record whose stored value the form would refuse', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = testEntry({ target: 'not-an-ip' });
+    const fetchMock = mockApi(
+      pageRoutes({
+        [domainApi()]: { body: { domain: testDomain({ entries: [stored] }) } },
+        [`PUT ${A_ENTRY_API}`]: { status: 204 },
+      }),
+    );
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: `Edit A record www.${ZONE}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit record' });
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox', { name: 'Record name' }), '2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(`Saved the A record www2.${ZONE}.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)).toEqual([
+      { name: `www2.${ZONE}`, type: 'A', target: 'not-an-ip', isAlias: false, loaded: stored },
+    ]);
+  });
+
+  it('should close the record without a request when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes());
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: `Edit A record www.${ZONE}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit record' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit record' })).toBeNull());
+    expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)).toEqual([]);
   });
 
   it('should delete a record after confirmation', async () => {

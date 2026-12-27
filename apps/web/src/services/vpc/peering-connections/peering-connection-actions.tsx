@@ -9,7 +9,7 @@ import { TypedConfirmationModal } from '../../../components/TypedConfirmationMod
 import { formatValue } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { peeringConnectionPaths } from '../vpc-paths';
 import { EDIT_DNS_SEGMENT, EDIT_DNS_TITLE } from './peering-connection-pages';
 import type { PeeringConnectionSummary } from './peering-connections-api';

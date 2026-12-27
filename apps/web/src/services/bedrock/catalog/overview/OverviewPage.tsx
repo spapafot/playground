@@ -43,8 +43,7 @@ const MODEL_CATALOG_DESCRIPTION =
 /**
  * The console's sections with only the features Playground builds. Left out (see
  * docs/screens/bedrock-catalog.md): Quickstart, the Model spotlight carousel, API keys, Labs,
- * Provisioned Throughput, Imported models, Marketplace model deployments, AgentCore, Flows and
- * Prompt Management.
+ * Imported models, Marketplace model deployments and AgentCore.
  */
 const SECTIONS: OverviewSection[] = [
   {
@@ -85,6 +84,15 @@ const SECTIONS: OverviewSection[] = [
               'Run model inference on multiple prompts asynchronously to accelerate the processing of large datasets.',
             link: { text: 'View batch inference', href: bedrockPaths.batchInference },
           },
+          {
+            title: 'Provisioned Throughput',
+            description:
+              'Use Provisioned Throughput to manage RPM, tokens, and other deployment-based requirements by maintaining predictable performance and a stable environment. By default, you pay as you go for model usage.',
+            link: {
+              text: 'View Provisioned Throughput',
+              href: bedrockPaths.provisionedThroughput,
+            },
+          },
         ],
       },
     ],
@@ -124,6 +132,12 @@ const SECTIONS: OverviewSection[] = [
             link: { text: 'View Knowledge Bases', href: bedrockPaths.knowledgeBases },
           },
           {
+            title: 'Flows',
+            description:
+              'Connect Prompts, Agents, Knowledge Bases, Guardrails and other AWS services using a node-based visual builder to create, test and deploy user-defined GenAI applications.',
+            link: { text: 'View Flows', href: bedrockPaths.flows },
+          },
+          {
             title: 'Automated Reasoning',
             description:
               'Create and manage policies that encapsulate the rules of a knowledge domain into a structured format. These policies can be used with Automated Reasoning checks in Amazon Bedrock Guardrails to ensure foundational models content is factually accurate.',
@@ -134,6 +148,12 @@ const SECTIONS: OverviewSection[] = [
             description:
               'To prevent inappropriate, offensive, or harmful content, apply filters to ensure that the generated content adheres to the standards or guidelines that you have established.',
             link: { text: 'View Guardrails', href: bedrockPaths.guardrails },
+          },
+          {
+            title: 'Prompt Management',
+            description:
+              'Create, test, and manage prompts and configure models and inference parameters used to run them.',
+            link: { text: 'View Prompt Management', href: bedrockPaths.promptManagement },
           },
           {
             title: 'Data automation',

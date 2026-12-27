@@ -64,7 +64,10 @@ async function createBucket(name: string): Promise<void> {
 }
 
 async function createKnowledgeBase(body: Record<string, unknown>): Promise<KnowledgeBaseDto> {
-  const response = await sendJson('/api/bedrock/knowledge-bases', 'POST', body);
+  const response = await sendJson('/api/bedrock/knowledge-bases', 'POST', {
+    type: 'MANAGED',
+    ...body,
+  });
   expect(response.status).toBe(201);
   const { knowledgeBase } = (await response.json()) as { knowledgeBase: KnowledgeBaseDto };
   createdKnowledgeBases.push(knowledgeBase.id);
@@ -112,8 +115,17 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
       );
       const patch = await sendJson(`/api/bedrock/knowledge-bases/${created.id}`, 'PATCH', {
         name: `${name}-2`,
-        description: '',
         roleArn: otherRoleArn,
+      });
+      const { knowledgeBase: renamed } = (await patch.json()) as {
+        knowledgeBase: KnowledgeBaseDto;
+      };
+      await poll(
+        () => readKnowledgeBase(created.id),
+        (knowledgeBase) => knowledgeBase.status === 'ACTIVE',
+      );
+      const cleared = await sendJson(`/api/bedrock/knowledge-bases/${created.id}`, 'PATCH', {
+        description: '',
       });
       const updated = await poll(
         () => readKnowledgeBase(created.id),
@@ -140,6 +152,8 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
       expect(created).toMatchObject({ name, status: 'CREATING', type: 'MANAGED', roleArn });
       expect(active).toMatchObject({ status: 'ACTIVE', embeddingModelType: 'MANAGED' });
       expect(patch.status).toBe(200);
+      expect(renamed.description).toBe('Playground live test');
+      expect(cleared.status).toBe(200);
       expect(updated).toMatchObject({
         name: `${name}-2`,
         description: null,
@@ -244,7 +258,11 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
 
     // Act
     const missing = await app.request('/api/bedrock/knowledge-bases/ABCDEFGHIJ');
-    const duplicate = await sendJson('/api/bedrock/knowledge-bases', 'POST', { name, roleArn });
+    const duplicate = await sendJson('/api/bedrock/knowledge-bases', 'POST', {
+      type: 'MANAGED',
+      name,
+      roleArn,
+    });
 
     // Assert
     expect(missing.status).toBe(404);

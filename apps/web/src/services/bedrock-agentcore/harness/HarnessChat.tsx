@@ -16,7 +16,7 @@ import type { ApiError } from '../../../api/client';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { RouterLink } from '../../../components/RouterLink';
 import { describeFailure, useNotifications, useReportError } from '../../../shell/notifications';
-import { formatJsonText } from '../components/exact-json';
+import { indentJson } from '../../../utils/json';
 import { endHarnessSession, sendHarnessMessage } from './harness-api';
 import { formatModel } from './harness-format';
 import { harnessPaths } from './harness-paths';
@@ -66,7 +66,7 @@ function AnswerPart({ part }: { part: HarnessAnswerPart }) {
       <span>
         The harness asks for the tool <b>{part.name}</b>.
       </span>
-      <JsonBlock label={`Input of ${part.name}`} text={formatJsonText(part.input)} />
+      <JsonBlock label={`Input of ${part.name}`} text={indentJson(part.input)} />
     </SpaceBetween>
   );
 }

@@ -26,15 +26,23 @@ import {
   listTargetGroups,
   listTargets,
   modifyProxy,
-  modifyProxyTargetGroup,
   PROXY_ENGINE_FAMILIES,
 } from './proxies-service.js';
+import {
+  createProxyEndpoint,
+  deleteProxyEndpoint,
+  getProxyEndpoint,
+  listProxyEndpoints,
+  modifyProxyEndpoint,
+  PROXY_ENDPOINT_ROLES,
+} from './proxy-endpoints-service.js';
 import { createQueryEditorCredentials, runStatement } from './query-editor-service.js';
 import { listSecrets } from './secrets-service.js';
 
 // RDS identifiers: a letter first, then letters, digits and single hyphens, no trailing hyphen
 const IDENTIFIER_PATTERN = /^[A-Za-z](?:-?[A-Za-z0-9])*$/;
 const PROXY_NAME_MAX = 60;
+const PROXY_ENDPOINT_NAME_MAX = 63;
 const INTEGRATION_NAME_MAX = 63;
 const INTEGRATION_DESCRIPTION_MAX = 1000;
 const INTEGRATION_TARGET_MIN = 20;
@@ -55,6 +63,8 @@ const MAX_PERCENT = 100;
 const MIN_PROXY_SUBNETS = 2;
 const MAX_TAGS = 50;
 const INIT_QUERY_MAX = 2000;
+// KMS takes 8, and RDS adds 2 of its own
+const MAX_ENCRYPTION_CONTEXT_PAIRS = 6;
 
 const arnField = z.string().startsWith('arn:');
 const identifier = (max: number) =>
@@ -107,6 +117,11 @@ const idleTimeoutField = z
   .min(MIN_IDLE_TIMEOUT_SECONDS)
   .max(MAX_IDLE_TIMEOUT_SECONDS);
 
+const subnetIdField = z.string().startsWith('subnet-');
+const securityGroupIdsField = z.array(z.string().startsWith('sg-'));
+// Only a new proxy or endpoint gets the default group of its VPC when none is chosen
+const changedGroupIdsField = securityGroupIdsField.min(1, 'Choose at least one security group.');
+
 const createProxySchema = z.object({
   name: identifier(PROXY_NAME_MAX),
   engineFamily: z.enum(PROXY_ENGINE_FAMILIES),
@@ -118,8 +133,8 @@ const createProxySchema = z.object({
     z.object({ mode: z.literal('existing'), roleArn: arnField }),
   ]),
   ...authFields,
-  subnetIds: z.array(z.string().startsWith('subnet-')).min(MIN_PROXY_SUBNETS),
-  securityGroupIds: z.array(z.string().startsWith('sg-')),
+  subnetIds: z.array(subnetIdField).min(MIN_PROXY_SUBNETS),
+  securityGroupIds: securityGroupIdsField,
   target: z.object({ kind: z.enum(['instance', 'cluster']), id: identifier(INTEGRATION_NAME_MAX) }),
   connectionPool: connectionPoolSchema,
   tags: tagsField,
@@ -131,8 +146,34 @@ const modifyProxySchema = z.object({
   requireTls: z.boolean().optional(),
   debugLogging: z.boolean().optional(),
   roleArn: arnField.optional(),
-  securityGroupIds: z.array(z.string().startsWith('sg-')).optional(),
-  auth: z.object(authFields).optional(),
+  securityGroupIds: changedGroupIdsField.optional(),
+  auth: z.object(authFields).partial().optional(),
+  connectionPool: connectionPoolSchema.optional(),
+  loaded: z
+    .object({
+      secretArns: z.array(z.string()).optional(),
+      securityGroupIds: z.array(z.string()).optional(),
+      poolShares: z
+        .object({
+          maxConnectionsPercent: z.number().nullable(),
+          maxIdleConnectionsPercent: z.number().nullable(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+const createProxyEndpointSchema = z.object({
+  name: identifier(PROXY_ENDPOINT_NAME_MAX),
+  targetRole: z.enum(PROXY_ENDPOINT_ROLES),
+  subnetIds: z.array(subnetIdField).min(1),
+  securityGroupIds: securityGroupIdsField,
+});
+
+const modifyProxyEndpointSchema = z.object({
+  newName: identifier(PROXY_ENDPOINT_NAME_MAX).optional(),
+  securityGroupIds: changedGroupIdsField.optional(),
+  loaded: z.object({ securityGroupIds: z.array(z.string()) }).optional(),
 });
 
 const insightsParamSchema = z.object({ resourceId: z.string().regex(/^db-[A-Za-z0-9]+$/) });
@@ -158,19 +199,32 @@ const dbLoadQuerySchema = windowSchema.and(
 
 const topQuerySchema = windowSchema.and(z.object({ group: z.enum(TOP_DIMENSION_GROUPS) }));
 
-const createIntegrationSchema = z.object({
-  name: identifier(INTEGRATION_NAME_MAX),
-  description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
-  sourceArn: arnField,
-  targetArn: arnField.min(INTEGRATION_TARGET_MIN),
-  dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
-  tags: tagsField,
-});
+const encryptionContextField = z
+  .record(z.string().min(1), z.string())
+  .refine((context) => Object.keys(context).length <= MAX_ENCRYPTION_CONTEXT_PAIRS, {
+    message: `Use up to ${MAX_ENCRYPTION_CONTEXT_PAIRS} encryption context pairs.`,
+  });
+
+const createIntegrationSchema = z
+  .object({
+    name: identifier(INTEGRATION_NAME_MAX),
+    description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
+    sourceArn: arnField,
+    targetArn: arnField.min(INTEGRATION_TARGET_MIN),
+    dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
+    kmsKeyId: z.string().min(1).optional(),
+    encryptionContext: encryptionContextField.optional(),
+    tags: tagsField,
+  })
+  .refine(({ kmsKeyId, encryptionContext }) => !encryptionContext || kmsKeyId !== undefined, {
+    message: 'An encryption context needs an AWS KMS key.',
+  });
 
 const modifyIntegrationSchema = z.object({
   newName: identifier(INTEGRATION_NAME_MAX).optional(),
   description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
   dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
+  loaded: z.object({ dataFilter: z.string().nullable() }).optional(),
 });
 
 /**
@@ -221,23 +275,42 @@ export const createConnectionsRoutes: RdsAreaRoutes = (context) => {
     c.json({ targetGroups: await listTargetGroups(context, c.req.param('name')) }),
   );
 
-  routes.patch(
-    '/proxies/:name/target-groups/:group',
-    validate('json', connectionPoolSchema),
-    async (c) =>
-      c.json({
-        targetGroup: await modifyProxyTargetGroup(
-          context,
-          c.req.param('name'),
-          c.req.param('group'),
-          c.req.valid('json'),
-        ),
-      }),
-  );
-
   routes.get('/proxies/:name/targets', async (c) =>
     c.json({ targets: await listTargets(context, c.req.param('name')) }),
   );
+
+  routes.get('/proxies/:name/endpoints', async (c) =>
+    c.json({ endpoints: await listProxyEndpoints(context, c.req.param('name')) }),
+  );
+
+  routes.post(
+    '/proxies/:name/endpoints',
+    validate('json', createProxyEndpointSchema),
+    async (c) => {
+      const endpoint = await createProxyEndpoint(context, c.req.param('name'), c.req.valid('json'));
+      return c.json({ endpoint }, 201);
+    },
+  );
+
+  routes.get('/proxies/:name/endpoints/:endpointName', async (c) => {
+    const { name, endpointName } = c.req.param();
+    return c.json({ endpoint: await getProxyEndpoint(context, name, endpointName) });
+  });
+
+  routes.patch(
+    '/proxies/:name/endpoints/:endpointName',
+    validate('json', modifyProxyEndpointSchema),
+    async (c) => {
+      const { name, endpointName } = c.req.param();
+      const input = c.req.valid('json');
+      return c.json({ endpoint: await modifyProxyEndpoint(context, name, endpointName, input) });
+    },
+  );
+
+  routes.delete('/proxies/:name/endpoints/:endpointName', async (c) => {
+    await deleteProxyEndpoint(context, c.req.param('endpointName'));
+    return c.body(null, 204);
+  });
 
   routes.get(
     '/insights/:resourceId/db-load',
