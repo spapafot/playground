@@ -6,6 +6,7 @@
 // up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
+import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
@@ -39,6 +40,8 @@ const REGION = 'us-east-1';
 const INSTANCE_TYPE = 't3.micro';
 const AVAILABILITY_ZONE = 'us-east-1a';
 const STEP_TIMEOUT_MS = 20_000;
+// A target is healthy only when something answers the health checks
+const WEB_SERVER_USER_DATA = '#!/bin/bash\ndnf install -y httpd\nsystemctl enable --now httpd\n';
 const SETTLE_MS = 1500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -162,6 +165,7 @@ async function prepare() {
       MinCount: 1,
       MaxCount: 1,
       Placement: { AvailabilityZone: AVAILABILITY_ZONE },
+      UserData: Buffer.from(WEB_SERVER_USER_DATA).toString('base64'),
       TagSpecifications: [
         { ResourceType: 'instance', Tags: [{ Key: 'Name', Value: `lc-ec2-lb-target-${suffix}` }] },
       ],
