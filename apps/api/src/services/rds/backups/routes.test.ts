@@ -692,6 +692,7 @@ describe('RDS backups routes', () => {
 
     it('should create a key with its alias', async () => {
       // Arrange
+      kmsMock.on(ListAliasesCommand).resolves({ Aliases: [] });
       kmsMock.on(CreateKeyCommand).resolves({ KeyMetadata: { KeyId: 'key-2', Arn: KEY_ARN } });
       kmsMock.on(CreateAliasCommand).resolves({});
 
@@ -710,6 +711,29 @@ describe('RDS backups routes', () => {
         AliasName: 'alias/lc-rds-backups-key',
         TargetKeyId: 'key-2',
       });
+      // The export form and the zero-ETL form both make keys here
+      expect(kmsMock.commandCalls(CreateKeyCommand)[0]?.args[0].input.Description).toBe(
+        'Created by Playground for Amazon RDS',
+      );
+    });
+
+    it('should make no key when the alias is taken', async () => {
+      // Arrange
+      kmsMock.on(ListAliasesCommand).resolves({
+        Aliases: [{ AliasName: 'alias/lc-rds-backups-key', TargetKeyId: 'key-1' }],
+      });
+
+      // Act
+      const response = await callRoute(routes(), '/export/kms-keys', 'POST', {
+        alias: 'lc-rds-backups-key',
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body?.error).toMatchObject({
+        message: 'An alias with the name alias/lc-rds-backups-key already exists.',
+      });
+      expect(kmsMock.commandCalls(CreateKeyCommand)).toHaveLength(0);
     });
 
     it('should refuse an alias in the reserved aws/ namespace', async () => {

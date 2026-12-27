@@ -241,6 +241,23 @@ describe('Zero-ETL integrations', () => {
       expect(getRequestBodies(fetchMock, 'POST', API.integrations)).toEqual([]);
     });
 
+    it('should say that no more context pairs can be added after the sixth', async () => {
+      // Arrange
+      const { user } = await openCustomizedForm();
+      const add = screen.getByRole('button', { name: 'Add encryption context' });
+      for (let pair = 0; pair < 5; pair += 1) await user.click(add);
+      expect(screen.getByText('You can add up to 1 more.')).toBeInTheDocument();
+
+      // Act
+      await user.click(add);
+
+      // Assert
+      expect(
+        screen.getByText('You have added all 6 pairs that an integration can have.'),
+      ).toBeInTheDocument();
+      expect(add).toHaveAttribute('aria-disabled', 'true');
+    });
+
     it('should use the AWS owned key again when the settings are switched off', async () => {
       // Arrange
       const { user, fetchMock } = await openCustomizedForm();

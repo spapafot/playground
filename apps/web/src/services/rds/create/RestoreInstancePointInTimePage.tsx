@@ -7,6 +7,7 @@ import { useDbInstance } from '../rds-queries';
 import type { DbInstance } from '../rds-types';
 import { useRestoreInstanceToPointInTime } from './create-queries';
 import { restoreWindowOf } from './fields/RestoreTimeField';
+import { FittingGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { NewInstanceForm, type NewInstanceSubmission } from './NewInstanceForm';
 import { formFromSourceInstance, toRestoreInstanceRequest } from './restore-requests';
@@ -37,25 +38,29 @@ function RestoreForm({ source }: { source: DbInstance }) {
   }
 
   return (
-    <NewInstanceForm
-      variant="point-in-time"
-      title="Restore to point in time"
-      submitLabel="Restore to point in time"
-      initial={formFromSourceInstance(source)}
-      source={[
-        { label: 'Source DB instance', value: source.id },
-        { label: 'DB engine', value: formatEngine(source.engine) },
-        { label: 'DB engine version', value: source.engineVersion },
-      ]}
-      // The emulator refuses times before the instance was created, whatever the backup reports
-      restore={{
-        window: restoreWindowOf(source.createTime, source.latestRestorableTime),
-        latestRestorableTime: source.latestRestorableTime,
-      }}
-      cancelHref={rdsPaths.instance(source.id)}
-      isSubmitting={restore.isPending}
-      onSubmit={submit}
-    />
+    <FittingGroups initial={formFromSourceInstance(source)}>
+      {(initial) => (
+        <NewInstanceForm
+          variant="point-in-time"
+          title="Restore to point in time"
+          submitLabel="Restore to point in time"
+          initial={initial}
+          source={[
+            { label: 'Source DB instance', value: source.id },
+            { label: 'DB engine', value: formatEngine(source.engine) },
+            { label: 'DB engine version', value: source.engineVersion },
+          ]}
+          // The emulator refuses times before the instance was created, whatever the backup reports
+          restore={{
+            window: restoreWindowOf(source.createTime, source.latestRestorableTime),
+            latestRestorableTime: source.latestRestorableTime,
+          }}
+          cancelHref={rdsPaths.instance(source.id)}
+          isSubmitting={restore.isPending}
+          onSubmit={submit}
+        />
+      )}
+    </FittingGroups>
   );
 }
 

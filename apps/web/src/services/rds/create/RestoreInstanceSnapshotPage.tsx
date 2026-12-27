@@ -6,6 +6,7 @@ import { formatEngine } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
 import { useInstanceSnapshotSource, useRestoreInstanceFromSnapshot } from './create-queries';
 import type { InstanceSnapshotSource } from './create-types';
+import { FittingGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { NewInstanceForm, type NewInstanceSubmission } from './NewInstanceForm';
 import { formFromInstanceSnapshot, toRestoreInstanceRequest } from './restore-requests';
@@ -36,21 +37,25 @@ function RestoreForm({ snapshot }: { snapshot: InstanceSnapshotSource }) {
   }
 
   return (
-    <NewInstanceForm
-      variant="snapshot"
-      title="Restore snapshot"
-      submitLabel="Restore DB instance"
-      initial={formFromInstanceSnapshot(snapshot)}
-      source={[
-        { label: 'Snapshot ID', value: snapshot.id },
-        { label: 'DB engine', value: formatEngine(snapshot.engine) },
-        { label: 'DB engine version', value: snapshot.engineVersion },
-        { label: 'Snapshot creation time', value: formatDateTime(snapshot.createTime) },
-      ]}
-      cancelHref={rdsPaths.snapshot('instance', snapshot.id)}
-      isSubmitting={restore.isPending}
-      onSubmit={submit}
-    />
+    <FittingGroups initial={formFromInstanceSnapshot(snapshot)}>
+      {(initial) => (
+        <NewInstanceForm
+          variant="snapshot"
+          title="Restore snapshot"
+          submitLabel="Restore DB instance"
+          initial={initial}
+          source={[
+            { label: 'Snapshot ID', value: snapshot.id },
+            { label: 'DB engine', value: formatEngine(snapshot.engine) },
+            { label: 'DB engine version', value: snapshot.engineVersion },
+            { label: 'Snapshot creation time', value: formatDateTime(snapshot.createTime) },
+          ]}
+          cancelHref={rdsPaths.snapshot('instance', snapshot.id)}
+          isSubmitting={restore.isPending}
+          onSubmit={submit}
+        />
+      )}
+    </FittingGroups>
   );
 }
 

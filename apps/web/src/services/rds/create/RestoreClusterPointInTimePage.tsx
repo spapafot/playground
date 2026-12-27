@@ -7,6 +7,7 @@ import { useDbCluster, useDbInstances } from '../rds-queries';
 import type { DbCluster, DbInstance } from '../rds-types';
 import { useRestoreClusterToPointInTime } from './create-queries';
 import { restoreWindowOf } from './fields/RestoreTimeField';
+import { FittingGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { NewClusterForm, type NewClusterSubmission } from './NewClusterForm';
 import { formFromSourceCluster, toRestoreClusterSettings } from './restore-requests';
@@ -41,23 +42,27 @@ function RestoreForm({ source, writer }: { source: DbCluster; writer: DbInstance
   }
 
   return (
-    <NewClusterForm
-      title="Restore to point in time"
-      submitLabel="Restore to point in time"
-      initial={formFromSourceCluster(source, writer)}
-      source={[
-        { label: 'Source DB cluster', value: source.id },
-        { label: 'DB engine', value: formatEngine(source.engine) },
-        { label: 'DB engine version', value: source.engineVersion },
-      ]}
-      restore={{
-        window: restoreWindowOf(source.earliestRestorableTime, source.latestRestorableTime),
-        latestRestorableTime: source.latestRestorableTime,
-      }}
-      cancelHref={rdsPaths.cluster(source.id)}
-      isSubmitting={restore.isPending}
-      onSubmit={submit}
-    />
+    <FittingGroups initial={formFromSourceCluster(source, writer)}>
+      {(initial) => (
+        <NewClusterForm
+          title="Restore to point in time"
+          submitLabel="Restore to point in time"
+          initial={initial}
+          source={[
+            { label: 'Source DB cluster', value: source.id },
+            { label: 'DB engine', value: formatEngine(source.engine) },
+            { label: 'DB engine version', value: source.engineVersion },
+          ]}
+          restore={{
+            window: restoreWindowOf(source.earliestRestorableTime, source.latestRestorableTime),
+            latestRestorableTime: source.latestRestorableTime,
+          }}
+          cancelHref={rdsPaths.cluster(source.id)}
+          isSubmitting={restore.isPending}
+          onSubmit={submit}
+        />
+      )}
+    </FittingGroups>
   );
 }
 
