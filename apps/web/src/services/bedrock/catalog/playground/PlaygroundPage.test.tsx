@@ -1,8 +1,9 @@
-import { fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, renderApp } from '../../../../test/test-utils';
+import { CLICK_PAUSE_MS } from '../../components/use-click-pause';
 import type { ConverseRequest } from '../catalog-types';
 import { EMPTY_CHAT_HINT } from './ChatTranscript';
 import { EMULATOR_REPLY, mockPlayground, REPLY_END } from './converse-stream-mock';
@@ -14,6 +15,12 @@ const NOVA = 'us.amazon.nova-micro-v1:0';
 
 function playgroundWith(modelId: string): string {
   return `${PLAYGROUND_PATH}?modelId=${encodeURIComponent(modelId)}`;
+}
+
+/** Stop takes the place of Run, and takes no click until a double click on Run is over. */
+async function clickStop(user: UserEvent): Promise<void> {
+  await act(() => new Promise((resolve) => setTimeout(resolve, CLICK_PAUSE_MS)));
+  await user.click(screen.getByRole('button', { name: 'Stop' }));
 }
 
 describe('PlaygroundPage', () => {
@@ -267,7 +274,7 @@ describe('PlaygroundPage', () => {
       await screen.findByText('No language');
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      await clickStop(user);
 
       // Assert
       expect(await screen.findByText('Stopped')).toBeInTheDocument();
@@ -282,6 +289,43 @@ describe('PlaygroundPage', () => {
       ]);
     });
 
+    it('should not stop the reply with the second half of a double click on Run', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const replies = mockPlayground(() => 'open');
+      renderApp(playgroundWith(CLAUDE));
+      await user.type(await screen.findByRole('textbox', { name: PROMPT_NAME }), 'Hello');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      replies[0]?.send({ type: 'text', text: EMULATOR_REPLY }, REPLY_END);
+
+      // Assert
+      expect(await screen.findByText('end_turn')).toBeInTheDocument();
+      expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
+      expect(replies).toHaveLength(1);
+    });
+
+    it('should run the next prompt at once when a reply has just ended', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const replies = mockPlayground();
+      renderApp(playgroundWith(CLAUDE));
+      const input = await screen.findByRole('textbox', { name: PROMPT_NAME });
+      await user.type(input, 'Hello');
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+      await screen.findByText('end_turn');
+
+      // Act
+      fireEvent.change(input, { target: { value: 'Go on' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+      // Assert
+      await waitFor(() => expect(screen.getAllByText('end_turn')).toHaveLength(2));
+      expect(replies).toHaveLength(2);
+    });
+
     it('should keep a prompt that was stopped before any text came next to a new one', async () => {
       // Arrange
       const { user, replies } = await runOpenPrompt();
@@ -289,7 +333,7 @@ describe('PlaygroundPage', () => {
       await user.type(input, 'My next question');
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      await clickStop(user);
       const mark = await screen.findByText('Stopped');
       const chat = screen.getByRole('region', { name: 'Chat with Claude Sonnet 4.5' });
       const prompt = within(chat).getByText('Hello');
@@ -307,7 +351,7 @@ describe('PlaygroundPage', () => {
       const { user } = await runOpenPrompt();
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      await clickStop(user);
 
       // Assert
       expect(await screen.findByRole('button', { name: 'Run' })).toBeEnabled();
@@ -425,7 +469,7 @@ describe('PlaygroundPage', () => {
       await column(2).findByText('No language');
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      await clickStop(user);
 
       // Assert
       expect(await column(1).findByText('Stopped')).toBeInTheDocument();

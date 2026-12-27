@@ -6,13 +6,17 @@ import type {
   CreateKnowledgeBaseInput,
   DataSource,
   DataSourceWithSync,
+  DeleteDocumentsInput,
   GeneratedResponse,
   GenerateResponseInput,
   IngestionJob,
   KnowledgeBase,
+  KnowledgeBaseDocument,
   KnowledgeBaseSummary,
+  NewDocument,
   RetrievedChunk,
   RetrieveInput,
+  UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 
@@ -101,8 +105,58 @@ export async function createDataSource(
   return response.dataSource;
 }
 
+export async function updateDataSource(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  input: UpdateDataSourceInput,
+): Promise<DataSource> {
+  const response = await request<{ dataSource: DataSource }>(
+    dataSourcePath(knowledgeBaseId, dataSourceId),
+    { method: 'PATCH', body: input },
+  );
+  return response.dataSource;
+}
+
 export function deleteDataSource(knowledgeBaseId: string, dataSourceId: string): Promise<void> {
   return request<void>(dataSourcePath(knowledgeBaseId, dataSourceId), { method: 'DELETE' });
+}
+
+function documentsPath(knowledgeBaseId: string, dataSourceId: string): string {
+  return `${dataSourcePath(knowledgeBaseId, dataSourceId)}/documents`;
+}
+
+export async function listDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+): Promise<KnowledgeBaseDocument[]> {
+  return (
+    await request<{ documents: KnowledgeBaseDocument[] }>(
+      documentsPath(knowledgeBaseId, dataSourceId),
+    )
+  ).documents;
+}
+
+export async function addDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  documents: NewDocument[],
+): Promise<KnowledgeBaseDocument[]> {
+  const response = await request<{ documents: KnowledgeBaseDocument[] }>(
+    documentsPath(knowledgeBaseId, dataSourceId),
+    { method: 'POST', body: { documents } },
+  );
+  return response.documents;
+}
+
+export function deleteDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  input: DeleteDocumentsInput,
+): Promise<void> {
+  return request<void>(`${documentsPath(knowledgeBaseId, dataSourceId)}/delete`, {
+    method: 'POST',
+    body: input,
+  });
 }
 
 export async function listIngestionJobs(

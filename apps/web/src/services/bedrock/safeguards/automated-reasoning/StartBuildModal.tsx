@@ -1,3 +1,5 @@
+import Alert from '@cloudscape-design/components/alert';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { dialogFailure } from '../../../../components/dialog-failure';
@@ -60,14 +62,20 @@ export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
       onSave={() => void start()}
       onDismiss={onDismiss}
     >
-      <DocumentSourceFields
-        values={values}
-        errors={readError ? { ...errors, file: readError } : errors}
-        onChange={(change) => {
-          setReadError(undefined);
-          setValues((current) => ({ ...current, ...change }));
-        }}
-      />
+      <SpaceBetween size="l">
+        <Alert type="info">
+          The emulator reads no document and extracts no rules from one. The build leaves the
+          definition as it is.
+        </Alert>
+        <DocumentSourceFields
+          values={values}
+          errors={readError ? { ...errors, file: readError } : errors}
+          onChange={(change) => {
+            setReadError(undefined);
+            setValues((current) => ({ ...current, ...change }));
+          }}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }

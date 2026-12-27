@@ -107,7 +107,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
         header={
           <Header
             counter={`(${builds.data?.length ?? 0})`}
-            description="Each build reads a source document and generates the policy's definition."
+            description="A build checks the definition and makes its quality report. Tests run on a completed build."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
@@ -128,7 +128,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
           <Box textAlign="center" color="inherit">
             <b>No build workflows</b>
             <Box variant="p" color="inherit">
-              Start a build to generate the policy from a document.
+              Start a build with a source document, or build the stored definition.
             </Box>
           </Box>
         }

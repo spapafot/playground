@@ -14,9 +14,11 @@ import { dialogFailure } from '../../../../../components/dialog-failure';
 import { LoadingState } from '../../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../../shell/notifications';
+import { useClickPause } from '../../../components/use-click-pause';
 import { isBuildRunning, testResultLabel } from '../../safeguards-format';
-import { useBuildResults, useBuildWorkflow } from '../../safeguards-queries';
+import { useBuildResults, useBuildWorkflow, usePolicyDefinition } from '../../safeguards-queries';
 import type { BuildResults, BuildWorkflow, PolicyScenario } from '../../safeguards-types';
+import { isSameDefinition } from '../policy-builds';
 import { useCreatePolicyTest } from './policy-tests-queries';
 import type { PolicyTest } from './policy-tests-types';
 
@@ -127,6 +129,11 @@ export function GenerateScenariosModal({
     (candidate) => !tests.some((test) => test.output === scenarioText(candidate)),
   );
   const scenario = unsaved[position % Math.max(unsaved.length, 1)];
+  // The next scenario takes the place of the saved one, under the same buttons
+  const isPaused = useClickPause(scenario?.expression);
+  const { data: definition } = usePolicyDefinition(policyId);
+  const built = results.data?.definition;
+  const isOutdated = Boolean(built && definition && !isSameDefinition(built, definition));
   const failure = dialogFailure(createTest.error, 'Failed to create the test');
 
   function save(shown: PolicyScenario, onSaved?: () => void): void {
@@ -165,14 +172,18 @@ export function GenerateScenariosModal({
               </Button>
             )}
             {scenario && (
-              <Button loading={createTest.isPending} onClick={() => save(scenario)}>
+              <Button
+                disabled={isPaused}
+                loading={createTest.isPending}
+                onClick={() => save(scenario)}
+              >
                 Save and add another
               </Button>
             )}
             {scenario && (
               <Button
                 variant="primary"
-                disabled={createTest.isPending}
+                disabled={createTest.isPending || isPaused}
                 onClick={() => save(scenario, onDismiss)}
               >
                 Save and close
@@ -184,6 +195,12 @@ export function GenerateScenariosModal({
     >
       {scenario ? (
         <SpaceBetween size="l">
+          {isOutdated && (
+            <Alert type="warning">
+              The definition changed after these scenarios were generated. Close the dialog and
+              choose Generate to get those of the new one.
+            </Alert>
+          )}
           <Box>
             Save the scenario as a test if it can happen. If it can&apos;t, a rule of the policy is
             wrong or missing.

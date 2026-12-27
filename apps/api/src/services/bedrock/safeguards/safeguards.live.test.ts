@@ -631,6 +631,9 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         app.request(`${buildsApi}/${build.id}?updatedAt=${updatedAt}`, { method: 'DELETE' });
 
       // Act
+      const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
+        `${POLICIES_API}/${policy.id}/definition`,
+      );
       const ingest = await runBuild(policy.id, {
         type: 'INGEST_CONTENT',
         document: { name: 'leave.pdf', contentType: 'pdf', contentBase64 },
@@ -666,7 +669,12 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const gone = await app.request(`${buildsApi}/${ingest.id}`);
 
       // Assert
-      expect(ingestResults.definition?.rules.map((rule) => rule.id)).toEqual(['A00000000001']);
+      // The build writes the expression where a rule has no text; the web compares the two
+      const [rule] = POLICY_DEFINITION.rules;
+      expect(ingestResults.definition).toEqual({
+        ...definition,
+        rules: [{ ...rule, alternateExpression: rule?.expression }],
+      });
       expect(ingestResults.qualityReport).toMatchObject({
         typeCount: POLICY_DEFINITION.types.length,
         variableCount: POLICY_DEFINITION.variables.length,
@@ -719,12 +727,13 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const untranslated = await createTest({ output: 'Hello.', expectedResult: 'NO_TRANSLATION' });
       const beforeBuild = await readJson<PolicyTestsDto>(testsApi);
       const build = await runBuild(policy.id, { type: 'IMPORT_POLICY' });
-      const beforeRun = await readJson<PolicyTestsDto>(testsApi);
+      const resultsApi = `${testsApi}?buildWorkflowId=${build.id}`;
+      const beforeRun = await readJson<PolicyTestsDto>(resultsApi);
       const run = await sendJson(`${POLICIES_API}/${policy.id}/test-runs`, 'POST', {
         buildWorkflowId: build.id,
       });
       const afterRun = await poll(
-        () => readJson<PolicyTestsDto>(testsApi),
+        () => readJson<PolicyTestsDto>(resultsApi),
         ({ tests }) => tests.every(({ result }) => result?.status === 'COMPLETED'),
       );
       const update = await sendJson(`${testsApi}/${valid.id}`, 'PUT', {
@@ -765,6 +774,7 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       });
       expect(conflict.status).toBe(409);
       expect(staleDelete.status).toBe(409);
+      expect(await staleDelete.json()).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
       expect(freshDelete.status).toBe(204);
       expect(left.tests.map(({ id }) => id)).toEqual([untranslated.id]);
     },

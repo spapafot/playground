@@ -1,29 +1,39 @@
-import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
 import type { SaveTagsInput } from '../bedrock-types';
 import type { ModelSelection } from '../components/model-selection';
 import {
+  addDocuments,
   createDataSource,
   createKnowledgeBase,
   deleteDataSource,
+  deleteDocuments,
   deleteKnowledgeBase,
   generateResponse,
   getDataSource,
   getKnowledgeBase,
   getKnowledgeBaseTags,
   listDataSources,
+  listDocuments,
   listIngestionJobs,
   listKnowledgeBases,
   retrieveChunks,
   setKnowledgeBaseTags,
   startIngestionJob,
   stopIngestionJob,
+  updateDataSource,
   updateKnowledgeBase,
 } from './knowledge-bases-api';
 import {
   isDataSourceTransitional,
+  isDocumentTransitional,
   isKnowledgeBaseTransitional,
   isSyncRunning,
   TRANSITIONAL_REFRESH_MS,
@@ -33,10 +43,14 @@ import type {
   CreateKnowledgeBaseInput,
   DataSource,
   DataSourceWithSync,
+  DeleteDocumentsInput,
   IngestionJob,
   KnowledgeBase,
+  KnowledgeBaseDocument,
   KnowledgeBaseSummary,
+  NewDocument,
   RetrieveInput,
+  UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
 import type { Exchange } from './retrieval-test/exchange';
@@ -60,6 +74,13 @@ export const knowledgeBasesKeys = {
       'data-sources',
       dataSourceId,
       'ingestion-jobs',
+    ] as const,
+  documents: (knowledgeBaseId: string, dataSourceId: string) =>
+    [
+      ...bedrockKeys.resource(AREA, knowledgeBaseId),
+      'data-sources',
+      dataSourceId,
+      'documents',
     ] as const,
 };
 
@@ -138,6 +159,24 @@ export function useIngestionJobs(
   });
 }
 
+/** The documents of a data source. A sync changes them, so they are read again after each one. */
+export function useDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  latestSync: IngestionJob | null = null,
+): UseQueryResult<KnowledgeBaseDocument[], ApiError> {
+  return useQuery<KnowledgeBaseDocument[], ApiError>({
+    queryKey: [
+      ...knowledgeBasesKeys.documents(knowledgeBaseId, dataSourceId),
+      latestSync?.id,
+      latestSync?.status,
+    ],
+    queryFn: () => listDocuments(knowledgeBaseId, dataSourceId),
+    placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) => refreshWhile((state.data ?? []).some(isDocumentTransitional)),
+  });
+}
+
 export function useCreateKnowledgeBase() {
   return useBedrockMutation(
     (input: CreateKnowledgeBaseInput) => createKnowledgeBase(input),
@@ -189,6 +228,18 @@ interface DataSourceVariables {
   dataSourceId: string;
 }
 
+export function useUpdateDataSource() {
+  return useBedrockMutation(
+    ({
+      knowledgeBaseId,
+      dataSourceId,
+      input,
+    }: DataSourceVariables & { input: UpdateDataSourceInput }) =>
+      updateDataSource(knowledgeBaseId, dataSourceId, input),
+    ({ knowledgeBaseId }) => [knowledgeBasesKeys.dataSources(knowledgeBaseId)],
+  );
+}
+
 export function useDeleteDataSource() {
   return useBedrockMutation(
     ({ knowledgeBaseId, dataSourceId }: DataSourceVariables) =>
@@ -199,6 +250,31 @@ export function useDeleteDataSource() {
     ],
     ({ knowledgeBaseId, dataSourceId }) => [
       knowledgeBasesKeys.dataSource(knowledgeBaseId, dataSourceId),
+    ],
+  );
+}
+
+/** `readDocuments` reads the chosen files, so it runs with the request. */
+export function useAddDocuments() {
+  return useBedrockMutation(
+    async ({
+      knowledgeBaseId,
+      dataSourceId,
+      readDocuments,
+    }: DataSourceVariables & { readDocuments: () => Promise<NewDocument[]> }) =>
+      addDocuments(knowledgeBaseId, dataSourceId, await readDocuments()),
+    ({ knowledgeBaseId, dataSourceId }) => [
+      knowledgeBasesKeys.documents(knowledgeBaseId, dataSourceId),
+    ],
+  );
+}
+
+export function useDeleteDocuments() {
+  return useBedrockMutation(
+    ({ knowledgeBaseId, dataSourceId, ...input }: DataSourceVariables & DeleteDocumentsInput) =>
+      deleteDocuments(knowledgeBaseId, dataSourceId, input),
+    ({ knowledgeBaseId, dataSourceId }) => [
+      knowledgeBasesKeys.documents(knowledgeBaseId, dataSourceId),
     ],
   );
 }

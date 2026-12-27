@@ -34,6 +34,7 @@ const updateTestSchema = editBody(
     confidenceThreshold: z.number().optional(),
   }),
 );
+const listTestsQuerySchema = z.object({ buildWorkflowId: z.string().min(1).optional() });
 const deleteTestQuerySchema = z.object({ updatedAt: z.iso.datetime() });
 const runTestsSchema = z.object({
   buildWorkflowId: z.string().min(1),
@@ -46,7 +47,10 @@ export function createPolicyTestsRoutes(context: BedrockContext) {
   const testsPath = '/automated-reasoning-policies/:id/tests';
   const testPath = `${testsPath}/:testId` as const;
 
-  routes.get(testsPath, async (c) => c.json(await listPolicyTests(context, c.req.param('id'))));
+  routes.get(testsPath, validate('query', listTestsQuerySchema), async (c) => {
+    const { buildWorkflowId = null } = c.req.valid('query');
+    return c.json(await listPolicyTests(context, c.req.param('id'), buildWorkflowId));
+  });
 
   routes.post(testsPath, validate('json', createTestSchema), async (c) =>
     c.json(

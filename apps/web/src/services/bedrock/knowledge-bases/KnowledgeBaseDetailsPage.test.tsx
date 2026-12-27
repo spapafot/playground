@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
+  COLLECTION_ARN,
   DATA_SOURCE_API,
   DATA_SOURCES_API,
   DS_ID,
@@ -11,6 +12,7 @@ import {
   KB_API,
   KB_DETAIL_API,
   KB_ID,
+  OPEN_SEARCH_STORE,
   ROLE_ARN,
   dataSourceWithSync,
   ingestionJob,
@@ -173,7 +175,13 @@ describe('KnowledgeBaseDetailsPage', () => {
     const vectorKnowledgeBase = knowledgeBase({
       type: 'VECTOR',
       embeddingDimensions: 512,
-      vectorStore: { type: 'S3_VECTORS', vectorBucketName: 'lc-vectors', indexName: 'lc-index' },
+      vectorStore: {
+        type: 'S3_VECTORS',
+        vectorBucketName: 'lc-vectors',
+        indexName: 'lc-index',
+        collectionArn: null,
+        fieldMapping: null,
+      },
     });
     mockApi({
       [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: vectorKnowledgeBase } },
@@ -194,6 +202,43 @@ describe('KnowledgeBaseDetailsPage', () => {
     expect(
       within(await screen.findByRole('dialog')).getByText(/The vector store is not deleted/),
     ).toBeInTheDocument();
+  });
+
+  it('should show the collection and why its files failed in the last sync', async () => {
+    // Arrange
+    const reason = 'The document could not be written to the vector store.';
+    mockApi(
+      detailRoutes({
+        [`GET ${KB_DETAIL_API}`]: {
+          body: {
+            knowledgeBase: knowledgeBase({ type: 'VECTOR', vectorStore: OPEN_SEARCH_STORE }),
+          },
+        },
+        [`GET ${DATA_SOURCES_API}`]: {
+          body: {
+            dataSources: [
+              dataSourceWithSync({
+                latestIngestionJob: ingestionJob({ failureReasons: [reason] }),
+              }),
+            ],
+          },
+        },
+      }),
+    );
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(
+      await screen.findByText(`lc-kb-data-source: 1 file failed. ${reason}`),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Check that the collection still exists and has the index lc-index/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(COLLECTION_ARN)).toBeInTheDocument();
+    expect(screen.getByText('embeddings')).toBeInTheDocument();
+    expect(screen.queryByText('S3 vector index')).not.toBeInTheDocument();
   });
 
   it('should show the not found state for a missing Knowledge Base', async () => {

@@ -363,7 +363,9 @@ describe('a library that was changed elsewhere', () => {
 
     // Act
     const notice = await within(dialog).findByText(/uses the library lc-other now/);
-    await user.click(within(dialog).getByRole('button', { name: 'Associate library' }));
+    const associate = within(dialog).getByRole('button', { name: 'Associate library' });
+    await waitFor(() => expect(associate).toBeEnabled());
+    await user.click(associate);
 
     // Assert
     expect(notice).toHaveTextContent('Associating again replaces it.');
@@ -395,10 +397,14 @@ describe('a library that was changed elsewhere', () => {
     // Act
     const notice = await within(dialog).findByText(/uses the library lc-other now/);
     const question = within(dialog).getByText(/^Take the library/).textContent;
-    await user.click(within(dialog).getByRole('button', { name: 'Dissociate project' }));
+    const dissociate = within(dialog).getByRole('button', { name: 'Dissociate project' });
+    const takesDoubleClick = !dissociate.hasAttribute('disabled');
+    await waitFor(() => expect(dissociate).toBeEnabled());
+    await user.click(dissociate);
 
     // Assert
     expect(notice).toHaveTextContent('Nothing was saved.');
+    expect(takesDoubleClick).toBe(false);
     expect(question).toContain('Take the library lc-other out of the project lc-invoices?');
     await screen.findByText('Library lc-other dissociated from project lc-invoices.');
     expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toEqual([
@@ -418,7 +424,9 @@ describe('a library that was changed elsewhere', () => {
 
     // Act
     const notice = await within(dialog).findByText(/uses no library now/);
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    await waitFor(() => expect(close).toBeEnabled());
+    await user.click(close);
 
     // Assert
     expect(notice).toHaveTextContent('The project used the library lc-clinic');

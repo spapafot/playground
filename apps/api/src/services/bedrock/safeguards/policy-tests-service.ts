@@ -1,13 +1,11 @@
 import {
   type AutomatedReasoningCheckResult,
-  type AutomatedReasoningPolicyBuildWorkflowSummary,
   type AutomatedReasoningPolicyTestCase,
   type AutomatedReasoningPolicyTestResult,
   CreateAutomatedReasoningPolicyTestCaseCommand,
   DeleteAutomatedReasoningPolicyTestCaseCommand,
   GetAutomatedReasoningPolicyTestCaseCommand,
   GetAutomatedReasoningPolicyTestResultCommand,
-  paginateListAutomatedReasoningPolicyBuildWorkflows,
   paginateListAutomatedReasoningPolicyTestCases,
   StartAutomatedReasoningPolicyTestWorkflowCommand,
   UpdateAutomatedReasoningPolicyTestCaseCommand,
@@ -16,13 +14,8 @@ import { mergeEdit } from '../../shared/merge-edit.js';
 import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { isNotFoundError } from '../build-assess/build-assess-format.js';
+import { refuseOldState } from '../shared/refuse-old-state.js';
 import { resolvePolicyArn } from './automated-reasoning-service.js';
-
-/** Builds that make no definition: they don't take over the test results of the last one. */
-const REPORT_BUILD_TYPES = new Set<string>([
-  'GENERATE_POLICY_SCENARIOS',
-  'GENERATE_FIDELITY_REPORT',
-]);
 
 export interface PolicyTestSettings {
   /** The question of a user. */
@@ -58,7 +51,7 @@ export interface PolicyTestWithResultDto extends PolicyTestDto {
 }
 
 export interface PolicyTestsDto {
-  /** The build that the results are for and that a run uses, null without a completed build. */
+  /** The build that the results are for, null when none was asked for. */
   buildWorkflowId: string | null;
   tests: PolicyTestWithResultDto[];
 }
@@ -82,27 +75,6 @@ function toResultDto(result: AutomatedReasoningPolicyTestResult): PolicyTestResu
     actualResult: result.aggregatedTestFindingsResult ?? null,
     updatedAt: result.updatedAt?.toISOString() ?? null,
   };
-}
-
-async function latestCompletedBuildId(
-  context: BedrockContext,
-  policyArn: string,
-): Promise<string | null> {
-  const builds: AutomatedReasoningPolicyBuildWorkflowSummary[] = [];
-  const pages = paginateListAutomatedReasoningPolicyBuildWorkflows(
-    { client: context.bedrock() },
-    { policyArn },
-  );
-  for await (const page of pages) {
-    builds.push(...(page.automatedReasoningPolicyBuildWorkflowSummaries ?? []));
-  }
-  const [latest] = builds
-    .filter(
-      (build) =>
-        build.status === 'COMPLETED' && !REPORT_BUILD_TYPES.has(build.buildWorkflowType ?? ''),
-    )
-    .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
-  return latest?.buildWorkflowId ?? null;
 }
 
 async function readTest(
@@ -138,10 +110,11 @@ async function readResult(
   }
 }
 
-/** The policy's tests, oldest first, with their results on the latest completed build. */
+/** The policy's tests, oldest first, with their results on the given build. */
 export async function listPolicyTests(
   context: BedrockContext,
   policyId: string,
+  buildWorkflowId: string | null,
 ): Promise<PolicyTestsDto> {
   const policyArn = await resolvePolicyArn(context, policyId);
   const testCases: AutomatedReasoningPolicyTestCase[] = [];
@@ -150,7 +123,6 @@ export async function listPolicyTests(
     { policyArn },
   );
   for await (const page of pages) testCases.push(...(page.testCases ?? []));
-  const buildWorkflowId = await latestCompletedBuildId(context, policyArn);
   const tests = await Promise.all(
     testCases.map(toTestDto).map(async (test) => ({
       ...test,
@@ -239,12 +211,17 @@ export async function deletePolicyTest(
   testId: string,
   updatedAt: string,
 ): Promise<void> {
-  await context.bedrock().send(
-    new DeleteAutomatedReasoningPolicyTestCaseCommand({
-      policyArn: await resolvePolicyArn(context, policyId),
-      testCaseId: testId,
-      lastUpdatedAt: new Date(updatedAt),
-    }),
+  const policyArn = await resolvePolicyArn(context, policyId);
+  await refuseOldState(
+    'The test changed since you opened this page. Nothing was deleted. The table shows it as it is now.',
+    () =>
+      context.bedrock().send(
+        new DeleteAutomatedReasoningPolicyTestCaseCommand({
+          policyArn,
+          testCaseId: testId,
+          lastUpdatedAt: new Date(updatedAt),
+        }),
+      ),
   );
 }
 

@@ -1,5 +1,6 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -21,6 +22,7 @@ import {
   toVectorDataSourceInput,
   validateDataSource,
 } from './vector/data-source-form';
+import { DataSourceTypeField } from './vector/DataSourceTypeField';
 import { VectorDataSourceFields } from './vector/VectorDataSourceFields';
 
 function AddDataSourceForm({
@@ -55,7 +57,7 @@ function AddDataSourceForm({
       {
         knowledgeBaseId: knowledgeBase.id,
         input: isManaged
-          ? { name: draft.name, s3Uri: draft.s3Uri }
+          ? { type: 'S3', name: draft.name, s3Uri: draft.s3Uri }
           : toVectorDataSourceInput(draft),
       },
       {
@@ -90,7 +92,10 @@ function AddDataSourceForm({
             s3UriError={shown?.s3Uri ?? null}
           />
         ) : (
-          <VectorDataSourceFields value={draft} errors={shown} onChange={change} />
+          <SpaceBetween size="l">
+            <DataSourceTypeField value={draft.type} onChange={(type) => change({ type })} />
+            <VectorDataSourceFields value={draft} errors={shown} onChange={change} />
+          </SpaceBetween>
         )}
       </Form>
     </form>

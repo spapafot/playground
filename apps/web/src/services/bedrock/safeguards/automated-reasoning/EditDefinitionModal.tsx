@@ -26,6 +26,8 @@ import type { PolicyDefinition, PolicyDefinitionInput } from '../safeguards-type
 import { definitionText, parsePolicyDefinition } from './policy-form';
 
 const EDITOR_HEIGHT_PX = 420;
+/** A policy runs one build at a time. */
+const BUILD_RUNNING_CODE = 'ResourceInUseException';
 
 interface EditDefinitionModalProps {
   policy: { id: string; name: string };
@@ -61,8 +63,16 @@ function EditDefinitionForm({
       await startBuild.mutateAsync({ policyId: policy.id, build: { type: 'IMPORT_POLICY' } });
       notify({ type: 'success', content: `${saved} Its build has started.` });
     } catch (error) {
-      notify({ type: 'success', content: saved });
-      reportError(error as ApiError, 'Failed to start the policy build');
+      const buildError = error as ApiError;
+      if (buildError.code === BUILD_RUNNING_CODE) {
+        notify({
+          type: 'warning',
+          content: `${saved} Another build is running. Choose "Build definition" when it has ended.`,
+        });
+      } else {
+        notify({ type: 'success', content: saved });
+        reportError(buildError, 'Failed to start the policy build');
+      }
     }
     onDismiss();
   }

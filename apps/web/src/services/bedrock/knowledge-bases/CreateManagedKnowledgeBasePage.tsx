@@ -101,7 +101,7 @@ export function CreateManagedKnowledgeBasePage() {
         roleArn,
         tags: values.tags.length > 0 ? toTagMap(values.tags) : undefined,
       }),
-      dataSource: { name: dataSourceName, s3Uri: values.s3Uri },
+      dataSource: { type: 'S3', name: dataSourceName, s3Uri: values.s3Uri },
     });
   }
 

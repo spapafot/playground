@@ -1,7 +1,8 @@
-import type {
-  ChunkingConfiguration,
-  ParsingConfiguration,
-  VectorIngestionConfiguration,
+import {
+  type ChunkingConfiguration,
+  type ParsingConfiguration,
+  ParsingStrategy,
+  type VectorIngestionConfiguration,
 } from '@aws-sdk/client-bedrock-agent';
 import { z } from 'zod';
 
@@ -54,11 +55,22 @@ export const parsingSchema = z.discriminatedUnion('strategy', [
     modelArn: bedrockModelArnSchema,
     prompt: z.string().min(1).max(MAX_PARSING_PROMPT_LENGTH).optional(),
   }),
+  // Playground's forms offer neither, but a data source can have them
+  z.object({ strategy: z.literal('MULTI_MODAL_EMBEDDINGS') }),
+  z.object({ strategy: z.literal('SMART_PARSING') }),
 ]);
+
+/** A stored parser. It need not pass the rules for a new one. */
+export const loadedParsingSchema = z.object({
+  strategy: z.enum(ParsingStrategy),
+  modelArn: z.string().optional(),
+  prompt: z.string().optional(),
+});
 
 /** What is left out is Bedrock's default: about 300 tokens a chunk, and the default parser. */
 export type ChunkingSettings = z.infer<typeof chunkingSchema>;
 export type ParsingSettings = z.infer<typeof parsingSchema>;
+export type LoadedParsing = z.infer<typeof loadedParsingSchema>;
 
 function toChunkingConfiguration(settings: ChunkingSettings): ChunkingConfiguration {
   switch (settings.strategy) {
@@ -95,9 +107,9 @@ function toChunkingConfiguration(settings: ChunkingSettings): ChunkingConfigurat
   }
 }
 
-function toParsingConfiguration(settings: ParsingSettings): ParsingConfiguration {
-  if (settings.strategy === 'BEDROCK_DATA_AUTOMATION') {
-    return { parsingStrategy: 'BEDROCK_DATA_AUTOMATION' };
+export function toParsingConfiguration(settings: ParsingSettings): ParsingConfiguration {
+  if (settings.strategy !== 'BEDROCK_FOUNDATION_MODEL') {
+    return { parsingStrategy: settings.strategy };
   }
   return {
     parsingStrategy: 'BEDROCK_FOUNDATION_MODEL',
@@ -160,9 +172,8 @@ export function toChunkingSettings(
 export function toParsingSettings(
   configuration: ParsingConfiguration | undefined,
 ): ParsingSettings | null {
-  if (configuration?.parsingStrategy === 'BEDROCK_DATA_AUTOMATION') {
-    return { strategy: 'BEDROCK_DATA_AUTOMATION' };
-  }
+  const strategy = configuration?.parsingStrategy;
+  if (strategy && strategy !== 'BEDROCK_FOUNDATION_MODEL') return { strategy };
   const model = configuration?.bedrockFoundationModelConfiguration;
   if (!model) return null;
   return {

@@ -1,12 +1,11 @@
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { S3LocationField } from '../components/S3LocationField';
-import { DATA_SOURCE_NAME_CONSTRAINT } from './knowledge-bases-format';
+import { DataSourceNameField } from './DataSourceNameField';
 
 const S3_TYPE = 'S3';
 
@@ -43,18 +42,11 @@ export function DataSourceFields({
       }
     >
       <SpaceBetween size="l">
-        <FormField
-          label="Data source name"
-          constraintText={DATA_SOURCE_NAME_CONSTRAINT}
-          errorText={nameError}
-        >
-          <Input
-            value={name}
-            placeholder="Enter name"
-            invalid={nameError !== null}
-            onChange={({ detail }) => onNameChange(detail.value)}
-          />
-        </FormField>
+        <DataSourceNameField
+          value={name}
+          errorText={nameError ?? undefined}
+          onChange={onNameChange}
+        />
         <FormField label="Data source type">
           <Tiles
             value={S3_TYPE}

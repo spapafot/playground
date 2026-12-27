@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import {
   CreateKnowledgeBaseCommand,
   type KnowledgeBase,
+  type OpenSearchServerlessConfiguration,
   type StorageConfiguration,
 } from '@aws-sdk/client-bedrock-agent';
 import {
@@ -23,18 +24,29 @@ const VECTOR_INDEX_ARN_PATTERN = /:bucket\/([^/]+)\/index\/([^/]+)$/;
 const VECTOR_BUCKET_ARN_PATTERN = /:bucket\/([^/]+)$/;
 
 export interface VectorStoreDto {
-  /** S3_VECTORS, or a store that Playground does not create, such as OPENSEARCH_SERVERLESS. */
+  /** S3_VECTORS, OPENSEARCH_SERVERLESS, or a store that Playground can't connect to. */
   type: string;
   vectorBucketName: string | null;
   indexName: string | null;
+  /** The collection of OpenSearch Serverless, and the fields of its index. */
+  collectionArn: string | null;
+  fieldMapping: { vectorField: string; textField: string; metadataField: string } | null;
 }
 
+interface OpenSearchStoreInput {
+  method: 'OPENSEARCH_SERVERLESS';
+  collectionArn: string;
+  indexName: string;
+  vectorField: string;
+  textField: string;
+  metadataField: string;
+}
+
+/** A new or an existing index of S3 Vectors, or an existing one of OpenSearch Serverless. */
 export type VectorStoreInput =
   | { method: 'QUICK_CREATE'; dimension: number; kmsKeyArn?: string }
-  | {
-      method: 'EXISTING';
-      indexArn: string;
-    };
+  | { method: 'EXISTING'; indexArn: string }
+  | OpenSearchStoreInput;
 
 export interface CreateVectorKnowledgeBaseInput {
   name: string;
@@ -47,16 +59,34 @@ export interface CreateVectorKnowledgeBaseInput {
   vectorStore: VectorStoreInput;
 }
 
-/** A knowledge base names its index by ARN, or by the ARN of the bucket and the index name. */
+function toFieldMapping(
+  configuration: OpenSearchServerlessConfiguration | undefined,
+): VectorStoreDto['fieldMapping'] {
+  const fields = configuration?.fieldMapping;
+  if (!fields) return null;
+  return {
+    vectorField: fields.vectorField ?? '',
+    textField: fields.textField ?? '',
+    metadataField: fields.metadataField ?? '',
+  };
+}
+
+/**
+ * A knowledge base names its index of S3 Vectors by ARN, or by the ARN of the bucket and the
+ * index name.
+ */
 export function toVectorStoreDto(storage: StorageConfiguration | undefined): VectorStoreDto | null {
   if (!storage?.type) return null;
   const { indexArn, vectorBucketArn, indexName } = storage.s3VectorsConfiguration ?? {};
+  const openSearch = storage.opensearchServerlessConfiguration;
   const [, bucketOfIndex, nameOfIndex] = VECTOR_INDEX_ARN_PATTERN.exec(indexArn ?? '') ?? [];
   const [, bucketName] = VECTOR_BUCKET_ARN_PATTERN.exec(vectorBucketArn ?? '') ?? [];
   return {
     type: storage.type,
     vectorBucketName: bucketOfIndex ?? bucketName ?? null,
-    indexName: nameOfIndex ?? indexName ?? null,
+    indexName: nameOfIndex ?? indexName ?? openSearch?.vectorIndexName ?? null,
+    collectionArn: openSearch?.collectionArn ?? null,
+    fieldMapping: toFieldMapping(openSearch),
   };
 }
 
@@ -99,18 +129,48 @@ async function quickCreateIndex(
   return created.index.indexArn;
 }
 
-/** A knowledge base with its own embeddings model and an S3 vector index, new or existing. */
+async function toStorageConfiguration(
+  context: BedrockContext,
+  vectorStore: VectorStoreInput,
+  onFailure: OnFailure,
+): Promise<StorageConfiguration> {
+  switch (vectorStore.method) {
+    case 'QUICK_CREATE': {
+      const indexArn = await quickCreateIndex(context, vectorStore, onFailure);
+      return { type: 'S3_VECTORS', s3VectorsConfiguration: { indexArn } };
+    }
+    case 'EXISTING':
+      return {
+        type: 'S3_VECTORS',
+        s3VectorsConfiguration: { indexArn: vectorStore.indexArn },
+      };
+    case 'OPENSEARCH_SERVERLESS': {
+      const { collectionArn, indexName, vectorField, textField, metadataField } = vectorStore;
+      return {
+        type: 'OPENSEARCH_SERVERLESS',
+        opensearchServerlessConfiguration: {
+          collectionArn,
+          vectorIndexName: indexName,
+          fieldMapping: { vectorField, textField, metadataField },
+        },
+      };
+    }
+  }
+}
+
+/** A knowledge base with its own embeddings model and vector store. */
 export async function createVectorKnowledgeBase(
   context: BedrockContext,
   input: CreateVectorKnowledgeBaseInput,
 ): Promise<KnowledgeBase> {
-  const { vectorStore, embeddingDimensions } = input;
+  const { embeddingDimensions } = input;
   const hasTags = input.tags !== undefined && Object.keys(input.tags).length > 0;
   return withReportedRollback('Delete what is left in the S3 console.', async (onFailure) => {
-    const indexArn =
-      vectorStore.method === 'QUICK_CREATE'
-        ? await quickCreateIndex(context, vectorStore, onFailure)
-        : vectorStore.indexArn;
+    const storageConfiguration = await toStorageConfiguration(
+      context,
+      input.vectorStore,
+      onFailure,
+    );
     const response = await context.agent().send(
       new CreateKnowledgeBaseCommand({
         name: input.name,
@@ -131,7 +191,7 @@ export async function createVectorKnowledgeBase(
                   },
           },
         },
-        storageConfiguration: { type: 'S3_VECTORS', s3VectorsConfiguration: { indexArn } },
+        storageConfiguration,
         tags: hasTags ? input.tags : undefined,
       }),
     );

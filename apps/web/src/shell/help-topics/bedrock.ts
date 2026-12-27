@@ -171,8 +171,8 @@ export const help: ServiceHelp = {
       meaning. Amazon Bedrock can create one, or you choose one that you already have.
     `,
     'Vector store type': `
-      The service that keeps the vectors. Playground offers Amazon S3 Vectors, which has no server
-      to run.
+      The service that keeps the vectors. Amazon S3 Vectors has no server to run, and Playground can
+      create it for you. For Amazon OpenSearch Serverless you need a collection that already exists.
     `,
     Flows: `
       A flow connects prompts, Lambda functions, code and conditions to one process. You draw it, test

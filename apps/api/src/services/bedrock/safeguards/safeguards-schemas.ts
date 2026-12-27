@@ -33,8 +33,7 @@ const MAX_POLICY_NAME_LENGTH = 256;
 const MAX_POLICY_DESCRIPTION_LENGTH = 1024;
 const MAX_DOCUMENT_NAME_LENGTH = 255;
 const MAX_DOCUMENT_DESCRIPTION_LENGTH = 4000;
-/** 5 MiB of document bytes, base64-encoded (4 characters per 3 bytes). */
-const MAX_DOCUMENT_BASE64_LENGTH = Math.ceil((5 * 1024 * 1024 * 4) / 3);
+const MAX_DOCUMENT_BYTES = 5_000_000;
 
 const GUARDRAIL_NAME_PATTERN = /^[0-9a-zA-Z-_]+$/;
 const TOPIC_NAME_PATTERN = /^[0-9a-zA-Z-_ !?.]+$/;
@@ -271,24 +270,31 @@ const policyNameSchema = z
 
 const policyDescriptionSchema = z.string().max(MAX_POLICY_DESCRIPTION_LENGTH).optional();
 
-/** A policy definition as ExportAutomatedReasoningPolicyVersion writes it. */
-const policyDefinitionSchema = z.object({
+/**
+ * A policy definition as ExportAutomatedReasoningPolicyVersion writes it. An unknown key is refused:
+ * left out, a misspelled one would take its text with it.
+ */
+const policyDefinitionSchema = z.strictObject({
   version: z.string().optional(),
   types: z
     .array(
-      z.object({
+      z.strictObject({
         name: z.string().min(1),
         description: z.string().optional(),
-        values: z.array(z.object({ value: z.string().min(1), description: z.string().optional() })),
+        values: z.array(
+          z.strictObject({ value: z.string().min(1), description: z.string().optional() }),
+        ),
       }),
     )
     .optional(),
   variables: z
-    .array(z.object({ name: z.string().min(1), type: z.string().min(1), description: z.string() }))
+    .array(
+      z.strictObject({ name: z.string().min(1), type: z.string().min(1), description: z.string() }),
+    )
     .optional(),
   rules: z
     .array(
-      z.object({
+      z.strictObject({
         id: z
           .string()
           .regex(
@@ -327,7 +333,13 @@ export const deletePolicyQuerySchema = z.object({
 const policyDocumentSchema = z.object({
   name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
   contentType: z.enum(values(AutomatedReasoningPolicyBuildDocumentContentType)),
-  contentBase64: z.base64().min(1).max(MAX_DOCUMENT_BASE64_LENGTH),
+  contentBase64: z
+    .base64()
+    .min(1, 'The document is empty')
+    .refine(
+      (content) => Buffer.byteLength(content, 'base64') <= MAX_DOCUMENT_BYTES,
+      'The document can have up to 5,000,000 bytes',
+    ),
   description: z.string().max(MAX_DOCUMENT_DESCRIPTION_LENGTH).optional(),
 });
 

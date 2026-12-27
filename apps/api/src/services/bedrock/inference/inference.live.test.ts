@@ -104,7 +104,7 @@ describeLive('Bedrock inference (live)', () => {
     await send(`/iam/roles/${roleName}`, 'DELETE');
   });
 
-  it('should delete a role that it made, and no other', async () => {
+  it('should use a role that it made again and delete it, and no other', async () => {
     // Arrange
     const ownRole = `${roleName}-own`;
     const otherRole = `${roleName}-other`;
@@ -120,12 +120,16 @@ describeLive('Bedrock inference (live)', () => {
       );
 
     // Act
+    const ownAgain = await send('/bedrock/service-roles', 'POST', { roleName: ownRole });
+    const otherAgain = await send('/bedrock/service-roles', 'POST', { roleName: otherRole });
     const own = await send(`/bedrock/service-roles/${ownRole}`, 'DELETE');
     const other = await send(`/bedrock/service-roles/${otherRole}`, 'DELETE');
     const rolesLeft = await send('/bedrock/service-roles');
     await send(`/iam/roles/${otherRole}`, 'DELETE');
 
     // Assert
+    expect(ownAgain.body).toMatchObject({ role: { name: ownRole }, created: false });
+    expect(otherAgain.status).toBe(HTTP_CONFLICT);
     expect(own.status).toBe(HTTP_NO_CONTENT);
     expect(other.status).toBe(HTTP_BAD_REQUEST);
     const { roles } = rolesLeft.body as { roles: { name: string }[] };
