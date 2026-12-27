@@ -19,6 +19,8 @@ import type { HarnessDto } from '../harness/harnesses-service.js';
 import type { BrowserDto } from '../tools/browsers-service.js';
 
 const TEST_TIMEOUT_MS = 60_000;
+/** IAM refuses these characters in the text of a policy, but S3 takes them in a key. */
+const FOLDER_ABOVE_LATIN_1 = '\u65e5\u672c';
 
 describeLive('The permissions of a role that AgentCore forms share (live)', () => {
   const bucket = uniqueName('lc-ac-role-bucket');
@@ -87,7 +89,7 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
 
   beforeAll(async () => {
     await liveS3Client().send(new CreateBucketCommand({ Bucket: bucket }));
-    for (const skill of ['first', 'second', 'third']) {
+    for (const skill of ['first', 'second', 'third', FOLDER_ABOVE_LATIN_1]) {
       const Key = `skills/${skill}/SKILL.md`;
       await liveS3Client().send(new PutObjectCommand({ Bucket: bucket, Key, Body: 'Be short.' }));
     }
@@ -154,6 +156,26 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
       // Assert
       expect(answers.map(({ status }) => status < 400)).toEqual([true, true, false]);
       expect(JSON.stringify(answers[2]?.body)).toContain('Access denied to S3 object');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should let a role use folders with characters that a policy cannot hold',
+    async () => {
+      // Arrange
+      const roleArn = await requestRole({
+        recordingS3Uri: `s3://${bucket}/rec-${FOLDER_ABOVE_LATIN_1}/`,
+        skillS3Uris: [`s3://${bucket}/skills/${FOLDER_ABOVE_LATIN_1}/`],
+      });
+
+      // Act
+      const browser = await createBrowser(roleArn, `rec-${FOLDER_ABOVE_LATIN_1}`);
+      const answer = await invoke(await createHarness(roleArn, FOLDER_ABOVE_LATIN_1));
+
+      // Assert
+      expect(browser.status, JSON.stringify(browser.body)).toBe(201);
+      expect(answer.status, JSON.stringify(answer.body)).toBeLessThan(400);
     },
     TEST_TIMEOUT_MS,
   );

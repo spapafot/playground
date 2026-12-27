@@ -149,7 +149,7 @@ export function validateHarness(
     modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
     memoryArn:
       values.memoryType === 'EXISTING' && !values.memoryArn ? 'Choose a memory.' : undefined,
-    skills: validateSkills(values.skills, stored?.skills),
+    skills: validateSkills(values.skills, values.role, stored?.skills),
     hooks: validateHooks(values.hooks, stored?.hooks),
     network: Object.values(network).some(Boolean) ? network : undefined,
     role: serviceRoleError(values.role) ?? undefined,
@@ -168,6 +168,7 @@ export function validateHarnessChanges(
 ): HarnessFormErrors {
   const errors = errorsOfChanges(validateHarness(values, firstOpened), values, firstOpened, {
     memoryArn: MEMORY_FIELDS,
+    skills: ['skills', 'role'],
   });
   const hasNoLimit = firstOpened.maxTokens !== '' && values.maxTokens === '';
   return {
@@ -221,10 +222,12 @@ export function harnessChanges(
     { memory: toMemory(values), network: toNetwork(values.network) },
   );
   const { networkMode, vpc } = opened;
+  // A new role may read the skills that the form shows, so they must still be all
+  const dependsOnSkills = changed.skills !== undefined || changed.role?.mode === 'new';
   const loaded = {
     ...(changed.modelId !== undefined ? { model: opened.model } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: opened.systemPrompt } : {}),
-    ...(changed.skills ? { skills: opened.skills } : {}),
+    ...(dependsOnSkills ? { skills: opened.skills } : {}),
     ...(changed.hooks ? { hooks: opened.hooks } : {}),
     ...(memory ? { memory: opened.memory } : {}),
     ...(network ? { network: { networkMode, vpc } } : {}),

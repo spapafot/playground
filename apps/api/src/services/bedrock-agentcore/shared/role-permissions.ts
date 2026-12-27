@@ -75,6 +75,17 @@ function objectsArn(uri: string): string {
   return `arn:aws:s3:::${bucket}/${prefix}*`;
 }
 
+// IAM refuses a policy whose text has a character above U+00FF, which object keys can have
+const REFUSED_BY_IAM = /[\u0100-\uffff]/g;
+
+function toPolicyDocument(action: string, resources: string[]): string {
+  const statement = { Effect: 'Allow', Action: action, Resource: resources };
+  return JSON.stringify({ Version: '2012-10-17', Statement: [statement] }).replace(
+    REFUSED_BY_IAM,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
 function toList<Item>(value: Item | Item[] | undefined): Item[] {
   if (value === undefined) return [];
   return Array.isArray(value) ? value : [value];
@@ -160,13 +171,7 @@ export async function addPermissions(
     if (missing.length === 0) continue;
     const policy = { RoleName: roleName, PolicyName: `${policyName}-${permissionId}` };
     await iam.send(
-      new PutRolePolicyCommand({
-        ...policy,
-        PolicyDocument: JSON.stringify({
-          Version: '2012-10-17',
-          Statement: [{ Effect: 'Allow', Action: action, Resource: missing }],
-        }),
-      }),
+      new PutRolePolicyCommand({ ...policy, PolicyDocument: toPolicyDocument(action, missing) }),
     );
     onFailure(() => iam.send(new DeleteRolePolicyCommand(policy)));
   }
