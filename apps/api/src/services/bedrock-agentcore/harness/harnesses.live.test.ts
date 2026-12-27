@@ -3,6 +3,7 @@ import { GetHarnessCommand, UpdateHarnessCommand } from '@aws-sdk/client-bedrock
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import {
+  deleteLiveHarness,
   deleteLiveRole,
   liveControlClient,
   sendLive,
@@ -52,7 +53,7 @@ describeLive('AgentCore harnesses (live)', () => {
   }, TEST_TIMEOUT_MS);
 
   afterAll(async () => {
-    await sendLive(`/harnesses/${harness.id}?withManagedMemory=true`, 'DELETE');
+    await deleteLiveHarness(harness);
     // The service deletes only a memory that the harness still manages
     if (strayMemoryPath) await sendLive(strayMemoryPath, 'DELETE');
     await deleteLiveRole(roleName);

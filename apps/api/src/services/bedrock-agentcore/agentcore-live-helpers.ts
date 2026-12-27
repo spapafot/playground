@@ -64,6 +64,21 @@ export async function sendLive(path: string, method = 'GET', body?: unknown) {
   };
 }
 
+/**
+ * Deletes a harness with its managed memory. The emulator keeps the workload identity of the
+ * runtime behind it, "harness_<harness name>-<suffix>", so that goes as well.
+ */
+export async function deleteLiveHarness({ id, name }: { id: string; name: string }): Promise<void> {
+  await sendLive(`/harnesses/${id}?withManagedMemory=true`, 'DELETE');
+  const { body } = await sendLive('/workload-identities');
+  const identities = (body?.workloadIdentities ?? []) as { name: string }[];
+  for (const identity of identities) {
+    if (identity.name.startsWith(`harness_${name}-`)) {
+      await sendLive(`/workload-identities/${identity.name}`, 'DELETE');
+    }
+  }
+}
+
 /** Deletes a role that a live test made. */
 export async function deleteLiveRole(roleName: string): Promise<void> {
   await app.request(`/api/iam/roles/${roleName}`, { method: 'DELETE' });

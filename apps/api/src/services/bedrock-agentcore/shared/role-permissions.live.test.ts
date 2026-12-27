@@ -9,6 +9,7 @@ import {
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import {
+  deleteLiveHarness,
   deleteLiveRole,
   liveS3Client,
   sendLive,
@@ -26,7 +27,7 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
   const bucket = uniqueName('lc-ac-role-bucket');
   const roleName = uniqueName('lc-ac-role-shared');
   const browserIds: string[] = [];
-  const harnessIds: string[] = [];
+  const harnesses: HarnessDto[] = [];
 
   async function requestRole(permissions: object): Promise<string> {
     const { status, body } = await sendLive('/service-roles', 'POST', { roleName, ...permissions });
@@ -73,8 +74,9 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
       skills: [{ type: 'S3', uri: `s3://${bucket}/skills/${folder}/` }],
     });
     expect(status, JSON.stringify(body)).toBe(201);
-    const { id } = body?.harness as HarnessDto;
-    harnessIds.push(id);
+    const created = body?.harness as HarnessDto;
+    const { id } = created;
+    harnesses.push(created);
     await waitFor(
       async () => (await sendLive(`/harnesses/${id}`)).body?.harness as HarnessDto,
       (harness) => harness.status === 'READY',
@@ -97,7 +99,7 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
 
   afterAll(async () => {
     for (const id of browserIds) await sendLive(`/browsers/${id}`, 'DELETE');
-    for (const id of harnessIds) await sendLive(`/harnesses/${id}`, 'DELETE');
+    for (const harness of harnesses) await deleteLiveHarness(harness);
     await deleteLiveRole(roleName);
     for (const Key of await listKeys('')) {
       await liveS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key }));
