@@ -50,6 +50,7 @@ export const lightsailQueryKeys = {
   distributions: ['lightsail', 'distributions'] as const,
   distribution: (name: string) => ['lightsail', 'distributions', name] as const,
   certificates: ['lightsail', 'certificates'] as const,
+  webAddresses: ['lightsail', 'web-addresses'] as const,
   domains: ['lightsail', 'domains'] as const,
   domain: (name: string) => ['lightsail', 'domains', name] as const,
   snapshots: ['lightsail', 'snapshots'] as const,

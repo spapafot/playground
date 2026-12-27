@@ -89,6 +89,14 @@ export const help: ServiceHelp = {
       The disk is an SSD that you attach to an instance, in addition to its system disk. A disk
       cannot shrink. To make it larger, take a snapshot and create a larger disk from it.
     `,
+    'Lightsail web addresses': `
+      A web address is a name under amazonlightsail.com, such as mysite.amazonlightsail.com. It
+      works with HTTPS and needs no domain of your own. Attach it to a distribution to reach your
+      content there.
+
+      A web address with a period, such as blog.mysite, is a child of mysite. Each one is attached
+      by itself.
+    `,
     'SSL/TLS certificates': `
       A certificate lets browsers reach your domain with HTTPS. Lightsail validates it with a DNS
       record that you add to the domain, and renews it as long as this record exists.

@@ -155,6 +155,7 @@ export function testDistribution(
     certificateName: null,
     alternativeDomainNames: [],
     ipAddressType: 'dualstack',
+    webAddress: null,
     tags: [],
     ...overrides,
   };

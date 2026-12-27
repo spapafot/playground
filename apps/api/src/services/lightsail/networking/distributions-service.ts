@@ -77,6 +77,15 @@ export interface DistributionCacheSettings {
   forwardedQueryStrings: ForwardedQueryStrings | null;
 }
 
+/** The Lightsail web address that leads to a distribution. */
+export interface DistributionWebAddress {
+  /** "mysite", without amazonlightsail.com. */
+  name: string;
+  /** Creating, Attaching, Attached or Error. */
+  state: string;
+  errorDetails: string | null;
+}
+
 /** A distribution as the Networking page and the distribution page show it. */
 export interface DistributionSummary {
   name: string;
@@ -101,6 +110,7 @@ export interface DistributionSummary {
   alternativeDomainNames: string[];
   /** dualstack or ipv4. */
   ipAddressType: string | null;
+  webAddress: DistributionWebAddress | null;
   tags: LightsailTag[];
 }
 
@@ -145,7 +155,7 @@ export function toDistributionSummary(
   distribution: LightsailDistribution,
   region: string,
 ): DistributionSummary {
-  const origin = distribution.origin;
+  const { origin, subdomain } = distribution;
   return {
     name: distribution.name ?? '',
     arn: distribution.arn ?? null,
@@ -176,6 +186,13 @@ export function toDistributionSummary(
     certificateName: distribution.certificateName ?? null,
     alternativeDomainNames: distribution.alternativeDomainNames ?? [],
     ipAddressType: distribution.ipAddressType ?? null,
+    webAddress: subdomain?.name
+      ? {
+          name: subdomain.name,
+          state: subdomain.state ?? 'Unknown',
+          errorDetails: subdomain.errorDetails ?? null,
+        }
+      : null,
     tags: toTags(distribution.tags),
   };
 }

@@ -8,8 +8,8 @@ function link(text: string, href: string): SideNavigationProps.Link {
 
 /**
  * The console's side navigation (docs/screens/lightsail.md "Shared chrome") with only what
- * Playground builds, in console order. Left out: Lightsail web addresses (the emulator has no
- * web address operations), Documentation, Lightsail for Research and Get the mobile app.
+ * Playground builds, in console order. Left out: Documentation, Lightsail for Research and Get
+ * the mobile app.
  */
 export function buildLightsailNavItems(): SideNavigationProps.Item[] {
   return [
@@ -22,6 +22,7 @@ export function buildLightsailNavItems(): SideNavigationProps.Item[] {
     link('Domains & DNS', lightsailPaths.domains),
     link('Snapshots', lightsailPaths.snapshots),
     { type: 'divider' },
+    link('Lightsail web addresses', lightsailPaths.webAddresses),
     link('Certificates', lightsailPaths.certificates),
     link('Exports', lightsailPaths.exports),
     link('Alarm notifications', lightsailPaths.notifications),

@@ -131,6 +131,15 @@ export interface DistributionCacheSettings {
   forwardedQueryStrings: { option: boolean; queryStringsAllowList: string[] } | null;
 }
 
+/** The Lightsail web address that leads to a distribution. */
+export interface DistributionWebAddress {
+  /** "mysite", without amazonlightsail.com. */
+  name: string;
+  /** Creating, Attaching, Attached or Error. */
+  state: string;
+  errorDetails: string | null;
+}
+
 export interface DistributionSummary {
   name: string;
   arn: string | null;
@@ -150,6 +159,7 @@ export interface DistributionSummary {
   certificateName: string | null;
   alternativeDomainNames: string[];
   ipAddressType: string | null;
+  webAddress: DistributionWebAddress | null;
   tags: LightsailTag[];
 }
 

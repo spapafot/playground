@@ -1,6 +1,6 @@
 # Lightsail
 
-Playground covers instances, SSH keys, databases, container services, buckets, disks, networking, domains, certificates, snapshots and alarm notifications.
+Playground covers instances, SSH keys, databases, container services, buckets, disks, networking, web addresses, domains, certificates, snapshots and alarm notifications.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -9,7 +9,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Console area                                                                        | Kind  | Playground   | Emulator | Notes                                                                                                                             |
 | ----------------------------------------------------------------------------------- | ----- | ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Side nav: Getting started ... Snapshots, Certificates, Exports, Alarm notifications | Nav   | Built        | Works    | The console's nav has no title; Playground's shell shows "Lightsail"                                                              |
-| Side nav: Lightsail web addresses                                                   | Nav   | Missing      | Works    | -                                                                                                                                 |
+| Side nav: Lightsail web addresses                                                   | Nav   | Built        | Works    | -                                                                                                                                 |
 | Side nav: Documentation, Lightsail for Research, Get the mobile app                 | Nav   | Out of scope | -        | External links                                                                                                                    |
 | Breadcrumbs                                                                         | Shell | Built        | -        | The console shows none; Playground's shell always does ("Amazon Lightsail" > list > resource)                                     |
 | Home-style header (greeting and "Filter by name, location, tag, or type")           | Shell | Built        | -        | On Instances, Containers, Databases, Networking, Storage, Domains & DNS and Snapshots; "Good evening" after 18:00 is Playground's |
@@ -101,6 +101,8 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | DNS zone - Tags, Delete                           | Tab     | Built         | Works    | -                                                                                                                                                                |
 | DNS zone - alias to container services            | Setting | Missing       | Works    | -                                                                                                                                                                |
 | SSL/TLS certificates                              | Page    | Built         | Works    | Validation records show domain and status only, because the emulator sends no CNAME values. Delete is disabled while in use                                      |
+| Web addresses - list, create, delete              | Page    | Built         | Works    | Check a name, create a child, claim a held parent. The emulator does not reserve the names that AWS keeps for itself                                             |
+| Web addresses - attach, detach, transfer          | Action  | Built         | Works    | To a distribution, as in the console. A transfer works once in 24 hours                                                                                          |
 | Create a certificate                              | Page    | Built         | Works    | Wildcard domains are refused by the emulator, which issues a certificate only when your DNS zones cover its domains                                              |
 | Snapshots                                         | Page    | Built         | Works    | Instance, disk and database sections, grouped by source                                                                                                          |
 | Snapshots - Create new instance / disk / database | Action  | Built         | Works    | Opens the create form with `?snapshot=`                                                                                                                          |
