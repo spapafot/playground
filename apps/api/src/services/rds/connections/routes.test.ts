@@ -864,6 +864,80 @@ describe('RDS connections routes', () => {
       expect(deleted.status).toBe(204);
     });
 
+    describe('encryption settings', () => {
+      const KEY_ARN = `arn:aws:kms:us-east-1:${ACCOUNT}:key/key-1`;
+      const BODY = {
+        name: 'lc-rds-int',
+        sourceArn: CLUSTER_ARN,
+        targetArn: TARGET_ARN,
+        tags: [],
+      };
+
+      it('should encrypt with the chosen key and its encryption context', async () => {
+        // Arrange
+        const encryptionContext = { Department: 'Analytics' };
+        rdsMock.on(CreateIntegrationCommand).resolves({
+          ...INTEGRATION,
+          KMSKeyId: KEY_ARN,
+          AdditionalEncryptionContext: encryptionContext,
+        });
+
+        // Act
+        const created = await callRoute(routes(), '/integrations', 'POST', {
+          ...BODY,
+          kmsKeyId: KEY_ARN,
+          encryptionContext,
+        });
+
+        // Assert
+        expect(created.status).toBe(201);
+        expect(rdsMock.commandCalls(CreateIntegrationCommand)[0]?.args[0].input).toMatchObject({
+          KMSKeyId: KEY_ARN,
+          AdditionalEncryptionContext: encryptionContext,
+        });
+        expect(created.body?.integration).toMatchObject({ kmsKeyId: KEY_ARN, encryptionContext });
+      });
+
+      it('should leave the key to RDS when none was chosen', async () => {
+        // Arrange
+        rdsMock.on(CreateIntegrationCommand).resolves(INTEGRATION);
+
+        // Act
+        const created = await callRoute(routes(), '/integrations', 'POST', BODY);
+
+        // Assert
+        const input = rdsMock.commandCalls(CreateIntegrationCommand)[0]?.args[0].input;
+        expect(input?.KMSKeyId).toBeUndefined();
+        expect(input?.AdditionalEncryptionContext).toBeUndefined();
+        expect(created.body?.integration).toMatchObject({ kmsKeyId: null, encryptionContext: {} });
+      });
+
+      it.each([
+        { reason: 'a context without a key', settings: { encryptionContext: { a: '1' } } },
+        {
+          reason: 'more than 6 pairs',
+          settings: {
+            kmsKeyId: KEY_ARN,
+            encryptionContext: { a: '', b: '', c: '', d: '', e: '', f: '', g: '' },
+          },
+        },
+        {
+          reason: 'an empty name',
+          settings: { kmsKeyId: KEY_ARN, encryptionContext: { '': 'x' } },
+        },
+      ])('should refuse $reason', async ({ settings }) => {
+        // Act
+        const response = await callRoute(routes(), '/integrations', 'POST', {
+          ...BODY,
+          ...settings,
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(rdsMock.commandCalls(CreateIntegrationCommand)).toHaveLength(0);
+      });
+    });
+
     it('should refuse a new filter when somebody changed the stored one', async () => {
       rdsMock
         .on(DescribeIntegrationsCommand)

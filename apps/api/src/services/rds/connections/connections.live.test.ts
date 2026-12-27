@@ -5,6 +5,7 @@ import {
   IAMClient,
   ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
+import { KMSClient, ScheduleKeyDeletionCommand } from '@aws-sdk/client-kms';
 import {
   CreateDBClusterCommand,
   CreateDBInstanceCommand,
@@ -25,6 +26,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { KmsKeyDto } from '../backups/exports-service.js';
 import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
 import type { IntegrationDto } from './integrations-service.js';
 import type { ProxyDto, ProxyTargetDto } from './proxies-service.js';
@@ -41,6 +43,8 @@ const SOCKET_TIMEOUT_MS = 5000;
 const SUBNETS = ['subnet-00000000000000007', 'subnet-00000000000000009'];
 // PostgreSQL's SSLRequest: length 8, then the request code 80877103
 const POSTGRES_SSL_REQUEST = Buffer.from([0, 0, 0, 8, 0x04, 0xd2, 0x16, 0x2f]);
+// ScheduleKeyDeletion's shortest window: keys cannot be deleted at once
+const KEY_DELETION_DAYS = 7;
 const REDSHIFT_TARGET =
   'arn:aws:redshift-serverless:us-east-1:000000000000:namespace/00000000-0000-0000-0000-000000000000';
 
@@ -51,6 +55,7 @@ const secrets = clients.provider(
   'rds-connections-live-secrets',
   (baseConfig) => new SecretsManagerClient(baseConfig),
 );
+const kms = clients.provider('rds-connections-live-kms', (baseConfig) => new KMSClient(baseConfig));
 const iam = clients.provider('rds-connections-live-iam', (baseConfig) => new IAMClient(baseConfig));
 const app = liveApp();
 
@@ -61,7 +66,9 @@ const proxyName = uniqueName(`${NAME_PREFIX}-px`);
 const renamedProxyName = `${proxyName}-b`;
 const roleName = uniqueName(`${NAME_PREFIX}-role`);
 const integrationName = uniqueName(`${NAME_PREFIX}-int`);
+const encryptedIntegrationName = uniqueName(`${NAME_PREFIX}-enc`);
 const secretArns: string[] = [];
+const keyIds: string[] = [];
 
 interface JsonResponse<Body> {
   status: number;
@@ -171,9 +178,18 @@ describeLive('RDS connections routes (live)', () => {
         .send(new DeleteDBProxyCommand({ DBProxyName: name }))
         .catch(ignore);
     }
-    await rds()
-      .send(new DeleteIntegrationCommand({ IntegrationIdentifier: integrationName }))
-      .catch(ignore);
+    for (const name of [integrationName, encryptedIntegrationName]) {
+      await rds()
+        .send(new DeleteIntegrationCommand({ IntegrationIdentifier: name }))
+        .catch(ignore);
+    }
+    for (const keyId of keyIds) {
+      await kms()
+        .send(
+          new ScheduleKeyDeletionCommand({ KeyId: keyId, PendingWindowInDays: KEY_DELETION_DAYS }),
+        )
+        .catch(ignore);
+    }
     const policies = await iam()
       .send(new ListRolePoliciesCommand({ RoleName: roleName }))
       .catch(() => ({ PolicyNames: [] }));
@@ -392,6 +408,41 @@ describeLive('RDS connections routes (live)', () => {
     expect(load.status).toBe(200);
     expect(load.body.series[0]?.points.length).toBeGreaterThan(0);
     expect(top.status).toBe(200);
+  });
+
+  it('should encrypt an integration with a chosen key and keep both when it is modified', async () => {
+    // Arrange
+    const name = encryptedIntegrationName;
+    const path = `/integrations/${name}`;
+    const { body: made } = await call<{ key: KmsKeyDto }>('/export/kms-keys', 'POST', {});
+    keyIds.push(made.key.id);
+    const body = { name, sourceArn: cluster.arn, targetArn: REDSHIFT_TARGET, tags: [] };
+    const encryptionContext = { Department: 'Analytics' };
+    const untilActive = () =>
+      poll(
+        async () => (await call<{ integration: IntegrationDto }>(path)).body.integration,
+        (integration) => integration.status === 'active',
+      );
+
+    // Act
+    const refused = await call('/integrations', 'POST', { ...body, kmsKeyId: `${made.key.arn}0` });
+    const created = await call('/integrations', 'POST', {
+      ...body,
+      kmsKeyId: made.key.arn,
+      encryptionContext,
+    });
+    await untilActive();
+    await call(path, 'PATCH', { description: 'Orders' });
+    const modified = await untilActive();
+
+    // Assert
+    expect(refused.status).toBe(400);
+    expect(created.status).toBe(201);
+    expect(modified).toMatchObject({
+      description: 'Orders',
+      kmsKeyId: made.key.arn,
+      encryptionContext,
+    });
   });
 
   it('should create, modify and delete a zero-ETL integration', async () => {

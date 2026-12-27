@@ -7,6 +7,8 @@ import {
   SubscribeCommand,
 } from '@aws-sdk/client-sns';
 import {
+  CreateIPSetCommand,
+  CreateWebACLCommand,
   DeleteIPSetCommand,
   DeleteWebACLCommand,
   GetIPSetCommand,
@@ -542,7 +544,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
       countryProtection: null,
     });
     expect(webAcls.body.webAcls.map((webAcl) => webAcl.name)).toContain(`amplify-${appId}`);
-    expect(removed.status).toBe(204);
+    expect(removed.status).toBe(200);
     expect(afterRemove.body.firewall.webAcl).toBeNull();
     expect(webAclsAfterRemove.body.webAcls.map((webAcl) => webAcl.name)).not.toContain(
       `amplify-${appId}`,
@@ -705,12 +707,104 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     await firewall.cleanUp();
 
     // Assert
-    expect(removed.status).toBe(204);
+    expect(removed.status).toBe(200);
     expect(afterRemove.webAcl).toBeNull();
     expect(rulesBefore).toHaveLength(2);
     expect(rulesAfter).toEqual(rulesBefore);
     expect(ipSetNames).toEqual([`amplify-${appId}-ipv4`]);
     expect(await listAppIpSets()).toEqual([]);
+  });
+
+  const APP_IP_PROTECTION = { ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24'] } };
+
+  it('should remove the firewall and keep an IP set that another web ACL uses', async () => {
+    // Arrange: the IPv4 set is used elsewhere, the IPv6 set is not
+    const path = `/apps/${appId}/firewall`;
+    await send(path, 'POST', {
+      source: 'NEW',
+      ...NO_PROTECTIONS,
+      ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24', '2001:db8::/32'] },
+    });
+    const ipv4Set = (await listAppIpSets()).find(({ Name }) => Name?.endsWith('-ipv4'));
+    const webAclName = `lc-amp-uses-${appId}`;
+    const { Summary: otherAcl } = await waf().send(
+      new CreateWebACLCommand({
+        Name: webAclName,
+        Scope: 'CLOUDFRONT',
+        DefaultAction: { Allow: {} },
+        VisibilityConfig: FIREWALL_METRICS,
+        Rules: [
+          {
+            Name: 'lc-amp-block',
+            Priority: 0,
+            Action: { Block: {} },
+            Statement: { IPSetReferenceStatement: { ARN: ipv4Set?.ARN } },
+            VisibilityConfig: FIREWALL_METRICS,
+          },
+        ],
+      }),
+    );
+
+    // Act
+    const removed = await send<{ keptIpSets: string[] }>(path, 'DELETE');
+    const afterRemove = await send<{ firewall: FirewallDto }>(path);
+    const ipSetNames = (await listAppIpSets()).map(({ Name }) => Name);
+    await deleteKeptWebAcl({ Name: webAclName, Id: otherAcl?.Id, Scope: 'CLOUDFRONT' });
+
+    // Assert
+    expect([removed.status, removed.body]).toEqual([200, { keptIpSets: [ipv4Set?.Name] }]);
+    expect(afterRemove.body.firewall).toMatchObject({ webAcl: null, keptWebAcl: null });
+    expect(ipSetNames).toEqual([ipv4Set?.Name]);
+  });
+
+  it('should not take an IP protection with the IP set of somebody else for its own', async () => {
+    // Arrange: somebody points Playground's rule to another IP set
+    const { Summary: office } = await waf().send(
+      new CreateIPSetCommand({
+        Name: `lc-amp-office-${appId}`,
+        Scope: 'CLOUDFRONT',
+        IPAddressVersion: 'IPV4',
+        Addresses: ['203.0.113.0/24'],
+      }),
+    );
+    const officeRule: Rule = {
+      Name: 'IpAddressProtection',
+      Priority: 0,
+      Action: { Block: {} },
+      Statement: { IPSetReferenceStatement: { ARN: office?.ARN } },
+      VisibilityConfig: FIREWALL_METRICS,
+    };
+    const firewall = await openFirewallWith({}, [officeRule]);
+
+    // Act
+    const opened = await firewall.read();
+    await send(`/apps/${appId}/firewall`, 'DELETE');
+    const afterRemove = await firewall.read();
+    const rulesAfterRemove = await firewall.readRules();
+    const added = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`, 'POST', {
+      source: 'NEW',
+      ...NO_PROTECTIONS,
+      ...APP_IP_PROTECTION,
+    });
+    // With only its own rule left, the web ACL goes too
+    await send(`/apps/${appId}/firewall`, 'DELETE');
+    const officeKey = { Name: office?.Name, Id: office?.Id, Scope: 'CLOUDFRONT' as const };
+    const { IPSet: officeSet, LockToken } = await waf().send(new GetIPSetCommand(officeKey));
+    await waf().send(new DeleteIPSetCommand({ ...officeKey, LockToken }));
+
+    // Assert: it stays with the web ACL, and only a protection that is turned on replaces it
+    expect(opened.settings.ipProtection).toBeNull();
+    expect(opened.rules).toEqual([
+      expect.objectContaining({ protection: 'ipProtection', isChanged: true }),
+    ]);
+    expect(rulesAfterRemove).toEqual([officeRule]);
+    expect(afterRemove.keptWebAcl).toEqual({
+      name: `amplify-${appId}`,
+      rules: opened.rules,
+      isUsedByOtherApps: false,
+    });
+    expect(added.body.firewall.settings).toEqual({ ...NO_PROTECTIONS, ...APP_IP_PROTECTION });
+    expect(officeSet?.Addresses).toEqual(['203.0.113.0/24']);
   });
 
   it('should answer the Allow rules that WAF evaluates before a protection', async () => {
@@ -952,7 +1046,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(after.WebACL?.Rules?.map((rule) => rule.Priority)).toEqual(
       changed.WebACL?.Rules?.map((rule) => rule.Priority),
     );
-    expect(removed.status).toBe(204);
+    expect(removed.status).toBe(200);
   });
 
   it('should answer empty metric series for the app', async () => {

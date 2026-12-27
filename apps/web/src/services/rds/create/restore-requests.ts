@@ -175,20 +175,28 @@ export function formFromInstanceSnapshot(snapshot: InstanceSnapshotSource): Data
   };
 }
 
-export function formFromClusterSnapshot(snapshot: ClusterSnapshotSource): DatabaseForm {
-  const engine = snapshot.engine as ServedEngine;
-  const base = initialCreateForm(engine);
+/** The Aurora cluster that a DB instance snapshot becomes. */
+export function formFromMigratedSnapshot(
+  engine: ServedEngine,
+  engineVersion: string,
+): DatabaseForm {
   return {
-    ...base,
-    engine,
-    engineVersion: snapshot.engineVersion,
+    ...initialCreateForm(engine),
+    engineVersion,
     identifier: '',
     createAuroraReplica: false,
-    scalability: 'serverless',
     classFilter: classFilterOf('db.r7g.large', engine),
-    auroraStorageType: snapshot.storageType === 'aurora-iopt1' ? 'aurora-iopt1' : 'aurora',
+    auroraStorageType: 'aurora',
     monitoringMode: 'standard',
     performanceInsights: false,
     deletionProtection: false,
+  };
+}
+
+export function formFromClusterSnapshot(snapshot: ClusterSnapshotSource): DatabaseForm {
+  return {
+    ...formFromMigratedSnapshot(snapshot.engine as ServedEngine, snapshot.engineVersion),
+    scalability: 'serverless',
+    auroraStorageType: snapshot.storageType === 'aurora-iopt1' ? 'aurora-iopt1' : 'aurora',
   };
 }

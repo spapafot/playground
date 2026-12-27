@@ -69,15 +69,27 @@ export function applyMethodFor(parameter: Parameter): ApplyMethod {
   return parameter.applyType === 'static' ? 'pending-reboot' : 'immediate';
 }
 
-/**
- * Checks a value against the parameter's allowed values, a list ("0,1", "ROW,STATEMENT") or
- * numeric ranges ("1-65535"). Allowed values in any other form are left to the emulator.
- */
-export function parameterValueError(parameter: Parameter, value: string): string | null {
-  if (value.trim() === '') return 'Enter a value.';
-  const allowed = parameter.allowedValues;
+function allowedTokens(allowed: string): string[] {
+  return allowed.split(',').map((token) => token.trim());
+}
+
+/** The allowed values when they are a list ("0,1", "ROW,STATEMENT"), or null for a range or text. */
+export function allowedValuesOf(allowed: string | null): string[] | null {
   if (!allowed) return null;
-  const tokens = allowed.split(',').map((token) => token.trim());
+  const tokens = allowedTokens(allowed);
+  const isList = tokens.every((token) => PLAIN_VALUE.test(token) && !NUMBER_RANGE.test(token));
+  return isList ? tokens : null;
+}
+
+/**
+ * Checks a value against the allowed values of a parameter or option setting, a list ("0,1",
+ * "ROW,STATEMENT") or numeric ranges ("1-65535"). Allowed values in any other form are left to the
+ * emulator.
+ */
+export function allowedValueError(allowed: string | null, value: string): string | null {
+  if (value.trim() === '') return 'Enter a value.';
+  if (!allowed) return null;
+  const tokens = allowedTokens(allowed);
   if (!tokens.every((token) => NUMBER_RANGE.test(token) || PLAIN_VALUE.test(token))) return null;
   const ranges = tokens.map((token) => NUMBER_RANGE.exec(token));
   const isNumber = NUMBER.test(value);
@@ -92,6 +104,10 @@ export function parameterValueError(parameter: Parameter, value: string): string
     return `Enter a value from ${firstRange[1]} to ${firstRange[2]}.`;
   }
   return `Enter one of: ${tokens.join(', ')}.`;
+}
+
+export function parameterValueError(parameter: Parameter, value: string): string | null {
+  return allowedValueError(parameter.allowedValues, value);
 }
 
 export function formatBoolean(value: boolean): string {
@@ -120,6 +136,10 @@ export const PARAMETER_GROUP_NAME_CONSTRAINT =
 /** Built without a capture, from the identifier rule the emulator enforces. */
 export const OPTION_GROUP_NAME_CONSTRAINT =
   "Must contain from 1 to 255 letters, numbers, or hyphens. The first character must be a letter. It can't end with a hyphen or contain two consecutive hyphens.";
+
+/** Built without a capture: the reason why an option can't be added to a default group. */
+export const DEFAULT_OPTION_GROUP_NOTICE =
+  "Default option groups can't be changed. Create an option group, or copy this one, to use options.";
 
 /** Shown on a default group's details and edit pages (convention). */
 export const DEFAULT_GROUP_NOTICE =

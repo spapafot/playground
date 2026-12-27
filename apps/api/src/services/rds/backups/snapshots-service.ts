@@ -19,12 +19,10 @@ import { type TagDto, toIsoString, toTagDtos } from '../shared/rds-dtos.js';
 
 // The emulator's maximum page size
 const MAX_RECORDS = 100;
-// The Snapshots page lists the manual snapshots; the emulator keeps no automated ones
-const MANUAL_SNAPSHOT_TYPE = 'manual';
 
 export type SnapshotKind = 'instance' | 'cluster';
 
-/** A DB snapshot or a DB cluster snapshot, in one shape so the Manual tab lists both. */
+/** A DB snapshot or a DB cluster snapshot, in one shape so the Snapshots page lists both. */
 export interface SnapshotDto {
   kind: SnapshotKind;
   id: string;
@@ -33,6 +31,7 @@ export interface SnapshotDto {
   databaseId: string | null;
   status: string;
   percentProgress: number | null;
+  /** "manual", or "automated" for one that RDS took itself. */
   snapshotType: string | null;
   engine: string;
   engineVersion: string | null;
@@ -56,7 +55,7 @@ export interface SnapshotDto {
   masterUsername: string | null;
   optionGroupName: string | null;
   iamDatabaseAuthenticationEnabled: boolean;
-  /** The snapshot a copy was made from, when the emulator records it (cluster copies). */
+  /** The snapshot a copy was made from, when the emulator records it. */
   sourceSnapshot: string | null;
   /** DbiResourceId or DbClusterResourceId of the source database. */
   resourceId: string | null;
@@ -136,12 +135,10 @@ export function toClusterSnapshotDto(snapshot: DBClusterSnapshot): SnapshotDto {
   };
 }
 
+/** The manual and the automated snapshots: a describe call without a type answers both. */
 export async function listInstanceSnapshots(context: RdsContext): Promise<SnapshotDto[]> {
   const snapshots: SnapshotDto[] = [];
-  const pages = paginateDescribeDBSnapshots(
-    { client: context.rds() },
-    { SnapshotType: MANUAL_SNAPSHOT_TYPE, MaxRecords: MAX_RECORDS },
-  );
+  const pages = paginateDescribeDBSnapshots({ client: context.rds() }, { MaxRecords: MAX_RECORDS });
   for await (const page of pages) {
     for (const snapshot of page.DBSnapshots ?? []) snapshots.push(toInstanceSnapshotDto(snapshot));
   }
@@ -152,7 +149,7 @@ export async function listClusterSnapshots(context: RdsContext): Promise<Snapsho
   const snapshots: SnapshotDto[] = [];
   const pages = paginateDescribeDBClusterSnapshots(
     { client: context.rds() },
-    { SnapshotType: MANUAL_SNAPSHOT_TYPE, MaxRecords: MAX_RECORDS },
+    { MaxRecords: MAX_RECORDS },
   );
   for await (const page of pages) {
     for (const snapshot of page.DBClusterSnapshots ?? []) {

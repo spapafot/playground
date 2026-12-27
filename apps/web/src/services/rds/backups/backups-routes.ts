@@ -22,6 +22,9 @@ const CopyInstanceSnapshotPage = lazy(async () => ({
 const CopyClusterSnapshotPage = lazy(async () => ({
   default: (await import('./CopyClusterSnapshotPage')).CopyClusterSnapshotPage,
 }));
+const MigrateSnapshotPage = lazy(async () => ({
+  default: (await import('./MigrateSnapshotPage')).MigrateSnapshotPage,
+}));
 const UpgradeSnapshotPage = lazy(async () => ({
   default: (await import('./UpgradeSnapshotPage')).UpgradeSnapshotPage,
 }));
@@ -90,6 +93,17 @@ export const backupsRoutes: ServiceRoute[] = [
       SNAPSHOTS,
       crumb(id(params), rdsPaths.snapshot('cluster', id(params))),
       crumb('Copy snapshot', rdsPaths.copySnapshot('cluster', id(params))),
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: rdsPaths.migrateSnapshotPattern,
+    component: MigrateSnapshotPage,
+    pageTitle: () => 'Migrate database',
+    breadcrumbs: (params) => [
+      SNAPSHOTS,
+      crumb(id(params), rdsPaths.snapshot('instance', id(params))),
+      crumb('Migrate database', rdsPaths.migrateSnapshot(id(params))),
     ],
     closesNavigation: true,
   },

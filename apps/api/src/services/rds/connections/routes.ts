@@ -63,6 +63,8 @@ const MAX_PERCENT = 100;
 const MIN_PROXY_SUBNETS = 2;
 const MAX_TAGS = 50;
 const INIT_QUERY_MAX = 2000;
+// KMS takes 8, and RDS adds 2 of its own
+const MAX_ENCRYPTION_CONTEXT_PAIRS = 6;
 
 const arnField = z.string().startsWith('arn:');
 const identifier = (max: number) =>
@@ -197,14 +199,26 @@ const dbLoadQuerySchema = windowSchema.and(
 
 const topQuerySchema = windowSchema.and(z.object({ group: z.enum(TOP_DIMENSION_GROUPS) }));
 
-const createIntegrationSchema = z.object({
-  name: identifier(INTEGRATION_NAME_MAX),
-  description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
-  sourceArn: arnField,
-  targetArn: arnField.min(INTEGRATION_TARGET_MIN),
-  dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
-  tags: tagsField,
-});
+const encryptionContextField = z
+  .record(z.string().min(1), z.string())
+  .refine((context) => Object.keys(context).length <= MAX_ENCRYPTION_CONTEXT_PAIRS, {
+    message: `Use up to ${MAX_ENCRYPTION_CONTEXT_PAIRS} encryption context pairs.`,
+  });
+
+const createIntegrationSchema = z
+  .object({
+    name: identifier(INTEGRATION_NAME_MAX),
+    description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
+    sourceArn: arnField,
+    targetArn: arnField.min(INTEGRATION_TARGET_MIN),
+    dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
+    kmsKeyId: z.string().min(1).optional(),
+    encryptionContext: encryptionContextField.optional(),
+    tags: tagsField,
+  })
+  .refine(({ kmsKeyId, encryptionContext }) => !encryptionContext || kmsKeyId !== undefined, {
+    message: 'An encryption context needs an AWS KMS key.',
+  });
 
 const modifyIntegrationSchema = z.object({
   newName: identifier(INTEGRATION_NAME_MAX).optional(),

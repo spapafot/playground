@@ -17,36 +17,28 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { SNAPSHOT_NAME_CONSTRAINT, validateSnapshotName } from '../databases/actions/snapshot-name';
 import { type DatabaseKind, rdsPaths } from '../rds-paths';
-import { findDefaultRdsKey, isSameKey } from './backups-format';
-import { useCopySnapshot, useKmsKeys, useSnapshot } from './backups-queries';
+import { useCopySnapshot, useSnapshot } from './backups-queries';
 import type { Snapshot } from './backups-types';
-import { KmsKeySelect } from './components/KmsKeySelect';
+import { SnapshotEncryptionContainer } from './components/SnapshotEncryptionContainer';
+import { useSnapshotEncryption } from './use-snapshot-encryption';
 
 function CopySnapshotForm({ snapshot }: { snapshot: Snapshot }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const copySnapshot = useCopySnapshot();
-  const { data: keys } = useKmsKeys();
+  const encryption = useSnapshotEncryption(snapshot);
   const [targetId, setTargetId] = useState('');
   const [copyTags, setCopyTags] = useState(false);
-  // AWS keeps an encrypted snapshot's copy encrypted, so the choice is locked on for one
-  const [encrypt, setEncrypt] = useState(snapshot.encrypted);
-  const [keyArn, setKeyArn] = useState<string | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const detailsPath = rdsPaths.snapshot(snapshot.kind, snapshot.id);
 
-  // Until a key is chosen, the source's key (or aws/rds) is preselected
-  const defaultKey =
-    (keys ?? []).find((key) => isSameKey(key, snapshot.kmsKeyId)) ?? findDefaultRdsKey(keys ?? []);
-  const chosenKeyArn = keyArn ?? defaultKey?.arn ?? null;
   const nameError = hasSubmitted ? validateSnapshotName(targetId) : null;
-  const keyError = hasSubmitted && encrypt && !chosenKeyArn ? 'Choose an AWS KMS key.' : null;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (validateSnapshotName(targetId) !== null || (encrypt && !chosenKeyArn)) return;
+    if (validateSnapshotName(targetId) !== null || encryption.isKeyMissing) return;
     const target = targetId.trim();
     copySnapshot.mutate(
       {
@@ -55,7 +47,7 @@ function CopySnapshotForm({ snapshot }: { snapshot: Snapshot }) {
         input: {
           targetSnapshotId: target,
           copyTags,
-          kmsKeyId: encrypt ? (chosenKeyArn ?? undefined) : undefined,
+          kmsKeyId: encryption.requestedKey,
         },
       },
       {
@@ -110,28 +102,11 @@ function CopySnapshotForm({ snapshot }: { snapshot: Snapshot }) {
               </Checkbox>
             </SpaceBetween>
           </Container>
-          <Container header={<Header variant="h2">Encryption</Header>}>
-            <SpaceBetween size="l">
-              <Checkbox
-                checked={encrypt}
-                disabled={snapshot.encrypted}
-                onChange={({ detail }) => setEncrypt(detail.checked)}
-                description="Encrypt the copy with an AWS KMS key."
-              >
-                Enable encryption
-              </Checkbox>
-              {encrypt && (
-                <FormField label="AWS KMS key" errorText={keyError}>
-                  <KmsKeySelect
-                    keys="all"
-                    value={chosenKeyArn}
-                    onChange={setKeyArn}
-                    invalid={keyError !== null}
-                  />
-                </FormField>
-              )}
-            </SpaceBetween>
-          </Container>
+          <SnapshotEncryptionContainer
+            encryption={encryption}
+            description="Encrypt the copy with an AWS KMS key."
+            showsErrors={hasSubmitted}
+          />
         </SpaceBetween>
       </Form>
     </form>

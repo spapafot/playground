@@ -13,6 +13,7 @@ import type {
   CustomRulesChange,
   Firewall,
   FirewallInput,
+  SavedFirewall,
   NotificationsChange,
   SubDomainsChange,
   WebAclSummary,
@@ -89,15 +90,15 @@ export const hostingApi = {
   getFirewall: async (appId: string): Promise<Firewall> =>
     (await request<{ firewall: Firewall }>(appApiPath(appId, '/firewall'))).firewall,
   /** POST adds a firewall; PUT saves the one the app has. */
-  saveFirewall: async (appId: string, input: FirewallInput, isNew: boolean): Promise<Firewall> =>
-    (
-      await request<{ firewall: Firewall }>(appApiPath(appId, '/firewall'), {
-        method: isNew ? 'POST' : 'PUT',
-        body: input,
-      })
-    ).firewall,
-  removeFirewall: (appId: string): Promise<void> =>
-    request<void>(appApiPath(appId, '/firewall'), { method: 'DELETE' }),
+  saveFirewall: (appId: string, input: FirewallInput, isNew: boolean): Promise<SavedFirewall> =>
+    request<SavedFirewall>(appApiPath(appId, '/firewall'), {
+      method: isNew ? 'POST' : 'PUT',
+      body: input,
+    }),
+  removeFirewall: (appId: string): Promise<Pick<SavedFirewall, 'keptIpSets'>> =>
+    request<Pick<SavedFirewall, 'keptIpSets'>>(appApiPath(appId, '/firewall'), {
+      method: 'DELETE',
+    }),
   listWebAcls: async (appId: string): Promise<WebAclSummary[]> =>
     (await request<{ webAcls: WebAclSummary[] }>(appApiPath(appId, '/web-acls'))).webAcls,
 };

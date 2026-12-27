@@ -29,6 +29,7 @@ export const API = {
   proxySecrets: '/api/rds/proxies/options/secrets',
   proxyRoles: '/api/rds/proxies/options/service-roles',
   integrations: '/api/rds/integrations',
+  kmsKeys: '/api/rds/export/kms-keys',
 };
 
 export function createSecret(name: string, overrides: Partial<Secret> = {}): Secret {
@@ -135,6 +136,7 @@ export function createIntegration(name: string, overrides: Partial<Integration> 
     createdAt: '2026-11-21T08:59:35.000Z',
     dataFilter: null,
     kmsKeyId: null,
+    encryptionContext: {},
     errors: [],
     tags: [],
     ...overrides,

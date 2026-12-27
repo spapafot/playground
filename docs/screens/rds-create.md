@@ -48,6 +48,7 @@ API routes (under `/api/rds`):
 | `POST /db-instances/:id/restore-point-in-time`                                         | RestoreDBInstanceToPointInTime                                                                |
 | `POST /db-clusters/:id/restore-point-in-time`                                          | RestoreDBClusterToPointInTime, then the writer instance                                       |
 | `POST /db-snapshots/:id/restore`                                                       | RestoreDBInstanceFromDBSnapshot                                                               |
+| `POST /db-snapshots/:id/migrate`                                                       | RestoreDBClusterFromSnapshot with the ARN of the DB snapshot, then CreateDBInstance           |
 | `POST /db-cluster-snapshots/:id/restore`                                               | RestoreDBClusterFromSnapshot, then the writer instance                                        |
 | `GET /create-options/subnet-groups`                                                    | DescribeDBSubnetGroups (DB subnet group picker, with the VPC of each)                         |
 | `GET /create-options/parameter-groups?family=`                                         | DescribeDBParameterGroups, filtered by family in the API (the emulator refuses `Filters`)     |

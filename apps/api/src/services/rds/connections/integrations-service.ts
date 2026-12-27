@@ -21,7 +21,9 @@ export interface IntegrationDto {
   targetArn: string | null;
   createdAt: string | null;
   dataFilter: string | null;
+  /** Null for the AWS owned key, which RDS uses when nobody chose one. */
   kmsKeyId: string | null;
+  encryptionContext: Record<string, string>;
   errors: { code: string | null; message: string | null }[];
   tags: TagDto[];
 }
@@ -37,6 +39,7 @@ export function toIntegrationDto(integration: Integration): IntegrationDto {
     createdAt: toIsoString(integration.CreateTime),
     dataFilter: integration.DataFilter || null,
     kmsKeyId: integration.KMSKeyId ?? null,
+    encryptionContext: integration.AdditionalEncryptionContext ?? {},
     errors: (integration.Errors ?? []).map((error) => ({
       code: error.ErrorCode ?? null,
       message: error.ErrorMessage ?? null,
@@ -78,6 +81,10 @@ export interface CreateIntegrationInput {
   sourceArn: string;
   targetArn: string;
   dataFilter?: string;
+  /** A customer managed key in place of the AWS owned one; it can't be changed later. */
+  kmsKeyId?: string;
+  /** RDS takes it only together with a key. */
+  encryptionContext?: Record<string, string>;
   tags: TagDto[];
 }
 
@@ -92,6 +99,8 @@ export async function createIntegration(
       SourceArn: input.sourceArn,
       TargetArn: input.targetArn,
       DataFilter: input.dataFilter || undefined,
+      KMSKeyId: input.kmsKeyId,
+      AdditionalEncryptionContext: input.encryptionContext,
       Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
     }),
   );

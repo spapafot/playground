@@ -24,6 +24,7 @@ const NO_FIREWALL: Firewall = {
   statusReason: null,
   settings: NO_SETTINGS,
   rules: [],
+  keptWebAcl: null,
 };
 
 const ENABLED_FIREWALL: Firewall = {
@@ -42,6 +43,7 @@ const ENABLED_FIREWALL: Firewall = {
     countryProtection: null,
   },
   rules: [],
+  keptWebAcl: null,
 };
 
 const BLOCKED_GERMANY: FirewallSettings = {
@@ -296,7 +298,7 @@ describe('FirewallPage', () => {
     const fetchMock = mockApi({
       ...appRoutes(),
       [FIREWALL_PATH]: { body: { firewall: ENABLED_FIREWALL } },
-      [`DELETE ${FIREWALL_PATH}`]: { status: 204 },
+      [`DELETE ${FIREWALL_PATH}`]: { body: { keptIpSets: ['amplify-d1-ipv4'] } },
     });
     const user = userEvent.setup();
     renderApp(`/amplify/apps/${APP_ID}/firewall`);
@@ -307,7 +309,12 @@ describe('FirewallPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 
     // Assert
-    expect(await screen.findByText('Successfully removed firewall.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Successfully removed firewall. The IP set amplify-d1-ipv4 stays in AWS WAF, because ' +
+          'other rules still use it.',
+      ),
+    ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', FIREWALL_PATH)).toHaveLength(1);
   });
 
@@ -339,7 +346,10 @@ describe('AddFirewallPage', () => {
     const fetchMock = mockApi({
       ...appRoutes(),
       [FIREWALL_PATH]: { body: { firewall: NO_FIREWALL } },
-      [`POST ${FIREWALL_PATH}`]: { status: 201, body: { firewall: ENABLED_FIREWALL } },
+      [`POST ${FIREWALL_PATH}`]: {
+        status: 201,
+        body: { firewall: ENABLED_FIREWALL, keptIpSets: [] },
+      },
     });
     const user = userEvent.setup();
     await openAddFirewall();
@@ -382,7 +392,7 @@ describe('AddFirewallPage', () => {
         save: `PUT ${FIREWALL_PATH}`,
         before: { firewall: ENABLED_FIREWALL },
         after: { firewall: elsewhere },
-        saved: { body: { firewall: elsewhere } },
+        saved: { body: { firewall: elsewhere, keptIpSets: [] } },
       }),
     });
     const user = userEvent.setup();
@@ -448,6 +458,72 @@ describe('AddFirewallPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should say that a kept web ACL is used again, and which rules of others it has', async () => {
+    // Arrange
+    const firewall: Firewall = {
+      ...NO_FIREWALL,
+      keptWebAcl: {
+        name: 'amplify-d1',
+        rules: [
+          createRule({ name: 'rate' }),
+          createRule({
+            name: 'IpAddressProtection',
+            priority: 1,
+            protection: 'ipProtection',
+            isChanged: true,
+          }),
+        ],
+        isUsedByOtherApps: true,
+      },
+    };
+    mockApi({
+      ...appRoutes(),
+      [FIREWALL_PATH]: { body: { firewall } },
+      [WEB_ACLS_PATH]: { body: { webAcls: [] } },
+    });
+    const user = userEvent.setup();
+
+    // Act
+    await openAddFirewall();
+
+    // Assert
+    const notice =
+      /^The web ACL amplify-d1 of this app is still in AWS WAF\. Saving uses it again .* Another app uses it too/;
+    expect(screen.getByText(notice)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Other rules of the web ACL, which stay as they are when you save: rate (Block).',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/IpAddressProtection \(other settings\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Use existing WAF configuration/ }));
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('should name both IP sets that stay after a save', async () => {
+    // Arrange
+    const kept = ['amplify-d1-ipv4', 'amplify-d1-ipv6'];
+    mockApi({
+      ...appRoutes(),
+      [FIREWALL_PATH]: { body: { firewall: ENABLED_FIREWALL } },
+      [`PUT ${FIREWALL_PATH}`]: { body: { firewall: ENABLED_FIREWALL, keptIpSets: kept } },
+    });
+    const user = userEvent.setup();
+    await openAddFirewall();
+    await user.click(screen.getByRole('switch', { name: 'Enable IP address protection' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Successfully updated firewall. The IP sets amplify-d1-ipv4 and amplify-d1-ipv6 stay in ' +
+          'AWS WAF, because other rules still use them.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should name the changed rule that a second save replaces', async () => {
     // Arrange: the form is opened without the rule, then somebody adds it with Count
     const before: Firewall = { ...ENABLED_FIREWALL, settings: NO_SETTINGS };
@@ -466,7 +542,7 @@ describe('AddFirewallPage', () => {
         save: `PUT ${FIREWALL_PATH}`,
         before: { firewall: before },
         after: { firewall: after },
-        saved: { body: { firewall: after } },
+        saved: { body: { firewall: after, keptIpSets: [] } },
       }),
     });
     const user = userEvent.setup();
@@ -505,7 +581,7 @@ describe('AddFirewallPage', () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
-      [FIREWALL_PATH]: { body: { firewall: NO_FIREWALL } },
+      [FIREWALL_PATH]: { body: { firewall: NO_FIREWALL, keptIpSets: [] } },
     });
     const user = userEvent.setup();
     await openAddFirewall();
@@ -554,7 +630,10 @@ describe('AddFirewallPage', () => {
           ],
         },
       },
-      [`POST ${FIREWALL_PATH}`]: { status: 201, body: { firewall: ENABLED_FIREWALL } },
+      [`POST ${FIREWALL_PATH}`]: {
+        status: 201,
+        body: { firewall: ENABLED_FIREWALL, keptIpSets: [] },
+      },
     });
     const user = userEvent.setup();
     await openAddFirewall();

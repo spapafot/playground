@@ -626,6 +626,63 @@ describe('RDS create routes', () => {
     });
   });
 
+  describe('POST /db-snapshots/:id/migrate', () => {
+    const MIGRATION = {
+      id: CLUSTER_ID,
+      engineVersion: '17.9',
+      kmsKeyId: 'alias/aws/rds',
+      writer: { instanceClass: 'db.r6g.large' },
+    };
+
+    it('should restore the ARN of the snapshot as an Aurora cluster with a writer', async () => {
+      rdsMock.on(DescribeDBSnapshotsCommand).resolves({
+        DBSnapshots: [{ DBSnapshotArn: 'arn:snapshot:lc-snap', Engine: 'postgres' }],
+      });
+      rdsMock.on(RestoreDBClusterFromSnapshotCommand).resolves(clusterResponse());
+      rdsMock.on(CreateDBInstanceCommand).resolves(instanceResponse(`${CLUSTER_ID}-instance-1`));
+      rdsMock.on(DescribeDBClustersCommand).resolves({ DBClusters: [clusterResponse().DBCluster] });
+
+      const response = await callRoute(
+        routes(),
+        '/db-snapshots/lc-snap/migrate',
+        'POST',
+        MIGRATION,
+      );
+
+      expect(response.status).toBe(201);
+      expect(
+        rdsMock.commandCalls(RestoreDBClusterFromSnapshotCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        SnapshotIdentifier: 'arn:snapshot:lc-snap',
+        DBClusterIdentifier: CLUSTER_ID,
+        Engine: 'aurora-postgresql',
+        EngineVersion: '17.9',
+        KmsKeyId: 'alias/aws/rds',
+      });
+      expect(rdsMock.commandCalls(CreateDBInstanceCommand)[0]?.args[0].input).toMatchObject({
+        Engine: 'aurora-postgresql',
+        DBClusterIdentifier: CLUSTER_ID,
+      });
+    });
+
+    it.each([
+      ['a snapshot of another engine', { DBSnapshots: [{ Engine: 'mariadb' }] }, 400],
+      ['a missing snapshot', { DBSnapshots: [] }, 404],
+    ])('should create nothing from %s', async (_reason, answer, status) => {
+      rdsMock.on(DescribeDBSnapshotsCommand).resolves(answer);
+
+      const response = await callRoute(
+        routes(),
+        '/db-snapshots/lc-snap/migrate',
+        'POST',
+        MIGRATION,
+      );
+
+      expect(response.status).toBe(status);
+      expect(rdsMock.commandCalls(RestoreDBClusterFromSnapshotCommand)).toHaveLength(0);
+    });
+  });
+
   describe('GET /create-options', () => {
     it('should list the parameter groups of one family, the default first', async () => {
       rdsMock.on(DescribeDBParameterGroupsCommand).resolves({

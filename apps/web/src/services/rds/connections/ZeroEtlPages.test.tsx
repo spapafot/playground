@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { KEY_ARN, KMS_KEYS } from '../backups/backups-test-data';
 import {
   API,
   createCluster,
@@ -157,7 +158,124 @@ describe('Zero-ETL integrations', () => {
     });
   });
 
+  describe('encryption settings', () => {
+    const cluster = createCluster('lc-apg');
+
+    /** The create form, filled in but for the encryption, which is customized. */
+    async function openCustomizedForm() {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [API.instances]: { body: { instances: [] } },
+        [API.clusters]: { body: { clusters: [cluster] } },
+        [API.kmsKeys]: { body: { keys: KMS_KEYS } },
+        [`POST ${API.integrations}`]: {
+          status: 201,
+          body: { integration: createIntegration('lc-int') },
+        },
+        [API.integrations]: { body: { integrations: [createIntegration('lc-int')] } },
+      });
+      renderApp(`/rds/zero-etl/create?source=${encodeURIComponent(cluster.arn)}`);
+      await user.type(await screen.findByRole('textbox', { name: /Integration name/ }), 'lc-int');
+      await user.type(
+        screen.getByRole('textbox', { name: /Target data warehouse ARN/ }),
+        TARGET_ARN,
+      );
+      await user.click(screen.getByRole('checkbox', { name: /Customize encryption settings/ }));
+      return { user, fetchMock };
+    }
+
+    async function chooseKey(user: ReturnType<typeof userEvent.setup>) {
+      await screen.findByRole('button', { name: /^AWS KMS key/ });
+      const keys = await openSelect(user, /^AWS KMS key/);
+      expect(keys.queryByRole('option', { name: /aws\/rds/ })).toBeNull();
+      await user.click(await keys.findByRole('option', { name: /lc-rds-backups/ }));
+    }
+
+    async function addContext(user: ReturnType<typeof userEvent.setup>, key: string) {
+      await user.click(screen.getByRole('button', { name: 'Add encryption context' }));
+      const fields = screen.getAllByPlaceholderText('Enter key');
+      await user.type(fields[fields.length - 1]!, key);
+    }
+
+    const create = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: 'Create zero-ETL integration' }));
+
+    it('should send the chosen key with its encryption context', async () => {
+      // Arrange
+      const { user, fetchMock } = await openCustomizedForm();
+      await chooseKey(user);
+      await addContext(user, 'Department');
+      await user.type(screen.getByPlaceholderText('Enter value'), 'Analytics');
+
+      // Act
+      await create(user);
+
+      // Assert
+      await screen.findByText(/Successfully created zero-ETL integration lc-int\./);
+      expect(getRequestBodies(fetchMock, 'POST', API.integrations)).toEqual([
+        {
+          name: 'lc-int',
+          sourceArn: cluster.arn,
+          targetArn: TARGET_ARN,
+          kmsKeyId: KEY_ARN,
+          encryptionContext: { Department: 'Analytics' },
+          tags: [],
+        },
+      ]);
+    });
+
+    it('should ask for a key and for context keys that RDS can take', async () => {
+      // Arrange
+      const { user, fetchMock } = await openCustomizedForm();
+      await addContext(user, 'team');
+      await addContext(user, 'team');
+      await addContext(user, 'aws:servicename:id');
+
+      // Act
+      await create(user);
+
+      // Assert
+      expect(await screen.findByText('Choose an AWS KMS key.')).toBeInTheDocument();
+      expect(screen.getByText('Keys must be unique.')).toBeInTheDocument();
+      expect(screen.getByText('RDS adds this pair itself.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', API.integrations)).toEqual([]);
+    });
+
+    it('should use the AWS owned key again when the settings are switched off', async () => {
+      // Arrange
+      const { user, fetchMock } = await openCustomizedForm();
+      await chooseKey(user);
+      await user.click(screen.getByRole('checkbox', { name: /Customize encryption settings/ }));
+
+      // Act
+      await create(user);
+
+      // Assert
+      await screen.findByText(/Successfully created zero-ETL integration lc-int\./);
+      expect(getRequestBodies(fetchMock, 'POST', API.integrations)).toEqual([
+        { name: 'lc-int', sourceArn: cluster.arn, targetArn: TARGET_ARN, tags: [] },
+      ]);
+    });
+  });
+
   describe('details, modify and delete', () => {
+    it('should show the key and the encryption context', async () => {
+      // Arrange
+      const integration = createIntegration('lc-int', {
+        kmsKeyId: KEY_ARN,
+        encryptionContext: { Department: 'Analytics' },
+      });
+      mockApi({ [INTEGRATION_API]: { body: { integration } } });
+
+      // Act
+      renderApp('/rds/zero-etl/lc-int');
+
+      // Assert
+      expect(await screen.findByText(KEY_ARN)).toBeInTheDocument();
+      expect(screen.getByText('Department: Analytics')).toBeInTheDocument();
+      expect(screen.queryByText('AWS owned key')).toBeNull();
+    });
+
     it('should show the details with the destination account and type', async () => {
       mockApi({
         [INTEGRATION_API]: {
@@ -171,6 +289,7 @@ describe('Zero-ETL integrations', () => {
       expect(screen.getByText('include: appdb.*.*')).toBeInTheDocument();
       expect(within(screen.getByRole('main')).getByText('000000000000')).toBeInTheDocument();
       expect(screen.getByText('Amazon Redshift Serverless')).toBeInTheDocument();
+      expect(screen.getByText('AWS owned key')).toBeInTheDocument();
     });
 
     it('should send only the changed description', async () => {

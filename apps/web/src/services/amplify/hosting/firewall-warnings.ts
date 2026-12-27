@@ -1,4 +1,4 @@
-import type { Firewall, FirewallRule, FirewallSettings } from './hosting-types';
+import type { Firewall, FirewallRule, FirewallSettings, KeptWebAcl } from './hosting-types';
 
 export type Protection = keyof FirewallSettings;
 
@@ -56,6 +56,25 @@ export function describeRemoval({ webAcl, rules }: Firewall): string {
         'with its IP sets, unless another app uses it.'
     : 'The app stops using its web ACL. The web ACL and its IP sets stay in AWS WAF, because ' +
         `somebody added or changed these rules there: ${listNames(others)}.`;
+}
+
+/** What a save does with the web ACL that the app left in AWS WAF. */
+export function describeKeptWebAcl({ name, isUsedByOtherApps }: KeptWebAcl): string {
+  return (
+    `The web ACL ${name} of this app is still in AWS WAF. Saving uses it again instead of ` +
+    'creating a new one, and sets its protections as they are below.' +
+    (isUsedByOtherApps
+      ? ' Another app uses it too, so the change applies to that app as well.'
+      : '')
+  );
+}
+
+/** A sentence to go after a success message, or nothing when no IP set stayed. */
+export function describeKeptIpSets(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  return names.length === 1
+    ? ` The IP set ${names[0]} stays in AWS WAF, because other rules still use it.`
+    : ` The IP sets ${names.join(' and ')} stay in AWS WAF, because other rules still use them.`;
 }
 
 /** The rules that somebody added in AWS WAF, in the order that WAF evaluates them. */

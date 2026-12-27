@@ -379,26 +379,18 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       validate('param', appParamsSchema),
       validate('json', firewallSchema),
       async (c) =>
-        c.json(
-          {
-            firewall: await applyFirewall(context, c.req.valid('param').appId, c.req.valid('json')),
-          },
-          201,
-        ),
+        c.json(await applyFirewall(context, c.req.valid('param').appId, c.req.valid('json')), 201),
     )
     .put(
       '/apps/:appId/firewall',
       validate('param', appParamsSchema),
       validate('json', firewallSchema),
       async (c) =>
-        c.json({
-          firewall: await applyFirewall(context, c.req.valid('param').appId, c.req.valid('json')),
-        }),
+        c.json(await applyFirewall(context, c.req.valid('param').appId, c.req.valid('json'))),
     )
-    .delete('/apps/:appId/firewall', validate('param', appParamsSchema), async (c) => {
-      await removeFirewall(context, c.req.valid('param').appId);
-      return c.body(null, 204);
-    })
+    .delete('/apps/:appId/firewall', validate('param', appParamsSchema), async (c) =>
+      c.json({ keptIpSets: await removeFirewall(context, c.req.valid('param').appId) }),
+    )
     .get('/apps/:appId/web-acls', validate('param', appParamsSchema), async (c) =>
       c.json({ webAcls: await listWebAcls(context) }),
     );

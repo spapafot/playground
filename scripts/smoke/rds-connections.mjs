@@ -24,6 +24,12 @@ import {
   ListRolePoliciesCommand,
 } from '@aws-sdk/client-iam';
 import {
+  DeleteAliasCommand,
+  DescribeKeyCommand,
+  KMSClient,
+  ScheduleKeyDeletionCommand,
+} from '@aws-sdk/client-kms';
+import {
   CreateDBClusterCommand,
   CreateDBInstanceCommand,
   DeleteDBClusterCommand,
@@ -59,6 +65,8 @@ const STEP_TIMEOUT_MS = 20_000;
 const TARGET_WAIT_MS = 30_000;
 const SETTLE_MS = 1500;
 const CLEANUP_WAIT_MS = 1500;
+// ScheduleKeyDeletion's shortest window: KMS keys cannot be deleted at once
+const KEY_DELETION_DAYS = 7;
 const SOCKET_TIMEOUT_MS = 5000;
 const EDITOR_CHANGE_DELAY_MS = 600;
 // PostgreSQL's SSLRequest: length 8, then the request code 80877103
@@ -88,6 +96,7 @@ const names = {
   endpoint: `${prefix}-ep`,
   role: `${prefix}-role`,
   integration: `${prefix}-int`,
+  keyAlias: `${prefix}-key`,
 };
 
 const problems = [];
@@ -139,6 +148,7 @@ function clientConfig() {
 const rds = new RDSClient(clientConfig());
 const secrets = new SecretsManagerClient(clientConfig());
 const iam = new IAMClient(clientConfig());
+const kms = new KMSClient(clientConfig());
 
 async function api(apiPath) {
   const response = await fetch(`${API_URL}${apiPath}`);
@@ -459,11 +469,30 @@ async function createAndDeleteIntegration(page) {
   await page.getByRole('textbox', { name: /Integration name/ }).fill(names.integration);
   await choose(page, /Source database/, [new RegExp(names.cluster)]);
   await page.getByRole('textbox', { name: /Target data warehouse ARN/ }).fill(REDSHIFT_TARGET);
+  await page.getByRole('checkbox', { name: /Customize encryption settings/ }).check();
+  await page.getByRole('button', { name: 'Create an AWS KMS key' }).click();
+  const keyDialog = page.getByRole('dialog', { name: 'Create an AWS KMS key' });
+  await keyDialog.getByRole('textbox', { name: 'Alias' }).fill(names.keyAlias);
+  // Enter creates the key, and must not send the form under the dialog
+  await keyDialog.getByRole('textbox', { name: 'Alias' }).press('Enter');
+  await keyDialog.waitFor({ state: 'hidden' });
+  await page
+    .getByRole('button', { name: /^AWS KMS key/ })
+    .filter({ hasText: names.keyAlias })
+    .waitFor();
+  await page.getByRole('button', { name: 'Add encryption context' }).click();
+  await page.getByPlaceholder('Enter key').fill('Department');
+  await page.getByPlaceholder('Enter value').fill('Analytics');
+  await screenshot(page, 'zero-etl-create');
   await page.getByRole('button', { name: 'Create zero-ETL integration', exact: true }).click();
   await page.getByText(`Successfully created zero-ETL integration ${names.integration}.`).waitFor();
   const row = page.getByRole('row', { name: new RegExp(names.integration) });
   await row.getByText('Active', { exact: true }).waitFor();
   await screenshot(page, 'zero-etl-list');
+  await page.getByRole('link', { name: names.integration, exact: true }).click();
+  await page.getByText('Department: Analytics').waitFor();
+  await screenshot(page, 'zero-etl-details');
+  await page.goBack();
   await page.getByRole('radio', { name: `Select ${names.integration}` }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete zero-ETL integration?' });
@@ -479,6 +508,19 @@ async function cleanUp() {
   await rds
     .send(new DeleteIntegrationCommand({ IntegrationIdentifier: names.integration }))
     .catch(ignore);
+  const aliasName = `alias/${names.keyAlias}`;
+  const key = await kms.send(new DescribeKeyCommand({ KeyId: aliasName })).catch(ignore);
+  if (key) {
+    await kms.send(new DeleteAliasCommand({ AliasName: aliasName })).catch(ignore);
+    await kms
+      .send(
+        new ScheduleKeyDeletionCommand({
+          KeyId: key.KeyMetadata.KeyId,
+          PendingWindowInDays: KEY_DELETION_DAYS,
+        }),
+      )
+      .catch(ignore);
+  }
   const policies = await iam
     .send(new ListRolePoliciesCommand({ RoleName: names.role }))
     .catch(() => ({ PolicyNames: [] }));

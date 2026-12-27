@@ -16,7 +16,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
-import type { OptionGroupDto } from './option-groups-service.js';
+import type { AvailableOptionDto, OptionGroupDto } from './option-groups-service.js';
 import type { ParameterDto, ParameterGroupDto } from './parameter-groups-service.js';
 import type { SubnetGroupDto } from './subnet-groups-service.js';
 
@@ -386,6 +386,63 @@ describeLive('RDS groups routes (live)', () => {
     const listedCopy = optionGroups.find((group) => group.name === copyName);
     expect(listedCopy).toMatchObject({ copiedFrom: 'default:mysql-8-0', isDefault: false });
     expect(optionGroups.some((group) => group.engine === 'oracle-ee')).toBe(false);
+  });
+
+  it('should add an option with a port and change its values one by one', async () => {
+    // Arrange
+    const name = await createOptionGroup();
+    const memcached = path('option-groups', name, '/options/MEMCACHED');
+    const { availableOptions } = await readJson<{ availableOptions: AvailableOptionDto[] }>(
+      path('option-groups', name, '/available-options'),
+    );
+    const offered = availableOptions.find((option) => option.name === 'MEMCACHED');
+    const [firstSetting, secondSetting] = ['INNODB_API_ENABLE_MDL', 'INNODB_API_TRX_LEVEL'];
+
+    // Act
+    const added = await send(path('option-groups', name, '/options'), 'POST', {
+      name: 'MEMCACHED',
+      port: offered?.defaultPort,
+      settings: { [firstSetting]: '1' },
+      applyImmediately: true,
+    });
+    const again = await send(path('option-groups', name, '/options'), 'POST', {
+      name: 'MEMCACHED',
+      port: 11300,
+      applyImmediately: true,
+    });
+    const modified = await send(memcached, 'PATCH', {
+      settings: { [secondSetting]: '3' },
+      securityGroupIds: ['sg-0123456789abcdef0'],
+      loaded: { settings: { [secondSetting]: '0' }, securityGroupIds: [] },
+      applyImmediately: false,
+    });
+    const refused = await send(memcached, 'PATCH', {
+      settings: { [secondSetting]: '1' },
+      loaded: { settings: { [secondSetting]: '0' } },
+      applyImmediately: false,
+    });
+    const cleared = await send(memcached, 'PATCH', {
+      securityGroupIds: [],
+      loaded: { securityGroupIds: ['sg-0123456789abcdef0'] },
+      applyImmediately: false,
+    });
+    const { optionGroup } = await readJson<{ optionGroup: OptionGroupDto }>(
+      path('option-groups', name),
+    );
+
+    // Assert
+    expect(offered).toMatchObject({ requiresPort: true, defaultPort: 11211 });
+    expect([added.status, again.status, modified.status]).toEqual([201, 409, 200]);
+    expect([refused.status, cleared.status]).toEqual([409, 200]);
+    const [changed] = ((await modified.json()) as { optionGroup: OptionGroupDto }).optionGroup
+      .options;
+    expect(changed?.securityGroupIds).toEqual(['sg-0123456789abcdef0']);
+    const [option] = optionGroup.options;
+    expect(option).toMatchObject({ port: 11211, securityGroupIds: [] });
+    expect(option?.settings.filter((setting) => setting.value !== setting.defaultValue)).toEqual([
+      expect.objectContaining({ name: firstSetting, value: '1' }),
+      expect.objectContaining({ name: secondSetting, value: '3' }),
+    ]);
   });
 
   it('should keep tags on parameter and option groups, but not on a default group', async () => {

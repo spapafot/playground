@@ -1,7 +1,7 @@
 // Browser smoke test for the Amplify app settings: Hosting, Monitoring and App settings pages.
 // Needs the API, the web dev server and the emulator. Steps: a 301 rule on Manage redirects,
 // Edit custom headers, a branch password that makes the site answer 401 with a Basic challenge,
-// Add firewall with a blocked country, then the same protection turned off,
+// Add firewall with a blocked country, then the same protection turned off and the firewall removed,
 // Create alarm with a new SNS topic and its deletion, and Delete app with its toast on All apps.
 // Every app it makes is named lc-amp-* and deleted at the end, with the alarms and topics it made.
 // Usage: node scripts/smoke/amplify-hosting.mjs [screenshot directory]
@@ -260,6 +260,13 @@ async function addAndEditFirewall(page, appId) {
   await expectToast(page, 'Successfully updated firewall.');
   await page.getByText('Enabled - Block Germany').waitFor({ state: 'detached' });
   log('The firewall blocked a country, and its protection was turned off again');
+
+  await page.getByRole('button', { name: 'Remove firewall' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove firewall?' });
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expectToast(page, 'Successfully removed firewall.');
+  await page.getByText('Not enabled', { exact: true }).waitFor();
+  log('Remove firewall took it away');
 }
 
 async function createAndDeleteAlarm(page, appId) {

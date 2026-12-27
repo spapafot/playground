@@ -64,7 +64,7 @@ describe('RDS backups routes', () => {
   });
 
   describe('snapshots', () => {
-    it('should list the manual instance snapshots with the recorded port', async () => {
+    it('should list the manual and automated instance snapshots with the recorded port', async () => {
       // Arrange
       rdsMock.on(DescribeDBSnapshotsCommand).resolves({
         DBSnapshots: [
@@ -85,6 +85,10 @@ describe('RDS backups routes', () => {
             Encrypted: false,
             TagList: [{ Key: 'team', Value: 'backups' }],
           },
+          {
+            DBSnapshotIdentifier: 'rds:lc-rds-backups-db-2026-11-21-08-31',
+            SnapshotType: 'automated',
+          },
         ],
       });
 
@@ -102,12 +106,17 @@ describe('RDS backups routes', () => {
           allocatedStorage: 20,
           vpcId: null,
           createTime: CREATED.toISOString(),
+          snapshotType: 'manual',
           tags: [{ key: 'team', value: 'backups' }],
         }),
+        expect.objectContaining({
+          id: 'rds:lc-rds-backups-db-2026-11-21-08-31',
+          snapshotType: 'automated',
+        }),
       ]);
-      expect(rdsMock.commandCalls(DescribeDBSnapshotsCommand)[0]?.args[0].input).toMatchObject({
-        SnapshotType: 'manual',
-      });
+      const { input } = rdsMock.commandCalls(DescribeDBSnapshotsCommand)[0]?.args[0] ?? {};
+      // Without a type RDS answers the manual and the automated ones
+      expect(input).not.toHaveProperty('SnapshotType');
     });
 
     it('should show no port or storage for a cluster snapshot', async () => {
