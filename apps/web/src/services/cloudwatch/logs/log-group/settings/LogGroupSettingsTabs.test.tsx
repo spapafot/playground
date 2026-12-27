@@ -252,4 +252,26 @@ describe('log group settings tabs', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', urls.transformer(LAMBDA_GROUP_NAME))).toEqual([]);
   });
+
+  it('should say that an Essentials log group has no data protection, without asking for it', async () => {
+    // Arrange
+    const fetchMock = mockGroup({
+      [`GET ${logsApiUrls.logGroup(LAMBDA_GROUP_NAME)}`]: {
+        body: {
+          logGroup: createLogGroupDetail(LAMBDA_GROUP_NAME, {
+            logGroupClass: 'INFREQUENT_ACCESS',
+          }),
+        },
+      },
+    });
+
+    // Act
+    renderApp(`${GROUP_PATH}?tab=data-protection`);
+
+    // Assert
+    expect(await screen.findByText('Data protection not available')).toBeVisible();
+    expect(screen.getByText(/The log class of this log group is Essentials\./)).toBeVisible();
+    const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(requestedUrls.filter((url) => url.includes('/data-protection'))).toEqual([]);
+  });
 });

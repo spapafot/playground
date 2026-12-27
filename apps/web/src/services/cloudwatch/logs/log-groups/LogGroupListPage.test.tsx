@@ -262,6 +262,31 @@ describe('LogGroupListPage', () => {
       ).toEqual([{ retentionInDays: 14 }]);
     });
 
+    it('should offer no other period for a group of the Delivery log class', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const deliveryGroup = createLogGroupSummary('/lc-logs/delivery', {
+        logGroupClass: 'DELIVERY',
+        retentionInDays: 2,
+      });
+      mockApi({ [logsApiUrls.logGroups]: { body: { logGroups: [lambdaGroup, deliveryGroup] } } });
+      renderApp(LIST_PATH);
+      await screen.findByRole('link', { name: deliveryGroup.name });
+
+      // Act
+      await user.click(screen.getByRole('checkbox', { name: /delivery is not selected/ }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+      // Assert
+      const row = within(getRowOf(deliveryGroup.name));
+      expect(row.getByText('2 days')).toBeInTheDocument();
+      expect(row.queryByRole('link', { name: /retention setting/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: /Edit retention setting/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
     it('should close without a request when the period stays the same', async () => {
       // Arrange
       const user = userEvent.setup();

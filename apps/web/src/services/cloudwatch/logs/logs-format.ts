@@ -66,6 +66,14 @@ export function formatLogClass(logGroupClass: string): string {
   return LOG_CLASS_LABELS[logGroupClass as LogGroupClass] ?? (logGroupClass || EMPTY_VALUE);
 }
 
+/** CloudWatch Logs keeps the events of a Delivery log group for 2 days and refuses another period. */
+export const FIXED_RETENTION_REASON =
+  'The retention of log groups of the Delivery log class is always 2 days.';
+
+export function hasFixedRetention(logGroup: { logGroupClass: string }): boolean {
+  return logGroup.logGroupClass === 'DELIVERY';
+}
+
 /** The classes the create page offers, as the console does. */
 export const CREATE_LOG_CLASS_OPTIONS: ReadonlyArray<{ value: LogGroupClass; label: string }> = [
   { value: 'STANDARD', label: LOG_CLASS_LABELS.STANDARD },

@@ -15,6 +15,7 @@ import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { useLogSettingsSummaries } from '../log-group/settings/log-settings-queries';
+import { FIXED_RETENTION_REASON, hasFixedRetention } from '../logs-format';
 import { useLogGroups } from '../logs-queries';
 import type { LogGroupSummary } from '../logs-types';
 import { DataSourcesTab } from './DataSourcesTab';
@@ -109,6 +110,7 @@ export function LogGroupListPage() {
   const selectedNames = new Set(collectionProps.selectedItems?.map(({ name }) => name));
   const selectedGroups = (logGroups ?? []).filter(({ name }) => selectedNames.has(name));
   const hasSelection = selectedGroups.length > 0;
+  const isRetentionFixed = selectedGroups.some(hasFixedRetention);
 
   function editRetentionOf(groups: ReadonlyArray<LogGroupSummary>): void {
     // Several groups may hold different periods; the dialog starts from the first one's.
@@ -183,7 +185,8 @@ export function LogGroupListPage() {
                     {
                       id: EDIT_RETENTION_ACTION,
                       text: 'Edit retention setting(s)',
-                      disabled: !hasSelection,
+                      disabled: !hasSelection || isRetentionFixed,
+                      disabledReason: isRetentionFixed ? FIXED_RETENTION_REASON : undefined,
                     },
                     { id: DELETE_ACTION, text: 'Delete log group(s)', disabled: !hasSelection },
                   ]}

@@ -16,6 +16,7 @@ import { TagsTable } from '../../../../components/TagsTable';
 import { cloudwatchPaths, LOG_GROUP_TAB_SEARCH_PARAM } from '../../cloudwatch-paths';
 import { DeleteLogGroupsModal } from '../log-groups/DeleteLogGroupsModal';
 import { EditRetentionModal } from '../log-groups/EditRetentionModal';
+import { FIXED_RETENTION_REASON, hasFixedRetention } from '../logs-format';
 import { useLogGroup } from '../logs-queries';
 import { EditDeletionProtectionModal } from './EditDeletionProtectionModal';
 import { BearerTokenModal } from './ingestion/BearerTokenModal';
@@ -59,6 +60,7 @@ export function LogGroupDetailPage() {
   }
   const [openModal, setOpenModal] = useState<OpenModal>(null);
   const closeModal = () => setOpenModal(null);
+  const isRetentionFixed = logGroup !== undefined && hasFixedRetention(logGroup);
 
   if (isNotFound(error)) {
     return (
@@ -81,7 +83,12 @@ export function LogGroupDetailPage() {
               <ButtonDropdown
                 disabled={!logGroup}
                 items={[
-                  { id: EDIT_RETENTION_ACTION, text: 'Edit retention setting' },
+                  {
+                    id: EDIT_RETENTION_ACTION,
+                    text: 'Edit retention setting',
+                    disabled: isRetentionFixed,
+                    disabledReason: isRetentionFixed ? FIXED_RETENTION_REASON : undefined,
+                  },
                   { id: EDIT_DELETION_PROTECTION_ACTION, text: 'Edit deletion protection' },
                   {
                     id: EDIT_BEARER_TOKEN_ACTION,
@@ -160,7 +167,7 @@ export function LogGroupDetailPage() {
                   />
                 ),
               },
-              ...logGroupSettingsTabs(logGroupName),
+              ...logGroupSettingsTabs(logGroupName, logGroup.logGroupClass),
             ]}
           />
         )}

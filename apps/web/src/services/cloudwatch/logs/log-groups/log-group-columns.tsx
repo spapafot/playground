@@ -11,7 +11,7 @@ import {
   isDataProtectionOn,
   OnOffStatus,
 } from '../log-group/settings/settings-format';
-import { formatLogClass, formatRetention } from '../logs-format';
+import { formatLogClass, formatRetention, hasFixedRetention } from '../logs-format';
 import type { LogGroupSummary } from '../logs-types';
 
 const NAME_COLUMN_WIDTH = 280;
@@ -110,14 +110,17 @@ export function buildLogGroupColumns(
     {
       id: 'retention',
       header: 'Retention',
-      cell: (group) => (
-        <ActionLink
-          ariaLabel={`Edit retention setting of ${group.name}`}
-          onClick={() => onEditRetention(group)}
-        >
-          {formatRetention(group.retentionInDays)}
-        </ActionLink>
-      ),
+      cell: (group) =>
+        hasFixedRetention(group) ? (
+          formatRetention(group.retentionInDays)
+        ) : (
+          <ActionLink
+            ariaLabel={`Edit retention setting of ${group.name}`}
+            onClick={() => onEditRetention(group)}
+          >
+            {formatRetention(group.retentionInDays)}
+          </ActionLink>
+        ),
       sortingComparator: (first, second) => retentionSortValue(first) - retentionSortValue(second),
     },
     {
