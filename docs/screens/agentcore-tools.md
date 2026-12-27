@@ -221,8 +221,9 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
   - MCP server: "MCP endpoint" (placeholder `https://<server>/mcp`).
 - **Outbound Auth configurations:**
   - Lambda ARN: "IAM role" only ("The gateway uses its service role to invoke the function.", `GATEWAY_IAM_ROLE`).
-  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider ARN" and "Scopes" (comma-separated). API key: "API key credential provider ARN", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
+  - OpenAPI schema: "OAuth client" or "API key". OAuth: "OAuth credential provider" and "Scopes" (comma-separated). API key: "API key credential provider", "Location" ("Header" or "Query parameter"), "Parameter name - optional", "Prefix - optional".
   - MCP server: "No authorization" or "OAuth client".
+  - The credential provider is a list of the OAuth clients or the API keys of Outbound Auth, with "Refresh OAuth clients" and "Add OAuth client" (for API keys "Refresh API keys" and "Add API key"), which opens the page of Outbound Auth in a new tab. Its last option, "Enter ARN", shows the field "OAuth credential provider ARN" or "API key credential provider ARN". A stored provider that is not in the list stays chosen, with the line "The list of OAuth clients doesn't have `<ARN>`.". Without one, the form says "Choose a credential provider or enter its ARN.".
 - Footer "Cancel", "Add target". Success: "Target <name> added." and the gateway's details page.
 
 ### Edit target (built without a capture)

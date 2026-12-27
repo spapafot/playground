@@ -68,7 +68,8 @@ export interface TargetFormValues {
   endpoint: string;
   openApiAuth: OpenApiAuthType;
   mcpAuth: McpAuthType;
-  providerArn: string;
+  oauthProviderArn: string;
+  apiKeyProviderArn: string;
   /** Comma-separated. */
   scopes: string;
   apiKeyLocation: ApiKeyLocation;
@@ -100,7 +101,8 @@ export const INITIAL_TARGET_VALUES: TargetFormValues = {
   endpoint: '',
   openApiAuth: 'OAUTH',
   mcpAuth: 'NONE',
-  providerArn: '',
+  oauthProviderArn: '',
+  apiKeyProviderArn: '',
   scopes: '',
   apiKeyLocation: 'HEADER',
   parameterName: '',
@@ -113,6 +115,13 @@ export const INITIAL_TARGET_VALUES: TargetFormValues = {
 export function outboundAuthType(values: TargetFormValues): OutboundAuthInput['type'] {
   if (values.targetType === 'LAMBDA') return 'GATEWAY_IAM_ROLE';
   return values.targetType === 'OPEN_API_SCHEMA' ? values.openApiAuth : values.mcpAuth;
+}
+
+/** The credential provider of the chosen outbound auth; empty for one that needs none. */
+function chosenProviderArn(values: TargetFormValues): string {
+  const type = outboundAuthType(values);
+  if (type === 'OAUTH') return values.oauthProviderArn;
+  return type === 'API_KEY' ? values.apiKeyProviderArn : '';
 }
 
 function parseJson(text: string): unknown {
@@ -171,8 +180,8 @@ export function validateTargetForm(values: TargetFormValues): TargetFormErrors {
         ? 'Enter an https:// URL.'
         : null,
     providerArn:
-      needsProvider && !values.providerArn.startsWith('arn:')
-        ? 'Enter a credential provider ARN.'
+      needsProvider && !chosenProviderArn(values).startsWith('arn:')
+        ? 'Choose a credential provider or enter its ARN.'
         : null,
   };
 }
@@ -199,11 +208,11 @@ function toOutboundAuth(values: TargetFormValues): OutboundAuthInput {
     case 'NONE':
       return { type };
     case 'OAUTH':
-      return { type, providerArn: values.providerArn, scopes: splitList(values.scopes) };
+      return { type, providerArn: values.oauthProviderArn, scopes: splitList(values.scopes) };
     case 'API_KEY':
       return {
         type,
-        providerArn: values.providerArn,
+        providerArn: values.apiKeyProviderArn,
         location: values.apiKeyLocation,
         parameterName: values.parameterName || undefined,
         prefix: values.prefix || undefined,
@@ -268,7 +277,8 @@ export function targetFormValues(target: Target): TargetFormValues {
     endpoint: configuration.endpoint ?? '',
     openApiAuth: auth?.type === 'API_KEY' ? 'API_KEY' : 'OAUTH',
     mcpAuth: auth?.type === 'OAUTH' ? 'OAUTH' : 'NONE',
-    providerArn: auth?.providerArn ?? '',
+    oauthProviderArn: auth?.type === 'OAUTH' ? (auth.providerArn ?? '') : '',
+    apiKeyProviderArn: auth?.type === 'API_KEY' ? (auth.providerArn ?? '') : '',
     scopes: auth && auth.scopes.length > 0 ? formatList(auth.scopes) : '',
     apiKeyLocation: auth?.location === 'QUERY_PARAMETER' ? 'QUERY_PARAMETER' : 'HEADER',
     parameterName: auth?.parameterName ?? '',
@@ -349,7 +359,9 @@ export function validateTargetChanges(
 ): TargetFormErrors {
   const errors = validateTargetForm(values);
   const typed = changedFields(firstOpened, values);
-  const hasTypedAuth = 'providerArn' in typed || 'openApiAuth' in typed || 'mcpAuth' in typed;
+  const hasTypedAuth = (
+    ['oauthProviderArn', 'apiKeyProviderArn', 'openApiAuth', 'mcpAuth'] as const
+  ).some((field) => field in typed);
   // A schema in YAML was not made by the form, which can still change it
   const wasOtherFormat =
     firstOpened.openApiSchema !== '' && parseJson(firstOpened.openApiSchema) === undefined;
@@ -368,7 +380,7 @@ export function validateTargetChanges(
         : null,
     endpoint: 'endpoint' in typed ? errors.endpoint : null,
     providerArn:
-      values.otherAuth === null && (hasTypedAuth || !values.providerArn)
+      values.otherAuth === null && (hasTypedAuth || !chosenProviderArn(values))
         ? errors.providerArn
         : null,
   };
@@ -379,7 +391,8 @@ const SCHEMA_FIELDS = ['toolSchema', 'openApiSchema', 'isSchemaInS3'] as const;
 const AUTH_FIELDS = [
   'openApiAuth',
   'mcpAuth',
-  'providerArn',
+  'oauthProviderArn',
+  'apiKeyProviderArn',
   'scopes',
   'apiKeyLocation',
   'parameterName',
@@ -418,7 +431,6 @@ export function reapplyTargetEdits(
 /** What the fields say, to name the stored values that a save replaces. */
 export function describeTarget(values: TargetFormValues): FieldTexts {
   const authType = values.otherAuth === null ? outboundAuthType(values) : null;
-  const hasProvider = authType === 'OAUTH' || authType === 'API_KEY';
   const isApiKey = authType === 'API_KEY';
   const schema = (type: TargetType, text: string) => {
     if (values.targetType !== type) return '';
@@ -433,7 +445,7 @@ export function describeTarget(values: TargetFormValues): FieldTexts {
     'OpenAPI schema': schema('OPEN_API_SCHEMA', values.openApiSchema),
     'MCP endpoint': values.targetType === 'MCP_SERVER' ? values.endpoint : '',
     'Outbound Auth': authType ? formatOutboundAuth(authType) : (values.otherAuth ?? ''),
-    'Credential provider ARN': hasProvider ? values.providerArn : '',
+    'Credential provider ARN': authType ? chosenProviderArn(values) : '',
     Scopes: authType === 'OAUTH' ? values.scopes : '',
     Location: isApiKey ? formatApiKeyLocation(values.apiKeyLocation) : '',
     'Parameter name': isApiKey ? values.parameterName : '',
