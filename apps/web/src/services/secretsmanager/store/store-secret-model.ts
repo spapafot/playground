@@ -5,6 +5,7 @@ import {
   toReplicaRegionInputs,
   validateReplicaRows,
 } from '../components/ReplicaRegionsEditor';
+import { hasUnsavedPolicy, type PolicyEdit } from '../policy-edit';
 import { regionName } from '../replica-regions';
 import {
   adminSecretOf,
@@ -97,6 +98,8 @@ export interface StoreSecretForm {
   tags: TagDraft[];
   /** A policy that passed ValidateResourcePolicy, or null. */
   policy: string | null;
+  /** The open editor of the policy, or null. */
+  policyEdit: PolicyEdit | null;
   replicas: ReplicaRegionDraft[];
   rotation: RotationDraft;
 }
@@ -112,6 +115,8 @@ export interface SecretTypeErrors {
 export interface ConfigureErrors {
   name?: string;
   description?: string;
+  /** Leaving the step would lose the changes in the open policy editor. */
+  hasUnsavedPolicy: boolean;
   /** One entry per tag row. */
   tagKeys: Array<string | null>;
   /** One entry per replica row. */
@@ -132,6 +137,7 @@ export function createDefaultForm(): StoreSecretForm {
     description: '',
     tags: [],
     policy: null,
+    policyEdit: null,
     replicas: [],
     rotation: defaultRotationDraft(),
   };
@@ -201,6 +207,7 @@ export function validateSecretTags(tags: TagDraft[]): Array<string | null> {
 
 export function validateConfigureStep(form: StoreSecretForm): ConfigureErrors {
   const errors: ConfigureErrors = {
+    hasUnsavedPolicy: hasUnsavedPolicy(form.policyEdit),
     tagKeys: validateSecretTags(form.tags),
     replicas: validateReplicaRows(form.replicas),
   };
@@ -216,6 +223,7 @@ function hasConfigureErrors(errors: ConfigureErrors): boolean {
   return (
     errors.name !== undefined ||
     errors.description !== undefined ||
+    errors.hasUnsavedPolicy ||
     errors.tagKeys.some(Boolean) ||
     errors.replicas.some(Boolean)
   );

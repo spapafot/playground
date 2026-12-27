@@ -5,7 +5,7 @@ import Container from '@cloudscape-design/components/container';
 import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { isChangedSinceOpened } from '../../../api/client';
 import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
@@ -14,13 +14,13 @@ import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { findRepeatedKey, isSameJson } from '../../../utils/json';
+import { openPolicyEdit, type PolicyEdit } from '../policy-edit';
 import {
   addStatement,
   findPolicyGaps,
   isIncomplete,
   readStatements,
   removeStatement,
-  type StatementDraft,
   statementLabel,
   writeStatementDraft,
 } from '../policy-statement';
@@ -28,8 +28,6 @@ import { formatJsonForDisplay } from '../secret-value';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { EditStatementPanel } from './EditStatementPanel';
 
-/** The console's starting policy (capture 07); its empty Statement is refused until edited. */
-export const POLICY_TEMPLATE = JSON.stringify({ Version: '2012-10-17', Statement: [] }, null, 2);
 const EDITOR_HEIGHT_PX = 360;
 // The panel sits next to the editor when there is room for both
 const EDITOR_COLUMNS = [
@@ -43,6 +41,11 @@ interface ResourcePermissionsContainerProps {
   policy: string | null;
   /** The stored secret the policy is for; absent in the wizard, before the secret exists. */
   secretName?: string;
+  /** The open editor, or null. The page holds it, so that a wizard keeps it between its steps. */
+  edit: PolicyEdit | null;
+  onEditChange: Dispatch<SetStateAction<PolicyEdit | null>>;
+  /** After a refused "Next": the editor says that it has to be saved or cancelled. */
+  showsUnsavedError?: boolean;
   /**
    * Called with a policy that passed ValidateResourcePolicy, and the policy that it was made from.
    * A rejection shows in the editor.
@@ -58,18 +61,6 @@ interface ResourcePermissionsContainerProps {
   children?: React.ReactNode;
 }
 
-interface PolicyEdit {
-  text: string;
-  /** The policy that the editor was opened with. */
-  openedWith: string | null;
-  /** True once a save was refused because the policy was changed elsewhere too. */
-  hasChanged: boolean;
-  /** The statement in the "Edit statement" panel. */
-  selectedIndex: number | null;
-  /** Its form, once something was edited there. It goes away when the text itself is edited. */
-  draft: StatementDraft | null;
-}
-
 interface SaveFailure {
   header: string;
   messages: string[];
@@ -83,6 +74,9 @@ interface SaveFailure {
 export function ResourcePermissionsContainer({
   policy,
   secretName,
+  edit,
+  onEditChange: setEdit,
+  showsUnsavedError = false,
   onSave,
   onRemove,
   removeLabel = 'Remove',
@@ -90,14 +84,12 @@ export function ResourcePermissionsContainer({
   disabled = false,
   children,
 }: ResourcePermissionsContainerProps) {
-  const [edit, setEdit] = useState<PolicyEdit | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const [showsStatementErrors, setShowsStatementErrors] = useState(false);
 
   function startEditing(): void {
-    const text = policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE;
-    setEdit({ text, openedWith: policy, hasChanged: false, selectedIndex: null, draft: null });
+    setEdit(openPolicyEdit(policy));
     setFailure(null);
     setShowsStatementErrors(false);
   }
@@ -249,6 +241,11 @@ export function ResourcePermissionsContainer({
               }
             />
           </Grid>
+          {showsUnsavedError && (
+            <Alert type="error" header="The resource policy is not saved">
+              Choose Save to keep your changes, or Cancel to drop them.
+            </Alert>
+          )}
           {failure && (
             <Alert type="error" header={failure.header}>
               <ul>

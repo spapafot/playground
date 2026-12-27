@@ -188,6 +188,9 @@ async function storeKeyValueSecret(page) {
   await page.getByPlaceholder('Enter value').fill(tagValue);
   await page.getByRole('button', { name: 'Edit permissions' }).click();
   await typeIntoCodeEditor(page, policy);
+  // Next must not drop the policy that is typed but not saved
+  await clickNext(page);
+  await page.getByText('The resource policy is not saved').waitFor();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   // The container leaves its editor once the policy is kept; the tag row also has a "Remove"
   await page.getByRole('button', { name: 'Edit permissions' }).waitFor();
