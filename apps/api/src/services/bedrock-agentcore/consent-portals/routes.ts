@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
+import { OAUTH_PROVIDER_ARN_PATTERN } from '../shared/provider-arns.js';
 import {
   createConsentPortal,
   deleteConsentPortal,
@@ -18,15 +19,13 @@ const MAX_DESCRIPTION_LENGTH = 512;
 const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,50}$/;
 const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::[0-9]{12}:role\/.+$/;
-const PROVIDER_ARN_PATTERN =
-  /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:token-vault\/[\w-]{1,64}\/oauth2credentialprovider\/[\w-]{1,128}$/;
 
 const descriptionSchema = z.string().max(MAX_DESCRIPTION_LENGTH);
 const roleArnSchema = z.string().regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 const identityProviderSchema = z.object({
   credentialProviderArn: z
     .string()
-    .regex(PROVIDER_ARN_PATTERN, 'Expected the ARN of an OAuth client'),
+    .regex(OAUTH_PROVIDER_ARN_PATTERN, 'Expected the ARN of an OAuth client'),
   scopes: z
     .array(z.string().regex(SCOPE_PATTERN, 'Use no spaces, quotation marks or backslashes'))
     .min(1),

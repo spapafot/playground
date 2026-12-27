@@ -1,5 +1,6 @@
 import { changedFields } from '../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { OAUTH_PROVIDER_ARN_PATTERN } from '../components/provider-arns';
 import {
   describeServiceRole,
   type ServiceRoleChoice,
@@ -28,8 +29,6 @@ export const DESCRIPTION_CONSTRAINT = 'Up to 512 characters.';
 // The service's rules (docs/screens/agentcore-identity-memory.md "Emulator behaviour")
 const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,50}$/;
 const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
-const PROVIDER_ARN_PATTERN =
-  /^arn:[^:]+:bedrock-agentcore:[^:]+:[0-9]{12}:token-vault\/[\w-]{1,64}\/oauth2credentialprovider\/[\w-]{1,128}$/;
 const MAX_DESCRIPTION_LENGTH = 512;
 /** A user signs in with OpenID Connect. */
 const DEFAULT_SCOPES = 'openid';
@@ -94,7 +93,7 @@ export function validateConsentPortal(values: ConsentPortalFormValues): ConsentP
     gatewayId: values.gatewayId ? null : 'Choose a gateway.',
     name: nameError(values.name),
     description: values.description.length > MAX_DESCRIPTION_LENGTH ? DESCRIPTION_CONSTRAINT : null,
-    credentialProviderArn: PROVIDER_ARN_PATTERN.test(values.credentialProviderArn)
+    credentialProviderArn: OAUTH_PROVIDER_ARN_PATTERN.test(values.credentialProviderArn)
       ? null
       : 'Choose an OAuth client or enter its ARN.',
     scopes: scopesError(values.scopes),
