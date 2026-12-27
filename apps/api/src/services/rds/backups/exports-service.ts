@@ -281,8 +281,6 @@ function isUsableEncryptionKey(metadata: KeyMetadata): boolean {
  * disabled or pending deletion, so each key is described.
  */
 export async function listKmsKeys(context: RdsContext): Promise<KmsKeyDto[]> {
-  // KMS makes an AWS managed key when its alias is first named, and lists it only from then on
-  await context.kms().send(new DescribeKeyCommand({ KeyId: 'alias/aws/rds' }));
   const aliasesByKey = new Map<string, string[]>();
   for await (const page of paginateListAliases({ client: context.kms() }, {})) {
     for (const alias of page.Aliases ?? []) {

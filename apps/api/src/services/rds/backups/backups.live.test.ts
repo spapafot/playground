@@ -265,17 +265,6 @@ describeLive('RDS backups routes (live)', () => {
     expect(duplicate.status).toBe(409);
   });
 
-  // Proves something only on an emulator where nothing has used the key yet
-  it('should list the default key of RDS', async () => {
-    // Act
-    const { body } = await json<{ keys: KmsKeyDto[] }>('/export/kms-keys');
-
-    // Assert
-    expect(body?.keys).toContainEqual(
-      expect.objectContaining({ aliases: ['alias/aws/rds'], keyManager: 'AWS' }),
-    );
-  });
-
   it('should copy a snapshot encrypted with a key created through the picker route', async () => {
     const key = await json<{ key: KmsKeyDto }>('/export/kms-keys', {
       method: 'POST',
