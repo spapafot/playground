@@ -179,6 +179,27 @@ describe('Edit A/B test', () => {
     ]);
   });
 
+  it('should save another setting of a test whose service role was deleted', async () => {
+    const user = userEvent.setup();
+    const abTest = createAbTest();
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      '/api/bedrock-agentcore/service-roles': { body: { roles: [] } },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
+      [PATCH_AB_TEST]: { body: { abTest } },
+    });
+    await openForm();
+    expect(await screen.findByText('lc-optimizations (deleted)')).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Target path/ }), {
+      target: { value: '/new' },
+    });
+    await user.click(button('Save changes'));
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { targetPath: '/new', loaded: { targetPath: '/shop' } },
+    ]);
+  });
+
   it('should put the changes on top of what was saved elsewhere, and name what it replaces', async () => {
     // Arrange
     const user = userEvent.setup();
