@@ -5,11 +5,11 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { LogGroupsFields } from '../components/LogGroupsFields';
 import { OptionalLabel } from '../components/OptionalLabel';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
@@ -19,15 +19,12 @@ import {
   EVALUATORS_CONSTRAINT,
   type FilterRow,
   type FilterValueType,
-  type LogGroupChoice,
   MAX_FILTERS,
 } from './configuration-form';
 import { FILTER_OPERATOR_LABELS, formatOtherSettings } from './evaluations-format';
 import type { EvaluationConfiguration, FilterOperator } from './evaluations-types';
 import { EvaluatorsField } from './EvaluatorsField';
 import { NAME_CONSTRAINT } from './evaluator-form';
-
-const LOG_GROUP_ROWS = 3;
 
 const OPERATOR_OPTIONS = Object.entries(FILTER_OPERATOR_LABELS).map(([value, label]) => ({
   value,
@@ -51,7 +48,6 @@ interface FieldsProps {
 }
 
 function DataSourceFields({ values, errors, onChange }: FieldsProps) {
-  const hasNames = values.logGroupChoice === 'NAMES';
   return (
     <SpaceBetween size="l">
       <FormField
@@ -65,37 +61,12 @@ function DataSourceFields({ values, errors, onChange }: FieldsProps) {
           onChange={({ detail }) => onChange({ serviceName: detail.value })}
         />
       </FormField>
-      <FormField label="Log groups">
-        <RadioGroup
-          ariaLabel="Log groups"
-          value={values.logGroupChoice}
-          onChange={({ detail }) => onChange({ logGroupChoice: detail.value as LogGroupChoice })}
-          items={[
-            { value: 'NAMES', label: 'Names' },
-            {
-              value: 'PREFIXES',
-              label: 'Name prefixes',
-              description: 'Every log group whose name starts with one of them.',
-            },
-          ]}
-        />
-      </FormField>
-      <FormField
-        label={hasNames ? 'Log group names' : 'Log group name prefixes'}
-        constraintText="Enter one per line."
+      <LogGroupsFields
+        values={values}
+        onChange={onChange}
         errorText={errors?.logGroups}
-      >
-        <Textarea
-          value={values.logGroups}
-          rows={LOG_GROUP_ROWS}
-          placeholder={
-            hasNames
-              ? '/aws/bedrock-agentcore/runtimes/<runtime id>'
-              : '/aws/bedrock-agentcore/runtimes/'
-          }
-          onChange={({ detail }) => onChange({ logGroups: detail.value })}
-        />
-      </FormField>
+        mustExist
+      />
     </SpaceBetween>
   );
 }

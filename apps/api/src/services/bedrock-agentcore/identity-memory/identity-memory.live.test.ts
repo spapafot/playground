@@ -288,7 +288,11 @@ describeLive('AgentCore identity and memory (live)', () => {
     async () => {
       // Arrange
       const name = underscoreName('s');
-      const started = await send('/batch-evaluations', 'POST', { name, serviceNames: ['svc'] });
+      const started = await send('/batch-evaluations', 'POST', {
+        name,
+        serviceNames: ['svc'],
+        logGroupNamePrefixes: ['/aws/'],
+      });
       const id = (started.body?.batchEvaluation as BatchEvaluationDto | undefined)?.id ?? '';
       if (id) evaluationIds.push(id);
 

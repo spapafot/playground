@@ -170,8 +170,11 @@ function toDataSource(
     ...stored?.cloudWatchLogs,
     serviceNames: serviceNames ?? stored?.cloudWatchLogs?.serviceNames,
   };
-  if (logGroupNames) source.logGroupNames = nonEmpty(logGroupNames);
-  if (logGroupNamePrefixes) source.logGroupNamePrefixes = nonEmpty(logGroupNamePrefixes);
+  // Only one of the two may stay, so the one that is sent takes the place of both
+  if (logGroupNames || logGroupNamePrefixes) {
+    source.logGroupNames = nonEmpty(logGroupNames);
+    source.logGroupNamePrefixes = nonEmpty(logGroupNamePrefixes);
+  }
   return { cloudWatchLogs: source };
 }
 

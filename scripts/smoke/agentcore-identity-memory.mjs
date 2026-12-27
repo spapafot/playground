@@ -489,6 +489,7 @@ async function evaluations(page) {
       evaluatorIds: ['Builtin.Helpfulness'],
       serviceNames: ['lc_agent.DEFAULT'],
     }),
+      logGroupNamePrefixes: ['/aws/bedrock-agentcore/'],
   );
   evaluationIds.push(toStop.id);
   await openPage(
