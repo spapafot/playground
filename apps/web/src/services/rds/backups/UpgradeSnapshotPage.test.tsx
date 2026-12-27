@@ -92,6 +92,22 @@ describe('UpgradeSnapshotPage', () => {
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
+  it('should offer a copy instead for a system snapshot', async () => {
+    // Arrange
+    const snapshot = createSnapshot('instance', 'lc-snap', { snapshotType: 'automated' });
+    mockUpgrade({ [SNAPSHOT_API]: { body: { snapshot } } });
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'Copy it' })).toHaveAttribute(
+      'href',
+      '/rds/snapshots/instances/lc-snap/copy',
+    );
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+  });
+
   it('should stay on the page with the reason when RDS refuses the upgrade', async () => {
     // Arrange
     const user = userEvent.setup();

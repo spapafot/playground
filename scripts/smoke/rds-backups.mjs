@@ -1,5 +1,5 @@
 // Browser smoke test for the RDS backups area: Take snapshot (from the Snapshots page and from a
-// preselected link), the snapshot details with tags, Copy snapshot, Upgrade snapshot, Export to Amazon S3 with a
+// preselected link), the System tab, the snapshot details with tags, Copy snapshot, Upgrade snapshot, Export to Amazon S3 with a
 // role and a KMS key created through the form, Exports in Amazon S3, Automated backups (Current
 // Region, and deleting a retained backup) and deleting snapshots. Needs the API, the web dev
 // server and the emulator running. It seeds two PostgreSQL instances, an Aurora PostgreSQL
@@ -297,7 +297,28 @@ async function takeSnapshots(page) {
   log('The preselected link took a cluster snapshot');
 }
 
+/** The snapshots that RDS takes itself: they can be copied and restored, but not deleted. */
+async function checkSystemSnapshots(page) {
+  await page.getByRole('tab', { name: 'System' }).click();
+  const link = page.getByRole('link', { name: new RegExp(`^rds:${names.postgres}-`) });
+  await link.waitFor();
+  const snapshotId = await link.textContent();
+  await page.getByRole('checkbox', { name: `Select ${snapshotId}`, exact: true }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.locator('[aria-disabled="true"]', { hasText: 'Delete snapshot' }).waitFor();
+  await screenshot(page, 'system-snapshots');
+  await page.getByRole('menuitem', { name: 'Restore snapshot' }).click();
+  await page.getByRole('heading', { name: 'Restore snapshot', level: 1 }).waitFor();
+  await page.getByText(snapshotId, { exact: true }).first().waitFor();
+  log('The System tab lists the snapshot that RDS took, with Restore and without Delete');
+}
+
 async function checkDetailsAndTags(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/rds/snapshots`,
+    page.getByRole('link', { name: names.snapshot, exact: true }),
+  );
   await page.getByRole('link', { name: names.snapshot, exact: true }).click();
   await page.getByRole('heading', { name: 'Details' }).waitFor();
   await page.getByText(String(REQUESTED_PORT), { exact: true }).waitFor();
@@ -570,6 +591,7 @@ async function run() {
     watchForProblems(page);
     await warmUp(page);
     await takeSnapshots(page);
+    await checkSystemSnapshots(page);
     await checkDetailsAndTags(page);
     await copySnapshot(page);
     await upgradeSnapshot(page);

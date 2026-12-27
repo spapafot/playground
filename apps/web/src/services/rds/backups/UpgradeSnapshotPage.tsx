@@ -19,7 +19,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatEngine } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
-import { formatValue } from './backups-format';
+import { formatValue, isSystemSnapshot } from './backups-format';
 import { useSnapshot, useUpgradeSnapshot, useUpgradeTargets } from './backups-queries';
 import type { Snapshot, UpgradeTarget } from './backups-types';
 
@@ -137,7 +137,20 @@ function UpgradeSnapshotForm({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-/** Upgrade snapshot, built without a capture; only DB instance snapshots have it. */
+/** The address opened by hand for a system snapshot, which the Actions menu refuses. */
+function SystemSnapshotNote({ snapshot }: { snapshot: Snapshot }) {
+  return (
+    <ContentLayout header={<Header variant="h1">{PAGE_TITLE}</Header>}>
+      <Alert type="info">
+        {snapshot.id} is a system snapshot, which can&apos;t be upgraded.{' '}
+        <RouterLink href={rdsPaths.copySnapshot('instance', snapshot.id)}>Copy it</RouterLink> and
+        upgrade the copy.
+      </Alert>
+    </ContentLayout>
+  );
+}
+
+/** Upgrade snapshot, built without a capture; only manual DB instance snapshots have it. */
 export function UpgradeSnapshotPage() {
   const { id = '' } = useParams();
   const { data: snapshot, error, isPending, refetch } = useSnapshot('instance', id);
@@ -167,5 +180,6 @@ export function UpgradeSnapshotPage() {
       </ContentLayout>
     );
   }
+  if (isSystemSnapshot(snapshot)) return <SystemSnapshotNote snapshot={snapshot} />;
   return <UpgradeSnapshotForm snapshot={snapshot} />;
 }
