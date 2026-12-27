@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
+import { hasOneLogGroupList, logGroupsSchema, ONE_LOG_GROUP_LIST } from '../shared/log-groups.js';
 import {
   deleteBatchEvaluation,
   getBatchEvaluation,
@@ -47,7 +48,6 @@ const OAUTH_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 /** Memories, memory strategies and batch evaluations. */
 const UNDERSCORE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const NAMESPACE_PATTERN = /^[a-zA-Z0-9\-_/]*(\{[a-zA-Z][a-zA-Z0-9]*\}[a-zA-Z0-9\-_/]*)*$/;
-const LOG_GROUP_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 const EVALUATOR_ID_PATTERN =
   /^(Builtin\.[a-zA-Z0-9._-]+|ThirdParty\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z0-9-_]{0,99}-[a-zA-Z0-9]{10})$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
@@ -171,17 +171,18 @@ const updateMemorySchema = z.object({
 });
 
 const listEntry = z.string().min(1).max(MAX_LIST_ENTRY_LENGTH);
-const logGroupName = listEntry.regex(LOG_GROUP_PATTERN, 'Use letters, numbers and . - _ / #');
 
-const startBatchEvaluationSchema = z.object({
-  name: underscoreName,
-  description: z.string().max(MAX_EVALUATION_DESCRIPTION_LENGTH).optional(),
-  evaluatorIds: z.array(z.string().regex(EVALUATOR_ID_PATTERN)).max(MAX_EVALUATORS).optional(),
-  serviceNames: z.array(listEntry).min(1),
-  logGroupNames: z.array(logGroupName).optional(),
-  logGroupNamePrefixes: z.array(logGroupName).optional(),
-  sessionIds: z.array(listEntry).optional(),
-});
+const startBatchEvaluationSchema = z
+  .object({
+    name: underscoreName,
+    description: z.string().max(MAX_EVALUATION_DESCRIPTION_LENGTH).optional(),
+    evaluatorIds: z.array(z.string().regex(EVALUATOR_ID_PATTERN)).max(MAX_EVALUATORS).optional(),
+    serviceNames: z.array(listEntry).min(1),
+    logGroupNames: logGroupsSchema,
+    logGroupNamePrefixes: logGroupsSchema,
+    sessionIds: z.array(listEntry).optional(),
+  })
+  .refine(hasOneLogGroupList, ONE_LOG_GROUP_LIST);
 
 /**
  * Outbound Auth (OAuth2 credential providers and the token vault key), memories and batch

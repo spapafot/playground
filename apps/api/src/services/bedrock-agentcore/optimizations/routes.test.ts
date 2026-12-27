@@ -127,6 +127,56 @@ describe('reading A/B tests', () => {
   });
 });
 
+describe('a variant with a target and a configuration bundle', () => {
+  const versionId = '5b8e11bf-7fa3-4714-9ff2-da4724d77ae4';
+  const variantConfiguration = {
+    target: { name: 'stable' },
+    configurationBundle: { bundleArn: BUNDLE_ARN, bundleVersion: versionId },
+  };
+  const both = {
+    ...variants,
+    control: {
+      type: 'TARGET_AND_BUNDLE',
+      targetName: 'stable',
+      bundleArn: BUNDLE_ARN,
+      versionId,
+    },
+  };
+
+  beforeEach(() => {
+    dataMock.on(GetABTestCommand).resolves({
+      ...STORED,
+      variants: [{ name: 'C', weight: 80, variantConfiguration }, STORED.variants![1]!],
+    });
+  });
+
+  it('should answer both', async () => {
+    const { body } = await callRoute(routes, TEST);
+    expect(body).toMatchObject({ abTest: { variants: both } });
+  });
+
+  it('should keep both when only the traffic changes', async () => {
+    const { status } = await callRoute(routes, TEST, 'PATCH', {
+      variants: { ...both, treatmentPercentage: 50 },
+      loaded: { variants: both },
+    });
+    expect(status).toBe(200);
+    expect(updated()?.variants).toEqual([
+      { name: 'C', weight: 50, variantConfiguration },
+      { name: 'T1', weight: 50, variantConfiguration: { target: { name: 'next' } } },
+    ]);
+  });
+
+  it('should refuse the save of a page that knows only the target', async () => {
+    const { status } = await callRoute(routes, TEST, 'PATCH', {
+      variants: { ...variants, treatmentPercentage: 50 },
+      loaded: { variants },
+    });
+    expect(status).toBe(409);
+    expect(updated()).toBeUndefined();
+  });
+});
+
 describe('creating an A/B test', () => {
   it('should send the ARN of the gateway and give the control the rest of the traffic', async () => {
     const { status } = await callRoute(routes, TESTS, 'POST', newTest);

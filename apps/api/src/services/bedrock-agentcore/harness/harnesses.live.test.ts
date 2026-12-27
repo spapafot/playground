@@ -14,6 +14,8 @@ import type { HarnessDto } from './harnesses-service.js';
 
 const TEST_TIMEOUT_MS = 60_000;
 const MODEL_ID = 'amazon.nova-micro-v1:0';
+/** Of a bucket that does not exist: the harness goes on without the skill. */
+const SKILL_URI = 's3://lc-ac-no-bucket/skill/';
 
 describeLive('AgentCore harnesses (live)', () => {
   const roleName = uniqueName('lc-ac-harness-role');
@@ -34,7 +36,8 @@ describeLive('AgentCore harnesses (live)', () => {
   }
 
   beforeAll(async () => {
-    const role = await sendLive('/service-roles', 'POST', { roleName });
+    // As the form does it: a role that may not list the bucket stops each invocation
+    const role = await sendLive('/service-roles', 'POST', { roleName, skillS3Uris: [SKILL_URI] });
     const created = await sendLive('/harnesses', 'POST', {
       name: underscoreName('lc_ac_harness'),
       roleArn: (role.body?.role as { arn: string }).arn,
@@ -140,7 +143,7 @@ describeLive('AgentCore harnesses (live)', () => {
       );
       await readReady();
       const skills = [
-        { type: 'S3', uri: 's3://lc-ac-no-bucket/skill/' },
+        { type: 'S3', uri: SKILL_URI },
         {
           type: 'GIT',
           url: 'https://git.example.com/skills.git',

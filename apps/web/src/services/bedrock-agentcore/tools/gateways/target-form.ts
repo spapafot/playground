@@ -26,6 +26,7 @@ export const TARGET_NAME_CONSTRAINT =
 
 const TARGET_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,100}$/;
 const LAMBDA_ARN_PATTERN = /^arn:aws(-[^:]+)?:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/;
+const PROVIDER_ARN_PATTERN = /^arn:\S+$/;
 const MCP_ENDPOINT_PATTERN = /^https:\/\/.+/;
 const MAX_DESCRIPTION_LENGTH = 200;
 
@@ -133,6 +134,11 @@ function parseJson(text: string): unknown {
   }
 }
 
+/** Whether a schema can be YAML, which the form does not check: JSON starts with a bracket. */
+function isMaybeYaml(text: string): boolean {
+  return /^\s*[^\s{[]/.test(text);
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -181,7 +187,7 @@ export function validateTargetForm(values: TargetFormValues): TargetFormErrors {
         ? 'Enter an https:// URL.'
         : null,
     providerArn:
-      needsProvider && !chosenProviderArn(values).startsWith('arn:')
+      needsProvider && !PROVIDER_ARN_PATTERN.test(chosenProviderArn(values))
         ? 'Choose a credential provider or enter its ARN.'
         : null,
   };
@@ -385,7 +391,7 @@ export function validateTargetChanges(
     openApiSchema:
       needsSchema &&
       (hasEditedUnit('openApiSchema') || !values.openApiSchema) &&
-      !(wasOtherFormat && values.openApiSchema.trim())
+      !(wasOtherFormat && isMaybeYaml(values.openApiSchema))
         ? errors.openApiSchema
         : null,
     endpoint: hasEditedUnit('endpoint') ? errors.endpoint : null,

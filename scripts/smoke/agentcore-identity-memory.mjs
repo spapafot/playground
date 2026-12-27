@@ -310,6 +310,8 @@ async function workloadIdentities(page) {
   await page.getByText('https://b.example.com/cb', { exact: true }).waitFor();
   await screenshot(page, 'workload-identity-details');
   await page.getByRole('link', { name: 'Outbound Auth', exact: true }).first().click();
+  // The list also holds the identities of agents, so the new one can be on a later page
+  await page.getByPlaceholder('Find workload identities').fill(identityName);
   await page.getByRole('radio', { name: `Select ${identityName}` }).check();
   await screenshot(page, 'workload-identities');
   await page.getByRole('button', { name: 'Delete workload identity' }).click();
@@ -333,7 +335,8 @@ async function memoryContents(page) {
   log('Memory records: the strategy makes one from the event');
   await waitForApi(`/memories/${memoryId}/records`, (body) => body?.records.length === 1);
   await page.getByRole('tab', { name: 'Memory records' }).click();
-  await page.getByRole('row', { name: /USER: I like green tea/ }).waitFor();
+  // Older releases of the emulator put a note and the role before the message
+  await page.getByRole('row', { name: /I like green tea.*\/user-1\// }).waitFor();
 
   log('Memory records: create, change, search and delete one');
   await page.getByRole('button', { name: 'Create memory record' }).click();
@@ -488,6 +491,7 @@ async function evaluations(page) {
       name: stopEvaluationName,
       evaluatorIds: ['Builtin.Helpfulness'],
       serviceNames: ['lc_agent.DEFAULT'],
+      logGroupNamePrefixes: ['/aws/bedrock-agentcore/'],
     }),
   );
   evaluationIds.push(toStop.id);

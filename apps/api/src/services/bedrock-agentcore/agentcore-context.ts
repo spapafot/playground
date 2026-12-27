@@ -3,6 +3,7 @@ import type { BedrockAgentCoreControlClient } from '@aws-sdk/client-bedrock-agen
 import type { ECRClient } from '@aws-sdk/client-ecr';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { S3Client } from '@aws-sdk/client-s3';
+import type { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import type { Hono } from 'hono';
 
 /**
@@ -20,6 +21,8 @@ export interface AgentCoreContext {
   ecr: () => ECRClient;
   /** For the S3 location pickers; the factory's shared S3 client (path-style). */
   s3: () => S3Client;
+  /** For the version of the secret that holds an API key, never for its value. */
+  secrets: () => SecretsManagerClient;
 }
 
 /** The signature of every routes.ts under bedrock-agentcore/<area>/. */

@@ -90,7 +90,7 @@ function EditAbTestForm({ test }: { test: AbTest }) {
             errors={hasSubmitted ? errors : null}
             onChange={change}
             defaultRoleName={defaultRoleName}
-            isEdit
+            stored={openedValues}
           />
           {hasChanged && <ChangedFieldsAlert setting="The A/B test" replaced={replaced} />}
         </SpaceBetween>

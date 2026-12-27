@@ -286,6 +286,35 @@ describe('evaluation configurations', () => {
     });
   });
 
+  it.each([
+    ['neither names nor prefixes', { logGroupNames: [], logGroupNamePrefixes: [] }],
+    ['names and prefixes', { logGroupNames: ['/aws/a'], logGroupNamePrefixes: ['/aws/'] }],
+  ])('should refuse %s of log groups', async (_case, logGroups) => {
+    const path = `${CONFIGURATIONS}/${CONFIGURATION_ID}`;
+    const create = {
+      name: 'lc_shop',
+      serviceNames: ['shop.DEFAULT'],
+      evaluatorIds: ['Builtin.Correctness'],
+      samplingPercentage: 10,
+      roleArn: 'arn:aws:iam::000000000000:role/lc-role',
+    };
+    const created = await callRoute(routes, CONFIGURATIONS, 'POST', { ...create, ...logGroups });
+    const updated = await callRoute(routes, path, 'PATCH', { ...logGroups, loaded });
+    expect([created.status, updated.status]).toEqual([400, 400]);
+    expect(created.body).toMatchObject({
+      error: { message: expect.stringContaining('either names or name prefixes') },
+    });
+    expect(updatedConfiguration()).toBeUndefined();
+  });
+
+  it('should take the names away when only prefixes are sent', async () => {
+    const input = { logGroupNamePrefixes: ['/aws/'], loaded };
+    await callRoute(routes, `${CONFIGURATIONS}/${CONFIGURATION_ID}`, 'PATCH', input);
+    expect(updatedConfiguration()?.dataSourceConfig).toEqual({
+      cloudWatchLogs: { serviceNames: ['shop.DEFAULT'], logGroupNamePrefixes: ['/aws/'] },
+    });
+  });
+
   it('should send nothing but the new status when a configuration is disabled', async () => {
     const input = { isEnabled: false };
     await callRoute(routes, `${CONFIGURATIONS}/${CONFIGURATION_ID}`, 'PATCH', input);

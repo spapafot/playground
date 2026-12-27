@@ -12,10 +12,11 @@ const FILLED = {
   name: 'lc_eval',
   evaluatorIds: ['Builtin.Helpfulness'],
   serviceNames: 'lc_agent.DEFAULT',
+  logGroups: '/aws/lc',
 };
 
 describe('batch-evaluation-form', () => {
-  it('should accept a name, one evaluator and one service name', () => {
+  it('should accept a name, one evaluator, one service name and one log group', () => {
     expect(hasBatchEvaluationFormErrors(validateBatchEvaluationForm(FILLED))).toBe(false);
   });
 
@@ -24,20 +25,26 @@ describe('batch-evaluation-form', () => {
     const errors = validateBatchEvaluationForm({
       ...FILLED,
       evaluatorIds: Array.from({ length: 11 }, (_value, index) => `Builtin.E${index}`),
-      logGroupNames: '/aws/ok\nbad name',
+      logGroups: '/aws/ok\nbad name',
     });
 
     // Assert
     expect(errors.evaluatorIds).toBe('Choose 1 to 10 evaluators.');
-    expect(errors.logGroupNames).toContain('Use letters, numbers');
+    expect(errors.logGroups).toContain('Use letters, numbers');
   });
 
-  it('should send one entry per non-empty line and leave out empty lists', () => {
+  it.each(['NAMES', 'PREFIXES'] as const)('should ask for a log group by %s', (logGroupChoice) => {
+    const errors = validateBatchEvaluationForm({ ...FILLED, logGroupChoice, logGroups: '\n' });
+    expect(errors.logGroups).toBe('Enter at least one.');
+  });
+
+  it('should send one entry per non-empty line and only the chosen kind of log groups', () => {
     // Act
     const input = toStartBatchEvaluationInput({
       ...FILLED,
       serviceNames: ' a.DEFAULT \n\nb.DEFAULT',
-      logGroupNamePrefixes: '/aws/',
+      logGroupChoice: 'PREFIXES',
+      logGroups: '/aws/',
     });
 
     // Assert
@@ -45,6 +52,7 @@ describe('batch-evaluation-form', () => {
       name: 'lc_eval',
       evaluatorIds: ['Builtin.Helpfulness'],
       serviceNames: ['a.DEFAULT', 'b.DEFAULT'],
+      logGroupNames: [],
       logGroupNamePrefixes: ['/aws/'],
     });
   });

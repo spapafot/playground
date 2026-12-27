@@ -111,11 +111,16 @@ describe('Evaluations', () => {
       await user.click(screen.getByRole('button', { name: 'Create batch evaluation' }));
       expect(screen.getAllByText('Choose 1 to 10 evaluators.').length).toBeGreaterThan(1);
       expect(screen.getByText('Enter at least one service name.')).toBeVisible();
+      expect(screen.getByText('Enter at least one.')).toBeVisible();
       await user.click(screen.getByRole('button', { name: /Choose evaluators/ }));
       await user.click(await screen.findByRole('option', { name: /Builtin\.Helpfulness/ }));
       await user.click(screen.getByRole('option', { name: new RegExp(EVALUATOR_NAME) }));
       fireEvent.change(screen.getByPlaceholderText('<agent name>.DEFAULT'), {
         target: { value: 'lc_agent.DEFAULT\n' },
+      });
+      await user.click(screen.getByRole('radio', { name: /^Name prefixes/ }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Log group name prefixes' }), {
+        target: { value: '/aws/lc' },
       });
       fireEvent.change(screen.getByPlaceholderText('<session id>'), {
         target: { value: 'session-1\nsession-2' },
@@ -129,6 +134,8 @@ describe('Evaluations', () => {
           name: 'lc_eval',
           evaluatorIds: ['Builtin.Helpfulness', EVALUATOR_ID],
           serviceNames: ['lc_agent.DEFAULT'],
+          logGroupNames: [],
+          logGroupNamePrefixes: ['/aws/lc'],
           sessionIds: ['session-1', 'session-2'],
         },
       ]);

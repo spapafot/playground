@@ -219,6 +219,11 @@ describe('AgentCore shared routes', () => {
             Action: 's3:GetObject',
             Resource: ['arn:aws:s3:::lc-skills/sum/*'],
           },
+          {
+            Effect: 'Allow',
+            Action: 's3:ListBucket',
+            Resource: ['arn:aws:s3:::lc-skills'],
+          },
         ],
       });
     });

@@ -14,6 +14,7 @@ export const GATEWAY_NAME = 'lc-shop';
 export const BUNDLE_ID = 'lc_bundle-abcdefghij';
 export const BUNDLE_ARN = `${ACCOUNT_ARN}:configuration-bundle/${BUNDLE_ID}`;
 export const VERSION_ID = '5b8e11bf-7fa3-4714-9ff2-da4724d77ae4';
+export const OLD_VERSION_ID = '1c0f4d2e-0f57-4b0c-8a53-2f3d5f1f7a10';
 export const EVALUATION_ID = 'lc_live-abcdefghij';
 export const EVALUATION_ARN = `${ACCOUNT_ARN}:online-evaluation-config/${EVALUATION_ID}`;
 export const OTHER_EVALUATION_ARN = `${ACCOUNT_ARN}:online-evaluation-config/lc_other-abcdefghij`;
@@ -72,7 +73,21 @@ export const FORM_ROUTES = {
     body: { configurationBundles: [{ id: BUNDLE_ID, arn: BUNDLE_ARN, name: 'lc_bundle' }] },
   },
   [API_BASE + toolsApiPaths.bundleVersions(BUNDLE_ID)]: {
-    body: { versions: [{ versionId: VERSION_ID, lineage: { commitMessage: 'Shorter' } }] },
+    // As the service lists them: the oldest first
+    body: {
+      versions: [
+        {
+          versionId: OLD_VERSION_ID,
+          versionCreatedAt: '2026-12-19T10:00:00.000Z',
+          lineage: { commitMessage: null },
+        },
+        {
+          versionId: VERSION_ID,
+          versionCreatedAt: CREATED_AT,
+          lineage: { commitMessage: 'Shorter' },
+        },
+      ],
+    },
   },
   [API_BASE + evaluationApiPaths.configurations]: {
     body: {

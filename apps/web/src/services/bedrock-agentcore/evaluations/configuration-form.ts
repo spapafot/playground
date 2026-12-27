@@ -1,5 +1,6 @@
 import { changedFields, isSameValue } from '../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { logGroupsError, type LogGroupValues, toLogGroupLists } from '../components/log-groups';
 import {
   describeServiceRole,
   type ServiceRoleChoice,
@@ -21,7 +22,6 @@ import type {
 
 // The emulator's rules (docs/screens/agentcore-evaluations.md "Emulator behaviour")
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
-const LOG_GROUP_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 const NUMBER_PATTERN = /^-?[0-9]+(\.[0-9]+)?$/;
 const WHOLE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 const MAX_DESCRIPTION_LENGTH = 200;
@@ -35,8 +35,6 @@ export const MAX_FILTERS = 5;
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreEvaluationRole';
 export const EVALUATORS_CONSTRAINT = `Choose 1 to ${MAX_EVALUATORS} evaluators.`;
 
-/** The service takes the names of log groups or prefixes of them, not both. */
-export type LogGroupChoice = 'NAMES' | 'PREFIXES';
 export type FilterValueType = 'TEXT' | 'NUMBER' | 'BOOLEAN';
 
 export interface FilterRow {
@@ -46,13 +44,10 @@ export interface FilterRow {
   value: string;
 }
 
-export interface ConfigurationFormValues {
+export interface ConfigurationFormValues extends LogGroupValues {
   name: string;
   description: string;
   serviceName: string;
-  logGroupChoice: LogGroupChoice;
-  /** One per line. */
-  logGroups: string;
   evaluatorIds: string[];
   samplingPercentage: string;
   /** In minutes. */
@@ -97,14 +92,6 @@ export function newConfigurationValues(defaultRoleName: string): ConfigurationFo
     role: { mode: 'new', roleName: defaultRoleName },
     isEnabled: true,
   };
-}
-
-function logGroupsError(text: string): string | undefined {
-  const names = parseLines(text);
-  if (names.length === 0) return 'Enter at least one.';
-  return names.every((name) => LOG_GROUP_PATTERN.test(name))
-    ? undefined
-    : 'Use letters, numbers and the characters . - _ / # in each name.';
 }
 
 function samplingError(text: string): string | undefined {
@@ -190,13 +177,10 @@ function toFilterRow({ key, operator, value }: EvaluationFilter): FilterRow {
 }
 
 function toSettings(values: ConfigurationFormValues): EvaluationSettings {
-  const logGroups = parseLines(values.logGroups);
-  const hasNames = values.logGroupChoice === 'NAMES';
   return {
     ...(values.description ? { description: values.description } : {}),
     serviceNames: [values.serviceName.trim()],
-    logGroupNames: hasNames ? logGroups : [],
-    logGroupNamePrefixes: hasNames ? [] : logGroups,
+    ...toLogGroupLists(values),
     evaluatorIds: values.evaluatorIds,
     samplingPercentage: Number(values.samplingPercentage),
     sessionTimeoutMinutes: values.sessionTimeout.trim() ? Number(values.sessionTimeout) : null,
@@ -241,11 +225,10 @@ export function configurationChanges(
   const settings = changedFields(toSettings(openedValues), toSettings(values));
   if (!role && Object.keys(settings).length === 0) return null;
   // The service takes only one of the two, so they are sent together
-  const { logGroupNames, logGroupNamePrefixes } = toSettings(values);
   const hasNewLogGroups = 'logGroupNames' in settings || 'logGroupNamePrefixes' in settings;
   return {
     ...settings,
-    ...(hasNewLogGroups ? { logGroupNames, logGroupNamePrefixes } : {}),
+    ...(hasNewLogGroups ? toLogGroupLists(values) : {}),
     ...(role ? { role } : {}),
     loaded: { updatedAt: opened.updatedAt },
   };

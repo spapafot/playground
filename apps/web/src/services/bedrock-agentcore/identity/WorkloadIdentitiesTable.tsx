@@ -38,7 +38,7 @@ export function WorkloadIdentitiesTable() {
     <>
       <ResourceTable
         title="Workload identities"
-        description="The identities of agents that run outside AgentCore. With one, an agent gets the tokens and API keys of Outbound Auth. The identities that AgentCore makes for agents and gateways are not listed."
+        description="The identities of agents that run outside AgentCore. With one, an agent gets the tokens and API keys of Outbound Auth. The list also shows the identities that AgentCore makes for agents, harnesses and gateways. The emulator keeps them when the agent, harness or gateway is deleted."
         variant="container"
         query={useWorkloadIdentities()}
         columnDefinitions={COLUMNS}

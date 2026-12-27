@@ -53,7 +53,9 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
 
   log('Change its limits and move it into a VPC');
   await page.getByRole('button', { name: 'Edit' }).click();
-  await expectText(/^The service role needs s3:GetObject on arn:aws:s3:::/);
+  await expectText(
+    /^The service role needs s3:GetObject on arn:aws:s3:::.* and s3:ListBucket on arn/,
+  );
   await page.getByRole('radio', { name: /^VPC/ }).check();
   await page.getByRole('button', { name: /^VPC/ }).click();
   await page.getByRole('option').first().click();

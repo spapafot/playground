@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../api/client';
+import { DEFAULT_ACCOUNT_ID } from '../config';
 import {
   listServiceRoleOptions,
   type ServiceRoleChoice,
@@ -26,6 +27,8 @@ export interface ServiceRoleFieldProps {
   servicePrincipal: string;
 }
 
+const OWN_ROLE_PATTERN = new RegExp(`^arn:[^:]+:iam::${DEFAULT_ACCOUNT_ID}:role/`);
+
 /** "Create and use a new service role" or "Use an existing service role". */
 export function ServiceRoleField({
   value,
@@ -38,6 +41,9 @@ export function ServiceRoleField({
   const {
     data: roles,
     isPending,
+    isSuccess,
+    isFetching,
+    isFetchedAfterMount,
     error,
   } = useQuery<ServiceRoleOption[], ApiError>({
     queryKey: serviceRolesQueryKey(serviceId),
@@ -49,9 +55,17 @@ export function ServiceRoleField({
       Number(second.servicePrincipals.includes(servicePrincipal)) -
       Number(first.servicePrincipals.includes(servicePrincipal)),
   );
-  const selectedRole = sortedRoles.find(
-    (role) => role.arn === (value.mode === 'existing' ? value.roleArn : null),
-  );
+  const roleArn = value.mode === 'existing' ? value.roleArn : null;
+
+  function describeRole(arn: string): string {
+    const listed = roles?.find((role) => role.arn === arn);
+    if (listed) return listed.name;
+    const name = arn.split('/').at(-1) ?? arn;
+    // The API lists every role of this account, so one that is missing was deleted. A list from
+    // before the form was opened can be older than the role.
+    const isListCurrent = isSuccess && isFetchedAfterMount && !isFetching;
+    return isListCurrent && OWN_ROLE_PATTERN.test(arn) ? `${name} (deleted)` : name;
+  }
 
   return (
     <SpaceBetween size="m">
@@ -84,9 +98,7 @@ export function ServiceRoleField({
       ) : (
         <FormField label="Service role" errorText={errorText}>
           <Select
-            selectedOption={
-              selectedRole ? { value: selectedRole.arn, label: selectedRole.name } : null
-            }
+            selectedOption={roleArn ? { value: roleArn, label: describeRole(roleArn) } : null}
             onChange={({ detail }) =>
               onChange({ mode: 'existing', roleArn: detail.selectedOption.value ?? null })
             }

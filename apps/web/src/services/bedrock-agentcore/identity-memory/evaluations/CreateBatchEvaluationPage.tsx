@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { LogGroupsFields } from '../../components/LogGroupsFields';
 import { EvaluatorsField } from '../../evaluations/EvaluatorsField';
 import { BATCH_EVALUATION_LIMITATION } from '../../evaluations/limitations';
 import { identityMemoryPaths } from '../identity-memory-paths';
@@ -65,7 +66,7 @@ export function CreateBatchEvaluationPage() {
   }
 
   function listField(
-    key: 'serviceNames' | 'logGroupNames' | 'logGroupNamePrefixes' | 'sessionIds',
+    key: 'serviceNames' | 'sessionIds',
     label: ReactNode,
     description: string,
     placeholder: string,
@@ -172,18 +173,11 @@ export function CreateBatchEvaluationPage() {
                 'The service names of the agents in their traces, for example <agent name>.DEFAULT.',
                 '<agent name>.DEFAULT',
               )}
-              {listField(
-                'logGroupNames',
-                optional('Log group names'),
-                'The log groups that hold the traces.',
-                '/aws/bedrock-agentcore/runtimes/<runtime id>',
-              )}
-              {listField(
-                'logGroupNamePrefixes',
-                optional('Log group name prefixes'),
-                'Every log group whose name starts with one of these.',
-                '/aws/bedrock-agentcore/',
-              )}
+              <LogGroupsFields
+                values={values}
+                onChange={change}
+                errorText={shownErrors?.logGroups}
+              />
               {listField(
                 'sessionIds',
                 optional('Session IDs'),

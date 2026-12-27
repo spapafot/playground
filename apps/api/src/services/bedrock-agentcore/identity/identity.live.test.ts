@@ -5,12 +5,17 @@ import {
 import { expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { liveControlClient, sendLive } from '../agentcore-live-helpers.js';
+import type { ApiKeyDto, StoredKeyDto } from './api-keys-service.js';
 
 const API_KEYS = '/api-key-credential-providers';
 const IDENTITIES = '/workload-identities';
 
-interface ApiKeyBody {
-  credentialProvider: { updatedAt: string; secretArn: string; secretSource: string };
+/** Where a page finds the key, which it sends back with a save. */
+function storedKey(body: unknown): StoredKeyDto & { secretArn: string } {
+  const { credentialProvider } = body as { credentialProvider: ApiKeyDto };
+  const { secretArn, secretJsonKey, secretVersionId } = credentialProvider;
+  expect(secretVersionId).toEqual(expect.any(String));
+  return { secretArn: secretArn ?? '', secretJsonKey, secretVersionId };
 }
 
 async function secretValue(arn: string): Promise<string> {
@@ -26,21 +31,31 @@ describeLive('API keys', () => {
     const created = await sendLive(API_KEYS, 'POST', { name, apiKey: 'first-key' });
     try {
       expect(created.status).toBe(201);
-      const { updatedAt } = (created.body as unknown as ApiKeyBody).credentialProvider;
+      const loaded = storedKey(created.body);
       const { body } = await sendLive(API_KEYS);
       expect(body).toMatchObject({
         credentialProviders: expect.arrayContaining([expect.objectContaining({ name })]),
       });
 
       // Act
-      const replaced = await sendLive(path, 'PUT', { apiKey: 'second-key', loaded: { updatedAt } });
-      const outdated = await sendLive(path, 'PUT', { apiKey: 'third-key', loaded: { updatedAt } });
+      const replaced = await sendLive(path, 'PUT', { apiKey: 'second-key', loaded });
+      const outdated = await sendLive(path, 'PUT', { apiKey: 'third-key', loaded });
 
       // Assert
       expect(replaced.status).toBe(200);
       expect(outdated.status).toBe(409);
-      const { secretArn } = (replaced.body as unknown as ApiKeyBody).credentialProvider;
+      const { secretArn } = storedKey(replaced.body);
       expect(await secretValue(secretArn)).toContain('second-key');
+
+      // Act: the page asks again with what is stored now
+      const again = await sendLive(path, 'PUT', {
+        apiKey: 'third-key',
+        loaded: storedKey((await sendLive(path)).body),
+      });
+
+      // Assert
+      expect(again.status, JSON.stringify(again.body)).toBe(200);
+      expect(await secretValue(secretArn)).toContain('third-key');
     } finally {
       expect((await sendLive(path, 'DELETE')).status).toBe(204);
     }

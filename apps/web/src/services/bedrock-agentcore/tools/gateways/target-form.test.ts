@@ -41,6 +41,24 @@ describe('validateTargetChanges', () => {
     expect(errorsOf(validateTargetChanges(values, firstOpened, opened))).toEqual([]);
   });
 
+  it.each(['{"openapi":', ' [{"openapi": "3.0.0"}]', '', ' '])(
+    'should refuse %j in place of a stored schema in YAML',
+    (openApiSchema) => {
+      const stored = targetFormValues(openApiTarget('openapi: 3.0.0'));
+      const errors = validateTargetChanges({ ...stored, openApiSchema }, stored, stored);
+      expect(errors.openApiSchema).toBe('Enter the OpenAPI document as a JSON object.');
+    },
+  );
+
+  it.each(['openapi: 3.1.0', '{"openapi":"3.1.0"}'])(
+    'should take %j in place of a stored schema in YAML',
+    (openApiSchema) => {
+      const stored = targetFormValues(openApiTarget('openapi: 3.0.0'));
+      const errors = validateTargetChanges({ ...stored, openApiSchema }, stored, stored);
+      expect(errorsOf(errors)).toEqual([]);
+    },
+  );
+
   it('should ask for what the user emptied when the target got another type elsewhere', () => {
     const configuration: TargetConfiguration = {
       ...NO_CONFIGURATION,

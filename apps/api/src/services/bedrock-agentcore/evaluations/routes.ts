@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
+import { hasOneLogGroupList, logGroupsSchema, ONE_LOG_GROUP_LIST } from '../shared/log-groups.js';
 import {
   createEvaluationConfiguration,
   deleteEvaluationConfiguration,
@@ -35,7 +36,6 @@ const MAX_SESSION_TIMEOUT_MINUTES = 1440;
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const FUNCTION_ARN_PATTERN = /^arn:aws(-[^:]+)?:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
-const LOG_GROUP_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 
 const nameSchema = z
   .string()
@@ -104,12 +104,11 @@ const updateEvaluatorSchema = z.object({
   loaded: loadedSchema,
 });
 
-const logGroupsSchema = z.array(z.string().regex(LOG_GROUP_PATTERN));
 const configurationFields = {
   description: descriptionSchema.optional(),
   serviceNames: z.array(z.string().min(1)).length(1).optional(),
-  logGroupNames: logGroupsSchema.optional(),
-  logGroupNamePrefixes: logGroupsSchema.optional(),
+  logGroupNames: logGroupsSchema,
+  logGroupNamePrefixes: logGroupsSchema,
   evaluatorIds: z.array(z.string().min(1)).min(1).optional(),
   samplingPercentage: z
     .number()
@@ -139,9 +138,16 @@ const configurationFields = {
 
 const createConfigurationSchema = z
   .object({ ...configurationFields, name: nameSchema })
-  .required({ serviceNames: true, evaluatorIds: true, samplingPercentage: true, roleArn: true });
+  .required({ serviceNames: true, evaluatorIds: true, samplingPercentage: true, roleArn: true })
+  .refine(hasOneLogGroupList, ONE_LOG_GROUP_LIST);
 
-const updateConfigurationSchema = z.object({ ...configurationFields, loaded: loadedSchema });
+const updateConfigurationSchema = z
+  .object({ ...configurationFields, loaded: loadedSchema })
+  .refine(
+    (changes) =>
+      (!changes.logGroupNames && !changes.logGroupNamePrefixes) || hasOneLogGroupList(changes),
+    ONE_LOG_GROUP_LIST,
+  );
 
 /** The built-in and custom evaluators, and the evaluation configurations (online evaluation). */
 export const createEvaluationsRoutes: AgentCoreAreaRoutes = (context) => {

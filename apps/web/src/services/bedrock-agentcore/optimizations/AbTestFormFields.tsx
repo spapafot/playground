@@ -25,13 +25,16 @@ interface AbTestFormFieldsProps {
   errors: AbTestFormErrors | null;
   onChange: (changes: Partial<AbTestFormValues>) => void;
   defaultRoleName: string;
-  /** On the edit form: the gateway is fixed, and Start, Pause and Stop are actions of their own. */
-  isEdit?: boolean;
+  /**
+   * On the edit form, what is stored. There the gateway is fixed, and Start, Pause and Stop are
+   * actions of their own.
+   */
+  stored?: AbTestFormValues;
 }
 
-function GatewayField({ values, errors, onChange, isEdit }: AbTestFormFieldsProps) {
+function GatewayField({ values, errors, onChange, stored }: AbTestFormFieldsProps) {
   const query = useGateways();
-  if (isEdit) {
+  if (stored) {
     return (
       <FormField label="Gateway" constraintText="The gateway can't be changed.">
         <Input value={values.gatewayId} disabled />
@@ -60,7 +63,7 @@ function controlShareText(treatmentPercentage: string): string {
 
 /** Built without a capture. */
 export function AbTestFormFields(props: AbTestFormFieldsProps) {
-  const { values, errors, onChange, defaultRoleName, isEdit = false } = props;
+  const { values, errors, onChange, defaultRoleName, stored } = props;
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">A/B test details</Header>}>
@@ -74,7 +77,7 @@ export function AbTestFormFields(props: AbTestFormFieldsProps) {
             nameConstraint={NAME_CONSTRAINT}
             descriptionConstraint="Up to 200 characters."
           />
-          {!isEdit && (
+          {!stored && (
             <Checkbox
               checked={values.isStarted}
               onChange={({ detail }) => onChange({ isStarted: detail.checked })}
@@ -136,6 +139,7 @@ export function AbTestFormFields(props: AbTestFormFieldsProps) {
             variant="Control"
             gatewayId={values.gatewayId}
             value={values.control}
+            stored={stored?.control}
             onChange={(control) => onChange({ control })}
             errorText={errors?.control}
           />
@@ -143,6 +147,7 @@ export function AbTestFormFields(props: AbTestFormFieldsProps) {
             variant="Treatment"
             gatewayId={values.gatewayId}
             value={values.treatment}
+            stored={stored?.treatment}
             onChange={(treatment) => onChange({ treatment })}
             errorText={errors?.treatment}
           />

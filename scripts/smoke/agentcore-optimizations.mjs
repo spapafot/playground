@@ -13,6 +13,9 @@ const evaluationName = `lc_ac_ab_eval_${nameSuffix}`;
 const gatewayName = `lc-ac-ab-${suffix}`;
 const gatewayRoleName = `lc-ac-ab-gw-${suffix}`;
 const roleName = `lc-ac-ab-${suffix}`;
+// The service refuses the name of a log group that does not exist
+const logGroupName = `/aws/lc-ac-ab-${nameSuffix}`;
+const LOG_GROUPS_PATH = '/cloudwatch/log-groups';
 const TARGET_NAME = 'stable';
 const API_PATH = '/bedrock-agentcore';
 const PAGE_PATH = '/bedrock-agentcore/optimizations';
@@ -54,10 +57,11 @@ async function createCandidates() {
     name: bundleName,
     components: [{ id: gateway.arn, configuration: '{"systemPrompt":"Be brief."}' }],
   });
+  await api('POST', LOG_GROUPS_PATH, { name: logGroupName });
   await create('/evaluation-configurations', {
     name: evaluationName,
     serviceNames: ['lc_agent.DEFAULT'],
-    logGroupNames: ['/aws/lc-agent'],
+    logGroupNames: [logGroupName],
     evaluatorIds: ['Builtin.Correctness'],
     samplingPercentage: 10,
     roleArn: role.arn,
@@ -160,6 +164,11 @@ async function cleanUp() {
   await removeByName('/evaluation-configurations', 'evaluationConfigurations', evaluationName);
   await removeGateway();
   for (const name of [roleName, gatewayRoleName]) await api('DELETE', `/iam/roles/${name}`);
+  // Its own log group and the one that the service made for the results
+  const { logGroups } = await (await api('GET', LOG_GROUPS_PATH)).json();
+  for (const { name } of logGroups.filter((group) => group.name.includes(nameSuffix))) {
+    await api('DELETE', `${LOG_GROUPS_PATH}/${encodeURIComponent(name)}`);
+  }
 }
 
 await runSmoke({

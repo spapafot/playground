@@ -1111,12 +1111,15 @@ describe('AgentCore identity and memory routes', () => {
       ],
       ['an evaluator id outside the patterns', { evaluatorIds: ['my evaluator'] }],
       ['a log group name with a space', { logGroupNames: ['bad name'] }],
+      ['neither names nor prefixes of log groups', { logGroupNames: [] }],
+      ['names and prefixes of log groups', { logGroupNamePrefixes: ['/aws/'] }],
       ['a description over 200 characters', { description: 'x'.repeat(201) }],
     ])('should refuse %s', async (_case, overrides) => {
       // Act
       const response = await callRoute(routes, '/batch-evaluations', 'POST', {
         name: 'lc_eval',
         serviceNames: ['svc'],
+        logGroupNames: ['/aws/lc'],
         ...overrides,
       });
 
