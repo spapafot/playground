@@ -34,6 +34,8 @@ const ROOT: LaunchTemplateData['blockDevices'][number] = {
   deleteOnTermination: null,
 };
 
+const PUBLIC_IMAGES_URL = '/api/ec2/images?scope=public';
+
 type User = ReturnType<typeof userEvent.setup>;
 
 const CREATED_TEMPLATE = {
@@ -129,6 +131,32 @@ describe('CreateLaunchTemplatePage', () => {
       data: { imageId?: string };
     }>;
     expect(body?.data.imageId).toBe(chosenId);
+  });
+
+  it('should offer the Quick Start tiles once the AMIs are loaded', async () => {
+    const user = userEvent.setup();
+    const routes = launchFormRoutes();
+    let finishLoading = () => {};
+    const loaded = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    mockApi({
+      ...routes,
+      [PUBLIC_IMAGES_URL]: async () => {
+        await loaded;
+        return routes[PUBLIC_IMAGES_URL] as { body: unknown };
+      },
+    });
+    renderApp(ec2Paths.createLaunchTemplate());
+
+    expect(await screen.findByRole('radio', { name: 'Amazon Linux' })).toBeDisabled();
+    const quickStart = within(screen.getByRole('radiogroup', { name: 'Quick Start' }));
+    expect(quickStart.getByRole('radio', { name: /^Don't include/ })).toBeEnabled();
+    finishLoading();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Amazon Linux' })).toBeEnabled());
+    await user.click(screen.getByRole('radio', { name: 'Amazon Linux' }));
+
+    expect(await screen.findByText(AL2023_TITLE)).toBeVisible();
   });
 
   it('should start from the settings of the instance it was opened for', async () => {

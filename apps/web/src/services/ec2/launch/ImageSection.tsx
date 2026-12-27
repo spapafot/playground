@@ -185,7 +185,12 @@ export function ImageSection({
         value={draft.imageId === null && allowsNone ? NOT_INCLUDED_TILE : selectedFamily}
         items={[
           ...(allowsNone ? [{ value: NOT_INCLUDED_TILE, label: DONT_INCLUDE_LABEL }] : []),
-          ...QUICK_START_FAMILIES.map((item) => ({ value: item.family, label: item.label })),
+          // Without the list of AMIs a tile has nothing to choose, so a click would be lost
+          ...QUICK_START_FAMILIES.map((item) => ({
+            value: item.family,
+            label: item.label,
+            disabled: loading,
+          })),
         ]}
         onChange={({ detail }) => {
           if (detail.value === NOT_INCLUDED_TILE) {
