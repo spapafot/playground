@@ -135,12 +135,16 @@ describe('saveWithServiceRole', () => {
 
     // Act
     await saveWithServiceRole(NEW_ROLE, SERVICE_ID, () => Promise.resolve(), {
-      details: { recordingS3Uri: 's3://lc-bucket/' },
+      details: { recordingS3Uri: 's3://lc-bucket/', skillS3Uris: ['s3://lc-skills/sum/'] },
     });
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toEqual([
-      { roleName: 'lc-role', recordingS3Uri: 's3://lc-bucket/' },
+      {
+        roleName: 'lc-role',
+        recordingS3Uri: 's3://lc-bucket/',
+        skillS3Uris: ['s3://lc-skills/sum/'],
+      },
     ]);
   });
 
@@ -168,8 +172,27 @@ describe('saveWithServiceRole', () => {
     const saving = saveWithServiceRole(NEW_ROLE, SERVICE_ID, save);
 
     // Assert
-    await expect(saving).rejects.toThrow('Failed to create the service role: It exists.');
+    await expect(saving).rejects.toThrow(/^Failed to create the service role: It exists\.$/);
     expect(save).not.toHaveBeenCalled();
     expect(getRequestBodies(fetchMock, 'DELETE', ROLE_API)).toHaveLength(0);
+  });
+
+  it('should say that the role may exist when the answer to its request is lost', async () => {
+    // Arrange
+    mockRoles({
+      [`POST ${ROLES_API}`]: { status: 503, body: errorBody('EMULATOR_UNREACHABLE', 'No answer.') },
+    });
+    const save = vi.fn();
+
+    // Act
+    const saving = saveWithServiceRole(NEW_ROLE, SERVICE_ID, save);
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({
+      status: 503,
+      message:
+        'Failed to create the service role: No answer. The role lc-role may exist all the same. Save again to use it, or choose it as an existing role if its name is taken.',
+    });
+    expect(save).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 // Browser smoke test for the AgentCore tools area: Browser (built-in and custom browsers,
-// profiles), Code Interpreter (the built-in one), Gateways (create with JWT, edit to IAM, Lambda and
-// MCP server targets, synchronize, the delete guard for targets, delete) and configuration
+// profiles), Code Interpreter (the built-in one), Gateways (create with JWT, edit to IAM, Lambda, MCP
+// server and OpenAPI targets, synchronize, the delete guard for targets, delete) and configuration
 // bundles (create, details, delete). Needs the API, the web dev server and the emulator running.
 // Everything it creates is deleted at the end, through the UI first and the API as a fallback.
 // Usage: node scripts/smoke/agentcore-tools.mjs [screenshot directory]
@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -51,6 +52,8 @@ const lambdaTargetName = 'lc-agentcore-tools-lambda';
 /** The name before the target is edited. */
 const addedTargetName = 'lc-agentcore-tools-added';
 const mcpTargetName = 'lc-agentcore-tools-mcp';
+const openApiTargetName = 'lc-agentcore-tools-openapi';
+const apiKeyName = `${hyphenPrefix}-key-${suffix}`;
 const functionName = `${hyphenPrefix}-${suffix}`;
 const gatewayRoleName = `${hyphenPrefix}-gw-${suffix}`;
 const browserRoleName = `${hyphenPrefix}-br-${suffix}`;
@@ -65,6 +68,7 @@ let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let functionArn = '';
+let apiKeyArn = '';
 
 function log(message) {
   console.log(`[agentcore-tools smoke] ${message}`);
@@ -151,11 +155,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, expectedPrefix) {
-  const title = await page.title();
-  if (!title.startsWith(expectedPrefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 /** Waits until a form has moved on to the new resource's page and returns its id. */
 async function waitForResourcePage(page, pattern) {
   await page.waitForURL((url) => {
@@ -189,6 +188,12 @@ async function prepareData() {
     }),
   );
   functionArn = created.function.functionArn;
+  log(`Creating API key ${apiKeyName} for the OpenAPI target`);
+  const { credentialProvider } = await api(
+    '/bedrock-agentcore/api-key-credential-providers',
+    jsonInit('POST', { name: apiKeyName, apiKey: 'not-a-real-key' }),
+  );
+  apiKeyArn = credentialProvider.arn;
 }
 
 async function addTag(page) {
@@ -407,6 +412,21 @@ async function gatewayPages(page) {
   await expectFlash(page, `Synchronizing target ${mcpTargetName}.`);
   await screenshot(page, 'target-detail');
 
+  log('Add an OpenAPI target with an API key from the list');
+  await page.getByRole('link', { name: gatewayName, exact: true }).click();
+  await page.getByRole('button', { name: 'Add target' }).first().click();
+  await page.getByPlaceholder('Enter target name').fill(openApiTargetName);
+  await page.getByRole('radio', { name: /OpenAPI schema/ }).check();
+  await page.getByRole('radio', { name: 'API key' }).check();
+  await page.getByRole('button', { name: /^API key credential provider/ }).click();
+  await page.getByRole('option', { name: 'Enter ARN' }).waitFor();
+  await page.getByRole('option', { name: new RegExp(apiKeyName) }).click();
+  await screenshot(page, 'target-add-openapi');
+  await page.getByRole('button', { name: 'Add target', exact: true }).click();
+  await expectFlash(page, `Target ${openApiTargetName} added.`);
+  await page.getByRole('link', { name: openApiTargetName, exact: true }).click();
+  await page.getByText(apiKeyArn, { exact: true }).waitFor();
+
   log('The gateway cannot be deleted while it has targets');
   await page.getByRole('link', { name: gatewayName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
@@ -416,17 +436,19 @@ async function gatewayPages(page) {
   await guard.getByText(/Delete the targets of this gateway first/).waitFor();
   await guard.getByRole('button', { name: 'Cancel' }).click();
 
-  log('Delete both targets, then the gateway');
+  log('Delete the targets, then the gateway');
   await page.getByRole('link', { name: lambdaTargetName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: lambdaTargetName }).waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${lambdaTargetName}?`);
   await expectFlash(page, `Target ${lambdaTargetName} deleted.`);
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
-  await page.getByRole('radio', { name: `Select ${mcpTargetName}` }).check();
-  await page.getByRole('button', { name: 'Delete target' }).click();
-  await confirmTypedDelete(page, `Delete ${mcpTargetName}?`);
-  await expectFlash(page, `Target ${mcpTargetName} deleted.`);
+  for (const targetName of [mcpTargetName, openApiTargetName]) {
+    await page.getByRole('radio', { name: `Select ${targetName}` }).check();
+    await page.getByRole('button', { name: 'Delete target' }).click();
+    await confirmTypedDelete(page, `Delete ${targetName}?`);
+    await expectFlash(page, `Target ${targetName} deleted.`);
+  }
   await page.getByText('No targets', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${gatewayName}?`);
@@ -520,6 +542,11 @@ async function cleanUp() {
     });
     log(`Cleaned up bundle ${bundle.id}`);
   }
+  const apiKey = await fetch(
+    `${API_URL}/bedrock-agentcore/api-key-credential-providers/${apiKeyName}`,
+    { method: 'DELETE' },
+  );
+  log(`Cleaned up API key ${apiKeyName} (${apiKey.status})`);
   const lambda = await fetch(`${API_URL}/lambda/functions/${functionName}`, { method: 'DELETE' });
   log(`Cleaned up function ${functionName} (${lambda.status})`);
   for (const roleName of [gatewayRoleName, browserRoleName, lambdaRoleName]) {

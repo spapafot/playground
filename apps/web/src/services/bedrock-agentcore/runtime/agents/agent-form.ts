@@ -12,26 +12,26 @@ import {
   validateJwt,
 } from '../../components/jwt-authorizer';
 import {
+  describeNetwork,
+  type NetworkValues,
+  networkValues,
+  PUBLIC_NETWORK,
+  toNetwork,
+  validateNetwork,
+} from '../../components/network-values';
+import {
   describeServiceRole,
   type ServiceRoleChoice,
   serviceRoleError,
   type WithRole,
 } from '../../components/service-role';
-import {
-  NO_VPC_ERRORS,
-  validateVpc,
-  type VpcErrors,
-  type VpcValues,
-  vpcValues,
-} from '../../components/vpc-values';
-import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
+import { NO_VPC_ERRORS, type VpcErrors } from '../../components/vpc-values';
+import { formatServerProtocol } from '../runtime-format';
 import type {
-  AgentNetworkInput,
   AgentRuntime,
   AgentRuntimeConfigurationInput,
   CreateAgentRuntimeInput,
   EnvironmentVariableChanges,
-  NetworkMode,
   ServerProtocol,
   UpdateAgentRuntimeInput,
 } from '../runtime-types';
@@ -68,10 +68,6 @@ export interface EnvironmentVariableDraft {
   value: string;
 }
 
-export interface AgentNetworkValues extends VpcValues {
-  mode: NetworkMode;
-}
-
 export interface AgentAuthorizerValues extends JwtFormValues {
   type: AuthorizerInput['type'];
 }
@@ -81,7 +77,7 @@ export interface AgentFormValues {
   description: string;
   source: AgentSourceValues;
   role: ServiceRoleChoice;
-  network: AgentNetworkValues;
+  network: NetworkValues;
   serverProtocol: ServerProtocol;
   authorizer: AgentAuthorizerValues;
   environmentVariables: EnvironmentVariableDraft[];
@@ -112,7 +108,7 @@ export function initialAgentValues(defaultRoleName: string): AgentFormValues {
     description: '',
     source: agentSourceValues(null),
     role: { mode: 'new', roleName: defaultRoleName },
-    network: { mode: 'PUBLIC', ...vpcValues(null) },
+    network: PUBLIC_NETWORK,
     serverProtocol: 'HTTP',
     authorizer: { type: 'AWS_IAM', ...jwtFormValues(null) },
     environmentVariables: [],
@@ -134,10 +130,7 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     description: runtime.description ?? '',
     source: agentSourceValues(runtime),
     role: { mode: 'existing', roleArn: runtime.roleArn },
-    network: {
-      mode: runtime.networkMode === 'VPC' ? 'VPC' : 'PUBLIC',
-      ...vpcValues(runtime.vpc),
-    },
+    network: networkValues(runtime),
     serverProtocol: protocol ?? 'HTTP',
     authorizer: { type: runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM', ...jwtFormValues(runtime.jwt) },
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
@@ -216,7 +209,7 @@ export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
     description: descriptionError(values.description),
     source: validateAgentSource(values.source),
     role: serviceRoleError(values.role),
-    network: values.network.mode === 'VPC' ? validateVpc(values.network) : NO_VPC_ERRORS,
+    network: validateNetwork(values.network),
     authorizer:
       values.authorizer.type === 'CUSTOM_JWT' ? validateJwt(values.authorizer) : NO_JWT_ERRORS,
     ...variableErrors(values.environmentVariables),
@@ -236,10 +229,6 @@ function toVariables(
 ): Record<string, string> {
   const keys = variableKeys(drafts, storedKeys);
   return Object.fromEntries(drafts.map(({ value }, index) => [keys[index], value]));
-}
-
-function toNetwork({ mode, subnetIds, securityGroupIds }: AgentNetworkValues): AgentNetworkInput {
-  return mode === 'VPC' ? { mode, subnetIds, securityGroupIds } : { mode };
 }
 
 function toAuthorizer(values: AgentAuthorizerValues): AuthorizerInput {
@@ -373,15 +362,12 @@ export function reapplyAgentEdits(
 
 /** What the fields say, to name the stored values that a save replaces. */
 export function describeAgent(values: AgentFormValues): FieldTexts {
-  const { network, capacityProviderArn } = values;
-  const isInVpc = network.mode === 'VPC';
+  const { capacityProviderArn } = values;
   return {
     Description: values.description,
     ...describeAgentSource(values.source),
     'Service role': describeServiceRole(values.role),
-    'Network mode': formatNetworkMode(network.mode),
-    Subnets: isInVpc ? network.subnetIds.join(', ') : '',
-    'Security groups': isInVpc ? network.securityGroupIds.join(', ') : '',
+    ...describeNetwork(values.network),
     'Server protocol': formatServerProtocol(values.serverProtocol),
     ...describeAuthorizer(values.authorizer.type, values.authorizer),
     'Idle session timeout': values.idleSessionTimeout,

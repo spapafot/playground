@@ -3,8 +3,14 @@ import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
 
 import { KmsKeyField } from '../../../components/KmsKeyField';
-import type { Encryption, VolumeSettingsDraft, VolumeSettingsErrors } from './capacity-form';
-import type { VolumeType } from './capacity-types';
+import {
+  type Encryption,
+  iopsConstraint,
+  takesIops,
+  THROUGHPUT_CONSTRAINT,
+  type VolumeSettingsDraft,
+  type VolumeSettingsErrors,
+} from './capacity-form';
 import { NumberField } from './NumberField';
 
 interface VolumeSettingsFieldsProps {
@@ -13,11 +19,6 @@ interface VolumeSettingsFieldsProps {
   errors: VolumeSettingsErrors | undefined;
 }
 
-const IOPS_RANGES: Partial<Record<VolumeType, string>> = {
-  gp3: '3,000 to 80,000',
-  io1: '100 to 64,000',
-  io2: '100 to 256,000',
-};
 const ENCRYPTION_OPTIONS: { value: Encryption; label: string }[] = [
   { value: 'default', label: 'Service default (encrypted)' },
   { value: 'on', label: 'Encrypted' },
@@ -30,16 +31,13 @@ const ENCRYPTION_OPTIONS: { value: Encryption; label: string }[] = [
  */
 export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSettingsFieldsProps) {
   const { type, iops, throughput, encryption, kmsKeyArn } = settings;
-  const iopsRange = IOPS_RANGES[type];
 
   return (
     <ColumnLayout columns={2}>
-      {(iopsRange || iops) && (
+      {(takesIops(type) || iops) && (
         <NumberField
           label="IOPS"
-          constraintText={
-            iopsRange ? `From ${iopsRange} for ${type}.` : 'Only for gp3, io1 and io2 volumes.'
-          }
+          constraintText={iopsConstraint(type)}
           value={iops}
           errorText={errors?.iops}
           onChange={(value) => onChange({ iops: value, droppedNote: null })}
@@ -48,7 +46,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
       {(type === 'gp3' || throughput) && (
         <NumberField
           label="Throughput"
-          constraintText="In MiB/s, from 125 to 2,000. Only for gp3 volumes."
+          constraintText={THROUGHPUT_CONSTRAINT}
           value={throughput}
           errorText={errors?.throughput}
           onChange={(value) => onChange({ throughput: value, droppedNote: null })}

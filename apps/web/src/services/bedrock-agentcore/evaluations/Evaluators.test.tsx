@@ -290,6 +290,32 @@ describe('Edit evaluator', () => {
     ]);
   });
 
+  it('should not send an emptied description that somebody else added meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: EVALUATIONS_API.evaluator,
+        save: `PATCH ${EVALUATIONS_API.evaluator}`,
+        before: { evaluator: createEvaluator({ description: null }) },
+        after: { evaluator: createEvaluator({ description: 'Theirs' }) },
+      }),
+    );
+    await openForm();
+    fireEvent.change(instructions(), { target: { value: 'Mine {context}' } });
+    await user.click(save());
+    await screen.findByText('The evaluator changed since you opened this page');
+    expect(description()).toHaveValue('Theirs');
+
+    // Act
+    await user.clear(description());
+    await user.click(save());
+
+    // Assert
+    expect(screen.getByText(/^The service cannot remove a description/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', EVALUATIONS_API.evaluator)).toHaveLength(1);
+  });
+
   it('should save the whole judge when the evaluator was given a function elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();

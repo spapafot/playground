@@ -187,7 +187,7 @@ describe('AgentCore shared routes', () => {
       const input = iamMock.commandCalls(PutRolePolicyCommand)[0]?.args[0].input;
       expect(input).toMatchObject({
         RoleName: 'lc-role',
-        PolicyName: 'AgentCoreBrowserRecordingWrite',
+        PolicyName: expect.stringMatching(/^AgentCoreBrowserRecordingWrite-[0-9a-f-]{36}$/),
       });
       expect(JSON.parse(input?.PolicyDocument ?? '{}')).toEqual({
         Version: '2012-10-17',
@@ -195,7 +195,29 @@ describe('AgentCore shared routes', () => {
           {
             Effect: 'Allow',
             Action: 's3:PutObject',
-            Resource: 'arn:aws:s3:::lc-recordings/sessions/*',
+            Resource: ['arn:aws:s3:::lc-recordings/sessions/*'],
+          },
+        ],
+      });
+    });
+
+    it('should let a new harness role read its skills and nothing else', async () => {
+      iamMock.on(CreateRoleCommand).resolves({ Role: PLAYGROUND_ROLE });
+      iamMock.on(PutRolePolicyCommand).resolves({});
+      const response = await callRoute(routes, '/service-roles', 'POST', {
+        roleName: 'lc-role',
+        skillS3Uris: ['s3://lc-skills/sum/', 's3://lc-skills/sum/'],
+      });
+      expect(response.status).toBe(201);
+      const inputs = iamMock.commandCalls(PutRolePolicyCommand).map(({ args }) => args[0].input);
+      expect(inputs).toHaveLength(1);
+      expect(inputs[0]?.PolicyName).toMatch(/^AgentCoreHarnessSkillRead-/);
+      expect(JSON.parse(inputs[0]?.PolicyDocument ?? '{}')).toMatchObject({
+        Statement: [
+          {
+            Effect: 'Allow',
+            Action: 's3:GetObject',
+            Resource: ['arn:aws:s3:::lc-skills/sum/*'],
           },
         ],
       });

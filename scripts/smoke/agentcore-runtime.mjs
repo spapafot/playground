@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -231,11 +232,6 @@ async function warmUp(page) {
 
 async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
-}
-
-async function expectTitle(page, expectedPrefix) {
-  const title = await page.title();
-  if (!title.startsWith(expectedPrefix)) throw new Error(`Unexpected document title: ${title}`);
 }
 
 function runtimeApiPath(id, suffixPath = '') {

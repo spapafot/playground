@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
+import { networkIdsSchema } from '../shared/network.js';
 import {
   createCapacityProvider,
   deleteCapacityProvider,
@@ -19,7 +20,6 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const MAX_DESCRIPTION_LENGTH = 4096;
 const MAX_INSTANCE_TYPES = 30;
-const MAX_NETWORK_IDS = 16;
 const MAX_VOLUMES = 5;
 const MAX_VOLUME_GIB = 65_536;
 const MIN_LIFECYCLE_SECONDS = 60;
@@ -42,7 +42,6 @@ const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 
 /** The service refuses an empty description, also to remove one. */
 const descriptionSchema = z.string().min(1).max(MAX_DESCRIPTION_LENGTH);
-const networkIdsSchema = z.array(z.string().min(1)).min(1).max(MAX_NETWORK_IDS);
 const gibSchema = z.number().int().min(1).max(MAX_VOLUME_GIB);
 const lifecycleSecondsSchema = z
   .number()

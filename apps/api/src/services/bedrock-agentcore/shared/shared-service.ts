@@ -9,7 +9,6 @@ import {
   EntityAlreadyExistsException,
   GetRoleCommand,
   type IAMClient,
-  PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import {
@@ -21,15 +20,12 @@ import {
 import { withRollback } from '../../shared/with-rollback.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listHarnesses } from '../harness/harnesses-service.js';
-import { parseS3Uri } from '../tools/tools-format.js';
+import { addPermissions, type RolePermissions } from './role-permissions.js';
 
 export const AGENTCORE_SERVICE_PRINCIPAL = 'bedrock-agentcore.amazonaws.com';
 
 /** Marks the roles that Playground made for AgentCore. */
 const ROLE_DESCRIPTION = 'Created by Playground for Amazon Bedrock AgentCore';
-
-/** The inline policy of a new browser execution role. */
-export const RECORDING_WRITE_POLICY_NAME = 'AgentCoreBrowserRecordingWrite';
 
 export interface S3BucketDto {
   name: string;
@@ -46,25 +42,6 @@ export interface ContainerImageDto {
    */
   uri: string;
   pushedAt: string | null;
-}
-
-/**
- * Lets a browser's execution role write session recordings under the location. Since release
- * 1.0.1341 the emulator refuses a recording browser whose role lacks s3:PutObject there.
- */
-function recordingWritePolicy(recordingS3Uri: string): string {
-  const { bucket, prefix } = parseS3Uri(recordingS3Uri);
-  return JSON.stringify({
-    Version: '2012-10-17',
-    Statement: [
-      { Effect: 'Allow', Action: 's3:PutObject', Resource: `arn:aws:s3:::${bucket}/${prefix}*` },
-    ],
-  });
-}
-
-export interface ServiceRoleOptions {
-  /** For a browser that records sessions: the role may write under this S3 location. */
-  recordingS3Uri?: string;
 }
 
 /** POST /service-roles: created is false when a role of that name was made here before. */
@@ -89,36 +66,28 @@ async function findOwnServiceRole(iam: IAMClient, roleName: string): Promise<Ser
 }
 
 /**
- * The console's "Create and use a new service role": a role AgentCore can assume. It carries a
- * permission policy only for what the emulator checks: writing a browser's session recordings.
+ * The console's "Create and use a new service role": a role AgentCore can assume, with the
+ * permissions that the save needs. A role that is used again keeps the permissions it has.
  */
 export async function createServiceRole(
   context: AgentCoreContext,
   roleName: string,
-  { recordingS3Uri }: ServiceRoleOptions = {},
+  permissions: RolePermissions,
+  permissionId: string,
 ): Promise<CreatedServiceRole> {
   const iam = context.iam();
-  const allowRecordings = async () => {
-    if (!recordingS3Uri) return;
-    await iam.send(
-      new PutRolePolicyCommand({
-        RoleName: roleName,
-        PolicyName: RECORDING_WRITE_POLICY_NAME,
-        PolicyDocument: recordingWritePolicy(recordingS3Uri),
-      }),
-    );
-  };
   try {
     const role = await withRollback(async (onFailure) => {
       const newRole = await createSharedServiceRole(iam, {
         roleName,
         servicePrincipal: AGENTCORE_SERVICE_PRINCIPAL,
         description: ROLE_DESCRIPTION,
-        policyName: RECORDING_WRITE_POLICY_NAME,
+        policyName: '',
         statements: [],
       });
       onFailure(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
-      await allowRecordings();
+      const options = { permissionId, isNewRole: true, onFailure };
+      await addPermissions(iam, roleName, permissions, options);
       return newRole;
     });
     return { role, created: true };
@@ -126,7 +95,9 @@ export async function createServiceRole(
     if (!(error instanceof EntityAlreadyExistsException)) throw error;
     const role = await findOwnServiceRole(iam, roleName);
     if (!role) throw error;
-    await allowRecordings();
+    await withRollback((onFailure) =>
+      addPermissions(iam, roleName, permissions, { permissionId, isNewRole: false, onFailure }),
+    );
     return { role, created: false };
   }
 }

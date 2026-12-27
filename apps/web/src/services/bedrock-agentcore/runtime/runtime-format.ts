@@ -2,7 +2,7 @@ import type { StatusIndicatorProps } from '@cloudscape-design/components/status-
 
 import { EMPTY_VALUE } from '../../../config';
 import { formatDurationWithUnit } from '../../../utils/duration';
-import type { NetworkMode, ServerProtocol } from './runtime-types';
+import type { ServerProtocol } from './runtime-types';
 
 /** The endpoint every agent runtime comes with; it always serves the latest version. */
 export const DEFAULT_ENDPOINT_NAME = 'DEFAULT';
@@ -74,13 +74,6 @@ export function formatCodeRuntime(runtime: string): string {
   const [language = '', ...version] = runtime.split('_');
   const names: Record<string, string> = { PYTHON: 'Python', NODE: 'Node.js' };
   return names[language] ? `${names[language]} ${version.join('.')}` : runtime;
-}
-
-const NETWORK_MODE_LABELS: Record<NetworkMode, string> = { PUBLIC: 'Public', VPC: 'VPC' };
-
-export function formatNetworkMode(mode: string | null): string {
-  if (!mode) return EMPTY_VALUE;
-  return NETWORK_MODE_LABELS[mode as NetworkMode] ?? mode;
 }
 
 export function versionLabel(version: string, latestVersion: string): string {

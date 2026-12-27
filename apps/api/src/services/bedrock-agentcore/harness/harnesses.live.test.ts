@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { UpdateHarnessCommand } from '@aws-sdk/client-bedrock-agentcore-control';
+import { GetHarnessCommand, UpdateHarnessCommand } from '@aws-sdk/client-bedrock-agentcore-control';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import {
@@ -123,6 +123,89 @@ describeLive('AgentCore harnesses (live)', () => {
       expect(connected.status, JSON.stringify(connected.body)).toBe(200);
       expect((await readReady()).memory).toEqual({ type: 'EXISTING', arn: memory.arn });
       strayMemoryPath = memoryPath;
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should save skills, hooks and a network, and keep the settings beside them',
+    async () => {
+      // Arrange: session times that Playground has no field for
+      const lifecycleConfiguration = { idleRuntimeSessionTimeout: 120, maxLifetime: 600 };
+      await liveControlClient().send(
+        new UpdateHarnessCommand({
+          harnessId: harness.id,
+          environment: { agentCoreRuntimeEnvironment: { lifecycleConfiguration } },
+        }),
+      );
+      await readReady();
+      const skills = [
+        { type: 'S3', uri: 's3://lc-ac-no-bucket/skill/' },
+        {
+          type: 'GIT',
+          url: 'https://git.example.com/skills.git',
+          path: 'sum',
+          credentialArn: null,
+          username: null,
+        },
+        { type: 'PATH', path: '/opt/skills' },
+        { type: 'AWS', paths: [] },
+      ];
+      const functionArn = 'arn:aws:lambda:us-east-1:000000000000:function:lc-ac-missing';
+      const topicArn = 'arn:aws:sns:us-east-1:000000000000:lc-ac-missing';
+      const hooks = [
+        {
+          name: 'guard',
+          event: 'BEFORE_INVOCATION',
+          target: { type: 'LAMBDA', arn: functionArn, timeoutSeconds: 5, failureMode: 'deny' },
+        },
+        { name: 'log', event: 'AFTER_TOOL_CALL', target: { type: 'SNS', arn: topicArn } },
+      ];
+      const vpc = { subnetIds: ['subnet-0a1b2c3d'], securityGroupIds: ['sg-0a1b2c3d'] };
+      const isPublic = { networkMode: 'PUBLIC', vpc: null };
+
+      // Act
+      const saved = await change({
+        skills,
+        hooks,
+        network: { mode: 'VPC', ...vpc },
+        loaded: { skills: [], hooks: [], network: isPublic },
+      });
+      const stored = await readReady();
+      const { harness: raw } = await liveControlClient().send(
+        new GetHarnessCommand({ harnessId: harness.id }),
+      );
+      const outdated = await Promise.all(
+        [
+          { skills: [], loaded: { skills: [] } },
+          { hooks: [], loaded: { hooks: [] } },
+          { network: { mode: 'PUBLIC' }, loaded: { network: isPublic } },
+        ].map((body) => sendLive(`/harnesses/${harness.id}`, 'PATCH', body)),
+      );
+      const stopped = await sendLive(`/harnesses/${harness.id}/invocations`, 'POST', {
+        sessionId: randomUUID(),
+        text: 'Hello',
+      });
+      const cleared = await change({
+        skills: [],
+        hooks: [],
+        network: { mode: 'PUBLIC' },
+        loaded: { skills, hooks, network: { networkMode: 'VPC', vpc } },
+      });
+
+      // Assert
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(stored).toMatchObject({ skills, hooks, networkMode: 'VPC', vpc });
+      expect(raw?.environment?.agentCoreRuntimeEnvironment).toMatchObject({
+        lifecycleConfiguration,
+      });
+      expect(outdated.map(({ status }) => status)).toEqual([409, 409, 409]);
+      expect(stopped.body?.answer).toMatchObject({
+        parts: [{ type: 'HOOK', name: 'guard', event: 'BEFORE_INVOCATION', decision: 'deny' }],
+        stopReason: 'hook_stopped',
+      });
+      expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+      expect(await readReady()).toMatchObject({ skills: [], hooks: [], ...isPublic });
     },
     TEST_TIMEOUT_MS,
   );

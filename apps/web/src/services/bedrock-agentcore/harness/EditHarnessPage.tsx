@@ -13,6 +13,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { suggestRoleName } from '../components/service-role';
+import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   describeHarness,
@@ -34,10 +35,10 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportFailure = useReportUpdateFailure(`harness ${harness.name}`);
-  const updateHarness = useUpdateHarness(harness.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const {
     state: opened,
+    opened: openedValues,
     firstOpened,
     values,
     change,
@@ -48,8 +49,9 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
     reapply: reapplyHarnessEdits,
     describe: describeHarness,
   });
+  const updateHarness = useUpdateHarness(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateHarnessChanges(values, firstOpened);
+  const errors = validateHarnessChanges(values, storedValues(firstOpened, openedValues));
   const detailsPath = harnessPaths.harness(harness.id);
 
   function submit(event: FormEvent): void {

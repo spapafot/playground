@@ -72,11 +72,22 @@ async function policy({ page, log, screenshot, expectText }) {
   await page.getByText('Log only', { exact: true }).waitFor();
 }
 
-async function association({ page, log, openPage, screenshot, expectText }) {
-  log('Give the policy engine to a gateway');
+/** The service refuses a change of a gateway that it still updates. */
+async function waitForGateway() {
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    const { gateways } = await (await api('GET', `${API_PATH}/gateways`)).json();
+    if (gateways.find(({ name }) => name === gatewayName)?.status === 'READY') return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+}
+
+async function openEngine({ page, openPage }) {
   await openPage(PAGE_PATH);
   await page.getByRole('link', { name: engineName }).click();
   await page.getByRole('heading', { name: 'Policy engine details' }).waitFor();
+}
+
+async function associate({ page, screenshot, expectText }) {
   await page.getByRole('button', { name: 'Associate Gateway' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: /^Gateway/ }).click();
@@ -86,14 +97,31 @@ async function association({ page, log, openPage, screenshot, expectText }) {
   await dialog.getByRole('button', { name: 'Associate', exact: true }).click();
   await expectText(`Policy engine of gateway ${gatewayName} updated.`);
   await page.getByRole('link', { name: gatewayName }).waitFor();
-  await screenshot('policy-engine-details');
+}
 
-  log('Take it away again');
-  await page.getByRole('radio', { name: `Select ${gatewayName}` }).check();
+async function disassociate({ page, expectText }) {
   await page.getByRole('button', { name: 'Disassociate', disabled: false }).click();
-  await dialog.getByRole('button', { name: 'Disassociate' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disassociate' }).click();
   await expectText(`Gateway ${gatewayName} no longer uses policy engine ${engineName}.`);
+}
+
+async function association(helpers) {
+  const { page, log, screenshot } = helpers;
+  log('Give the policy engine to a gateway and take it away again');
+  await openEngine(helpers);
+  await associate(helpers);
+  await screenshot('policy-engine-details');
+  await page.getByRole('radio', { name: `Select ${gatewayName}` }).check();
+  await disassociate(helpers);
   await page.getByText('No associated gateways').waitFor();
+
+  log('The same on the page of the gateway, where the section goes with the policy engine');
+  await waitForGateway();
+  await openEngine(helpers);
+  await associate(helpers);
+  await page.getByRole('link', { name: gatewayName }).click();
+  await disassociate(helpers);
+  await openEngine(helpers);
 }
 
 async function deletion({ page, log, expectText, confirmDeletion }) {
