@@ -33,8 +33,6 @@ export interface PlaygroundChat {
   settings: PlaygroundSettingsForm;
   isConfigurationOpen: boolean;
   turns: ChatTurn[];
-  /** Why the last run failed before any text of the reply came. */
-  runError: string | null;
 }
 
 export const RUNNING_REPLY: ReplyState = {
@@ -51,7 +49,6 @@ export function emptyChat(id: number): PlaygroundChat {
     settings: DEFAULT_PLAYGROUND_SETTINGS,
     isConfigurationOpen: false,
     turns: [],
-    runError: null,
   };
 }
 
@@ -63,10 +60,20 @@ export function lastUsage({ turns }: PlaygroundChat): ReplyUsage | null {
   return turns.flatMap(({ reply }) => reply.usage ?? []).at(-1) ?? null;
 }
 
+/** The text of a reply, and what ended it early. */
+function replyText({ text, status, errorMessage }: ReplyState): string {
+  if (status === 'stopped') return `${text} [Stopped]`.trim();
+  if (status === 'failed') return `${text} [Failed: ${errorMessage ?? ''}]`.trim();
+  return text;
+}
+
 /** The chat as plain text, for "Copy playground chat/text". */
 export function transcriptText({ turns }: PlaygroundChat): string {
   return turns
-    .flatMap(({ prompt, modelName, reply }) => [`User: ${prompt}`, `${modelName}: ${reply.text}`])
+    .flatMap(({ prompt, modelName, reply }) => [
+      `User: ${prompt}`,
+      `${modelName}: ${replyText(reply)}`,
+    ])
     .join('\n\n');
 }
 

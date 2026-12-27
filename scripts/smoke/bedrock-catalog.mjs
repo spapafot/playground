@@ -1,8 +1,8 @@
 // Browser smoke test for the Amazon Bedrock catalog area: the Overview, the Model catalog
 // (filters, find, table view), a model's details page, the Playground (a model from
-// the modal and from "Open in playground", Run, configurations, Clear, Compare mode with a
-// model that refuses) and the Tokenizer. Needs
-// the API, the web dev server and the emulator running. The area creates no resources: it reads
+// the modal and from "Open in playground", Run, configurations, Clear, a long chat that scrolls
+// while the prompt stays in view, Compare mode with a model that refuses, also in narrow windows)
+// and the Tokenizer. Needs the API, the web dev server and the emulator running. The area creates no resources: it reads
 // the catalog and calls Converse and CountTokens, so there is nothing to clean up.
 // Usage: node scripts/smoke/bedrock-catalog.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -26,6 +26,8 @@ const EMULATOR_REPLY = 'No language model runs in this emulator';
 const MODEL_ID = 'anthropic.claude-sonnet-4-5-20250929-v1:0';
 const MODEL_NAME = 'Claude Sonnet 4.5';
 const PROMPT_LABEL = /Write a prompt/;
+const LAPTOP_WINDOW = { width: 1440, height: 900 };
+const NARROW_WINDOW_WIDTHS = [1024, 900, 700];
 
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'bedrock-catalog');
@@ -220,6 +222,67 @@ async function playground(page) {
   await screenshot(page, 'playground-nova');
 }
 
+/** Run stays inside the window without scrolling the page, and every chat shows its end. */
+async function expectPromptInView(page) {
+  // The chats go to their end in the frame after a change of the window
+  await page.waitForTimeout(SETTLE_MS);
+  const run = await page.getByRole('button', { name: 'Run', exact: true }).boundingBox();
+  const runBottom = run.y + run.height;
+  const { height } = page.viewportSize();
+  if (runBottom > height) {
+    throw new Error(`Run ends at ${runBottom} px in a window of ${height} px`);
+  }
+  const distances = await page
+    .getByRole('region', { name: /^Chat with/ })
+    .evaluateAll((chats) =>
+      chats.map((chat) => chat.scrollHeight - chat.clientHeight - chat.scrollTop),
+    );
+  if (distances.some((distance) => distance > 8)) {
+    throw new Error(`A chat does not show its end: ${distances.join(', ')} px below`);
+  }
+}
+
+async function longChat(page) {
+  log('Playground: a long chat scrolls in its own area');
+  const normalWindow = page.viewportSize();
+  await page.setViewportSize(LAPTOP_WINDOW);
+  for (const prompt of ['One', 'Two', 'Three', 'Four', 'Five']) await runPrompt(page, prompt);
+  await expectPromptInView(page);
+  const chat = page.getByRole('region', { name: 'Chat with Nova Pro' });
+  const isScrolling = await chat.evaluate((area) => area.scrollHeight > area.clientHeight);
+  if (!isScrolling) throw new Error('The long chat does not scroll in its own area');
+  await page.screenshot({ path: path.join(screenshotDirectory, 'long-chat-window.png') });
+  await page.setViewportSize(normalWindow);
+}
+
+/** The readings and the chats of the compared models stay inside their columns. */
+async function narrowCompare(page) {
+  log('Playground: compared models in narrow windows');
+  const normalWindow = page.viewportSize();
+  await page.setViewportSize(LAPTOP_WINDOW);
+  await expectPromptInView(page);
+  for (const width of NARROW_WINDOW_WIDTHS) {
+    await page.setViewportSize({ width, height: LAPTOP_WINDOW.height });
+    await page.waitForTimeout(SETTLE_MS);
+    const tooWide = await page
+      .locator('.bedrock-playground, .bedrock-playground *')
+      .evaluateAll((elements) =>
+        elements
+          .filter((element) => {
+            const { overflowX } = globalThis.getComputedStyle(element);
+            const canScroll = overflowX === 'auto' || overflowX === 'scroll';
+            return canScroll && element.scrollWidth > element.clientWidth + 1;
+          })
+          .map((element) => String(element.className)),
+      );
+    if (tooWide.length > 0) {
+      throw new Error(`Scrolls sideways at ${width} px: ${tooWide.join(', ')}`);
+    }
+    await page.screenshot({ path: path.join(screenshotDirectory, `compare-${width}.png`) });
+  }
+  await page.setViewportSize(normalWindow);
+}
+
 async function compareMode(page) {
   log('Playground: compare three models, one of which refuses');
   await page.getByText('Compare mode', { exact: true }).click();
@@ -283,7 +346,9 @@ async function run() {
     await modelCatalog(page);
     await modelDetails(page);
     await playground(page);
+    await longChat(page);
     await compareMode(page);
+    await narrowCompare(page);
     await tokenizer(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

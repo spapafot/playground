@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import type { ModelSelection } from '../../components/model-selection';
 import { formatCount, formatLatency } from '../catalog-format';
 import type { ReplyUsage } from '../catalog-types';
+import { ChatScrollArea } from './ChatScrollArea';
 import { ChatTranscript } from './ChatTranscript';
 import { ClearChatIcon } from './playground-icons';
 import { isChatRunning, lastUsage, type PlaygroundChat, transcriptText } from './playground-chat';
@@ -113,15 +114,18 @@ export function ChatPane({
     );
   }
 
-  const configurations = isConfigurationOpen && (
-    <PlaygroundSettings
-      selection={selection}
-      form={settings}
-      errors={settingsErrors}
-      isRunning={isRunning}
-      onChange={(nextSettings) => onChange({ settings: nextSettings })}
-      onChangeModel={onSelectModel}
-    />
+  const metrics = <ModelMetrics usage={lastUsage(chat)} />;
+  const configurationsArea = isConfigurationOpen && (
+    <div className="bedrock-playground__configurations">
+      <PlaygroundSettings
+        selection={selection}
+        form={settings}
+        errors={settingsErrors}
+        isRunning={isRunning}
+        onChange={(nextSettings) => onChange({ settings: nextSettings })}
+        onChangeModel={onSelectModel}
+      />
+    </div>
   );
   return (
     <>
@@ -138,14 +142,14 @@ export function ChatPane({
           <StatusIndicator type="error">Check the configurations</StatusIndicator>
         )}
         <div className="bedrock-playground__spacer" />
-        <ModelMetrics usage={lastUsage(chat)} />
+        {!isCompared && metrics}
         <div role="toolbar" aria-label="Control bar buttons" className="bedrock-playground__tools">
           <Button
             variant="icon"
             iconSvg={<ClearChatIcon />}
             ariaLabel="Clear"
             disabled={isEmpty || isRunning}
-            onClick={() => onChange({ turns: [], runError: null })}
+            onClick={() => onChange({ turns: [] })}
           />
           <CopyToClipboard
             variant="icon"
@@ -157,6 +161,8 @@ export function ChatPane({
           />
           {removeButton}
         </div>
+        {/* A narrow column has no room for them next to the buttons */}
+        {isCompared && metrics}
       </div>
       <div
         className={
@@ -165,14 +171,17 @@ export function ChatPane({
             : 'bedrock-playground__body'
         }
       >
-        {isCompared && configurations}
+        {isCompared && configurationsArea}
         <div className="bedrock-playground__conversation">
-          <div className="bedrock-playground__chat">
-            <ChatTranscript turns={turns} runError={chat.runError} />
-          </div>
+          <ChatScrollArea
+            ariaLabel={`Chat with ${selection.model.modelName}`}
+            turnCount={turns.length}
+          >
+            <ChatTranscript turns={turns} />
+          </ChatScrollArea>
           {children}
         </div>
-        {!isCompared && configurations}
+        {!isCompared && configurationsArea}
       </div>
     </>
   );

@@ -50,8 +50,8 @@ function EmulatorNotice() {
   return (
     <Alert type="info" header="No model runs in the emulator">
       Every reply starts with the fixed text &quot;No language model runs in this emulator.&quot;
-      and is cut to the maximum length or at a stop sequence. The token counts and the stop reason
-      are real.
+      and is cut to the maximum length or at a stop sequence. The emulator estimates the token
+      counts in the same way for every model.
     </Alert>
   );
 }
@@ -122,11 +122,11 @@ export function PlaygroundPage() {
   async function run(): Promise<void> {
     if (!isRunEnabled || prompt.trim() === '') return;
     setPrompt('');
-    const stays = await Promise.all(
+    const hasReplies = await Promise.all(
       readyChats.map(({ chat, selection }) => playground.run(chat, selection, prompt)),
     );
-    // No chat holds the prompt, so it goes back into the input to be changed or run again
-    if (!stays.includes(true)) setPrompt((current) => current || prompt);
+    // Nothing came back, so the prompt is offered again, to be changed or run once more
+    if (!hasReplies.includes(true)) setPrompt((current) => current || prompt);
   }
 
   const [firstChat] = chats;
@@ -228,56 +228,60 @@ export function PlaygroundPage() {
   }
 
   return (
-    <SpaceBetween size="l">
+    <div className="bedrock-playground">
       <h1 className="bedrock-visually-hidden">Playground</h1>
       {alerts}
-      <Container>
-        <div className="bedrock-playground__mode-bar">
-          <span id={modeLabelId} className="bedrock-playground__mode-label">
-            Mode
-          </span>
-          <div className="bedrock-playground__mode-select">
-            <Select
-              selectedOption={CHAT_MODE}
-              options={[CHAT_MODE]}
-              ariaLabelledby={modeLabelId}
-              onChange={() => undefined}
-            />
-          </div>
-          <div className="bedrock-playground__spacer" />
-          {isComparing && (
-            <Button
-              iconName="add-plus"
-              disabled={isRunning || chats.length >= MAX_COMPARED_CHATS}
-              onClick={playground.addChat}
-            >
-              Add model
-            </Button>
-          )}
-          <Toggle
-            checked={isComparing}
-            disabled={isRunning}
-            onChange={({ detail }) => playground.setComparing(detail.checked)}
-          >
-            Compare mode
-          </Toggle>
-        </div>
-        {isComparing ? (
-          <>
-            <div className="bedrock-playground__compared">
-              {chats.map((chat, index) => (
-                <section key={chat.id} aria-label={`Model ${index + 1}`}>
-                  {pane(chat)}
-                </section>
-              ))}
+      <div className="bedrock-playground__container">
+        <Container fitHeight>
+          <div className="bedrock-playground__layout">
+            <div className="bedrock-playground__mode-bar">
+              <span id={modeLabelId} className="bedrock-playground__mode-label">
+                Mode
+              </span>
+              <div className="bedrock-playground__mode-select">
+                <Select
+                  selectedOption={CHAT_MODE}
+                  options={[CHAT_MODE]}
+                  ariaLabelledby={modeLabelId}
+                  onChange={() => undefined}
+                />
+              </div>
+              <div className="bedrock-playground__spacer" />
+              {isComparing && (
+                <Button
+                  iconName="add-plus"
+                  disabled={isRunning || chats.length >= MAX_COMPARED_CHATS}
+                  onClick={playground.addChat}
+                >
+                  Add model
+                </Button>
+              )}
+              <Toggle
+                checked={isComparing}
+                disabled={isRunning}
+                onChange={({ detail }) => playground.setComparing(detail.checked)}
+              >
+                Compare mode
+              </Toggle>
             </div>
-            {promptInput}
-          </>
-        ) : (
-          chats.map((chat) => <Fragment key={chat.id}>{pane(chat, promptInput)}</Fragment>)
-        )}
-      </Container>
+            {isComparing ? (
+              <>
+                <div className="bedrock-playground__compared">
+                  {chats.map((chat, index) => (
+                    <section key={chat.id} aria-label={`Model ${index + 1}`}>
+                      {pane(chat)}
+                    </section>
+                  ))}
+                </div>
+                {promptInput}
+              </>
+            ) : (
+              chats.map((chat) => <Fragment key={chat.id}>{pane(chat, promptInput)}</Fragment>)
+            )}
+          </div>
+        </Container>
+      </div>
       {selector}
-    </SpaceBetween>
+    </div>
   );
 }

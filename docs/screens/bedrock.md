@@ -182,7 +182,7 @@ Release 1.0.533 (commit `ec5f6fb`, 2026-11-19). An operation is a stub when its 
 - `ListPromptRouters` `default` returns 3 routers (for example "Nova Prompt Router", `default-prompt-router/amazon.nova:1`); `custom` is empty.
 - Every other list is empty: custom models, customization jobs, invocation jobs, provisioned throughput, evaluation jobs, marketplace endpoints, automated reasoning policies, copy jobs, custom model deployments, guardrails, enforced guardrail configurations, knowledge bases, agents, data automation projects and blueprints. `ListBlueprints` with `resourceOwner` `SERVICE` is empty too, so the console's sample blueprints have no emulator equivalent.
 - `GetModelInvocationLoggingConfiguration` answers with no configuration. `GetUseCaseForModelAccess` answers `ResourceNotFoundException` "You have not filled out the request form."
-- `Converse` answers with the fixed text "No language model runs in this emulator." (extended to fit `maxTokens`), real `usage` token counts and `stopReason`; the emulator never runs a model. `CountTokens` works (`inputTokens` 2 for "Hello there").
+- `Converse` answers with the fixed text "No language model runs in this emulator." (extended to fit `maxTokens`), `usage` token counts that it estimates in the same way for every model, and a `stopReason`; the emulator never runs a model. `CountTokens` works (`inputTokens` 2 for "Hello there").
 - Service Quotas `ListServiceQuotas` for `bedrock` returns 0 quotas.
 
 ### Write probe (2026-11-20)

@@ -46,7 +46,7 @@ export function usePlaygroundChats() {
     }));
   }
 
-  /** Whether the prompt stays in the chat. One that got no text of a reply leaves it again. */
+  /** Whether any text of a reply came. The prompt stays in the chat either way. */
   async function run(
     chat: PlaygroundChat,
     selection: ModelSelection,
@@ -60,27 +60,15 @@ export function usePlaygroundChats() {
       reply: RUNNING_REPLY,
     };
     runs.current.add(controller);
-    updateChat(chat.id, (current) => ({
-      ...current,
-      runError: null,
-      turns: [...current.turns, turn],
-    }));
+    updateChat(chat.id, (current) => ({ ...current, turns: [...current.turns, turn] }));
     const reply = await readReply(
       toConverseRequest(chat, selection, prompt),
       controller.signal,
       (text) => updateTurn(chat.id, turn.id, { text }),
     );
     runs.current.delete(controller);
-    if (reply.status === 'complete' || reply.text !== '') {
-      updateTurn(chat.id, turn.id, reply);
-      return true;
-    }
-    updateChat(chat.id, (current) => ({
-      ...current,
-      runError: reply.errorMessage,
-      turns: current.turns.filter(({ id }) => id !== turn.id),
-    }));
-    return false;
+    updateTurn(chat.id, turn.id, reply);
+    return reply.status === 'complete' || reply.text !== '';
   }
 
   return {

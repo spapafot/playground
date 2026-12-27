@@ -32,6 +32,9 @@ describe('PlaygroundPage', () => {
       screen.getByRole('heading', { name: 'Select a model to get started' }),
     ).toBeInTheDocument();
     expect(screen.getByText('No model runs in the emulator')).toBeInTheDocument();
+    expect(
+      screen.getByText(/The emulator estimates the token counts in the same way for every model\./),
+    ).toBeInTheDocument();
     const models = screen.getByRole('listbox', { name: '2. Models' });
     expect(within(models).getByRole('option', { name: /Nova Micro/ })).toBeInTheDocument();
     expect(within(models).queryByRole('option', { name: /Titan/ })).not.toBeInTheDocument();
@@ -139,7 +142,7 @@ describe('PlaygroundPage', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
   });
 
-  it('should put a refused prompt back into the input and show the error', async () => {
+  it('should keep a refused prompt in the chat with the error, and offer it again', async () => {
     // Arrange
     const user = userEvent.setup();
     mockPlayground(() => ({
@@ -158,8 +161,10 @@ describe('PlaygroundPage', () => {
     // Assert
     expect(await screen.findByText('Failed to run the prompt')).toBeInTheDocument();
     expect(screen.getByText(/does not support the Converse API/)).toBeInTheDocument();
+    const chat = screen.getByRole('region', { name: /^Chat with/ });
+    expect(within(chat).getByText('Hello')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: PROMPT_NAME })).toHaveValue('Hello');
-    expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
   });
 
   it('should clear the chat', async () => {
@@ -275,6 +280,26 @@ describe('PlaygroundPage', () => {
         { role: 'assistant', text: 'No language' },
         { role: 'user', text: 'Go on' },
       ]);
+    });
+
+    it('should keep a prompt that was stopped before any text came next to a new one', async () => {
+      // Arrange
+      const { user, replies } = await runOpenPrompt();
+      const input = screen.getByRole('textbox', { name: PROMPT_NAME });
+      await user.type(input, 'My next question');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Stop' }));
+      const mark = await screen.findByText('Stopped');
+      const chat = screen.getByRole('region', { name: 'Chat with Claude Sonnet 4.5' });
+      const prompt = within(chat).getByText('Hello');
+      await user.type(input, '{Enter}');
+
+      // Assert
+      expect(chat).toContainElement(mark);
+      expect(prompt).toBeInTheDocument();
+      // Converse takes no turn without a reply
+      expect(replies[1]?.request.messages).toEqual([{ role: 'user', text: 'My next question' }]);
     });
 
     it('should put the prompt back when it is stopped before any text came', async () => {

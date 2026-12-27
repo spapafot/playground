@@ -8,7 +8,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCount, formatLatency } from '../catalog-format';
 import type { ReplyUsage } from '../catalog-types';
-import type { ChatTurn, PlaygroundChat } from './playground-chat';
+import type { ChatTurn } from './playground-chat';
 
 export const EMPTY_CHAT_HINT = 'Write a prompt and choose Run to generate a response.';
 
@@ -42,7 +42,10 @@ function Reply({ modelName, reply }: Pick<ChatTurn, 'modelName' | 'reply'>) {
       )}
       {reply.status === 'stopped' && <StatusIndicator type="stopped">Stopped</StatusIndicator>}
       {reply.status === 'failed' && (
-        <Alert type="error" header="The response broke off">
+        <Alert
+          type="error"
+          header={reply.text === '' ? 'Failed to run the prompt' : 'The response broke off'}
+        >
           {reply.errorMessage}
         </Alert>
       )}
@@ -54,10 +57,10 @@ function Reply({ modelName, reply }: Pick<ChatTurn, 'modelName' | 'reply'>) {
  * The chat so far: the console's hint while it is empty, then each prompt and its reply. The
  * layout of a chat turn is built without a capture.
  */
-export function ChatTranscript({ turns, runError }: Pick<PlaygroundChat, 'turns' | 'runError'>) {
+export function ChatTranscript({ turns }: { turns: readonly ChatTurn[] }) {
   return (
     <SpaceBetween size="l">
-      {turns.length === 0 && !runError && (
+      {turns.length === 0 && (
         <div className="bedrock-playground__hint">
           <Icon name="status-info" />
           <i>{EMPTY_CHAT_HINT}</i>
@@ -72,11 +75,6 @@ export function ChatTranscript({ turns, runError }: Pick<PlaygroundChat, 'turns'
           <Reply modelName={modelName} reply={reply} />
         </SpaceBetween>
       ))}
-      {runError && (
-        <Alert type="error" header="Failed to run the prompt">
-          {runError}
-        </Alert>
-      )}
     </SpaceBetween>
   );
 }

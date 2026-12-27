@@ -51,9 +51,37 @@
   color: var(--playground-color-accent);
 }
 
+/*
+ * The page is as high as the window, so that the chat scrolls in its own area while the prompt and
+ * Stop stay in view. Around it are the top bar (49px), the bar of the breadcrumbs (42px), the
+ * footer (35px) and the padding of the content (52px). In a low window the page scrolls, and the
+ * container still fits between the breadcrumbs and the end of the window.
+ */
+.bedrock-playground {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: calc(100vh - 49px - 42px - 35px - 52px);
+  container-type: inline-size;
+}
+
+.bedrock-playground__container {
+  flex: 1 0 min(600px, 100vh - 49px - 42px - 16px);
+  height: 0;
+}
+
+/* The container gives its content the free height, but never less than the content asks for */
+.bedrock-playground__layout {
+  display: flex;
+  flex-direction: column;
+  height: 0;
+  min-height: 100%;
+}
+
 /* The mode bar spans the container, with the console's divider under it */
 .bedrock-playground__mode-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   align-items: center;
   margin: 0 -20px 16px;
@@ -69,7 +97,7 @@
 }
 
 .bedrock-playground__mode-select {
-  width: 250px;
+  width: min(250px, 100%);
 }
 
 .bedrock-playground__control-bar {
@@ -84,6 +112,7 @@
   font-size: 16px;
   font-weight: 700;
   line-height: 20px;
+  overflow-wrap: anywhere;
   color: var(--playground-color-text-heading);
 }
 
@@ -93,17 +122,17 @@
 
 .bedrock-playground__metrics {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  overflow: hidden;
   border-radius: 16px;
   background: var(--playground-color-background-hover);
 }
 
+/* The divider of the first reading in a row lies outside the pill, which cuts it off */
 .bedrock-playground__metric {
+  margin-left: -1px;
   padding: 2px 12px;
-  white-space: nowrap;
-}
-
-.bedrock-playground__metric + .bedrock-playground__metric {
   border-left: 1px solid var(--playground-color-border);
 }
 
@@ -114,8 +143,11 @@
 
 .bedrock-playground__body {
   display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+  min-height: 0;
   padding-top: 16px;
 }
 
@@ -128,14 +160,27 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  min-height: 0;
+}
+
+.bedrock-playground__configurations {
+  overflow-y: auto;
 }
 
 /* The chat fills the container like the console's, with the hint at the bottom while empty */
 .bedrock-playground__chat {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  justify-content: flex-end;
-  min-height: 45vh;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Not justify-content: flex-end, which puts the start of a long chat out of reach */
+.bedrock-playground__chat-content {
+  margin-top: auto;
+  /* Icons reach out of their line; without room for that, a short chat shows a scroll bar */
+  padding-bottom: 4px;
 }
 
 .bedrock-playground__hint {
@@ -150,7 +195,9 @@
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  min-height: 45vh;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   margin-bottom: 16px;
 }
 
@@ -158,6 +205,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .bedrock-playground__compared > section + section {
@@ -167,9 +215,13 @@
 }
 
 /* From the top, so that the same prompt starts at the same height in every column */
-.bedrock-playground__compared .bedrock-playground__chat {
-  justify-content: flex-start;
-  min-height: 0;
+.bedrock-playground__compared .bedrock-playground__chat-content {
+  margin-top: 0;
+}
+
+/* The configurations stand above the chat there, so the two share the height of the column */
+.bedrock-playground__compared .bedrock-playground__body:has(.bedrock-playground__configurations) {
+  grid-template-rows: minmax(0, 3fr) minmax(80px, 1fr);
 }
 
 .bedrock-playground__no-model {
@@ -180,13 +232,15 @@
   text-align: center;
 }
 
-@media (max-width: 688px) {
+/* Too narrow for columns: the models stand below each other and scroll together */
+@container (max-width: 660px) {
   .bedrock-playground__compared {
-    grid-auto-flow: row;
-    gap: 20px;
+    display: block;
+    overflow-y: auto;
   }
 
   .bedrock-playground__compared > section + section {
+    margin-top: 20px;
     margin-left: 0;
     padding-top: 20px;
     padding-left: 0;
@@ -194,7 +248,18 @@
     border-left: 0;
   }
 
+  .bedrock-playground__compared .bedrock-playground__chat {
+    flex: none;
+    height: 240px;
+  }
+
+  .bedrock-playground__compared .bedrock-playground__body:has(.bedrock-playground__configurations) {
+    grid-template-rows: auto auto;
+  }
+
   .bedrock-playground__body--with-configurations {
+    grid-template-rows: minmax(320px, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
   }
 }
