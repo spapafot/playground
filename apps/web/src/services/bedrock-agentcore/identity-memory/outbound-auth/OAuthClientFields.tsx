@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -6,15 +7,17 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import type { OAuthVendor } from '../identity-memory-types';
+import type { OAuthClient } from '../identity-memory-types';
 import {
   CLIENT_SECRET_DESCRIPTION,
   DISCOVERY_URL_PLACEHOLDER,
   type DiscoveryType,
+  formatOtherSettings,
+  keepsClientSecret,
   NAME_CONSTRAINT,
   type OAuthClientFormErrors,
   type OAuthClientFormValues,
-  VENDOR_OPTIONS,
+  vendorOptions,
 } from './oauth-client-form';
 
 interface OAuthClientFieldsProps {
@@ -22,8 +25,8 @@ interface OAuthClientFieldsProps {
   /** Shown once the form was submitted. */
   errors: OAuthClientFormErrors | null;
   onChange: (changes: Partial<OAuthClientFormValues>) => void;
-  /** The edit form shows the name but cannot change it. */
-  isNameReadOnly?: boolean;
+  /** On the edit form: the client that it changes. It keeps its name. */
+  storedClient?: OAuthClient;
 }
 
 function optionalLabel(label: string) {
@@ -34,14 +37,29 @@ function optionalLabel(label: string) {
   );
 }
 
+function secretDescription(
+  storedClient: OAuthClient | undefined,
+  values: OAuthClientFormValues,
+): string {
+  if (!storedClient || !keepsClientSecret(storedClient, values)) return CLIENT_SECRET_DESCRIPTION;
+  if (storedClient.clientSecretSource !== 'EXTERNAL') {
+    return 'This client signs in without a client secret. Leave this empty to keep it so.';
+  }
+  return `You keep this secret in ${storedClient.clientSecretArn}. Leave this empty to go on using it. A secret that you enter here is stored by AgentCore instead.`;
+}
+
 /** Built without a capture: the containers of the Add and Edit OAuth client forms. */
 export function OAuthClientFields({
   values,
   errors,
   onChange,
-  isNameReadOnly = false,
+  storedClient,
 }: OAuthClientFieldsProps) {
-  const selectedVendor = VENDOR_OPTIONS.find((option) => option.value === values.vendor) ?? null;
+  const isNameReadOnly = storedClient !== undefined;
+  const providerOptions = vendorOptions(storedClient?.vendor ?? null);
+  const selectedVendor = providerOptions.find((option) => option.value === values.vendor) ?? null;
+  const keptSettings =
+    storedClient?.vendor === values.vendor ? (storedClient?.otherSettings ?? []) : [];
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">OAuth client details</Header>}>
@@ -63,9 +81,9 @@ export function OAuthClientFields({
           <FormField label="Provider" description="The identity provider the client signs in to.">
             <Select
               selectedOption={selectedVendor}
-              options={VENDOR_OPTIONS}
+              options={providerOptions}
               onChange={({ detail }) =>
-                onChange({ vendor: (detail.selectedOption.value ?? 'GoogleOauth2') as OAuthVendor })
+                onChange({ vendor: detail.selectedOption.value ?? values.vendor })
               }
             />
           </FormField>
@@ -92,7 +110,7 @@ export function OAuthClientFields({
           </FormField>
           <FormField
             label="Client secret"
-            description={CLIENT_SECRET_DESCRIPTION}
+            description={secretDescription(storedClient, values)}
             errorText={errors?.clientSecret}
           >
             <Input
@@ -186,6 +204,12 @@ export function OAuthClientFields({
                   />
                 </FormField>
               </SpaceBetween>
+            )}
+            {keptSettings.length > 0 && (
+              <Alert type="info">
+                This client also has settings that this form cannot change:{' '}
+                {formatOtherSettings(keptSettings)}. Saving keeps them.
+              </Alert>
             )}
           </SpaceBetween>
         </Container>

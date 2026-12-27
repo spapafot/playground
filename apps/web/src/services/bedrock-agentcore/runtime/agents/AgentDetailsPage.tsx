@@ -3,7 +3,9 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
@@ -14,25 +16,32 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { EmptyState } from '../../../../components/EmptyState';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
-import { formatDurationWithUnit } from '../../../../utils/duration';
 import { formatDateTime } from '../../../../utils/format';
+import { capacityProviderId } from '../../capacity-providers/capacity-format';
+import { capacityPaths } from '../../capacity-providers/capacity-paths';
+import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { ResourceTags } from '../../components/ResourceTags';
+import { formatList } from '../../components/value-lists';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { RuntimeStatus } from '../components/RuntimeStatus';
 import { VersionSelect } from '../components/VersionSelect';
-import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
+import {
+  formatCodeRuntime,
+  formatNetworkMode,
+  formatSeconds,
+  formatServerProtocol,
+} from '../runtime-format';
 import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
 import { useAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
+import { codeUri } from './agent-source';
 import { DeleteAgentModal } from './DeleteAgentModal';
 import { EndpointsTable } from './EndpointsTable';
 
 function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
-}
-
-function formatSeconds(seconds: number | null): string {
-  return seconds === null ? EMPTY_VALUE : formatDurationWithUnit(seconds).toLowerCase();
 }
 
 function AgentDetails({
@@ -52,6 +61,7 @@ function AgentDetails({
           actions={
             <VersionSelect
               ariaLabel="Version"
+              agentRuntimeId={runtime.id}
               value={runtime.version}
               latestVersion={latestVersion}
               onChange={onVersionChange}
@@ -87,23 +97,60 @@ function AgentDetails({
   );
 }
 
+function sourceItems({ code, containerUri }: AgentRuntime): KeyValuePairsProps.Item[] {
+  if (!code) {
+    return [{ label: 'Container image URI', value: copyable('Container image URI', containerUri) }];
+  }
+  return [
+    { label: 'Code', value: copyable('S3 URI of the code', codeUri(code)) },
+    ...(code.versionId ? [{ label: 'Object version', value: code.versionId }] : []),
+    { label: 'Runtime', value: formatCodeRuntime(code.runtime) },
+    { label: 'Entry point', value: code.entryPoint.join(' ') || EMPTY_VALUE },
+  ];
+}
+
+function networkItems({ networkMode, vpc }: AgentRuntime): KeyValuePairsProps.Item[] {
+  return [
+    { label: 'Network mode', value: formatNetworkMode(networkMode) },
+    ...(vpc
+      ? [
+          { label: 'Subnets', value: formatList(vpc.subnetIds) },
+          { label: 'Security groups', value: formatList(vpc.securityGroupIds) },
+        ]
+      : []),
+  ];
+}
+
+function capacityProviderItem(arn: string): KeyValuePairsProps.Item {
+  const id = capacityProviderId(arn);
+  return {
+    label: 'Capacity provider',
+    value: <RouterLink href={capacityPaths.provider(id)}>{id}</RouterLink>,
+  };
+}
+
 function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
   return (
     <Container header={<Header variant="h2">Runtime configuration</Header>}>
       <KeyValuePairs
         columns={3}
         items={[
-          {
-            label: 'Container image URI',
-            value: copyable('Container image URI', runtime.containerUri),
-          },
-          { label: 'Network mode', value: formatNetworkMode(runtime.networkMode) },
+          ...sourceItems(runtime),
+          ...networkItems(runtime),
           { label: 'Server protocol', value: formatServerProtocol(runtime.serverProtocol) },
           {
             label: 'Idle session timeout',
             value: formatSeconds(runtime.idleSessionTimeoutSeconds),
           },
           { label: 'Maximum lifetime', value: formatSeconds(runtime.maxLifetimeSeconds) },
+          ...(runtime.capacityProviderArn
+            ? [capacityProviderItem(runtime.capacityProviderArn)]
+            : []),
+          {
+            label: 'Inbound Auth',
+            value: formatAuthorizer(runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM'),
+          },
+          ...(runtime.jwt ? jwtAuthorizerItems(runtime.jwt) : []),
         ]}
       />
     </Container>
@@ -137,10 +184,7 @@ function EnvironmentVariables({ runtime }: { runtime: AgentRuntime }) {
   );
 }
 
-/**
- * Built without a capture. ListAgentRuntimeVersions is a stub, so the version select offers 1
- * to the latest version and reads the chosen one with GetAgentRuntime.
- */
+/** Built without a capture. An older version is read once it is chosen. */
 export function AgentDetailsPage() {
   const { agentRuntimeId = '' } = useParams();
   const [searchParams] = useSearchParams();
@@ -224,6 +268,7 @@ export function AgentDetailsPage() {
         )}
         {renderVersion()}
         <EndpointsTable agentRuntimeId={runtime.id} latestVersion={latestVersion} />
+        <ResourceTags arn={runtime.arn} resourceType="agent" />
       </SpaceBetween>
     );
   }
@@ -241,11 +286,17 @@ export function AgentDetailsPage() {
                   Delete
                 </Button>
                 <Button
-                  variant="primary"
                   disabled={isGoing}
                   onClick={() => navigate(runtimePaths.updateAgent(runtime.id))}
                 >
                   Update agent
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={isGoing}
+                  onClick={() => navigate(runtimePaths.testAgent(runtime.id))}
+                >
+                  Test agent
                 </Button>
               </SpaceBetween>
             )

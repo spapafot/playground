@@ -39,8 +39,12 @@ export const API = {
   synchronize: (gatewayId: string) => API_BASE_PATH + toolsApiPaths.synchronize(gatewayId),
   bundles: API_BASE_PATH + toolsApiPaths.bundles,
   bundle: (id: string) => API_BASE_PATH + toolsApiPaths.bundle(id),
+  bundleVersions: (id: string) => API_BASE_PATH + toolsApiPaths.bundleVersions(id),
   bundleVersion: (id: string, versionId: string) =>
     API_BASE_PATH + toolsApiPaths.bundleVersion(id, versionId),
+  /** The tags of any AgentCore resource. */
+  readTags: (arn: string) =>
+    `${API_BASE_PATH}/bedrock-agentcore/tags?${new URLSearchParams({ arn }).toString()}`,
   serviceRoles: `${API_BASE_PATH}/bedrock-agentcore/service-roles`,
   s3Buckets: `${API_BASE_PATH}/bedrock-agentcore/s3-buckets`,
 };
@@ -122,6 +126,7 @@ export function gateway(overrides: Partial<Gateway> = {}): Gateway {
     statusReasons: [],
     roleArn: ROLE_ARN,
     jwt: null,
+    policyEngine: null,
     ...overrides,
   };
 }
@@ -163,6 +168,7 @@ export function lambdaTarget(overrides: Partial<Target> = {}): Target {
     outboundAuth: [
       {
         type: 'GATEWAY_IAM_ROLE',
+        iamService: null,
         providerArn: null,
         scopes: [],
         grantType: null,
@@ -185,7 +191,7 @@ export function bundle(overrides: Partial<ConfigurationBundle> = {}): Configurat
     description: null,
     createdAt: CREATED_AT,
     versionId: VERSION_ID,
-    components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+    components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
     updatedAt: CREATED_AT,
     lineage: {
       branchName: 'mainline',

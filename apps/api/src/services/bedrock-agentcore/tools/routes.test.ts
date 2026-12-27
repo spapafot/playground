@@ -14,12 +14,15 @@ import {
   GetConfigurationBundleVersionCommand,
   GetGatewayCommand,
   GetGatewayTargetCommand,
+  GetPolicyEngineCommand,
   ListBrowsersCommand,
   ListConfigurationBundlesCommand,
+  ListConfigurationBundleVersionsCommand,
   ListGatewayTargetsCommand,
   ResourceNotFoundException,
   SynchronizeGatewayTargetsCommand,
   type ToolDefinition,
+  UpdateConfigurationBundleCommand,
   UpdateGatewayCommand,
   ValidationException,
 } from '@aws-sdk/client-bedrock-agentcore-control';
@@ -140,6 +143,7 @@ describe('AgentCore tools routes', () => {
         name: 'lc_agentcore_tools_browser',
         executionRoleArn: ROLE_ARN,
         recordingS3Uri: 's3://lc-recordings/sessions/',
+        tags: { team: 'support' },
       });
 
       // Assert
@@ -149,6 +153,7 @@ describe('AgentCore tools routes', () => {
         executionRoleArn: ROLE_ARN,
         networkConfiguration: { networkMode: 'PUBLIC' },
         recording: { enabled: true, s3Location: { bucket: 'lc-recordings', prefix: 'sessions/' } },
+        tags: { team: 'support' },
       });
       expect(response.body).toMatchObject({
         browser: {
@@ -206,7 +211,7 @@ describe('AgentCore tools routes', () => {
   });
 
   describe('browser profiles and the code interpreter', () => {
-    it('should create a profile and answer 201 with it', async () => {
+    it('should create a profile, answer 201 with it and read it again', async () => {
       // Arrange
       controlMock
         .on(CreateBrowserProfileCommand)
@@ -225,10 +230,21 @@ describe('AgentCore tools routes', () => {
       const response = await callRoute(routes, '/browser-profiles', 'POST', {
         name: 'lc_agentcore_tools_profile',
         description: 'Signed in',
+        tags: {},
       });
+      const read = await callRoute(
+        routes,
+        '/browser-profiles/lc_agentcore_tools_profile-a1b2c3d4e5',
+      );
 
       // Assert
       expect(response.status).toBe(201);
+      // The service refuses an empty map of tags
+      expect(controlMock.commandCalls(CreateBrowserProfileCommand)[0]?.args[0].input).toEqual({
+        name: 'lc_agentcore_tools_profile',
+        description: 'Signed in',
+      });
+      expect(read.body).toEqual(response.body);
       expect(response.body).toEqual({
         browserProfile: {
           id: 'lc_agentcore_tools_profile-a1b2c3d4e5',
@@ -291,7 +307,7 @@ describe('AgentCore tools routes', () => {
       expect(response.body).toMatchObject({ gateway: { id: GATEWAY_ID, status: 'CREATING' } });
     });
 
-    it('should send the JWT authorizer and refuse one without audiences or clients', async () => {
+    it('should send the JWT authorizer and refuse one that limits nothing', async () => {
       // Arrange
       controlMock.on(CreateGatewayCommand).resolves({ gatewayId: GATEWAY_ID });
       controlMock.on(GetGatewayCommand).resolves(
@@ -331,33 +347,220 @@ describe('AgentCore tools routes', () => {
       });
       expect(created.body).toMatchObject({
         gateway: {
-          jwt: { discoveryUrl: DISCOVERY_URL, allowedAudiences: [], allowedClients: ['client-1'] },
+          jwt: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudiences: [],
+            allowedClients: ['client-1'],
+            allowedScopes: [],
+            customClaims: [],
+            advertisedScopeMapping: {},
+          },
         },
       });
     });
 
-    it('should update a gateway with its current name and the full set', async () => {
-      // Arrange
-      controlMock.on(GetGatewayCommand).resolves(gatewayResponse());
-      controlMock.on(UpdateGatewayCommand).resolves({ gatewayId: GATEWAY_ID, status: 'UPDATING' });
+    describe('when an edited gateway is saved', () => {
+      const gatewayPath = `/gateways/${GATEWAY_ID}`;
+      /** Settings that the edit form does not have. */
+      const OTHER_SETTINGS = {
+        protocolConfiguration: { mcp: { instructions: 'be kind', searchType: 'SEMANTIC' } },
+        kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000',
+        policyEngineConfiguration: { arn: `${ACCOUNT_ARN}:policy-engine/lc`, mode: 'ENFORCE' },
+        exceptionLevel: 'DEBUG',
+      };
+      const STORED_CLAIM = {
+        inboundTokenClaimName: 'team',
+        inboundTokenClaimValueType: 'STRING',
+        authorizingClaimMatchValue: {
+          claimMatchValue: { matchValueString: 'support' },
+          claimMatchOperator: 'EQUALS',
+        },
+      };
+      const STORED_AUTHORIZER = {
+        customJWTAuthorizer: {
+          discoveryUrl: DISCOVERY_URL,
+          allowedClients: ['client-1'],
+          customClaims: [STORED_CLAIM],
+        },
+      };
+      const JWT_GATEWAY = gatewayResponse({
+        ...OTHER_SETTINGS,
+        description: 'Tools',
+        authorizerType: 'CUSTOM_JWT',
+        authorizerConfiguration: STORED_AUTHORIZER,
+        webAclArn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/lc/1',
+        workloadIdentityDetails: { workloadIdentityArn: `${ACCOUNT_ARN}:workload-identity/lc` },
+      });
+      const LOADED = {
+        authorizerType: 'CUSTOM_JWT',
+        jwt: {
+          discoveryUrl: DISCOVERY_URL,
+          allowedAudiences: [],
+          allowedClients: ['client-1'],
+          allowedScopes: [],
+          customClaims: [
+            { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
+          ],
+          advertisedScopeMapping: {},
+        },
+      };
+      const authorizer = {
+        type: 'CUSTOM_JWT',
+        discoveryUrl: DISCOVERY_URL,
+        allowedClients: ['client-2'],
+        allowedScopes: ['read'],
+      };
 
-      // Act
-      const response = await callRoute(routes, `/gateways/${GATEWAY_ID}`, 'PUT', {
-        description: 'Updated',
-        roleArn: ROLE_ARN,
-        authorizer: { type: 'AWS_IAM' },
+      beforeEach(() => {
+        controlMock.on(GetGatewayCommand).resolves(JWT_GATEWAY);
+        controlMock.on(UpdateGatewayCommand).resolves({ gatewayId: GATEWAY_ID });
       });
 
-      // Assert
-      expect(response.status).toBe(200);
-      expect(controlMock.commandCalls(UpdateGatewayCommand)[0]?.args[0].input).toEqual({
-        gatewayIdentifier: GATEWAY_ID,
-        name: 'lc-agentcore-tools-gw',
-        description: 'Updated',
-        roleArn: ROLE_ARN,
-        protocolType: 'MCP',
-        authorizerType: 'AWS_IAM',
-        authorizerConfiguration: undefined,
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateGatewayCommand)[0]?.args[0].input;
+      }
+
+      it('should change the description and keep every other setting', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', { description: 'Updated' });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toEqual({
+          ...OTHER_SETTINGS,
+          gatewayIdentifier: GATEWAY_ID,
+          name: 'lc-agentcore-tools-gw',
+          description: 'Updated',
+          roleArn: ROLE_ARN,
+          protocolType: 'MCP',
+          authorizerType: 'CUSTOM_JWT',
+          authorizerConfiguration: STORED_AUTHORIZER,
+        });
+      });
+
+      it('should remove an emptied description', async () => {
+        // Act
+        await callRoute(routes, gatewayPath, 'PATCH', { description: '' });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({ description: undefined, ...OTHER_SETTINGS });
+      });
+
+      it('should change the JWT fields and keep the claims that the form does not have', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer,
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.authorizerConfiguration).toEqual({
+          customJWTAuthorizer: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudience: undefined,
+            allowedClients: ['client-2'],
+            allowedScopes: ['read'],
+            customClaims: [STORED_CLAIM],
+          },
+        });
+      });
+
+      it('should put back the claims of the form when JWT was switched off elsewhere', async () => {
+        // Arrange
+        controlMock.on(GetGatewayCommand).resolves(gatewayResponse({ authorizerType: 'AWS_IAM' }));
+        const groups = {
+          name: 'groups',
+          valueType: 'STRING_ARRAY',
+          operator: 'CONTAINS_ANY',
+          values: ['admins', 'support'],
+        };
+
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer: {
+            ...authorizer,
+            customClaims: [...LOADED.jwt.customClaims, groups],
+            advertisedScopeMapping: { read: 'orders/read' },
+          },
+          loaded: { authorizerType: 'AWS_IAM', jwt: null },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.authorizerConfiguration).toEqual({
+          customJWTAuthorizer: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudience: undefined,
+            allowedClients: ['client-2'],
+            allowedScopes: ['read'],
+            customClaims: [
+              STORED_CLAIM,
+              {
+                inboundTokenClaimName: 'groups',
+                inboundTokenClaimValueType: 'STRING_ARRAY',
+                authorizingClaimMatchValue: {
+                  claimMatchValue: { matchValueStringList: ['admins', 'support'] },
+                  claimMatchOperator: 'CONTAINS_ANY',
+                },
+              },
+            ],
+            advertisedScopeMapping: { read: 'orders/read' },
+          },
+        });
+      });
+
+      it('should refuse a policy engine that is gone, but not a change next to a stored one', async () => {
+        // Arrange
+        controlMock.on(GetPolicyEngineCommand).rejects(notFound('Policy engine not found'));
+        const { arn, mode } = OTHER_SETTINGS.policyEngineConfiguration;
+        const loaded = { policyEngine: { arn, mode } };
+
+        // Act
+        const refused = await callRoute(routes, gatewayPath, 'PATCH', {
+          policyEngine: { arn: `${arn}_gone-abcdefghij`, mode },
+          loaded,
+        });
+        const updatesAfterRefusal = controlMock.commandCalls(UpdateGatewayCommand).length;
+        const renamed = await callRoute(routes, gatewayPath, 'PATCH', { description: 'Updated' });
+        const removed = await callRoute(routes, gatewayPath, 'PATCH', {
+          policyEngine: null,
+          loaded,
+        });
+
+        // Assert
+        const message =
+          'Policy engine lc_gone-abcdefghij does not exist any more. Nothing was saved.';
+        expect(refused).toMatchObject({ status: 400, body: { error: { message } } });
+        expect(updatesAfterRefusal).toBe(0);
+        expect([renamed.status, removed.status]).toEqual([200, 200]);
+      });
+
+      it('should drop the JWT configuration when the gateway goes back to IAM', async () => {
+        // Act
+        await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer: { type: 'AWS_IAM' },
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          authorizerType: 'AWS_IAM',
+          authorizerConfiguration: undefined,
+        });
+      });
+
+      it('should answer 409 when the authorization was changed since the page opened', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer,
+          loaded: { ...LOADED, jwt: { ...LOADED.jwt, allowedClients: ['client-0'] } },
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(controlMock.commandCalls(UpdateGatewayCommand)).toHaveLength(0);
       });
     });
 
@@ -568,7 +771,8 @@ describe('AgentCore tools routes', () => {
       const response = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
         commitMessage: 'First',
-        components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+        components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
+        tags: { team: 'support' },
       });
 
       // Assert
@@ -577,6 +781,7 @@ describe('AgentCore tools routes', () => {
         bundleName: 'lc_agentcore_tools_bundle',
         commitMessage: 'First',
         components: { [COMPONENT_ID]: { configuration: { model: 'fast' } } },
+        tags: { team: 'support' },
       });
       expect(response.body).toEqual({
         configurationBundle: {
@@ -586,7 +791,7 @@ describe('AgentCore tools routes', () => {
           description: null,
           createdAt: CREATED_AT.toISOString(),
           versionId: VERSION_ID,
-          components: [{ id: COMPONENT_ID, configuration: { model: 'fast' } }],
+          components: [{ id: COMPONENT_ID, configuration: '{"model":"fast"}' }],
           updatedAt: CREATED_AT.toISOString(),
           lineage: {
             branchName: 'mainline',
@@ -599,7 +804,7 @@ describe('AgentCore tools routes', () => {
       });
     });
 
-    it('should refuse a bundle without components or with one identifier twice', async () => {
+    it('should refuse a bundle without components, with one twice or without an object', async () => {
       // Act
       const empty = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
@@ -608,14 +813,127 @@ describe('AgentCore tools routes', () => {
       const twice = await callRoute(routes, '/configuration-bundles', 'POST', {
         name: 'lc_agentcore_tools_bundle',
         components: [
-          { id: COMPONENT_ID, configuration: {} },
-          { id: COMPONENT_ID, configuration: {} },
+          { id: COMPONENT_ID, configuration: '{}' },
+          { id: COMPONENT_ID, configuration: '{}' },
         ],
+      });
+      const list = await callRoute(routes, '/configuration-bundles', 'POST', {
+        name: 'lc_agentcore_tools_bundle',
+        components: [{ id: COMPONENT_ID, configuration: '[1]' }],
       });
 
       // Assert
       expect(empty.status).toBe(400);
       expect(twice.status).toBe(400);
+      expect(list.status).toBe(400);
+    });
+
+    describe('when an edited bundle is saved', () => {
+      const OTHER_ID = `${ACCOUNT_ARN}:gateway/lc-other`;
+      const BIG_NUMBER = 12345678901234567890n;
+      const path = `/configuration-bundles/${BUNDLE_ID}`;
+
+      beforeEach(() => {
+        controlMock.on(GetConfigurationBundleCommand).resolves({
+          bundleId: BUNDLE_ID,
+          bundleArn: `${ACCOUNT_ARN}:configuration-bundle/${BUNDLE_ID}`,
+          bundleName: 'lc_agentcore_tools_bundle',
+          versionId: VERSION_ID,
+          components: {
+            [COMPONENT_ID]: { configuration: { model: 'fast' } },
+            // The type of a document has no BigInt, but this is how the SDK reads such a number
+            [OTHER_ID]: { configuration: { id: BIG_NUMBER as unknown as number } },
+          },
+          createdAt: CREATED_AT,
+          updatedAt: CREATED_AT,
+          lineageMetadata: { branchName: 'mainline' },
+        });
+        controlMock.on(UpdateConfigurationBundleCommand).resolves({});
+      });
+
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateConfigurationBundleCommand)[0]?.args[0].input;
+      }
+
+      it('should change one component and send the others as they were read', async () => {
+        const { status, body } = await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Slower',
+          components: {
+            set: [{ id: COMPONENT_ID, configuration: `{"model":"slow","id":${BIG_NUMBER}}` }],
+            remove: [],
+          },
+          loaded: { versionId: VERSION_ID },
+        });
+        expect(status).toBe(200);
+        expect(sentUpdate()).toEqual({
+          bundleId: BUNDLE_ID,
+          commitMessage: 'Slower',
+          components: {
+            [COMPONENT_ID]: { configuration: { model: 'slow', id: BIG_NUMBER } },
+            [OTHER_ID]: { configuration: { id: BIG_NUMBER } },
+          },
+          parentVersionIds: [VERSION_ID],
+          branchName: 'mainline',
+        });
+        expect(body).toMatchObject({
+          configurationBundle: {
+            components: [
+              { id: COMPONENT_ID },
+              { id: OTHER_ID, configuration: '{"id":12345678901234567890}' },
+            ],
+          },
+        });
+      });
+
+      it('should remove a component and keep the rest', async () => {
+        await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Remove',
+          components: { set: [], remove: [OTHER_ID] },
+        });
+        expect(sentUpdate()?.components).toEqual({
+          [COMPONENT_ID]: { configuration: { model: 'fast' } },
+        });
+      });
+
+      it('should answer 409 when there is a newer version than the opened one', async () => {
+        const { status, body } = await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Rename',
+          name: 'lc_other_name',
+          loaded: { versionId: '066e75c3-6e1e-494a-afc0-e4529baeecc2' },
+        });
+        expect(status).toBe(409);
+        expect(body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should list the versions with their commit messages', async () => {
+        controlMock.on(ListConfigurationBundleVersionsCommand).resolves({
+          versions: [
+            {
+              bundleArn: `${ACCOUNT_ARN}:configuration-bundle/${BUNDLE_ID}`,
+              bundleId: BUNDLE_ID,
+              versionId: VERSION_ID,
+              versionCreatedAt: CREATED_AT,
+              lineageMetadata: { branchName: 'mainline', commitMessage: 'First' },
+            },
+          ],
+        });
+        expect((await callRoute(routes, `${path}/versions`)).body).toEqual({
+          versions: [
+            {
+              versionId: VERSION_ID,
+              versionCreatedAt: CREATED_AT.toISOString(),
+              lineage: {
+                branchName: 'mainline',
+                commitMessage: 'First',
+                parentVersionIds: [],
+                createdByName: null,
+                createdByArn: null,
+              },
+            },
+          ],
+        });
+      });
     });
 
     it('should list bundles and read a version', async () => {

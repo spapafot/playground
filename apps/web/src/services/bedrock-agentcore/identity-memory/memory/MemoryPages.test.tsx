@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { API, createMemory, MEMORY_ID, SEMANTIC_NAMESPACE } from '../identity-memory-test-data';
 
@@ -41,6 +42,24 @@ describe('Memory', () => {
       expect(row.getByText('30')).toBeInTheDocument();
       expect(row.getByText('Team memory')).toBeInTheDocument();
       expect(screen.queryByRole('columnheader', { name: 'Events created' })).toBeNull();
+    });
+
+    it('should turn the actions on when the memory selected while it changed is active', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let status = 'CREATING';
+      mockApi({ [API.memories]: () => ({ body: { memories: [createMemory({ status })] } }) });
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('radio', { name: `Select ${MEMORY_ID}` }));
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+
+      // Act
+      status = 'ACTIVE';
+      await user.click(screen.getByRole('button', { name: 'Refresh memories' }));
+
+      // Assert
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled());
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
     });
 
     it('should delete the selected memory after the typed confirmation', async () => {
@@ -188,7 +207,13 @@ describe('Memory', () => {
           addStrategies: [
             { type: 'SEMANTIC', name: 'SemanticMemory2', namespaces: [SEMANTIC_NAMESPACE] },
           ],
-          modifyStrategies: [{ id: 'Semantic-bghfccas0a', namespaces: ['/facts/{actorId}'] }],
+          modifyStrategies: [
+            {
+              id: 'Semantic-bghfccas0a',
+              namespaces: ['/facts/{actorId}'],
+              loaded: { description: null, namespaces: [SEMANTIC_NAMESPACE] },
+            },
+          ],
           deleteStrategyIds: ['UserPref-nm8w4odqoi'],
         },
       ]);
@@ -207,6 +232,71 @@ describe('Memory', () => {
       // Assert
       expect(screen.getByText('A description can be changed but not removed.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'PATCH', API.memory(MEMORY_ID))).toHaveLength(0);
+    });
+
+    it('should send nothing when nothing was changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ [API.memory(MEMORY_ID)]: { body: { memory: createMemory() } } });
+      renderApp(`${PAGE}/${MEMORY_ID}/edit`);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { name: 'Memory details' })).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.memory(MEMORY_ID))).toHaveLength(0);
+    });
+
+    it('should name the strategies that the form cannot change', async () => {
+      // Arrange
+      const [semantic] = createMemory().strategies;
+      const strategies = [{ ...semantic!, name: 'EpisodesOfTheTeam', type: 'EPISODIC' }];
+      mockApi({ [API.memory(MEMORY_ID)]: { body: { memory: createMemory({ strategies }) } } });
+
+      // Act
+      renderApp(`${PAGE}/${MEMORY_ID}/edit`);
+
+      // Assert
+      expect(await screen.findByText(/EpisodesOfTheTeam. Saving keeps them/)).toBeVisible();
+    });
+
+    it('should add a changed strategy again after it was deleted elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const before = createMemory();
+      const after = createMemory({ strategies: before.strategies.slice(1) });
+      const fetchMock = mockApi(
+        changedElsewhere({
+          read: `GET ${API.memory(MEMORY_ID)}`,
+          save: `PATCH ${API.memory(MEMORY_ID)}`,
+          before: { memory: before },
+          after: { memory: after },
+          saved: { status: 200, body: { memory: after } },
+        }),
+      );
+      renderApp(`${PAGE}/${MEMORY_ID}/edit`);
+      const [namespace] = await screen.findAllByRole('textbox', { name: 'Namespace' });
+      fireEvent.change(namespace as HTMLElement, { target: { value: '/facts/{actorId}' } });
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Event expiration in days' }), {
+        target: { value: '60' },
+      });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(
+        await screen.findByText('The memory changed since you opened this page'),
+      ).toBeVisible();
+      const name = before.strategies[0]?.name ?? '';
+      expect(screen.getByText(`Strategy ${name}: none`)).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Memory lc_memory is being updated.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.memory(MEMORY_ID)).at(-1)).toMatchObject({
+        eventExpiryDays: 60,
+        addStrategies: [{ type: 'SEMANTIC', name, namespaces: ['/facts/{actorId}'] }],
+      });
     });
   });
 });

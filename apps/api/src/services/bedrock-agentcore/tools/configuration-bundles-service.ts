@@ -1,6 +1,7 @@
 import {
   type ComponentConfiguration,
   type ConfigurationBundleSummary,
+  type ConfigurationBundleVersionSummary,
   CreateConfigurationBundleCommand,
   DeleteConfigurationBundleCommand,
   GetConfigurationBundleCommand,
@@ -8,15 +9,21 @@ import {
   GetConfigurationBundleVersionCommand,
   type GetConfigurationBundleVersionResponse,
   ListConfigurationBundlesCommand,
+  ListConfigurationBundleVersionsCommand,
+  UpdateConfigurationBundleCommand,
   type VersionLineageMetadata,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { fromJsonText, toJsonText } from '../shared/exact-json.js';
+import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 import { toIsoString, withQuotedBundleTimestamps } from './tools-format.js';
 
 export interface BundleComponentDto {
   /** The component identifier, an ARN such as a gateway's. */
   id: string;
-  configuration: unknown;
+  /** The JSON text, because a page cannot hold every number of it. */
+  configuration: string;
 }
 
 export interface ConfigurationBundleSummaryDto {
@@ -43,20 +50,21 @@ export interface ConfigurationBundleDto extends ConfigurationBundleSummaryDto {
   lineage: BundleLineageDto;
 }
 
-export interface ConfigurationBundleVersionDto {
-  bundleId: string;
+export interface BundleVersionSummaryDto {
   versionId: string;
-  components: BundleComponentDto[];
   versionCreatedAt: string | null;
   lineage: BundleLineageDto;
 }
 
-/** A component's configuration: a JSON document. */
-export type BundleConfiguration = NonNullable<ComponentConfiguration['configuration']>;
+export interface ConfigurationBundleVersionDto extends BundleVersionSummaryDto {
+  bundleId: string;
+  components: BundleComponentDto[];
+}
 
 export interface BundleComponentInput {
   id: string;
-  configuration: BundleConfiguration;
+  /** The text of a JSON object. */
+  configuration: string;
 }
 
 export interface CreateConfigurationBundleInput {
@@ -64,6 +72,17 @@ export interface CreateConfigurationBundleInput {
   description?: string;
   commitMessage?: string;
   components: BundleComponentInput[];
+  tags?: TagMap;
+}
+
+/** Only what the user changed; the other components stay as they are. */
+export interface UpdateConfigurationBundleInput {
+  name?: string;
+  description?: string;
+  commitMessage: string;
+  components?: { set: BundleComponentInput[]; remove: string[] };
+  /** The version that the page was opened with. Every change makes a new one. */
+  loaded?: { versionId: string | null };
 }
 
 function toComponentDtos(
@@ -71,7 +90,7 @@ function toComponentDtos(
 ): BundleComponentDto[] {
   return Object.entries(components ?? {}).map(([id, component]) => ({
     id,
-    configuration: component.configuration ?? null,
+    configuration: toJsonText(component.configuration ?? null),
   }));
 }
 
@@ -109,15 +128,23 @@ export function toConfigurationBundleDto(
   };
 }
 
+function toBundleVersionSummaryDto(
+  version: ConfigurationBundleVersionSummary | GetConfigurationBundleVersionResponse,
+): BundleVersionSummaryDto {
+  return {
+    versionId: version.versionId ?? '',
+    versionCreatedAt: toIsoString(version.versionCreatedAt),
+    lineage: toLineageDto(version.lineageMetadata),
+  };
+}
+
 export function toConfigurationBundleVersionDto(
   version: GetConfigurationBundleVersionResponse,
 ): ConfigurationBundleVersionDto {
   return {
+    ...toBundleVersionSummaryDto(version),
     bundleId: version.bundleId ?? '',
-    versionId: version.versionId ?? '',
     components: toComponentDtos(version.components),
-    versionCreatedAt: toIsoString(version.versionCreatedAt),
-    lineage: toLineageDto(version.lineageMetadata),
   };
 }
 
@@ -147,7 +174,23 @@ export async function getConfigurationBundle(
   return toConfigurationBundleDto(response);
 }
 
-/** ListConfigurationBundleVersions is a stub, so a version can only be read by its id. */
+/** The versions of every branch, the oldest first. */
+export async function listConfigurationBundleVersions(
+  context: AgentCoreContext,
+  id: string,
+): Promise<BundleVersionSummaryDto[]> {
+  const versions: BundleVersionSummaryDto[] = [];
+  let nextToken: string | undefined;
+  do {
+    const response = await context
+      .control()
+      .send(new ListConfigurationBundleVersionsCommand({ bundleId: id, nextToken }));
+    versions.push(...(response.versions ?? []).map(toBundleVersionSummaryDto));
+    nextToken = response.nextToken;
+  } while (nextToken);
+  return versions;
+}
+
 export async function getConfigurationBundleVersion(
   context: AgentCoreContext,
   id: string,
@@ -163,23 +206,58 @@ export async function getConfigurationBundleVersion(
   return toConfigurationBundleVersionDto(response);
 }
 
+function toComponents(
+  components: readonly BundleComponentInput[],
+): Record<string, ComponentConfiguration> {
+  return Object.fromEntries(
+    components.map(({ id, configuration }) => [
+      id,
+      { configuration: fromJsonText(configuration) as ComponentConfiguration['configuration'] },
+    ]),
+  );
+}
+
 export async function createConfigurationBundle(
   context: AgentCoreContext,
   input: CreateConfigurationBundleInput,
 ): Promise<ConfigurationBundleDto> {
-  const components: Record<string, ComponentConfiguration> = {};
-  for (const component of input.components) {
-    components[component.id] = { configuration: component.configuration };
-  }
   const response = await context.control().send(
     new CreateConfigurationBundleCommand({
       bundleName: input.name,
       description: input.description,
       commitMessage: input.commitMessage,
-      components,
+      components: toComponents(input.components),
+      tags: tagsOrNone(input.tags),
     }),
   );
   return getConfigurationBundle(context, response.bundleId ?? '');
+}
+
+/** A new version on the branch of the current one. It holds every component, changed or not. */
+export async function updateConfigurationBundle(
+  context: AgentCoreContext,
+  id: string,
+  input: UpdateConfigurationBundleInput,
+): Promise<ConfigurationBundleDto> {
+  const current = await context
+    .control()
+    .send(withQuotedBundleTimestamps(new GetConfigurationBundleCommand({ bundleId: id })));
+  const versionId = current.versionId ?? null;
+  assertLoadedState(`Configuration bundle ${current.bundleName}`, input.loaded, { versionId });
+  const removed = new Set(input.components?.remove);
+  const kept = Object.entries(current.components ?? {}).filter(([key]) => !removed.has(key));
+  await context.control().send(
+    new UpdateConfigurationBundleCommand({
+      bundleId: id,
+      bundleName: input.name,
+      description: input.description,
+      commitMessage: input.commitMessage,
+      components: { ...Object.fromEntries(kept), ...toComponents(input.components?.set ?? []) },
+      parentVersionIds: versionId ? [versionId] : [],
+      branchName: current.lineageMetadata?.branchName,
+    }),
+  );
+  return getConfigurationBundle(context, id);
 }
 
 export async function deleteConfigurationBundle(

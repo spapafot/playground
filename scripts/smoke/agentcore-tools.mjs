@@ -19,6 +19,7 @@ const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
+const EDITOR_SETTLE_MS = 500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const BROWSER_ID_IN_URL = /\/bedrock-agentcore\/browser\/([^/?]+)$/;
@@ -44,8 +45,11 @@ const hyphenPrefix = 'lc-agentcore-tools-smoke';
 const browserName = `${underscorePrefix}_${suffix}`;
 const profileName = `${underscorePrefix}_p_${suffix}`;
 const bundleName = `${underscorePrefix}_${suffix}`;
+const sessionName = `${hyphenPrefix}-${suffix}`;
 const gatewayName = `${hyphenPrefix}-${suffix}`;
 const lambdaTargetName = 'lc-agentcore-tools-lambda';
+/** The name before the target is edited. */
+const addedTargetName = 'lc-agentcore-tools-added';
 const mcpTargetName = 'lc-agentcore-tools-mcp';
 const functionName = `${hyphenPrefix}-${suffix}`;
 const gatewayRoleName = `${hyphenPrefix}-gw-${suffix}`;
@@ -187,6 +191,22 @@ async function prepareData() {
   functionArn = created.function.functionArn;
 }
 
+async function addTag(page) {
+  await page.getByRole('button', { name: 'Add new tag' }).click();
+  await page.getByPlaceholder('Enter key').fill('team');
+  await page.getByPlaceholder('Enter value').fill('support');
+}
+
+/** Changes the tag of addTag on a details page. */
+async function changeTag(page) {
+  await page.getByRole('row', { name: 'team support' }).waitFor();
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  await page.getByRole('dialog').getByPlaceholder('Enter value').fill('sales');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Tags updated.');
+  await page.getByRole('row', { name: 'team sales' }).waitFor();
+}
+
 async function browserPages(page) {
   log('Browser: built-in browser');
   await openPage(
@@ -207,6 +227,7 @@ async function browserPages(page) {
     .getByRole('textbox', { name: 'S3 location' })
     .fill(`s3://${recordingBucket}/sessions/`);
   await page.getByRole('textbox', { name: 'Service role name' }).fill(browserRoleName);
+  await addTag(page);
   await screenshot(page, 'browser-create');
   await page.getByRole('button', { name: 'Create browser', exact: true }).click();
   const browserId = await waitForResourcePage(page, BROWSER_ID_IN_URL);
@@ -214,7 +235,9 @@ async function browserPages(page) {
   await page.getByRole('heading', { level: 1, name: browserName }).waitFor();
   await page.getByText('Enabled', { exact: true }).waitFor();
   await page.getByText(`s3://${recordingBucket}/sessions/`).waitFor();
+  await page.getByRole('row', { name: 'team support' }).waitFor();
   await screenshot(page, 'browser-detail');
+  await browserSession(page);
 
   log(`Delete browser ${browserId}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -228,13 +251,64 @@ async function browserPages(page) {
   await page.getByRole('heading', { level: 1, name: 'Create profile' }).waitFor();
   await page.getByPlaceholder('Enter name').fill(profileName);
   await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await addTag(page);
   await page.getByRole('button', { name: 'Create profile', exact: true }).click();
   await expectFlash(page, `Profile ${profileName} created.`);
   await page.getByRole('radio', { name: `Select ${profileName}` }).check();
   await screenshot(page, 'profiles');
+  await page.getByRole('link', { name: profileName }).click();
+  await changeTag(page);
+  await screenshot(page, 'profile-detail');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${profileName}?`);
   await expectFlash(page, `Profile ${profileName} deleted.`);
+}
+
+async function fillCode(page, code) {
+  const editor = page.locator('.ace_editor').first();
+  await editor.click();
+  await page.keyboard.press('Control+A');
+  // Pasted text is not auto-closed or indented by the editor, typed text is
+  await page.keyboard.insertText(code);
+  // The code editor reports changes after a short delay
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
+}
+
+async function startSession(page) {
+  await page.getByRole('button', { name: 'Start session' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Start session' });
+  await dialog.getByLabel(/Session name/).fill(sessionName);
+  await dialog.getByRole('button', { name: 'Start session' }).click();
+  await expectFlash(page, /Session \S+ was started\./);
+}
+
+async function browserSession(page) {
+  await startSession(page);
+  const row = page.getByRole('row').filter({ hasText: sessionName });
+  await row.getByText('Ready').waitFor();
+  await row.getByRole('radio').click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await row.getByText('Terminated').waitFor();
+  await screenshot(page, 'browser-sessions');
+  log('A browser session was started and stopped');
+}
+
+/** Runs code twice in one session: the second run reads a variable of the first. */
+async function codeSession(page) {
+  await startSession(page);
+  await page.getByRole('heading', { level: 1, name: sessionName }).waitFor();
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await fillCode(page, 'answer = 41');
+  await run.click();
+  await page.getByText('The code printed nothing.').waitFor();
+  await fillCode(page, 'print("answer:", answer + 1)');
+  await run.click();
+  await page.getByLabel('Output', { exact: true }).getByText('answer: 42').waitFor();
+  await screenshot(page, 'code-session');
+  await page.getByRole('button', { name: 'Stop session' }).click();
+  await page.getByText('This session has ended').waitFor();
+  await screenshot(page, 'code-session-ended');
+  log('Code ran in a session of the code interpreter');
 }
 
 async function codeInterpreterPages(page) {
@@ -250,6 +324,7 @@ async function codeInterpreterPages(page) {
   await page.getByRole('heading', { level: 1, name: 'AgentCore Code Interpreter' }).waitFor();
   await page.getByText('Sandbox', { exact: true }).waitFor();
   await screenshot(page, 'code-interpreter-detail');
+  await codeSession(page);
 }
 
 async function gatewayPages(page) {
@@ -291,14 +366,28 @@ async function gatewayPages(page) {
   log('Add a Lambda target');
   await page.getByRole('button', { name: 'Add target' }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Add target' }).waitFor();
-  await page.getByPlaceholder('Enter target name').fill(lambdaTargetName);
+  await page.getByPlaceholder('Enter target name').fill(addedTargetName);
   await page
     .getByPlaceholder('arn:aws:lambda:us-east-1:<account>:function:<name>')
     .fill(functionArn);
   await screenshot(page, 'target-add-lambda');
   await page.getByRole('button', { name: 'Add target', exact: true }).click();
-  await expectFlash(page, `Target ${lambdaTargetName} added.`);
-  await page.getByRole('link', { name: lambdaTargetName, exact: true }).waitFor();
+  await expectFlash(page, `Target ${addedTargetName} added.`);
+  await page.getByRole('link', { name: addedTargetName, exact: true }).waitFor();
+
+  log('Edit the Lambda target: another name and description');
+  await page.getByRole('radio', { name: `Select ${addedTargetName}` }).check();
+  await page.getByRole('button', { name: 'Edit target' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit target' }).waitFor();
+  await page.getByPlaceholder('Enter target name').fill(lambdaTargetName);
+  await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await screenshot(page, 'target-edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Target ${lambdaTargetName} updated.`);
+  await page.getByRole('heading', { level: 1, name: lambdaTargetName }).waitFor();
+  await page.getByText('Playground smoke test').waitFor();
+  await page.getByText(functionArn).waitFor();
+  await page.getByRole('link', { name: gatewayName, exact: true }).click();
 
   log('Add an MCP server target (the emulator cannot reach it, so it ends Failed)');
   await page.getByRole('button', { name: 'Add target' }).first().click();
@@ -322,7 +411,7 @@ async function gatewayPages(page) {
   await page.getByRole('link', { name: gatewayName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
   await page.getByText('Failed', { exact: true }).first().waitFor();
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const guard = page.getByRole('dialog', { name: `Delete ${gatewayName}?` });
   await guard.getByText(/Delete the targets of this gateway first/).waitFor();
   await guard.getByRole('button', { name: 'Cancel' }).click();
@@ -335,12 +424,11 @@ async function gatewayPages(page) {
   await expectFlash(page, `Target ${lambdaTargetName} deleted.`);
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
   await page.getByRole('radio', { name: `Select ${mcpTargetName}` }).check();
-  // The second Delete is the targets table's; the first is the gateway's
-  await page.getByRole('button', { name: 'Delete', exact: true }).nth(1).click();
+  await page.getByRole('button', { name: 'Delete target' }).click();
   await confirmTypedDelete(page, `Delete ${mcpTargetName}?`);
   await expectFlash(page, `Target ${mcpTargetName} deleted.`);
   await page.getByText('No targets', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${gatewayName}?`);
   await expectFlash(page, `Gateway ${gatewayName} deleted.`);
   await page.waitForURL((url) => url.pathname === '/bedrock-agentcore/gateways');
@@ -358,6 +446,7 @@ async function bundlePages(page) {
   await page.getByPlaceholder('Enter name').fill(bundleName);
   await page.getByPlaceholder('Enter commit message').fill('First version');
   await page.getByRole('textbox', { name: 'Component identifier 1' }).fill(componentId);
+  await addTag(page);
   await screenshot(page, 'bundle-create');
   await page.getByRole('button', { name: 'Create configuration bundle', exact: true }).click();
   const bundleId = await waitForResourcePage(page, BUNDLE_ID_IN_URL);
@@ -365,7 +454,26 @@ async function bundlePages(page) {
   await page.getByRole('heading', { level: 1, name: bundleName }).waitFor();
   await page.getByText('First version', { exact: true }).waitFor();
   await page.getByText(componentId, { exact: true }).first().waitFor();
+  await page.getByRole('row', { name: 'team support' }).waitFor();
   await screenshot(page, 'bundle-detail');
+
+  log('Edit the bundle: another configuration makes a second version');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit configuration bundle' }).waitFor();
+  await fillCode(page, '{"model": "fast"}');
+  await page.getByPlaceholder('Enter commit message').fill('Second version');
+  await screenshot(page, 'bundle-edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Configuration bundle ${bundleName} updated.`);
+  await page.getByRole('heading', { name: 'Versions (2)' }).waitFor();
+  await screenshot(page, 'bundle-versions');
+  const firstVersion = page.getByRole('row').filter({ hasText: 'First version' });
+  await firstVersion.getByRole('link').click();
+  await page.getByRole('heading', { name: 'Version details' }).waitFor();
+  await page.getByText('First version', { exact: true }).waitFor();
+  await screenshot(page, 'bundle-version');
+  await page.getByRole('link', { name: bundleName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: bundleName }).waitFor();
 
   log(`Delete bundle ${bundleId}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();

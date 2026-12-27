@@ -16,6 +16,7 @@ import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
+import { BATCH_EVALUATION_LIMITATION } from '../../evaluations/limitations';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { StatusCell } from '../components/StatusCell';
@@ -68,6 +69,7 @@ function Results({ results }: { results: BatchEvaluationResults }) {
           },
           { id: 'totalFailed', header: 'Failed', cell: (item) => formatOptional(item.totalFailed) },
         ]}
+        empty="No scores"
       />
     </SpaceBetween>
   );
@@ -190,6 +192,7 @@ export function BatchEvaluationDetailsPage() {
       header={
         <Header
           variant="h1"
+          description={BATCH_EVALUATION_LIMITATION}
           actions={
             <SpaceBetween direction="horizontal" size="xs">
               {evaluation && isEvaluationStoppable(evaluation.status) && (

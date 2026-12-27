@@ -11,23 +11,6 @@ import {
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, nonEmpty, toIsoString } from './identity-memory-format.js';
 
-/** The built-in evaluators of AgentCore Evaluations, for the evaluator picker. */
-export const BUILTIN_EVALUATOR_IDS = [
-  'Builtin.Correctness',
-  'Builtin.Faithfulness',
-  'Builtin.Helpfulness',
-  'Builtin.ResponseRelevance',
-  'Builtin.Conciseness',
-  'Builtin.Coherence',
-  'Builtin.InstructionFollowing',
-  'Builtin.Refusal',
-  'Builtin.GoalSuccessRate',
-  'Builtin.ToolSelectionAccuracy',
-  'Builtin.ToolParameterAccuracy',
-  'Builtin.Harmfulness',
-  'Builtin.Stereotyping',
-] as const;
-
 export interface BatchEvaluationDataSourceDto {
   serviceNames: string[];
   logGroupNames: string[];

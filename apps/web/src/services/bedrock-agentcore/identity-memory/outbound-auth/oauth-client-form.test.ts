@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { replacedValues } from '../../../../utils/edited-form';
 import { createOAuthClient } from '../identity-memory-test-data';
 import {
+  describeOAuthClient,
   EMPTY_OAUTH_CLIENT_FORM,
   formValuesFromClient,
   hasOAuthClientFormErrors,
+  reapplyOAuthClientEdits,
   toCreateOAuthClientInput,
+  toUpdateOAuthClientInput,
   validateOAuthClientForm,
+  vendorOptions,
 } from './oauth-client-form';
 
 const FILLED = {
@@ -104,5 +109,67 @@ describe('oauth-client-form', () => {
       issuer: 'https://idp.example.com',
       tokenEndpoint: 'https://idp.example.com/token',
     });
+  });
+
+  it('should ask for the secret again only when the client does not keep it', () => {
+    // Arrange
+    const managed = createOAuthClient();
+    const external = createOAuthClient({
+      clientSecretSource: 'EXTERNAL',
+      needsClientSecret: false,
+    });
+    const values = { ...formValuesFromClient(external), clientId: 'other' };
+
+    // Act and assert
+    expect(validateOAuthClientForm(values, managed).clientSecret).toBe('Enter the client secret.');
+    expect(validateOAuthClientForm(values, external).clientSecret).toBeUndefined();
+    expect(
+      validateOAuthClientForm({ ...values, vendor: 'SlackOauth2' }, external).clientSecret,
+    ).toBe('Enter the client secret.');
+  });
+
+  it('should keep a vendor that the form does not offer', () => {
+    // Arrange
+    const client = createOAuthClient({ vendor: 'OktaOauth2' });
+
+    // Act
+    const input = toUpdateOAuthClientInput(client, {
+      ...formValuesFromClient(client),
+      clientSecret: 'secret',
+    });
+
+    // Assert
+    expect(vendorOptions(client.vendor).at(-1)).toEqual({ value: 'OktaOauth2', label: 'Okta' });
+    expect(input).toEqual({
+      vendor: 'OktaOauth2',
+      clientId: 'lc-client-id',
+      clientSecret: 'secret',
+      loaded: { updatedAt: client.updatedAt },
+    });
+  });
+
+  it('should keep the client of the user when it was given another provider elsewhere', () => {
+    // Arrange
+    const opened = createOAuthClient();
+    const edited = { ...formValuesFromClient(opened), clientId: 'mine', clientSecret: 'secret' };
+    const stored = createOAuthClient({ vendor: 'SlackOauth2', clientId: 'theirs' });
+
+    // Act
+    const openedValues = formValuesFromClient(opened);
+    const storedValues = formValuesFromClient(stored);
+    const values = reapplyOAuthClientEdits(openedValues, edited, storedValues);
+
+    // Assert
+    expect(values).toEqual(edited);
+    expect(
+      replacedValues(
+        describeOAuthClient(openedValues),
+        describeOAuthClient(storedValues),
+        describeOAuthClient(values),
+      ),
+    ).toEqual([
+      { label: 'Provider', text: 'Slack' },
+      { label: 'Client ID', text: 'theirs' },
+    ]);
   });
 });

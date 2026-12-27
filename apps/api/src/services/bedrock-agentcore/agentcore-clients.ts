@@ -2,6 +2,7 @@ import { BedrockAgentCoreClient } from '@aws-sdk/client-bedrock-agentcore';
 import { BedrockAgentCoreControlClient } from '@aws-sdk/client-bedrock-agentcore-control';
 import type { BaseClientConfig } from '../../emulator/client-factory.js';
 import { addEpochTimestampFix } from '../../emulator/epoch-timestamps.js';
+import { addEventTimestampFix } from './memory-contents/event-timestamps.js';
 
 /**
  * The commands whose responses the emulator (release 1.0.533) dates as epoch numbers where the
@@ -35,7 +36,7 @@ export function createAgentCoreControlClient(
 
 export function createAgentCoreDataClient(baseConfig: BaseClientConfig): BedrockAgentCoreClient {
   return addEpochTimestampFix(
-    new BedrockAgentCoreClient(baseConfig),
+    addEventTimestampFix(new BedrockAgentCoreClient(baseConfig)),
     DATA_COMMANDS_WITH_EPOCH_DATES,
   );
 }

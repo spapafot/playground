@@ -1,0 +1,80 @@
+import { API as TOOLS_API, gateway, SERVICE_ROLES } from '../tools/tools-test-data';
+import type { Harness, HarnessSummary } from './harness-types';
+
+const API_ROOT = '/api/bedrock-agentcore';
+const ARN_PREFIX = 'arn:aws:bedrock-agentcore:us-east-1:000000000000';
+
+export const HARNESS_ID = 'support-gbg23dp0qt';
+export const HARNESS_NAME = 'support';
+export const MODEL_ID = 'amazon.nova-micro-v1:0';
+export const MEMORY_ARN = `${ARN_PREFIX}:memory/notes-abcdefghij`;
+const UPDATED_AT = '2026-12-20T10:00:00.000Z';
+
+export const API = {
+  harnesses: `${API_ROOT}/harnesses`,
+  harness: `${API_ROOT}/harnesses/${HARNESS_ID}`,
+  invocations: `${API_ROOT}/harnesses/${HARNESS_ID}/invocations`,
+};
+
+export function harnessSummary(overrides: Partial<HarnessSummary> = {}): HarnessSummary {
+  return {
+    id: HARNESS_ID,
+    arn: `${ARN_PREFIX}:harness/${HARNESS_ID}`,
+    name: HARNESS_NAME,
+    version: '1',
+    status: 'READY',
+    createdAt: UPDATED_AT,
+    updatedAt: UPDATED_AT,
+    ...overrides,
+  };
+}
+
+export function createHarness(overrides: Partial<Harness> = {}): Harness {
+  return {
+    ...harnessSummary(),
+    roleArn: SERVICE_ROLES.roles[0]?.arn ?? null,
+    model: { provider: 'BEDROCK', modelId: MODEL_ID },
+    systemPrompt: 'You help.',
+    tools: [
+      { key: 'agentcore_browser:', type: 'agentcore_browser', name: 'browser', arn: null },
+      { key: 'inline_function:weather', type: 'inline_function', name: 'weather', arn: null },
+    ],
+    allowedTools: ['*'],
+    memory: { type: 'MANAGED', arn: `${ARN_PREFIX}:memory/harness_support-abcdefghij` },
+    maxIterations: 75,
+    maxTokens: null,
+    timeoutSeconds: 3600,
+    truncationStrategy: 'summarization',
+    failureReason: null,
+    ...overrides,
+  };
+}
+
+/** What the pickers of the form read. */
+export const FORM_ROUTES = {
+  '/api/bedrock/foundation-models': {
+    body: {
+      models: [
+        {
+          modelId: MODEL_ID,
+          modelName: 'Nova Micro',
+          providerName: 'Amazon',
+          outputModalities: ['TEXT'],
+        },
+        {
+          modelId: 'amazon.titan-image-v1',
+          modelName: 'Titan Image',
+          providerName: 'Amazon',
+          outputModalities: ['IMAGE'],
+        },
+      ],
+    },
+  },
+  '/api/bedrock/inference-profiles?type=SYSTEM_DEFINED': { body: { inferenceProfiles: [] } },
+  [TOOLS_API.browsers]: { body: { browsers: [] } },
+  [TOOLS_API.gateways]: { body: { gateways: [gateway()] } },
+  [`${API_ROOT}/memories`]: {
+    body: { memories: [{ id: 'notes-abcdefghij', name: 'notes', arn: MEMORY_ARN }] },
+  },
+  [TOOLS_API.serviceRoles]: { body: SERVICE_ROLES },
+};

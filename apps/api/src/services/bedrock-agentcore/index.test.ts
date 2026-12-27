@@ -1,6 +1,7 @@
 import {
   BedrockAgentCoreControlClient,
   ListAgentRuntimesCommand,
+  ListHarnessesCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -60,7 +61,7 @@ describe('agentCoreModule', () => {
     ]);
   });
 
-  it('should count the agent runtimes across every page', async () => {
+  it('should count the agent runtimes and the harnesses across every page', async () => {
     // Arrange
     const runtime = {
       agentRuntimeArn: 'arn',
@@ -75,12 +76,24 @@ describe('agentCoreModule', () => {
       .on(ListAgentRuntimesCommand)
       .resolvesOnce({ agentRuntimes: [runtime], nextToken: 'page-2' })
       .resolvesOnce({ agentRuntimes: [{ ...runtime, agentRuntimeId: 'b' }] });
+    controlMock.on(ListHarnessesCommand).resolves({
+      harnesses: [
+        {
+          harnessId: 'h',
+          harnessName: 'h',
+          arn: 'arn',
+          status: 'READY',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
     const instance = agentCoreModule.create(createStubContext().context);
 
     // Act
     const count = await instance.countResources();
 
     // Assert
-    expect(count).toBe(2);
+    expect(count).toBe(3);
   });
 });

@@ -1,12 +1,13 @@
 import {
-  type AuthorizerConfiguration,
   CreateGatewayCommand,
   CreateGatewayTargetCommand,
   type CredentialProviderConfiguration,
   DeleteGatewayCommand,
   DeleteGatewayTargetCommand,
+  type GatewayPolicyEngineMode,
   type GatewaySummary,
   GetGatewayCommand,
+  type GetGatewayCommandOutput,
   type GetGatewayResponse,
   GetGatewayTargetCommand,
   type GetGatewayTargetResponse,
@@ -17,34 +18,55 @@ import {
   type TargetSummary,
   type ToolDefinition,
   UpdateGatewayCommand,
+  type UpdateGatewayRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import {
+  type AuthorizerInput,
+  type JwtAuthorizerDto,
+  toAuthorizerConfiguration,
+  toJwtAuthorizerDto,
+} from '../shared/jwt-authorizer.js';
+import { assertPolicyEngineExists } from '../shared/referenced-resources.js';
+import { tagsOrNone } from '../shared/tags-service.js';
+import { withoutKeys } from '../shared/without-keys.js';
 import { toIsoString } from './tools-format.js';
 
 /** The only protocol the API offers. */
 const GATEWAY_PROTOCOL = 'MCP';
 
-export type GatewayAuthorizerInput =
-  | { type: 'AWS_IAM' }
-  | {
-      type: 'CUSTOM_JWT';
-      discoveryUrl: string;
-      allowedAudiences: string[];
-      allowedClients: string[];
-    };
-
 export interface CreateGatewayInput {
   name: string;
   description?: string;
   roleArn: string;
-  authorizer: GatewayAuthorizerInput;
+  authorizer: AuthorizerInput;
+  tags?: Record<string, string>;
 }
 
-/** UpdateGateway needs the full set again; the name cannot change, so it is read first. */
+export const POLICY_ENGINE_MODES = ['ENFORCE', 'LOG_ONLY'] as const;
+
+/** The policy engine of a gateway and what it does with its decisions. */
+export interface GatewayPolicyEngine {
+  arn: string;
+  mode: GatewayPolicyEngineMode;
+}
+
+/** Only what the user changed; the gateway keeps everything else. */
 export interface UpdateGatewayInput {
+  /** Empty removes the description. */
   description?: string;
-  roleArn: string;
-  authorizer: GatewayAuthorizerInput;
+  roleArn?: string;
+  authorizer?: AuthorizerInput;
+  /** Null takes the policy engine away. */
+  policyEngine?: GatewayPolicyEngine | null;
+  /** The parts of the page's gateway that are saved as a whole and were changed. */
+  loaded?: {
+    authorizerType?: string | null;
+    jwt?: Record<string, unknown> | null;
+    policyEngine?: { arn: string; mode: string } | null;
+  };
 }
 
 export type TargetConfigurationInput =
@@ -72,12 +94,6 @@ export interface CreateGatewayTargetInput {
   outboundAuth: OutboundAuthInput;
 }
 
-export interface GatewayJwtDto {
-  discoveryUrl: string;
-  allowedAudiences: string[];
-  allowedClients: string[];
-}
-
 export interface GatewaySummaryDto {
   id: string;
   name: string;
@@ -95,7 +111,8 @@ export interface GatewayDto extends GatewaySummaryDto {
   statusReasons: string[];
   roleArn: string | null;
   /** Set for CUSTOM_JWT gateways. */
-  jwt: GatewayJwtDto | null;
+  jwt: JwtAuthorizerDto | null;
+  policyEngine: GatewayPolicyEngine | null;
 }
 
 export interface TargetSummaryDto {
@@ -122,6 +139,8 @@ export interface TargetConfigurationDto {
 
 export interface OutboundAuthDto {
   type: string;
+  /** The AWS service that requests are signed for, when the gateway's role signs them. */
+  iamService: string | null;
   providerArn: string | null;
   scopes: string[];
   grantType: string | null;
@@ -153,35 +172,58 @@ export function toGatewaySummaryDto(
 }
 
 export function toGatewayDto(gateway: GetGatewayResponse): GatewayDto {
-  const jwt = gateway.authorizerConfiguration?.customJWTAuthorizer;
+  const { arn, mode } = gateway.policyEngineConfiguration ?? {};
   return {
     ...toGatewaySummaryDto(gateway),
     arn: gateway.gatewayArn ?? '',
     url: gateway.gatewayUrl ?? null,
     statusReasons: gateway.statusReasons ?? [],
     roleArn: gateway.roleArn ?? null,
-    jwt: jwt
-      ? {
-          discoveryUrl: jwt.discoveryUrl ?? '',
-          allowedAudiences: jwt.allowedAudience ?? [],
-          allowedClients: jwt.allowedClients ?? [],
-        }
-      : null,
+    jwt: toJwtAuthorizerDto(gateway.authorizerConfiguration),
+    policyEngine: arn && mode ? { arn, mode } : null,
   };
 }
 
-function toAuthorizerConfiguration(
-  authorizer: GatewayAuthorizerInput,
-): AuthorizerConfiguration | undefined {
-  if (authorizer.type !== 'CUSTOM_JWT') return undefined;
-  return {
-    customJWTAuthorizer: {
-      discoveryUrl: authorizer.discoveryUrl,
-      allowedAudience:
-        authorizer.allowedAudiences.length > 0 ? authorizer.allowedAudiences : undefined,
-      allowedClients: authorizer.allowedClients.length > 0 ? authorizer.allowedClients : undefined,
-    },
+/** What GetGateway answers and UpdateGateway does not take. */
+const READ_ONLY_GATEWAY_KEYS = [
+  '$metadata',
+  'gatewayArn',
+  'gatewayId',
+  'gatewayUrl',
+  'createdAt',
+  'updatedAt',
+  'status',
+  'statusReasons',
+  'workloadIdentityDetails',
+  'webAclArn',
+] as const;
+
+/**
+ * UpdateGateway clears what it is not sent, so everything that Playground does not know
+ * (interceptors, a KMS key, the protocol configuration) goes along unchanged.
+ */
+export function toUpdateGatewayRequest(
+  id: string,
+  current: GetGatewayCommandOutput,
+  input: UpdateGatewayInput,
+): UpdateGatewayRequest {
+  const request: UpdateGatewayRequest = {
+    ...withoutKeys(current, READ_ONLY_GATEWAY_KEYS),
+    gatewayIdentifier: id,
+    roleArn: input.roleArn ?? current.roleArn,
   };
+  if (input.description !== undefined) request.description = input.description || undefined;
+  if (input.authorizer) {
+    request.authorizerType = input.authorizer.type;
+    request.authorizerConfiguration = toAuthorizerConfiguration(
+      input.authorizer,
+      current.authorizerConfiguration,
+    );
+  }
+  if (input.policyEngine !== undefined) {
+    request.policyEngineConfiguration = input.policyEngine ?? undefined;
+  }
+  return request;
 }
 
 export function toTargetSummaryDto(target: TargetSummary): TargetSummaryDto {
@@ -228,6 +270,7 @@ export function toOutboundAuthDto(configuration: CredentialProviderConfiguration
   const apiKey = configuration.credentialProvider?.apiKeyCredentialProvider;
   return {
     type: configuration.credentialProviderType ?? '',
+    iamService: configuration.credentialProvider?.iamCredentialProvider?.service ?? null,
     providerArn: oauth?.providerArn ?? apiKey?.providerArn ?? null,
     scopes: oauth?.scopes ?? [],
     grantType: oauth?.grantType ?? null,
@@ -273,7 +316,7 @@ function toTargetConfiguration(configuration: TargetConfigurationInput): TargetC
   }
 }
 
-function toCredentialProviderConfigurations(
+export function toCredentialProviderConfigurations(
   auth: OutboundAuthInput,
 ): CredentialProviderConfiguration[] | undefined {
   switch (auth.type) {
@@ -336,9 +379,10 @@ export async function createGateway(
       protocolType: GATEWAY_PROTOCOL,
       authorizerType: input.authorizer.type,
       authorizerConfiguration: toAuthorizerConfiguration(input.authorizer),
+      tags: tagsOrNone(input.tags),
     }),
   );
-  return getGateway(context, response.gatewayId ?? '');
+  return readBack('The gateway was created', () => getGateway(context, response.gatewayId ?? ''));
 }
 
 export async function updateGateway(
@@ -346,19 +390,31 @@ export async function updateGateway(
   id: string,
   input: UpdateGatewayInput,
 ): Promise<GatewayDto> {
-  const current = await getGateway(context, id);
-  await context.control().send(
-    new UpdateGatewayCommand({
-      gatewayIdentifier: id,
-      name: current.name,
-      description: input.description,
-      roleArn: input.roleArn,
-      protocolType: GATEWAY_PROTOCOL,
-      authorizerType: input.authorizer.type,
-      authorizerConfiguration: toAuthorizerConfiguration(input.authorizer),
-    }),
-  );
-  return getGateway(context, id);
+  const current = await context.control().send(new GetGatewayCommand({ gatewayIdentifier: id }));
+  const { authorizerType, jwt, policyEngine } = toGatewayDto(current);
+  const name = current.name ?? id;
+  if (input.authorizer && input.loaded) {
+    const { authorizerType: loadedType, jwt: loadedJwt } = input.loaded;
+    assertLoadedState(
+      `The inbound authorization of gateway ${name}`,
+      { authorizerType: loadedType, jwt: loadedJwt },
+      { authorizerType, jwt },
+    );
+  }
+  if (input.policyEngine !== undefined) {
+    assertLoadedState(
+      `The policy engine of gateway ${name}`,
+      input.loaded?.policyEngine,
+      policyEngine,
+    );
+  }
+  if (input.policyEngine && input.policyEngine.arn !== policyEngine?.arn) {
+    await assertPolicyEngineExists(context, input.policyEngine.arn);
+  }
+  await context
+    .control()
+    .send(new UpdateGatewayCommand(toUpdateGatewayRequest(id, current, input)));
+  return readBack('The gateway was updated', () => getGateway(context, id));
 }
 
 /** The emulator answers 400 while the gateway still has targets. */

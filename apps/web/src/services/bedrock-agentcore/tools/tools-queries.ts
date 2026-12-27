@@ -3,6 +3,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
 import {
+  saveWithOptionalRole,
+  saveWithRole,
+  type WithOptionalRole,
+  type WithRole,
+} from '../components/service-role';
+import {
   createBrowser,
   createBrowserProfile,
   createConfigurationBundle,
@@ -14,6 +20,7 @@ import {
   deleteGateway,
   deleteTarget,
   getBrowser,
+  getBrowserProfile,
   getCodeInterpreter,
   getConfigurationBundle,
   getConfigurationBundleVersion,
@@ -22,26 +29,34 @@ import {
   listBrowserProfiles,
   listBrowsers,
   listConfigurationBundles,
+  listConfigurationBundleVersions,
   listGateways,
   listTargets,
   synchronizeTarget,
+  updateConfigurationBundle,
   updateGateway,
+  updateTarget,
 } from './tools-api';
 import { isSettling } from './tools-format';
 import type {
   Browser,
   BrowserProfile,
   BrowserSummary,
+  BundleVersionSummary,
   CodeInterpreter,
   ConfigurationBundle,
   ConfigurationBundleSummary,
   ConfigurationBundleVersion,
+  CreateBrowserInput,
+  CreateGatewayInput,
   CreateTargetInput,
   Gateway,
   GatewaySummary,
   Target,
   TargetSummary,
+  UpdateConfigurationBundleInput,
   UpdateGatewayInput,
+  UpdateTargetInput,
 } from './tools-types';
 
 /** Gateways and targets settle within a second or two in the emulator. */
@@ -58,6 +73,7 @@ export const toolsKeys = {
   browser: (id: string) => agentCoreKeys.resource('browsers', id),
   profiles: PROFILES_KEY,
   profileList: [...PROFILES_KEY, 'list'] as const,
+  profile: (id: string) => [...PROFILES_KEY, id] as const,
   codeInterpreter: (id: string) => agentCoreKeys.resource('code-interpreters', id),
   gateways: GATEWAYS_KEY,
   gatewayList: [...GATEWAYS_KEY, 'list'] as const,
@@ -69,6 +85,8 @@ export const toolsKeys = {
   bundles: BUNDLES_KEY,
   bundleList: [...BUNDLES_KEY, 'list'] as const,
   bundle: (id: string) => agentCoreKeys.resource('configuration-bundles', id),
+  bundleVersions: (id: string) =>
+    [...agentCoreKeys.resource('configuration-bundles', id), 'versions'] as const,
   bundleVersion: (id: string, versionId: string) =>
     [...agentCoreKeys.resource('configuration-bundles', id), 'versions', versionId] as const,
 };
@@ -94,7 +112,15 @@ export function useBrowser(id: string): UseQueryResult<Browser, ApiError> {
 }
 
 export function useCreateBrowser() {
-  return useAgentCoreMutation(createBrowser, () => [BROWSERS_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithOptionalRole<CreateBrowserInput, 'executionRoleArn'>) =>
+      saveWithOptionalRole(
+        role,
+        (executionRoleArn) => createBrowser({ ...input, executionRoleArn }),
+        { recordingS3Uri: input.recordingS3Uri },
+      ),
+    () => [BROWSERS_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useDeleteBrowser() {
@@ -113,12 +139,24 @@ export function useBrowserProfiles(): UseQueryResult<BrowserProfile[], ApiError>
   });
 }
 
+export function useBrowserProfile(id: string): UseQueryResult<BrowserProfile, ApiError> {
+  return useQuery<BrowserProfile, ApiError>({
+    queryKey: toolsKeys.profile(id),
+    queryFn: () => getBrowserProfile(id),
+    refetchInterval: (query) => refreshWhileSettling(query.state.data && [query.state.data]),
+  });
+}
+
 export function useCreateBrowserProfile() {
   return useAgentCoreMutation(createBrowserProfile, () => [PROFILES_KEY]);
 }
 
 export function useDeleteBrowserProfile() {
-  return useAgentCoreMutation(deleteBrowserProfile, () => [PROFILES_KEY]);
+  return useAgentCoreMutation(
+    deleteBrowserProfile,
+    () => [PROFILES_KEY],
+    (id: string) => [toolsKeys.profile(id)],
+  );
 }
 
 export function useCodeInterpreter(id: string): UseQueryResult<CodeInterpreter, ApiError> {
@@ -136,10 +174,12 @@ export function useGateways(): UseQueryResult<GatewaySummary[], ApiError> {
   });
 }
 
+/** An empty ID reads nothing, for a dialog in which no gateway is chosen yet. */
 export function useGateway(id: string): UseQueryResult<Gateway, ApiError> {
   return useQuery<Gateway, ApiError>({
     queryKey: toolsKeys.gateway(id),
     queryFn: () => getGateway(id),
+    enabled: id !== '',
     refetchInterval: (query) =>
       isSettling(query.state.data?.status ?? null) ? SETTLING_REFRESH_MS : false,
   });
@@ -147,12 +187,17 @@ export function useGateway(id: string): UseQueryResult<Gateway, ApiError> {
 
 /** A new role shows up in the service role picker of every AgentCore form. */
 export function useCreateGateway() {
-  return useAgentCoreMutation(createGateway, () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles]);
+  return useAgentCoreMutation(
+    ({ role, ...input }: WithRole<CreateGatewayInput>) =>
+      saveWithRole(role, (roleArn) => createGateway({ ...input, roleArn })),
+    () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles],
+  );
 }
 
 export function useUpdateGateway(id: string) {
   return useAgentCoreMutation(
-    (input: UpdateGatewayInput) => updateGateway(id, input),
+    ({ role, ...input }: WithOptionalRole<UpdateGatewayInput>) =>
+      saveWithOptionalRole(role, (roleArn) => updateGateway(id, { ...input, roleArn })),
     () => [GATEWAYS_KEY, agentCoreKeys.serviceRoles],
   );
 }
@@ -193,6 +238,13 @@ export function useCreateTarget(gatewayId: string) {
   );
 }
 
+export function useUpdateTarget(gatewayId: string, targetId: string) {
+  return useAgentCoreMutation(
+    (input: UpdateTargetInput) => updateTarget(gatewayId, targetId, input),
+    () => [toolsKeys.targets(gatewayId)],
+  );
+}
+
 export function useDeleteTarget(gatewayId: string) {
   return useAgentCoreMutation(
     (targetId: string) => deleteTarget(gatewayId, targetId),
@@ -224,13 +276,28 @@ export function useConfigurationBundle(id: string): UseQueryResult<Configuration
 
 export function useConfigurationBundleVersion(
   id: string,
-  versionId: string | null,
+  versionId: string,
 ): UseQueryResult<ConfigurationBundleVersion, ApiError> {
   return useQuery<ConfigurationBundleVersion, ApiError>({
-    queryKey: toolsKeys.bundleVersion(id, versionId ?? ''),
-    queryFn: () => getConfigurationBundleVersion(id, versionId ?? ''),
-    enabled: versionId !== null,
+    queryKey: toolsKeys.bundleVersion(id, versionId),
+    queryFn: () => getConfigurationBundleVersion(id, versionId),
   });
+}
+
+export function useConfigurationBundleVersions(
+  id: string,
+): UseQueryResult<BundleVersionSummary[], ApiError> {
+  return useQuery<BundleVersionSummary[], ApiError>({
+    queryKey: toolsKeys.bundleVersions(id),
+    queryFn: () => listConfigurationBundleVersions(id),
+  });
+}
+
+export function useUpdateConfigurationBundle(id: string) {
+  return useAgentCoreMutation(
+    (input: UpdateConfigurationBundleInput) => updateConfigurationBundle(id, input),
+    () => [BUNDLES_KEY],
+  );
 }
 
 export function useCreateConfigurationBundle() {

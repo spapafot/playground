@@ -1,103 +1,112 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../../api/client';
+import { isNotFound } from '../../../../api/client';
+import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import { useNotifications } from '../../../../shell/notifications';
+import { suggestRoleName } from '../../components/service-role';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { hasErrors } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
-import { useGateway, useUpdateGateway } from '../tools-queries';
+import { toolsKeys, useGateway, useUpdateGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
 import {
-  type GatewayFormValues,
+  describeGateway,
+  gatewayChanges,
   gatewayFormValues,
-  toAuthorizer,
-  validateGatewayForm,
+  reapplyGatewayEdits,
+  toGatewaySettings,
+  validateGatewayChanges,
 } from './gateway-form';
 import { GatewayFormFields } from './GatewayFormFields';
 
 const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreGatewayRole';
 
+/** Sends only what the user changed: a gateway can hold settings that this form does not have. */
 function EditGatewayForm({ gateway }: { gateway: Gateway }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const reportFailure = useReportUpdateFailure(`gateway ${gateway.name}`);
   const updateGateway = useUpdateGateway(gateway.id);
+  const {
+    state: opened,
+    firstOpened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(toolsKeys.gateway(gateway.id), gateway, gatewayFormValues, {
+    reapply: reapplyGatewayEdits,
+    describe: describeGateway,
+  });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [values, setValues] = useState<GatewayFormValues>(() => gatewayFormValues(gateway));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isResolvingRole, setIsResolvingRole] = useState(false);
-  const errors = validateGatewayForm(values);
+  const errors = validateGatewayChanges(values, firstOpened);
 
-  async function submit(event: FormEvent): Promise<void> {
+  function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasErrors(errors)) return;
-    let roleArn: string;
-    setIsResolvingRole(true);
-    try {
-      roleArn = await resolveServiceRoleArn(values.role);
-      // A retry after a failed create reuses the role instead of creating it again
-      const createdRoleArn = roleArn;
-      if (values.role.mode === 'new') {
-        setValues((current) => ({
-          ...current,
-          role: { mode: 'existing', roleArn: createdRoleArn },
-        }));
-      }
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
+    const changes = gatewayChanges(opened, values);
+    if (Object.keys(changes).length === 0) {
+      navigate(toolsPaths.gateway(gateway.id));
       return;
-    } finally {
-      setIsResolvingRole(false);
     }
     updateGateway.mutate(
-      // Leaving the description out clears it
-      { description: values.description || undefined, roleArn, authorizer: toAuthorizer(values) },
+      { ...toGatewaySettings(opened, changes), role: changes.role },
       {
         onSuccess: (updated) => {
           notify({ type: 'success', content: `Gateway ${updated.name} updated.` });
           navigate(toolsPaths.gateway(updated.id));
         },
-        onError: (error) => reportError(error, 'Failed to update gateway'),
+        onError: (error) => reportFailure(error, reloadAfter(error)),
       },
     );
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate>
+    <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit gateway</Header>}
         actions={
           <FormActions
             submitLabel="Save changes"
-            isSubmitting={isResolvingRole || updateGateway.isPending}
+            isSubmitting={updateGateway.isPending}
             onCancel={() => navigate(toolsPaths.gateway(gateway.id))}
           />
         }
       >
-        <GatewayFormFields
-          values={values}
-          onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
-          errors={hasSubmitted ? errors : null}
-          defaultRoleName={defaultRoleName}
-          isEdit
-        />
+        <SpaceBetween size="l">
+          <GatewayFormFields
+            values={values}
+            onChange={change}
+            errors={hasSubmitted ? errors : null}
+            defaultRoleName={defaultRoleName}
+            storedGateway={opened}
+          />
+          {hasChanged && <ChangedFieldsAlert setting="The gateway" replaced={replaced} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-/** Built without a capture. UpdateGateway needs the full set again, so the form starts filled. */
+/** Built without a capture. */
 export function EditGatewayPage() {
   const { gatewayId = '' } = useParams();
-  const { data: gateway, error, isPending, refetch } = useGateway(gatewayId);
+  const query = useGateway(gatewayId);
+  const { error, refetch } = query;
+  const gateway = freshData(query);
 
   if (isNotFound(error)) {
     return (
@@ -114,6 +123,6 @@ export function EditGatewayPage() {
       <ResourceErrorAlert error={error} resourceLabel="gateway" onRetry={() => void refetch()} />
     );
   }
-  if (isPending || !gateway) return <LoadingState text="Loading gateway" />;
+  if (!gateway) return <LoadingState text="Loading gateway" />;
   return <EditGatewayForm gateway={gateway} />;
 }

@@ -1,8 +1,20 @@
+import type { AuthorizerInput, JwtAuthorizer } from '../components/jwt-authorizer';
+import type { VpcSettings } from '../components/vpc-values';
+
 /** The protocols the SDK offers for an agent server; the emulator accepts each of them. */
 export type ServerProtocol = 'HTTP' | 'MCP' | 'A2A' | 'AGUI';
 
-/** VPC is left out: Playground offers no subnets or security groups for agents. */
-export type NetworkMode = 'PUBLIC';
+export type NetworkMode = 'PUBLIC' | 'VPC';
+
+/** The zip archive of an agent that runs code instead of a container image. */
+export interface CodeArtifact {
+  bucket: string;
+  key: string;
+  versionId: string | null;
+  /** For example "PYTHON_3_13". */
+  runtime: string;
+  entryPoint: string[];
+}
 
 export interface AgentRuntimeSummary {
   id: string;
@@ -20,13 +32,20 @@ export interface AgentRuntime extends AgentRuntimeSummary {
   createdAt: string | null;
   failureReason: string | null;
   roleArn: string | null;
+  /** Null for an agent that runs code, which `code` describes. */
   containerUri: string | null;
+  code: CodeArtifact | null;
   networkMode: string | null;
+  /** Set in network mode VPC. */
+  vpc: VpcSettings | null;
   serverProtocol: string | null;
+  /** Null when callers sign with AWS credentials. */
+  jwt: JwtAuthorizer | null;
   environmentVariables: Record<string, string>;
   workloadIdentityArn: string | null;
   idleSessionTimeoutSeconds: number | null;
   maxLifetimeSeconds: number | null;
+  capacityProviderArn: string | null;
 }
 
 export interface AgentRuntimeEndpoint {
@@ -42,18 +61,60 @@ export interface AgentRuntimeEndpoint {
   updatedAt: string | null;
 }
 
-/** Everything a version is made of; an update sends the whole set again. */
+/** What an agent runs: an image, or a zip archive in S3. */
+export type AgentSourceInput =
+  | { type: 'CONTAINER'; containerUri: string }
+  | {
+      type: 'CODE';
+      bucket: string;
+      key: string;
+      versionId?: string;
+      runtime: string;
+      entryPoint: string[];
+    };
+
+export type AgentNetworkInput = { mode: 'PUBLIC' } | ({ mode: 'VPC' } & VpcSettings);
+
+/** What a new agent is made of. */
 export interface AgentRuntimeConfigurationInput {
   description?: string;
-  containerUri: string;
+  source: AgentSourceInput;
   roleArn: string;
-  networkMode: NetworkMode;
+  network: AgentNetworkInput;
   serverProtocol: ServerProtocol;
+  authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
+  idleSessionTimeoutSeconds: number;
+  maxLifetimeSeconds: number;
 }
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
+  capacityProviderArn?: string;
+  tags: Record<string, string>;
+}
+
+/** What the user changed in the environment variables; every other variable stays. */
+export interface EnvironmentVariableChanges {
+  set: Record<string, string>;
+  remove: string[];
+}
+
+/** Only what the user changed; the new version keeps everything else of the current one. */
+export interface UpdateAgentRuntimeInput extends Partial<
+  Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
+> {
+  environmentVariables?: EnvironmentVariableChanges;
+  /** Null takes the agent off its capacity provider. */
+  capacityProviderArn?: string | null;
+  /** The settings that are saved as a whole, as the form was opened with them. */
+  loaded?: {
+    source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
+    network?: Pick<AgentRuntime, 'networkMode' | 'vpc'>;
+    jwt?: JwtAuthorizer | null;
+    sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
+    capacityProviderArn?: string | null;
+  };
 }
 
 export interface CreateEndpointInput {
@@ -62,7 +123,23 @@ export interface CreateEndpointInput {
   description?: string;
 }
 
+/** Only what the user changed; a field that is left out keeps its value. */
 export interface UpdateEndpointInput {
-  version: string;
+  version?: string;
   description?: string;
+}
+
+export interface InvokeAgentInput {
+  endpoint: string;
+  sessionId: string;
+  /** The JSON text that the agent's code receives. */
+  payload: string;
+}
+
+export interface AgentAnswer {
+  sessionId: string;
+  contentType: string | null;
+  sizeInBytes: number;
+  /** Null for an answer that is no text, such as an image. */
+  text: string | null;
 }
