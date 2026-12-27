@@ -310,6 +310,8 @@ async function workloadIdentities(page) {
   await page.getByText('https://b.example.com/cb', { exact: true }).waitFor();
   await screenshot(page, 'workload-identity-details');
   await page.getByRole('link', { name: 'Outbound Auth', exact: true }).first().click();
+  // The list also holds the identities of agents, so the new one can be on a later page
+  await page.getByPlaceholder('Find workload identities').fill(identityName);
   await page.getByRole('radio', { name: `Select ${identityName}` }).check();
   await screenshot(page, 'workload-identities');
   await page.getByRole('button', { name: 'Delete workload identity' }).click();
