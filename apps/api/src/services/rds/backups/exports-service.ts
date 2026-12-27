@@ -96,7 +96,7 @@ export interface StartExportTaskInput {
   s3Prefix?: string;
   iamRoleArn: string;
   kmsKeyId: string;
-  /** database[.schema][.table] identifiers; all data when left out. */
+  /** database[.schema][.table], or database[.table] for MySQL; all data when left out. */
   exportOnly?: string[];
 }
 
