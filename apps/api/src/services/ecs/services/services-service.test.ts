@@ -393,6 +393,12 @@ describe('services-service', () => {
   });
 
   describe('deleteService', () => {
+    beforeEach(() => {
+      ecsMock
+        .on(DescribeServicesCommand)
+        .resolves({ services: [{ serviceName: SERVICE, status: 'ACTIVE' }] });
+    });
+
     it('should scale the service to 0 before deleting it without force', async () => {
       // Arrange
       ecsMock.on(UpdateServiceCommand).resolves({});

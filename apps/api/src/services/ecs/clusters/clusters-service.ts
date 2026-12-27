@@ -13,7 +13,7 @@ import {
   type ExecuteCommandLogging,
 } from '@aws-sdk/client-ecs';
 import { withRollback } from '../../shared/with-rollback.js';
-import { ensureNamespace } from '../cloud-map/namespaces-service.js';
+import { ensureNamespace, namespaceName } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
 import { explainEmulatorLimit } from '../emulator-limit.js';
 import {
@@ -246,7 +246,12 @@ export async function getCluster(context: EcsContext, clusterName: string): Prom
     'TAGS',
   ]);
   const providers = await describeCapacityProviders(context, cluster.capacityProviders ?? []);
-  return toClusterDetail(cluster, providers);
+  const detail = toClusterDetail(cluster, providers);
+  const { defaultNamespace } = detail;
+  return {
+    ...detail,
+    defaultNamespace: defaultNamespace && (await namespaceName(context, defaultNamespace)),
+  };
 }
 
 function toSdkSettings(input: ClusterSettingsInput): ClusterSetting[] {

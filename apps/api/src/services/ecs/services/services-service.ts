@@ -36,6 +36,7 @@ import {
 } from '../ecs-common.js';
 import type { AutoScalingInput } from '../auto-scaling/auto-scaling-schema.js';
 import { removeAutoScaling, setAutoScaling } from '../auto-scaling/auto-scaling-service.js';
+import { namespaceName } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
 import { explainEmulatorLimit } from '../emulator-limit.js';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-schema.js';
@@ -48,6 +49,7 @@ import type { ServiceConnectInput } from '../service-connect/service-connect-sch
 import {
   currentServiceConnect,
   prepareServiceConnect,
+  releaseDiscoveryNames,
   toServiceConnectSettings,
   type ServiceConnectSettings,
 } from '../service-connect/service-connect-service.js';
@@ -311,7 +313,11 @@ export async function getService(
   clusterName: string,
   serviceName: string,
 ): Promise<ServiceDetail> {
-  return toServiceDetail(await describeService(context, clusterName, serviceName));
+  const detail = toServiceDetail(await describeService(context, clusterName, serviceName));
+  const { serviceConnect } = detail;
+  if (!serviceConnect?.namespace) return detail;
+  const namespace = await namespaceName(context, serviceConnect.namespace);
+  return { ...detail, serviceConnect: { ...serviceConnect, namespace } };
 }
 
 function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentConfiguration {
@@ -401,15 +407,18 @@ async function loadBalancersUpdate(
 
 async function serviceConnectUpdate(
   context: EcsContext,
-  clusterName: string,
-  serviceName: string,
   serviceConnect: UpdateServiceInput['serviceConnect'],
+  current: Service | undefined,
   onFailure: OnFailure,
 ): Promise<ServiceConnectConfiguration | undefined> {
   if (serviceConnect === undefined) return undefined;
   if (!serviceConnect) return { enabled: false };
-  const current = currentServiceConnect(await describeService(context, clusterName, serviceName));
-  return prepareServiceConnect(context, serviceConnect, onFailure, current);
+  return prepareServiceConnect(
+    context,
+    serviceConnect,
+    onFailure,
+    current && currentServiceConnect(current),
+  );
 }
 
 /** An empty list takes the service out of its registry. */
@@ -428,13 +437,16 @@ export async function updateService(
   serviceName: string,
   input: UpdateServiceInput,
 ): Promise<ServiceDetail> {
+  const connectedBefore =
+    input.serviceConnect === undefined
+      ? undefined
+      : await describeService(context, clusterName, serviceName);
   await withRollback(async (onFailure) => {
     const loadBalancers = await loadBalancersUpdate(context, input.loadBalancing, onFailure);
     const serviceConnectConfiguration = await serviceConnectUpdate(
       context,
-      clusterName,
-      serviceName,
       input.serviceConnect,
+      connectedBefore,
       onFailure,
     );
     const serviceRegistries = await serviceRegistriesUpdate(
@@ -461,6 +473,10 @@ export async function updateService(
       }),
     );
   });
+  if (connectedBefore) {
+    const connectedAfter = await describeService(context, clusterName, serviceName);
+    await releaseDiscoveryNames(context, connectedBefore, connectedAfter);
+  }
   return getService(context, clusterName, serviceName);
 }
 
@@ -476,6 +492,7 @@ export async function deleteService(
   serviceName: string,
   force: boolean,
 ): Promise<void> {
+  const service = await findService(context, clusterName, serviceName);
   await removeAutoScaling(context, clusterName, serviceName);
   if (!force) {
     await context
@@ -487,6 +504,7 @@ export async function deleteService(
   await context
     .ecs()
     .send(new DeleteServiceCommand({ cluster: clusterName, service: serviceName, force }));
+  if (service) await releaseDiscoveryNames(context, service);
 }
 
 export async function setServiceTags(

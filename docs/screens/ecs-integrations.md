@@ -151,13 +151,15 @@ What the cluster, service and task pages show or set up in other services: logs,
 - **Volumes configured at deployment:**
   - `RunTask` creates a real EBS volume for each task, attaches it before the containers start and deletes it when the task stops, unless `deleteOnTermination` is false. EC2 lists it with the tags `AmazonECSCreated` (the task) and `AmazonECSManaged`.
   - `RunTask` refuses a volume without its configuration, a configuration for another name, a second configuration, and a file system other than `ext3`, `ext4`, `ntfs` or `xfs`. It takes any size and any role, also one that does not exist. Without a type it makes a `gp2` volume.
-  - `CreateService` and `UpdateService` store `volumeConfigurations` on the deployment and check nothing. The tasks get no volume: the mount path is on their own ephemeral storage.
+  - `CreateService` and `UpdateService` store `volumeConfigurations` on the deployment. They check only that ECS can assume the role (since release 1.0.1407). The tasks get no volume: the mount path is on their own ephemeral storage.
   - A task definition with two such volumes registers, but no task can run from it.
 - **Service Connect:**
   - A client task reaches the DNS name and port of a server task in the same namespace. It reaches an endpoint without a client alias at `<discovery name>.<namespace>` and the container port. ECS drops an alias that has a DNS name and no port.
-  - ECS checks nothing: a namespace that does not exist, no namespace at all and a port name the task definition lacks are all taken. Playground checks them.
-  - `CreateCluster` stores the default namespace but does not make it in Cloud Map. Playground makes it first.
-  - The configuration is on the deployment, `serviceConnectResources` stays empty, and Cloud Map lists no service for the endpoints.
+  - ECS takes a namespace that does not exist and a port name that the task definition lacks. Playground checks them.
+  - A cluster stores its default namespace as an ARN, and a service that names no namespace of its own gets that ARN too; Playground shows the name. `CreateCluster` makes a namespace that does not exist as an HTTP namespace (up to release 1.0.1341 it only stored the name). Playground makes it first, so it can take it back when the cluster is refused.
+  - A default namespace given by its ARN must exist. When the namespace was deleted since, the forms show the ARN with "This namespace no longer exists. Choose another one."
+  - The configuration is on the deployment. Since release 1.0.1407 ECS makes a Cloud Map service for each endpoint, under its discovery name, and lists it in `serviceConnectResources`. A discovery name that another service of the namespace has is refused ("SC service is already used by `<namespace ARN>`").
+  - The Cloud Map service stays when Service Connect is turned off, when the endpoint gets another discovery name, and when the service is deleted. Then the name is refused to every service, also to the one that had it, and Cloud Map keeps the namespace. So Playground deletes the Cloud Map services that a saved or deleted service no longer publishes.
   - Cloud Map answers the create of a namespace as "SUBMITTED"; the namespace is there within a second.
 - **Service discovery:**
   - Each task registers under its task ID when it runs, with its private IP, its cluster and service, and the port for SRV records. `DiscoverInstances` answers it. It leaves when it stops or when the service leaves the registry.

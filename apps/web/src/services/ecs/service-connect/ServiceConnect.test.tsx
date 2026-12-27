@@ -92,6 +92,29 @@ describe('Service Connect', () => {
       ]);
     });
 
+    it('should say that the default namespace of the cluster is gone', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const goneArn = `${NAMESPACE_ARN}-gone`;
+      mockApi(
+        routes(null, {
+          [clusterApiUrl(CLUSTER)]: {
+            body: { cluster: clusterDetail(CLUSTER, { defaultNamespace: goneArn }) },
+          },
+        }),
+      );
+
+      // Act
+      await openCreateForm(user);
+
+      // Assert
+      expect(screen.getByRole('combobox', { name: 'Namespace' })).toHaveValue(goneArn);
+      expect(
+        await screen.findByText('This namespace no longer exists. Choose another one.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/It will be created/)).not.toBeInTheDocument();
+    });
+
     it('should say that a typed namespace will be created', async () => {
       // Arrange
       const user = userEvent.setup();

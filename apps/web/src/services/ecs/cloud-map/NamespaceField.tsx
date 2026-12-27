@@ -40,17 +40,22 @@ export function NamespaceField({
 }: NamespaceFieldProps) {
   const controlId = useId();
   const namespaces = useNamespaces();
-  const isNew =
-    value.trim() !== '' &&
+  const reference = value.trim();
+  const isUnknown =
+    reference !== '' &&
     namespaces.data !== undefined &&
-    !namespaces.data.some(({ name, arn }) => name === value.trim() || arn === value.trim());
+    !namespaces.data.some(({ name, arn }) => name === reference || arn === reference);
+  // Only a name can be made: an ARN is that of a namespace that was deleted
+  const unknownText = reference.startsWith('arn:')
+    ? 'This namespace no longer exists. Choose another one.'
+    : 'This namespace does not exist yet. It will be created.';
 
   return (
     <FormField
       label={label}
       description={description}
       info={<InfoLink topic={ariaLabel} />}
-      constraintText={isNew ? 'This namespace does not exist yet. It will be created.' : undefined}
+      constraintText={isUnknown ? unknownText : undefined}
       errorText={errorText}
       controlId={controlId}
     >
