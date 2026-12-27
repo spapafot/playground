@@ -481,11 +481,13 @@ describe('InstanceListPage', () => {
 
       // Assert
       expect(await reasonOf('Stop instance')).toHaveAccessibleDescription(
-        'This action is available when every selected instance is running.',
+        expect.stringContaining(
+          'This action is available when every selected instance is running.',
+        ),
       );
       for (const text of ['Change security groups', 'Edit user data', 'Attach volume']) {
         expect(await reasonOf(text)).toHaveAccessibleDescription(
-          'This action is available for one instance at a time.',
+          expect.stringContaining('This action is available for one instance at a time.'),
         );
       }
     });

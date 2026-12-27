@@ -9,6 +9,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - **Component library:** [Cloudscape](https://cloudscape.design) (`@cloudscape-design/components`), the same library the console is built with, plus `@cloudscape-design/board-components` for the Console Home board. Use a Cloudscape component whenever one exists; build custom components only for the global top bar, the footer and the content of dashboard widgets.
 - **Theme:** the console's current light theme (body class `awsui-one-theme`). Warm grey neutrals, near-black primary buttons, a cool blue accent. There is no dark mode.
 - **Density:** comfortable.
+- **Texts of the components:** `App.tsx` loads Cloudscape's English texts once (`I18nProvider`). They name the icon buttons for screen readers ("Remove <option>", "Close popover"), so set such a label only where the console uses other words.
 
 ## 2. Branding rules
 

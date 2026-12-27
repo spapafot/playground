@@ -106,7 +106,7 @@ describe('DashboardPage', () => {
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: DASHBOARD_NAME })).toBeVisible();
     expect(screen.getByText('Orders team')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Runbook' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Runbook/ })).toHaveAttribute(
       'href',
       'https://example.com/runbook',
     );

@@ -272,7 +272,9 @@ describe('Parameter groups', () => {
       expect(await screen.findByText('mysql8.0')).toBeInTheDocument();
       const types = await openSelect(user, /^Type/);
       expect(types.getAllByRole('option')).toHaveLength(1);
-      expect(types.getByRole('option', { name: 'DB Parameter Group' })).toBeInTheDocument();
+      expect(
+        types.getByRole('option', { name: 'Selected DB Parameter Group' }),
+      ).toBeInTheDocument();
     });
 
     it('should explain the name rule before sending anything', async () => {

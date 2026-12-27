@@ -41,10 +41,9 @@ describe('OverviewPage', () => {
       screen.getByRole('button', { name: 'Copy OpenID Connect configuration URL' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy token signing key URL' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: pool.openIdConfigurationUrl })).toHaveAttribute(
-      'href',
-      pool.openIdConfigurationUrl,
-    );
+    expect(
+      screen.getByRole('link', { name: (name) => name.startsWith(pool.openIdConfigurationUrl) }),
+    ).toHaveAttribute('href', pool.openIdConfigurationUrl);
     expect(screen.getByRole('link', { name: 'Essentials' })).toHaveAttribute(
       'href',
       `/cognito/user-pools/${TEST_POOL_ID}/settings/feature-plan`,
