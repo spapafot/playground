@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import {
+  getDataAutomationTags,
+  saveDataAutomationTags,
+  saveTagsSchema,
+} from '../shared/bedrock-tags.js';
+import {
+  BLUEPRINT_STAGES,
   BLUEPRINT_TYPES,
+  copyBlueprintStage,
   createBlueprint,
   createBlueprintVersion,
   deleteBlueprint,
@@ -13,14 +20,9 @@ import {
   listBlueprintVersions,
   updateBlueprintSchema,
 } from './blueprints-service.js';
-import {
-  createEvaluationJob,
-  deleteEvaluationJobs,
-  EVALUATION_TASK_TYPES,
-  getEvaluationJob,
-  listEvaluationJobs,
-  stopEvaluationJob,
-} from './evaluations-service.js';
+import { arnSchema, dataAutomationNameSchema } from './data-automation-schemas.js';
+import { createEvaluationRoutes } from './evaluation-routes.js';
+import { createLibraryRoutes } from './library-routes.js';
 import {
   addBlueprintsToProject,
   createProject,
@@ -42,35 +44,11 @@ import {
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
-const MAX_DATA_AUTOMATION_NAME_LENGTH = 128;
 const MAX_PROJECT_DESCRIPTION_LENGTH = 300;
 const MAX_SCHEMA_LENGTH = 100_000;
-const MAX_ARN_LENGTH = 2048;
 const MAX_PROJECT_BLUEPRINTS = 40;
-const MAX_JOB_DESCRIPTION_LENGTH = 200;
-const MAX_DATASET_NAME_LENGTH = 63;
-const MAX_METRIC_COUNT = 15;
-const MAX_DELETE_BATCH = 25;
 
-// Bedrock Data Automation's pattern for project and blueprint names
-const DATA_AUTOMATION_NAME_PATTERN = /^[a-zA-Z0-9-_]+$/;
-// Bedrock's patterns for evaluation job, dataset and metric names
-const EVALUATION_JOB_NAME_PATTERN = /^[a-z0-9](-*[a-z0-9]){0,62}$/;
-const DATASET_NAME_PATTERN = /^[0-9a-zA-Z-_.]+$/;
-const METRIC_NAME_PATTERN = /^[0-9a-zA-Z-_.]+$/;
-const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
-const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const VERSION_PATTERN = /^[0-9]+$/;
-
-const dataAutomationNameSchema = z
-  .string()
-  .min(1)
-  .max(MAX_DATA_AUTOMATION_NAME_LENGTH)
-  .regex(DATA_AUTOMATION_NAME_PATTERN, 'Use letters, numbers, hyphens and underscores');
-
-const arnSchema = z.string().min(1).max(MAX_ARN_LENGTH).startsWith('arn:', 'Expected an ARN');
-
-const s3UriSchema = z.string().regex(S3_URI_PATTERN, 'Enter an S3 URI such as s3://bucket/prefix/');
 
 const standardOutputSchema = z.object({
   document: z.object({
@@ -106,6 +84,18 @@ const projectSchema = z.object({
 
 const createProjectSchema = projectSchema.extend({ name: dataAutomationNameSchema });
 
+/** A field that is left out stays as it is; an empty description removes it. */
+const updateProjectSchema = z
+  .object({
+    description: z.string().max(MAX_PROJECT_DESCRIPTION_LENGTH),
+    standardOutput: standardOutputSchema,
+    blueprintArns: z.array(arnSchema).max(MAX_PROJECT_BLUEPRINTS),
+    loaded: z
+      .object({ standardOutput: standardOutputSchema, blueprintArns: z.array(z.string()) })
+      .partial(),
+  })
+  .partial();
+
 const addBlueprintsSchema = z.object({
   blueprintArns: z.array(arnSchema).min(1).max(MAX_PROJECT_BLUEPRINTS),
 });
@@ -118,35 +108,37 @@ const createBlueprintSchema = z.object({
   schema: schemaTextSchema,
 });
 
-const blueprintSchemaUpdateSchema = z.object({ schema: schemaTextSchema });
+const blueprintStageSchema = z.enum(BLUEPRINT_STAGES);
+
+const blueprintSchemaUpdateSchema = z.object({
+  stage: blueprintStageSchema,
+  schema: schemaTextSchema,
+  loaded: z.string().optional(),
+});
+
+const stageContentSchema = z.object({ schema: z.string(), kmsKeyId: z.string().nullable() });
+
+const copyStageSchema = z
+  .object({
+    sourceStage: blueprintStageSchema,
+    targetStage: blueprintStageSchema,
+    loaded: z
+      .object({ source: stageContentSchema, target: stageContentSchema.nullable() })
+      .optional(),
+  })
+  .refine(({ sourceStage, targetStage }) => sourceStage !== targetStage, {
+    message: 'Copy to the other stage',
+    path: ['targetStage'],
+  });
+
+const createVersionSchema = z.object({ stage: blueprintStageSchema });
+
+/** The Data Automation resources that take tags, by the segment of their routes. */
+const TAGGED_RESOURCES = ['projects', 'blueprints', 'libraries'] as const;
 
 const versionParamSchema = z.object({
   arn: z.string().min(1),
   version: z.string().regex(VERSION_PATTERN, 'Expected a version number'),
-});
-
-const createEvaluationJobSchema = z.object({
-  jobName: z
-    .string()
-    .regex(
-      EVALUATION_JOB_NAME_PATTERN,
-      'Use up to 63 lowercase letters, numbers and hyphens; start and end with a letter or number',
-    ),
-  description: z.string().max(MAX_JOB_DESCRIPTION_LENGTH).optional(),
-  modelIdentifier: z.string().min(1).max(MAX_ARN_LENGTH),
-  taskType: z.enum(EVALUATION_TASK_TYPES),
-  datasetName: z
-    .string()
-    .max(MAX_DATASET_NAME_LENGTH)
-    .regex(DATASET_NAME_PATTERN, 'Use letters, numbers, hyphens, underscores and periods'),
-  datasetS3Uri: s3UriSchema.optional(),
-  metricNames: z.array(z.string().regex(METRIC_NAME_PATTERN)).min(1).max(MAX_METRIC_COUNT),
-  outputS3Uri: s3UriSchema,
-  roleArn: z.string().regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN'),
-});
-
-const deleteEvaluationJobsSchema = z.object({
-  jobArns: z.array(arnSchema).min(1).max(MAX_DELETE_BATCH),
 });
 
 /**
@@ -166,7 +158,7 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/data-automation/projects/:arn', async (c) =>
     c.json({ project: await getProject(context, c.req.param('arn')) }),
   );
-  routes.put('/data-automation/projects/:arn', validate('json', projectSchema), async (c) =>
+  routes.patch('/data-automation/projects/:arn', validate('json', updateProjectSchema), async (c) =>
     c.json({ project: await updateProject(context, c.req.param('arn'), c.req.valid('json')) }),
   );
   routes.delete('/data-automation/projects/:arn', async (c) => {
@@ -197,11 +189,7 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
     validate('json', blueprintSchemaUpdateSchema),
     async (c) =>
       c.json({
-        blueprint: await updateBlueprintSchema(
-          context,
-          c.req.param('arn'),
-          c.req.valid('json').schema,
-        ),
+        blueprint: await updateBlueprintSchema(context, c.req.param('arn'), c.req.valid('json')),
       }),
   );
   routes.delete('/data-automation/blueprints/:arn', async (c) => {
@@ -211,10 +199,23 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/data-automation/blueprints/:arn/versions', async (c) =>
     c.json({ versions: await listBlueprintVersions(context, c.req.param('arn')) }),
   );
-  routes.post('/data-automation/blueprints/:arn/versions', async (c) => {
-    const version = await createBlueprintVersion(context, c.req.param('arn'));
-    return c.json({ version }, HTTP_CREATED);
-  });
+  routes.post(
+    '/data-automation/blueprints/:arn/versions',
+    validate('json', createVersionSchema),
+    async (c) => {
+      const { stage } = c.req.valid('json');
+      const version = await createBlueprintVersion(context, c.req.param('arn'), stage);
+      return c.json({ version }, HTTP_CREATED);
+    },
+  );
+  routes.post(
+    '/data-automation/blueprints/:arn/stage-copies',
+    validate('json', copyStageSchema),
+    async (c) =>
+      c.json({
+        blueprint: await copyBlueprintStage(context, c.req.param('arn'), c.req.valid('json')),
+      }),
+  );
   routes.delete(
     '/data-automation/blueprints/:arn/versions/:version',
     validate('param', versionParamSchema),
@@ -225,25 +226,20 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
     },
   );
 
-  routes.get('/evaluation-jobs', async (c) =>
-    c.json({ evaluationJobs: await listEvaluationJobs(context) }),
-  );
-  routes.post('/evaluation-jobs', validate('json', createEvaluationJobSchema), async (c) => {
-    const evaluationJob = await createEvaluationJob(context, c.req.valid('json'));
-    return c.json({ evaluationJob }, HTTP_CREATED);
-  });
-  routes.post(
-    '/evaluation-jobs/batch-delete',
-    validate('json', deleteEvaluationJobsSchema),
-    async (c) => c.json(await deleteEvaluationJobs(context, c.req.valid('json').jobArns)),
-  );
-  routes.get('/evaluation-jobs/:arn', async (c) =>
-    c.json({ evaluationJob: await getEvaluationJob(context, c.req.param('arn')) }),
-  );
-  routes.post('/evaluation-jobs/:arn/stop', async (c) => {
-    await stopEvaluationJob(context, c.req.param('arn'));
-    return c.body(null, HTTP_NO_CONTENT);
-  });
+  for (const resource of TAGGED_RESOURCES) {
+    const path = `/data-automation/${resource}/:arn/tags` as const;
+    routes.get(path, async (c) =>
+      c.json({ tags: await getDataAutomationTags(context.dataAutomation(), c.req.param('arn')) }),
+    );
+    routes.put(path, validate('json', saveTagsSchema), async (c) => {
+      const input = c.req.valid('json');
+      await saveDataAutomationTags(context.dataAutomation(), c.req.param('arn'), input);
+      return c.body(null, HTTP_NO_CONTENT);
+    });
+  }
+
+  routes.route('/', createLibraryRoutes(context));
+  routes.route('/', createEvaluationRoutes(context));
 
   return routes;
 };

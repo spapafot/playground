@@ -25,10 +25,17 @@ import {
   projectStatus,
 } from '../build-assess-format';
 import { buildAssessPaths } from '../build-assess-paths';
-import { useBlueprints, useProject } from '../build-assess-queries';
+import {
+  useBlueprints,
+  useDataAutomationTags,
+  useProject,
+  useSetDataAutomationTags,
+} from '../build-assess-queries';
 import type { Project, ProjectBlueprint } from '../build-assess-types';
+import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../../components/StatusCell';
 import { DeleteProjectModal } from './DeleteProjectModal';
+import { ProjectLibrary } from './libraries/ProjectLibrary';
 import { isMissingResource } from '../../bedrock-errors';
 
 const FILE_TYPES = [
@@ -65,7 +72,8 @@ function CustomOutputTable({ blueprints }: { blueprints: readonly ProjectBluepri
     <Table
       variant="container"
       items={[...blueprints]}
-      trackBy="arn"
+      // A blueprint can be there twice, in two versions
+      trackBy={({ arn, version }) => `${arn}:${version ?? ''}`}
       loading={isPending && blueprints.length > 0}
       loadingText="Loading blueprints"
       header={<Header counter={`(${blueprints.length})`}>Custom output blueprints</Header>}
@@ -90,7 +98,19 @@ function CustomOutputTable({ blueprints }: { blueprints: readonly ProjectBluepri
           cell: (item) => byArn.get(item.arn)?.type ?? EMPTY_VALUE,
         },
         { id: 'id', header: 'Blueprint Id', cell: (item) => item.id },
+        { id: 'version', header: 'Version', cell: (item) => item.version ?? EMPTY_VALUE },
+        { id: 'stage', header: 'Stage', cell: (item) => formatStage(item.stage) },
       ]}
+    />
+  );
+}
+
+function ProjectTags({ arn }: { arn: string }) {
+  return (
+    <ResourceTags
+      query={useDataAutomationTags('projects', arn)}
+      mutation={useSetDataAutomationTags('projects', arn)}
+      resourceLabel="project"
     />
   );
 }
@@ -119,6 +139,8 @@ function ProjectContent({ project }: { project: Project }) {
       </Container>
       <StandardOutputSummary project={project} />
       <CustomOutputTable blueprints={project.blueprints} />
+      <ProjectLibrary project={project} />
+      <ProjectTags arn={project.arn} />
     </SpaceBetween>
   );
 }

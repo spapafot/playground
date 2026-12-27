@@ -5,8 +5,9 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
-import { HowItWorks, type HowItWorksStep } from '../components/HowItWorks';
-import { inferencePaths, PROFILE_TAB_IDS, type ProfileTabId, readTab } from '../inference-paths';
+import { HowItWorks, type HowItWorksStep } from '../../components/HowItWorks';
+import { readTab } from '../../bedrock-paths';
+import { inferencePaths, PROFILE_TAB_IDS, type ProfileTabId } from '../inference-paths';
 import { ApplicationProfilesTable, SystemProfilesTable } from './ProfilesTable';
 
 const DESCRIPTION =

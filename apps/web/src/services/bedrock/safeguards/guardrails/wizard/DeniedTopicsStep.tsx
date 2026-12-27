@@ -6,12 +6,26 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EMPTY_VALUE } from '../../../../../config';
-import type { DeniedTopic } from '../../safeguards-types';
-import { MAX_TOPICS } from '../guardrail-form';
+import type { LimitedCheck } from '../../safeguards-types';
+import { MAX_TOPICS, type DeniedTopicRow, type GuardrailFormValues } from '../guardrail-form';
+import { LimitNote } from '../LimitNote';
 import { DeniedTopicModal } from './DeniedTopicModal';
+import { TierField } from './TierField';
 
-const COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
-  { id: 'name', header: 'Name', cell: (topic) => topic.name, isRowHeader: true },
+const columns = (
+  limitedChecks: readonly LimitedCheck[],
+): TableProps.ColumnDefinition<DeniedTopicRow>[] => [
+  {
+    id: 'name',
+    header: 'Name',
+    cell: ({ name, storedName }) => (
+      <>
+        {name}
+        <LimitNote limitedChecks={limitedChecks} list="deniedTopics" entry={storedName ?? name} />
+      </>
+    ),
+    isRowHeader: true,
+  },
   { id: 'definition', header: 'Definition', cell: (topic) => topic.definition },
   {
     id: 'examples',
@@ -21,15 +35,17 @@ const COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
 ];
 
 interface DeniedTopicsStepProps {
-  topics: DeniedTopic[];
-  onChange: (topics: DeniedTopic[]) => void;
+  values: GuardrailFormValues;
+  tierError?: string;
+  onChange: (change: Partial<GuardrailFormValues>) => void;
 }
 
 type ModalState = { mode: 'add' } | { mode: 'edit'; index: number } | null;
 
 /** Step 3, built without a capture from the CreateGuardrail topic policy. */
-export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
-  const [selected, setSelected] = useState<DeniedTopic[]>([]);
+export function DeniedTopicsStep({ values, tierError, onChange }: DeniedTopicsStepProps) {
+  const { deniedTopics: topics, limitedChecks, tiers } = values;
+  const [selected, setSelected] = useState<DeniedTopicRow[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [first] = selected;
   const selectedIndex = first ? topics.indexOf(first) : -1;
@@ -38,26 +54,28 @@ export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
     .filter((_topic, index) => modal?.mode !== 'edit' || index !== modal.index)
     .map((topic) => topic.name);
 
-  function save(topic: DeniedTopic): void {
+  function save(topic: DeniedTopicRow): void {
     if (modal?.mode === 'edit') {
-      onChange(topics.map((current, index) => (index === modal.index ? topic : current)));
+      onChange({
+        deniedTopics: topics.map((current, index) => (index === modal.index ? topic : current)),
+      });
     } else {
-      onChange([...topics, topic]);
+      onChange({ deniedTopics: [...topics, topic] });
     }
     setSelected([]);
     setModal(null);
   }
 
   function remove(): void {
-    onChange(topics.filter((topic) => topic !== first));
+    onChange({ deniedTopics: topics.filter((topic) => topic !== first) });
     setSelected([]);
   }
 
   return (
-    <>
+    <SpaceBetween size="l">
       <Table
         items={topics}
-        columnDefinitions={COLUMNS}
+        columnDefinitions={columns(limitedChecks)}
         selectionType="single"
         selectedItems={selected}
         onSelectionChange={({ detail }) => setSelected(detail.selectedItems)}
@@ -105,14 +123,21 @@ export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
           </Box>
         }
       />
+      <TierField
+        policy="deniedTopics"
+        value={tiers.deniedTopics}
+        errorText={tierError}
+        onChange={(deniedTopics) => onChange({ tiers: { ...tiers, deniedTopics } })}
+      />
       {modal && (
         <DeniedTopicModal
           topic={editing}
+          tier={tiers.deniedTopics}
           otherNames={otherNames}
           onSave={save}
           onDismiss={() => setModal(null)}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }

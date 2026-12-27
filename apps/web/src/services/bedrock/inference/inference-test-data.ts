@@ -1,5 +1,10 @@
 import type { FoundationModel, ModelOptions, SystemInferenceProfile } from '../bedrock-types';
-import type { BatchInferenceJob, InferenceProfile, PromptRouter } from './inference-types';
+import type {
+  BatchInferenceJob,
+  InferenceProfile,
+  PromptRouter,
+  ProvisionedThroughput,
+} from './inference-types';
 
 export const ACCOUNT = '000000000000';
 export const HAIKU_ID = 'anthropic.claude-3-haiku-20240307-v1:0';
@@ -173,3 +178,32 @@ export const API = {
   serviceRoles: '/api/bedrock/service-roles',
   buckets: '/api/bedrock/s3-buckets',
 };
+
+export const COMMAND_ID = 'cohere.command-text-v14:7:4k';
+export const COMMAND_MODEL = foundationModel({
+  modelId: COMMAND_ID,
+  modelArn: modelArn(COMMAND_ID),
+  modelName: 'Command',
+  providerName: 'Cohere',
+  inferenceTypesSupported: ['PROVISIONED'],
+});
+
+export const THROUGHPUT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:provisioned-model/00000abc1234`;
+
+export function createThroughput(
+  overrides: Partial<ProvisionedThroughput> = {},
+): ProvisionedThroughput {
+  return {
+    arn: THROUGHPUT_ARN,
+    name: 'lc-throughput',
+    status: 'InService',
+    failureMessage: null,
+    modelArn: modelArn(COMMAND_ID),
+    modelUnits: 2,
+    commitmentTerm: 'OneMonth',
+    commitmentEndsAt: '2026-12-20T18:33:04.870Z',
+    createdAt: '2026-11-20T18:33:04.870Z',
+    updatedAt: '2026-11-20T18:33:04.870Z',
+    ...overrides,
+  };
+}

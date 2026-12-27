@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../../components/FormActions';
 import { JsonEditor } from '../../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { BLUEPRINT_TYPE_OPTIONS } from '../build-assess-format';
 import { buildAssessPaths } from '../build-assess-paths';
 import { useCreateBlueprint } from '../build-assess-queries';
@@ -22,7 +22,6 @@ import { NAME_CONSTRAINT } from './project-form';
 export function CreateBlueprintPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createBlueprint = useCreateBlueprint();
   const [values, setValues] = useState<BlueprintFormValues>(() => ({
     name: '',
@@ -46,7 +45,6 @@ export function CreateBlueprintPage() {
         notify({ type: 'success', content: `Blueprint ${blueprint.name} created.` });
         navigate(buildAssessPaths.blueprint(blueprint.arn));
       },
-      onError: (error) => reportError(error, 'Failed to create blueprint'),
     });
   }
 
@@ -54,6 +52,7 @@ export function CreateBlueprintPage() {
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Create blueprint</Header>}
+        errorText={createBlueprint.error?.message}
         actions={
           <FormActions
             submitLabel="Create blueprint"

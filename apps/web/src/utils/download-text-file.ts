@@ -1,5 +1,8 @@
-/** Saves text as a file through a temporary link; the object URL is released after the click. */
-export function downloadTextFile(fileName: string, content: string, mimeType: string): void {
+/**
+ * Saves text, or the bytes of a file, through a temporary link; the object URL is released after
+ * the click.
+ */
+export function downloadTextFile(fileName: string, content: BlobPart, mimeType: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
   const link = document.createElement('a');
   link.href = url;

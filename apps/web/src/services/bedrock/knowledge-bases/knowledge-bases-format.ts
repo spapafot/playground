@@ -61,6 +61,12 @@ const KNOWLEDGE_BASE_TYPES: Record<string, string> = {
   SQL: 'Structured data store',
 };
 
+const VECTOR_STORE_TYPES: Record<string, string> = {
+  S3_VECTORS: 'Amazon S3 Vectors',
+  OPENSEARCH_SERVERLESS: 'Amazon OpenSearch Serverless',
+  RDS: 'Amazon Aurora PostgreSQL',
+};
+
 const DATA_SOURCE_TYPES: Record<string, string> = {
   S3: 'Amazon S3',
   WEB: 'Web Crawler',
@@ -98,6 +104,10 @@ export function syncStatus(status: string): StatusDisplay {
 export function formatKnowledgeBaseType(type: string | null): string {
   if (!type) return EMPTY_VALUE;
   return KNOWLEDGE_BASE_TYPES[type] ?? sentenceCase(type);
+}
+
+export function formatVectorStoreType(type: string): string {
+  return VECTOR_STORE_TYPES[type] ?? sentenceCase(type);
 }
 
 /** A managed connector data source that reads a bucket is the console's "Amazon S3" type. */

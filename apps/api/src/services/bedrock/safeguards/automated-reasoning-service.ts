@@ -2,6 +2,7 @@ import {
   type AutomatedReasoningPolicyBuildDocumentContentType,
   type AutomatedReasoningPolicyDefinition,
   type AutomatedReasoningPolicySummary,
+  type AutomatedReasoningPolicyWorkflowTypeContent,
   CancelAutomatedReasoningPolicyBuildWorkflowCommand,
   CreateAutomatedReasoningPolicyCommand,
   CreateAutomatedReasoningPolicyVersionCommand,
@@ -13,21 +14,21 @@ import {
   type GetAutomatedReasoningPolicyResponse,
   ListAutomatedReasoningPoliciesCommand,
   ListAutomatedReasoningPolicyBuildWorkflowsCommand,
-  ListTagsForResourceCommand,
   ResourceNotFoundException,
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
   UpdateAutomatedReasoningPolicyCommand,
 } from '@aws-sdk/client-bedrock';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
-  diffTags,
-  fromBedrockTags,
-  textOrNull,
+  getResourceTags,
+  type SaveTagsInput,
+  saveResourceTags,
+  type TagMap,
   toBedrockTags,
-  toIsoString,
-} from './safeguards-format.js';
+} from '../shared/bedrock-tags.js';
+import { textOrNull, toIsoString } from './safeguards-format.js';
 
 const DRAFT_VERSION = 'DRAFT';
 const HTTP_NOT_FOUND = 404;
@@ -46,6 +47,8 @@ export interface PolicySummaryDto {
 export interface PolicyDto extends PolicySummaryDto {
   /** What CreateAutomatedReasoningPolicyVersion needs to snapshot this definition. */
   definitionHash: string | null;
+  /** Null for a key that AWS owns. */
+  kmsKeyArn: string | null;
 }
 
 export interface PolicyDefinitionDto {
@@ -77,12 +80,12 @@ export interface CreatePolicyInput {
   description?: string;
   /** "Import from existing policy": a definition to start from. */
   policyDefinition?: AutomatedReasoningPolicyDefinition;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
 }
 
 export interface UpdatePolicyInput {
-  name: string;
-  /** Empty or missing keeps the current description: the emulator refuses an empty one. */
+  name?: string;
   description?: string;
 }
 
@@ -94,6 +97,11 @@ export interface PolicyDocumentInput {
   contentBase64: string;
   description?: string;
 }
+
+/** Every build starts from the policy's working draft. */
+export type StartBuildInput =
+  | { type: 'INGEST_CONTENT'; document: PolicyDocumentInput }
+  | { type: 'IMPORT_POLICY' | 'GENERATE_POLICY_SCENARIOS' };
 
 export function toPolicySummaryDto(
   policy: AutomatedReasoningPolicySummary | GetAutomatedReasoningPolicyResponse,
@@ -110,7 +118,11 @@ export function toPolicySummaryDto(
 }
 
 export function toPolicyDto(policy: GetAutomatedReasoningPolicyResponse): PolicyDto {
-  return { ...toPolicySummaryDto(policy), definitionHash: textOrNull(policy.definitionHash) };
+  return {
+    ...toPolicySummaryDto(policy),
+    definitionHash: textOrNull(policy.definitionHash),
+    kmsKeyArn: textOrNull(policy.kmsKeyArn),
+  };
 }
 
 export function toPolicyDefinitionDto(
@@ -219,10 +231,13 @@ export async function createPolicy(
       name: input.name,
       description: input.description || undefined,
       policyDefinition: input.policyDefinition,
+      kmsKeyId: input.kmsKeyArn,
       tags: tags.length > 0 ? tags : undefined,
     }),
   );
-  return getPolicyByArn(context, response.policyArn ?? '');
+  return readBack('The policy was created', () =>
+    getPolicyByArn(context, response.policyArn ?? ''),
+  );
 }
 
 async function exportDefinition(
@@ -245,7 +260,26 @@ export async function getPolicyDefinition(
   );
 }
 
-/** UpdateAutomatedReasoningPolicy requires the definition, so the DRAFT's is sent back as is. */
+/**
+ * Changes the name or the description that the input names. UpdateAutomatedReasoningPolicy requires
+ * the definition, so the DRAFT's is sent back as is, and it keeps a name or a description that is
+ * left out.
+ */
+/** Replaces the whole definition of the DRAFT; `loaded` is the one that the page was opened with. */
+export async function updatePolicyDefinition(
+  context: BedrockContext,
+  identifier: string,
+  definition: AutomatedReasoningPolicyDefinition,
+  loaded: unknown,
+): Promise<void> {
+  const policyArn = await resolvePolicyArn(context, identifier);
+  const current = toPolicyDefinitionDto(await exportDefinition(context, policyArn));
+  assertLoadedState('The definition of the policy', loaded, current);
+  await context
+    .bedrock()
+    .send(new UpdateAutomatedReasoningPolicyCommand({ policyArn, policyDefinition: definition }));
+}
+
 export async function updatePolicy(
   context: BedrockContext,
   identifier: string,
@@ -258,7 +292,7 @@ export async function updatePolicy(
       policyArn,
       policyDefinition,
       name: input.name,
-      description: input.description || undefined,
+      description: input.description,
     }),
   );
   return getPolicyByArn(context, policyArn);
@@ -274,7 +308,7 @@ export async function deletePolicy(
   await context.bedrock().send(new DeleteAutomatedReasoningPolicyCommand({ policyArn, force }));
 }
 
-async function getBuildWorkflow(
+async function getBuildWorkflowOf(
   context: BedrockContext,
   policyArn: string,
   buildWorkflowId: string,
@@ -283,6 +317,15 @@ async function getBuildWorkflow(
     .bedrock()
     .send(new GetAutomatedReasoningPolicyBuildWorkflowCommand({ policyArn, buildWorkflowId }));
   return toBuildWorkflowDto(response);
+}
+
+export async function getBuildWorkflow(
+  context: BedrockContext,
+  identifier: string,
+  buildWorkflowId: string,
+): Promise<BuildWorkflowDto> {
+  const policyArn = await resolvePolicyArn(context, identifier);
+  return getBuildWorkflowOf(context, policyArn, buildWorkflowId);
 }
 
 /**
@@ -307,38 +350,52 @@ export async function listBuildWorkflows(
     );
     nextToken = response.nextToken;
   } while (nextToken);
-  const workflows = await Promise.all(ids.map((id) => getBuildWorkflow(context, policyArn, id)));
+  const workflows = await Promise.all(ids.map((id) => getBuildWorkflowOf(context, policyArn, id)));
   return workflows.sort((first, second) =>
     (second.createdAt ?? '').localeCompare(first.createdAt ?? ''),
   );
 }
 
-/** INGEST_CONTENT with one document: the console's "New policy from a text document". */
+function toBuildDocuments(
+  document: PolicyDocumentInput,
+): AutomatedReasoningPolicyWorkflowTypeContent {
+  return {
+    documents: [
+      {
+        document: Buffer.from(document.contentBase64, 'base64'),
+        documentContentType: document.contentType,
+        documentName: document.name,
+        documentDescription: document.description || undefined,
+      },
+    ],
+  };
+}
+
+/**
+ * Starts a build from the working draft. AWS replaces the rules of a policy by those of a document
+ * unless the definition comes along, which it then extends.
+ */
 export async function startBuildWorkflow(
   context: BedrockContext,
   identifier: string,
-  document: PolicyDocumentInput,
+  input: StartBuildInput,
 ): Promise<BuildWorkflowDto> {
   const policyArn = await resolvePolicyArn(context, identifier);
+  const policyDefinition = await exportDefinition(context, policyArn);
   const response = await context.bedrock().send(
     new StartAutomatedReasoningPolicyBuildWorkflowCommand({
       policyArn,
-      buildWorkflowType: 'INGEST_CONTENT',
+      buildWorkflowType: input.type,
       sourceContent: {
-        workflowContent: {
-          documents: [
-            {
-              document: Buffer.from(document.contentBase64, 'base64'),
-              documentContentType: document.contentType,
-              documentName: document.name,
-              documentDescription: document.description || undefined,
-            },
-          ],
-        },
+        policyDefinition,
+        workflowContent:
+          input.type === 'INGEST_CONTENT' ? toBuildDocuments(input.document) : undefined,
       },
     }),
   );
-  return getBuildWorkflow(context, policyArn, response.buildWorkflowId ?? '');
+  return readBack('The build was started', () =>
+    getBuildWorkflowOf(context, policyArn, response.buildWorkflowId ?? ''),
+  );
 }
 
 export async function cancelBuildWorkflow(
@@ -377,31 +434,19 @@ export async function createPolicyVersion(
       lastUpdatedDefinitionHash: definitionHash,
     }),
   );
-  return getPolicyByArn(context, response.policyArn ?? '');
+  return readBack('The version was created', () =>
+    getPolicyByArn(context, response.policyArn ?? ''),
+  );
 }
 
-export async function getPolicyTags(
-  context: BedrockContext,
-  identifier: string,
-): Promise<Record<string, string>> {
-  const resourceARN = await resolvePolicyArn(context, identifier);
-  const response = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  return fromBedrockTags(response.tags);
+export async function getPolicyTags(context: BedrockContext, identifier: string): Promise<TagMap> {
+  return getResourceTags(context.bedrock(), await resolvePolicyArn(context, identifier));
 }
 
-/** Replaces the whole tag set: removed keys are untagged, new and changed ones tagged. */
 export async function setPolicyTags(
   context: BedrockContext,
   identifier: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const resourceARN = await resolvePolicyArn(context, identifier);
-  const current = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  const { removedKeys, changedTags } = diffTags(fromBedrockTags(current.tags), tags);
-  if (removedKeys.length > 0) {
-    await context.bedrock().send(new UntagResourceCommand({ resourceARN, tagKeys: removedKeys }));
-  }
-  if (changedTags.length > 0) {
-    await context.bedrock().send(new TagResourceCommand({ resourceARN, tags: changedTags }));
-  }
+  await saveResourceTags(context.bedrock(), await resolvePolicyArn(context, identifier), input);
 }

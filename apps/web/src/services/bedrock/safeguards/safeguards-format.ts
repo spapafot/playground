@@ -152,6 +152,17 @@ const BUILD_TYPE_LABELS: Record<string, string> = {
   RESOLVE_POLICY_AMBIGUITIES: 'Resolve policy ambiguities',
 };
 
+/** What a policy test expects and gets, as the AWS docs write the results. */
+const TEST_RESULT_LABELS: Record<string, string> = {
+  VALID: 'Valid',
+  INVALID: 'Invalid',
+  SATISFIABLE: 'Satisfiable',
+  IMPOSSIBLE: 'Impossible',
+  TRANSLATION_AMBIGUOUS: 'Translation ambiguous',
+  TOO_COMPLEX: 'Too complex',
+  NO_TRANSLATION: 'No translation',
+};
+
 /** "SOME_VALUE" as "Some value", for values without a label. */
 export function sentenceCase(value: string): string {
   const words = value.toLowerCase().replaceAll('_', ' ');
@@ -216,6 +227,10 @@ export function canCancelBuild(status: string): boolean {
 
 export function buildTypeLabel(type: string): string {
   return labelOf(BUILD_TYPE_LABELS, type);
+}
+
+export function testResultLabel(result: string): string {
+  return labelOf(TEST_RESULT_LABELS, result);
 }
 
 /** "Working draft" or "Version <n>". */

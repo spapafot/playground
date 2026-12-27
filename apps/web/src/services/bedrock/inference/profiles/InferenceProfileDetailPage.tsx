@@ -11,18 +11,21 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { TagsTable } from '../../../../components/TagsTable';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { ResourceNotFound } from '../components/ResourceNotFound';
+import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../../components/StatusCell';
 import { useModelNames } from '../components/use-model-names';
 import { formatProfileType, formatRegionName, resourceStatus } from '../inference-format';
 import { inferencePaths } from '../inference-paths';
-import { useInferenceProfile, useInferenceProfileTags } from '../inference-queries';
+import {
+  useInferenceProfile,
+  useInferenceProfileTags,
+  useSetInferenceProfileTags,
+} from '../inference-queries';
 import type { InferenceProfile } from '../inference-types';
 import { DeleteInferenceProfilesModal } from './DeleteInferenceProfilesModal';
-import { ManageProfileTagsModal } from './ManageProfileTagsModal';
 import { isMissingResource } from '../../bedrock-errors';
 
 function ProfileDetails({ profile }: { profile: InferenceProfile }) {
@@ -71,29 +74,13 @@ function ProfileModels({ profile }: { profile: InferenceProfile }) {
   );
 }
 
-function ProfileTags({ profile }: { profile: InferenceProfile }) {
-  const { data: tags, error, isPending, refetch } = useInferenceProfileTags(profile.id, true);
-  const [isManaging, setIsManaging] = useState(false);
-  if (error) {
-    return <ResourceErrorAlert error={error} resourceLabel="tags" onRetry={() => void refetch()} />;
-  }
-  if (isPending || !tags) return <LoadingState text="Loading tags" />;
+function ProfileTags({ profileId }: { profileId: string }) {
   return (
-    <>
-      <TagsTable
-        tags={tags}
-        emptyDescription="This inference profile does not have any tags."
-        actions={<Button onClick={() => setIsManaging(true)}>Manage tags</Button>}
-      />
-      {isManaging && (
-        <ManageProfileTagsModal
-          profileId={profile.id}
-          profileName={profile.name}
-          tags={tags}
-          onDismiss={() => setIsManaging(false)}
-        />
-      )}
-    </>
+    <ResourceTags
+      query={useInferenceProfileTags(profileId, true)}
+      mutation={useSetInferenceProfileTags(profileId)}
+      resourceLabel="inference profile"
+    />
   );
 }
 
@@ -131,7 +118,7 @@ export function InferenceProfileDetailPage() {
       <SpaceBetween size="l">
         <ProfileDetails profile={profile} />
         <ProfileModels profile={profile} />
-        {isApplication && <ProfileTags profile={profile} />}
+        {isApplication && <ProfileTags profileId={profile.id} />}
       </SpaceBetween>
     );
   }

@@ -1,7 +1,8 @@
-import { request } from '../../../api/client';
+import { request, requestLines } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
 import type { FoundationModel } from '../bedrock-types';
 import type {
+  ConverseEvent,
   ConverseReply,
   ConverseRequest,
   CountTokensRequest,
@@ -29,6 +30,14 @@ export const catalogApi = {
         body: input,
       })
     ).reply,
+
+  /** The reply while it arrives. Aborting `signal` ends the call of the model too. */
+  converseStream: (input: ConverseRequest, signal: AbortSignal) =>
+    requestLines<ConverseEvent>(`${RUNTIME_PATH}/converse-stream`, {
+      method: 'POST',
+      body: input,
+      signal,
+    }),
 
   countTokens: (input: CountTokensRequest): Promise<TokenCount> =>
     request<TokenCount>(`${RUNTIME_PATH}/count-tokens`, { method: 'POST', body: input }),

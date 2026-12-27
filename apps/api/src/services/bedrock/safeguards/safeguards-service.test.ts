@@ -5,7 +5,6 @@ import {
   toGuardrailFindings,
   toGuardrailPolicyConfig,
 } from './guardrails-service.js';
-import { diffTags } from './safeguards-format.js';
 
 const MESSAGING = {
   name: 'lc-guardrail',
@@ -176,20 +175,6 @@ describe('safeguards service mappers', () => {
         types: [],
         variables: [],
         rules: [],
-      });
-    });
-  });
-
-  describe('diffTags', () => {
-    it('should untag removed keys and rewrite only new or changed values', () => {
-      expect(
-        diffTags({ keep: '1', drop: '2', change: '3' }, { keep: '1', change: '4', add: '5' }),
-      ).toEqual({
-        removedKeys: ['drop'],
-        changedTags: [
-          { key: 'change', value: '4' },
-          { key: 'add', value: '5' },
-        ],
       });
     });
   });

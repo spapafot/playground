@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput } from '../bedrock-types';
 import {
   applyGuardrail,
   cancelBuildWorkflow,
@@ -9,14 +10,18 @@ import {
   createGuardrailVersion,
   createPolicy,
   createPolicyVersion,
+  deleteBuildWorkflow,
   deleteGuardrail,
   deleteGuardrailVersion,
   deletePolicy,
+  getBuildResults,
+  getBuildWorkflow,
   getGuardrail,
   getGuardrailTags,
   getPolicy,
   getPolicyDefinition,
   getPolicyTags,
+  getSourceDocument,
   listBuildWorkflows,
   listGuardrails,
   listGuardrailVersions,
@@ -27,19 +32,23 @@ import {
   startBuildWorkflow,
   updateGuardrail,
   updatePolicy,
+  updatePolicyDefinition,
 } from './safeguards-api';
 import { BUILD_REFRESH_MS, isBuildRunning } from './safeguards-format';
 import type {
   ApplyGuardrailInput,
+  BuildResults,
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
+  GuardrailChanges,
   GuardrailInput,
   GuardrailSummary,
   Policy,
   PolicyDefinition,
-  PolicyDocument,
+  PolicyDefinitionInput,
   PolicySummary,
+  StartBuildInput,
   UpdatePolicyInput,
 } from './safeguards-types';
 
@@ -68,6 +77,15 @@ export const policyKeys = {
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'definition'] as const,
   buildWorkflows: (policyId: string) =>
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'build-workflows'] as const,
+  build: (policyId: string, workflowId: string) =>
+    [...bedrockKeys.resource(POLICIES_AREA, policyId), 'build-workflows', workflowId] as const,
+  buildResults: (policyId: string, workflowId: string) =>
+    [
+      ...bedrockKeys.resource(POLICIES_AREA, policyId),
+      'build-workflows',
+      workflowId,
+      'results',
+    ] as const,
   versions: (policyId: string) =>
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'versions'] as const,
   tags: (policyId: string) => [...bedrockKeys.resource(POLICIES_AREA, policyId), 'tags'] as const,
@@ -128,7 +146,7 @@ export function useCreateGuardrail() {
 
 export function useUpdateGuardrail(guardrailId: string) {
   return useBedrockMutation(
-    (input: GuardrailInput) => updateGuardrail(guardrailId, input),
+    (input: GuardrailChanges) => updateGuardrail(guardrailId, input),
     () => [guardrailKeys.all],
   );
 }
@@ -158,7 +176,7 @@ export function useDeleteGuardrailVersion(guardrailId: string) {
 
 export function useSetGuardrailTags(guardrailId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setGuardrailTags(guardrailId, tags),
+    (input: SaveTagsInput) => setGuardrailTags(guardrailId, input),
     () => [guardrailKeys.tags(guardrailId)],
   );
 }
@@ -204,6 +222,48 @@ export function useBuildWorkflows(policyId: string): UseQueryResult<BuildWorkflo
   });
 }
 
+/** Refreshes every 2 seconds while the build runs. */
+export function useBuildWorkflow(
+  policyId: string,
+  workflowId: string,
+): UseQueryResult<BuildWorkflow, ApiError> {
+  return useQuery<BuildWorkflow, ApiError>({
+    queryKey: policyKeys.build(policyId, workflowId),
+    queryFn: () => getBuildWorkflow(policyId, workflowId),
+    refetchInterval: ({ state }) =>
+      state.data && isBuildRunning(state.data.status) ? BUILD_REFRESH_MS : false,
+  });
+}
+
+/** Only a completed build has results. */
+export function useBuildResults(
+  policyId: string,
+  workflowId: string,
+  isCompleted: boolean,
+): UseQueryResult<BuildResults, ApiError> {
+  return useQuery<BuildResults, ApiError>({
+    queryKey: policyKeys.buildResults(policyId, workflowId),
+    queryFn: () => getBuildResults(policyId, workflowId),
+    enabled: isCompleted,
+  });
+}
+
+/** Reads a document in order to save it, so it refreshes no query. */
+export function useReadSourceDocument(policyId: string, workflowId: string) {
+  return useBedrockMutation(
+    (assetId: string) => getSourceDocument(policyId, workflowId, assetId),
+    () => [],
+  );
+}
+
+export function useDeleteBuildWorkflow(policyId: string) {
+  return useBedrockMutation(
+    (build: Pick<BuildWorkflow, 'id' | 'updatedAt'>) => deleteBuildWorkflow(policyId, build),
+    () => [policyKeys.buildWorkflows(policyId)],
+    (build) => [policyKeys.build(policyId, build.id)],
+  );
+}
+
 /** Disabled until a policy is chosen (the guardrail wizard's version picker). */
 export function usePolicyVersions(
   policyId: string,
@@ -237,6 +297,14 @@ export function useUpdatePolicy(policyId: string) {
   );
 }
 
+export function useUpdatePolicyDefinition(policyId: string) {
+  return useBedrockMutation(
+    (edit: { definition: PolicyDefinitionInput; loaded: PolicyDefinition }) =>
+      updatePolicyDefinition(policyId, edit),
+    () => [policyKeys.policy(policyId), policyKeys.list],
+  );
+}
+
 export function useDeletePolicy() {
   return useBedrockMutation(
     (policyId: string) => deletePolicy(policyId),
@@ -247,8 +315,8 @@ export function useDeletePolicy() {
 
 export function useStartBuildWorkflow() {
   return useBedrockMutation(
-    ({ policyId, document }: { policyId: string; document: PolicyDocument }) =>
-      startBuildWorkflow(policyId, document),
+    ({ policyId, build }: { policyId: string; build: StartBuildInput }) =>
+      startBuildWorkflow(policyId, build),
     ({ policyId }) => [policyKeys.buildWorkflows(policyId)],
   );
 }
@@ -269,7 +337,7 @@ export function useCreatePolicyVersion(policyId: string) {
 
 export function useSetPolicyTags(policyId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setPolicyTags(policyId, tags),
+    (input: SaveTagsInput) => setPolicyTags(policyId, input),
     () => [policyKeys.tags(policyId)],
   );
 }

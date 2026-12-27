@@ -27,6 +27,7 @@ import type { ProjectSummary } from '../build-assess-types';
 import { StatusCell } from '../../components/StatusCell';
 import { DeleteProjectModal } from './DeleteProjectModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'projects';
 
@@ -161,7 +162,7 @@ export function ProjectsPage() {
       },
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = selectedRows(projects, collectionProps.selectedItems, ({ arn }) => arn);
 
   return (
     <ContentLayout

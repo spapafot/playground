@@ -18,7 +18,7 @@ interface OverviewStep {
 
 /**
  * The console's Overview steps with only what Playground builds. Left out (see
- * docs/screens/bedrock-build-assess.md): "Quick start with demo", "Libraries" and the use cases.
+ * docs/screens/bedrock-build-assess.md): "Quick start with demo" and the use cases.
  */
 const STEPS: readonly OverviewStep[] = [
   {
@@ -34,6 +34,13 @@ const STEPS: readonly OverviewStep[] = [
       'Create a project to configure standard output and/or custom output to extract information based on your specific use case. Once your project is created, you can test it in console or use it for inference via a BDA API call.',
     linkText: 'Set up projects',
     href: buildAssessPaths.projects,
+  },
+  {
+    title: 'Libraries',
+    description:
+      'Enhance recognition accuracy by adding custom entities to your libraries. Train the system to improve audio transcription with specialized vocabulary. Your libraries work across audio content types - for consistent, cross-modal recognition.',
+    linkText: 'Manage libraries',
+    href: buildAssessPaths.libraries,
   },
 ];
 

@@ -7,6 +7,8 @@ import {
 import {
   BedrockRuntimeClient,
   ConverseCommand,
+  ConverseStreamCommand,
+  type ConverseStreamOutput,
   CountTokensCommand,
 } from '@aws-sdk/client-bedrock-runtime';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -274,6 +276,75 @@ describe('Bedrock catalog routes', () => {
           message: 'The model amazon.titan-embed-text-v2:0 does not support the Converse API.',
         },
       });
+    });
+  });
+
+  describe('POST /runtime/converse-stream', () => {
+    const REQUEST = { modelId: MODEL_ID, messages: [{ role: 'user', text: 'Hello' }] };
+
+    async function* streamOf(...events: ConverseStreamOutput[]) {
+      yield* events;
+    }
+
+    it('should answer one line for each piece of text, then the usage', async () => {
+      // Arrange
+      runtimeMock.on(ConverseStreamCommand).resolves({
+        stream: streamOf(
+          { messageStart: { role: 'assistant' } },
+          { contentBlockDelta: { contentBlockIndex: 0, delta: { text: 'No language ' } } },
+          { contentBlockDelta: { contentBlockIndex: 0, delta: { text: 'model runs.' } } },
+          { contentBlockStop: { contentBlockIndex: 0 } },
+          { messageStop: { stopReason: 'end_turn' } },
+          {
+            metadata: {
+              usage: { inputTokens: 1, outputTokens: 5, totalTokens: 6 },
+              metrics: { latencyMs: 2 },
+            },
+          },
+        ),
+      });
+
+      // Act
+      const response = await routes.request('/runtime/converse-stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...REQUEST, system: 'Be terse.', inferenceConfig: { topP: 0.5 } }),
+      });
+      const lines = (await response.text()).trim().split('\n');
+
+      // Assert
+      expect(response.headers.get('Content-Type')).toBe('application/x-ndjson');
+      expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+        { type: 'text', text: 'No language ' },
+        { type: 'text', text: 'model runs.' },
+        {
+          type: 'end',
+          stopReason: 'end_turn',
+          inputTokens: 1,
+          outputTokens: 5,
+          totalTokens: 6,
+          latencyMs: 2,
+        },
+      ]);
+      expect(runtimeMock.commandCalls(ConverseStreamCommand)[0]?.args[0].input).toMatchObject({
+        modelId: MODEL_ID,
+        system: [{ text: 'Be terse.' }],
+        messages: [{ role: 'user', content: [{ text: 'Hello' }] }],
+        inferenceConfig: { topP: 0.5 },
+      });
+    });
+
+    it('should answer a refusal before the first piece with its status', async () => {
+      // Arrange
+      const message = 'The model is unsupported for streaming.';
+      runtimeMock.on(ConverseStreamCommand).rejects(awsError('ValidationException', 400, message));
+
+      // Act
+      const response = await callRoute(routes, '/runtime/converse-stream', 'POST', REQUEST);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: { code: 'ValidationException', message } });
     });
   });
 

@@ -1,17 +1,22 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput } from '../bedrock-types';
 import type {
   ApplyGuardrailInput,
   ApplyGuardrailResult,
+  BuildResults,
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
+  GuardrailChanges,
   GuardrailInput,
   GuardrailSummary,
   Policy,
   PolicyDefinition,
-  PolicyDocument,
+  PolicyDefinitionInput,
   PolicySummary,
+  SourceDocument,
+  StartBuildInput,
   UpdatePolicyInput,
 } from './safeguards-types';
 
@@ -24,6 +29,10 @@ function guardrailPath(guardrailId: string): string {
 
 function policyPath(policyId: string): string {
   return `${POLICIES_API_PATH}/${encodeURIComponent(policyId)}`;
+}
+
+function buildPath(policyId: string, workflowId: string): string {
+  return `${policyPath(policyId)}/build-workflows/${encodeURIComponent(workflowId)}`;
 }
 
 export async function listGuardrails(): Promise<GuardrailSummary[]> {
@@ -45,13 +54,13 @@ export async function createGuardrail(input: GuardrailInput): Promise<Guardrail>
   return response.guardrail;
 }
 
-/** Replaces the working draft. */
+/** Changes the fields of the working draft that the input names. */
 export async function updateGuardrail(
   guardrailId: string,
-  input: GuardrailInput,
+  input: GuardrailChanges,
 ): Promise<Guardrail> {
   const response = await request<{ guardrail: Guardrail }>(guardrailPath(guardrailId), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return response.guardrail;
@@ -88,9 +97,8 @@ export async function getGuardrailTags(guardrailId: string): Promise<Record<stri
     .tags;
 }
 
-/** Replaces the whole tag set; an empty object removes every tag. */
-export function setGuardrailTags(guardrailId: string, tags: Record<string, string>): Promise<void> {
-  return request<void>(`${guardrailPath(guardrailId)}/tags`, { method: 'PUT', body: { tags } });
+export function setGuardrailTags(guardrailId: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${guardrailPath(guardrailId)}/tags`, { method: 'PUT', body: input });
 }
 
 export async function applyGuardrail(
@@ -138,6 +146,14 @@ export async function getPolicyDefinition(policyId: string): Promise<PolicyDefin
     .definition;
 }
 
+/** Refused when the stored definition is no longer `loaded`. */
+export function updatePolicyDefinition(
+  policyId: string,
+  edit: { definition: PolicyDefinitionInput; loaded: PolicyDefinition },
+): Promise<void> {
+  return request<void>(`${policyPath(policyId)}/definition`, { method: 'PUT', body: edit });
+}
+
 export async function listBuildWorkflows(policyId: string): Promise<BuildWorkflow[]> {
   return (
     await request<{ buildWorkflows: BuildWorkflow[] }>(`${policyPath(policyId)}/build-workflows`)
@@ -146,20 +162,52 @@ export async function listBuildWorkflows(policyId: string): Promise<BuildWorkflo
 
 export async function startBuildWorkflow(
   policyId: string,
-  document: PolicyDocument,
+  input: StartBuildInput,
 ): Promise<BuildWorkflow> {
   const response = await request<{ buildWorkflow: BuildWorkflow }>(
     `${policyPath(policyId)}/build-workflows`,
-    { method: 'POST', body: { document } },
+    { method: 'POST', body: input },
   );
   return response.buildWorkflow;
 }
 
-export function cancelBuildWorkflow(policyId: string, workflowId: string): Promise<void> {
-  return request<void>(
-    `${policyPath(policyId)}/build-workflows/${encodeURIComponent(workflowId)}/cancel`,
-    { method: 'POST' },
+export async function getBuildWorkflow(
+  policyId: string,
+  workflowId: string,
+): Promise<BuildWorkflow> {
+  const response = await request<{ buildWorkflow: BuildWorkflow }>(buildPath(policyId, workflowId));
+  return response.buildWorkflow;
+}
+
+export async function getBuildResults(policyId: string, workflowId: string): Promise<BuildResults> {
+  const response = await request<{ results: BuildResults }>(
+    `${buildPath(policyId, workflowId)}/results`,
   );
+  return response.results;
+}
+
+export async function getSourceDocument(
+  policyId: string,
+  workflowId: string,
+  assetId: string,
+): Promise<SourceDocument> {
+  const response = await request<{ document: SourceDocument }>(
+    `${buildPath(policyId, workflowId)}/source-documents/${encodeURIComponent(assetId)}`,
+  );
+  return response.document;
+}
+
+/** Bedrock refuses the delete of a build that changed after `updatedAt`. */
+export function deleteBuildWorkflow(
+  policyId: string,
+  build: Pick<BuildWorkflow, 'id' | 'updatedAt'>,
+): Promise<void> {
+  const query = new URLSearchParams({ updatedAt: build.updatedAt ?? '' });
+  return request<void>(`${buildPath(policyId, build.id)}?${query}`, { method: 'DELETE' });
+}
+
+export function cancelBuildWorkflow(policyId: string, workflowId: string): Promise<void> {
+  return request<void>(`${buildPath(policyId, workflowId)}/cancel`, { method: 'POST' });
 }
 
 export async function listPolicyVersions(policyId: string): Promise<Policy[]> {
@@ -181,6 +229,6 @@ export async function getPolicyTags(policyId: string): Promise<Record<string, st
   return (await request<{ tags: Record<string, string> }>(`${policyPath(policyId)}/tags`)).tags;
 }
 
-export function setPolicyTags(policyId: string, tags: Record<string, string>): Promise<void> {
-  return request<void>(`${policyPath(policyId)}/tags`, { method: 'PUT', body: { tags } });
+export function setPolicyTags(policyId: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${policyPath(policyId)}/tags`, { method: 'PUT', body: input });
 }

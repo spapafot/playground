@@ -1,8 +1,11 @@
+import { CreateRoleCommand } from '@aws-sdk/client-iam';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveBedrockContext } from '../bedrock-live-context.js';
 import type { BatchInferenceJobDto } from './batch-inference-service.js';
 import type { InferenceProfileDto } from './inference-profiles-service.js';
 import type { PromptRouterDto } from './prompt-routers-service.js';
+import type { ProvisionedThroughputDto } from './provisioned-throughput-service.js';
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
@@ -14,6 +17,7 @@ const DEFAULT_ROUTER_COUNT = 3;
 const HAIKU_ID = 'anthropic.claude-haiku-4-5-20251001-v1:0';
 const HAIKU_PROFILE_ID = `us.${HAIKU_ID}`;
 const HAIKU_PROFILE_REGIONS = ['us-east-1', 'us-east-2', 'us-west-2'];
+const PROVISIONED_MODEL_ID = 'cohere.command-text-v14:7:4k';
 const SONNET_PROFILE_ID = 'us.anthropic.claude-sonnet-4-5-20250929-v1:0';
 const POLL_INTERVAL_MS = 1000;
 const JOB_TIMEOUT_MS = 60_000;
@@ -42,6 +46,7 @@ describeLive('Bedrock inference (live)', () => {
   const roleName = uniqueName('lc-bedrock-inference-role');
   const createdProfileIds: string[] = [];
   const createdRouterArns: string[] = [];
+  const createdThroughputArns: string[] = [];
   let roleArn = '';
 
   async function send(path: string, method = 'GET', body?: unknown) {
@@ -91,9 +96,41 @@ describeLive('Bedrock inference (live)', () => {
     for (const arn of createdRouterArns) {
       await send(`/bedrock/prompt-routers/${encodeURIComponent(arn)}`, 'DELETE');
     }
+    for (const arn of createdThroughputArns) {
+      await send(`/bedrock/provisioned-throughputs/${encodeURIComponent(arn)}`, 'DELETE');
+    }
     await send(`/s3/buckets/${bucketName}/empty`, 'POST');
     await send(`/s3/buckets/${bucketName}`, 'DELETE');
     await send(`/iam/roles/${roleName}`, 'DELETE');
+  });
+
+  it('should delete a role that it made, and no other', async () => {
+    // Arrange
+    const ownRole = `${roleName}-own`;
+    const otherRole = `${roleName}-other`;
+    const trustPolicy = { Version: '2012-10-17', Statement: [] };
+    await send('/bedrock/service-roles', 'POST', { roleName: ownRole });
+    await createLiveBedrockContext()
+      .iam()
+      .send(
+        new CreateRoleCommand({
+          RoleName: otherRole,
+          AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
+        }),
+      );
+
+    // Act
+    const own = await send(`/bedrock/service-roles/${ownRole}`, 'DELETE');
+    const other = await send(`/bedrock/service-roles/${otherRole}`, 'DELETE');
+    const rolesLeft = await send('/bedrock/service-roles');
+    await send(`/iam/roles/${otherRole}`, 'DELETE');
+
+    // Assert
+    expect(own.status).toBe(HTTP_NO_CONTENT);
+    expect(other.status).toBe(HTTP_BAD_REQUEST);
+    const { roles } = rolesLeft.body as { roles: { name: string }[] };
+    expect(roles.map(({ name }) => name)).not.toContain(ownRole);
+    expect(roles.map(({ name }) => name)).toContain(otherRole);
   });
 
   it('should list the system profiles with their Regions', async () => {
@@ -261,5 +298,54 @@ describeLive('Bedrock inference (live)', () => {
       expect(after.timeoutHours).toBeNull();
     },
     JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it(
+    'should purchase, tag and delete Provisioned Throughput',
+    async () => {
+      // Arrange
+      const path = '/bedrock/provisioned-throughputs';
+      const purchase = {
+        name: uniqueName('lc-br-throughput'),
+        modelId: PROVISIONED_MODEL_ID,
+        modelUnits: 1,
+        commitmentTerm: 'OneMonth',
+        tags: { team: 'lc' },
+      };
+
+      // Act
+      const created = await send(path, 'POST', purchase);
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const { provisionedThroughput } = created.body as {
+        provisionedThroughput: ProvisionedThroughputDto;
+      };
+      createdThroughputArns.push(provisionedThroughput.arn);
+      const itemPath = `${path}/${encodeURIComponent(provisionedThroughput.arn)}`;
+      const duplicate = await send(path, 'POST', purchase);
+      const listed = await send(path);
+      await send(`${itemPath}/tags`, 'PUT', { tags: { env: 'test' }, loaded: { team: 'lc' } });
+      const tags = await send(`${itemPath}/tags`);
+      const deleted = await send(itemPath, 'DELETE');
+      const gone = await send(itemPath);
+
+      // Assert
+      expect(provisionedThroughput).toMatchObject({
+        name: purchase.name,
+        modelUnits: 1,
+        commitmentTerm: 'OneMonth',
+        failureMessage: null,
+      });
+      expect(provisionedThroughput.modelArn).toMatch(new RegExp(`/${PROVISIONED_MODEL_ID}$`));
+      expect(provisionedThroughput.commitmentEndsAt).not.toBeNull();
+      expect(duplicate.status).toBeGreaterThanOrEqual(HTTP_BAD_REQUEST);
+      const { provisionedThroughputs } = listed.body as {
+        provisionedThroughputs: ProvisionedThroughputDto[];
+      };
+      expect(provisionedThroughputs.map(({ arn }) => arn)).toContain(provisionedThroughput.arn);
+      expect(tags.body).toEqual({ tags: { env: 'test' } });
+      expect(deleted.status).toBe(HTTP_NO_CONTENT);
+      expect(gone.status).toBe(HTTP_NOT_FOUND);
+    },
+    JOB_TIMEOUT_MS,
   );
 });

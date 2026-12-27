@@ -1,22 +1,30 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput, Tags } from '../bedrock-types';
 import type {
   Blueprint,
+  BlueprintStage,
   BlueprintSummary,
   BlueprintVersion,
+  CopyBlueprintStageInput,
   CreateBlueprintInput,
   CreateEvaluationJobInput,
   CreateProjectInput,
   DeleteEvaluationJobsResult,
+  EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationReport,
   Project,
-  ProjectInput,
   ProjectSummary,
+  TaggedResource,
+  UpdateBlueprintInput,
+  UpdateProjectInput,
 } from './build-assess-types';
 
-const PROJECTS_PATH = `${BEDROCK_API_PATH}/data-automation/projects`;
-const BLUEPRINTS_PATH = `${BEDROCK_API_PATH}/data-automation/blueprints`;
+const DATA_AUTOMATION_PATH = `${BEDROCK_API_PATH}/data-automation`;
+const PROJECTS_PATH = `${DATA_AUTOMATION_PATH}/projects`;
+const BLUEPRINTS_PATH = `${DATA_AUTOMATION_PATH}/blueprints`;
 const EVALUATION_JOBS_PATH = `${BEDROCK_API_PATH}/evaluation-jobs`;
 
 export function projectApiPath(arn: string): string {
@@ -29,6 +37,20 @@ export function blueprintApiPath(arn: string): string {
 
 export function evaluationJobApiPath(arn: string): string {
   return `${EVALUATION_JOBS_PATH}/${encodeURIComponent(arn)}`;
+}
+
+export async function getDataAutomationTags(resource: TaggedResource, arn: string): Promise<Tags> {
+  const path = `${DATA_AUTOMATION_PATH}/${resource}/${encodeURIComponent(arn)}/tags`;
+  return (await request<{ tags: Tags }>(path)).tags;
+}
+
+export function setDataAutomationTags(
+  resource: TaggedResource,
+  arn: string,
+  input: SaveTagsInput,
+): Promise<void> {
+  const path = `${DATA_AUTOMATION_PATH}/${resource}/${encodeURIComponent(arn)}/tags`;
+  return request<void>(path, { method: 'PUT', body: input });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {
@@ -44,9 +66,9 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
   return body.project;
 }
 
-export async function updateProject(arn: string, input: ProjectInput): Promise<Project> {
+export async function updateProject(arn: string, input: UpdateProjectInput): Promise<Project> {
   const body = await request<{ project: Project }>(projectApiPath(arn), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return body.project;
@@ -79,10 +101,24 @@ export async function createBlueprint(input: CreateBlueprintInput): Promise<Blue
   return body.blueprint;
 }
 
-export async function updateBlueprintSchema(arn: string, schema: string): Promise<Blueprint> {
+export async function updateBlueprintSchema(
+  arn: string,
+  input: UpdateBlueprintInput,
+): Promise<Blueprint> {
   const body = await request<{ blueprint: Blueprint }>(blueprintApiPath(arn), {
     method: 'PUT',
-    body: { schema },
+    body: input,
+  });
+  return body.blueprint;
+}
+
+export async function copyBlueprintStage(
+  arn: string,
+  input: CopyBlueprintStageInput,
+): Promise<Blueprint> {
+  const body = await request<{ blueprint: Blueprint }>(`${blueprintApiPath(arn)}/stage-copies`, {
+    method: 'POST',
+    body: input,
   });
   return body.blueprint;
 }
@@ -96,9 +132,14 @@ export async function listBlueprintVersions(arn: string): Promise<BlueprintVersi
   return body.versions;
 }
 
-export async function createBlueprintVersion(arn: string): Promise<BlueprintVersion> {
+/** `stage` is the one that was changed last: Bedrock makes a version of no other. */
+export async function createBlueprintVersion(
+  arn: string,
+  stage: BlueprintStage,
+): Promise<BlueprintVersion> {
   const body = await request<{ version: BlueprintVersion }>(`${blueprintApiPath(arn)}/versions`, {
     method: 'POST',
+    body: { stage },
   });
   return body.version;
 }
@@ -109,14 +150,23 @@ export function deleteBlueprintVersion(arn: string, version: string): Promise<vo
   });
 }
 
-export async function listEvaluationJobs(): Promise<EvaluationJobSummary[]> {
-  const body = await request<{ evaluationJobs: EvaluationJobSummary[] }>(EVALUATION_JOBS_PATH);
+export async function listEvaluationJobs(
+  applicationType: EvaluationApplicationType,
+): Promise<EvaluationJobSummary[]> {
+  const body = await request<{ evaluationJobs: EvaluationJobSummary[] }>(
+    `${EVALUATION_JOBS_PATH}?applicationType=${applicationType}`,
+  );
   return body.evaluationJobs;
 }
 
 export async function getEvaluationJob(arn: string): Promise<EvaluationJob> {
   const body = await request<{ evaluationJob: EvaluationJob }>(evaluationJobApiPath(arn));
   return body.evaluationJob;
+}
+
+export async function getEvaluationReport(arn: string): Promise<EvaluationReport> {
+  const body = await request<{ report: EvaluationReport }>(`${evaluationJobApiPath(arn)}/report`);
+  return body.report;
 }
 
 export async function createEvaluationJob(input: CreateEvaluationJobInput): Promise<EvaluationJob> {
@@ -129,6 +179,15 @@ export async function createEvaluationJob(input: CreateEvaluationJobInput): Prom
 
 export function stopEvaluationJob(arn: string): Promise<void> {
   return request<void>(`${evaluationJobApiPath(arn)}/stop`, { method: 'POST' });
+}
+
+export async function getEvaluationJobTags(arn: string): Promise<Tags> {
+  const body = await request<{ tags: Tags }>(`${evaluationJobApiPath(arn)}/tags`);
+  return body.tags;
+}
+
+export function setEvaluationJobTags(arn: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${evaluationJobApiPath(arn)}/tags`, { method: 'PUT', body: input });
 }
 
 export function deleteEvaluationJobs(jobArns: string[]): Promise<DeleteEvaluationJobsResult> {

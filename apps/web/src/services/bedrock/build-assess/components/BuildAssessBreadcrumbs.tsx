@@ -1,6 +1,7 @@
 import type { Breadcrumb, RouteChromeProps } from '../../../types';
 import { buildAssessPaths } from '../build-assess-paths';
 import { useBlueprint, useEvaluationJob, useProject } from '../build-assess-queries';
+import { useLibrary } from '../data-automation/libraries/library-queries';
 
 /** The resource's crumb names it once it has loaded; its id shows until then. */
 function withResourceName(
@@ -26,6 +27,12 @@ export function BlueprintBreadcrumbs({
   const arn = params.blueprintArn ?? '';
   const { data } = useBlueprint(arn);
   return render(withResourceName(defaultItems, buildAssessPaths.blueprint(arn), data?.name));
+}
+
+export function LibraryBreadcrumbs({ params, defaultItems, render }: RouteChromeProps<Breadcrumb>) {
+  const arn = params.libraryArn ?? '';
+  const { data } = useLibrary(arn);
+  return render(withResourceName(defaultItems, buildAssessPaths.library(arn), data?.name));
 }
 
 export function EvaluationBreadcrumbs({

@@ -3,14 +3,18 @@ import {
   CreateInferenceProfileCommand,
   CreateModelInvocationJobCommand,
   CreatePromptRouterCommand,
+  CreateProvisionedModelThroughputCommand,
   DeleteInferenceProfileCommand,
   DeletePromptRouterCommand,
+  DeleteProvisionedModelThroughputCommand,
   GetInferenceProfileCommand,
   GetModelInvocationJobCommand,
   GetPromptRouterCommand,
+  GetProvisionedModelThroughputCommand,
   ListInferenceProfilesCommand,
   ListModelInvocationJobsCommand,
   ListPromptRoutersCommand,
+  ListProvisionedModelThroughputsCommand,
   ListTagsForResourceCommand,
   ResourceNotFoundException,
   StopModelInvocationJobCommand,
@@ -574,6 +578,22 @@ describe('Bedrock inference routes', () => {
       expect(bedrockMock.commandCalls(CreateModelInvocationJobCommand)).toHaveLength(0);
     });
 
+    it('should not report a created job as refused when it can not be read afterwards', async () => {
+      // Arrange: a 4xx would make the form delete the new role that the job uses
+      bedrockMock.on(CreateModelInvocationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock.on(GetModelInvocationJobCommand).rejects(notFound('No such job.'));
+
+      // Act
+      const response = await callRoute(routes, '/batch-inference-jobs', 'POST', validJob);
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(response.body?.error).toMatchObject({
+        message:
+          'The batch inference job was created, but it could not be read afterwards: No such job.',
+      });
+    });
+
     it('should stop a job by its id and answer 204', async () => {
       // Arrange
       bedrockMock.on(StopModelInvocationJobCommand).resolves({});
@@ -599,6 +619,143 @@ describe('Bedrock inference routes', () => {
 
       // Assert
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('Provisioned Throughput', () => {
+    const MODEL_ARN = 'arn:aws:bedrock:us-east-1::foundation-model/cohere.command-text-v14:7:4k';
+    const THROUGHPUT_ARN = 'arn:aws:bedrock:us-east-1:000000000000:provisioned-model/00000abc1234';
+    const THROUGHPUT_PATH = `/provisioned-throughputs/${encodeURIComponent(THROUGHPUT_ARN)}`;
+    const STORED = {
+      provisionedModelName: 'lc-throughput',
+      provisionedModelArn: THROUGHPUT_ARN,
+      modelArn: MODEL_ARN,
+      desiredModelArn: MODEL_ARN,
+      foundationModelArn: MODEL_ARN,
+      modelUnits: 2,
+      desiredModelUnits: 2,
+      status: 'InService' as const,
+      commitmentDuration: 'OneMonth' as const,
+      commitmentExpirationTime: new Date('2026-12-20T18:33:04.870Z'),
+      creationTime: CREATED_AT,
+      lastModifiedTime: CREATED_AT,
+    };
+    const THROUGHPUT_DTO = {
+      arn: THROUGHPUT_ARN,
+      name: 'lc-throughput',
+      status: 'InService',
+      failureMessage: null,
+      modelArn: MODEL_ARN,
+      modelUnits: 2,
+      commitmentTerm: 'OneMonth',
+      commitmentEndsAt: '2026-12-20T18:33:04.870Z',
+      createdAt: '2026-11-20T18:33:04.870Z',
+      updatedAt: '2026-11-20T18:33:04.870Z',
+    };
+    const PURCHASE = {
+      name: 'lc-throughput',
+      modelId: 'cohere.command-text-v14:7:4k',
+      modelUnits: 2,
+      commitmentTerm: 'OneMonth',
+    };
+
+    it('should list every page', async () => {
+      // Arrange
+      const other = { ...STORED, provisionedModelName: 'lc-other', commitmentDuration: undefined };
+      bedrockMock
+        .on(ListProvisionedModelThroughputsCommand)
+        .resolvesOnce({ provisionedModelSummaries: [STORED], nextToken: 'next' })
+        .resolvesOnce({ provisionedModelSummaries: [other] });
+
+      // Act
+      const response = await callRoute(routes, '/provisioned-throughputs');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          provisionedThroughputs: [
+            THROUGHPUT_DTO,
+            { ...THROUGHPUT_DTO, name: 'lc-other', commitmentTerm: null },
+          ],
+        },
+      });
+    });
+
+    it('should purchase with the chosen units and term and answer 201 with it', async () => {
+      // Arrange
+      bedrockMock
+        .on(CreateProvisionedModelThroughputCommand)
+        .resolves({ provisionedModelArn: THROUGHPUT_ARN });
+      bedrockMock
+        .on(GetProvisionedModelThroughputCommand, { provisionedModelId: THROUGHPUT_ARN })
+        .resolves(STORED);
+
+      // Act
+      const response = await callRoute(routes, '/provisioned-throughputs', 'POST', {
+        ...PURCHASE,
+        tags: { team: 'lc' },
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { provisionedThroughput: THROUGHPUT_DTO } });
+      const [purchase] = bedrockMock.commandCalls(CreateProvisionedModelThroughputCommand);
+      expect(purchase?.args[0].input).toEqual({
+        provisionedModelName: 'lc-throughput',
+        modelId: 'cohere.command-text-v14:7:4k',
+        modelUnits: 2,
+        commitmentDuration: 'OneMonth',
+        tags: [{ key: 'team', value: 'lc' }],
+      });
+    });
+
+    it.each([
+      ['no units', { modelUnits: 0 }],
+      ['half a unit', { modelUnits: 1.5 }],
+      ['no term', { commitmentTerm: undefined }],
+      ['a name with a space', { name: 'lc throughput' }],
+    ])('should refuse a purchase with %s', async (_problem, change) => {
+      // Act
+      const response = await callRoute(routes, '/provisioned-throughputs', 'POST', {
+        ...PURCHASE,
+        ...change,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(bedrockMock.commandCalls(CreateProvisionedModelThroughputCommand)).toHaveLength(0);
+    });
+
+    it('should get one by its URL-encoded ARN with why it failed', async () => {
+      // Arrange
+      bedrockMock
+        .on(GetProvisionedModelThroughputCommand, { provisionedModelId: THROUGHPUT_ARN })
+        .resolves({ ...STORED, status: 'Failed', failureMessage: 'No capacity.' });
+
+      // Act
+      const response = await callRoute(routes, THROUGHPUT_PATH);
+
+      // Assert
+      expect(response.body).toEqual({
+        provisionedThroughput: {
+          ...THROUGHPUT_DTO,
+          status: 'Failed',
+          failureMessage: 'No capacity.',
+        },
+      });
+    });
+
+    it('should delete one by its ARN and answer 204', async () => {
+      // Arrange
+      bedrockMock.on(DeleteProvisionedModelThroughputCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, THROUGHPUT_PATH, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      const [deletion] = bedrockMock.commandCalls(DeleteProvisionedModelThroughputCommand);
+      expect(deletion?.args[0].input).toEqual({ provisionedModelId: THROUGHPUT_ARN });
     });
   });
 });

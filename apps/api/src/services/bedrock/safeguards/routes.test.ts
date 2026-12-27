@@ -12,6 +12,7 @@ import {
   GetAutomatedReasoningPolicyBuildWorkflowCommand,
   GetAutomatedReasoningPolicyCommand,
   GetGuardrailCommand,
+  type GetGuardrailResponse,
   ListAutomatedReasoningPoliciesCommand,
   ListAutomatedReasoningPolicyBuildWorkflowsCommand,
   ListGuardrailsCommand,
@@ -108,6 +109,14 @@ const GUARDRAIL_DTO_BASE = {
   regexes: [],
   contextualGrounding: null,
   automatedReasoning: null,
+  tiers: {
+    guardrailProfileId: null,
+    contentFilters: 'CLASSIC',
+    deniedTopics: 'CLASSIC',
+    contextualGrounding: 'CLASSIC',
+  },
+  kmsKeyArn: null,
+  limitedChecks: [],
   statusReasons: [],
   failureRecommendations: [],
 };
@@ -121,6 +130,16 @@ const POLICY_DTO = {
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:05:00.000Z',
   definitionHash: DEFINITION_HASH,
+  kmsKeyArn: null,
+};
+
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+
+const STANDARD_TIERS = {
+  guardrailProfileId: 'us.guardrail.v1:0',
+  contentFilters: 'STANDARD',
+  deniedTopics: 'STANDARD',
+  contextualGrounding: 'STANDARD',
 };
 
 const VALID_GUARDRAIL_BODY = {
@@ -254,7 +273,37 @@ describe('Bedrock safeguards routes', () => {
       });
     });
 
+    it('should send the tiers with the guardrail profile, and the KMS key', async () => {
+      // Arrange
+      bedrockMock.on(CreateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
+      bedrockMock.on(GetGuardrailCommand).resolves(guardrail());
+
+      // Act
+      const response = await callRoute(routes, '/guardrails', 'POST', {
+        ...VALID_GUARDRAIL_BODY,
+        contentFilters: [{ type: 'HATE', inputStrength: 'HIGH', outputStrength: 'LOW' }],
+        deniedTopics: [{ name: 'Investment advice', definition: 'Stocks.', examples: [] }],
+        contextualGrounding: { relevanceThreshold: 0.5 },
+        tiers: { ...STANDARD_TIERS, deniedTopics: 'CLASSIC' },
+        kmsKeyArn: KMS_KEY_ARN,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(bedrockMock.commandCalls(CreateGuardrailCommand)[0]?.args[0].input).toMatchObject({
+        contentPolicyConfig: { tierConfig: { tierName: 'STANDARD' } },
+        topicPolicyConfig: { tierConfig: { tierName: 'CLASSIC' } },
+        contextualGroundingPolicyConfig: { tierConfig: { tierName: 'STANDARD' } },
+        crossRegionConfig: { guardrailProfileIdentifier: 'us.guardrail.v1:0' },
+        kmsKeyId: KMS_KEY_ARN,
+      });
+    });
+
     it.each([
+      [
+        'the Standard tier without a guardrail profile',
+        { ...VALID_GUARDRAIL_BODY, tiers: { ...STANDARD_TIERS, guardrailProfileId: null } },
+      ],
       ['an invalid name', { ...VALID_GUARDRAIL_BODY, name: 'bad name' }],
       ['a name over 50 characters', { ...VALID_GUARDRAIL_BODY, name: 'a'.repeat(51) }],
       ['no blocked response message', { ...VALID_GUARDRAIL_BODY, blockedOutputsMessaging: '' }],
@@ -328,34 +377,272 @@ describe('Bedrock safeguards routes', () => {
     });
   });
 
-  describe('PUT /guardrails/:id', () => {
-    it('should replace the draft and leave out the policies the input removes', async () => {
-      // Arrange
-      bedrockMock.on(UpdateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
-      bedrockMock.on(GetGuardrailCommand).resolves(guardrail());
+  describe('PATCH /guardrails/:id', () => {
+    const PROFILE_ARN =
+      'arn:aws:bedrock:us-east-1:000000000000:guardrail-profile/us.guardrail.v1:0';
+    /** A draft with every setting that no form shows. */
+    const FULL_DRAFT = {
+      description: 'Live',
+      contentPolicy: {
+        filters: [
+          {
+            type: 'VIOLENCE',
+            inputStrength: 'HIGH',
+            outputStrength: 'HIGH',
+            inputModalities: ['TEXT', 'IMAGE'],
+            outputModalities: ['TEXT'],
+            inputAction: 'NONE',
+            outputAction: 'BLOCK',
+            inputEnabled: true,
+            outputEnabled: false,
+          },
+        ],
+        tier: { tierName: 'STANDARD' },
+      },
+      topicPolicy: {
+        topics: [
+          {
+            name: 'Investing',
+            definition: 'Advice about money.',
+            examples: ['Buy gold?'],
+            type: 'DENY',
+            inputAction: 'NONE',
+            outputAction: 'BLOCK',
+            inputEnabled: true,
+            outputEnabled: true,
+          },
+        ],
+        tier: { tierName: 'STANDARD' },
+      },
+      wordPolicy: {
+        words: [{ text: 'zanzibar', inputAction: 'NONE', inputEnabled: true }],
+        managedWordLists: [{ type: 'PROFANITY', outputAction: 'NONE', outputEnabled: true }],
+      },
+      sensitiveInformationPolicy: {
+        piiEntities: [
+          { type: 'EMAIL', action: 'ANONYMIZE', inputAction: 'BLOCK', outputAction: 'ANONYMIZE' },
+        ],
+        regexes: [
+          {
+            name: 'order',
+            pattern: 'ORD',
+            action: 'BLOCK',
+            inputAction: 'NONE',
+            inputEnabled: true,
+          },
+        ],
+      },
+      contextualGroundingPolicy: {
+        filters: [
+          { type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false },
+          { type: 'RELEVANCE', threshold: 0.5, action: 'BLOCK', enabled: true },
+        ],
+        tier: { tierName: 'STANDARD' },
+      },
+      crossRegionDetails: {
+        guardrailProfileId: 'us.guardrail.v1:0',
+        guardrailProfileArn: PROFILE_ARN,
+      },
+      kmsKeyArn: KMS_KEY_ARN,
+    } satisfies Partial<GetGuardrailResponse>;
+    const STORED_CONFIG = {
+      guardrailIdentifier: GUARDRAIL_ID,
+      name: 'lc-guardrail',
+      description: 'Live',
+      blockedInputMessaging: 'Blocked prompt.',
+      blockedOutputsMessaging: 'Blocked response.',
+      contentPolicyConfig: {
+        filtersConfig: FULL_DRAFT.contentPolicy.filters,
+        tierConfig: { tierName: 'STANDARD' },
+      },
+      topicPolicyConfig: {
+        topicsConfig: FULL_DRAFT.topicPolicy.topics,
+        tierConfig: { tierName: 'STANDARD' },
+      },
+      wordPolicyConfig: {
+        wordsConfig: FULL_DRAFT.wordPolicy.words,
+        managedWordListsConfig: FULL_DRAFT.wordPolicy.managedWordLists,
+      },
+      sensitiveInformationPolicyConfig: {
+        piiEntitiesConfig: FULL_DRAFT.sensitiveInformationPolicy.piiEntities,
+        regexesConfig: FULL_DRAFT.sensitiveInformationPolicy.regexes,
+      },
+      contextualGroundingPolicyConfig: {
+        filtersConfig: FULL_DRAFT.contextualGroundingPolicy.filters,
+        tierConfig: { tierName: 'STANDARD' },
+      },
+      automatedReasoningPolicyConfig: undefined,
+      crossRegionConfig: { guardrailProfileIdentifier: PROFILE_ARN },
+      kmsKeyId: KMS_KEY_ARN,
+    };
 
+    async function patchGuardrail(body: Record<string, unknown>) {
+      bedrockMock.on(UpdateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
+      bedrockMock.on(GetGuardrailCommand).resolves(guardrail(FULL_DRAFT));
+      const response = await callRoute(routes, `/guardrails/${GUARDRAIL_ID}`, 'PATCH', body);
+      return {
+        response,
+        input: bedrockMock.commandCalls(UpdateGuardrailCommand)[0]?.args[0].input,
+      };
+    }
+
+    it('should send everything else as it is stored, with the settings no form shows', async () => {
       // Act
-      const response = await callRoute(routes, `/guardrails/${GUARDRAIL_ID}`, 'PUT', {
-        ...VALID_GUARDRAIL_BODY,
-        words: [],
-        profanityFilter: false,
-      });
+      const { response, input } = await patchGuardrail({ name: 'renamed' });
 
       // Assert
       expect(response.status).toBe(200);
-      expect(bedrockMock.commandCalls(UpdateGuardrailCommand)[0]?.args[0].input).toEqual({
-        guardrailIdentifier: GUARDRAIL_ID,
-        name: 'lc-guardrail',
+      expect(input).toEqual({ ...STORED_CONFIG, name: 'renamed' });
+    });
+
+    it('should keep the tier, the modalities and the actions of a filter with a new strength', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        contentFilters: [{ type: 'VIOLENCE', inputStrength: 'LOW', outputStrength: 'HIGH' }],
+        loaded: {
+          contentFilters: [{ type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' }],
+        },
+      });
+
+      // Assert
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contentPolicyConfig: {
+          filtersConfig: [{ ...FULL_DRAFT.contentPolicy.filters[0], inputStrength: 'LOW' }],
+          tierConfig: { tierName: 'STANDARD' },
+        },
+      });
+    });
+
+    it('should keep the settings of a renamed topic', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        deniedTopics: [
+          { name: 'Money', storedName: 'Investing', definition: 'About money.', examples: [] },
+        ],
+      });
+
+      // Assert
+      expect(input?.topicPolicyConfig?.topicsConfig).toEqual([
+        {
+          ...FULL_DRAFT.topicPolicy.topics[0],
+          name: 'Money',
+          definition: 'About money.',
+          examples: undefined,
+        },
+      ]);
+    });
+
+    it('should change the action for responses that followed the old one and keep the other', async () => {
+      // Act
+      const { input } = await patchGuardrail({ piiEntities: [{ type: 'EMAIL', action: 'NONE' }] });
+
+      // Assert
+      expect(input?.sensitiveInformationPolicyConfig?.piiEntitiesConfig).toEqual([
+        { type: 'EMAIL', action: 'NONE', inputAction: 'BLOCK', outputAction: 'NONE' },
+      ]);
+    });
+
+    it('should remove what the input empties', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        description: '',
+        contentFilters: [],
+        deniedTopics: [],
+        words: [],
+        profanityFilter: false,
+        piiEntities: [],
+        regexes: [],
+        contextualGrounding: null,
+      });
+
+      // Assert
+      expect(input).toEqual({
+        ...STORED_CONFIG,
         description: undefined,
-        blockedInputMessaging: 'Blocked prompt.',
-        blockedOutputsMessaging: 'Blocked response.',
         contentPolicyConfig: undefined,
         topicPolicyConfig: undefined,
         wordPolicyConfig: undefined,
         sensitiveInformationPolicyConfig: undefined,
         contextualGroundingPolicyConfig: undefined,
-        automatedReasoningPolicyConfig: undefined,
       });
+    });
+
+    it('should keep the tier of the grounding check with a new threshold', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        contextualGrounding: { groundingThreshold: 0.9, relevanceThreshold: 0.5 },
+      });
+
+      // Assert
+      const [grounding, relevance] = FULL_DRAFT.contextualGroundingPolicy.filters;
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contextualGroundingPolicyConfig: {
+          filtersConfig: [{ ...grounding, threshold: 0.9 }, relevance],
+          tierConfig: { tierName: 'STANDARD' },
+        },
+      });
+    });
+
+    it('should change the tiers and remove the guardrail profile and the KMS key', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        tiers: {
+          guardrailProfileId: null,
+          contentFilters: 'CLASSIC',
+          deniedTopics: 'CLASSIC',
+          contextualGrounding: 'CLASSIC',
+        },
+        kmsKeyArn: null,
+        loaded: { tiers: STANDARD_TIERS, kmsKeyArn: KMS_KEY_ARN },
+      });
+
+      // Assert
+      const tierConfig = { tierName: 'CLASSIC' };
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contentPolicyConfig: { ...STORED_CONFIG.contentPolicyConfig, tierConfig },
+        topicPolicyConfig: { ...STORED_CONFIG.topicPolicyConfig, tierConfig },
+        contextualGroundingPolicyConfig: {
+          ...STORED_CONFIG.contextualGroundingPolicyConfig,
+          tierConfig,
+        },
+        crossRegionConfig: undefined,
+        kmsKeyId: undefined,
+      });
+    });
+
+    it.each([
+      [
+        'the tiers',
+        {
+          tiers: STANDARD_TIERS,
+          loaded: { tiers: { ...STANDARD_TIERS, guardrailProfileId: null } },
+        },
+      ],
+      ['the KMS key', { kmsKeyArn: null, loaded: { kmsKeyArn: null } }],
+    ])('should refuse a save when %s changed since the form was opened', async (_case, body) => {
+      // Act
+      const { response, input } = await patchGuardrail(body);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(input).toBeUndefined();
+    });
+
+    it('should refuse a list that changed since the form was opened', async () => {
+      // Act
+      const { response, input } = await patchGuardrail({
+        words: ['zanzibar', 'new'],
+        loaded: { words: ['zanzibar', 'removed elsewhere'] },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(input).toBeUndefined();
     });
   });
 
@@ -677,6 +964,7 @@ describe('Bedrock safeguards routes', () => {
         name: 'lc-policy',
         description: 'HR rules',
         policyDefinition: definition,
+        kmsKeyArn: KMS_KEY_ARN,
         tags: { team: 'lc' },
       });
 
@@ -689,6 +977,7 @@ describe('Bedrock safeguards routes', () => {
         name: 'lc-policy',
         description: 'HR rules',
         policyDefinition: definition,
+        kmsKeyId: KMS_KEY_ARN,
         tags: [{ key: 'team', value: 'lc' }],
       });
     });
@@ -724,10 +1013,7 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}`,
         'PATCH',
-        {
-          name: 'renamed',
-          description: '',
-        },
+        { name: 'renamed' },
       );
 
       // Assert
@@ -793,6 +1079,56 @@ describe('Bedrock safeguards routes', () => {
     });
   });
 
+  describe('PUT /automated-reasoning-policies/:id/definition', () => {
+    const DEFINITION_PATH = `/automated-reasoning-policies/${POLICY_ID}/definition`;
+    const stored = { version: '1', rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+    const loaded = {
+      version: '1',
+      types: [],
+      variables: [],
+      rules: [{ id: 'A00000000001', expression: '(= x 1)', alternateExpression: null }],
+    };
+    const definition = { version: '1', rules: [{ id: 'A00000000002', expression: '(= x 2)' }] };
+
+    beforeEach(() => {
+      bedrockMock
+        .on(ListAutomatedReasoningPoliciesCommand)
+        .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
+      bedrockMock
+        .on(ExportAutomatedReasoningPolicyVersionCommand)
+        .resolves({ policyDefinition: stored });
+      bedrockMock.on(UpdateAutomatedReasoningPolicyCommand).resolves({});
+    });
+
+    it('should replace the definition that the page was opened with', async () => {
+      // Act
+      const response = await callRoute(routes, DEFINITION_PATH, 'PUT', { definition, loaded });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const [update] = bedrockMock.commandCalls(UpdateAutomatedReasoningPolicyCommand);
+      expect(update?.args[0].input).toEqual({
+        policyArn: POLICY_ARN,
+        policyDefinition: definition,
+      });
+    });
+
+    it('should save nothing when the definition was changed elsewhere', async () => {
+      // Act
+      const response = await callRoute(routes, DEFINITION_PATH, 'PUT', {
+        definition,
+        loaded: { ...loaded, rules: [] },
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(bedrockMock.commandCalls(UpdateAutomatedReasoningPolicyCommand)).toHaveLength(0);
+    });
+  });
+
   describe('GET /automated-reasoning-policies/:id/definition', () => {
     it('should map the exported DRAFT definition', async () => {
       // Arrange
@@ -849,6 +1185,9 @@ describe('Bedrock safeguards routes', () => {
 
   describe('build workflows', () => {
     beforeEach(() => {
+      bedrockMock
+        .on(ExportAutomatedReasoningPolicyVersionCommand)
+        .resolves({ policyDefinition: { rules: [] } });
       bedrockMock
         .on(ListAutomatedReasoningPoliciesCommand)
         .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
@@ -947,6 +1286,7 @@ describe('Bedrock safeguards routes', () => {
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
         {
+          type: 'INGEST_CONTENT',
           document: {
             name: 'leave.txt',
             contentType: 'txt',
@@ -977,6 +1317,86 @@ describe('Bedrock safeguards routes', () => {
       });
     });
 
+    it.each(['IMPORT_POLICY', 'GENERATE_POLICY_SCENARIOS'])(
+      'should start a build of the type %s from the working draft',
+      async (type) => {
+        // Arrange
+        const policyDefinition = { rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+        bedrockMock.on(ExportAutomatedReasoningPolicyVersionCommand).resolves({ policyDefinition });
+        bedrockMock
+          .on(StartAutomatedReasoningPolicyBuildWorkflowCommand)
+          .resolves({ policyArn: POLICY_ARN, buildWorkflowId: WORKFLOW_ID });
+        bedrockMock.on(GetAutomatedReasoningPolicyBuildWorkflowCommand).resolves({
+          policyArn: POLICY_ARN,
+          buildWorkflowId: WORKFLOW_ID,
+          status: 'SCHEDULED',
+          buildWorkflowType: 'IMPORT_POLICY',
+          createdAt: CREATED_AT,
+          updatedAt: CREATED_AT,
+        });
+
+        // Act
+        const response = await callRoute(
+          routes,
+          `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+          'POST',
+          { type },
+        );
+
+        // Assert
+        expect(response.status).toBe(201);
+        const [start] = bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand);
+        expect(start?.args[0].input).toEqual({
+          policyArn: POLICY_ARN,
+          buildWorkflowType: type,
+          sourceContent: { policyDefinition, workflowContent: undefined },
+        });
+      },
+    );
+
+    it('should send the working draft along with a document, so that AWS extends it', async () => {
+      // Arrange
+      const policyDefinition = { rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+      bedrockMock.on(ExportAutomatedReasoningPolicyVersionCommand).resolves({ policyDefinition });
+      bedrockMock
+        .on(StartAutomatedReasoningPolicyBuildWorkflowCommand)
+        .resolves({ policyArn: POLICY_ARN, buildWorkflowId: WORKFLOW_ID });
+      bedrockMock
+        .on(GetAutomatedReasoningPolicyBuildWorkflowCommand)
+        .resolves({ buildWorkflowId: WORKFLOW_ID, status: 'SCHEDULED' });
+
+      // Act
+      await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' },
+        },
+      );
+
+      // Assert
+      const [start] = bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand);
+      expect(start?.args[0].input.sourceContent?.policyDefinition).toEqual(policyDefinition);
+    });
+
+    it('should refuse an ingest build without a document', async () => {
+      // Act
+      const response = await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        { type: 'INGEST_CONTENT' },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(
+        bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand),
+      ).toHaveLength(0);
+    });
+
     it('should answer 409 while another build runs', async () => {
       // Arrange
       bedrockMock
@@ -988,7 +1408,10 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
-        { document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' } },
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' },
+        },
       );
 
       // Assert
@@ -1001,7 +1424,10 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
-        { document: { name: 'a.docx', contentType: 'docx', contentBase64: 'aGVsbG8=' } },
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.docx', contentType: 'docx', contentBase64: 'aGVsbG8=' },
+        },
       );
 
       // Assert

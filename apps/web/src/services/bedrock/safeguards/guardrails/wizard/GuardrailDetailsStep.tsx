@@ -1,14 +1,17 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { InfoLink } from '../../../../../components/InfoLink';
 import { TagsEditor } from '../../../../../components/TagsEditor';
+import { KmsKeyFields } from '../../../components/KmsKeyFields';
 import type { DetailsErrors, GuardrailFormValues } from '../guardrail-form';
+import { CrossRegionFields } from './CrossRegionFields';
+import { OptionalSection } from './OptionalSection';
 
 const MESSAGE_CONSTRAINT = 'The message can have up to 500 characters.';
 const MESSAGE_PLACEHOLDER =
@@ -23,8 +26,8 @@ interface GuardrailDetailsStepProps {
 }
 
 /**
- * Step 1 "Provide guardrail details", from 34-create-guardrail.html. The capture's
- * "Cross-Region inference" and "KMS key selection" sections are left out.
+ * Step 1 "Provide guardrail details", from 34-create-guardrail.html. The capture shows the
+ * optional sections closed.
  */
 export function GuardrailDetailsStep({
   values,
@@ -101,15 +104,30 @@ export function GuardrailDetailsStep({
           )}
         </SpaceBetween>
       </Container>
+      <OptionalSection
+        title="Cross-Region inference"
+        info={<InfoLink topic="Cross-Region inference" />}
+        isUsed={values.crossRegionEnabled}
+        hasError={false}
+      >
+        <CrossRegionFields values={values} onChange={onChange} />
+      </OptionalSection>
+      <OptionalSection
+        title="KMS key selection"
+        isUsed={values.kmsKey.usesCustomKey}
+        hasError={Boolean(errors.kmsKeyArn)}
+      >
+        <KmsKeyFields
+          value={values.kmsKey}
+          errorText={errors.kmsKeyArn}
+          onChange={(kmsKey) => onChange({ kmsKey })}
+        />
+      </OptionalSection>
       {showTags && (
-        <ExpandableSection
-          variant="container"
-          headerText={
-            <>
-              Tags - <i>optional</i>
-            </>
-          }
-          defaultExpanded={values.tags.length > 0}
+        <OptionalSection
+          title="Tags"
+          isUsed={values.tags.length > 0}
+          hasError={errors.tags.some(Boolean)}
         >
           <TagsEditor
             tags={values.tags}
@@ -117,7 +135,7 @@ export function GuardrailDetailsStep({
             onChange={(tags) => onChange({ tags })}
             additionalInfo={(remaining) => `You can add up to ${remaining} more tags.`}
           />
-        </ExpandableSection>
+        </OptionalSection>
       )}
     </SpaceBetween>
   );

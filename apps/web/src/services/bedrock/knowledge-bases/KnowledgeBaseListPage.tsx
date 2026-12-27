@@ -20,6 +20,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { formatDateTime } from '../../../utils/format';
+import { CreateKnowledgeBaseMenu } from './CreateKnowledgeBaseMenu';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
 import {
   countOrEmpty,
@@ -30,8 +31,7 @@ import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBases } from './knowledge-bases-queries';
 import type { KnowledgeBaseSummary } from './knowledge-bases-types';
 import { matchCountText } from '../../../utils/match-count';
-
-const CREATE_LABEL = 'Create Managed KB';
+import { selectedRows } from '../selected-rows';
 
 type MoreActionId = 'edit' | 'delete';
 
@@ -99,7 +99,7 @@ function matchesKnowledgeBase(knowledgeBase: KnowledgeBaseSummary, filteringText
 }
 
 /** The capture's "How it works" panel, without its artwork and the links to pages Playground lacks. */
-function HowItWorks({ onCreate }: { onCreate: () => void }) {
+function HowItWorks() {
   return (
     <ExpandableSection
       variant="container"
@@ -118,7 +118,7 @@ function HowItWorks({ onCreate }: { onCreate: () => void }) {
             retrieval. Connect data sources and keep them synchronized to ensure they are retrieval
             ready.
           </Box>
-          <Button onClick={onCreate}>{CREATE_LABEL}</Button>
+          <CreateKnowledgeBaseMenu variant="normal" />
         </SpaceBetween>
         <SpaceBetween size="s">
           <Box variant="h3" color="text-body-secondary">
@@ -152,10 +152,6 @@ export function KnowledgeBaseListPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [deleting, setDeleting] = useState<readonly KnowledgeBaseSummary[] | null>(null);
 
-  function openCreateForm(): void {
-    navigate(knowledgeBasesPaths.createManaged);
-  }
-
   const { items, actions, collectionProps, filterProps, filteredItemsCount, paginationProps } =
     useCollection(knowledgeBases ?? [], {
       filtering: {
@@ -164,11 +160,7 @@ export function KnowledgeBaseListPage() {
           <EmptyState
             title="No Knowledge Base"
             description="No Knowledge Base to display"
-            action={
-              <Button variant="primary" onClick={openCreateForm}>
-                {CREATE_LABEL}
-              </Button>
-            }
+            action={<CreateKnowledgeBaseMenu variant="primary" />}
           />
         ),
         noMatch: (
@@ -186,10 +178,15 @@ export function KnowledgeBaseListPage() {
       selection: { trackBy: 'id' },
     });
 
-  const selectedItems = collectionProps.selectedItems ?? [];
+  const selectedItems = selectedRows(knowledgeBases, collectionProps.selectedItems, ({ id }) => id);
   const totalCount = knowledgeBases?.length ?? 0;
   const counter =
     selectedItems.length > 0 ? `(${selectedItems.length}/${totalCount})` : `(${totalCount})`;
+
+  function openTest(): void {
+    const [first] = selectedItems;
+    if (first) navigate(knowledgeBasesPaths.test(first.id));
+  }
 
   function runMoreAction(actionId: MoreActionId): void {
     const [first] = selectedItems;
@@ -200,7 +197,7 @@ export function KnowledgeBaseListPage() {
   return (
     <ContentLayout header={<Header variant="h1">Knowledge Bases (KB)</Header>}>
       <SpaceBetween size="l">
-        <HowItWorks onCreate={openCreateForm} />
+        <HowItWorks />
         {error && (
           <ResourceErrorAlert
             error={error}
@@ -230,9 +227,10 @@ export function KnowledgeBaseListPage() {
               description="View and manage your KBs."
               actions={
                 <SpaceBetween direction="horizontal" size="xs">
-                  <Button variant="primary" onClick={openCreateForm}>
-                    {CREATE_LABEL}
+                  <Button disabled={selectedItems.length !== 1} onClick={openTest}>
+                    Test
                   </Button>
+                  <CreateKnowledgeBaseMenu variant="primary" />
                   <ButtonDropdown
                     variant="icon"
                     ariaLabel="More actions"

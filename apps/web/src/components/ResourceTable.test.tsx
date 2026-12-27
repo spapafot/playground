@@ -49,6 +49,28 @@ describe('ResourceTable', () => {
     expect(screen.getByPlaceholderText('Find pipes')).toHaveAccessibleName('Find pipes');
   });
 
+  it('should name the search box after the label for a product name', () => {
+    // Act
+    render(
+      <ResourceTable
+        title="Pipes"
+        resourceLabel="Event Pipes"
+        query={createQuery([])}
+        columnDefinitions={[{ id: 'name', header: 'Name', cell: (pipe) => pipe.name }]}
+        getKey={(pipe) => pipe.name}
+        getName={(pipe) => pipe.name}
+        getSearchTexts={(pipe) => [pipe.name]}
+        emptyTitle="No pipes"
+        emptyDescription="No pipes to display."
+      />,
+    );
+
+    // Assert
+    expect(screen.getByPlaceholderText('Find Event Pipes')).toHaveAccessibleName(
+      'Find Event Pipes',
+    );
+  });
+
   it('should start with the highest value of the first column when it is descending', () => {
     // Act
     render(

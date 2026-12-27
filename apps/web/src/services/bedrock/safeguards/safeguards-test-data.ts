@@ -1,4 +1,5 @@
 import type {
+  BuildResults,
   BuildWorkflow,
   Guardrail,
   GuardrailSummary,
@@ -51,8 +52,16 @@ export function guardrail(overrides: Partial<Guardrail> = {}): Guardrail {
     regexes: [],
     contextualGrounding: null,
     automatedReasoning: null,
+    tiers: {
+      guardrailProfileId: null,
+      contentFilters: 'CLASSIC',
+      deniedTopics: 'CLASSIC',
+      contextualGrounding: 'CLASSIC',
+    },
+    kmsKeyArn: null,
     statusReasons: [],
     failureRecommendations: [],
+    limitedChecks: [],
     ...overrides,
   };
 }
@@ -67,6 +76,7 @@ export function policySummary(overrides: Partial<Policy> = {}): Policy {
     createdAt: '2026-11-20T10:00:00.000Z',
     updatedAt: '2026-11-20T10:05:00.000Z',
     definitionHash: DEFINITION_HASH,
+    kmsKeyArn: null,
     ...overrides,
   };
 }
@@ -96,6 +106,28 @@ export function definition(overrides: Partial<PolicyDefinition> = {}): PolicyDef
         alternateExpression: null,
       },
     ],
+    ...overrides,
+  };
+}
+
+export function buildResults(overrides: Partial<BuildResults> = {}): BuildResults {
+  return {
+    definition: definition(),
+    qualityReport: {
+      typeCount: 1,
+      variableCount: 2,
+      ruleCount: 3,
+      unusedTypes: [],
+      unusedTypeValues: [{ typeName: 'EmploymentType', valueName: 'FULL_TIME' }],
+      unusedVariables: ['bonusDays'],
+      conflictingRules: [],
+      disjointRuleSets: [
+        { variables: ['monthlyAccrual'], rules: ['A00000000001', 'A00000000002'] },
+        { variables: ['carryOver'], rules: ['A00000000003'] },
+      ],
+    },
+    scenarios: null,
+    sourceDocuments: [],
     ...overrides,
   };
 }

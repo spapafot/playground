@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import {
   createBatchInferenceJob,
   getBatchInferenceJob,
@@ -16,7 +17,7 @@ import {
   INFERENCE_PROFILE_TYPES,
   listInferenceProfiles,
   listInferenceProfileTags,
-  replaceInferenceProfileTags,
+  setInferenceProfileTags,
 } from './inference-profiles-service.js';
 import {
   createPromptRouter,
@@ -25,15 +26,22 @@ import {
   listPromptRouters,
   PROMPT_ROUTER_TYPES,
 } from './prompt-routers-service.js';
+import {
+  COMMITMENT_TERMS,
+  deleteProvisionedThroughput,
+  getProvisionedThroughput,
+  getProvisionedThroughputTags,
+  listProvisionedThroughputs,
+  purchaseProvisionedThroughput,
+  setProvisionedThroughputTags,
+} from './provisioned-throughput-service.js';
 
 const HTTP_CREATED = 201;
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_ARN_LENGTH = 2048;
-const MAX_TAG_COUNT = 50;
-const MAX_TAG_KEY_LENGTH = 128;
-const MAX_TAG_VALUE_LENGTH = 256;
 const MAX_JOB_NAME_LENGTH = 63;
+const MAX_THROUGHPUT_NAME_LENGTH = 63;
 const MIN_TIMEOUT_HOURS = 24;
 const MAX_TIMEOUT_HOURS = 168;
 const MAX_QUALITY_DIFFERENCE = 100;
@@ -43,6 +51,7 @@ const ROUTER_MODEL_COUNT = 2;
 // Bedrock's patterns for inference profile and prompt router names and profile descriptions
 const RESOURCE_NAME_PATTERN = /^([0-9a-zA-Z][ _-]?)+$/;
 const DESCRIPTION_PATTERN = /^([0-9a-zA-Z:.][ _-]?)+$/;
+const THROUGHPUT_NAME_PATTERN = /^([0-9a-zA-Z][_-]?)+$/;
 const JOB_NAME_PATTERN = /^[a-zA-Z0-9]{1,63}(-*[a-zA-Z0-9+\-.]){0,63}$/;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
@@ -63,12 +72,6 @@ const descriptionSchema = z
 
 const arnSchema = z.string().min(1).max(MAX_ARN_LENGTH).startsWith('arn:', 'Expected an ARN');
 
-const tagsSchema = z
-  .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
-  .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
-    message: `At most ${MAX_TAG_COUNT} tags`,
-  });
-
 const profileTypeQuerySchema = z.object({
   type: z.enum(INFERENCE_PROFILE_TYPES).default('SYSTEM_DEFINED'),
 });
@@ -79,8 +82,6 @@ const createProfileSchema = z.object({
   copyFrom: arnSchema,
   tags: tagsSchema.default({}),
 });
-
-const replaceTagsSchema = z.object({ tags: tagsSchema });
 
 const routerTypeQuerySchema = z.object({
   type: z.enum(PROMPT_ROUTER_TYPES).default('default'),
@@ -123,8 +124,23 @@ const createJobSchema = z.object({
   timeoutHours: z.number().int().min(MIN_TIMEOUT_HOURS).max(MAX_TIMEOUT_HOURS).optional(),
 });
 
+const purchaseThroughputSchema = z.object({
+  name: z
+    .string()
+    .max(MAX_THROUGHPUT_NAME_LENGTH)
+    .regex(
+      THROUGHPUT_NAME_PATTERN,
+      'Use letters, numbers, hyphens and underscores, one separator at a time',
+    ),
+  modelId: z.string().min(1).max(MAX_ARN_LENGTH),
+  // How many units an account has is for Bedrock to say
+  modelUnits: z.number().int().min(1),
+  commitmentTerm: z.enum(COMMITMENT_TERMS),
+  tags: tagsSchema.default({}),
+});
+
 /**
- * Inference profiles, prompt routers and batch inference jobs. Ids and ARNs travel as one
+ * Inference profiles, prompt routers, batch inference jobs and Provisioned Throughput. Ids and ARNs travel as one
  * URL-encoded path segment; Hono decodes them.
  */
 export const createInferenceRoutes: BedrockAreaRoutes = (context) => {
@@ -149,8 +165,8 @@ export const createInferenceRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/inference-profiles/:id/tags', async (c) =>
     c.json({ tags: await listInferenceProfileTags(context, c.req.param('id')) }),
   );
-  routes.put('/inference-profiles/:id/tags', validate('json', replaceTagsSchema), async (c) => {
-    await replaceInferenceProfileTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/inference-profiles/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setInferenceProfileTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, 204);
   });
 
@@ -181,6 +197,30 @@ export const createInferenceRoutes: BedrockAreaRoutes = (context) => {
   );
   routes.post('/batch-inference-jobs/:id/stop', async (c) => {
     await stopBatchInferenceJob(context, c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  routes.get('/provisioned-throughputs', async (c) =>
+    c.json({ provisionedThroughputs: await listProvisionedThroughputs(context) }),
+  );
+  routes.post('/provisioned-throughputs', validate('json', purchaseThroughputSchema), async (c) => {
+    const provisionedThroughput = await purchaseProvisionedThroughput(context, c.req.valid('json'));
+    return c.json({ provisionedThroughput }, HTTP_CREATED);
+  });
+  routes.get('/provisioned-throughputs/:arn', async (c) =>
+    c.json({
+      provisionedThroughput: await getProvisionedThroughput(context, c.req.param('arn')),
+    }),
+  );
+  routes.delete('/provisioned-throughputs/:arn', async (c) => {
+    await deleteProvisionedThroughput(context, c.req.param('arn'));
+    return c.body(null, 204);
+  });
+  routes.get('/provisioned-throughputs/:arn/tags', async (c) =>
+    c.json({ tags: await getProvisionedThroughputTags(context, c.req.param('arn')) }),
+  );
+  routes.put('/provisioned-throughputs/:arn/tags', validate('json', saveTagsSchema), async (c) => {
+    await setProvisionedThroughputTags(context, c.req.param('arn'), c.req.valid('json'));
     return c.body(null, 204);
   });
 

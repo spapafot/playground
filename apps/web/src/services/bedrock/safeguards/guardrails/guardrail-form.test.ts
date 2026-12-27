@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { guardrail } from '../safeguards-test-data';
 import {
+  changedGuardrailFields,
   defaultGuardrailValues,
   GUARDRAIL_STEP,
   isStepValid,
@@ -9,12 +10,27 @@ import {
   toGuardrailInput,
   validateDetails,
   validateReasoning,
+  validateTier,
   validateTopic,
   valuesFromGuardrail,
 } from './guardrail-form';
 
+const CLASSIC = {
+  guardrailProfileId: null,
+  contentFilters: 'CLASSIC',
+  deniedTopics: 'CLASSIC',
+  contextualGrounding: 'CLASSIC',
+} as const;
+const STANDARD = {
+  guardrailProfileId: 'us.guardrail.v1:0',
+  contentFilters: 'STANDARD',
+  deniedTopics: 'STANDARD',
+  contextualGrounding: 'STANDARD',
+} as const;
+
 const VERSION_ARN =
   'arn:aws:bedrock:us-east-1:000000000000:automated-reasoning-policy/pol123abc456:1';
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
 
 describe('guardrail form', () => {
   describe('toGuardrailInput', () => {
@@ -79,6 +95,30 @@ describe('guardrail form', () => {
         relevanceThreshold: undefined,
       });
     });
+
+    it('should send the Standard tier only for a policy that has entries', () => {
+      // Arrange
+      const values = {
+        ...defaultGuardrailValues(),
+        crossRegionEnabled: true,
+        promptAttackEnabled: true,
+        tiers: {
+          contentFilters: 'STANDARD',
+          deniedTopics: 'STANDARD',
+          contextualGrounding: 'STANDARD',
+        } as const,
+      };
+
+      // Act
+      const { tiers } = toGuardrailInput(values, false);
+
+      // Assert
+      expect(tiers).toEqual({
+        ...STANDARD,
+        deniedTopics: 'CLASSIC',
+        contextualGrounding: 'CLASSIC',
+      });
+    });
   });
 
   describe('valuesFromGuardrail', () => {
@@ -92,6 +132,8 @@ describe('guardrail form', () => {
         regexes: [{ name: 'order', pattern: 'ORD-[0-9]+', action: 'BLOCK', description: null }],
         contextualGrounding: { groundingThreshold: null, relevanceThreshold: 0.4 },
         automatedReasoning: { policyArns: [VERSION_ARN], confidenceThreshold: 0.8 },
+        tiers: { ...STANDARD, guardrailProfileId: 'eu.guardrail.v1:0' },
+        kmsKeyArn: KMS_KEY_ARN,
       });
 
       // Act
@@ -117,8 +159,184 @@ describe('guardrail form', () => {
         ],
         contextualGrounding: { groundingThreshold: undefined, relevanceThreshold: 0.4 },
         automatedReasoning: { policyArns: [VERSION_ARN], confidenceThreshold: 0.8 },
+        tiers: { ...STANDARD, guardrailProfileId: 'eu.guardrail.v1:0' },
+        kmsKeyArn: KMS_KEY_ARN,
         tags: undefined,
       });
+    });
+  });
+
+  describe('changedGuardrailFields', () => {
+    const draft = guardrail({
+      contentFilters: [
+        { type: 'HATE', inputStrength: 'NONE', outputStrength: 'NONE' },
+        { type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' },
+      ],
+      regexes: [{ name: 'order ', pattern: 'ORD', action: 'BLOCK', description: null }],
+      contextualGrounding: { groundingThreshold: 0.7, relevanceThreshold: null },
+    });
+    const opened = valuesFromGuardrail(draft);
+
+    it('should be empty for an unchanged draft', () => {
+      expect(changedGuardrailFields(opened, valuesFromGuardrail(draft))).toEqual({});
+    });
+
+    it('should keep a stored filter without a strength next to a changed one', () => {
+      // Act
+      const { contentFilters } = changedGuardrailFields(opened, {
+        ...opened,
+        harmfulCategories: {
+          ...opened.harmfulCategories,
+          VIOLENCE: { input: 'LOW', output: 'HIGH' },
+        },
+      });
+
+      // Assert
+      expect(contentFilters).toEqual([
+        { type: 'HATE', inputStrength: 'NONE', outputStrength: 'NONE' },
+        { type: 'VIOLENCE', inputStrength: 'LOW', outputStrength: 'HIGH' },
+      ]);
+    });
+
+    it('should clear the description and turn the grounding check off', () => {
+      expect(
+        changedGuardrailFields(opened, { ...opened, description: '', groundingEnabled: false }),
+      ).toEqual({ description: '', contextualGrounding: null, tiers: CLASSIC });
+    });
+
+    it('should send a policy with its tier, whichever of both changed', () => {
+      // Act
+      const changes = changedGuardrailFields(opened, {
+        ...opened,
+        crossRegionEnabled: true,
+        tiers: { ...opened.tiers, contentFilters: 'STANDARD' },
+      });
+
+      // Assert
+      expect(changes).toEqual({
+        contentFilters: draft.contentFilters,
+        tiers: {
+          ...CLASSIC,
+          guardrailProfileId: 'us.guardrail.v1:0',
+          contentFilters: 'STANDARD',
+        },
+      });
+    });
+
+    it('should send no policy when only the guardrail profile or the KMS key changed', () => {
+      expect(
+        changedGuardrailFields(opened, {
+          ...opened,
+          crossRegionEnabled: true,
+          kmsKey: { usesCustomKey: true, kmsKeyArn: KMS_KEY_ARN },
+        }),
+      ).toEqual({
+        tiers: { ...CLASSIC, guardrailProfileId: 'us.guardrail.v1:0' },
+        kmsKeyArn: KMS_KEY_ARN,
+      });
+    });
+
+    it('should name the stored entry of a renamed regex', () => {
+      // Act
+      const { regexes } = changedGuardrailFields(opened, {
+        ...opened,
+        regexes: opened.regexes.map((regex) => ({ ...regex, name: 'order-id' })),
+      });
+
+      // Assert
+      expect(regexes).toEqual([
+        {
+          name: 'order-id',
+          storedName: 'order ',
+          pattern: 'ORD',
+          action: 'BLOCK',
+          description: undefined,
+        },
+      ]);
+    });
+  });
+
+  describe('stored values that the form would refuse as new input', () => {
+    const opened = valuesFromGuardrail(
+      guardrail({
+        words: ['twice', 'twice'],
+        contextualGrounding: { groundingThreshold: 1, relevanceThreshold: 0.5 },
+      }),
+    );
+
+    it('should pass as long as the user leaves them alone', () => {
+      // Arrange
+      const values = { ...opened, words: [...opened.words, 'new'], relevanceThreshold: '0.6' };
+
+      // Assert
+      expect(isStepValid(GUARDRAIL_STEP.wordFilters, values, opened)).toBe(true);
+      expect(isStepValid(GUARDRAIL_STEP.contextualGrounding, values, opened)).toBe(true);
+    });
+
+    it('should not pass when the user adds another one', () => {
+      // Arrange
+      const values = { ...opened, words: [...opened.words, 'twice'], relevanceThreshold: '1' };
+
+      // Assert
+      expect(isStepValid(GUARDRAIL_STEP.wordFilters, values, opened)).toBe(false);
+      expect(isStepValid(GUARDRAIL_STEP.contextualGrounding, values, opened)).toBe(false);
+    });
+  });
+
+  describe('tiers', () => {
+    const topic = { name: 'Taxes', definition: 'a'.repeat(300), examples: [] };
+    const NEEDS_PROFILE =
+      'The Standard tier requires Cross-Region inference. Enable it in step 1, or choose Classic.';
+
+    it('should refuse the Standard tier without Cross-Region inference', () => {
+      // Arrange
+      const values = {
+        ...defaultGuardrailValues(),
+        promptAttackEnabled: true,
+        tiers: { ...defaultGuardrailValues().tiers, contentFilters: 'STANDARD' as const },
+      };
+
+      // Assert
+      expect(validateTier('contentFilters', values)).toBe(NEEDS_PROFILE);
+      expect(isStepValid(GUARDRAIL_STEP.contentFilters, values)).toBe(false);
+      expect(validateTier('contentFilters', { ...values, crossRegionEnabled: true })).toBe(
+        undefined,
+      );
+    });
+
+    it('should accept a stored Standard tier without a profile until another policy takes it', () => {
+      // Arrange
+      const opened = valuesFromGuardrail(
+        guardrail({ tiers: { ...CLASSIC, deniedTopics: 'STANDARD' } }),
+      );
+      const values = {
+        ...opened,
+        promptAttackEnabled: true,
+        tiers: { ...opened.tiers, contentFilters: 'STANDARD' as const },
+      };
+
+      // Assert
+      expect(validateTier('deniedTopics', values, opened)).toBeUndefined();
+      expect(validateTier('contentFilters', values, opened)).toBe(NEEDS_PROFILE);
+    });
+
+    it('should name the topic whose definition is too long for the emulator', () => {
+      // Arrange
+      const opened = valuesFromGuardrail(guardrail({ deniedTopics: [topic], tiers: STANDARD }));
+      const classic = { ...opened, tiers: { ...opened.tiers, deniedTopics: 'CLASSIC' as const } };
+
+      // Assert
+      expect(validateTopic(topic, [], null, 'STANDARD').definition).toBe(
+        'The definition of Taxes can have up to 200 characters in the emulator. AWS takes up to 1,000 in the Standard tier.',
+      );
+      expect(validateTopic({ ...topic, name: '' }, []).definition).toBe(
+        'The definition can have up to 200 characters.',
+      );
+      expect(validateTopic(topic, [], topic, 'STANDARD').definition).toBeUndefined();
+      expect(validateTier('deniedTopics', opened, opened)).toBeUndefined();
+      expect(validateTier('deniedTopics', classic, opened)).toBe(
+        'The definition of Taxes can have up to 200 characters.',
+      );
     });
   });
 

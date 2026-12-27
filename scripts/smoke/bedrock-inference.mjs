@@ -1,6 +1,7 @@
 // Browser smoke test for the Bedrock inference area: inference profiles (system list, create an
-// application profile, tags, delete), prompt routers (configure, delete, default cards) and batch
-// inference (create a job with a new service role, watch it complete, stop another job). Needs the
+// application profile, tags, delete), prompt routers (configure, delete, default cards),
+// Provisioned Throughput (purchase, details, delete) and batch inference (create a job with a new
+// service role, watch it complete, stop another job). Needs the
 // API, the web dev server and the emulator running. Everything it creates is deleted at the end,
 // except the batch jobs: Bedrock has no delete for them, so they stay listed until the emulator
 // restarts (they carry the lc-bedrock-inference- prefix).
@@ -51,6 +52,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const prefix = 'lc-bedrock-inference-smoke';
 const profileName = `${prefix}-${suffix}`;
 const routerName = `${prefix}-${suffix}`;
+const throughputName = `${prefix}-${suffix}`;
 const jobName = `${prefix}-${suffix}`;
 const stopJobName = `${prefix}-stop-${suffix}`;
 const bucketName = `${prefix}-${suffix}`;
@@ -63,6 +65,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let profileId = '';
 let routerArn = '';
+let throughputArn = '';
 let bucketCreated = false;
 let roleCreated = false;
 
@@ -136,6 +139,8 @@ async function warmUp(page) {
       '/bedrock/prompt-routers/create',
       '/bedrock/batch-inference',
       '/bedrock/batch-inference/create',
+      '/bedrock/provisioned-throughput',
+      '/bedrock/provisioned-throughput/purchase',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -240,7 +245,7 @@ async function inferenceProfiles(page) {
   await tagsDialog.getByPlaceholder('Enter key').nth(1).fill('env');
   await tagsDialog.getByPlaceholder('Enter value').nth(1).fill('smoke');
   await tagsDialog.getByRole('button', { name: 'Save changes' }).click();
-  await expectFlash(page, `Tags for inference profile ${profileName} saved.`);
+  await expectFlash(page, 'Tags of the inference profile updated.');
   await page.getByRole('rowheader', { name: 'env' }).waitFor();
   const { tags } = await api(`/bedrock/inference-profiles/${profileId}/tags`);
   if (tags.team !== 'lc' || tags.env !== 'smoke') {
@@ -316,6 +321,57 @@ async function promptRouters(page) {
   await expectFlash(page, `Prompt router ${routerName} deleted.`);
   await page.getByRole('link', { name: routerName, exact: true }).waitFor({ state: 'detached' });
   routerArn = '';
+}
+
+async function provisionedThroughput(page) {
+  log('Purchase Provisioned Throughput');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/provisioned-throughput`,
+    page.getByRole('heading', { level: 1, name: 'Provisioned Throughput' }),
+  );
+  await expectTitle(page, 'Provisioned Throughput | Amazon Bedrock');
+  await page.getByRole('button', { name: 'Purchase Provisioned Throughput' }).first().click();
+  await page.getByRole('textbox', { name: 'Provisioned Throughput name' }).fill(throughputName);
+  await selectModel(page, 'Cohere', 'Embed English (cohere.embed-english-v3:0:512)');
+  await page.getByText('Model ID: cohere.embed-english-v3:0:512').waitFor();
+  await page.getByRole('button', { name: /^Select commitment term/ }).click();
+  await page.getByRole('option', { name: '1 month' }).click();
+  await page.getByRole('spinbutton', { name: 'Model units' }).fill('2');
+  await screenshot(page, 'throughput-purchase');
+  await page.getByRole('button', { name: 'Purchase Provisioned Throughput', exact: true }).click();
+  const purchaseDialog = page.getByRole('dialog', {
+    name: 'Confirm purchase of Provisioned Throughput',
+  });
+  await purchaseDialog.getByRole('checkbox').check();
+  await screenshot(page, 'throughput-confirm');
+  await purchaseDialog.getByRole('button', { name: 'Confirm purchase' }).click();
+  await expectFlash(page, `Provisioned Throughput ${throughputName} purchased.`);
+  const { provisionedThroughputs } = await api('/bedrock/provisioned-throughputs');
+  const stored = provisionedThroughputs.find(({ name }) => name === throughputName);
+  if (stored?.modelUnits !== 2 || stored.commitmentTerm !== 'OneMonth') {
+    throw new Error(`Unexpected Provisioned Throughput: ${JSON.stringify(stored)}`);
+  }
+  throughputArn = stored.arn;
+
+  log('Provisioned Throughput details; delete it from the list');
+  const row = page.getByRole('row').filter({ hasText: throughputName });
+  await row.getByText('In service').waitFor();
+  await screenshot(page, 'throughput-list');
+  await page.getByRole('link', { name: throughputName }).click();
+  await page.getByRole('heading', { name: 'Provisioned Throughput overview' }).waitFor();
+  await screenshot(page, 'throughput-detail');
+  await page.goBack();
+  await page.getByRole('radio', { name: `Select ${throughputName}` }).check();
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await screenshot(page, 'throughput-delete');
+  await page
+    .getByRole('dialog', { name: `Delete ${throughputName}?` })
+    .getByRole('button', { name: 'Confirm' })
+    .click();
+  await expectFlash(page, `Provisioned Throughput ${throughputName} deleted.`);
+  throughputArn = '';
 }
 
 async function batchInference(page) {
@@ -401,6 +457,12 @@ async function cleanUp() {
     });
     log(`Cleaned up router ${routerArn}`);
   }
+  if (throughputArn) {
+    await fetch(`${API_URL}/bedrock/provisioned-throughputs/${encodeURIComponent(throughputArn)}`, {
+      method: 'DELETE',
+    });
+    log(`Cleaned up Provisioned Throughput ${throughputArn}`);
+  }
   if (bucketCreated) {
     await fetch(`${API_URL}/s3/buckets/${bucketName}/empty`, { method: 'POST' });
     await fetch(`${API_URL}/s3/buckets/${bucketName}`, { method: 'DELETE' });
@@ -423,6 +485,7 @@ async function run() {
     await warmUp(page);
     await inferenceProfiles(page);
     await promptRouters(page);
+    await provisionedThroughput(page);
     await batchInference(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

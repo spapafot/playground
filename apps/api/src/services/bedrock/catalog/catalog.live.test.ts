@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { describeLive, liveApp } from '../../../test/live-emulator.js';
 import type { FoundationModelDto } from '../shared/shared-service.js';
-import type { ConverseReplyDto } from './catalog-service.js';
+import type { ConverseEventDto, ConverseReplyDto } from './catalog-service.js';
 
 // The catalog area creates no resources: it reads the catalog and calls the runtime, so there is
 // nothing to clean up afterwards
@@ -99,6 +99,30 @@ describeLive('Bedrock catalog against the emulator', () => {
     // The emulator keeps the stop sequence at the end of the text
     expect(stopped.text).toBe('No language model runs in this emulator');
     expect(secondTurn.text.startsWith(EMULATOR_REPLY)).toBe(true);
+  });
+
+  it('should stream the fixed reply in pieces and end with the usage', async () => {
+    // Act
+    const response = await postJson('/api/bedrock/runtime/converse-stream', {
+      modelId: TEXT_MODEL_ID,
+      messages: [{ role: 'user', text: 'Hello there' }],
+    });
+    const events = (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as ConverseEventDto);
+    const texts = events.flatMap((event) => (event.type === 'text' ? [event.text] : []));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.join('').startsWith(EMULATOR_REPLY)).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: 'end',
+      stopReason: 'end_turn',
+      outputTokens: expect.any(Number) as number,
+      latencyMs: expect.any(Number) as number,
+    });
   });
 
   it('should pass on the refusal of a model without Converse support', async () => {

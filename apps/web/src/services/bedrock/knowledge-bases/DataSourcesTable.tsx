@@ -19,6 +19,7 @@ import { canSync, dataSourceStatus, syncStatus } from './knowledge-bases-format'
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useDataSources, useStartIngestionJob } from './knowledge-bases-queries';
 import type { DataSourceWithSync } from './knowledge-bases-types';
+import { SyncWarnings } from './SyncWarnings';
 
 function columnDefinitions(
   knowledgeBaseId: string,
@@ -61,9 +62,11 @@ function columnDefinitions(
       id: 'lastSyncWarnings',
       header: 'Last sync warnings',
       cell: (dataSource) =>
-        dataSource.latestIngestionJob
-          ? dataSource.latestIngestionJob.failureReasons.length
-          : EMPTY_VALUE,
+        dataSource.latestIngestionJob ? (
+          <SyncWarnings reasons={dataSource.latestIngestionJob.failureReasons} />
+        ) : (
+          EMPTY_VALUE
+        ),
     },
   ];
 }

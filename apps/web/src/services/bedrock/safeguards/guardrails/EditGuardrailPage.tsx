@@ -1,19 +1,26 @@
+import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { freshData } from '../../../../api/fresh-data';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
+import { isMissingResource } from '../../bedrock-errors';
 import { safeguardsPaths } from '../safeguards-paths';
-import { useGuardrail, useUpdateGuardrail } from '../safeguards-queries';
+import { guardrailKeys, useGuardrail, useUpdateGuardrail } from '../safeguards-queries';
+import type { Guardrail } from '../safeguards-types';
+import { ChangedGuardrailAlert } from './ChangedGuardrailAlert';
 import {
+  changedGuardrailFields,
   GUARDRAIL_STEP,
-  toGuardrailInput,
+  partsChangedElsewhere,
+  loadedParts,
   valuesFromGuardrail,
   type GuardrailFormValues,
 } from './guardrail-form';
 import { GuardrailWizard } from './wizard/GuardrailWizard';
-import { isMissingResource } from '../../bedrock-errors';
 
 /** The step a details page section's Edit asked for (?step=<n>), or the first one. */
 function stepFrom(searchParams: URLSearchParams): number {
@@ -23,16 +30,76 @@ function stepFrom(searchParams: URLSearchParams): number {
     : GUARDRAIL_STEP.details;
 }
 
+interface EditGuardrailFormProps {
+  guardrail: Guardrail;
+  initialStepIndex: number;
+}
+
+function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormProps) {
+  const navigate = useNavigate();
+  const { notify } = useNotifications();
+  const updateGuardrail = useUpdateGuardrail(guardrail.id);
+  // Kept from the start: a background refetch must not make a change from elsewhere look like the
+  // user's own
+  const [openedGuardrail] = useState(guardrail);
+  const [initialValues] = useState(() => valuesFromGuardrail(guardrail));
+  const loadedGuardrail = useLoadedState(guardrailKeys.guardrail(guardrail.id), guardrail);
+  const failure = saveFailure(updateGuardrail.error, 'Failed to update guardrail');
+
+  function close(): void {
+    navigate(safeguardsPaths.guardrail(guardrail.id));
+  }
+
+  function submit(values: GuardrailFormValues): void {
+    const changes = changedGuardrailFields(initialValues, values);
+    if (Object.keys(changes).length === 0) {
+      close();
+      return;
+    }
+    updateGuardrail.mutate(
+      { ...changes, loaded: loadedParts(loadedGuardrail.state, changes) },
+      {
+        onSuccess: (updated) => {
+          notify({ type: 'success', content: `Guardrail ${updated.name} updated.` });
+          close();
+        },
+        onError: (error) => loadedGuardrail.reloadAfter(error),
+      },
+    );
+  }
+
+  return (
+    <GuardrailWizard
+      mode="edit"
+      initialValues={initialValues}
+      initialStepIndex={initialStepIndex}
+      isSubmitting={updateGuardrail.isPending}
+      errorText={failure?.content}
+      renderNotice={(values) =>
+        loadedGuardrail.hasChanged && (
+          <ChangedGuardrailAlert
+            stored={loadedGuardrail.state}
+            parts={partsChangedElsewhere(
+              openedGuardrail,
+              loadedGuardrail.state,
+              changedGuardrailFields(initialValues, values),
+            )}
+          />
+        )
+      }
+      onSubmit={submit}
+      onCancel={close}
+    />
+  );
+}
+
 /** Built without a capture: the create wizard on the working draft (UpdateGuardrail). */
 export function EditGuardrailPage() {
   const { guardrailId = '' } = useParams();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const { data: guardrail, error, isPending, refetch } = useGuardrail(guardrailId);
-  const updateGuardrail = useUpdateGuardrail(guardrailId);
-  const detailsPath = safeguardsPaths.guardrail(guardrailId);
+  const query = useGuardrail(guardrailId);
+  const { error, refetch } = query;
+  const guardrail = freshData(query);
 
   if (isMissingResource(error)) {
     return (
@@ -44,31 +111,13 @@ export function EditGuardrailPage() {
       />
     );
   }
+  if (guardrail) {
+    return <EditGuardrailForm guardrail={guardrail} initialStepIndex={stepFrom(searchParams)} />;
+  }
   if (error) {
     return (
       <ResourceErrorAlert error={error} resourceLabel="guardrail" onRetry={() => void refetch()} />
     );
   }
-  if (isPending) return <LoadingState text="Loading guardrail" />;
-
-  function submit(values: GuardrailFormValues): void {
-    updateGuardrail.mutate(toGuardrailInput(values, false), {
-      onSuccess: (updated) => {
-        notify({ type: 'success', content: `Guardrail ${updated.name} updated.` });
-        navigate(detailsPath);
-      },
-      onError: (updateError) => reportError(updateError, 'Failed to update guardrail'),
-    });
-  }
-
-  return (
-    <GuardrailWizard
-      mode="edit"
-      initialValues={valuesFromGuardrail(guardrail)}
-      initialStepIndex={stepFrom(searchParams)}
-      isSubmitting={updateGuardrail.isPending}
-      onSubmit={submit}
-      onCancel={() => navigate(detailsPath)}
-    />
-  );
+  return <LoadingState text="Loading guardrail" />;
 }

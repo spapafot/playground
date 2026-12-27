@@ -4,10 +4,12 @@ import type {
   CustomModel,
   InvocationLogging,
   LogGroup,
+  ModelCopyJob,
 } from './customization-types';
 
 export const ACCOUNT = '000000000000';
 export const NOVA_MICRO_ID = 'amazon.nova-micro-v1:0';
+export const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
 export const HAIKU_ID = 'anthropic.claude-3-haiku-20240307-v1:0';
 export const BASE_MODEL_ARN = `arn:aws:bedrock:us-east-1::foundation-model/${NOVA_MICRO_ID}`;
 export const MODEL_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:custom-model/${NOVA_MICRO_ID}/000007aa1nj0`;
@@ -31,10 +33,15 @@ function foundationModel(overrides: Partial<FoundationModel>): FoundationModel {
   };
 }
 
-/** Nova Micro can be fine-tuned; Claude 3 Haiku cannot, as in the emulator's catalog. */
+/** Both Nova models can be fine-tuned; Claude 3 Haiku cannot, as in the emulator's catalog. */
 export const MODEL_OPTIONS: ModelOptions = {
   models: [
     foundationModel({}),
+    foundationModel({
+      modelId: NOVA_PRO_ID,
+      modelArn: `arn:aws:bedrock:us-east-1::foundation-model/${NOVA_PRO_ID}`,
+      modelName: 'Nova Pro',
+    }),
     foundationModel({
       modelId: HAIKU_ID,
       modelArn: `arn:aws:bedrock:us-east-1::foundation-model/${HAIKU_ID}`,
@@ -55,14 +62,32 @@ export function createCustomModel(overrides: Partial<CustomModel> = {}): CustomM
     baseModelArn: BASE_MODEL_ARN,
     baseModelId: NOVA_MICRO_ID,
     customizationType: 'FINE_TUNING',
+    copiedFromArn: null,
     creationTime: '2026-11-20T19:48:14.121Z',
     jobArn: JOB_ARN,
     jobName: 'lc-job',
     hyperParameters: { learningRate: '0.00001', epochCount: '2' },
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+    invocationLogs: null,
+    distillation: null,
     validationDataS3Uris: [],
     outputDataS3Uri: 's3://lc-bucket/output/',
+    kmsKeyArn: null,
     failureMessage: null,
+    ...overrides,
+  };
+}
+
+export function createCopyJob(overrides: Partial<ModelCopyJob> = {}): ModelCopyJob {
+  return {
+    arn: `arn:aws:bedrock:us-east-1:${ACCOUNT}:model-copy-job/000003f2wwnc`,
+    status: 'Completed',
+    sourceModelArn: MODEL_ARN,
+    sourceModelName: 'lc-model',
+    targetModelArn: `arn:aws:bedrock:us-east-1:${ACCOUNT}:custom-model/${NOVA_MICRO_ID}/00000nf2wwnc`,
+    targetModelName: 'lc-copy',
+    failureMessage: null,
+    creationTime: '2026-11-20T20:00:00.000Z',
     ...overrides,
   };
 }
@@ -84,8 +109,12 @@ export function createJob(overrides: Partial<CustomizationJob> = {}): Customizat
     failureMessage: null,
     hyperParameters: { epochCount: '2' },
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+    invocationLogs: null,
+    distillation: null,
     validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
     outputDataS3Uri: 's3://lc-bucket/output/',
+    kmsKeyArn: null,
+    vpc: null,
     ...overrides,
   };
 }
@@ -107,8 +136,11 @@ export const API = {
   modelOptions: '/api/bedrock/model-options',
   models: '/api/bedrock/custom-models',
   model: (arn: string) => `/api/bedrock/custom-models/${encodeURIComponent(arn)}`,
+  copy: (arn: string) => `/api/bedrock/custom-models/${encodeURIComponent(arn)}/copy`,
+  copyJobs: '/api/bedrock/model-copy-jobs',
   jobs: '/api/bedrock/customization-jobs',
   job: (arn: string) => `/api/bedrock/customization-jobs/${encodeURIComponent(arn)}`,
+  dataRetention: '/api/bedrock/data-retention',
   logging: '/api/bedrock/invocation-logging',
   logGroups: '/api/bedrock/invocation-logging/log-groups',
   serviceRoles: '/api/bedrock/service-roles',
