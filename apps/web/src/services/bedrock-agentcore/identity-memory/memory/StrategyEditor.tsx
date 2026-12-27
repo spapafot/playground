@@ -79,13 +79,13 @@ export function StrategyEditor({ rows, onChange, errors }: StrategyEditorProps) 
         },
         {
           label: 'Namespace',
-          errorText: (row) => errors?.[row.key]?.namespaces,
+          errorText: (row) => errors?.[row.key]?.namespace,
           control: (row) => (
             <Input
-              value={row.namespaces}
+              value={row.namespace}
               ariaLabel="Namespace"
-              invalid={Boolean(errors?.[row.key]?.namespaces)}
-              onChange={({ detail }) => update(row.key, { namespaces: detail.value })}
+              invalid={Boolean(errors?.[row.key]?.namespace)}
+              onChange={({ detail }) => update(row.key, { namespace: detail.value })}
             />
           ),
         },

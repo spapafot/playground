@@ -27,6 +27,8 @@ const TRANSIENT_DEV_SERVER_ERROR =
 const MEMORY_ID_IN_URL = /\/bedrock-agentcore\/memory\/([^/?]+)$/;
 const EVALUATION_ID_IN_URL = /\/bedrock-agentcore\/evaluations\/batch-evaluations\/([^/?]+)$/;
 const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+/** Not "Memory details" or "Memory records", which are headings of the details page. */
+const MEMORY_LIST_HEADING = /^Memory( \(\d+\))?$/;
 const SEMANTIC_NAMESPACE = '/strategies/{memoryStrategyId}/actors/{actorId}';
 
 const screenshotDirectory =
@@ -36,6 +38,8 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 // OAuth client names allow hyphens; memory and batch evaluation names only underscores
 const clientName = `lc-agentcore-identity-memory-smoke-${suffix}`;
+const apiKeyName = `lc-agentcore-key-smoke-${suffix}`;
+const identityName = `lc-agentcore-identity-smoke-${suffix}`;
 const memoryName = `lc_agentcore_identity_memory_m${suffix}`;
 const evaluationName = `lc_agentcore_identity_memory_e${suffix}`;
 const stopEvaluationName = `lc_agentcore_identity_memory_s${suffix}`;
@@ -120,6 +124,8 @@ async function warmUp(page) {
     for (const warmUpPath of [
       '/bedrock-agentcore/outbound-auth',
       '/bedrock-agentcore/outbound-auth/oauth-clients/create',
+      '/bedrock-agentcore/outbound-auth/api-keys/create',
+      '/bedrock-agentcore/outbound-auth/workload-identities/create',
       '/bedrock-agentcore/memory',
       '/bedrock-agentcore/memory/create',
       '/bedrock-agentcore/knowledge-bases',
@@ -240,7 +246,9 @@ async function outboundAuth(page) {
   dialog = page.getByRole('dialog', { name: 'Edit KMS key (Token vault)' });
   await dialog.getByRole('radio', { name: /Use an AWS managed key/ }).check();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
-  await page.getByText('AWS managed key').waitFor();
+  // The dialog has the same words in a label, so it has to be gone first
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByText('AWS managed key', { exact: true }).waitFor();
   const { tokenVault } = await api('/token-vault');
   if (tokenVault.keyType !== 'ServiceManagedKey') {
     throw new Error(`The token vault kept ${tokenVault.keyType}.`);
@@ -259,12 +267,111 @@ async function outboundAuth(page) {
   clientCreated = false;
 }
 
+async function apiKeys(page) {
+  log('Add an API key, replace it and delete it');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock-agentcore/outbound-auth`,
+    page.getByRole('heading', { level: 2, name: /^Workload identities/ }),
+  );
+  await page.getByRole('button', { name: 'Add Outbound Auth' }).first().click();
+  await page.getByRole('menuitem', { name: 'API key' }).click();
+  await page.getByPlaceholder('Enter a name').fill(apiKeyName);
+  await page.getByPlaceholder('Enter the API key').fill('lc-smoke-key');
+  await screenshot(page, 'api-key-add');
+  await page.getByRole('button', { name: 'Add API key', exact: true }).click();
+  await expectFlash(page, `API key ${apiKeyName} added.`);
+  await page.getByText('API key secret ARN', { exact: true }).waitFor();
+  await screenshot(page, 'api-key-details');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: `Edit ${apiKeyName}` }).waitFor();
+  await page.getByPlaceholder('Enter the API key').fill('lc-smoke-key-2');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `API key ${apiKeyName} updated.`);
+  // The message comes a moment before the form with the typed key goes
+  await page.getByRole('heading', { level: 1, name: apiKeyName, exact: true }).waitFor();
+  if ((await page.content()).includes('lc-smoke-key')) throw new Error('The page holds the key.');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmTypedDelete(page, 'Delete API key');
+  await expectFlash(page, `API key ${apiKeyName} was deleted.`);
+}
+
+async function workloadIdentities(page) {
+  log('Create a workload identity, change its return URLs and delete it');
+  await page.getByRole('button', { name: 'Create workload identity' }).first().click();
+  await page.getByRole('heading', { level: 1, name: 'Create workload identity' }).waitFor();
+  await page.getByPlaceholder('Enter a name').fill(identityName);
+  await page.getByPlaceholder('https://example.com/callback').fill('https://a.example.com/cb');
+  await screenshot(page, 'workload-identity-create');
+  await page.getByRole('button', { name: 'Create workload identity' }).click();
+  await expectFlash(page, `Workload identity ${identityName} created.`);
+  await page.getByText('https://a.example.com/cb', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit workload identity' });
+  await dialog.getByRole('textbox').fill('https://a.example.com/cb\nhttps://b.example.com/cb');
+  await screenshot(page, 'workload-identity-edit');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('https://b.example.com/cb', { exact: true }).waitFor();
+  await screenshot(page, 'workload-identity-details');
+  await page.getByRole('link', { name: 'Outbound Auth', exact: true }).first().click();
+  await page.getByRole('radio', { name: `Select ${identityName}` }).check();
+  await screenshot(page, 'workload-identities');
+  await page.getByRole('button', { name: 'Delete workload identity' }).click();
+  await confirmTypedDelete(page, 'Delete workload identity');
+  await expectFlash(page, `Workload identity ${identityName} was deleted.`);
+}
+
+async function memoryContents(page) {
+  log('Events: create one');
+  await page.getByRole('tab', { name: 'Events' }).click();
+  await page.getByText('No events', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Create event' }).first().click();
+  const eventDialog = page.getByRole('dialog', { name: 'Create event' });
+  await eventDialog.getByRole('textbox', { name: /^Actor ID/ }).fill('user-1');
+  await eventDialog.getByRole('textbox', { name: /^Message/ }).fill('I like green tea');
+  await screenshot(page, 'memory-create-event');
+  await eventDialog.getByRole('button', { name: 'Create event' }).click();
+  await page.getByRole('row', { name: /User: I like green tea/ }).waitFor();
+  await screenshot(page, 'memory-events');
+
+  log('Memory records: the strategy makes one from the event');
+  await waitForApi(`/memories/${memoryId}/records`, (body) => body?.records.length === 1);
+  await page.getByRole('tab', { name: 'Memory records' }).click();
+  await page.getByRole('row', { name: /USER: I like green tea/ }).waitFor();
+
+  log('Memory records: create, change, search and delete one');
+  await page.getByRole('button', { name: 'Create memory record' }).click();
+  const recordDialog = page.getByRole('dialog', { name: 'Create memory record' });
+  await recordDialog.getByRole('textbox', { name: /^Content/ }).fill('The user lives in Athens');
+  await recordDialog.getByRole('textbox', { name: /^Namespace/ }).fill('/users/1/');
+  await recordDialog.getByRole('button', { name: 'Create memory record' }).click();
+  await expectFlash(page, /^Memory record .* was created\.$/);
+  await page
+    .getByRole('row', { name: /lives in Athens/ })
+    .getByRole('radio')
+    .check();
+  await page.getByRole('button', { name: 'Edit', exact: true }).last().click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit memory record' });
+  await editDialog.getByRole('textbox', { name: 'Content' }).fill('The user lives in Patras');
+  await editDialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, /^Memory record .* was updated\.$/);
+  await page.getByRole('textbox', { name: /^Search query/ }).fill('patras weather');
+  await page.getByRole('button', { name: 'Search' }).click();
+  const found = page.getByRole('row', { name: /lives in Patras/ });
+  await found.getByText('0.50').waitFor();
+  await screenshot(page, 'memory-records');
+  await found.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await confirmTypedDelete(page, 'Delete memory record');
+  await expectFlash(page, /^Memory record .* was deleted\.$/);
+}
+
 async function memory(page) {
   log('Memory: create with two strategies');
   await openPage(
     page,
     `${BASE_URL}/bedrock-agentcore/memory`,
-    page.getByRole('heading', { level: 2, name: /^Memory/ }),
+    page.getByRole('heading', { level: 2, name: MEMORY_LIST_HEADING }),
   );
   await expectTitle(page, 'Memory | Amazon Bedrock AgentCore');
   await screenshot(page, 'memory');
@@ -312,11 +419,13 @@ async function memory(page) {
   }
   await page.getByText('SummaryMemory', { exact: true }).waitFor({ state: 'detached' });
 
+  await memoryContents(page);
+
   log('Delete the memory');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
   await confirmTypedDelete(page, `Delete ${memoryName}?`);
   await expectFlash(page, `Memory ${memoryName} deleted.`);
-  await page.getByRole('heading', { level: 2, name: /^Memory/ }).waitFor();
+  await page.getByRole('heading', { level: 2, name: MEMORY_LIST_HEADING }).waitFor();
   await waitForApi(`/memories/${memoryId}`, (_body, status) => status === 404);
   await page.getByRole('link', { name: memoryId, exact: true }).waitFor({ state: 'detached' });
   memoryId = '';
@@ -352,8 +461,8 @@ async function evaluations(page) {
   await page.getByPlaceholder('Enter a name').fill(evaluationName);
   await page.getByPlaceholder('Enter a description').fill('Playground smoke test');
   await page.getByRole('button', { name: /Choose evaluators/ }).click();
-  await page.getByRole('option', { name: 'Builtin.Helpfulness' }).click();
-  await page.getByRole('option', { name: 'Builtin.Correctness' }).click();
+  await page.getByRole('option', { name: /Builtin\.Helpfulness/ }).click();
+  await page.getByRole('option', { name: /Builtin\.Correctness/ }).click();
   await page.keyboard.press('Escape');
   await page.getByPlaceholder('<agent name>.DEFAULT').fill('lc_agent.DEFAULT');
   await page
@@ -412,6 +521,9 @@ async function evaluations(page) {
 }
 
 async function cleanUp() {
+  // Both deletes also answer 204 or 404 when a step has already deleted the resource
+  await fetch(`${AGENTCORE_API}/api-key-credential-providers/${apiKeyName}`, { method: 'DELETE' });
+  await fetch(`${AGENTCORE_API}/workload-identities/${identityName}`, { method: 'DELETE' });
   if (clientCreated) {
     await fetch(`${AGENTCORE_API}/oauth2-credential-providers/${clientName}`, { method: 'DELETE' });
     log(`Cleaned up OAuth client ${clientName}`);
@@ -450,6 +562,8 @@ async function run() {
   try {
     await warmUp(page);
     await outboundAuth(page);
+    await apiKeys(page);
+    await workloadIdentities(page);
     await memory(page);
     await knowledgeBases(page);
     await evaluations(page);

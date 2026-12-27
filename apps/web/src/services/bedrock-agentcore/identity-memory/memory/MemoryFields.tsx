@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -5,12 +6,14 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import type { Memory } from '../identity-memory-types';
 import {
   EXPIRY_CONSTRAINT,
   type MemoryFormErrors,
   type MemoryFormValues,
   NAME_CONSTRAINT,
   NAMESPACE_CONSTRAINT,
+  uneditableStrategyNames,
 } from './memory-form';
 import { StrategyEditor } from './StrategyEditor';
 
@@ -18,16 +21,18 @@ interface MemoryFieldsProps {
   values: MemoryFormValues;
   errors: MemoryFormErrors | null;
   onChange: (changes: Partial<MemoryFormValues>) => void;
-  isEdit?: boolean;
+  /** On the edit form: the memory that it changes. It keeps its name. */
+  storedMemory?: Memory;
 }
 
 /** Built without a capture: the details and strategies containers of the memory forms. */
-export function MemoryFields({ values, errors, onChange, isEdit = false }: MemoryFieldsProps) {
+export function MemoryFields({ values, errors, onChange, storedMemory }: MemoryFieldsProps) {
+  const keptStrategies = storedMemory ? uneditableStrategyNames(storedMemory) : [];
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Memory details</Header>}>
         <SpaceBetween size="l">
-          {!isEdit && (
+          {!storedMemory && (
             <FormField label="Name" constraintText={NAME_CONSTRAINT} errorText={errors?.name}>
               <Input
                 value={values.name}
@@ -74,17 +79,25 @@ export function MemoryFields({ values, errors, onChange, isEdit = false }: Memor
         header={
           <Header
             variant="h2"
-            description={`Built-in strategies extract long-term memory records from the events of each session into their namespaces. ${NAMESPACE_CONSTRAINT}`}
+            description={`Built-in strategies extract long-term memory records from the events of each session into its namespace. ${NAMESPACE_CONSTRAINT}`}
           >
             Long-term memory extraction strategies - <i>optional</i>
           </Header>
         }
       >
-        <StrategyEditor
-          rows={values.strategies}
-          errors={errors?.strategies ?? null}
-          onChange={(strategies) => onChange({ strategies })}
-        />
+        <SpaceBetween size="l">
+          <StrategyEditor
+            rows={values.strategies}
+            errors={errors?.strategies ?? null}
+            onChange={(strategies) => onChange({ strategies })}
+          />
+          {keptStrategies.length > 0 && (
+            <Alert type="info">
+              This memory also has custom or episodic strategies, which this form cannot change:{' '}
+              {keptStrategies.join(', ')}. Saving keeps them.
+            </Alert>
+          )}
+        </SpaceBetween>
       </Container>
     </SpaceBetween>
   );

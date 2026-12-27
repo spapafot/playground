@@ -14,8 +14,6 @@ import { useAgentRuntimeEndpoints } from '../runtime-queries';
 import type { AgentRuntimeEndpoint } from '../runtime-types';
 import { AddEndpointModal, DeleteEndpointModal, EditEndpointModal } from './EndpointModals';
 
-type EndpointDialog = 'add' | 'edit' | null;
-
 interface EndpointsTableProps {
   agentRuntimeId: string;
   latestVersion: string;
@@ -35,8 +33,9 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
     refetch,
   } = useAgentRuntimeEndpoints(agentRuntimeId);
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<EndpointDialog>(null);
-  // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [isAdding, setIsAdding] = useState(false);
+  // Kept apart from the selection, which the refreshed list can change before the dialog is done
+  const [editing, setEditing] = useState<AgentRuntimeEndpoint | null>(null);
   const [deletingName, setDeletingName] = useState<string | null>(null);
   const selected = (endpoints ?? []).find((endpoint) => endpoint.name === selectedName);
   const canChange = Boolean(selected) && !isTransitional(selected?.status ?? null);
@@ -121,11 +120,11 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
                 <Button
                   ariaLabel="Edit endpoint"
                   disabled={!canChange}
-                  onClick={() => setDialog('edit')}
+                  onClick={() => setEditing(selected ?? null)}
                 >
                   Edit
                 </Button>
-                <Button variant="primary" onClick={() => setDialog('add')}>
+                <Button variant="primary" onClick={() => setIsAdding(true)}>
                   Add endpoint
                 </Button>
               </SpaceBetween>
@@ -135,19 +134,19 @@ export function EndpointsTable({ agentRuntimeId, latestVersion }: EndpointsTable
           </Header>
         }
       />
-      {dialog === 'add' && (
+      {isAdding && (
         <AddEndpointModal
           agentRuntimeId={agentRuntimeId}
           latestVersion={latestVersion}
-          onDismiss={() => setDialog(null)}
+          onDismiss={() => setIsAdding(false)}
         />
       )}
-      {dialog === 'edit' && selected && (
+      {editing && (
         <EditEndpointModal
           agentRuntimeId={agentRuntimeId}
-          endpoint={selected}
+          endpoint={editing}
           latestVersion={latestVersion}
-          onDismiss={() => setDialog(null)}
+          onDismiss={() => setEditing(null)}
         />
       )}
       {deletingName !== null && (

@@ -14,6 +14,8 @@ export const runtimePaths = {
   /** An older version is kept in ?version=, so it can be linked. */
   agent: (id: string, version?: string) =>
     `${agentCorePaths.agents}/${pathSegment(id)}${version ? `?${VERSION_SEARCH_PARAM}=${version}` : ''}`,
+  testAgentPattern: `${agentCorePaths.agents}/:agentRuntimeId/test`,
+  testAgent: (id: string) => `${agentCorePaths.agents}/${pathSegment(id)}/test`,
   updateAgentPattern: `${agentCorePaths.agents}/:agentRuntimeId/update`,
   updateAgent: (id: string) => `${agentCorePaths.agents}/${pathSegment(id)}/update`,
 };

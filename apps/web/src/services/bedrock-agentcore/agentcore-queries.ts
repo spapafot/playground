@@ -13,15 +13,22 @@ import { queryKeys } from '../../api/queries';
 export type AgentCoreQueryArea =
   | 'shared'
   | 'agent-runtimes'
+  | 'harnesses'
   | 'browsers'
   | 'browser-profiles'
   | 'code-interpreters'
+  | 'tool-sessions'
   | 'gateways'
+  | 'policy-engines'
+  | 'capacity-providers'
   | 'configuration-bundles'
   | 'outbound-auth'
+  | 'workload-identities'
   | 'memories'
   | 'knowledge-bases'
-  | 'evaluations';
+  | 'evaluations'
+  | 'evaluators'
+  | 'evaluation-configurations';
 
 /**
  * Every AgentCore query key is ['bedrock-agentcore', <area>, ...]. Keep finer keys in the
@@ -35,6 +42,13 @@ export const agentCoreKeys = {
   serviceRoles: ['bedrock-agentcore', 'shared', 'service-roles'] as const,
   s3Buckets: ['bedrock-agentcore', 'shared', 's3-buckets'] as const,
   containerImages: ['bedrock-agentcore', 'shared', 'container-images'] as const,
+  network: ['bedrock-agentcore', 'shared', 'network'] as const,
+  instanceTypes: ['bedrock-agentcore', 'shared', 'instance-types'] as const,
+  keyPairs: ['bedrock-agentcore', 'shared', 'key-pairs'] as const,
+  instanceProfiles: ['bedrock-agentcore', 'shared', 'instance-profiles'] as const,
+  capacityReservations: ['bedrock-agentcore', 'shared', 'capacity-reservations'] as const,
+  models: ['bedrock-agentcore', 'shared', 'models'] as const,
+  tags: (arn: string) => ['bedrock-agentcore', 'shared', 'tags', arn] as const,
 };
 
 function startsWith(queryKey: QueryKey, prefix: QueryKey): boolean {

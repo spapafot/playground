@@ -8,6 +8,7 @@ import {
   deleteBrowserProfile,
   getBrowser,
   getCodeInterpreter,
+  getBrowserProfile,
   listBrowserProfiles,
   listBrowsers,
 } from './browsers-service.js';
@@ -17,6 +18,8 @@ import {
   getConfigurationBundle,
   getConfigurationBundleVersion,
   listConfigurationBundles,
+  listConfigurationBundleVersions,
+  updateConfigurationBundle,
 } from './configuration-bundles-service.js';
 import {
   createGateway,
@@ -30,6 +33,7 @@ import {
   synchronizeGatewayTarget,
   updateGateway,
 } from './gateways-service.js';
+import { updateGatewayTarget } from './gateway-target-update.js';
 import {
   createBrowserProfileSchema,
   createBrowserSchema,
@@ -37,7 +41,9 @@ import {
   createGatewaySchema,
   createGatewayTargetSchema,
   synchronizeSchema,
+  updateConfigurationBundleSchema,
   updateGatewaySchema,
+  updateGatewayTargetSchema,
 } from './tools-schemas.js';
 
 const HTTP_CREATED = 201;
@@ -69,6 +75,9 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
     const browserProfile = await createBrowserProfile(context, c.req.valid('json'));
     return c.json({ browserProfile }, HTTP_CREATED);
   });
+  routes.get('/browser-profiles/:id', async (c) =>
+    c.json({ browserProfile: await getBrowserProfile(context, c.req.param('id')) }),
+  );
   routes.delete('/browser-profiles/:id', async (c) => {
     await deleteBrowserProfile(context, c.req.param('id'));
     return c.body(null, 204);
@@ -86,7 +95,7 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
   routes.get('/gateways/:id', async (c) =>
     c.json({ gateway: await getGateway(context, c.req.param('id')) }),
   );
-  routes.put('/gateways/:id', validate('json', updateGatewaySchema), async (c) =>
+  routes.patch('/gateways/:id', validate('json', updateGatewaySchema), async (c) =>
     c.json({ gateway: await updateGateway(context, c.req.param('id'), c.req.valid('json')) }),
   );
   routes.delete('/gateways/:id', async (c) => {
@@ -105,6 +114,15 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
     c.json({
       target: await getGatewayTarget(context, c.req.param('id'), c.req.param('targetId')),
     }),
+  );
+  routes.patch(
+    '/gateways/:id/targets/:targetId',
+    validate('json', updateGatewayTargetSchema),
+    async (c) => {
+      const { id, targetId } = c.req.param();
+      const target = await updateGatewayTarget(context, id, targetId, c.req.valid('json'));
+      return c.json({ target });
+    },
   );
   routes.delete('/gateways/:id/targets/:targetId', async (c) => {
     await deleteGatewayTarget(context, c.req.param('id'), c.req.param('targetId'));
@@ -133,6 +151,22 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
   );
   routes.get('/configuration-bundles/:id', async (c) =>
     c.json({ configurationBundle: await getConfigurationBundle(context, c.req.param('id')) }),
+  );
+  routes.patch(
+    '/configuration-bundles/:id',
+    validate('json', updateConfigurationBundleSchema),
+    async (c) => {
+      const input = c.req.valid('json');
+      const configurationBundle = await updateConfigurationBundle(
+        context,
+        c.req.param('id'),
+        input,
+      );
+      return c.json({ configurationBundle });
+    },
+  );
+  routes.get('/configuration-bundles/:id/versions', async (c) =>
+    c.json({ versions: await listConfigurationBundleVersions(context, c.req.param('id')) }),
   );
   routes.get('/configuration-bundles/:id/versions/:versionId', async (c) =>
     c.json({

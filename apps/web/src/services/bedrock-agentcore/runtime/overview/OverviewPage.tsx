@@ -7,7 +7,6 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { RouterLink } from '../../../../components/RouterLink';
 import { agentCorePaths } from '../../agentcore-paths';
-import { runtimePaths } from '../runtime-paths';
 
 interface OverviewCard {
   title: string;
@@ -23,9 +22,8 @@ interface OverviewCard {
 const CARDS: OverviewCard[] = [
   {
     title: 'Build an agent',
-    // The console's text without the harness, which Playground leaves out
-    description: 'Deploy your own code to the runtime.',
-    link: { text: 'Create agent', href: runtimePaths.deployAgent },
+    description: 'Create a new agent with the harness, or deploy your own code to the runtime.',
+    link: { text: 'Create agent', href: agentCorePaths.agents },
   },
   {
     title: 'Evaluate your agents',

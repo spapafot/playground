@@ -15,6 +15,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { matchesAny, PAGINATION_LABELS } from '../components/table-labels';
 import { toolDescription, toolName, utcOffsetLabel } from '../tools-format';
@@ -81,7 +82,7 @@ export function BrowsersTable() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = currentSelection(browsers, collectionProps.selectedItems, ({ id }) => id);
   const deletable = selected && !selected.builtIn ? selected : null;
 
   return (

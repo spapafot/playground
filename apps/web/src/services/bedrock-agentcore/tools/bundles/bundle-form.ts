@@ -1,12 +1,25 @@
-import type { CreateConfigurationBundleInput } from '../tools-types';
+import { changedFields } from '../../../../utils/changed-fields';
+import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
+import {
+  comparableJson,
+  formatJsonText,
+  isJsonObject,
+  numberError,
+} from '../../components/exact-json';
+import type {
+  BundleComponentChanges,
+  ConfigurationBundle,
+  CreateConfigurationBundleInput,
+  UpdateConfigurationBundleInput,
+} from '../tools-types';
 
 export const BUNDLE_NAME_CONSTRAINT =
   'Start with a letter. Use up to 100 letters, numbers and underscores (_).';
 
 const BUNDLE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,99}$/;
-const MAX_TEXT_LENGTH = 1000;
+const MAX_TEXT_LENGTH = 500;
 export const MAX_COMPONENTS = 10;
-export const EMPTY_CONFIGURATION = '{\n  \n}';
+const EMPTY_CONFIGURATION = '{\n  \n}';
 
 export interface ComponentRow {
   /** Stable React key; rows can be removed from the middle. */
@@ -30,15 +43,14 @@ export interface BundleFormErrors {
   configurations: (string | null)[];
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
-  try {
-    const value = JSON.parse(text) as unknown;
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
+/** An empty row to add to `rows`. */
+export function newRow(rows: readonly ComponentRow[]): ComponentRow {
+  const key = Math.max(-1, ...rows.map((row) => row.key)) + 1;
+  return { key, id: '', configuration: EMPTY_CONFIGURATION };
+}
+
+function toComponent({ id, configuration }: ComponentRow) {
+  return { id: id.trim(), configuration };
 }
 
 function componentIdError(rows: readonly ComponentRow[], index: number): string | null {
@@ -49,7 +61,7 @@ function componentIdError(rows: readonly ComponentRow[], index: number): string 
 }
 
 function textError(text: string): string | null {
-  return text.length > MAX_TEXT_LENGTH ? 'Use up to 1,000 characters.' : null;
+  return text.length > MAX_TEXT_LENGTH ? 'Use up to 500 characters.' : null;
 }
 
 export function validateBundleForm(values: BundleFormValues): BundleFormErrors {
@@ -64,8 +76,10 @@ export function validateBundleForm(values: BundleFormValues): BundleFormErrors {
     componentIds: values.components.map((_row, index) =>
       componentIdError(values.components, index),
     ),
-    configurations: values.components.map((row) =>
-      parseObject(row.configuration) ? null : 'Enter the configuration as a JSON object.',
+    configurations: values.components.map(({ configuration }) =>
+      isJsonObject(configuration)
+        ? numberError(configuration)
+        : 'Enter the configuration as a JSON object.',
     ),
   };
 }
@@ -77,15 +91,116 @@ export function hasBundleErrors(errors: BundleFormErrors): boolean {
   );
 }
 
-/** The request body; call it only once the form has no errors. */
-export function toCreateBundleInput(values: BundleFormValues): CreateConfigurationBundleInput {
+/** The request body without the tags; call it only once the form has no errors. */
+export function toCreateBundleInput(
+  values: BundleFormValues,
+): Omit<CreateConfigurationBundleInput, 'tags'> {
   return {
     name: values.name,
     description: values.description || undefined,
     commitMessage: values.commitMessage || undefined,
-    components: values.components.map((row) => ({
-      id: row.id.trim(),
-      configuration: parseObject(row.configuration) ?? {},
+    components: values.components.map(toComponent),
+  };
+}
+
+export function bundleFormValues(bundle: ConfigurationBundle): BundleFormValues {
+  return {
+    name: bundle.name,
+    description: bundle.description ?? '',
+    commitMessage: '',
+    components: bundle.components.map(({ id, configuration }, key) => ({
+      key,
+      id,
+      configuration: formatJsonText(configuration),
     })),
+  };
+}
+
+/** A row that differs from the stored component by its content, not only by its layout. */
+function isChangedRow(opened: ConfigurationBundle, row: ComponentRow): boolean {
+  const stored = opened.components.find(({ id }) => id === row.id.trim());
+  return !stored || comparableJson(row.configuration) !== comparableJson(stored.configuration);
+}
+
+function componentChanges(
+  opened: ConfigurationBundle,
+  rows: readonly ComponentRow[],
+): BundleComponentChanges | undefined {
+  const ids = rows.map((row) => row.id.trim());
+  const set = rows.filter((row) => isChangedRow(opened, row)).map(toComponent);
+  const remove = opened.components.map(({ id }) => id).filter((id) => !ids.includes(id));
+  return set.length + remove.length > 0 ? { set, remove } : undefined;
+}
+
+/** Null when the user changed nothing: a commit message alone makes no version. */
+export function bundleChanges(
+  opened: ConfigurationBundle,
+  values: BundleFormValues,
+): UpdateConfigurationBundleInput | null {
+  const { name, description } = changedFields(
+    { name: opened.name, description: opened.description ?? '' },
+    { name: values.name, description: values.description },
+  );
+  const components = componentChanges(opened, values.components);
+  if (name === undefined && description === undefined && !components) return null;
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(description === undefined ? {} : { description }),
+    ...(components ? { components } : {}),
+    commitMessage: values.commitMessage,
+    loaded: { versionId: opened.versionId },
+  };
+}
+
+/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+export function validateBundleChanges(
+  opened: ConfigurationBundle,
+  values: BundleFormValues,
+): BundleFormErrors {
+  const errors = validateBundleForm(values);
+  const changes = bundleChanges(opened, values);
+  const isChanged = values.components.map((row) => isChangedRow(opened, row));
+  return {
+    name: changes?.name === undefined ? null : errors.name,
+    description:
+      changes?.description === ''
+        ? 'The service cannot remove a description. Enter another one.'
+        : changes?.description === undefined
+          ? null
+          : errors.description,
+    commitMessage:
+      changes && !values.commitMessage ? 'Enter a commit message.' : errors.commitMessage,
+    componentIds: errors.componentIds,
+    configurations: errors.configurations.map((error, index) => (isChanged[index] ? error : null)),
+  };
+}
+
+/** A component is one setting: after a change elsewhere the user's stays as typed. */
+export function reapplyBundleEdits(
+  opened: BundleFormValues,
+  current: BundleFormValues,
+  reopened: BundleFormValues,
+): BundleFormValues {
+  const components = reapplyEntries(
+    opened.components,
+    current.components,
+    reopened.components,
+    ({ id }) => id.trim(),
+  );
+  return {
+    ...reapplyFields(opened, current, reopened),
+    components: components.map((row, key) => ({ ...row, key })),
+  };
+}
+
+export function describeBundle(values: BundleFormValues): FieldTexts {
+  const components = values.components.map(({ id, configuration }) => [
+    `Component ${id.trim()}`,
+    comparableJson(configuration),
+  ]);
+  return {
+    Name: values.name,
+    Description: values.description,
+    ...(Object.fromEntries(components) as FieldTexts),
   };
 }

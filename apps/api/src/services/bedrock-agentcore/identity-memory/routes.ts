@@ -60,49 +60,78 @@ const underscoreName = z
 
 const urlSchema = z.string().max(MAX_URL_LENGTH).regex(URL_PATTERN, 'Enter an http(s) URL');
 
-const oauthClientConfigSchema = z
-  .object({
-    vendor: z.enum(OAUTH_VENDORS),
-    clientId: z.string().min(1).max(MAX_CLIENT_ID_LENGTH),
-    clientSecret: z.string().min(1).max(MAX_CLIENT_SECRET_LENGTH),
-    tenantId: z.string().min(1).max(MAX_CLIENT_ID_LENGTH).optional(),
-    discoveryUrl: urlSchema.optional(),
-    authorizationServerMetadata: z
-      .object({ issuer: urlSchema, authorizationEndpoint: urlSchema, tokenEndpoint: urlSchema })
-      .optional(),
-  })
-  .refine(
-    (input) =>
-      input.vendor === 'CustomOauth2'
-        ? (input.discoveryUrl === undefined) !== (input.authorizationServerMetadata === undefined)
-        : input.discoveryUrl === undefined && input.authorizationServerMetadata === undefined,
-    {
-      message: 'A custom provider needs a discovery URL or its metadata; other providers neither',
-      path: ['discoveryUrl'],
-    },
-  )
-  .refine((input) => input.tenantId === undefined || input.vendor === 'MicrosoftOauth2', {
-    message: 'Only Microsoft takes a tenant ID',
-    path: ['tenantId'],
-  });
+const clientIdSchema = z.string().min(1).max(MAX_CLIENT_ID_LENGTH);
+const providerFields = {
+  tenantId: z.string().min(1).max(MAX_CLIENT_ID_LENGTH).optional(),
+  discoveryUrl: urlSchema.optional(),
+  authorizationServerMetadata: z
+    .object({ issuer: urlSchema, authorizationEndpoint: urlSchema, tokenEndpoint: urlSchema })
+    .optional(),
+};
+const clientSecretSchema = z.string().min(1).max(MAX_CLIENT_SECRET_LENGTH);
+
+interface ProviderFields {
+  vendor: string;
+  tenantId?: string;
+  discoveryUrl?: string;
+  authorizationServerMetadata?: object;
+}
+
+function hasValidDiscovery(input: ProviderFields): boolean {
+  const hasUrl = input.discoveryUrl !== undefined;
+  const hasMetadata = input.authorizationServerMetadata !== undefined;
+  return input.vendor === 'CustomOauth2' ? hasUrl !== hasMetadata : !hasUrl && !hasMetadata;
+}
+
+function hasValidTenant(input: ProviderFields): boolean {
+  return input.tenantId === undefined || input.vendor === 'MicrosoftOauth2';
+}
+
+const DISCOVERY_ISSUE = {
+  message: 'A custom provider needs a discovery URL or its metadata; other providers neither',
+  path: ['discoveryUrl'],
+};
+const TENANT_ISSUE = { message: 'Only Microsoft takes a tenant ID', path: ['tenantId'] };
 
 const createOAuthClientSchema = z
-  .object({ name: z.string().regex(OAUTH_NAME_PATTERN, 'Use up to 128 letters, numbers, - and _') })
-  .and(oauthClientConfigSchema);
+  .object({
+    name: z.string().regex(OAUTH_NAME_PATTERN, 'Use up to 128 letters, numbers, - and _'),
+    vendor: z.enum(OAUTH_VENDORS),
+    clientId: clientIdSchema,
+    clientSecret: clientSecretSchema,
+    ...providerFields,
+  })
+  .refine(hasValidDiscovery, DISCOVERY_ISSUE)
+  .refine(hasValidTenant, TENANT_ISSUE);
+
+const updateOAuthClientSchema = z
+  .object({
+    vendor: z.string().min(1),
+    clientId: clientIdSchema.optional(),
+    clientSecret: clientSecretSchema.optional(),
+    ...providerFields,
+    loaded: z.object({ updatedAt: z.string().nullable() }).optional(),
+  })
+  .refine(hasValidDiscovery, DISCOVERY_ISSUE)
+  .refine(hasValidTenant, TENANT_ISSUE);
 
 const tokenVaultKeySchema = z
   .object({
     keyType: z.enum(TOKEN_VAULT_KEY_TYPES),
     kmsKeyArn: z.string().max(MAX_ARN_LENGTH).regex(KMS_KEY_ARN_PATTERN).optional(),
+    loaded: z
+      .object({ keyType: z.string().nullable(), kmsKeyArn: z.string().nullable() })
+      .optional(),
   })
   .refine((input) => input.keyType !== 'CustomerManagedKey' || input.kmsKeyArn !== undefined, {
     message: 'A customer managed key needs its ARN',
     path: ['kmsKeyArn'],
   });
 
-const namespacesSchema = z.array(
-  z.string().min(1).max(MAX_LIST_ENTRY_LENGTH).regex(NAMESPACE_PATTERN),
-);
+/** A list by its shape, but a strategy takes one namespace. */
+const namespacesSchema = z
+  .array(z.string().min(1).max(MAX_LIST_ENTRY_LENGTH).regex(NAMESPACE_PATTERN))
+  .max(1);
 
 const strategySchema = z.object({
   type: z.enum(MEMORY_STRATEGY_TYPES),
@@ -131,6 +160,10 @@ const updateMemorySchema = z.object({
         id: z.string().min(1),
         description: z.string().max(MAX_MEMORY_DESCRIPTION_LENGTH).optional(),
         namespaces: namespacesSchema.optional(),
+        /** The strategy that the page was opened with, as the memory's route answers it. */
+        loaded: z
+          .object({ description: z.string().nullable(), namespaces: z.array(z.string()) })
+          .optional(),
       }),
     )
     .optional(),
@@ -173,7 +206,7 @@ export const createIdentityMemoryRoutes: AgentCoreAreaRoutes = (context) => {
   );
   routes.put(
     '/oauth2-credential-providers/:name',
-    validate('json', oauthClientConfigSchema),
+    validate('json', updateOAuthClientSchema),
     async (c) =>
       c.json({
         credentialProvider: await updateOAuthClient(

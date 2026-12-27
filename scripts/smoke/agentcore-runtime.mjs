@@ -183,6 +183,8 @@ function watchForProblems(page) {
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    // The tested agent has a container image, which the emulator does not start
+    if (response.status() === 400 && url.endsWith('/invocations')) return;
     // The emulator refuses to delete an agent with endpoints; the dialog handles that 409
     const method = response.request().method();
     if (response.status() === 409 && method === 'DELETE' && url === expectedConflictUrl) return;
@@ -289,7 +291,7 @@ async function overview(page) {
   }
   await screenshot(page, 'overview');
   await page.getByRole('link', { name: 'Create agent' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Deploy your code' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Agents' }).waitFor();
 }
 
 async function deployAgent(page, imageUri) {
@@ -303,9 +305,6 @@ async function deployAgent(page, imageUri) {
   const empty = page.getByText("You don't have any agents yet");
   const table = page.getByRole('heading', { name: /Agent runtimes/ });
   await empty.or(table).first().waitFor();
-  if ((await page.getByText('Start with harness').count()) > 0) {
-    throw new Error('The Agents page offers the harness, which is not built.');
-  }
   await screenshot(page, 'agents');
 
   log('Deploy your code');
@@ -380,12 +379,36 @@ async function updateAgent(page, agentId, imageUri) {
 
   log('View version 1');
   await page.getByRole('button', { name: /Version 2 \(latest\)/ }).click();
-  await page.getByRole('option', { name: 'Version 1', exact: true }).click();
+  await page.getByRole('option', { name: /^Version 1 / }).click();
   await page.getByText('You are viewing version 1. Version 2 is the latest version.').waitFor();
   await page.getByText(imageUri, { exact: true }).waitFor();
   await screenshot(page, 'version-1');
   await page.getByRole('button', { name: 'View latest version' }).click();
   await page.getByText(nextImage, { exact: true }).waitFor();
+}
+
+async function tagsAndTest(page) {
+  log('Manage tags');
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').fill('team');
+  await dialog.getByPlaceholder('Enter value').fill('support');
+  await screenshot(page, 'tags');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Tags updated.');
+  await page.getByRole('row', { name: /team support/ }).waitFor();
+
+  log('Test agent');
+  await page.getByRole('button', { name: 'Test agent' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Test agent' }).waitFor();
+  await expectTitle(page, 'Test agent | Amazon Bedrock AgentCore');
+  await page.getByRole('button', { name: 'Send' }).click();
+  // The emulator starts no container, so the agent's image cannot answer
+  await page.getByText('The agent did not answer').waitFor();
+  await screenshot(page, 'test');
+  await page.getByRole('link', { name: agentName }).click();
+  await page.getByRole('heading', { level: 1, name: agentName }).waitFor();
 }
 
 async function endpoints(page, agentId) {
@@ -395,7 +418,7 @@ async function endpoints(page, agentId) {
   await dialog.getByPlaceholder('Enter endpoint name').fill(pinnedEndpointName);
   await dialog.getByPlaceholder('Enter description').fill('Pinned by the smoke test');
   await dialog.getByRole('button', { name: /Version 2/ }).click();
-  await dialog.getByRole('option', { name: 'Version 1', exact: true }).click();
+  await dialog.getByRole('option', { name: /^Version 1 / }).click();
   await dialog.getByRole('button', { name: 'Add endpoint' }).click();
   await expectFlash(page, `Endpoint ${pinnedEndpointName} added.`);
   await waitUntil(
@@ -411,7 +434,7 @@ async function endpoints(page, agentId) {
   await page.getByRole('button', { name: 'Edit endpoint' }).click();
   dialog = page.getByRole('dialog', { name: `Edit endpoint ${pinnedEndpointName}` });
   await dialog.getByRole('button', { name: /Version 1/ }).click();
-  await dialog.getByRole('option', { name: 'Version 2 (latest)' }).click();
+  await dialog.getByRole('option', { name: /^Version 2 \(latest\)/ }).click();
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Endpoint ${pinnedEndpointName} updated.`);
   await waitUntil(
@@ -474,7 +497,11 @@ async function deleteFromList(page, roleArn, imageUri) {
   log('Delete an agent from the list');
   const { agentRuntime } = await api(
     '/bedrock-agentcore/agent-runtimes',
-    jsonInit('POST', { name: listAgentName, containerUri: imageUri, roleArn }),
+    jsonInit('POST', {
+      name: listAgentName,
+      source: { type: 'CONTAINER', containerUri: imageUri },
+      roleArn,
+    }),
   );
   await waitUntil(
     'the list agent to be ready',
@@ -488,7 +515,7 @@ async function deleteFromList(page, roleArn, imageUri) {
   );
   await page.getByRole('radio', { name: `Select ${listAgentName}` }).check();
   await screenshot(page, 'agents-list');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete agent' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete ${listAgentName}?` });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -541,6 +568,7 @@ async function run() {
     await overview(page);
     const { agentId, roleArn } = await deployAgent(page, imageUri);
     await updateAgent(page, agentId, imageUri);
+    await tagsAndTest(page);
     await endpoints(page, agentId);
     await deleteFromDetails(page, agentId);
     await deleteFromList(page, roleArn, imageUri);

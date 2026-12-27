@@ -1,47 +1,68 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
-import { useState, type FormEvent } from 'react';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
+import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
+import { useReportUpdateFailure } from '../../components/update-failure';
 import { ResourceNotFound } from '../components/ResourceNotFound';
 import { identityMemoryPaths } from '../identity-memory-paths';
-import { useMemory, useUpdateMemory } from '../identity-memory-queries';
+import { identityMemoryKeys, useMemory, useUpdateMemory } from '../identity-memory-queries';
 import type { Memory } from '../identity-memory-types';
 import {
+  describeMemory,
   hasMemoryFormErrors,
-  type MemoryFormValues,
+  reapplyMemoryEdits,
   toUpdateMemoryInput,
   validateMemoryForm,
   valuesFromMemory,
 } from './memory-form';
 import { MemoryFields } from './MemoryFields';
 
+/** UpdateMemory keeps what it is not sent, so a save sends only what the user changed. */
 function EditForm({ memory }: { memory: Memory }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateMemory = useUpdateMemory(memory.id);
-  // The form keeps what was loaded first; the page's polling must not reset the user's edits
-  const [values, setValues] = useState<MemoryFormValues>(() => valuesFromMemory(memory));
+  const {
+    state: opened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(identityMemoryKeys.memory(memory.id), memory, valuesFromMemory, {
+    reapply: reapplyMemoryEdits,
+    describe: describeMemory,
+  });
+  const reportFailure = useReportUpdateFailure(`memory ${memory.name}`);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateMemoryForm(values, memory);
+  const errors = validateMemoryForm(values, opened);
   const detailsPath = identityMemoryPaths.memoryDetails(memory.id);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMemoryFormErrors(errors)) return;
-    updateMemory.mutate(toUpdateMemoryInput(values, memory), {
+    const input = toUpdateMemoryInput(values, opened);
+    if (Object.keys(input).length === 0) {
+      navigate(detailsPath);
+      return;
+    }
+    updateMemory.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `Memory ${memory.name} is being updated.` });
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, `Failed to update memory ${memory.name}`),
+      onError: (error) => reportFailure(error, reloadAfter(error)),
     });
   }
 
@@ -57,12 +78,15 @@ function EditForm({ memory }: { memory: Memory }) {
           />
         }
       >
-        <MemoryFields
-          values={values}
-          errors={hasSubmitted ? errors : null}
-          onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
-          isEdit
-        />
+        <SpaceBetween size="l">
+          <MemoryFields
+            values={values}
+            errors={hasSubmitted ? errors : null}
+            onChange={change}
+            storedMemory={opened}
+          />
+          {hasChanged && <ChangedFieldsAlert setting="The memory" replaced={replaced} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -71,7 +95,9 @@ function EditForm({ memory }: { memory: Memory }) {
 /** Built without a capture: description, expiry and the strategies, in one UpdateMemory. */
 export function EditMemoryPage() {
   const { memoryId = '' } = useParams();
-  const { data: memory, error, isPending, refetch } = useMemory(memoryId);
+  const query = useMemory(memoryId);
+  const { error, refetch } = query;
+  const memory = freshData(query);
 
   if (isNotFound(error)) {
     return (
@@ -88,6 +114,6 @@ export function EditMemoryPage() {
       <ResourceErrorAlert error={error} resourceLabel="memory" onRetry={() => void refetch()} />
     );
   }
-  if (isPending) return <LoadingState text="Loading memory" />;
+  if (!memory) return <LoadingState text="Loading memory" />;
   return <EditForm memory={memory} />;
 }

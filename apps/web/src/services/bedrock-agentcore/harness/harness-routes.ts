@@ -1,0 +1,68 @@
+import { lazy } from 'react';
+
+import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
+import { agentCorePaths } from '../agentcore-paths';
+import { agentCorePageRoute } from '../agentcore-route-helpers';
+import { harnessPaths } from './harness-paths';
+import { HarnessBreadcrumbs } from './HarnessBreadcrumbs';
+
+const CreateHarnessPage = lazy(async () => ({
+  default: (await import('./CreateHarnessPage')).CreateHarnessPage,
+}));
+const EditHarnessPage = lazy(async () => ({
+  default: (await import('./EditHarnessPage')).EditHarnessPage,
+}));
+const HarnessDetailsPage = lazy(async () => ({
+  default: (await import('./HarnessDetailsPage')).HarnessDetailsPage,
+}));
+const PlaygroundPage = lazy(async () => ({
+  default: (await import('./PlaygroundPage')).PlaygroundPage,
+}));
+
+const AGENTS_CRUMB: Breadcrumb = { text: 'Agents', href: agentCorePaths.agents };
+const CREATE_TITLE = 'Create harness';
+const EDIT_TITLE = 'Edit';
+
+function harnessId(params: RouteParams): string {
+  return params.harnessId ?? '';
+}
+
+function harnessCrumb(params: RouteParams): Breadcrumb {
+  const id = harnessId(params);
+  return { text: id, href: harnessPaths.harness(id) };
+}
+
+/** The harness pages and the Playground, which tests harnesses. Static segments come first. */
+export const harnessRoutes: ServiceRoute[] = [
+  agentCorePageRoute({
+    path: harnessPaths.playground,
+    component: PlaygroundPage,
+    title: 'Playground',
+  }),
+  {
+    path: harnessPaths.createHarness,
+    component: CreateHarnessPage,
+    pageTitle: () => CREATE_TITLE,
+    breadcrumbs: () => [AGENTS_CRUMB, { text: CREATE_TITLE, href: harnessPaths.createHarness }],
+    closesNavigation: true,
+  },
+  {
+    path: harnessPaths.editHarnessPattern,
+    component: EditHarnessPage,
+    pageTitle: () => 'Edit harness',
+    breadcrumbs: (params) => [
+      AGENTS_CRUMB,
+      harnessCrumb(params),
+      { text: EDIT_TITLE, href: harnessPaths.editHarness(harnessId(params)) },
+    ],
+    closesNavigation: true,
+    breadcrumbGroup: HarnessBreadcrumbs,
+  },
+  {
+    path: harnessPaths.harnessPattern,
+    component: HarnessDetailsPage,
+    pageTitle: harnessId,
+    breadcrumbs: (params) => [AGENTS_CRUMB, harnessCrumb(params)],
+    breadcrumbGroup: HarnessBreadcrumbs,
+  },
+];

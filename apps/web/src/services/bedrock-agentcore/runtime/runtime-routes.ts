@@ -18,6 +18,9 @@ const DeployAgentPage = lazy(async () => ({
 const AgentDetailsPage = lazy(async () => ({
   default: (await import('./agents/AgentDetailsPage')).AgentDetailsPage,
 }));
+const TestAgentPage = lazy(async () => ({
+  default: (await import('./agents/TestAgentPage')).TestAgentPage,
+}));
 const UpdateAgentPage = lazy(async () => ({
   default: (await import('./agents/UpdateAgentPage')).UpdateAgentPage,
 }));
@@ -25,6 +28,7 @@ const UpdateAgentPage = lazy(async () => ({
 const AGENTS_CRUMB: Breadcrumb = { text: 'Agents', href: agentCorePaths.agents };
 const DEPLOY_TITLE = 'Deploy your code';
 const UPDATE_TITLE = 'Update agent';
+const TEST_TITLE = 'Test agent';
 
 function agentRuntimeId(params: RouteParams): string {
   return params.agentRuntimeId ?? '';
@@ -48,6 +52,17 @@ export const runtimeRoutes: ServiceRoute[] = [
     pageTitle: () => DEPLOY_TITLE,
     breadcrumbs: () => [AGENTS_CRUMB, { text: DEPLOY_TITLE, href: runtimePaths.deployAgent }],
     closesNavigation: true,
+  },
+  {
+    path: runtimePaths.testAgentPattern,
+    component: TestAgentPage,
+    pageTitle: () => TEST_TITLE,
+    breadcrumbs: (params) => [
+      AGENTS_CRUMB,
+      agentCrumb(params),
+      { text: TEST_TITLE, href: runtimePaths.testAgent(agentRuntimeId(params)) },
+    ],
+    breadcrumbGroup: AgentBreadcrumbs,
   },
   {
     path: runtimePaths.updateAgentPattern,

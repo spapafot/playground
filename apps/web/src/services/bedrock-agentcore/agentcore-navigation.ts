@@ -8,13 +8,14 @@ function link(text: string, href: string): SideNavigationProps.Link {
 
 /**
  * The console's side navigation with only the items Playground builds, in console order. Left
- * out (see docs/screens/agentcore.md "Scope"): Playground, Observability, Payments, Policy,
- * Capacity providers, Optimizations, Registry and the external links.
+ * out (see docs/screens/agentcore.md "Scope"): Observability, Payments, Optimizations, Registry
+ * and the external links.
  */
 export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
   return [
     link('Overview', agentCorePaths.overview),
     link('Agents', agentCorePaths.agents),
+    link('Playground', agentCorePaths.playground),
     {
       // The console's sections expand and collapse, with their items indented
       type: 'section',
@@ -35,6 +36,8 @@ export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
         link('Memory', agentCorePaths.memory),
         link('Evaluations', agentCorePaths.evaluations),
         link('Gateways', agentCorePaths.gateways),
+        link('Policy', agentCorePaths.policy),
+        link('Capacity providers', agentCorePaths.capacityProviders),
       ],
     },
     { type: 'divider' },

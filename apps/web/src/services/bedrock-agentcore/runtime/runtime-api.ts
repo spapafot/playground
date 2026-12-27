@@ -2,12 +2,14 @@ import { request } from '../../../api/client';
 import { AGENTCORE_API_PATH } from '../agentcore-api';
 import { DEFAULT_ENDPOINT_NAME } from './runtime-format';
 import type {
+  AgentAnswer,
   AgentRuntime,
-  AgentRuntimeConfigurationInput,
   AgentRuntimeEndpoint,
   AgentRuntimeSummary,
   CreateAgentRuntimeInput,
   CreateEndpointInput,
+  InvokeAgentInput,
+  UpdateAgentRuntimeInput,
   UpdateEndpointInput,
 } from './runtime-types';
 
@@ -36,6 +38,12 @@ export async function getAgentRuntime(id: string, version?: string): Promise<Age
     .agentRuntime;
 }
 
+/** The latest first. */
+export async function listAgentRuntimeVersions(id: string): Promise<AgentRuntimeSummary[]> {
+  return (await request<{ versions: AgentRuntimeSummary[] }>(`${runtimeApiPath(id)}/versions`))
+    .versions;
+}
+
 export async function createAgentRuntime(input: CreateAgentRuntimeInput): Promise<AgentRuntime> {
   const body = await request<{ agentRuntime: AgentRuntime }>(RUNTIMES_PATH, {
     method: 'POST',
@@ -47,10 +55,10 @@ export async function createAgentRuntime(input: CreateAgentRuntimeInput): Promis
 /** Answers with the new version. */
 export async function updateAgentRuntime(
   id: string,
-  input: AgentRuntimeConfigurationInput,
+  input: UpdateAgentRuntimeInput,
 ): Promise<AgentRuntime> {
   const body = await request<{ agentRuntime: AgentRuntime }>(runtimeApiPath(id), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return body.agentRuntime;
@@ -102,7 +110,7 @@ export async function updateAgentRuntimeEndpoint(
   const body = await request<{ endpoint: AgentRuntimeEndpoint }>(
     endpointApiPath(id, endpointName),
     {
-      method: 'PUT',
+      method: 'PATCH',
       body: input,
     },
   );
@@ -111,4 +119,25 @@ export async function updateAgentRuntimeEndpoint(
 
 export function deleteAgentRuntimeEndpoint(id: string, endpointName: string): Promise<void> {
   return request<void>(endpointApiPath(id, endpointName), { method: 'DELETE' });
+}
+
+export async function invokeAgent(
+  id: string,
+  input: InvokeAgentInput,
+  signal: AbortSignal,
+): Promise<AgentAnswer> {
+  const body = await request<{ answer: AgentAnswer }>(`${runtimeApiPath(id)}/invocations`, {
+    method: 'POST',
+    body: input,
+    signal,
+  });
+  return body.answer;
+}
+
+export function endAgentSession(id: string, sessionId: string, endpoint: string): Promise<void> {
+  const query = new URLSearchParams({ endpoint });
+  return request<void>(
+    `${runtimeApiPath(id)}/sessions/${encodeURIComponent(sessionId)}?${query.toString()}`,
+    { method: 'DELETE' },
+  );
 }
