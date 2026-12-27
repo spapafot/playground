@@ -247,7 +247,9 @@ describe('harness pages', () => {
         's3://lc-skills/sum/',
       );
       expect(
-        screen.getByText(/^The service role needs s3:GetObject on arn:aws:s3:::lc-skills\/sum\/\*/),
+        screen.getByText(
+          /^The service role needs s3:GetObject on arn:aws:s3:::lc-skills\/sum\/\* and s3:ListBucket on arn:aws:s3:::lc-skills\. /,
+        ),
       ).toBeVisible();
       // A hook
       await user.click(screen.getByRole('button', { name: 'Add hook' }));

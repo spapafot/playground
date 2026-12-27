@@ -144,7 +144,28 @@ describe('The permissions of a role that is used again', () => {
       'arn:aws:s3:::lc-skills/second*',
       'arn:aws:s3:::lc-more/*',
     ]);
+    expect(resourcesFor('s3:ListBucket')).toEqual([
+      'arn:aws:s3:::lc-skills',
+      'arn:aws:s3:::lc-more',
+    ]);
     expect(resourcesFor('s3:PutObject')).toEqual(['arn:aws:s3:::lc-recordings/a/*']);
+  });
+
+  it('should add only the listing of the bucket when the role may read the skill', async () => {
+    // Arrange: the role was made when the emulator did not ask for the listing
+    policies.set('Skills', policyFor('s3:GetObject', 'arn:aws:s3:::lc-skills/first/*'));
+
+    // Act
+    const { status } = await requestRole({
+      skillS3Uris: ['s3://lc-skills/first/'],
+      permissionId: FIRST_ID,
+    });
+
+    // Assert
+    expect(status).toBe(201);
+    expect(policies.get(`AgentCoreHarnessSkillRead-${FIRST_ID}`)).toBe(
+      policyFor('s3:ListBucket', 'arn:aws:s3:::lc-skills'),
+    );
   });
 
   it('should escape the characters of a key that IAM refuses in a policy', async () => {
@@ -257,6 +278,32 @@ describe('The permissions of a role that is used again', () => {
     expect(status, JSON.stringify(body)).toBe(204);
     expect(resourcesFor('s3:PutObject')).toContain('arn:aws:s3:::lc-recordings/b/*');
     expect(resourcesFor('s3:GetObject')).toEqual(['arn:aws:s3:::lc-skills/sum/*']);
+  });
+
+  it('should keep only the listing when another harness reads the same bucket', async () => {
+    // Arrange: the other save found the listing there and added its own folder
+    await requestRole({ skillS3Uris: ['s3://lc-skills/sum/'], permissionId: FIRST_ID });
+    await requestRole({ skillS3Uris: ['s3://lc-skills/other/'], permissionId: SECOND_ID });
+    const harness = {
+      harnessId: 'other-1',
+      harnessName: 'other',
+      arn: 'arn:aws:bedrock-agentcore:us-east-1:000000000000:harness/other-1',
+      status: 'READY',
+      executionRoleArn: ROLE.Arn,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      skills: [{ s3: { uri: 's3://lc-skills/other/' } }],
+    };
+    controlMock.on(ListHarnessesCommand).resolves({ harnesses: [harness] } as never);
+    controlMock.on(GetHarnessCommand).resolves({ harness } as never);
+
+    // Act
+    const { status, body } = await takeBack(FIRST_ID);
+
+    // Assert
+    expect(status, JSON.stringify(body)).toBe(204);
+    expect(resourcesFor('s3:GetObject')).toEqual(['arn:aws:s3:::lc-skills/other/*']);
+    expect(resourcesFor('s3:ListBucket')).toEqual(['arn:aws:s3:::lc-skills']);
   });
 
   it.each([
