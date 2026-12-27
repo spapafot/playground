@@ -5,9 +5,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   editableTags,
   fromTagMap,
@@ -37,8 +38,7 @@ export function ResourceTagsTab({ resourceName, tags, invalidates }: ResourceTag
   const { rows } = form.values;
   const [isSubmitted, setSubmitted] = useState(false);
   const replaceTags = useReplaceTags(invalidates);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-resource-tags');
 
   const keyErrors = isSubmitted ? validateTags(rows) : [];
 
@@ -60,9 +60,10 @@ export function ResourceTagsTab({ resourceName, tags, invalidates }: ResourceTag
         onSuccess: () => {
           setSubmitted(false);
           form.markSaved({ rows });
-          notify({ type: 'success', content: `Saved the tags of ${resourceName}.` });
+          flash.reportSuccess(`Saved the tags of ${resourceName}.`);
         },
-        onError: (error) => reportError(error, `Failed to save the tags of ${resourceName}`),
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to save the tags of ${resourceName}`),
       },
     );
   }
@@ -74,14 +75,16 @@ export function ResourceTagsTab({ resourceName, tags, invalidates }: ResourceTag
           variant="h2"
           description="Key-value tags are used to filter and organize your resources, organize your billing, and control access to your resources."
           actions={
-            <Button
-              variant="primary"
-              disabled={!form.isChanged}
-              onClick={save}
-              loading={replaceTags.isPending}
-            >
-              Save changes
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!form.isChanged}
+                onClick={save}
+                loading={replaceTags.isPending}
+              >
+                Save changes
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Tags

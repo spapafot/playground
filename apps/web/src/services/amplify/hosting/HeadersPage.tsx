@@ -12,6 +12,7 @@ import { useState } from 'react';
 
 import { isChangedSinceOpened } from '../../../api/client';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import type { AmplifyApp } from '../amplify-types';
 import {
   AmplifyDialog,
@@ -170,9 +171,11 @@ function EditHeadersDialog({ appId, openedWith, onClose }: EditHeadersDialogProp
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variation="primary" isLoading={update.isPending} onClick={save}>
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={update.isPending} onClick={save}>
+              Save
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >
@@ -277,9 +280,11 @@ function CacheCard({ app }: { app: AmplifyApp }) {
               <Divider />
               <div className="pg-amh-actions">
                 <Button onClick={() => setIsEditing(false)}>Cancel</Button>
-                <Button variation="primary" isLoading={update.isPending} onClick={save}>
-                  Save
-                </Button>
+                <DoubleClickGuard>
+                  <Button variation="primary" isLoading={update.isPending} onClick={save}>
+                    Save
+                  </Button>
+                </DoubleClickGuard>
               </div>
             </div>
           </>

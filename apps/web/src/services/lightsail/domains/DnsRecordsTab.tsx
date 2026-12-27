@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatRecordType } from './dns-record-form';
@@ -59,9 +60,11 @@ function DeleteRecordModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteEntry.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteEntry.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

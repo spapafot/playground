@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
@@ -58,9 +59,11 @@ function DetachInstanceModal({ loadBalancerName, instanceName, onDismiss }: Deta
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={detach.isPending} onClick={confirm}>
-              Detach
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={detach.isPending} onClick={confirm}>
+                Detach
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -162,9 +165,11 @@ export function TargetInstancesTab({ loadBalancer }: { loadBalancer: LoadBalance
               ariaLabel="Instance to attach"
             />
           </FormField>
-          <Button disabled={!instanceName} loading={attach.isPending} onClick={attachInstance}>
-            Attach
-          </Button>
+          <DoubleClickGuard>
+            <Button disabled={!instanceName} loading={attach.isPending} onClick={attachInstance}>
+              Attach
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
       </Box>
       {detaching && (

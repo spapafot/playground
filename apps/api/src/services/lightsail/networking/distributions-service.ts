@@ -11,7 +11,6 @@ import {
   type LightsailDistribution,
   type RegionName,
   ResetDistributionCacheCommand,
-  UpdateDistributionBundleCommand,
   UpdateDistributionCommand,
 } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
@@ -413,6 +412,8 @@ export async function updateDistribution(
           update.origin.ipAddressType ??
           (isSameOrigin ? current?.origin?.ipAddressType : undefined),
       },
+      // It stays on without this, also for another bucket, and only a bucket can have it
+      enablePrivateOriginAccess: update.origin && update.isPrivateAccessEnabled,
       defaultCacheBehavior: update.defaultCacheBehavior,
       cacheBehaviorSettings: update.cacheBehaviorSettings && {
         ...current?.cacheBehaviorSettings,
@@ -422,17 +423,6 @@ export async function updateDistribution(
       isEnabled: update.isEnabled,
     }),
   );
-}
-
-/** Allowed once per billing cycle; afterwards ableToUpdateBundle is false and this is a 409. */
-export async function updateDistributionBundle(
-  context: LightsailContext,
-  distributionName: string,
-  bundleId: string,
-): Promise<void> {
-  await context
-    .lightsail()
-    .send(new UpdateDistributionBundleCommand({ distributionName, bundleId }));
 }
 
 /**

@@ -7,7 +7,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { reapplyFields } from '../../../../utils/edited-form';
 import { useStoredForm } from '../../components/use-stored-form';
 import { cookieDurationError, formatCookieDuration } from '../networking-format';
@@ -49,8 +50,7 @@ export function SessionPersistenceTab({ loadBalancer }: { loadBalancer: LoadBala
   );
   const { isEnabled, duration } = form.values;
   const update = useUpdateLoadBalancerAttributes();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-session-persistence');
 
   const isSwitched = isEnabled !== form.opened.isEnabled;
   // The field is hidden while session persistence is off, so what was typed there is not saved
@@ -71,16 +71,16 @@ export function SessionPersistenceTab({ loadBalancer }: { loadBalancer: LoadBala
       },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: isSwitched
+          flash.reportSuccess(
+            isSwitched
               ? `Turned ${isEnabled ? 'on' : 'off'} session persistence for ${loadBalancer.name}.`
               : `Changed the cookie duration of ${loadBalancer.name}.`,
-          });
+          );
           form.markSaved(form.values);
         },
         onError: (error) => {
-          if (!form.reloadAfter(error)) reportError(error, 'Failed to change session persistence');
+          if (!form.reloadAfter(error))
+            flash.reportFailure(error, 'Failed to change session persistence');
         },
       },
     );
@@ -125,14 +125,16 @@ export function SessionPersistenceTab({ loadBalancer }: { loadBalancer: LoadBala
             {`Saving again replaces what is stored now: session persistence is ${saved.sessionStickinessEnabled ? 'on' : 'off'}, with a cookie duration of ${formatCookieDuration(saved.cookieDurationSeconds)}.`}
           </ChangedElsewhereAlert>
         )}
-        <Button
-          variant="primary"
-          disabled={!(isSwitched || isDurationChanged) || Boolean(durationError)}
-          loading={update.isPending}
-          onClick={save}
-        >
-          Save
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variant="primary"
+            disabled={!(isSwitched || isDurationChanged) || Boolean(durationError)}
+            loading={update.isPending}
+            onClick={save}
+          >
+            Save
+          </Button>
+        </DoubleClickGuard>
       </SpaceBetween>
     </Container>
   );

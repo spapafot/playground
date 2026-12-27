@@ -10,6 +10,7 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -66,9 +67,11 @@ function DeleteSnapshotModal({ snapshotName, onClose }: DeleteSnapshotModalProps
             <Button variant="link" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteSnapshot.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteSnapshot.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -130,18 +133,20 @@ export function SnapshotsBackupsTab({ database }: { database: DatabaseSummary })
         }
       >
         <SpaceBetween size="l">
-          <Toggle
-            checked={database.backupRetentionEnabled}
-            disabled={updateDatabase.isPending}
-            onChange={({ detail }) =>
-              update(
-                { backupRetentionEnabled: detail.checked },
-                `Automatic backups of ${database.name} are ${detail.checked ? 'on' : 'off'}.`,
-              )
-            }
-          >
-            Automatic backups
-          </Toggle>
+          <DoubleClickGuard>
+            <Toggle
+              checked={database.backupRetentionEnabled}
+              disabled={updateDatabase.isPending}
+              onChange={({ detail }) =>
+                update(
+                  { backupRetentionEnabled: detail.checked },
+                  `Automatic backups of ${database.name} are ${detail.checked ? 'on' : 'off'}.`,
+                )
+              }
+            >
+              Automatic backups
+            </Toggle>
+          </DoubleClickGuard>
           <KeyValuePairs
             columns={2}
             items={[

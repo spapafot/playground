@@ -10,6 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink, useFollowLink } from '../../../../components/RouterLink';
@@ -70,14 +71,16 @@ function AttachDiskModal({ instance, candidates, diskPath, onDismiss }: AttachDi
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={!diskName}
-              loading={attachDisk.isPending}
-              onClick={confirm}
-            >
-              Attach
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!diskName}
+                loading={attachDisk.isPending}
+                onClick={confirm}
+              >
+                Attach
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -186,9 +189,11 @@ export function StorageTab({ instance }: { instance: InstanceDetail }) {
             description="Block storage disks attached to this instance. Stop the instance before you detach a disk."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!selectedDisk} loading={detachDisk.isPending} onClick={detach}>
-                  Detach
-                </Button>
+                <DoubleClickGuard>
+                  <Button disabled={!selectedDisk} loading={detachDisk.isPending} onClick={detach}>
+                    Detach
+                  </Button>
+                </DoubleClickGuard>
                 <Button href={lightsailPaths.createDisk} onFollow={followLink}>
                   Create disk
                 </Button>

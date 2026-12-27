@@ -13,6 +13,7 @@ import { useState } from 'react';
 
 import './exports-table.css';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -152,9 +153,11 @@ function CancelExportsModal({ tasks, onDismiss }: CancelExportsModalProps) {
             <Button variant="link" onClick={onDismiss}>
               Close
             </Button>
-            <Button variant="primary" loading={cancelTasks.isPending} onClick={confirm}>
-              Cancel export
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={cancelTasks.isPending} onClick={confirm}>
+                Cancel export
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

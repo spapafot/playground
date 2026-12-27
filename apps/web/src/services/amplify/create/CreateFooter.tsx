@@ -1,6 +1,7 @@
 import { Button, Divider, Flex, Heading, Text } from '@aws-amplify/ui-react';
 import type { ReactNode } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { HEADING_FONT_SIZE } from '../ui';
 
 export const GIT_STEPS = [
@@ -65,15 +66,17 @@ export function CreateFooter({
         <Button isDisabled={!onPrevious || isSubmitting} onClick={onPrevious}>
           Previous
         </Button>
-        <Button
-          variation="primary"
-          isDisabled={primaryDisabled}
-          isLoading={isSubmitting}
-          loadingText={primaryLabel}
-          onClick={onPrimary}
-        >
-          {primaryLabel}
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variation="primary"
+            isDisabled={primaryDisabled}
+            isLoading={isSubmitting}
+            loadingText={primaryLabel}
+            onClick={onPrimary}
+          >
+            {primaryLabel}
+          </Button>
+        </DoubleClickGuard>
       </Flex>
     </Flex>
   );

@@ -3,8 +3,9 @@
 // attached to it (detach, delete), a load balancer (attach the instance, add and attach a TLS
 // certificate, change the health check path, delete) and a distribution with the instance as
 // origin, a web address and WAF (reset the cache, turn off IPv6, turn on a rule group, move to a
-// bucket origin with an error page, disable, enable, detach the web address, delete). Everything
-// it makes is deleted again through the API, also when a step fails.
+// bucket origin with private access and an error page and back, change to the plan without WAF,
+// disable, enable, detach the web address, delete). Everything it makes is deleted again through
+// the API, also when a step fails.
 // Usage: node scripts/smoke/lightsail-networking.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -21,6 +22,7 @@ const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
+const CLEAN_UP_ATTEMPTS = 4;
 const POLL_INTERVAL_MS = 250;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -310,7 +312,7 @@ async function distributionFlow(page) {
   log('Turned off IPv6 networking and turned on a WAF rule group');
 
   await bucketOriginFlow(page);
-  await openTab(page, 'Change plan', page.getByRole('button', { name: 'Change plan' }));
+  await smallerPlanFlow(page);
 
   await openTab(page, 'General', page.getByRole('button', { name: 'Disable distribution' }));
   await page.getByRole('button', { name: 'Disable distribution' }).click();
@@ -361,6 +363,26 @@ async function bucketOriginFlow(page) {
     .waitFor();
   await screenshot(page, 'distribution-hosting');
   log('Moved the distribution to a bucket and added an error page');
+
+  await page.getByRole('radio', { name: 'Instance' }).check();
+  await chooseOption(page, /^Origin Origin/, new RegExp(`^${instanceName}`));
+  await page.getByText('Private origin access is turned off with this change').waitFor();
+  await screenshot(page, 'distribution-private-access');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `now uses ${instanceName} as its origin.`);
+  log('Moved the distribution back to the instance, which turned off private origin access');
+}
+
+async function smallerPlanFlow(page) {
+  const changePlan = page.getByRole('button', { name: 'Change plan' });
+  await openTab(page, 'Change plan', changePlan);
+  await page.getByRole('radio', { name: /^\$2\.50 USD per month/ }).check();
+  await page.getByText('WAF is turned off with this plan').waitFor();
+  await screenshot(page, 'distribution-smaller-plan');
+  await changePlan.click();
+  await expectFlash(page, `Changed the plan of ${distributionName}.`);
+  await openTab(page, 'Security', page.getByRole('button', { name: 'Enable WAF' }));
+  log('Changed to the smallest plan, which turned off WAF');
 }
 
 async function webAddressFlow(page) {
@@ -393,13 +415,19 @@ async function cleanUp() {
     () => api('DELETE', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}`),
     () => api('DELETE', `/lightsail/instances/${encodeURIComponent(instanceName)}`),
   ];
-  for (const step of steps) {
-    try {
-      await step();
-    } catch (error) {
-      // The resource is already gone or was never made; the next step still runs
-      void error;
+  // A delete is refused while the one before it still runs, so what is left is tried again
+  let remaining = steps;
+  for (let attempt = 0; attempt < CLEAN_UP_ATTEMPTS && remaining.length > 0; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    const failed = [];
+    for (const step of remaining) {
+      try {
+        await step();
+      } catch {
+        failed.push(step);
+      }
     }
+    remaining = failed;
   }
 }
 

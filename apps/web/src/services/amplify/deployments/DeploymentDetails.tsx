@@ -10,6 +10,7 @@ import {
 } from '@aws-amplify/ui-react';
 
 import { isUnsupported } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import type { AmplifyApp, AmplifyBranch } from '../amplify-types';
 import { errorMessage } from '../create/create-validation';
 import { displayUrl } from '../overview/BranchCard';
@@ -153,17 +154,20 @@ export function DeploymentDetails({ app, branch, job }: DeploymentDetailsProps) 
           </Flex>
           <Flex gap="small">
             {isUnfinished && (
-              <Button
-                isLoading={stopJob.isPending}
-                loadingText="Stopping"
-                onClick={() =>
-                  stopJob.mutate(job.jobId, {
-                    onError: (error) => toast.show({ type: 'error', message: errorMessage(error) }),
-                  })
-                }
-              >
-                Stop deployment
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  isLoading={stopJob.isPending}
+                  loadingText="Stopping"
+                  onClick={() =>
+                    stopJob.mutate(job.jobId, {
+                      onError: (error) =>
+                        toast.show({ type: 'error', message: errorMessage(error) }),
+                    })
+                  }
+                >
+                  Stop deployment
+                </Button>
+              </DoubleClickGuard>
             )}
             <Menu
               menuAlign="end"

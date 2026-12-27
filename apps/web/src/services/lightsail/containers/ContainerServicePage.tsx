@@ -11,6 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -55,14 +56,13 @@ function copyable(label: string, value: string | null) {
 function ServiceHeaderActions({ service }: { service: ContainerServiceDetail }) {
   const { setDisabled, isPending } = useSetServiceDisabled();
   const isBusy = isPending || isContainerServiceTransitional(service.state);
-  return service.state === DISABLED_STATE ? (
-    <Button disabled={isBusy} onClick={() => setDisabled(service.name, false)}>
-      Enable
-    </Button>
-  ) : (
-    <Button disabled={isBusy} onClick={() => setDisabled(service.name, true)}>
-      Disable
-    </Button>
+  const isDisabled = service.state === DISABLED_STATE;
+  return (
+    <DoubleClickGuard>
+      <Button disabled={isBusy} onClick={() => setDisabled(service.name, !isDisabled)}>
+        {isDisabled ? 'Enable' : 'Disable'}
+      </Button>
+    </DoubleClickGuard>
   );
 }
 

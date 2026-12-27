@@ -6,6 +6,7 @@ import Table from '@cloudscape-design/components/table';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -68,14 +69,16 @@ function AutomaticSnapshotSetting({
       }
     >
       <SpaceBetween size="m">
-        <Toggle
-          checked={loaded.enabled}
-          disabled={setAutoSnapshot.isPending || (!loaded.enabled && Boolean(unavailableReason))}
-          description={unavailableReason}
-          onChange={({ detail }) => save(detail.checked, timeOfDay)}
-        >
-          {loaded.enabled ? 'Automatic snapshots are on' : 'Automatic snapshots are off'}
-        </Toggle>
+        <DoubleClickGuard>
+          <Toggle
+            checked={loaded.enabled}
+            disabled={setAutoSnapshot.isPending || (!loaded.enabled && Boolean(unavailableReason))}
+            description={unavailableReason}
+            onChange={({ detail }) => save(detail.checked, timeOfDay)}
+          >
+            {loaded.enabled ? 'Automatic snapshots are on' : 'Automatic snapshots are off'}
+          </Toggle>
+        </DoubleClickGuard>
         {loaded.enabled && (
           <SnapshotTimeField
             value={timeOfDay}

@@ -12,6 +12,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -251,13 +252,15 @@ export function CreateInstancePage() {
         header={<Header variant="h1">Create an instance</Header>}
         errorText={createInstances.error?.message}
         actions={
-          <Button
-            variant="primary"
-            loading={createInstances.isPending}
-            disabled={isSnapshotPending}
-          >
-            Create instance
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              loading={createInstances.isPending}
+              disabled={isSnapshotPending}
+            >
+              Create instance
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
@@ -122,14 +123,16 @@ function ParameterEditor({ group, parameters }: ParameterEditorProps) {
           <Button variant="link" onClick={() => navigate(detailsPath)}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            disabled={changed.length === 0}
-            loading={modifyParameters.isPending}
-            onClick={save}
-          >
-            Save changes
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={changed.length === 0}
+              loading={modifyParameters.isPending}
+              onClick={save}
+            >
+              Save changes
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
       }
     >

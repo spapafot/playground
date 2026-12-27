@@ -2,6 +2,7 @@ import { Alert, Button, Flex, Text } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { errorMessage } from '../create/create-validation';
 import { DeploymentSourceFields } from '../deployments/DeploymentSourceFields';
@@ -59,15 +60,17 @@ function OpenDeployUpdatesDialog({ appId, branchName, onClose }: DeployUpdatesDi
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variation="primary"
-            isDisabled={!hasSource(source)}
-            isLoading={deploy.isPending}
-            loadingText="Save and deploy"
-            onClick={submit}
-          >
-            Save and deploy
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="primary"
+              isDisabled={!hasSource(source)}
+              isLoading={deploy.isPending}
+              loadingText="Save and deploy"
+              onClick={submit}
+            >
+              Save and deploy
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >
@@ -86,14 +89,16 @@ function OpenDeployUpdatesDialog({ appId, branchName, onClose }: DeployUpdatesDi
             <Flex direction="column" gap="small" alignItems="flex-start">
               <span>{errorMessage(deploy.error)}</span>
               {isBlocked && (
-                <Button
-                  size="small"
-                  isLoading={stopUnfinished.isPending}
-                  loadingText="Stopping"
-                  onClick={() => stopUnfinished.mutate()}
-                >
-                  Stop unfinished deployments
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    size="small"
+                    isLoading={stopUnfinished.isPending}
+                    loadingText="Stopping"
+                    onClick={() => stopUnfinished.mutate()}
+                  >
+                    Stop unfinished deployments
+                  </Button>
+                </DoubleClickGuard>
               )}
             </Flex>
           </Alert>

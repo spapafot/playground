@@ -3,6 +3,7 @@ import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import type { ParameterGroupKind } from '../../rds-paths';
 import { useResetParameters } from '../groups-queries';
@@ -60,9 +61,11 @@ export function ResetParametersModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={resetParameters.isPending} onClick={confirmReset}>
-              Reset
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={resetParameters.isPending} onClick={confirmReset}>
+                Reset
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

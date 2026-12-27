@@ -2,6 +2,7 @@ import { Alert, Button, Card, Heading, Text, TextField } from '@aws-amplify/ui-r
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches, useDeleteAmplifyApp } from '../amplify-queries';
 import type { AmplifyApp } from '../amplify-types';
@@ -119,14 +120,16 @@ function DeleteAppDialog({ app, onClose }: { app: AmplifyApp; onClose: () => voi
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variation="destructive"
-            isDisabled={confirmation !== CONFIRM_WORD}
-            isLoading={deleteApp.isPending}
-            onClick={confirm}
-          >
-            Delete app
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="destructive"
+              isDisabled={confirmation !== CONFIRM_WORD}
+              isLoading={deleteApp.isPending}
+              onClick={confirm}
+            >
+              Delete app
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

@@ -10,6 +10,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { formatEngine } from '../../rds-format';
 import { rdsPaths } from '../../rds-paths';
 import type { DbCluster } from '../../rds-types';
@@ -202,9 +203,11 @@ export function ConnectDialog({ clusters, current, onDismiss, onConnected }: Con
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isConnecting} onClick={() => void connect()}>
-              Connect to database
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isConnecting} onClick={() => void connect()}>
+                Connect to database
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

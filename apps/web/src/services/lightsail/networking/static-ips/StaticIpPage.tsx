@@ -13,6 +13,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -122,14 +123,16 @@ function AttachTab({ staticIp }: { staticIp: StaticIpSummary }) {
           />
         </FormField>
         <Box>
-          <Button
-            variant="primary"
-            disabled={!instanceName}
-            loading={attach.isPending}
-            onClick={attachToInstance}
-          >
-            Attach
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={!instanceName}
+              loading={attach.isPending}
+              onClick={attachToInstance}
+            >
+              Attach
+            </Button>
+          </DoubleClickGuard>
         </Box>
       </SpaceBetween>
     </Container>

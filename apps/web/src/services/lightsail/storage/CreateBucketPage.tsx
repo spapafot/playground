@@ -13,10 +13,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useHealth } from '../../../api/queries';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { LocationSection } from '../components/LocationSection';
 import { formatPrice, formatStorage, formatTransfer } from '../lightsail-format';
 import { lightsailPaths } from '../lightsail-paths';
@@ -63,8 +64,7 @@ function PlanDetails({ bundle }: { bundle: BucketBundle }) {
 /** "Create a new bucket" (captured; the console's older library becomes Cloudscape). */
 export function CreateBucketPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-bucket');
   const bundles = useBucketBundles();
   const buckets = useBuckets();
   const health = useHealth();
@@ -88,10 +88,10 @@ export function CreateBucketPage() {
       { bucketName, bundleId, tags: [] },
       {
         onSuccess: (bucket) => {
-          notify({ type: 'success', content: `Created the bucket ${bucket.name}.` });
+          flash.reportSuccess(`Created the bucket ${bucket.name}.`);
           navigate(lightsailPaths.bucket(bucket.name));
         },
-        onError: (error) => reportError(error, `Failed to create bucket ${bucketName}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create bucket ${bucketName}`),
       },
     );
   }
@@ -111,9 +111,11 @@ export function CreateBucketPage() {
     return (
       <Form
         actions={
-          <Button variant="primary" loading={createBucket.isPending} onClick={submit}>
-            Create bucket
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createBucket.isPending} onClick={submit}>
+              Create bucket
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

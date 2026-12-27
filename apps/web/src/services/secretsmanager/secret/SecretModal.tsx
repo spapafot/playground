@@ -5,6 +5,7 @@ import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { type ApiError, isChangedSinceOpened, isUnsupported } from '../../../api/client';
 
 interface SecretModalProps {
@@ -49,9 +50,11 @@ export function SecretModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={loading} onClick={onPrimary}>
-              {primaryLabel}
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={loading} onClick={onPrimary}>
+                {primaryLabel}
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

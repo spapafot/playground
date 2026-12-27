@@ -6,6 +6,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { defaultSnapshotName, resourceNameError } from './databases-format';
 import { useCreateDatabaseSnapshot } from './databases-queries';
@@ -51,9 +52,11 @@ export function CreateSnapshotModal({ databaseName, onClose }: CreateSnapshotMod
             <Button variant="link" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" loading={createSnapshot.isPending} onClick={create}>
-              Create snapshot
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={createSnapshot.isPending} onClick={create}>
+                Create snapshot
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
