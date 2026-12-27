@@ -19,7 +19,9 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { matchCountText } from '../../../../utils/match-count';
 import { currentSelection } from '../../components/current-selection';
+import { ConsentPortalsTable } from '../../consent-portals/ConsentPortalsTable';
 import { identityPaths } from '../../identity/identity-paths';
 import { useApiKeys, useDeleteApiKey } from '../../identity/identity-queries';
 import { WorkloadIdentitiesTable } from '../../identity/WorkloadIdentitiesTable';
@@ -30,7 +32,6 @@ import { identityMemoryPaths } from '../identity-memory-paths';
 import { useDeleteOAuthClients, useOAuthClients } from '../identity-memory-queries';
 import type { OAuthClientSummary } from '../identity-memory-types';
 import { TokenVaultContainer } from './TokenVaultContainer';
-import { matchCountText } from '../../../../utils/match-count';
 
 const ADD_LABEL = 'Add Outbound Auth';
 
@@ -163,8 +164,8 @@ function AuthPart({ createText, invokeText }: { createText: string; invokeText: 
 }
 
 /**
- * Outbound Auth, from 10-outbound-auth.html: the OAuth clients, the API keys and the token vault
- * key. The workload identities are built without a capture.
+ * Outbound Auth, from 10-outbound-auth.html: the OAuth clients, the API keys, the consent portals
+ * and the token vault key. The workload identities are built without a capture.
  */
 export function OutboundAuthPage() {
   const navigate = useNavigate();
@@ -309,6 +310,7 @@ export function OutboundAuthPage() {
             />
           }
         />
+        <ConsentPortalsTable />
         <WorkloadIdentitiesTable />
         <TokenVaultContainer />
       </SpaceBetween>

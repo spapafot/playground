@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { PORTALS_API } from '../../consent-portals/consent-portals-test-data';
 import { IDENTITY_API } from '../../identity/identity-test-data';
 import {
   API,
@@ -15,10 +16,11 @@ import {
 } from '../identity-memory-test-data';
 
 const PAGE = '/bedrock-agentcore/outbound-auth';
-/** The page also lists the API keys and the workload identities. */
+/** The page also lists the API keys, the consent portals and the workload identities. */
 const NO_IDENTITIES = {
   [IDENTITY_API.apiKeys]: { body: { credentialProviders: [] } },
   [IDENTITY_API.workloadIdentities]: { body: { workloadIdentities: [] } },
+  [PORTALS_API.portals]: { body: { consentPortals: [] } },
 };
 const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
 

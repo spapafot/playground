@@ -24,6 +24,7 @@ export type AgentCoreQueryArea =
   | 'configuration-bundles'
   | 'outbound-auth'
   | 'workload-identities'
+  | 'consent-portals'
   | 'memories'
   | 'knowledge-bases'
   | 'evaluations'

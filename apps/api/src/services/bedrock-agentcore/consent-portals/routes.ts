@@ -14,7 +14,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const MAX_DESCRIPTION_LENGTH = 512;
 
-// The service's patterns (docs/screens/agentcore-consent-portals.md "Emulator behaviour")
+// The service's patterns (docs/screens/agentcore-identity-memory.md "Emulator behaviour")
 const NAME_PATTERN = /^[a-zA-Z0-9_-]{1,50}$/;
 const SCOPE_PATTERN = /^[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::[0-9]{12}:role\/.+$/;

@@ -3,6 +3,7 @@ import type { ServiceDefinition } from '../types';
 import { buildAgentCoreNavItems } from './agentcore-navigation';
 import { AGENTCORE_BASE_PATH, agentCorePaths } from './agentcore-paths';
 import { capacityProviderRoutes } from './capacity-providers/capacity-routes';
+import { consentPortalsRoutes } from './consent-portals/consent-portals-routes';
 import { evaluationsRoutes } from './evaluations/evaluations-routes';
 import { identityRoutes } from './identity/identity-routes';
 import { identityMemoryRoutes } from './identity-memory/identity-memory-routes';
@@ -36,6 +37,7 @@ export const agentCoreService: ServiceDefinition = {
     ...policyRoutes,
     ...capacityProviderRoutes,
     ...identityRoutes,
+    ...consentPortalsRoutes,
     ...identityMemoryRoutes,
   ],
 };

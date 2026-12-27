@@ -1,10 +1,10 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { ResourceSelectField } from '../components/ResourceSelectField';
 import { useEvaluationConfigurations } from '../evaluations/evaluations-queries';
 import { type EvaluationValues, withSharedEvaluation } from './ab-test-form';
 import { idOfArn } from './optimizations-format';
-import { ResourceSelectField } from './ResourceSelectField';
 
 interface EvaluationFieldsProps {
   value: EvaluationValues;

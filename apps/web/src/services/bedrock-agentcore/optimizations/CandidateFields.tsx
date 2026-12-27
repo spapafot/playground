@@ -3,6 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { ResourceSelectField } from '../components/ResourceSelectField';
 import {
   useConfigurationBundles,
   useConfigurationBundleVersions,
@@ -11,7 +12,6 @@ import {
 import { emptyCandidate } from './ab-test-form';
 import { idOfArn } from './optimizations-format';
 import type { AbTestCandidate } from './optimizations-types';
-import { ResourceSelectField } from './ResourceSelectField';
 
 type BundleCandidate = Extract<AbTestCandidate, { type: 'BUNDLE' }>;
 

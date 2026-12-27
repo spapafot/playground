@@ -8,6 +8,9 @@ interface ResourceOption {
   value: string;
   label: string;
   description?: string;
+  disabled?: boolean;
+  /** Why a disabled resource can't be chosen. */
+  disabledReason?: string;
 }
 
 interface ResourceSelectFieldProps<Item> {
@@ -27,7 +30,7 @@ interface ResourceSelectFieldProps<Item> {
   disabledReason?: string;
 }
 
-/** Built without a capture: one resource that a variant or the A/B test refers to. */
+/** Built without a capture: one resource that another one refers to. */
 export function ResourceSelectField<Item>({
   label,
   resourceLabel,

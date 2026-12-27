@@ -8,12 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { NameAndDescriptionFields } from '../components/NameAndDescriptionFields';
 import { OptionalLabel } from '../components/OptionalLabel';
+import { ResourceSelectField } from '../components/ResourceSelectField';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useGateways } from '../tools/tools-queries';
 import { type AbTestFormErrors, type AbTestFormValues, withGateway } from './ab-test-form';
 import { CandidateFields } from './CandidateFields';
 import { EvaluationFields } from './EvaluationFields';
-import { ResourceSelectField } from './ResourceSelectField';
 
 const ALL_TRAFFIC = 100;
 const NAME_CONSTRAINT =
