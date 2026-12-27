@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
@@ -13,7 +14,8 @@ import { Ipv6NetworkingContainer } from '../../components/Ipv6NetworkingContaine
 import type { IpAddressType } from '../../networking/networking-types';
 import { orDash } from '../instances-format';
 import { useInstancePorts, useSetInstanceIpAddressType, useStaticIps } from '../instances-queries';
-import type { InstanceDetail } from '../instances-types';
+import type { FirewallRule, InstanceDetail } from '../instances-types';
+import { type FirewallFamily, rowsFor } from './firewall-rules';
 import { FirewallTable } from './FirewallTable';
 import { AttachStaticIpModal, DetachStaticIpModal } from './StaticIpModals';
 
@@ -21,9 +23,34 @@ function copyable(label: string, value: string | null | undefined) {
   return value ? <CopyableValue label={label} value={value} /> : orDash(value);
 }
 
+/** The family that an instance with one kind of address has no address of. */
+function missingFamily(ipAddressType: string | null): FirewallFamily | null {
+  if (ipAddressType === 'ipv4') return 'ipv6';
+  return ipAddressType === 'ipv6' ? 'ipv4' : null;
+}
+
+/** An instance that lost an address keeps the rules for it, until a save has to leave them out. */
+function UnusedRulesAlert({
+  family,
+  rules,
+}: {
+  family: FirewallFamily;
+  rules: readonly FirewallRule[];
+}) {
+  if (rowsFor(rules, family).length === 0) return null;
+  const [unused, used] = family === 'ipv6' ? ['IPv6', 'IPv4'] : ['IPv4', 'IPv6'];
+  return (
+    <Alert type="info" header={`${unused} firewall rules are still stored`}>
+      They have no effect, as the instance has no public {unused} address. The next change to the{' '}
+      {used} firewall deletes them.
+    </Alert>
+  );
+}
+
 /**
  * Networking (built without a capture): IPv4 addresses with the static IP, the IPv4 firewall,
- * then the IPv6 switch with the address, and the IPv6 firewall.
+ * then the IPv6 switch with the address, and the IPv6 firewall. An instance with one kind of
+ * address has the firewall of that kind only.
  */
 export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
   const ports = useInstancePorts(instance.name);
@@ -37,6 +64,7 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
     (staticIp) => staticIp.attachedTo === instance.name,
   );
   const rules = ports.data ?? instance.ports;
+  const unusedFamily = missingFamily(instance.ipAddressType);
 
   return (
     <SpaceBetween size="l">
@@ -100,12 +128,15 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
           ]}
         />
       </Container>
-      <FirewallTable
-        instanceName={instance.name}
-        family="ipv4"
-        rules={rules}
-        isLoading={ports.isPending}
-      />
+      {unusedFamily && <UnusedRulesAlert family={unusedFamily} rules={rules} />}
+      {unusedFamily !== 'ipv4' && (
+        <FirewallTable
+          instanceName={instance.name}
+          family="ipv4"
+          rules={rules}
+          isLoading={ports.isPending}
+        />
+      )}
       <Ipv6NetworkingContainer
         resourceType="instance"
         resourceName={instance.name}
@@ -121,12 +152,14 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
           ]}
         />
       </Ipv6NetworkingContainer>
-      <FirewallTable
-        instanceName={instance.name}
-        family="ipv6"
-        rules={rules}
-        isLoading={ports.isPending}
-      />
+      {unusedFamily !== 'ipv6' && (
+        <FirewallTable
+          instanceName={instance.name}
+          family="ipv6"
+          rules={rules}
+          isLoading={ports.isPending}
+        />
+      )}
       {isAttaching && (
         <AttachStaticIpModal
           instanceName={instance.name}

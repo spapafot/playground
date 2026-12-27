@@ -228,6 +228,46 @@ describe('InstancePage', () => {
       expect(screen.getByRole('button', { name: 'Detach static IP' })).toBeVisible();
     });
 
+    it.each([
+      ['ipv4', 'IPv4', 'IPv6'],
+      ['ipv6', 'IPv6', 'IPv4'],
+    ])(
+      'should show an instance with %s only one firewall and name the rules without effect',
+      async (ipAddressType, used, unused) => {
+        // Arrange
+        mockApi(pageRoutes(testInstanceDetail({ ipAddressType })));
+
+        // Act
+        renderApp(`${PAGE_PATH}?tab=networking`);
+
+        // Assert
+        const table = await screen.findByRole('table', { name: `${used} firewall` });
+        expect(await within(table).findAllByText(`Any ${used} address`)).toHaveLength(2);
+        expect(screen.queryByRole('table', { name: `${unused} firewall` })).not.toBeInTheDocument();
+        expect(screen.getByText(`${unused} firewall rules are still stored`)).toBeVisible();
+        expect(
+          screen.getByText(new RegExp(`The next change to the ${used} firewall deletes them`)),
+        ).toBeVisible();
+      },
+    );
+
+    it('should not warn when no rule of the missing address is stored', async () => {
+      // Arrange
+      const ports = defaultFirewall.map((rule) => ({ ...rule, ipv6Cidrs: [], state: 'open' }));
+      mockApi(
+        pageRoutes(testInstanceDetail({ ipAddressType: 'ipv4', ports }), {
+          [instanceApi(INSTANCE_NAME, '/ports')]: { body: { ports } },
+        }),
+      );
+
+      // Act
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Assert
+      expect(await screen.findAllByText('Any IPv4 address')).toHaveLength(2);
+      expect(screen.queryByText(/firewall rules are still stored/)).not.toBeInTheDocument();
+    });
+
     it('should add an IPv4 rule and keep the IPv6 sources of the other rules', async () => {
       // Arrange
       const user = userEvent.setup();
