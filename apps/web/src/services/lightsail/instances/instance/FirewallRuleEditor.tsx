@@ -26,7 +26,6 @@ interface FirewallRuleEditorProps {
   row: KeyedFirewallRow | null;
   /** The rules that the dialog was opened with. */
   rules: readonly FirewallRule[];
-  failureHeader: string;
   onDismiss: () => void;
 }
 
@@ -36,7 +35,6 @@ export function FirewallRuleEditor({
   family,
   row: openedRow,
   rules: openedRules,
-  failureHeader,
   onDismiss,
 }: FirewallRuleEditorProps) {
   const putPorts = usePutPorts();
@@ -100,7 +98,7 @@ export function FirewallRuleEditor({
       // The dialog does not show the aliases, so they stay as they are stored
       row={openedRow && storedRow ? { ...openedRow, aliases: storedRow.aliases } : openedRow}
       isSaving={putPorts.isPending}
-      error={saveFailure(putPorts.error, failureHeader)}
+      error={saveFailure(putPorts.error, `Failed to update the ${familyLabel} firewall`)}
       changedAlert={
         hasChanged && (
           <ChangedElsewhereAlert setting="The rule">{describeNextSave()}</ChangedElsewhereAlert>

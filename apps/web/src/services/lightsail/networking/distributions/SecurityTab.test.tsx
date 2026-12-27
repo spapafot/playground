@@ -164,6 +164,23 @@ describe('SecurityTab', () => {
     expect(getRequestBodies(fetchMock, 'POST', turnOffApi)).toEqual([{ ruleGroups: [LOGIN] }]);
   });
 
+  it('should lead from a tab with refused changes to what the plan does not include', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPage(wafDistribution([loginGroup()], { bundleId: 'medium_1_0' }), {
+      '/api/lightsail/distribution-bundles': { body: { bundles: [] } },
+    });
+    renderApp(PAGE.replace('security', 'general'));
+    const header = await screen.findByText('More of WAF is on than the plan includes');
+
+    // Act
+    await user.click(screen.getByRole('link', { name: 'Security tab' }));
+
+    // Assert
+    expect(await screen.findByText(/need the largest plan: Account takeover/)).toBeVisible();
+    expect(header).not.toBeInTheDocument();
+  });
+
   it('should ask to disable WAF when the plan does not include it', async () => {
     // Arrange
     mockPage(wafDistribution([commonGroup], { bundleId: 'small_1_0' }));

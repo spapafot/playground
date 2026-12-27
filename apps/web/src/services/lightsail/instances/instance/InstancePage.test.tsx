@@ -181,7 +181,8 @@ describe('InstancePage', () => {
       renderApp(`${PAGE_PATH}?tab=networking`);
 
       // Act
-      await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+      expect(await screen.findByText(/^Turning it off removes the IPv6 address/)).toBeVisible();
+      await user.click(screen.getByRole('checkbox', { name: 'IPv6 networking' }));
 
       // Assert
       expect(
@@ -266,6 +267,39 @@ describe('InstancePage', () => {
       // Assert
       expect(await screen.findAllByText('Any IPv4 address')).toHaveLength(2);
       expect(screen.queryByText(/firewall rules are still stored/)).not.toBeInTheDocument();
+    });
+
+    it('should keep the rule dialog with its error when IPv6 was turned off elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let ipAddressType = 'dualstack';
+      mockApi(
+        pageRoutes(undefined, {
+          [instanceApi()]: () => ({
+            body: { instance: testInstanceDetail({ ipAddressType }) },
+          }),
+          [`PUT ${instanceApi(INSTANCE_NAME, '/ports')}`]: () => {
+            ipAddressType = 'ipv4';
+            return { status: 400, body: errorBody('InvalidInputException', 'No IPv6 address') };
+          },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      await screen.findByRole('table', { name: 'IPv6 firewall' });
+      await user.click(screen.getAllByRole('button', { name: 'Add rule' }).at(-1)!);
+      const dialog = await screen.findByRole('dialog', { name: 'Add rule' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'Port or range' }), '8443');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('table', { name: 'IPv6 firewall' })).not.toBeInTheDocument(),
+      );
+      expect(
+        within(screen.getByRole('dialog', { name: 'Add rule' })).getByText('No IPv6 address'),
+      ).toBeVisible();
     });
 
     it('should add an IPv4 rule and keep the IPv6 sources of the other rules', async () => {

@@ -15,12 +15,20 @@ import type { IpAddressType } from '../../networking/networking-types';
 import { orDash } from '../instances-format';
 import { useInstancePorts, useSetInstanceIpAddressType, useStaticIps } from '../instances-queries';
 import type { FirewallRule, InstanceDetail } from '../instances-types';
-import { type FirewallFamily, rowsFor } from './firewall-rules';
+import { type FirewallFamily, type KeyedFirewallRow, rowsFor } from './firewall-rules';
+import { FirewallRuleEditor } from './FirewallRuleEditor';
 import { FirewallTable } from './FirewallTable';
 import { AttachStaticIpModal, DetachStaticIpModal } from './StaticIpModals';
 
 function copyable(label: string, value: string | null | undefined) {
   return value ? <CopyableValue label={label} value={value} /> : orDash(value);
+}
+
+/** The open rule dialog: its row, null for a new one, and the rules that it was opened with. */
+interface EditedRule {
+  family: FirewallFamily;
+  row: KeyedFirewallRow | null;
+  rules: readonly FirewallRule[];
 }
 
 /** The family that an instance with one kind of address has no address of. */
@@ -60,6 +68,9 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
   // The name is kept while the modal is open: the refetch after the detach would unmount it
   // before its success message, as the static IP is then no longer attached
   const [detachingName, setDetachingName] = useState<string | null>(null);
+  // Not in the table, which goes away when the refetch after a refused save finds that the
+  // instance lost its address. The dialog stays then, with the reason.
+  const [editedRule, setEditedRule] = useState<EditedRule | null>(null);
   const attachedStaticIp = staticIps.data?.find(
     (staticIp) => staticIp.attachedTo === instance.name,
   );
@@ -135,6 +146,7 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
           family="ipv4"
           rules={rules}
           isLoading={ports.isPending}
+          onEdit={(row) => setEditedRule({ family: 'ipv4', row, rules })}
         />
       )}
       <Ipv6NetworkingContainer
@@ -142,6 +154,7 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
         resourceName={instance.name}
         ipAddressType={instance.ipAddressType}
         setIpAddressType={setIpAddressType}
+        turnOffEffect="Turning it off removes the IPv6 address, so DNS records and distributions that use it no longer reach the instance. Turning it on again gives another address."
       >
         <KeyValuePairs
           items={[
@@ -158,6 +171,14 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
           family="ipv6"
           rules={rules}
           isLoading={ports.isPending}
+          onEdit={(row) => setEditedRule({ family: 'ipv6', row, rules })}
+        />
+      )}
+      {editedRule && (
+        <FirewallRuleEditor
+          {...editedRule}
+          instanceName={instance.name}
+          onDismiss={() => setEditedRule(null)}
         />
       )}
       {isAttaching && (

@@ -158,6 +158,26 @@ describe.each([
     expect(lightsailMock.calls()).toHaveLength(0);
   });
 
+  it('should say in plain words that an automatic snapshot is gone', async () => {
+    // Arrange
+    lightsailMock.on(GetAutoSnapshotsCommand).resolves({ autoSnapshots: [] });
+    const snapshotPath = `${path}/auto-snapshots/${DATE}`;
+
+    // Act
+    const kept = await callRoute(routes(), `${snapshotPath}/keep`, 'POST', {
+      snapshotName: 'copy',
+    });
+    const deleted = await callRoute(routes(), snapshotPath, 'DELETE');
+
+    // Assert
+    expect([kept.status, deleted.status]).toEqual([409, 409]);
+    expect(JSON.stringify(kept.body)).toContain(
+      `The automatic snapshot of ${DATE} no longer exists.`,
+    );
+    expect(lightsailMock.commandCalls(CopySnapshotCommand)).toHaveLength(0);
+    expect(lightsailMock.commandCalls(DeleteAutoSnapshotCommand)).toHaveLength(0);
+  });
+
   it('should answer with the reason when the resource is gone', async () => {
     // Arrange
     lightsailMock

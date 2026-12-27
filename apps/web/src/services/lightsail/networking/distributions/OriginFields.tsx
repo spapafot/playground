@@ -7,6 +7,7 @@ import { useContainerServices } from '../../containers/containers-queries';
 import { useInstances } from '../../lightsail-queries';
 import { useBuckets } from '../../storage/storage-queries';
 import {
+  canReachInstance,
   type OriginDraft,
   ORIGIN_IP_ADDRESS_TYPE_OPTIONS,
   ORIGIN_TYPE_OPTIONS,
@@ -83,7 +84,7 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
     options: (instances.data ?? []).map((instance) => ({
       value: instance.name,
       label: instance.name,
-      description: instance.publicIpAddress ?? undefined,
+      description: instance.publicIpAddress ?? instance.ipv6Addresses[0],
     })),
     statusType: statusOf(instances),
     onRetry: () => void instances.refetch(),
@@ -98,6 +99,23 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
  */
 export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) {
   const choices = useOriginChoices(value.resourceType);
+  const instances = useInstances();
+  const instanceIpAddressType = ipAddressTypeOf(value.name);
+  const missingAddress = `${value.name} has no ${instanceIpAddressType === 'ipv6' ? 'IPv4' : 'IPv6'} address.`;
+
+  function ipAddressTypeOf(instanceName: string | null): string | null {
+    if (value.resourceType !== 'Instance') return null;
+    return instances.data?.find(({ name }) => name === instanceName)?.ipAddressType ?? null;
+  }
+
+  function chooseOrigin(name: string | null): void {
+    const newType = ipAddressTypeOf(name);
+    // An instance with one kind of address is reached on that one only
+    const ipAddressType = canReachInstance(value.ipAddressType, newType)
+      ? value.ipAddressType
+      : (newType as OriginIpAddressType);
+    onChange({ ...value, name, ipAddressType });
+  }
 
   return (
     <SpaceBetween size="l">
@@ -117,9 +135,7 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
       <FormField label="Origin" errorText={errorText}>
         <Select
           selectedOption={choices.options.find((option) => option.value === value.name) ?? null}
-          onChange={({ detail }) =>
-            onChange({ ...value, name: detail.selectedOption.value ?? null })
-          }
+          onChange={({ detail }) => chooseOrigin(detail.selectedOption.value ?? null)}
           options={choices.options}
           ariaLabel="Origin"
           placeholder={`Choose ${choices.noun === 'instance' ? 'an' : 'a'} ${choices.noun}`}
@@ -158,6 +174,11 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
         <FormField
           label="Origin IP address type"
           description="The addresses of the instance that the distribution connects to."
+          warningText={
+            canReachInstance(value.ipAddressType, instanceIpAddressType)
+              ? undefined
+              : `${missingAddress} The distribution can't reach it like this.`
+          }
         >
           <Select
             selectedOption={originIpAddressTypeOption(value.ipAddressType)}
@@ -167,7 +188,14 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
                 ipAddressType: (detail.selectedOption.value ?? null) as OriginIpAddressType | null,
               })
             }
-            options={ORIGIN_IP_ADDRESS_TYPE_OPTIONS.map((option) => ({ ...option }))}
+            options={ORIGIN_IP_ADDRESS_TYPE_OPTIONS.map((option) => {
+              const isPossible = canReachInstance(option.value, instanceIpAddressType);
+              return {
+                ...option,
+                disabled: !isPossible,
+                disabledReason: isPossible ? undefined : missingAddress,
+              };
+            })}
             ariaLabel="Origin IP address type"
           />
         </FormField>

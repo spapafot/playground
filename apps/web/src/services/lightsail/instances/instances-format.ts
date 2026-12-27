@@ -78,3 +78,11 @@ export function formatIpAddressType(ipAddressType: string | null): string {
 export function orDash(value: string | null | undefined): string {
   return value ? value : EMPTY_VALUE;
 }
+
+/** A static IP replaces the public IPv4 address, which an IPv6-only instance lacks. */
+export function canTakeStaticIp({
+  isStaticIp,
+  ipAddressType,
+}: Pick<InstanceSummary, 'isStaticIp' | 'ipAddressType'>): boolean {
+  return !isStaticIp && ipAddressType !== 'ipv6';
+}

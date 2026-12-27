@@ -57,6 +57,18 @@ describe('useStoredForm', () => {
     expect(result.current.values).toEqual({ power: 'micro', scale: 3 });
   });
 
+  it('should drop the edits and the conflict with a reset', () => {
+    const { result, rerender } = renderForm();
+    act(() => result.current.change({ power: 'micro' }));
+    rerender({ stored: { power: 'small', scale: 3 } });
+    act(() => void result.current.reloadAfter(CHANGED));
+
+    act(() => result.current.reset());
+
+    expect(result.current.hasConflict).toBe(false);
+    expect(result.current.values).toEqual({ power: 'small', scale: 3 });
+  });
+
   it('should leave the form alone after any other error', () => {
     const { result } = renderForm();
     act(() => result.current.change({ power: 'micro' }));

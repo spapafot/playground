@@ -10,6 +10,7 @@ import {
   GetInstanceCommand,
 } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import { toIso } from '../lightsail-mappers.js';
 
@@ -140,11 +141,26 @@ export async function setAutoSnapshot(
   );
 }
 
+/** Lightsail deletes the oldest one by itself, and then answers with a technical text. */
+async function assertAutoSnapshotExists(
+  context: LightsailContext,
+  resourceName: string,
+  date: string,
+): Promise<void> {
+  const snapshots = await listAutoSnapshots(context, resourceName);
+  if (snapshots.some((snapshot) => snapshot.date === date)) return;
+  throw new LightsailRequestError(
+    'OperationFailureException',
+    `The automatic snapshot of ${date} no longer exists.`,
+  );
+}
+
 export async function deleteAutoSnapshot(
   context: LightsailContext,
   resourceName: string,
   date: string,
 ): Promise<void> {
+  await assertAutoSnapshotExists(context, resourceName, date);
   await context.lightsail().send(new DeleteAutoSnapshotCommand({ resourceName, date }));
 }
 
@@ -158,6 +174,7 @@ export async function keepAutoSnapshot(
   date: string,
   snapshotName: string,
 ): Promise<void> {
+  await assertAutoSnapshotExists(context, resourceName, date);
   await context.lightsail().send(
     new CopySnapshotCommand({
       sourceResourceName: resourceName,
