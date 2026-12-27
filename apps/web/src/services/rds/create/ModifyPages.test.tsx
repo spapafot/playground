@@ -11,6 +11,8 @@ import {
   RDS,
   VALID_STORAGE,
   writerInstance,
+  engineVersion,
+  ENGINES,
 } from './create-test-data';
 
 const INSTANCE_ID = 'lc-rds-create-pg';
@@ -154,6 +156,77 @@ describe('ModifyInstancePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Allocated storage: 50')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: /^Allocated storage/ })).toHaveValue(50);
+  });
+
+  it('should show and send the default groups of a new major version', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const current = engineVersion(ENGINES.postgres);
+    const instance = dbInstance({
+      engineVersion: '17.9',
+      parameterGroups: [{ name: 'default.postgres17', applyStatus: 'in-sync' }],
+      optionGroups: [{ name: 'default:postgres-17', status: 'in-sync' }],
+    });
+    const fetchMock = mockApi({
+      ...instanceRoutes(),
+      [`${RDS}/engine-versions?engine=postgres`]: {
+        body: {
+          versions: [
+            {
+              ...current,
+              version: '17.9',
+              majorVersion: '17',
+              description: 'PostgreSQL 17.9',
+              parameterGroupFamily: 'postgres17',
+            },
+            current,
+          ],
+        },
+      },
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+      [`PATCH ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+    await user.click(await screen.findByRole('button', { name: /^DB engine version/ }));
+    await user.click(await screen.findByRole('option', { name: /18\.3/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const row = await screen.findByRole('row', { name: /^Option group/ });
+    await user.click(screen.getByRole('button', { name: 'Modify DB instance' }));
+
+    // Assert
+    expect(row).toHaveTextContent('default:postgres-17default:postgres-18');
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
+        {
+          applyImmediately: false,
+          engineVersion: '18.3',
+          parameterGroupName: 'default.postgres18',
+          optionGroupName: 'default:postgres-18',
+          loaded: expect.anything(),
+        },
+      ]),
+    );
+  });
+
+  it('should show the group that an upgraded instance kept from its old major version', async () => {
+    // Arrange
+    const instance = dbInstance({
+      optionGroups: [{ name: 'default:postgres-17', status: 'in-sync' }],
+    });
+    mockApi({
+      ...instanceRoutes(),
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+
+    // Act
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: /^Option group/ })).toHaveTextContent(
+      'default:postgres-17',
+    );
   });
 
   it('should turn the backups on again for a new window only after it said so', async () => {

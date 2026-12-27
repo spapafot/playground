@@ -5,6 +5,7 @@ import {
   DeleteDomainEntryCommand,
   type Domain,
   type DomainEntry,
+  GetContainerServicesCommand,
   GetDistributionsCommand,
   GetDomainCommand,
   GetDomainsCommand,
@@ -54,10 +55,11 @@ export interface DomainEntryInput {
   isAlias: boolean;
 }
 
-/** A Lightsail resource an alias A record can resolve to. */
+/** A Lightsail resource that an alias record can resolve to. */
 export interface AliasTarget {
-  resourceType: 'LoadBalancer' | 'Distribution';
+  resourceType: 'LoadBalancer' | 'Distribution' | 'ContainerService';
   name: string;
+  /** What the record resolves to. */
   dnsName: string;
 }
 
@@ -207,9 +209,9 @@ export async function deleteDomainEntry(
   await context.lightsail().send(new DeleteDomainEntryCommand({ domainName, domainEntry: entry }));
 }
 
-/** The load balancers and distributions an alias A record can point at, by DNS name. */
+/** The load balancers, distributions and container services that an alias can point at. */
 export async function listAliasTargets(context: LightsailContext): Promise<AliasTarget[]> {
-  const [loadBalancers, distributions] = await Promise.all([
+  const [loadBalancers, distributions, { containerServices }] = await Promise.all([
     collectPages(async (pageToken) => {
       const output = await context.lightsail().send(new GetLoadBalancersCommand({ pageToken }));
       return { items: output.loadBalancers, nextPageToken: output.nextPageToken };
@@ -218,6 +220,7 @@ export async function listAliasTargets(context: LightsailContext): Promise<Alias
       const output = await context.lightsail().send(new GetDistributionsCommand({ pageToken }));
       return { items: output.distributions, nextPageToken: output.nextPageToken };
     }),
+    context.lightsail().send(new GetContainerServicesCommand({})),
   ]);
   const targets: AliasTarget[] = [];
   for (const loadBalancer of loadBalancers) {
@@ -236,6 +239,13 @@ export async function listAliasTargets(context: LightsailContext): Promise<Alias
         name: distribution.name,
         dnsName: distribution.domainName,
       });
+    }
+  }
+  for (const { containerServiceName: name, url } of containerServices ?? []) {
+    // The address is the URL without https:// and the last slash
+    const address = url?.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (name && address) {
+      targets.push({ resourceType: 'ContainerService', name, dnsName: address });
     }
   }
   return targets;

@@ -1,6 +1,6 @@
 # Amazon Lightsail screen specs
 
-Amazon Lightsail (Wave 4, branch `feat/lightsail`). Labels are verbatim from the real console unless marked "(convention)". The area specs hold the pages that were built without a capture: `lightsail-instances.md`, `lightsail-databases.md`, `lightsail-containers.md`, `lightsail-storage.md`, `lightsail-networking.md` and `lightsail-domains-snapshots.md`. `docs/service-coverage/lightsail.md` records what is built.
+Amazon Lightsail (Wave 4, branch `feat/lightsail`). Labels are verbatim from the real console unless marked "(convention)". The area specs hold the pages that were built without a capture: `lightsail-instances.md`, `lightsail-databases.md`, `lightsail-containers.md`, `lightsail-storage.md`, `lightsail-networking.md`, `lightsail-web-addresses.md` and `lightsail-domains-snapshots.md`. `docs/service-coverage/lightsail.md` records what is built.
 
 ## Captures
 
@@ -20,7 +20,7 @@ All are saved console pages of 2026-11-20. The first set (`lightsail/`) was refu
 | `admin/lightsail/01-networking.html`               | Networking landing, no resources     | `home/networking`                        |
 | `admin/lightsail/02-domains.html`                  | Domains & DNS landing, no resources  | `home/domains`                           |
 | `admin/lightsail/03-certificates.html`             | SSL/TLS certificates, empty table    | `home/certificates`                      |
-| `admin/lightsail/04-web-addresses.html`            | Lightsail web addresses (left out)   | `home/web-addresses`                     |
+| `admin/lightsail/04-web-addresses.html`            | Lightsail web addresses, empty table | `home/web-addresses`                     |
 | `admin/lightsail/05-alarm-notifications.html`      | Alarm notifications, nothing pending | `notifications`                          |
 | `admin/lightsail/06-create-instance.html`          | Create an instance                   | `create/instance`                        |
 | `admin/lightsail/07-create-database.html`          | Create a database                    | `create/database`                        |
@@ -49,7 +49,7 @@ Playground builds everything with Cloudscape (DESIGN.md 1): bundle carousels and
   1. Getting started · Instances · Containers · Databases · Networking · Storage · Domains & DNS · Snapshots
   2. Lightsail web addresses ("New" badge) · Certificates · Exports · Alarm notifications · Documentation (external)
   3. Lightsail for Research (external) · Get the mobile app
-  - Playground shows group 1, a divider, then Certificates, Exports and Alarm notifications. Left out: Lightsail web addresses (no `GetSubdomains` operation in the emulator's model), Documentation, Lightsail for Research and Get the mobile app (external). The side nav title is "Lightsail" (the shell always has one).
+  - Playground shows group 1, a divider, then Lightsail web addresses, Certificates, Exports and Alarm notifications. Left out: the "New" badge, Documentation, Lightsail for Research and Get the mobile app (external). The side nav title is "Lightsail" (the shell always has one).
 - **Create forms** hide the side nav (`closesNavigation`), have one primary button at the end and no Cancel, as captured. Left out on every form: the "Free credits for new AWS accounts" info alert and "Your use of AWS services is subject to the AWS Customer Agreement." (AWS billing and legal text).
 - **Home-style header** on Instances, Containers, Databases, Networking, Storage, Domains & DNS and Snapshots: an h1 with the time-of-day greeting ("Good morning", "Good afternoon"; Playground adds "Good evening" after 18:00, convention), then a search box with placeholder and aria-label "Filter by name, location, tag, or type". The filter matches resource name, location (Region and zone), tags and resource type.
 - **Location block** at the top of each create form: "You are creating this instance in <city> , Zone A (<zone>)" with a flag, then "Change AWS Region and Availability Zone". Playground: "You are creating this instance in Virginia, Zone A (us-east-1a)" (the Region's `displayName` from GetRegions, no flag); the button opens a modal with the Region read-only and the zones `us-east-1a`-`f` (convention). Forms for Region-wide resources ("all zones (<region>)") have "Change AWS Region", which Playground leaves out: there is one Region.
@@ -89,6 +89,7 @@ Resource names are URL-encoded single segments. Detail pages take their tab from
 | `/lightsail/domains/create`                   | Create a DNS zone                                 | domains-snapshots |
 | `/lightsail/domains/:name`                    | DNS zone page                                     | domains-snapshots |
 | `/lightsail/snapshots`                        | Snapshots                                         | domains-snapshots |
+| `/lightsail/web-addresses`                    | Lightsail web addresses                           | web-addresses     |
 | `/lightsail/certificates`                     | SSL/TLS certificates                              | domains-snapshots |
 | `/lightsail/certificates/create`              | Create a certificate                              | domains-snapshots |
 | `/lightsail/exports`                          | Exports                                           | domains-snapshots |
@@ -168,9 +169,9 @@ API routes are under `/api/lightsail`, one router per area folder (`apps/api/src
   - **"Begin your Lightsail journey"**: button "Create an instance"; "Get started by creating your first Lightsail instance. A Lightsail instance is a virtual private server (VPS) with pre-installed software, compute, storage, and networking bundled into one plan. Use it to host websites (e.g. WordPress), run web applications (e.g. Node.js), or set up development environments." Link "Learn more" (left out). **Built.**
   - "Register an Amazon Route 53 domain in Lightsail" (Register a domain), "Host an application using a Lightsail web address" (Start setup) and "Host a static website" (Start setup, needs a web address): left out.
 
-## Lightsail web addresses (captured, left out)
+## Lightsail web addresses (captured, empty table)
 
-Recorded for completeness: h1 "Lightsail web addresses (0)" with "Info" and "Create web address"; description "Lightsail web addresses are subdomains of amazonlightsail.com that are automatically configured for HTTPS traffic. Web addresses are free while they are attached to your Lightsail resources."; table "Find web addresses" with Lightsail web address, Status, Attached resource, Creation date, Actions. The emulator's model has no web address operations.
+See `lightsail-web-addresses.md`.
 
 ## Create an instance (captured, Cloudscape)
 

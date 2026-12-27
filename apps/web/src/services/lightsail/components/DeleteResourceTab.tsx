@@ -14,6 +14,8 @@ interface DeleteResourceTabProps {
   description: ReactNode;
   /** Extra controls inside the confirmation (for example "Create a final snapshot"). */
   confirmationContent?: ReactNode;
+  /** Why the resource can't be deleted now. */
+  blockedReason?: string | null;
   isDeleting: boolean;
   onDelete: () => void;
 }
@@ -31,6 +33,7 @@ export function DeleteResourceTab({
   resourceName,
   description,
   confirmationContent,
+  blockedReason = null,
   isDeleting,
   onDelete,
 }: DeleteResourceTabProps) {
@@ -42,7 +45,13 @@ export function DeleteResourceTab({
       <SpaceBetween size="m">
         <Box variant="p">{description}</Box>
         <Box>
-          <Button onClick={() => setConfirming(true)}>{capitalise(title)}</Button>
+          <Button
+            disabled={blockedReason !== null}
+            disabledReason={blockedReason ?? undefined}
+            onClick={() => setConfirming(true)}
+          >
+            {capitalise(title)}
+          </Button>
         </Box>
       </SpaceBetween>
       <Modal

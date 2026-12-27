@@ -2,6 +2,12 @@ import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
+  deleteErrorResponse,
+  saveErrorResponse,
+  setPrivateOriginAccess,
+} from './distribution-hosting-service.js';
+import { deleteWafRuleGroup, saveWafRuleGroup, setWafEnabled } from './distribution-waf-service.js';
+import {
   attachDistributionCertificate,
   createDistribution,
   deleteDistribution,
@@ -13,6 +19,7 @@ import {
   updateDistribution,
   updateDistributionBundle,
 } from './distributions-service.js';
+import { setIpAddressType } from './ip-address-types-service.js';
 import {
   attachInstances,
   attachTlsCertificate,
@@ -34,9 +41,15 @@ import {
   createTlsCertificateSchema,
   deleteCertificateQuerySchema,
   distributionBundleSchema,
+  errorCodeParamSchema,
   instanceNamesSchema,
+  ipAddressTypeSchema,
   loadBalancerAttributesSchema,
+  privateOriginAccessSchema,
+  saveErrorResponseSchema,
+  saveWafRuleGroupSchema,
   updateDistributionSchema,
+  wafEnabledSchema,
 } from './networking-schemas.js';
 
 function loadBalancerRoutes(context: LightsailContext): Hono {
@@ -65,6 +78,14 @@ function loadBalancerRoutes(context: LightsailContext): Hono {
       await detachInstances(context, c.req.param('name'), [c.req.param('instanceName')]);
       return c.body(null, 204);
     })
+    .put(
+      '/load-balancers/:name/ip-address-type',
+      validate('json', ipAddressTypeSchema),
+      async (c) => {
+        await setIpAddressType(context, 'LoadBalancer', c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
     .patch(
       '/load-balancers/:name/attributes',
       validate('json', loadBalancerAttributesSchema),
@@ -126,6 +147,57 @@ function distributionRoutes(context: LightsailContext): Hono {
     })
     .put('/distributions/:name/bundle', validate('json', distributionBundleSchema), async (c) => {
       await updateDistributionBundle(context, c.req.param('name'), c.req.valid('json').bundleId);
+      return c.body(null, 204);
+    })
+    .put(
+      '/distributions/:name/ip-address-type',
+      validate('json', ipAddressTypeSchema),
+      async (c) => {
+        await setIpAddressType(context, 'Distribution', c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .put(
+      '/distributions/:name/private-origin-access',
+      validate('json', privateOriginAccessSchema),
+      async (c) => {
+        await setPrivateOriginAccess(context, c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .put(
+      '/distributions/:name/error-responses/:errorCode',
+      validate('param', errorCodeParamSchema),
+      validate('json', saveErrorResponseSchema),
+      async (c) => {
+        const { errorCode } = c.req.valid('param');
+        await saveErrorResponse(context, c.req.param('name'), errorCode, c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .delete(
+      '/distributions/:name/error-responses/:errorCode',
+      validate('param', errorCodeParamSchema),
+      async (c) => {
+        await deleteErrorResponse(context, c.req.param('name'), c.req.valid('param').errorCode);
+        return c.body(null, 204);
+      },
+    )
+    .put('/distributions/:name/waf', validate('json', wafEnabledSchema), async (c) => {
+      await setWafEnabled(context, c.req.param('name'), c.req.valid('json').isEnabled);
+      return c.body(null, 204);
+    })
+    .put(
+      '/distributions/:name/waf/rule-groups/:ruleGroup',
+      validate('json', saveWafRuleGroupSchema),
+      async (c) => {
+        const { name, ruleGroup } = c.req.param();
+        await saveWafRuleGroup(context, name, ruleGroup, c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .delete('/distributions/:name/waf/rule-groups/:ruleGroup', async (c) => {
+      await deleteWafRuleGroup(context, c.req.param('name'), c.req.param('ruleGroup'));
       return c.body(null, 204);
     })
     .post('/distributions/:name/cache-reset', async (c) =>

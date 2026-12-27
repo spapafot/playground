@@ -6,6 +6,7 @@ import { rdsPaths } from '../rds-paths';
 import { useDbInstance } from '../rds-queries';
 import type { DbInstance } from '../rds-types';
 import { useCreateReadReplica } from './create-queries';
+import { FittingGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { NewInstanceForm, type NewInstanceSubmission } from './NewInstanceForm';
 import { formFromSourceInstance, toReadReplicaRequest } from './restore-requests';
@@ -30,20 +31,24 @@ function ReadReplicaForm({ source }: { source: DbInstance }) {
   }
 
   return (
-    <NewInstanceForm
-      variant="read-replica"
-      title="Create read replica DB instance"
-      submitLabel="Create read replica"
-      initial={formFromSourceInstance(source)}
-      source={[
-        { label: 'Source DB instance', value: source.id },
-        { label: 'DB engine', value: formatEngine(source.engine) },
-        { label: 'DB engine version', value: source.engineVersion },
-      ]}
-      cancelHref={rdsPaths.instance(source.id)}
-      isSubmitting={createReplica.isPending}
-      onSubmit={submit}
-    />
+    <FittingGroups initial={formFromSourceInstance(source)}>
+      {(initial) => (
+        <NewInstanceForm
+          variant="read-replica"
+          title="Create read replica DB instance"
+          submitLabel="Create read replica"
+          initial={initial}
+          source={[
+            { label: 'Source DB instance', value: source.id },
+            { label: 'DB engine', value: formatEngine(source.engine) },
+            { label: 'DB engine version', value: source.engineVersion },
+          ]}
+          cancelHref={rdsPaths.instance(source.id)}
+          isSubmitting={createReplica.isPending}
+          onSubmit={submit}
+        />
+      )}
+    </FittingGroups>
   );
 }
 

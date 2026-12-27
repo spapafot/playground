@@ -38,7 +38,7 @@ export interface CreateDomainInput {
 
 /** A Lightsail resource an alias A record can resolve to. */
 export interface AliasTarget {
-  resourceType: 'LoadBalancer' | 'Distribution';
+  resourceType: 'LoadBalancer' | 'Distribution' | 'ContainerService';
   name: string;
   dnsName: string;
 }

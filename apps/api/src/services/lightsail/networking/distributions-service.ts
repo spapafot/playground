@@ -4,6 +4,7 @@ import {
   CreateDistributionCommand,
   DeleteDistributionCommand,
   DetachCertificateFromDistributionCommand,
+  type DistributionCustomErrorResponse,
   GetDistributionLatestCacheResetCommand,
   GetDistributionsCommand,
   type InputOrigin,
@@ -14,6 +15,7 @@ import {
   UpdateDistributionCommand,
 } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -24,6 +26,8 @@ import {
   toTags,
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
+import { toWebAddress } from '../web-addresses/web-address-name.js';
+import { type DistributionWaf, toDistributionWaf } from './distribution-waf.js';
 import type {
   CacheSettingsInput,
   CreateDistributionInput,
@@ -41,6 +45,10 @@ export interface DistributionOrigin {
   /** http-only or https-only; a load balancer origin created without one has none. */
   protocolPolicy: string | null;
   responseTimeout: number | null;
+  /** ipv4, dualstack or ipv6; null when it was never chosen. */
+  ipAddressType: string | null;
+  /** The distribution can serve the private objects of a bucket origin. */
+  isPrivateAccessEnabled: boolean;
 }
 
 export interface CacheBehaviorPerPath {
@@ -77,6 +85,25 @@ export interface DistributionCacheSettings {
   forwardedQueryStrings: ForwardedQueryStrings | null;
 }
 
+/** The Lightsail web address that leads to a distribution. */
+export interface DistributionWebAddress {
+  /** "mysite", without amazonlightsail.com. */
+  name: string;
+  /** Creating, Attaching, Attached or Error. */
+  state: string;
+  errorDetails: string | null;
+}
+
+/** What the distribution answers when the origin answers with an HTTP error code. */
+export interface DistributionErrorResponse {
+  errorCode: number;
+  /** How many seconds the error stays in the cache. */
+  minimumTtl: number;
+  /** The page and the code that the viewer gets; null for the default error page. */
+  responsePagePath: string | null;
+  responseCode: string | null;
+}
+
 /** A distribution as the Networking page and the distribution page show it. */
 export interface DistributionSummary {
   name: string;
@@ -101,6 +128,9 @@ export interface DistributionSummary {
   alternativeDomainNames: string[];
   /** dualstack or ipv4. */
   ipAddressType: string | null;
+  webAddress: DistributionWebAddress | null;
+  errorResponses: DistributionErrorResponse[];
+  waf: DistributionWaf;
   tags: LightsailTag[];
 }
 
@@ -141,11 +171,25 @@ export function toCacheSettings(
   };
 }
 
+// The API's default when an entry is stored without one
+const DEFAULT_ERROR_TTL_SECONDS = 10;
+
+export function toErrorResponse(
+  response: DistributionCustomErrorResponse,
+): DistributionErrorResponse {
+  return {
+    errorCode: response.errorCode ?? 0,
+    minimumTtl: response.errorCachingMinTTL ?? DEFAULT_ERROR_TTL_SECONDS,
+    responsePagePath: response.responsePagePath || null,
+    responseCode: response.responseCode || null,
+  };
+}
+
 export function toDistributionSummary(
   distribution: LightsailDistribution,
   region: string,
 ): DistributionSummary {
-  const origin = distribution.origin;
+  const { origin, subdomain } = distribution;
   return {
     name: distribution.name ?? '',
     arn: distribution.arn ?? null,
@@ -163,6 +207,8 @@ export function toDistributionSummary(
           regionName: origin.regionName ?? null,
           protocolPolicy: origin.protocolPolicy ?? null,
           responseTimeout: origin.responseTimeout ?? null,
+          ipAddressType: origin.ipAddressType ?? null,
+          isPrivateAccessEnabled: origin.isPrivateOriginAccessEnabled ?? false,
         }
       : null,
     originPublicDns: distribution.originPublicDNS ?? null,
@@ -176,6 +222,15 @@ export function toDistributionSummary(
     certificateName: distribution.certificateName ?? null,
     alternativeDomainNames: distribution.alternativeDomainNames ?? [],
     ipAddressType: distribution.ipAddressType ?? null,
+    webAddress: subdomain?.name
+      ? {
+          name: subdomain.name,
+          state: subdomain.state ?? 'Unknown',
+          errorDetails: subdomain.errorDetails ?? null,
+        }
+      : null,
+    errorResponses: (distribution.customErrorResponses ?? []).map(toErrorResponse),
+    waf: toDistributionWaf(distribution.waf),
     tags: toTags(distribution.tags),
   };
 }
@@ -221,6 +276,7 @@ export function toSdkOrigin(origin: OriginInput, region: string): InputOrigin {
     // The schema takes any text; the emulator refuses a Region it does not serve
     regionName: (origin.regionName ?? region) as RegionName,
     protocolPolicy: origin.protocolPolicy,
+    ipAddressType: origin.ipAddressType,
   };
 }
 
@@ -242,7 +298,7 @@ export async function listDistributions(context: LightsailContext): Promise<Dist
 }
 
 /** The emulator answers NotFoundException for a missing name; an empty list is treated the same. */
-async function readDistribution(
+export async function readDistribution(
   context: LightsailContext,
   distributionName: string,
 ): Promise<LightsailDistribution> {
@@ -259,7 +315,10 @@ export async function getDistribution(
   return toDistributionSummary(await readDistribution(context, distributionName), context.region);
 }
 
-/** Created InProgress, Deployed within a second. A missing origin answers 404. */
+/**
+ * Created InProgress, Deployed within a second. A missing origin answers 404. A web address is
+ * created with the distribution, and a taken name refuses both.
+ */
 export async function createDistribution(
   context: LightsailContext,
   input: CreateDistributionInput,
@@ -275,6 +334,8 @@ export async function createDistribution(
       cacheBehaviors: input.cacheBehaviors.length > 0 ? input.cacheBehaviors : undefined,
       bundleId: input.bundleId,
       ipAddressType: input.ipAddressType,
+      subdomainName: input.webAddressName,
+      enableWaf: input.isWafEnabled,
       tags: toSdkTags(input.tags),
     }),
   );
@@ -344,10 +405,13 @@ export async function updateDistribution(
     new UpdateDistributionCommand({
       distributionName,
       origin: update.origin && {
-        // The form has no fields for these, which a request without them sets back
-        responseTimeout: isSameOrigin ? current?.origin?.responseTimeout : undefined,
-        ipAddressType: isSameOrigin ? current?.origin?.ipAddressType : undefined,
         ...toSdkOrigin(update.origin, context.region),
+        // A request without these sets them back. The form has no field for the timeout, and it
+        // sends the address type only for an instance.
+        responseTimeout: isSameOrigin ? current?.origin?.responseTimeout : undefined,
+        ipAddressType:
+          update.origin.ipAddressType ??
+          (isSameOrigin ? current?.origin?.ipAddressType : undefined),
       },
       defaultCacheBehavior: update.defaultCacheBehavior,
       cacheBehaviorSettings: update.cacheBehaviorSettings && {
@@ -371,10 +435,28 @@ export async function updateDistributionBundle(
     .send(new UpdateDistributionBundleCommand({ distributionName, bundleId }));
 }
 
+/**
+ * AWS refuses these while a web address is attached. The emulator takes both: it leaves the web
+ * address attached to a deleted distribution, or gives the distribution custom domains as well.
+ */
+async function assertNoWebAddress(
+  context: LightsailContext,
+  distributionName: string,
+  action: string,
+): Promise<void> {
+  const { subdomain } = await readDistribution(context, distributionName);
+  if (!subdomain?.name) return;
+  throw new LightsailRequestError(
+    'OperationFailureException',
+    `The web address ${toWebAddress(subdomain.name)} is attached to ${distributionName}. Detach it before you ${action}.`,
+  );
+}
+
 export async function deleteDistribution(
   context: LightsailContext,
   distributionName: string,
 ): Promise<void> {
+  await assertNoWebAddress(context, distributionName, 'delete the distribution');
   await context.lightsail().send(new DeleteDistributionCommand({ distributionName }));
 }
 
@@ -409,6 +491,7 @@ export async function attachDistributionCertificate(
   distributionName: string,
   certificateName: string,
 ): Promise<void> {
+  await assertNoWebAddress(context, distributionName, 'attach a certificate');
   await context
     .lightsail()
     .send(new AttachCertificateToDistributionCommand({ distributionName, certificateName }));

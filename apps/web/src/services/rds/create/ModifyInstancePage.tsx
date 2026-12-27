@@ -32,6 +32,7 @@ import {
   DatabaseAuthenticationField,
   IdentifierField,
 } from './fields/SettingsFields';
+import { useNewDefaultGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { diffInstance } from './modify-diff';
 import { loadedInstance, useModifyForm, withPendingValues } from './modify-form';
@@ -58,7 +59,8 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
   const [applyImmediately, setApplyImmediately] = useState(false);
   const title = `Modify DB instance: ${instance.id}`;
   const detailsPath = rdsPaths.instance(instance.id);
-  const modifications = diffInstance(opened, form, storage.limits);
+  const withGroups = useNewDefaultGroups(opened, form, state.version);
+  const modifications = diffInstance(opened, withGroups.form, storage.limits);
 
   function next(event: FormEvent) {
     event.preventDefault();
@@ -122,7 +124,7 @@ function ModifyInstanceForm({ instance }: { instance: DbInstance }) {
         applyImmediately={applyImmediately}
         onApplyImmediatelyChange={setApplyImmediately}
         submitLabel="Modify DB instance"
-        isSubmitting={modify.isPending}
+        isSubmitting={modify.isPending || withGroups.isLoading}
         onBack={() => setStep('edit')}
         onCancel={() => navigate(detailsPath)}
         onSubmit={submit}

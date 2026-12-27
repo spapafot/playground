@@ -7,10 +7,14 @@ import type {
   CreateTlsCertificateInput,
   DistributionCacheReset,
   DistributionSummary,
+  IpAddressTypeChange,
   LoadBalancerAttributesInput,
   LoadBalancerSummary,
   LoadBalancerTlsCertificate,
   LoadBalancerTlsPolicy,
+  PrivateOriginAccessChange,
+  SaveErrorResponseInput,
+  SaveWafRuleGroupInput,
   UpdateDistributionInput,
 } from './networking-types';
 
@@ -162,6 +166,55 @@ export const networkingApi = {
     update: UpdateDistributionInput;
   }): Promise<void> => {
     await request<void>(distributionPath(name), { method: 'PATCH', body: update });
+  },
+  setPrivateOriginAccess: async ({ name, ...change }: PrivateOriginAccessChange) => {
+    await request<void>(distributionPath(name, '/private-origin-access'), {
+      method: 'PUT',
+      body: change,
+    });
+  },
+  saveErrorResponse: async ({ name, errorCode, ...input }: SaveErrorResponseInput) => {
+    await request<void>(distributionPath(name, `/error-responses/${errorCode}`), {
+      method: 'PUT',
+      body: input,
+    });
+  },
+  deleteErrorResponse: async ({ name, errorCode }: { name: string; errorCode: number }) => {
+    await request<void>(distributionPath(name, `/error-responses/${errorCode}`), {
+      method: 'DELETE',
+    });
+  },
+  setWafEnabled: async ({ name, isEnabled }: { name: string; isEnabled: boolean }) => {
+    await request<void>(distributionPath(name, '/waf'), { method: 'PUT', body: { isEnabled } });
+  },
+  saveWafRuleGroup: async ({ name, ruleGroup, settings, loaded }: SaveWafRuleGroupInput) => {
+    await request<void>(
+      distributionPath(name, `/waf/rule-groups/${encodeURIComponent(ruleGroup)}`),
+      {
+        method: 'PUT',
+        body: { ...settings, loaded },
+      },
+    );
+  },
+  deleteWafRuleGroup: async ({ name, ruleGroup }: { name: string; ruleGroup: string }) => {
+    await request<void>(
+      distributionPath(name, `/waf/rule-groups/${encodeURIComponent(ruleGroup)}`),
+      {
+        method: 'DELETE',
+      },
+    );
+  },
+  setDistributionIpAddressType: async ({ name, ipAddressType }: IpAddressTypeChange) => {
+    await request<void>(distributionPath(name, '/ip-address-type'), {
+      method: 'PUT',
+      body: { ipAddressType },
+    });
+  },
+  setLoadBalancerIpAddressType: async ({ name, ipAddressType }: IpAddressTypeChange) => {
+    await request<void>(loadBalancerPath(name, '/ip-address-type'), {
+      method: 'PUT',
+      body: { ipAddressType },
+    });
   },
   updateDistributionBundle: async ({
     name,

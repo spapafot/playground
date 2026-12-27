@@ -31,6 +31,7 @@ import {
   IdentifierField,
 } from './fields/SettingsFields';
 import { ClusterStorageField } from './fields/StorageFields';
+import { useNewDefaultGroups } from './FittingGroups';
 import { LoadedResource } from './LoadedResource';
 import { diffCluster } from './modify-diff';
 import { loadedCluster, useModifyForm } from './modify-form';
@@ -55,7 +56,8 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
   const [applyImmediately, setApplyImmediately] = useState(false);
   const title = `Modify DB cluster: ${cluster.id}`;
   const detailsPath = rdsPaths.cluster(cluster.id);
-  const modifications = diffCluster(opened, form);
+  const withGroups = useNewDefaultGroups(opened, form, state.version);
+  const modifications = diffCluster(opened, withGroups.form);
   const serverless = form.scalability === 'serverless';
 
   function next(event: FormEvent) {
@@ -111,7 +113,7 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
         applyImmediately={applyImmediately}
         onApplyImmediatelyChange={setApplyImmediately}
         submitLabel="Modify cluster"
-        isSubmitting={modify.isPending}
+        isSubmitting={modify.isPending || withGroups.isLoading}
         onBack={() => setStep('edit')}
         onCancel={() => navigate(detailsPath)}
         onSubmit={submit}
