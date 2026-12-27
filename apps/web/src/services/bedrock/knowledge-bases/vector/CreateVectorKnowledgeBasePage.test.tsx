@@ -209,6 +209,8 @@ describe('CreateVectorKnowledgeBasePage', () => {
     await selectEmbeddingModel(user, TITAN_V2.modelName);
     await chooseOpenSearch(user);
     expect(screen.getByText(new RegExp(`lets the service role ${NEW_ROLE_ARN}`))).toBeVisible();
+    // The form gives a new role this permission itself
+    expect(screen.queryByText(/The permission aoss:APIAccessAll/)).not.toBeInTheDocument();
     fillOpenSearchStore();
     await next(user);
     expect(await screen.findByText(COLLECTION_ARN)).toBeInTheDocument();
@@ -262,6 +264,24 @@ describe('CreateVectorKnowledgeBasePage', () => {
       `${refusal} - Check that the collection is active and that its data access policy names the service role.`,
     );
     expect(messages[0]).toBeInTheDocument();
+  });
+
+  it('should name the permission that an existing role needs on the collection', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    await openStorageStep(user, async () => {
+      await user.click(screen.getByRole('radio', { name: 'Use an existing service role' }));
+      await user.click(screen.getByRole('button', { name: /Choose a service role/ }));
+      await user.click(await screen.findByRole('option', { name: /role/ }));
+    });
+
+    // Act
+    await chooseOpenSearch(user);
+
+    // Assert
+    expect(screen.getByText(/The permission aoss:APIAccessAll on the collection/)).toBeVisible();
+    expect(screen.getByText(/other field names or dimensions works here/)).toBeVisible();
   });
 
   it('should refuse the ARN of a collection with its name instead of its ID', async () => {
