@@ -5,7 +5,7 @@ import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -87,6 +87,10 @@ export function BucketBrowser({
   );
 }
 
+const ROW_STYLE: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+// Wide enough for a long URI, but never wider than the form in a narrow window
+const INPUT_STYLE: CSSProperties = { flex: '0 1 360px', minWidth: 0 };
+
 /** An S3 URI input with the console's "Browse S3" button; wrap it in a FormField. */
 export function S3LocationField({
   serviceId,
@@ -99,8 +103,8 @@ export function S3LocationField({
 }: S3LocationFieldProps) {
   const [browsing, setBrowsing] = useState(false);
   return (
-    <SpaceBetween direction="horizontal" size="xs">
-      <div style={{ minWidth: 360 }}>
+    <div style={ROW_STYLE}>
+      <div style={INPUT_STYLE}>
         <Input
           value={value}
           onChange={({ detail }) => onChange(detail.value)}
@@ -124,6 +128,6 @@ export function S3LocationField({
           }}
         />
       )}
-    </SpaceBetween>
+    </div>
   );
 }
