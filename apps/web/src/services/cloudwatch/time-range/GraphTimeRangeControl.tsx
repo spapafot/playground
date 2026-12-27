@@ -12,7 +12,7 @@ import {
 import { DATE_LOCALE } from '../../../utils/date-locale';
 import type { GraphTimeRange } from './graph-time-range';
 
-/** Cloudscape's English date range texts (the app has no I18nProvider). */
+/** Cloudscape's English date range texts, with the words of the AWS console. */
 export const DATE_RANGE_I18N: DateRangePickerProps.I18nStrings = {
   todayAriaLabel: 'Today',
   nextMonthAriaLabel: 'Next month',

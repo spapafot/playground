@@ -239,7 +239,7 @@ async function createAndDeleteCertificate(page) {
   const records = page.getByRole('dialog', { name: `Validation records of ${certificateName}` });
   await records.getByText(zoneName, { exact: true }).waitFor();
   await screenshot(page, 'certificate-validation-records');
-  await records.getByRole('button', { name: 'Close' }).click();
+  await records.getByRole('button', { name: 'Close', exact: true }).click();
 
   await row.getByRole('button', { name: `Actions for ${certificateName}` }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();

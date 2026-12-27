@@ -13,6 +13,8 @@ const TEST_TIMEOUT_MS = 40000;
  * Optimize Dep" for every page until it restarts.
  */
 const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
+  'i18n',
+  'i18n/messages/all.en',
   'line-chart',
   'mixed-line-bar-chart',
   'segmented-control',

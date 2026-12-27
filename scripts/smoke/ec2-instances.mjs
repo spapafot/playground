@@ -278,7 +278,7 @@ async function showList(page) {
   await page.getByRole('menuitem', { name: 'Get system log' }).click();
   await page
     .getByRole('dialog', { name: 'Get system log' })
-    .getByRole('button', { name: 'Close' })
+    .getByRole('button', { name: 'Close', exact: true })
     .last()
     .click();
 

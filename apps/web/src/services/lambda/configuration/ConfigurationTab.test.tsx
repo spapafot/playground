@@ -243,7 +243,9 @@ describe('ConfigurationTab', () => {
     renderApp(configurationPath('url'));
 
     // Assert
-    expect(await screen.findByRole('link', { name: url })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('link', { name: (name) => name.startsWith(url) }),
+    ).toBeInTheDocument();
     expect(screen.getByText('BUFFERED')).toBeInTheDocument();
     expect(screen.getByText('Not enabled')).toBeInTheDocument();
   });

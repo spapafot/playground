@@ -311,7 +311,7 @@ async function createHttpApi(page) {
   await page.getByRole('button', { name: 'Add integration' }).click();
   await enterFunction(page);
   await screenshot(page, 'http-step-1');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   const pathInput = page.getByRole('textbox', { name: 'Resource path 1' });
   await pathInput.waitFor();
@@ -321,10 +321,10 @@ async function createHttpApi(page) {
   await chooseSelectOption(page, 'Method 1', 'GET');
   await pathInput.fill('/hello');
   await screenshot(page, 'http-step-2');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('textbox', { name: '$default 0 Name' }).waitFor();
   await screenshot(page, 'http-step-3');
-  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText(`GET /hello → ${functionName} (Lambda)`).waitFor();
   await screenshot(page, 'http-step-4');
   await page.getByRole('button', { name: 'Create', exact: true }).click();

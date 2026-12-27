@@ -80,7 +80,7 @@ export function formatRelativeRange(range: DateRangePickerProps.RelativeValue): 
   return `Last ${range.amount} ${range.unit}${range.amount === 1 ? '' : 's'}`;
 }
 
-/** Cloudscape's English date range texts (the app has no I18nProvider). */
+/** Cloudscape's English date range texts, with the words of the AWS console. */
 export const DATE_RANGE_I18N_STRINGS: DateRangePickerProps.I18nStrings = {
   ariaLabel: 'Last modified',
   modeSelectionLabel: 'Date range mode',

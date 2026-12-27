@@ -352,7 +352,7 @@ async function memoryContents(page) {
   await editDialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, /^Memory record .* was updated\.$/);
   await page.getByRole('textbox', { name: /^Search query/ }).fill('patras weather');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   const found = page.getByRole('row', { name: /lives in Patras/ });
   await found.getByText('0.50').waitFor();
   await screenshot(page, 'memory-records');
@@ -403,7 +403,7 @@ async function memory(page) {
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: `Edit ${memoryName}` }).waitFor();
   await page.getByRole('spinbutton', { name: 'Event expiration in days' }).fill('60');
-  await page.getByRole('button', { name: 'Remove' }).nth(1).click();
+  await page.getByRole('button', { name: 'Remove', exact: true }).nth(1).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Memory ${memoryName} is being updated.`);
   const updated = await waitForApi(
