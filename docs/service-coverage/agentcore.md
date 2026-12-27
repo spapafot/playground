@@ -1,6 +1,6 @@
 # Amazon Bedrock AgentCore
 
-Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth with API keys and workload identities, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators, policy engines with their policies, and capacity providers.
+Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth with API keys and workload identities, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators, policy engines with their policies, capacity providers, and A/B tests.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -73,6 +73,12 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Capacity providers - additional settings                     | Setting | Built         | Partial    | Monitoring, key pair, profile, reservation, performance and encryption of the volumes; no instance uses them       |
 | Capacity providers - settings without a field                | Setting | Out of scope  | Partial    | Licenses, propagated tags, CPU options, instance store: named on the details page and copied by Duplicate          |
 | Capacity providers - tags                                    | Setting | Not supported | Partial    | The emulator takes tags at the creation but cannot show or change them                                             |
-| Resources - Optimizations                                    | Nav     | Out of scope  | Partial    | The lists of A/B tests and recommendations work in the emulator; insights do not                                   |
+| Resources - Optimizations                                    | Nav     | Built         | Partial    | The A/B tests; the tabs for recommendations and insights are not supported                                         |
+| Optimizations - A/B Tests                                    | Tab     | Built         | Partial    | List and details; the emulator splits no traffic and computes no results. No "Evaluators" column                   |
+| Optimizations - Create, Edit, Delete A/B test                | Page    | Built         | Partial    | Targets or configuration bundles; the emulator checks none of the chosen resources                                 |
+| Optimizations - Start, Pause, Stop A/B test                  | Action  | Built         | Partial    | Only the status changes                                                                                            |
+| Optimizations - A/B test tags                                | Setting | Not supported | Partial    | The emulator takes tags at the creation but cannot show or change them                                             |
+| Optimizations - Recommendations                              | Tab     | Not supported | Partial    | The emulator runs no language model, so a recommendation never has a better prompt or tool description             |
+| Optimizations - Insights                                     | Tab     | Not supported | Stub (501) | The emulator does not implement the insights operations                                                            |
 | Resources - Registry                                         | Nav     | Out of scope  | Stub (501) | ListRegistries answers AccessDenied (a stub); the console reports a regional limit                                 |
 | Amazon Bedrock                                               | Nav     | Built         | -          | Link to Playground's Bedrock Overview                                                                              |
