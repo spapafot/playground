@@ -10,12 +10,13 @@ import { LoadingState } from '../../../../../components/LoadingState';
 import { NotFoundState } from '../../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../../shell/notifications';
+import { refusedLocation } from '../../../components/refused-location';
 import { isMissingResource } from '../../../bedrock-errors';
 import { buildAssessPaths } from '../../build-assess-paths';
 import { describePhrase, formatLanguage, isJobRunning } from './library-format';
 import { libraryKeys, useLibrary, useUpdateVocabulary, useVocabulary } from './library-queries';
 import type { Library, Vocabulary, VocabularyContent } from './library-types';
-import { lastOutputUri, refusedLocation, toVocabularyValues } from './vocabulary-form';
+import { lastOutputUri, toVocabularyValues } from './vocabulary-form';
 import { VocabularyForm } from './VocabularyForm';
 
 /** Everything that the next save replaces. */

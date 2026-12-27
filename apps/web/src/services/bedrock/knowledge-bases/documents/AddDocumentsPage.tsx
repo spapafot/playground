@@ -23,8 +23,10 @@ import {
   emptyDocument,
   isMissingFile,
   MAX_NEW_DOCUMENTS,
+  MAX_TOTAL_MEGABYTES,
   missingFileError,
   toNewDocument,
+  totalSizeError,
   validateDocuments,
 } from './document-form';
 import { DocumentFields } from './DocumentFields';
@@ -55,6 +57,8 @@ function AddDocumentsForm({
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const kind = { origin, hasIds: dataSource.type === 'CUSTOM' };
   const errors = validateDocuments(drafts, kind);
+  const sizeError = totalSizeError(drafts, kind);
+  const saveError = isMissingFile(addDocuments.error) ? undefined : addDocuments.error?.message;
   const existingIds = new Set(existingDocuments?.map(({ id }) => id));
   const detailsPath = knowledgeBasesPaths.dataSource(knowledgeBaseId, dataSourceId);
 
@@ -71,7 +75,7 @@ function AddDocumentsForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasErrors(errors)) return;
+    if (hasErrors(errors) || sizeError) return;
     addDocuments.mutate(
       {
         knowledgeBaseId,
@@ -99,12 +103,12 @@ function AddDocumentsForm({
         header={
           <Header
             variant="h1"
-            description={`Add up to ${MAX_NEW_DOCUMENTS} documents to the data source ${dataSource.name}. They are indexed at once, without a sync.`}
+            description={`Add up to ${MAX_NEW_DOCUMENTS} documents${origin === 'DIRECT' ? ` with up to ${MAX_TOTAL_MEGABYTES} MB in sum` : ''} to the data source ${dataSource.name}. They are indexed at once, without a sync.`}
           >
             {TITLES[origin]}
           </Header>
         }
-        errorText={isMissingFile(addDocuments.error) ? undefined : addDocuments.error?.message}
+        errorText={(hasSubmitted && sizeError) || saveError}
         actions={
           <FormActions
             submitLabel="Add"

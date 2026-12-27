@@ -9,11 +9,11 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { Fragment, type ReactNode, useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useModelOptions } from '../../bedrock-queries';
 import type { ModelSelection } from '../../components/model-selection';
 import { ModelSelectorModal } from '../../components/ModelSelectorModal';
-import { useClickPause } from '../../components/use-click-pause';
 import { hasTextOutput } from '../catalog-format';
 import { PLAYGROUND_MODEL_PARAM } from '../catalog-paths';
 import { ChatPane } from './ChatPane';
@@ -97,8 +97,6 @@ export function PlaygroundPage() {
   const [selectingChatId, setSelectingChatId] = useState<number | null>(null);
   const [isPromptExpanded, setPromptExpanded] = useState(false);
   const [prompt, setPrompt] = useState('');
-  // Stop takes the place of Run. It stays enabled in the pause, or it would lose the keyboard focus
-  const isStopPaused = useClickPause(isRunning);
 
   const requestedSelection = useMemo(
     () =>
@@ -195,25 +193,23 @@ export function PlaygroundPage() {
         />
       }
       customPrimaryAction={
-        isRunning ? (
-          <Button
-            iconName="status-stopped"
-            onClick={() => {
-              if (!isStopPaused) playground.stop();
-            }}
-          >
-            Stop
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            iconName="caret-right-filled"
-            disabled={!isRunEnabled}
-            onClick={() => void run()}
-          >
-            Run
-          </Button>
-        )
+        // Stop takes the place of Run, so a double click on Run would stop the reply
+        <DoubleClickGuard>
+          {isRunning ? (
+            <Button iconName="status-stopped" onClick={() => playground.stop()}>
+              Stop
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              iconName="caret-right-filled"
+              disabled={!isRunEnabled}
+              onClick={() => void run()}
+            >
+              Run
+            </Button>
+          )}
+        </DoubleClickGuard>
       }
     />
   );

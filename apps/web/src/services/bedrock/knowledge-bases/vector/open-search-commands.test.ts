@@ -54,4 +54,41 @@ describe('openSearchCommands', () => {
     expect(index?.command).toContain("--id COLLECTION_ID --index-name 'my-index'");
     expect(index?.command).toContain('"embeddings":{"type":"knn_vector","dimension":1024');
   });
+
+  it.each([
+    ['lc-role', 'kb-abc123-lc-role'],
+    ['service-role/AmazonBedrockExecutionRoleForKnowledgeBase_ab12', 'kb-abc123-owledgebase-ab12'],
+    ['AmazonBedrockExecutionRoleForKnowledgeBase_cd34', 'kb-abc123-owledgebase-cd34'],
+  ])('should give the role %s its own data access policy', (rolePath, policyName) => {
+    // Act
+    const access = openSearchCommands({
+      health: HEALTH,
+      store: {
+        ...EMPTY_OPEN_SEARCH_STORE,
+        collectionArn: 'arn:aws:aoss:us-east-1:000000000000:collection/abc123',
+      },
+      dimension: null,
+      roleArn: `arn:aws:iam::000000000000:role/${rolePath}`,
+    }).at(-1);
+
+    // Assert
+    expect(access?.command).toContain(`create-access-policy --name ${policyName} --type data`);
+  });
+
+  it('should keep the name of the policy within 32 characters', () => {
+    // Act
+    const commands = openSearchCommands({
+      health: HEALTH,
+      store: {
+        ...EMPTY_OPEN_SEARCH_STORE,
+        collectionArn: `arn:aws:aoss:us-east-1:000000000000:collection/${'a1'.repeat(16)}`,
+      },
+      dimension: null,
+      roleArn: `arn:aws:iam::000000000000:role/${'Role_'.repeat(12)}`,
+    });
+
+    // Assert
+    const name = /--name (\S+) --type data/.exec(commands.at(-1)?.command ?? '')?.[1];
+    expect(name).toMatch(/^[a-z][a-z0-9-]{2,31}$/);
+  });
 });

@@ -19,12 +19,14 @@ import {
   UntagResourceCommand,
   UpdateKnowledgeBaseCommand,
 } from '@aws-sdk/client-bedrock-agent';
+import { HeadBucketCommand, NotFound, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestBedrockContext, withApiErrors } from '../bedrock-test-context.js';
 import { createKnowledgeBasesRoutes } from './routes.js';
 
 const agentMock = mockClient(BedrockAgentClient);
+const s3Mock = mockClient(S3Client);
 const routes = withApiErrors(createKnowledgeBasesRoutes(createTestBedrockContext()));
 
 const KB_ID = 'KB12345678';
@@ -120,6 +122,8 @@ function notFound(message: string) {
 
 beforeEach(() => {
   agentMock.reset();
+  s3Mock.reset();
+  s3Mock.on(HeadBucketCommand).resolves({});
 });
 
 describe('Bedrock knowledge bases routes', () => {
@@ -248,6 +252,7 @@ describe('Bedrock knowledge bases routes', () => {
         description: 'Docs',
         roleArn: ROLE_ARN,
         tags: { team: 'docs' },
+        dataSourceS3Uri: 's3://lc-docs/docs/',
       });
 
       // Assert
@@ -278,6 +283,38 @@ describe('Bedrock knowledge bases routes', () => {
         tags: { team: 'docs' },
       });
     });
+
+    it.each([
+      { type: 'MANAGED' },
+      {
+        type: 'VECTOR',
+        embeddingModelArn: 'arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v1',
+        vectorStore: { method: 'QUICK_CREATE', dimension: 1536 },
+      },
+    ])(
+      'should create nothing when the bucket of the first data source does not exist ($type)',
+      async (settings) => {
+        // Arrange
+        s3Mock
+          .on(HeadBucketCommand, { Bucket: 'lc-dosc' })
+          .rejects(new NotFound({ message: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+
+        // Act
+        const response = await callRoute(routes, '/knowledge-bases', 'POST', {
+          ...settings,
+          name: 'lc-kb',
+          roleArn: ROLE_ARN,
+          dataSourceS3Uri: 's3://lc-dosc/docs/',
+        });
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 400,
+          body: { error: { code: 'NoSuchLocationBucket' } },
+        });
+        expect(agentMock.calls()).toHaveLength(0);
+      },
+    );
 
     it('should leave out an empty description and empty tags, which the emulator refuses', async () => {
       // Arrange
@@ -621,6 +658,29 @@ describe('Bedrock knowledge bases routes', () => {
         inclusionPrefixes: undefined,
       });
       expect(input?.dataDeletionPolicy).toBe('RETAIN');
+    });
+
+    it('should refuse a bucket that does not exist', async () => {
+      // Arrange
+      s3Mock
+        .on(HeadBucketCommand, { Bucket: 'lc-dosc' })
+        .rejects(new NotFound({ message: 'NotFound', $metadata: { httpStatusCode: 404 } }));
+
+      // Act
+      const response = await callRoute(routes, `/knowledge-bases/${KB_ID}/data-sources`, 'POST', {
+        type: 'S3',
+        name: 'lc-kb-data-source',
+        s3Uri: 's3://lc-dosc/docs/',
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 400,
+        body: {
+          error: { code: 'NoSuchLocationBucket', message: 'The bucket lc-dosc does not exist.' },
+        },
+      });
+      expect(agentMock.commandCalls(CreateDataSourceCommand)).toHaveLength(0);
     });
 
     it('should refuse a source that is not an S3 URI', async () => {

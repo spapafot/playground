@@ -10,6 +10,7 @@ import {
   renderApp,
 } from '../../../test/test-utils';
 import {
+  CLOCK_TOOL,
   emptyPrompt,
   KMS_KEY_ARN,
   prompt,
@@ -17,6 +18,7 @@ import {
   PROMPT_PATH,
   PROMPTS_API,
   promptSummary,
+  WEATHER_TOOL,
 } from './prompt-test-data';
 
 const LIST_PATH = '/bedrock/prompt-management';
@@ -152,6 +154,30 @@ describe('Prompt Management pages', () => {
     );
     expect(await screen.findByText('team')).toBeInTheDocument();
     expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('should show the tools of the draft, the choice among them and what is cached', async () => {
+    // Arrange
+    const toolConfiguration = {
+      tools: [WEATHER_TOOL, CLOCK_TOOL],
+      toolChoice: { type: 'tool' as const, name: 'clock' },
+    };
+    mockDetails({
+      [`GET ${PROMPT_API}`]: { body: { prompt: prompt({ toolConfiguration, caching: 'TOOLS' }) } },
+    });
+
+    // Act
+    renderApp(PROMPT_PATH);
+
+    // Assert
+    expect(await screen.findByText('get_weather, clock')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tool definitions')).toHaveTextContent('The weather in a city');
+    expect(screen.getByText('Tool choice').closest('dt')?.nextElementSibling).toHaveTextContent(
+      'clock',
+    );
+    expect(screen.getByText('Prompt caching').closest('dt')?.nextElementSibling).toHaveTextContent(
+      'Tools',
+    );
   });
 
   it('should send only the description when only that was edited', async () => {

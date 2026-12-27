@@ -329,6 +329,33 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
   );
 
   it(
+    'should take the 11 MB of documents that the form allows for one request',
+    async () => {
+      // Arrange
+      const { id } = await createVectorKnowledgeBase(uniqueName(NAME_PREFIX));
+      const path = `/api/bedrock/knowledge-bases/${id}/data-sources`;
+      const added = await poll(
+        async () => send(path, 'POST', { type: 'CUSTOM', name: 'large' }),
+        ({ status }) => status === 201,
+      );
+      const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
+      const documents = [5, 5, 1].map((megabytes, index) => ({
+        source: 'FILE',
+        id: `large-${index}`,
+        mimeType: 'text/csv',
+        contentBase64: Buffer.alloc(megabytes * 1024 * 1024, 'a').toString('base64'),
+      }));
+
+      // Act
+      const accepted = await send(`${path}/${dataSource.id}/documents`, 'POST', { documents });
+
+      // Assert
+      expect(accepted.status).toBe(201);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should add and delete a single file of an Amazon S3 data source',
     async () => {
       // Arrange
@@ -455,6 +482,88 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
             },
           },
         },
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
+
+describeLive('The bucket of a Bedrock data source against the emulator', () => {
+  it.each([
+    { type: 'MANAGED' },
+    {
+      type: 'VECTOR',
+      embeddingModelArn: MODEL_ARN,
+      vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+    },
+  ])(
+    'should refuse one that does not exist and count a sync without files ($type)',
+    async (settings) => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      await createBucket(name);
+      const roleArn = await createRole(`${name}-role`);
+      const missing = `s3://${name}-gone/docs/`;
+      const knowledgeBase = { ...settings, name, roleArn };
+      const storesBefore = await vectorBucketNames();
+
+      // Act
+      const refusedCreate = await send('/api/bedrock/knowledge-bases', 'POST', {
+        ...knowledgeBase,
+        dataSourceS3Uri: missing,
+      });
+      const storesAfter = await vectorBucketNames();
+      const created = await send('/api/bedrock/knowledge-bases', 'POST', {
+        ...knowledgeBase,
+        dataSourceS3Uri: `s3://${name}/docs/`,
+      });
+      const { knowledgeBase: stored } = (await created.json()) as {
+        knowledgeBase: KnowledgeBaseDto;
+      };
+      deleteWithStore(stored);
+      const { dataSource } = await syncDocuments(stored.id, name);
+      const sourcesPath = `/api/bedrock/knowledge-bases/${stored.id}/data-sources`;
+      const path = `${sourcesPath}/${dataSource.id}`;
+      const refusedAdd = await send(sourcesPath, 'POST', {
+        type: 'S3',
+        name: 'more',
+        s3Uri: missing,
+      });
+      const refusedEdit = await send(path, 'PATCH', {
+        s3Uri: missing,
+        loaded: { s3Uri: dataSource.s3Uri },
+      });
+      const afterRefusal = await readJson<{ dataSource: DataSourceDto }>(path);
+      const moved = await send(path, 'PATCH', {
+        s3Uri: `s3://${name}/none/`,
+        loaded: { s3Uri: dataSource.s3Uri },
+      });
+      await poll(
+        async () => (await send(`${path}/ingestion-jobs`, 'POST', {})).status,
+        (status) => status === 201,
+      );
+      const { ingestionJobs } = await poll(
+        () => readJson<{ ingestionJobs: IngestionJobDto[] }>(`${path}/ingestion-jobs`),
+        (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
+      );
+
+      // Assert
+      for (const refused of [refusedCreate, refusedAdd, refusedEdit]) {
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toMatchObject({
+          error: {
+            code: 'NoSuchLocationBucket',
+            message: `The bucket ${name}-gone does not exist.`,
+          },
+        });
+      }
+      expect(storesAfter).toEqual(storesBefore);
+      expect(created.status).toBe(201);
+      expect(afterRefusal.dataSource.s3Uri).toBe(`s3://${name}/docs/`);
+      expect(moved.status).toBe(200);
+      expect(ingestionJobs[0]).toMatchObject({
+        status: 'COMPLETE',
+        statistics: { documentsScanned: 0, documentsDeleted: 1, documentsFailed: 0 },
       });
     },
     TEST_TIMEOUT_MS,

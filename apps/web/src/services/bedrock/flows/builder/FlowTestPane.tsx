@@ -10,6 +10,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import type { Flow, FlowRun, FlowTraceStep, FlowValue } from '../flow-types';
 import { INPUT_NODE_TYPE } from './node-types';
@@ -123,15 +124,17 @@ export function FlowTestPane({ flow, hasChanges, test }: FlowTestPaneProps) {
         <Header
           variant="h2"
           actions={
-            <Button
-              formAction="none"
-              loading={run.isPending}
-              disabled={notReadyText !== undefined}
-              disabledReason={notReadyText}
-              onClick={runFlow}
-            >
-              Run
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                formAction="none"
+                loading={run.isPending}
+                disabled={notReadyText !== undefined}
+                disabledReason={notReadyText}
+                onClick={runFlow}
+              >
+                Run
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Test flow

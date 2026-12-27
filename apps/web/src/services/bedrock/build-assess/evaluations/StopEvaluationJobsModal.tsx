@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStopEvaluationJob } from '../build-assess-queries';
 
@@ -68,9 +69,11 @@ export function StopEvaluationJobsModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isStopping} onClick={() => void confirm()}>
-              Stop
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isStopping} onClick={() => void confirm()}>
+                Stop
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

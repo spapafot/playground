@@ -10,11 +10,11 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../../../api/client';
 import { DialogError } from '../../../../../components/DialogError';
+import { DoubleClickGuard } from '../../../../../components/DoubleClickGuard';
 import { dialogFailure } from '../../../../../components/dialog-failure';
 import { LoadingState } from '../../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../../shell/notifications';
-import { useClickPause } from '../../../components/use-click-pause';
 import { isBuildRunning, testResultLabel } from '../../safeguards-format';
 import { useBuildResults, useBuildWorkflow, usePolicyDefinition } from '../../safeguards-queries';
 import type { BuildResults, BuildWorkflow, PolicyScenario } from '../../safeguards-types';
@@ -129,8 +129,6 @@ export function GenerateScenariosModal({
     (candidate) => !tests.some((test) => test.output === scenarioText(candidate)),
   );
   const scenario = unsaved[position % Math.max(unsaved.length, 1)];
-  // The next scenario takes the place of the saved one, under the same buttons
-  const isPaused = useClickPause(scenario?.expression);
   const { data: definition } = usePolicyDefinition(policyId);
   const built = results.data?.definition;
   const isOutdated = Boolean(built && definition && !isSameDefinition(built, definition));
@@ -171,23 +169,24 @@ export function GenerateScenariosModal({
                 Regenerate scenario
               </Button>
             )}
+            {/* The next scenario takes the place of the saved one, under the same buttons */}
             {scenario && (
-              <Button
-                disabled={isPaused}
-                loading={createTest.isPending}
-                onClick={() => save(scenario)}
-              >
-                Save and add another
-              </Button>
+              <DoubleClickGuard>
+                <Button loading={createTest.isPending} onClick={() => save(scenario)}>
+                  Save and add another
+                </Button>
+              </DoubleClickGuard>
             )}
             {scenario && (
-              <Button
-                variant="primary"
-                disabled={createTest.isPending || isPaused}
-                onClick={() => save(scenario, onDismiss)}
-              >
-                Save and close
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={createTest.isPending}
+                  onClick={() => save(scenario, onDismiss)}
+                >
+                  Save and close
+                </Button>
+              </DoubleClickGuard>
             )}
           </SpaceBetween>
         </Box>

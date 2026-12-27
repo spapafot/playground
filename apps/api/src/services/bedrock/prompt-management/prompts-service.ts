@@ -9,6 +9,7 @@ import {
   ListPromptsCommand,
   type PromptModelInferenceConfiguration,
   type PromptSummary,
+  type PromptTemplateConfiguration,
   type PromptVariant,
   UpdatePromptCommand,
 } from '@aws-sdk/client-bedrock-agent';
@@ -20,6 +21,11 @@ import {
   type SaveTagsInput,
   type TagMap,
 } from '../shared/bedrock-tags.js';
+import {
+  type PromptCaching,
+  type ToolConfigurationInput,
+  toToolConfigurationDto,
+} from '../shared/tool-configuration.js';
 import type {
   CreatePromptInput,
   PromptSettingsInput,
@@ -27,6 +33,8 @@ import type {
 } from './prompt-schemas.js';
 import {
   editedTemplate,
+  missingCachedPart,
+  promptCaching,
   promptValidationError,
   type PromptTemplateDto,
   toPromptTemplateDto,
@@ -66,7 +74,9 @@ export interface PromptDto extends PromptSummaryDto {
   maxTokens: number | null;
   stopSequences: string[];
   additionalModelRequestFields: JsonObject | null;
-  toolNames: string[];
+  toolConfiguration: ToolConfigurationInput;
+  /** The last part of the prompt that is cached; the parts before it are cached too. */
+  caching: PromptCaching;
 }
 
 function roundedOrNull(value: number | undefined): number | null {
@@ -96,7 +106,6 @@ function toJsonObject(value: unknown): JsonObject | null {
 export function toPromptDto(prompt: GetPromptResponse): PromptDto {
   const variant = prompt.variants?.[0];
   const inference = variant?.inferenceConfiguration?.text;
-  const tools = variant?.templateConfiguration?.chat?.toolConfiguration?.tools ?? [];
   return {
     ...toPromptSummaryDto(prompt),
     kmsKeyArn: prompt.customerEncryptionKeyArn ?? null,
@@ -108,7 +117,10 @@ export function toPromptDto(prompt: GetPromptResponse): PromptDto {
     maxTokens: inference?.maxTokens ?? null,
     stopSequences: inference?.stopSequences ?? [],
     additionalModelRequestFields: toJsonObject(variant?.additionalModelRequestFields),
-    toolNames: tools.flatMap((tool) => (tool.toolSpec?.name ? [tool.toolSpec.name] : [])),
+    toolConfiguration: toToolConfigurationDto(
+      variant?.templateConfiguration?.chat?.toolConfiguration,
+    ),
+    caching: promptCaching(variant?.templateConfiguration),
   };
 }
 
@@ -224,10 +236,16 @@ function editedVariant(
   stored: PromptVariant | undefined,
   current: PromptSettings,
 ): PromptVariant | undefined {
-  const templateConfiguration = input.template
-    ? editedTemplate(input.template, stored?.templateConfiguration)
+  const isTemplateEdited = [input.template, input.toolConfiguration, input.caching].some(
+    (part) => part !== undefined,
+  );
+  const templateConfiguration = isTemplateEdited
+    ? editedTemplate(input, stored?.templateConfiguration)
     : stored?.templateConfiguration;
   if (!templateConfiguration) return undefined;
+  if (isTemplateEdited) {
+    assertCacheable(input, promptCaching(stored?.templateConfiguration), templateConfiguration);
+  }
   return {
     ...stored,
     ...(input.settings && withSettings(stored, input.settings, current)),
@@ -249,9 +267,28 @@ function assertNotChangedElsewhere(desired: unknown, loaded: unknown, current: u
 }
 
 /**
+ * A cache point needs something in front of it. The form checks what it shows, so when it sends
+ * only one of the two, the other one was changed elsewhere.
+ */
+function assertCacheable(
+  input: UpdatePromptInput,
+  storedCaching: PromptCaching,
+  template: PromptTemplateConfiguration,
+): void {
+  const missingPart = missingCachedPart(input.caching ?? storedCaching, template);
+  if (!missingPart) return;
+  const editedPart = missingPart === 'tools' ? input.toolConfiguration : input.template;
+  const isOneOfTwoSent = (input.caching === undefined) !== (editedPart === undefined);
+  if (input.loaded && isOneOfTwoSent) throw changedSinceOpenedError(PROMPT_SUBJECT);
+  throw promptValidationError(
+    `The prompt has no ${missingPart} to cache. Choose another option for prompt caching.`,
+  );
+}
+
+/**
  * UpdatePrompt replaces the draft and drops what a request leaves out, so the draft is read first
- * and goes back with the changes. The messages are one value, and the settings are one with the
- * model that they were chosen for.
+ * and goes back with the changes. The messages are one value, the settings are one with the model
+ * that they were chosen for, and the tools are one with the choice among them.
  */
 export async function updatePrompt(
   context: BedrockContext,
@@ -267,10 +304,18 @@ export async function updatePrompt(
     toTemplateInput(current.template),
   );
   assertNotChangedElsewhere(input.settings, input.loaded?.settings, settings);
+  assertNotChangedElsewhere(
+    input.toolConfiguration,
+    input.loaded?.toolConfiguration,
+    current.toolConfiguration,
+  );
+  assertNotChangedElsewhere(input.caching, input.loaded?.caching, current.caching);
   const [storedVariant, ...otherVariants] = stored.variants ?? [];
   const variant = editedVariant(input, storedVariant, settings);
-  if (!variant && input.settings) {
-    throw promptValidationError('Enter a user message. A prompt without one keeps no settings.');
+  if (!variant && (input.settings ?? input.toolConfiguration ?? input.caching)) {
+    throw promptValidationError(
+      'Enter a user message. A prompt without one keeps no settings or tools.',
+    );
   }
   return toPromptDto(
     await context.agent().send(

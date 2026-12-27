@@ -28,6 +28,7 @@ import {
   type SaveTagsInput,
   type TagMap,
 } from '../shared/bedrock-tags.js';
+import { assertLocationBucket } from '../shared/location-bucket.js';
 import {
   type ChunkingSettings,
   type ParsingSettings,
@@ -147,9 +148,16 @@ export interface CreateManagedKnowledgeBaseInput {
   tags?: Record<string, string>;
 }
 
-export type CreateKnowledgeBaseInput =
+export type CreateKnowledgeBaseInput = {
+  /**
+   * The location of the data source that the form adds next. Nothing is created when its bucket
+   * does not exist.
+   */
+  dataSourceS3Uri?: string;
+} & (
   | ({ type: 'MANAGED' } & CreateManagedKnowledgeBaseInput)
-  | ({ type: 'VECTOR' } & CreateVectorKnowledgeBaseInput);
+  | ({ type: 'VECTOR' } & CreateVectorKnowledgeBaseInput)
+);
 
 export interface UpdateKnowledgeBaseInput {
   name?: string;
@@ -454,6 +462,7 @@ export async function createKnowledgeBase(
   context: BedrockContext,
   input: CreateKnowledgeBaseInput,
 ): Promise<KnowledgeBaseDto> {
+  if (input.dataSourceS3Uri) await assertLocationBucket(context, input.dataSourceS3Uri);
   return toKnowledgeBaseDto(
     input.type === 'VECTOR'
       ? await createVectorKnowledgeBase(context, input)
@@ -589,6 +598,7 @@ export async function createDataSource(
   knowledgeBaseId: string,
   input: CreateDataSourceInput,
 ): Promise<DataSourceDto> {
+  if (input.type === 'S3') await assertLocationBucket(context, input.s3Uri);
   const response = await context.agent().send(
     new CreateDataSourceCommand({
       knowledgeBaseId,

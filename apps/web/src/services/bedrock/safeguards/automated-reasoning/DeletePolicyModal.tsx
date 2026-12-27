@@ -11,8 +11,8 @@ interface DeletePolicyModalProps {
 }
 
 /**
- * Built without a capture. Deletes with force; the emulator refuses a policy that a guardrail
- * uses, and the flash bar shows its message.
+ * Built without a capture. The API refuses a policy that a guardrail uses, and the flash bar shows
+ * which guardrails those are.
  */
 export function DeletePolicyModal({ policy, onDismiss, onDeleted }: DeletePolicyModalProps) {
   const { notify } = useNotifications();

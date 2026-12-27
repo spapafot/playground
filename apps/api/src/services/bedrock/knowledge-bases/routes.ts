@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
-import { collectionArnSchema } from '../shared/collection-arn.js';
+import { newCollectionArnSchema } from '../shared/collection-arn.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
 import { updateDataSource } from './data-source-update.js';
@@ -59,7 +59,15 @@ const roleArn = z
   .max(MAX_ROLE_ARN_LENGTH)
   .regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 
-const newKnowledgeBase = { name: resourceName, description, roleArn, tags: tagsSchema.optional() };
+const s3Uri = z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/');
+
+const newKnowledgeBase = {
+  name: resourceName,
+  description,
+  roleArn,
+  tags: tagsSchema.optional(),
+  dataSourceS3Uri: s3Uri.optional(),
+};
 const vectorDimension = z.number().int().min(1).max(MAX_VECTOR_DIMENSION);
 
 const openSearchName = z.string().trim().min(1).max(MAX_OPENSEARCH_NAME_LENGTH);
@@ -76,7 +84,7 @@ const vectorStoreSchema = z.discriminatedUnion('method', [
   }),
   z.object({
     method: z.literal('OPENSEARCH_SERVERLESS'),
-    collectionArn: collectionArnSchema,
+    collectionArn: newCollectionArnSchema,
     indexName: openSearchName,
     vectorField: openSearchName,
     textField: openSearchName,
@@ -99,7 +107,6 @@ const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
 const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
 const dataDeletionPolicy = z.enum(['DELETE', 'RETAIN']).optional();
-const s3Uri = z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/');
 
 const newDataSource = {
   name: resourceName,

@@ -131,7 +131,7 @@ describe('PoliciesListPage', () => {
       [POLICIES_API]: { body: { policies: [policySummary()] } },
       [`DELETE ${DELETE_API}`]: {
         status: 409,
-        body: errorBody('ResourceInUseException', 'is referenced by guardrail abc123def456'),
+        body: errorBody('PolicyInUse', 'Nothing was deleted, because guardrails use the policy.'),
       },
     });
     renderApp(LIST_PATH);
@@ -145,6 +145,8 @@ describe('PoliciesListPage', () => {
 
     // Assert
     expect(await screen.findByText('Failed to delete policy')).toBeInTheDocument();
-    expect(screen.getByText('is referenced by guardrail abc123def456')).toBeInTheDocument();
+    expect(
+      screen.getByText('Nothing was deleted, because guardrails use the policy.'),
+    ).toBeInTheDocument();
   });
 });

@@ -20,6 +20,9 @@ interface CommandStep {
 export const EXAMPLE_COLLECTION_NAME = 'my-collection';
 const COLLECTION_ID_PLACEHOLDER = 'COLLECTION_ID';
 const DEFAULT_DIMENSION = 1024;
+/** Of OpenSearch Serverless, for the name of a policy: 32 characters in all. */
+const POLICY_COLLECTION_LENGTH = 12;
+const POLICY_ROLE_LENGTH = 16;
 /** The emulator writes these next to its CA certificate. */
 const CONFIG_FILE_NAME = 'config';
 const CREDENTIALS_FILE_NAME = 'emulator_credentials';
@@ -48,6 +51,21 @@ function environmentCommand(health: OpenSearchCommandInput['health']): string {
     ...(endpoint ? [`export AWS_ENDPOINT_URL=${endpoint}`] : []),
     `export AWS_REGION=${region}`,
   ].join('\n');
+}
+
+function toPolicyNamePart(text: string): string {
+  return text.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
+}
+
+/**
+ * One name for each collection and role. A collection can have several data access policies, so a
+ * second Knowledge Base with another role gets its own.
+ */
+function accessPolicyName(collectionId: string, roleArn: string): string {
+  const roleName = LAST_PATH_PART.exec(roleArn)?.[0] ?? 'role';
+  const collection = toPolicyNamePart(collectionId).slice(0, POLICY_COLLECTION_LENGTH);
+  // The end of a role name is what tells the suggested names apart
+  return `kb-${collection}-${toPolicyNamePart(roleName).slice(-POLICY_ROLE_LENGTH)}`;
 }
 
 function indexSchema(store: OpenSearchStoreDraft, dimension: number | null) {
@@ -110,7 +128,7 @@ export function openSearchCommands({
     },
     {
       title: 'Create the data access policy for the service role',
-      command: `aws opensearchserverless create-access-policy --name ${EXAMPLE_COLLECTION_NAME} --type data --policy ${quotedJson(accessPolicy)}`,
+      command: `aws opensearchserverless create-access-policy --name ${accessPolicyName(collectionId, roleArn)} --type data --policy ${quotedJson(accessPolicy)}`,
     },
   ];
 }

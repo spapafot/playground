@@ -1,7 +1,7 @@
 // Browser smoke test for Bedrock Prompt Management: create a prompt, write it in the prompt builder,
-// run it, save the draft, create a version, edit the overview and the tags, delete the version and the
-// prompt. Needs the API, the web dev server and the emulator running. Everything it creates is deleted
-// at the end.
+// run it, save the draft, create a version, give the draft a tool and prompt caching, edit the
+// overview and the tags, delete the version and the prompt. Needs the API, the web dev server and the
+// emulator running. Everything it creates is deleted at the end.
 // Usage: node scripts/smoke/bedrock-prompt-management.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -181,6 +181,42 @@ async function buildPrompt(page) {
   }
 }
 
+async function configureTools(page) {
+  log('Prompt builder: a tool, prompt caching and a tool call');
+  await page.getByRole('button', { name: 'Configure tools', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Configure tools' });
+  await dialog.getByRole('button', { name: 'Add tool', exact: true }).click();
+  const tool = dialog.getByRole('group', { name: 'Tool 1', exact: true });
+  await tool.getByRole('textbox', { name: 'Name', exact: true }).fill('get_weather');
+  await tool.getByRole('textbox', { name: /^Description/ }).fill('The weather in a city');
+  await dialog.getByRole('button', { name: /Tool choice/ }).click();
+  await page.getByRole('option', { name: /^get_weather/ }).click();
+  await screenshot(page, 'configure-tools');
+  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /Prompt caching/ }).click();
+  await page.getByRole('option', { name: /^Tools, system instructions, and messages/ }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByText('Tool call: get_weather').waitFor();
+  await page.getByText('Tokens written to cache').waitFor();
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  // Only a saved draft can become a version
+  await page
+    .getByRole('button', { name: 'Create version', exact: true, disabled: false })
+    .waitFor();
+  await screenshot(page, 'prompt-builder-tools');
+  const { prompt } = await api(`/bedrock/prompts/${promptId}`);
+  const { tools, toolChoice } = prompt.toolConfiguration;
+  if (
+    tools[0]?.name !== 'get_weather' ||
+    toolChoice.name !== 'get_weather' ||
+    prompt.caching !== 'MESSAGES' ||
+    prompt.template?.hasOtherContent
+  ) {
+    throw new Error(`Unexpected tools: ${JSON.stringify(prompt)}`);
+  }
+}
+
 async function managePrompt(page) {
   log('Prompt details: edit, tags, version page');
   await page.getByRole('button', { name: 'Exit' }).click();
@@ -234,6 +270,7 @@ async function run() {
     await warmUp(page);
     await createPrompt(page);
     await buildPrompt(page);
+    await configureTools(page);
     await managePrompt(page);
     await deletePrompt(page);
   } catch (error) {

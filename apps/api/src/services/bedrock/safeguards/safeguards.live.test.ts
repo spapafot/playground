@@ -456,7 +456,7 @@ async function runBuild(policyId: string, input: object): Promise<BuildWorkflowD
 
 describeLive('Bedrock Automated Reasoning policies against the emulator', () => {
   it(
-    'should create a policy from a document, build it, rename it and delete it',
+    'should create a policy from a document, build it twice at most, rename it and delete it',
     async () => {
       // Arrange
       const name = uniqueName(NAME_PREFIX);
@@ -477,17 +477,21 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         { type: 'INGEST_CONTENT', document },
       );
       const { buildWorkflow } = (await buildResponse.json()) as { buildWorkflow: BuildWorkflowDto };
-      const secondBuild = await sendJson(`${POLICIES_API}/${created.id}/build-workflows`, 'POST', {
-        type: 'IMPORT_POLICY',
-      });
+      const buildsApi = `${POLICIES_API}/${created.id}/build-workflows`;
+      const importPolicy = () => sendJson(buildsApi, 'POST', { type: 'IMPORT_POLICY' });
+      const secondBuild = await importPolicy();
       const builds = await poll(
-        () =>
-          readJson<{ buildWorkflows: BuildWorkflowDto[] }>(
-            `${POLICIES_API}/${created.id}/build-workflows`,
-          ),
+        () => readJson<{ buildWorkflows: BuildWorkflowDto[] }>(buildsApi),
         ({ buildWorkflows }) =>
           buildWorkflows.every((workflow) => FINISHED_BUILD_STATUSES.has(workflow.status)),
       );
+      const thirdBuild = await importPolicy();
+      const thirdBuildError = await thirdBuild.json();
+      const [newestBuild] = builds.buildWorkflows;
+      await app.request(`${buildsApi}/${newestBuild?.id}?updatedAt=${newestBuild?.updatedAt}`, {
+        method: 'DELETE',
+      });
+      const buildAfterDelete = await importPolicy();
       const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
         `${POLICIES_API}/${created.id}/definition`,
       );
@@ -515,10 +519,14 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         documentContentType: 'txt',
         documentDescription: 'HR leave rules',
       });
-      expect(secondBuild.status).toBe(409);
+      expect(secondBuild.status).toBe(201);
       expect(builds.buildWorkflows).toEqual([
+        expect.objectContaining({ type: 'IMPORT_POLICY', status: 'COMPLETED' }),
         expect.objectContaining({ id: buildWorkflow.id, status: 'COMPLETED' }),
       ]);
+      expect(thirdBuild.status).toBe(409);
+      expect(thirdBuildError).toMatchObject({ error: { code: 'TooManyBuilds' } });
+      expect(buildAfterDelete.status).toBe(201);
       expect(definition).toMatchObject({ types: [], variables: [], rules: [] });
       expect(patch.status).toBe(200);
       // UpdateAutomatedReasoningPolicy cannot clear a description: a missing one is kept
@@ -569,19 +577,28 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const { versions } = await readJson<{ versions: PolicyDto[] }>(
         `${POLICIES_API}/${policy.id}/versions`,
       );
+      const guardrailName = uniqueName(NAME_PREFIX);
       const guardrail = await createGuardrail({
-        name: uniqueName(NAME_PREFIX),
+        name: guardrailName,
         blockedInputMessaging: 'Blocked.',
         blockedOutputsMessaging: 'Blocked.',
         automatedReasoning: { policyArns: [version.arn], confidenceThreshold: 0.8 },
       });
-      const inUse = await app.request(`${POLICIES_API}/${policy.id}?force=true`, {
-        method: 'DELETE',
+      const guardrailApi = `${GUARDRAILS_API}/${guardrail.id}`;
+      const deletePolicy = () =>
+        app.request(`${POLICIES_API}/${policy.id}?force=true`, { method: 'DELETE' });
+      const inUse = await deletePolicy();
+      const inUseError = await inUse.json();
+      const guardrailVersion = await sendJson(`${guardrailApi}/versions`, 'POST', {});
+      const draftChange = await sendJson(guardrailApi, 'PATCH', {
+        automatedReasoning: null,
+        loaded: { automatedReasoning: guardrail.automatedReasoning },
       });
-      await app.request(`${GUARDRAILS_API}/${guardrail.id}`, { method: 'DELETE' });
-      const deleted = await app.request(`${POLICIES_API}/${policy.id}?force=true`, {
-        method: 'DELETE',
-      });
+      const inUseByVersion = await deletePolicy();
+      const inUseByVersionError = await inUseByVersion.json();
+      const kept = await app.request(`${POLICIES_API}/${policy.id}`);
+      await app.request(guardrailApi, { method: 'DELETE' });
+      const deleted = await deletePolicy();
 
       // Assert
       expect(definition.rules).toEqual([
@@ -609,7 +626,18 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         policyArns: [version.arn],
         confidenceThreshold: 0.8,
       });
+      const usedBy = (revision: string) => ({
+        error: {
+          code: 'PolicyInUse',
+          message: expect.stringContaining(`use the policy: ${guardrailName} (${revision}).`),
+        },
+      });
       expect(inUse.status).toBe(409);
+      expect(inUseError).toEqual(usedBy('working draft'));
+      expect([guardrailVersion.status, draftChange.status]).toEqual([201, 200]);
+      expect(inUseByVersion.status).toBe(409);
+      expect(inUseByVersionError).toEqual(usedBy('version 1'));
+      expect(kept.status).toBe(200);
       expect(deleted.status).toBe(204);
     },
     TEST_TIMEOUT_MS,

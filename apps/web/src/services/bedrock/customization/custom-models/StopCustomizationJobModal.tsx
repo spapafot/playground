@@ -3,6 +3,7 @@ import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStopCustomizationJob } from '../customization-queries';
 
@@ -37,9 +38,11 @@ export function StopCustomizationJobModal({ job, onDismiss }: StopCustomizationJ
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={stopJob.isPending} onClick={stop}>
-              Stop job
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={stopJob.isPending} onClick={stop}>
+                Stop job
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

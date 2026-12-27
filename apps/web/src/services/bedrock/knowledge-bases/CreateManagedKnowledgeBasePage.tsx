@@ -18,6 +18,7 @@ import {
 import { TagsEditor } from '../../../components/TagsEditor';
 import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { validateBedrockTags } from '../components/bedrock-tags';
+import { refusedLocationError } from '../components/refused-location';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { DataSourceFields } from './DataSourceFields';
 import {
@@ -192,7 +193,9 @@ export function CreateManagedKnowledgeBasePage() {
             s3Uri={values.s3Uri}
             onS3UriChange={(s3Uri) => change({ s3Uri })}
             nameError={shown?.dataSourceName ?? null}
-            s3UriError={shown?.s3Uri ?? null}
+            s3UriError={
+              shown?.s3Uri ?? refusedLocationError(creation.refusedLocation, values.s3Uri) ?? null
+            }
           />
         </SpaceBetween>
       </Form>

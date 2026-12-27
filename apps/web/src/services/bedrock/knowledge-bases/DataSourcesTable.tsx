@@ -7,6 +7,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
@@ -170,13 +171,15 @@ export function DataSourcesTable({ knowledgeBaseId }: { knowledgeBaseId: string 
                 >
                   Edit
                 </Button>
-                <Button
-                  disabled={!selected || !canSync(selected, selected.latestIngestionJob)}
-                  loading={startSync.isPending}
-                  onClick={() => selected && sync(selected)}
-                >
-                  Sync
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    disabled={!selected || !canSync(selected, selected.latestIngestionJob)}
+                    loading={startSync.isPending}
+                    onClick={() => selected && sync(selected)}
+                  >
+                    Sync
+                  </Button>
+                </DoubleClickGuard>
                 <Button variant="primary" onClick={openAddForm}>
                   Add
                 </Button>

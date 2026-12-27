@@ -6,7 +6,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
 import { useModelName } from '../components/use-model-name';
-import { OTHER_CONTENT_TEXT, roleLabel } from './prompt-format';
+import {
+  cachingLabel,
+  OTHER_CONTENT_TEXT,
+  roleLabel,
+  toolChoiceLabel,
+  toolsText,
+} from './prompt-format';
 import type { Prompt } from './prompt-types';
 
 function listOrEmpty(values: readonly string[]): string {
@@ -17,6 +23,7 @@ function listOrEmpty(values: readonly string[]): string {
 export function PromptContent({ prompt }: { prompt: Prompt }) {
   const modelName = useModelName();
   const { template, additionalModelRequestFields } = prompt;
+  const { tools, toolChoice } = prompt.toolConfiguration;
   if (!template) {
     return <Box color="text-status-inactive">The draft has no message yet.</Box>;
   }
@@ -47,9 +54,20 @@ export function PromptContent({ prompt }: { prompt: Prompt }) {
           { label: 'Maximum length', value: prompt.maxTokens ?? EMPTY_VALUE },
           { label: 'Stop sequences', value: listOrEmpty(prompt.stopSequences) },
           { label: 'Variables', value: listOrEmpty(template.variables) },
-          { label: 'Tools', value: listOrEmpty(prompt.toolNames) },
+          { label: 'Tools', value: listOrEmpty(tools.map((tool) => tool.name)) },
+          {
+            label: 'Tool choice',
+            value: tools.length > 0 ? toolChoiceLabel(toolChoice) : EMPTY_VALUE,
+          },
+          { label: 'Prompt caching', value: cachingLabel(prompt.caching) },
         ]}
       />
+      {tools.length > 0 && (
+        <div>
+          <Box variant="awsui-key-label">Tool definitions</Box>
+          <JsonBlock text={toolsText(tools)} label="Tool definitions" />
+        </div>
+      )}
       {additionalModelRequestFields && (
         <div>
           <Box variant="awsui-key-label">Additional model request fields</Box>

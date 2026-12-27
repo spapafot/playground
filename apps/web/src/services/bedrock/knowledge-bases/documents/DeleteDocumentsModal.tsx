@@ -57,7 +57,7 @@ export function DeleteDocumentsModal({
     >
       Delete {label} from the Knowledge Base?{' '}
       {dataSourceType === 'S3'
-        ? 'The files stay in Amazon S3, and the next sync adds them again.'
+        ? 'The files stay in Amazon S3. The next sync adds those at the S3 URI of the data source again.'
         : "You can't undo this action."}
     </TypedConfirmationModal>
   );
