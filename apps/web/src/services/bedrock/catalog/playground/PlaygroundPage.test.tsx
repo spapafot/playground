@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -305,6 +305,25 @@ describe('PlaygroundPage', () => {
       expect(await screen.findByText('end_turn')).toBeInTheDocument();
       expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
       expect(replies).toHaveLength(1);
+    });
+
+    it('should run the next prompt at once when a reply has just ended', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const replies = mockPlayground();
+      renderApp(playgroundWith(CLAUDE));
+      const input = await screen.findByRole('textbox', { name: PROMPT_NAME });
+      await user.type(input, 'Hello');
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+      await screen.findByText('end_turn');
+
+      // Act
+      fireEvent.change(input, { target: { value: 'Go on' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+      // Assert
+      await waitFor(() => expect(screen.getAllByText('end_turn')).toHaveLength(2));
+      expect(replies).toHaveLength(2);
     });
 
     it('should keep a prompt that was stopped before any text came next to a new one', async () => {

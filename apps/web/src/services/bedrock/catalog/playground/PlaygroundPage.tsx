@@ -97,8 +97,8 @@ export function PlaygroundPage() {
   const [selectingChatId, setSelectingChatId] = useState<number | null>(null);
   const [isPromptExpanded, setPromptExpanded] = useState(false);
   const [prompt, setPrompt] = useState('');
-  // Run and Stop share one place. The button stays enabled, or it would lose the keyboard focus
-  const isClickPaused = useClickPause(isRunning);
+  // Stop takes the place of Run. It stays enabled in the pause, or it would lose the keyboard focus
+  const isStopPaused = useClickPause(isRunning);
 
   const requestedSelection = useMemo(
     () =>
@@ -199,7 +199,7 @@ export function PlaygroundPage() {
           <Button
             iconName="status-stopped"
             onClick={() => {
-              if (!isClickPaused) playground.stop();
+              if (!isStopPaused) playground.stop();
             }}
           >
             Stop
@@ -209,9 +209,7 @@ export function PlaygroundPage() {
             variant="primary"
             iconName="caret-right-filled"
             disabled={!isRunEnabled}
-            onClick={() => {
-              if (!isClickPaused) void run();
-            }}
+            onClick={() => void run()}
           >
             Run
           </Button>
