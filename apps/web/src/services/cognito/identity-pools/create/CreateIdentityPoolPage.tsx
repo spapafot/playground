@@ -1,8 +1,9 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../../components/FormWizard';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { DialogError } from '../../../../components/DialogError';
 import { InfoLink } from '../../../../components/InfoLink';
@@ -144,7 +145,7 @@ export function CreateIdentityPoolPage() {
   };
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps.map((step) => ({
         ...STEP_TEXTS[step],
         info: <InfoLink topic={STEP_TEXTS[step].title} />,
