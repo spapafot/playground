@@ -114,16 +114,17 @@ The model details page; the catalog's table view, empty states and cross-region 
 
 ## Left out
 
-| Item                                                                                                      | Reason                                                                    |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Overview: Quickstart, Model spotlight, API keys, Labs                                                     | Static or marketing content, or pages excluded in `bedrock.md` "Scope".   |
-| Overview: Imported models, Marketplace model deployments                                                  | Their pages are not built (`bedrock.md` "Scope").                         |
-| Overview: AgentCore                                                                                       | Playground has no AgentCore console yet.                                  |
-| Catalog: Bedrock Marketplace tab, "Submit use case details"                                               | No Marketplace in the emulator; console-only action.                      |
-| Catalog: Spotlight filter, "Recently released" sort, "New" badges, descriptions, logos, card actions menu | Console data the emulator's catalog does not return.                      |
-| Playground: Build, More options, Apply, saving                                                            | Out of scope for the task; the chat is enough to exercise a model id.     |
-| Playground: Attach File, "Enter text to optimize"                                                         | The Playground API sends text only to Converse; OptimizePrompt not built. |
-| Playground: Top K                                                                                         | Converse's inferenceConfig has no Top K.                                  |
+| Item                                                                                                      | Reason                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview: Quickstart, Model spotlight, API keys, Labs                                                     | Static or marketing content, or pages excluded in `bedrock.md` "Scope".                                                                            |
+| Overview: Imported models, Marketplace model deployments                                                  | Their pages are not built (`bedrock.md` "Scope").                                                                                                  |
+| Overview: AgentCore                                                                                       | Playground has no AgentCore console yet.                                                                                                           |
+| Catalog: Bedrock Marketplace tab, "Submit use case details"                                               | No Marketplace in the emulator; console-only action.                                                                                               |
+| Catalog: Spotlight filter, "Recently released" sort, "New" badges, descriptions, logos, card actions menu | Console data the emulator's catalog does not return.                                                                                               |
+| Playground: Build, More options, Apply, saving                                                            | Out of scope for the task; the chat is enough to exercise a model id.                                                                              |
+| Playground: Attach File                                                                                   | Converse accepts images and documents, but the emulator does not read them: the reply is the same, and their size does not change the token count. |
+| Playground: "Enter text to optimize"                                                                      | `OptimizePrompt` answers a fixed notice.                                                                                                           |
+| Playground: Top K                                                                                         | Converse's inferenceConfig has no Top K.                                                                                                           |
 
 ## Emulator behaviour
 
@@ -134,4 +135,5 @@ Probed against release 1.0.533 on 2026-11-20, beside the shared notes in `bedroc
 - Converse works for 85 of the 90 models with text output. It refuses the 4 legacy Cohere text models ("does not support the Converse API", 400) and `amazon.nova-micro-v1:0` on demand ("Invocation of model ID ... with on-demand throughput isn’t supported", 400; its `us.` system profile works). Embedding, image and video models refuse it too.
 - The reply is "No language model runs in this emulator. <model id> generated no text for this request. The request carried <n> message(s) and <n> input token(s)." cut to `maxTokens` (`stopReason` `max_tokens`) or at a stop sequence (`stop_sequence`). The text keeps the stop sequence at its end ("No language model runs in this emulator" for the stop sequence "emulator"), where AWS leaves it out. `metrics.latencyMs` is a few milliseconds.
 - ConverseStream (release 1.0.1341) sends the same reply in pieces of a few words, all within a few milliseconds, so "Stop" is hard to reach in time. A short reply comes in one piece. The legacy Cohere text models answer 400 "The model is unsupported for streaming."
+- Converse and ConverseStream take images, documents and videos, also for models with text input only, more files than AWS allows, and files from S3 that do not exist. Only an image whose bytes are of another type is refused (400 "The detected file MIME type ... does not match the expected type ..."). The files appear in the invocation log.
 - CountTokens counts only for the 15 Anthropic models (and their system profiles); every other model answers 400 "The provided model doesn't support counting tokens." An empty text counts 0 tokens; a system prompt adds to the count.
