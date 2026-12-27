@@ -30,6 +30,25 @@ export function webAddressNameError(name: string): string | null {
     : null;
 }
 
+export interface NewWebAddressName {
+  /** "mysite", or "blog.mysite" for a child. */
+  name: string;
+  error: string | null;
+}
+
+/** The name of a new web address: a child is typed without its parent. */
+export function newWebAddressName(typedName: string, parentName?: string): NewWebAddressName {
+  const ownName = typedName.trim();
+  if (!parentName) return { name: ownName, error: webAddressNameError(ownName) };
+  const name = ownName && `${ownName}.${parentName}`;
+  return {
+    name,
+    error: ownName.includes('.')
+      ? 'Leave out the period: a child has one part.'
+      : webAddressNameError(name),
+  };
+}
+
 /** Why a web address can't be attached to a distribution; null when it can. */
 export function attachmentBlocker(distribution: DistributionSummary): string | null {
   if (distribution.webAddress) {

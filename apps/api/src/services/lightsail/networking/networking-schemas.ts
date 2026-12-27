@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { resourceNameSchema, tagsInputSchema } from '../lightsail-schemas.js';
+import { webAddressNameSchema } from '../web-addresses/web-address-name.js';
 
 const MAX_PORT = 65_535;
 // Playground's limits: AWS documents none for these
@@ -218,6 +219,8 @@ export const createDistributionSchema = z.object({
   cacheBehaviors: cacheBehaviorsSchema.default([]),
   bundleId: z.string().min(1),
   ipAddressType: z.enum(DISTRIBUTION_IP_ADDRESS_TYPES).optional(),
+  /** A new web address to attach to the distribution. */
+  webAddressName: webAddressNameSchema.optional(),
   tags: tagsInputSchema.default([]),
 });
 

@@ -294,7 +294,7 @@ async function distributionFlow(page) {
   log('Reset the cache');
 
   await openTab(page, 'Origin', page.getByRole('heading', { name: 'Current origin' }));
-  await openTab(page, 'Custom domains', page.getByRole('heading', { name: 'Custom domains' }));
+  await openTab(page, 'Domains', page.getByRole('heading', { name: 'Custom domains' }));
   await openTab(page, 'Change plan', page.getByRole('button', { name: 'Change plan' }));
 
   await openTab(page, 'General', page.getByRole('button', { name: 'Disable distribution' }));

@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Form from '@cloudscape-design/components/form';
@@ -23,6 +24,8 @@ import { resourceNameError } from '../../instances/create/create-instance-model'
 import { lightsailPaths } from '../../lightsail-paths';
 import { useDistributionPlans, useRegion } from '../../lightsail-queries';
 import type { DistributionPlan } from '../../lightsail-types';
+import { newWebAddressName } from '../../web-addresses/web-address-rules';
+import { WebAddressNameField } from '../../web-addresses/WebAddressNameField';
 import {
   CACHING_PRESETS,
   type CachingDraft,
@@ -80,6 +83,8 @@ export function CreateDistributionPage() {
   const [selectedBundleId, setSelectedBundleId] = useState<string | null>(null);
   const [ipAddressType, setIpAddressType] = useState<IpAddressType>('dualstack');
   const [editedName, setEditedName] = useState<string | null>(null);
+  const [hasWebAddress, setHasWebAddress] = useState(false);
+  const [typedWebAddress, setTypedWebAddress] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [isSubmitted, setSubmitted] = useState(false);
 
@@ -95,6 +100,7 @@ export function CreateDistributionPage() {
       : null);
   const originError = originDraftError(origin);
   const cachingErrors = cachingDraftErrors(caching);
+  const webAddress = newWebAddressName(typedWebAddress);
   const tagErrors = validateTags(tags);
 
   function choosePreset(id: CachingPresetId): void {
@@ -110,6 +116,7 @@ export function CreateDistributionPage() {
       originError ||
       !bundleId ||
       hasCachingErrors(cachingErrors) ||
+      (hasWebAddress && webAddress.error) ||
       tagErrors.some(Boolean)
     ) {
       return;
@@ -121,6 +128,7 @@ export function CreateDistributionPage() {
         ...toCachingInput(caching),
         bundleId,
         ipAddressType,
+        webAddressName: hasWebAddress ? webAddress.name : undefined,
         tags: toTagInputs(tags),
       },
       {
@@ -242,6 +250,24 @@ export function CreateDistributionPage() {
                 },
               ]}
             />
+          </Container>
+          <Container header={<Header variant="h2">Add-ons</Header>}>
+            <SpaceBetween size="m">
+              <Checkbox
+                checked={hasWebAddress}
+                onChange={({ detail }) => setHasWebAddress(detail.checked)}
+                description="A new name under amazonlightsail.com that leads to the distribution over HTTPS. You can also attach one later."
+              >
+                Add a web address
+              </Checkbox>
+              {hasWebAddress && (
+                <WebAddressNameField
+                  value={typedWebAddress}
+                  onChange={setTypedWebAddress}
+                  showError={isSubmitted}
+                />
+              )}
+            </SpaceBetween>
           </Container>
           <Container
             header={

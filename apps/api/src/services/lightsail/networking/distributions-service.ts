@@ -14,6 +14,7 @@ import {
   UpdateDistributionCommand,
 } from '@aws-sdk/client-lightsail';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -24,6 +25,7 @@ import {
   toTags,
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
+import { toWebAddress } from '../web-addresses/web-address-name.js';
 import type {
   CacheSettingsInput,
   CreateDistributionInput,
@@ -276,7 +278,10 @@ export async function getDistribution(
   return toDistributionSummary(await readDistribution(context, distributionName), context.region);
 }
 
-/** Created InProgress, Deployed within a second. A missing origin answers 404. */
+/**
+ * Created InProgress, Deployed within a second. A missing origin answers 404. A web address is
+ * created with the distribution, and a taken name refuses both.
+ */
 export async function createDistribution(
   context: LightsailContext,
   input: CreateDistributionInput,
@@ -292,6 +297,7 @@ export async function createDistribution(
       cacheBehaviors: input.cacheBehaviors.length > 0 ? input.cacheBehaviors : undefined,
       bundleId: input.bundleId,
       ipAddressType: input.ipAddressType,
+      subdomainName: input.webAddressName,
       tags: toSdkTags(input.tags),
     }),
   );
@@ -388,10 +394,28 @@ export async function updateDistributionBundle(
     .send(new UpdateDistributionBundleCommand({ distributionName, bundleId }));
 }
 
+/**
+ * AWS refuses these while a web address is attached. The emulator takes both: it leaves the web
+ * address attached to a deleted distribution, or gives the distribution custom domains as well.
+ */
+async function assertNoWebAddress(
+  context: LightsailContext,
+  distributionName: string,
+  action: string,
+): Promise<void> {
+  const { subdomain } = await readDistribution(context, distributionName);
+  if (!subdomain?.name) return;
+  throw new LightsailRequestError(
+    'OperationFailureException',
+    `The web address ${toWebAddress(subdomain.name)} is attached to ${distributionName}. Detach it before you ${action}.`,
+  );
+}
+
 export async function deleteDistribution(
   context: LightsailContext,
   distributionName: string,
 ): Promise<void> {
+  await assertNoWebAddress(context, distributionName, 'delete the distribution');
   await context.lightsail().send(new DeleteDistributionCommand({ distributionName }));
 }
 
@@ -426,6 +450,7 @@ export async function attachDistributionCertificate(
   distributionName: string,
   certificateName: string,
 ): Promise<void> {
+  await assertNoWebAddress(context, distributionName, 'attach a certificate');
   await context
     .lightsail()
     .send(new AttachCertificateToDistributionCommand({ distributionName, certificateName }));

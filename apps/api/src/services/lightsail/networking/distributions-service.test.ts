@@ -55,6 +55,7 @@ const deployedDistribution: LightsailDistribution = {
   cacheBehaviors: [{ path: '/api/*', behavior: 'dont-cache' }],
   ableToUpdateBundle: true,
   ipAddressType: 'dualstack',
+  subdomain: { name: 'mysite', state: 'Attached' },
   tags: [{ key: 'team', value: 'net' }],
 };
 
@@ -102,6 +103,7 @@ describe('distributions service', () => {
         certificateName: 'lc-ls-net-cdn-cert',
         alternativeDomainNames: ['cdn.example.com'],
         ipAddressType: 'dualstack',
+        webAddress: { name: 'mysite', state: 'Attached', errorDetails: null },
         tags: [{ key: 'team', value: 'net' }],
       });
     });
@@ -128,6 +130,7 @@ describe('distributions service', () => {
         cacheBehaviorSettings: null,
         cacheBehaviors: [],
         certificateName: null,
+        webAddress: null,
       });
     });
   });

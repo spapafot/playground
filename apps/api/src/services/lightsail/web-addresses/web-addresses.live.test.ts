@@ -93,6 +93,7 @@ describeLive('Lightsail web addresses against the emulator', () => {
     });
     const afterAttach = await waitForState(name, 'ATTACHED');
     const deleteWhileAttached = await send(`/web-addresses/${name}`, 'DELETE');
+    const deleteDistribution = await send(`/distributions/${first}`, 'DELETE');
     const loaded = { resourceArn: afterAttach?.attachedResource?.arn ?? null };
     const transferred = await send(`/web-addresses/${name}/transfer`, 'POST', {
       distributionName: second,
@@ -113,9 +114,12 @@ describeLive('Lightsail web addresses against the emulator', () => {
     expect([wasAvailable, attached.status, transferred.status]).toEqual([true, 204, 204]);
     expect(afterAttach?.attachedResource?.name).toBe(first);
     expect(afterTransfer?.attachedResource?.name).toBe(second);
-    expect([deleteWhileAttached.status, staleDetach.status, secondTransfer.status]).toEqual([
-      409, 409, 409,
-    ]);
+    expect([
+      deleteWhileAttached.status,
+      deleteDistribution.status,
+      staleDetach.status,
+      secondTransfer.status,
+    ]).toEqual([409, 409, 409, 409]);
     expect([detached.status, deleted.status]).toEqual([204, 204]);
     expect(afterDetach?.attachedResource).toBeNull();
     expect(await findWebAddress(name)).toBeUndefined();

@@ -198,6 +198,8 @@ export interface CreateDistributionInput extends CachingInput {
   origin: OriginInput;
   bundleId: string;
   ipAddressType: 'dualstack' | 'ipv4';
+  /** A new web address to attach to the distribution. */
+  webAddressName?: string;
   tags: LightsailTagInput[];
 }
 

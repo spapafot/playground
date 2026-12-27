@@ -16,13 +16,14 @@ import { ResourceStateIndicator } from '../../components/ResourceStateIndicator'
 import { ResourceTagsTab } from '../../components/ResourceTagsTab';
 import { lightsailPaths, TAB_SEARCH_PARAM } from '../../lightsail-paths';
 import { lightsailQueryKeys, useDistributionPlans } from '../../lightsail-queries';
+import { toWebAddress } from '../../web-addresses/web-address-rules';
 import { formatCacheBehavior } from '../distribution-cache-model';
 import { formatDistributionPlan, formatOriginType } from '../networking-format';
 import { useDeleteDistribution, useDistribution } from '../networking-queries';
 import type { DistributionSummary } from '../networking-types';
 import { CachingTab } from './CachingTab';
 import { ChangePlanTab } from './ChangePlanTab';
-import { CustomDomainsTab } from './CustomDomainsTab';
+import { DomainsTab } from './DomainsTab';
 import { GeneralTab } from './GeneralTab';
 import { OriginTab } from './OriginTab';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
@@ -55,6 +56,12 @@ function DistributionSummaryContainer({ distribution }: { distribution: Distribu
           },
           { label: 'Default domain', value: distribution.domainName ?? EMPTY_VALUE },
           {
+            label: 'Lightsail web address',
+            value: distribution.webAddress
+              ? toWebAddress(distribution.webAddress.name)
+              : EMPTY_VALUE,
+          },
+          {
             label: 'Origin',
             value: origin
               ? `${origin.name} (${formatOriginType(origin.resourceType)})`
@@ -73,7 +80,7 @@ function DistributionSummaryContainer({ distribution }: { distribution: Distribu
 
 /**
  * The distribution page (built without a capture): a summary, then the General, Origin,
- * Caching, Custom domains, Change plan, Tags and Delete tabs in ?tab=.
+ * Caching, Domains, Change plan, Tags and Delete tabs in ?tab=.
  */
 export function DistributionPage() {
   const { name = '' } = useParams();
@@ -115,7 +122,7 @@ export function DistributionPage() {
       { id: 'general', label: 'General', content: <GeneralTab distribution={data} /> },
       { id: 'origin', label: 'Origin', content: <OriginTab distribution={data} /> },
       { id: 'caching', label: 'Caching', content: <CachingTab distribution={data} /> },
-      { id: 'domains', label: 'Custom domains', content: <CustomDomainsTab distribution={data} /> },
+      { id: 'domains', label: 'Domains', content: <DomainsTab distribution={data} /> },
       { id: 'plan', label: 'Change plan', content: <ChangePlanTab distribution={data} /> },
       {
         id: 'tags',
@@ -136,6 +143,11 @@ export function DistributionPage() {
             resourceType="distribution"
             resourceName={data.name}
             description="Deleting the distribution stops it serving your content. Its origin and any attached certificate are kept."
+            blockedReason={
+              data.webAddress
+                ? `Detach the web address ${toWebAddress(data.webAddress.name)} before you delete the distribution.`
+                : null
+            }
             isDeleting={deleteDistribution.isPending}
             onDelete={confirmDelete}
           />

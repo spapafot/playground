@@ -12,9 +12,7 @@ import type { LightsailContext } from '../lightsail-context.js';
 import { toIso } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
 import { getDistribution } from '../networking/distributions-service.js';
-
-/** The API calls a web address a subdomain: "mysite" for mysite.amazonlightsail.com. */
-const WEB_ADDRESS_DOMAIN = 'amazonlightsail.com';
+import { toWebAddress } from './web-address-name.js';
 
 export interface WebAddressResource {
   arn: string | null;
@@ -42,10 +40,6 @@ export interface WebAddressSummary {
 export interface WebAddressAvailability {
   name: string;
   isAvailable: boolean;
-}
-
-export function toWebAddress(name: string): string {
-  return `${name}.${WEB_ADDRESS_DOMAIN}`;
 }
 
 function parentNameOf(name: string): string | null {

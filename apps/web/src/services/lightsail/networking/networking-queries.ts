@@ -19,6 +19,12 @@ import type {
 
 const TRANSITIONAL_LOAD_BALANCER_STATES = new Set(['provisioning']);
 const TRANSITIONAL_DISTRIBUTION_STATUSES = new Set(['InProgress']);
+const TRANSITIONAL_WEB_ADDRESS_STATES = new Set([
+  'Creating',
+  'Attaching',
+  'Detaching',
+  'Transferring',
+]);
 const TRANSITIONAL_CERTIFICATE_STATUSES = new Set(['PENDING_VALIDATION']);
 const TRANSITIONAL_CACHE_RESET_STATUSES = new Set(['InProgress']);
 
@@ -37,6 +43,13 @@ export function isLoadBalancerTransitional(state: string): boolean {
 /** True while a change deploys (the emulator settles it in about half a second). */
 export function isDistributionTransitional(status: string): boolean {
   return TRANSITIONAL_DISTRIBUTION_STATUSES.has(status);
+}
+
+function isDistributionChanging({ status, webAddress }: DistributionSummary): boolean {
+  return (
+    isDistributionTransitional(status) ||
+    TRANSITIONAL_WEB_ADDRESS_STATES.has(webAddress?.state ?? '')
+  );
 }
 
 /** Pass enabled false while the static IP is being deleted, so its page does not refetch a 404. */
@@ -185,7 +198,7 @@ export function useDistributions(): UseQueryResult<DistributionSummary[], ApiErr
     queryKey: lightsailQueryKeys.distributions,
     queryFn: networkingApi.listDistributions,
     refetchInterval: pollWhile((distributions: DistributionSummary[]) =>
-      distributions.some((distribution) => isDistributionTransitional(distribution.status)),
+      distributions.some(isDistributionChanging),
     ),
   });
 }
@@ -199,9 +212,7 @@ export function useDistribution(
     queryKey: lightsailQueryKeys.distribution(name),
     queryFn: () => networkingApi.getDistribution(name),
     enabled,
-    refetchInterval: pollWhile((distribution: DistributionSummary) =>
-      isDistributionTransitional(distribution.status),
-    ),
+    refetchInterval: pollWhile(isDistributionChanging),
   });
 }
 
@@ -225,7 +236,7 @@ export function useCreateDistribution(): UseMutationResult<
 > {
   return useLightsailMutation(
     networkingApi.createDistribution,
-    [lightsailQueryKeys.distributions],
+    [lightsailQueryKeys.distributions, lightsailQueryKeys.webAddresses],
     {
       changesCount: true,
     },
