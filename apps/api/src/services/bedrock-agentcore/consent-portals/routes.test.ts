@@ -119,6 +119,15 @@ describe('AgentCore consent portal routes', () => {
     ['a name with a dot', { name: 'lc.portal' }],
     ['no scopes', { identityProvider: { ...identityProvider, scopes: [] } }],
     ['a scope with a space', { identityProvider: { ...identityProvider, scopes: ['open id'] } }],
+    [
+      'an ARN with a space',
+      {
+        identityProvider: {
+          ...identityProvider,
+          credentialProviderArn: `${identityProvider.credentialProviderArn} two`,
+        },
+      },
+    ],
     ['an API key', { identityProvider: { ...identityProvider, credentialProviderArn: ROLE_ARN } }],
   ])('should refuse %s', async (_case, changes) => {
     const { status } = await callRoute(routes, PORTALS, 'POST', { ...newPortal, ...changes });

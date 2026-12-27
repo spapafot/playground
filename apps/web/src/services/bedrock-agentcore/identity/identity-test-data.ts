@@ -3,7 +3,6 @@ import type { ApiKey, WorkloadIdentity } from './identity-types';
 
 export const KEY_NAME = 'lc-search-key';
 export const IDENTITY_NAME = 'lc-ci-agent';
-export const KEY_UPDATED_AT = '2026-12-21T10:00:00.000Z';
 
 const API_BASE = '/api';
 const VAULT_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:token-vault/default';
@@ -20,10 +19,11 @@ export function createApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
     name: KEY_NAME,
     arn: `${VAULT_ARN}/apikeycredentialprovider/${KEY_NAME}`,
     createdAt: '2026-12-20T10:00:00.000Z',
-    updatedAt: KEY_UPDATED_AT,
+    updatedAt: '2026-12-21T10:00:00.000Z',
     secretArn: 'arn:aws:secretsmanager:us-east-1:000000000000:secret:lc-managed-secret',
     secretSource: 'MANAGED',
     secretJsonKey: null,
+    secretVersionId: 'version-1',
     ...overrides,
   };
 }

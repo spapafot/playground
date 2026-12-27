@@ -3,6 +3,8 @@ import { expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../../test/live-lambda.js';
 import {
+  createLiveLogGroup,
+  deleteLiveLogGroup,
   deleteLiveRole,
   liveControlClient,
   sendLive,
@@ -23,7 +25,12 @@ interface EvaluatorBody {
 }
 
 interface ConfigurationBody {
-  evaluationConfiguration: { id: string; status: string; updatedAt: string };
+  evaluationConfiguration: {
+    id: string;
+    status: string;
+    updatedAt: string;
+    outputLogGroupName: string;
+  };
 }
 
 async function createEvaluator(name: string): Promise<EvaluatorBody['evaluator']> {
@@ -140,6 +147,9 @@ describeLive('evaluation configurations', () => {
     // Arrange
     const roleName = uniqueName('lc-ac-evaluation');
     const evaluator = await createEvaluator(underscoreName('lc_ac_eval'));
+    // The service refuses the name of a log group that does not exist
+    const logGroupName = `/aws/${uniqueName('lc-ac-shop')}`;
+    await createLiveLogGroup(logGroupName);
     // The form keeps the last two, which it would refuse, when they are stored
     const filters = [
       { key: 'tokens', operator: 'GreaterThan', value: 100 },
@@ -147,11 +157,12 @@ describeLive('evaluation configurations', () => {
       { key: 'cost', operator: 'GreaterThan', value: 1e-7 },
     ];
     let path = '';
+    let resultsLogGroup = '';
     try {
       const { status, body } = await sendLive('/evaluation-configurations', 'POST', {
         name: underscoreName('lc_ac_live'),
         serviceNames: ['lc-shop.DEFAULT'],
-        logGroupNames: ['/aws/lc-shop'],
+        logGroupNames: [logGroupName],
         evaluatorIds: ['Builtin.Correctness', evaluator.id],
         samplingPercentage: 10,
         sessionTimeoutMinutes: 15,
@@ -159,8 +170,10 @@ describeLive('evaluation configurations', () => {
         roleArn: await createRole(roleName),
         isEnabled: true,
       });
-      expect(status).toBe(201);
-      path = `/evaluation-configurations/${(body as unknown as ConfigurationBody).evaluationConfiguration.id}`;
+      expect(status, JSON.stringify(body)).toBe(201);
+      const { evaluationConfiguration } = body as unknown as ConfigurationBody;
+      path = `/evaluation-configurations/${evaluationConfiguration.id}`;
+      resultsLogGroup = evaluationConfiguration.outputLogGroupName;
       const read = async () =>
         ((await sendLive(path)).body as unknown as ConfigurationBody).evaluationConfiguration;
       const isActive = ({ status: current }: { status: string }) => current === 'ACTIVE';
@@ -172,6 +185,9 @@ describeLive('evaluation configurations', () => {
       await waitFor(read, isActive);
       const refused = await sendLive(path, 'PATCH', { samplingPercentage: 30, loaded });
       const locked = await sendLive(`/evaluators/${evaluator.id}`);
+      const byPrefix = { logGroupNames: [], logGroupNamePrefixes: ['/aws/lc-ac'] };
+      const switched = await sendLive(path, 'PATCH', byPrefix);
+      const stored = await waitFor(read, isActive);
 
       // Assert
       expect(saved.body).toMatchObject({
@@ -181,6 +197,8 @@ describeLive('evaluation configurations', () => {
           filters,
         },
       });
+      expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+      expect(stored).toMatchObject({ ...byPrefix, serviceNames: ['lc-shop.DEFAULT'] });
       expect(refused.status).toBe(409);
       expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
       expect(locked.body).toMatchObject({ evaluator: { isLocked: true } });
@@ -188,6 +206,7 @@ describeLive('evaluation configurations', () => {
       if (path) expect((await sendLive(path, 'DELETE')).status).toBe(204);
       await sendLive(`/evaluators/${evaluator.id}`, 'DELETE');
       await deleteLiveRole(roleName);
+      for (const name of [logGroupName, resultsLogGroup]) await deleteLiveLogGroup(name);
     }
   });
 });

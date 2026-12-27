@@ -155,6 +155,42 @@ describe('update of a gateway target', () => {
     });
   });
 
+  describe('with the ARN of an API key as the OAuth client', () => {
+    const providerArn = `${ACCOUNT_ARN}:token-vault/default/apikeycredentialprovider/lc`;
+    const outboundAuth = { type: 'OAUTH', providerArn, scopes: ['read', 'write'] };
+
+    it('should refuse it when another one is stored', async () => {
+      storeTarget({ credentialProviderConfigurations: [OAUTH] });
+      const { status } = await callRoute(routes, TARGET_PATH, 'PATCH', {
+        outboundAuth,
+        loaded: { configuration: LAMBDA_DTO, outboundAuth: [OAUTH_DTO] },
+      });
+      expect(status).toBe(400);
+      expect(sentUpdate()).toBeUndefined();
+    });
+
+    it('should change the scopes when it is stored so', async () => {
+      const oauthCredentialProvider = {
+        ...OAUTH.credentialProvider.oauthCredentialProvider,
+        providerArn,
+      };
+      storeTarget({
+        credentialProviderConfigurations: [
+          { ...OAUTH, credentialProvider: { oauthCredentialProvider } },
+        ],
+      });
+      const { status } = await callRoute(routes, TARGET_PATH, 'PATCH', {
+        outboundAuth,
+        loaded: { configuration: LAMBDA_DTO, outboundAuth: [{ ...OAUTH_DTO, providerArn }] },
+      });
+      expect(status).toBe(200);
+      expect(
+        sentUpdate()?.credentialProviderConfigurations?.[0]?.credentialProvider
+          ?.oauthCredentialProvider,
+      ).toMatchObject({ providerArn, scopes: ['read', 'write'] });
+    });
+  });
+
   it('should name the gateway role for a target that gets no authorization', async () => {
     storeTarget({ credentialProviderConfigurations: [OAUTH] });
     await callRoute(routes, TARGET_PATH, 'PATCH', { outboundAuth: { type: 'NONE' } });

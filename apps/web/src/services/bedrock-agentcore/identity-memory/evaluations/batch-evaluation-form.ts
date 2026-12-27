@@ -1,9 +1,9 @@
+import { logGroupsError, type LogGroupValues, toLogGroupLists } from '../../components/log-groups';
 import { parseLines } from '../identity-memory-format';
 import type { StartBatchEvaluationInput } from '../identity-memory-types';
 
 // The emulator's rules (docs/screens/agentcore-identity-memory.md "Emulator behaviour")
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
-const LOG_GROUP_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 export const MAX_DESCRIPTION_LENGTH = 200;
 export const MAX_EVALUATORS = 10;
 
@@ -12,13 +12,11 @@ export const NAME_CONSTRAINT =
 export const EVALUATORS_CONSTRAINT = `Choose 1 to ${MAX_EVALUATORS} evaluators.`;
 export const ONE_PER_LINE = 'Enter one per line.';
 
-export interface BatchEvaluationFormValues {
+export interface BatchEvaluationFormValues extends LogGroupValues {
   name: string;
   description: string;
   evaluatorIds: string[];
   serviceNames: string;
-  logGroupNames: string;
-  logGroupNamePrefixes: string;
   sessionIds: string;
 }
 
@@ -29,16 +27,10 @@ export const EMPTY_BATCH_EVALUATION_FORM: BatchEvaluationFormValues = {
   description: '',
   evaluatorIds: [],
   serviceNames: '',
-  logGroupNames: '',
-  logGroupNamePrefixes: '',
+  logGroupChoice: 'NAMES',
+  logGroups: '',
   sessionIds: '',
 };
-
-function logGroupError(text: string): string | undefined {
-  return parseLines(text).every((name) => LOG_GROUP_PATTERN.test(name))
-    ? undefined
-    : 'Use letters, numbers and the characters . - _ / # in each name.';
-}
 
 export function validateBatchEvaluationForm(
   values: BatchEvaluationFormValues,
@@ -55,8 +47,7 @@ export function validateBatchEvaluationForm(
   if (parseLines(values.serviceNames).length === 0) {
     errors.serviceNames = 'Enter at least one service name.';
   }
-  errors.logGroupNames = logGroupError(values.logGroupNames);
-  errors.logGroupNamePrefixes = logGroupError(values.logGroupNamePrefixes);
+  errors.logGroups = logGroupsError(values.logGroups);
   return errors;
 }
 
@@ -67,21 +58,14 @@ export function hasBatchEvaluationFormErrors(errors: BatchEvaluationFormErrors):
 export function toStartBatchEvaluationInput(
   values: BatchEvaluationFormValues,
 ): StartBatchEvaluationInput {
-  const optionalList = (text: string) => {
-    const lines = parseLines(text);
-    return lines.length > 0 ? lines : undefined;
-  };
   const input: StartBatchEvaluationInput = {
     name: values.name,
     evaluatorIds: values.evaluatorIds,
     serviceNames: parseLines(values.serviceNames),
+    ...toLogGroupLists(values),
   };
   if (values.description) input.description = values.description;
-  const logGroupNames = optionalList(values.logGroupNames);
-  const logGroupNamePrefixes = optionalList(values.logGroupNamePrefixes);
-  const sessionIds = optionalList(values.sessionIds);
-  if (logGroupNames) input.logGroupNames = logGroupNames;
-  if (logGroupNamePrefixes) input.logGroupNamePrefixes = logGroupNamePrefixes;
-  if (sessionIds) input.sessionIds = sessionIds;
+  const sessionIds = parseLines(values.sessionIds);
+  if (sessionIds.length > 0) input.sessionIds = sessionIds;
   return input;
 }

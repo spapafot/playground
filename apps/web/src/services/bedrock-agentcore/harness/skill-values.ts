@@ -61,6 +61,10 @@ export function skillObjectsArn(uri: string): string {
   return `arn:aws:s3:::${path.includes('/') ? path : `${path}/`}*`;
 }
 
+export function skillBucketArn(uri: string): string {
+  return `arn:aws:s3:::${uri.replace(/^s3:\/\//, '').split('/')[0]}`;
+}
+
 export function skillLocation(skill: HarnessSkill): string {
   switch (skill.type) {
     case 'S3':

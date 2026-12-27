@@ -8,12 +8,14 @@ import {
   AB_TEST_ID,
   AB_TEST_NAME,
   BUNDLE_ARN,
+  BUNDLE_ID,
   createAbTest,
   EVALUATION_ARN,
   EVALUATION_ID,
   FORM_ROUTES,
   GATEWAY_ID,
   GATEWAY_NAME,
+  OLD_VERSION_ID,
   OPTIMIZATIONS_API,
   OTHER_EVALUATION_ARN,
   ROLE_ARN,
@@ -25,6 +27,13 @@ const PAGE = '/bedrock-agentcore/optimizations';
 const DETAILS_PAGE = `${PAGE}/ab-tests/${AB_TEST_ID}`;
 const PATCH_AB_TEST = `PATCH ${OPTIMIZATIONS_API.abTest}`;
 const LIMITATION = /splits no traffic between the variants and computes no results/;
+
+const BOTH = {
+  type: 'TARGET_AND_BUNDLE',
+  targetName: 'stable',
+  bundleArn: BUNDLE_ARN,
+  versionId: VERSION_ID,
+} as const;
 
 const button = (name: string) => screen.getByRole('button', { name });
 const traffic = () => screen.getByRole('textbox', { name: 'Traffic for the treatment (%)' });
@@ -113,7 +122,15 @@ describe('Create A/B test', () => {
       }),
     );
     await choose(user, /^Treatment configuration bundle/, 'lc_bundle');
-    await choose(user, /^Treatment bundle version/, VERSION_ID);
+    await user.click(screen.getByRole('button', { name: /^Treatment bundle version/ }));
+    const versions = await screen.findAllByRole('option');
+    expect(versions).toHaveLength(2);
+    expect(versions[0]).toHaveTextContent(
+      new RegExp(`${VERSION_ID} \\(latest\\).*2026.* - Shorter`),
+    );
+    expect(versions[1]).toHaveTextContent(new RegExp(`^${OLD_VERSION_ID}.*2026`));
+    expect(versions[1]).not.toHaveTextContent('(latest)');
+    await user.click(versions[0]!);
     await user.click(screen.getByRole('checkbox', { name: /^Use one evaluation/ }));
     await choose(user, /^Evaluation configuration of the control/, 'lc_live');
     await choose(user, /^Evaluation configuration of the treatment/, 'lc_other');
@@ -162,6 +179,27 @@ describe('Edit A/B test', () => {
     ]);
   });
 
+  it('should save another setting of a test whose service role was deleted', async () => {
+    const user = userEvent.setup();
+    const abTest = createAbTest();
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      '/api/bedrock-agentcore/service-roles': { body: { roles: [] } },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
+      [PATCH_AB_TEST]: { body: { abTest } },
+    });
+    await openForm();
+    expect(await screen.findByText('lc-optimizations (deleted)')).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Target path/ }), {
+      target: { value: '/new' },
+    });
+    await user.click(button('Save changes'));
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { targetPath: '/new', loaded: { targetPath: '/shop' } },
+    ]);
+  });
+
   it('should put the changes on top of what was saved elsewhere, and name what it replaces', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -198,6 +236,47 @@ describe('Edit A/B test', () => {
       { variants: { ...variants, treatmentPercentage: 50 }, loaded: { variants } },
       { variants: { ...newer, treatmentPercentage: 50 }, loaded: { variants: newer } },
     ]);
+  });
+
+  it('should send the bundle of a variant that has a target too when the traffic changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const variants = { ...createAbTest().variants, control: BOTH };
+    const fetchMock = mockAbTest(createAbTest({ variants }));
+    await openForm();
+    expect(await screen.findByRole('button', { name: /^Control target.*stable/ })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: /^Control configuration bundle.*lc_bundle/ }),
+    ).toBeVisible();
+
+    // Act
+    fireEvent.change(traffic(), { target: { value: '50' } });
+    await user.click(button('Save changes'));
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { variants: { ...variants, treatmentPercentage: 50 }, loaded: { variants } },
+    ]);
+  });
+
+  it('should offer a target with a bundle only for a variant that is stored so', async () => {
+    const user = userEvent.setup();
+    const { variants } = createAbTest();
+    const fetchMock = mockAbTest(createAbTest({ variants: { ...variants, control: BOTH } }));
+    await openForm();
+    const typesOf = (variant: string) =>
+      within(screen.getByRole('radiogroup', { name: `${variant} type` }));
+    expect(typesOf('Treatment').getAllByRole('radio')).toHaveLength(2);
+
+    // Another type and back again is no change
+    await user.click(typesOf('Control').getByRole('radio', { name: 'Configuration bundle' }));
+    await user.click(
+      typesOf('Control').getByRole('radio', { name: 'Gateway target and configuration bundle' }),
+    );
+    await user.click(button('Save changes'));
+    expect(await screen.findByRole('heading', { level: 1, name: AB_TEST_NAME })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([]);
   });
 
   it('should show a stored target and evaluation configuration that were deleted', async () => {
@@ -252,6 +331,45 @@ describe('A/B test details', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
       { executionStatus: 'RUNNING', loaded: { executionStatus: 'NOT_STARTED' } },
     ]);
+  });
+
+  it('should show the target and the bundle of a variant that has both', async () => {
+    const { variants } = createAbTest();
+    mockAbTest(createAbTest({ variants: { ...variants, control: BOTH } }));
+    renderApp(DETAILS_PAGE);
+    const row = within(await screen.findByRole('row', { name: /^Control/ }));
+    expect(row.getByText('Gateway target and configuration bundle')).toBeVisible();
+    expect(await row.findByRole('link', { name: 'stable' })).toBeVisible();
+    expect(row.getByRole('link', { name: `${BUNDLE_ID}, version ${VERSION_ID}` })).toHaveAttribute(
+      'href',
+      `/bedrock-agentcore/gateways/configuration-bundles/${BUNDLE_ID}/versions/${VERSION_ID}`,
+    );
+  });
+
+  it('should name everything that was deleted without a link', async () => {
+    const { variants } = createAbTest();
+    mockApi({
+      ...FORM_ROUTES,
+      '/api/bedrock-agentcore/gateways': { body: { gateways: [] } },
+      [`/api/bedrock-agentcore/gateways/${GATEWAY_ID}/targets`]: {
+        status: 404,
+        body: errorBody('ResourceNotFoundException', 'Not found'),
+      },
+      '/api/bedrock-agentcore/configuration-bundles': { body: { configurationBundles: [] } },
+      '/api/bedrock-agentcore/evaluation-configurations': {
+        body: { evaluationConfigurations: [] },
+      },
+      [OPTIMIZATIONS_API.abTest]: {
+        body: { abTest: createAbTest({ variants: { ...variants, control: BOTH } }) },
+      },
+    });
+    renderApp(DETAILS_PAGE);
+    expect(await screen.findByText(`${GATEWAY_ID} (deleted)`)).toBeVisible();
+    expect(await screen.findByText('stable (deleted)')).toBeVisible();
+    expect(await screen.findByText(`${BUNDLE_ID}, version ${VERSION_ID} (deleted)`)).toBeVisible();
+    expect(await screen.findAllByText(`${EVALUATION_ID} (deleted)`)).toHaveLength(2);
+    const table = within(screen.getByRole('table', { name: 'Variants' }));
+    expect(table.queryAllByRole('link')).toEqual([]);
   });
 
   it('should say in plain words that the test was deleted before it could be paused', async () => {

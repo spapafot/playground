@@ -6,9 +6,12 @@ import {
   ListApiKeyCredentialProvidersCommand,
   UpdateApiKeyCredentialProviderCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { DescribeSecretCommand, ResourceNotFoundException } from '@aws-sdk/client-secrets-manager';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, toIsoString } from '../identity-memory/identity-memory-format.js';
+
+const CURRENT_VERSION = 'AWSCURRENT';
 
 export interface ApiKeySummaryDto {
   name: string;
@@ -24,7 +27,12 @@ export interface ApiKeyDto extends ApiKeySummaryDto {
   secretSource: string | null;
   /** The key of an external secret that holds the API key. */
   secretJsonKey: string | null;
+  /** Every new value of the secret gets a new ID. Null when the secret does not exist. */
+  secretVersionId: string | null;
 }
+
+/** Tells one stored key from another without its value. */
+export type StoredKeyDto = Pick<ApiKeyDto, 'secretArn' | 'secretJsonKey' | 'secretVersionId'>;
 
 export interface CreateApiKeyInput {
   name: string;
@@ -33,8 +41,11 @@ export interface CreateApiKeyInput {
 
 export interface UpdateApiKeyInput {
   apiKey: string;
-  /** From the provider that the page was opened with. Every save gives it a new date. */
-  loaded?: { updatedAt: string | null };
+  /**
+   * Where the key was when the page was opened. The date of the provider would not do: it stays
+   * the same when the key is replaced.
+   */
+  loaded?: StoredKeyDto;
 }
 
 function toSummaryDto(item: ApiKeyCredentialProviderItem): ApiKeySummaryDto {
@@ -59,13 +70,33 @@ export async function listApiKeys(context: AgentCoreContext): Promise<ApiKeySumm
   return apiKeys;
 }
 
+async function readCurrentVersionId(
+  context: AgentCoreContext,
+  secretArn: string,
+): Promise<string | null> {
+  try {
+    const { VersionIdsToStages = {} } = await context
+      .secrets()
+      .send(new DescribeSecretCommand({ SecretId: secretArn }));
+    const current = Object.entries(VersionIdsToStages).find(([, stages]) =>
+      stages.includes(CURRENT_VERSION),
+    );
+    return current?.[0] ?? null;
+  } catch (error) {
+    if (error instanceof ResourceNotFoundException) return null;
+    throw error;
+  }
+}
+
 export async function getApiKey(context: AgentCoreContext, name: string): Promise<ApiKeyDto> {
   const response = await context.control().send(new GetApiKeyCredentialProviderCommand({ name }));
+  const secretArn = response.apiKeySecretArn?.secretArn ?? null;
   return {
     ...toSummaryDto(response),
-    secretArn: response.apiKeySecretArn?.secretArn ?? null,
+    secretArn,
     secretSource: response.apiKeySecretSource ?? null,
     secretJsonKey: response.apiKeySecretJsonKey ?? null,
+    secretVersionId: secretArn ? await readCurrentVersionId(context, secretArn) : null,
   };
 }
 
@@ -85,8 +116,8 @@ export async function updateApiKey(
   { apiKey, loaded }: UpdateApiKeyInput,
 ): Promise<ApiKeyDto> {
   if (loaded) {
-    const { updatedAt } = await getApiKey(context, name);
-    assertLoadedState(`API key ${name}`, loaded, { updatedAt });
+    const { secretArn, secretJsonKey, secretVersionId } = await getApiKey(context, name);
+    assertLoadedState(`API key ${name}`, loaded, { secretArn, secretJsonKey, secretVersionId });
   }
   await context.control().send(new UpdateApiKeyCredentialProviderCommand({ name, apiKey }));
   return getApiKey(context, name);

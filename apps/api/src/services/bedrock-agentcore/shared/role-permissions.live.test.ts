@@ -154,8 +154,14 @@ describeLive('The permissions of a role that AgentCore forms share (live)', () =
       const answers = await Promise.all([first, second, third].map(invoke));
 
       // Assert
-      expect(answers.map(({ status }) => status < 400)).toEqual([true, true, false]);
-      expect(JSON.stringify(answers[2]?.body)).toContain('Access denied to S3 object');
+      expect(
+        answers.map(({ status }) => status),
+        JSON.stringify(answers),
+      ).toEqual([200, 200, 400]);
+      // Each release words it in its own way, but names the object that the role may not read
+      const refusal = JSON.stringify(answers[2]?.body);
+      expect(refusal).toMatch(/Access ?denied/i);
+      expect(refusal).toContain('skills/third/SKILL.md');
     },
     TEST_TIMEOUT_MS,
   );

@@ -284,6 +284,13 @@ export function useConfigurationBundleVersion(
   });
 }
 
+/** The service lists the oldest version first. */
+function newestFirst(versions: BundleVersionSummary[]): BundleVersionSummary[] {
+  return [...versions].sort((first, second) =>
+    (second.versionCreatedAt ?? '').localeCompare(first.versionCreatedAt ?? ''),
+  );
+}
+
 /** An empty ID reads nothing, for a form in which no bundle is chosen yet. */
 export function useConfigurationBundleVersions(
   id: string,
@@ -291,6 +298,7 @@ export function useConfigurationBundleVersions(
   return useQuery<BundleVersionSummary[], ApiError>({
     queryKey: toolsKeys.bundleVersions(id),
     queryFn: () => listConfigurationBundleVersions(id),
+    select: newestFirst,
     enabled: id !== '',
   });
 }

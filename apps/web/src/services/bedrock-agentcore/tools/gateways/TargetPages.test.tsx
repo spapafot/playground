@@ -172,7 +172,7 @@ describe('Target pages', () => {
       await user.click(screen.getByRole('button', { name: 'Add target' }));
 
       // Assert
-      expect(screen.getByText('Choose a credential provider or enter its ARN.')).toBeVisible();
+      expect(screen.getByText('Choose an API key or enter its ARN.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.targets(GATEWAY_ID))).toHaveLength(0);
       await user.click(screen.getByRole('radio', { name: 'OAuth client' }));
       expect(screen.getByRole('button', { name: /^OAuth credential provider/ })).toHaveTextContent(

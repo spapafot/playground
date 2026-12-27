@@ -564,6 +564,24 @@ describe('AgentCore harness routes', () => {
       });
     });
 
+    it('should pass on an error that is the first event of the stream', async () => {
+      // Arrange: the SDK throws it before it hands out the stream, without a status
+      const message = 'The role may not list the bucket.';
+      dataMock.on(InvokeHarnessCommand).rejects(new RuntimeClientError({ message, $metadata: {} }));
+
+      // Act
+      const response = await callRoute(routes, `${PAGE}/invocations`, 'POST', {
+        sessionId: SESSION_ID,
+        text: 'Hello',
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: { error: { code: 'RuntimeClientError', message } },
+      });
+    });
+
     it('should end a session on the runtime of the harness', async () => {
       dataMock.on(StopRuntimeSessionCommand).resolves({});
       const response = await callRoute(routes, `${PAGE}/sessions/${SESSION_ID}`, 'DELETE');

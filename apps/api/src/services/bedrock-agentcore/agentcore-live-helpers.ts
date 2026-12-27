@@ -68,3 +68,18 @@ export async function sendLive(path: string, method = 'GET', body?: unknown) {
 export async function deleteLiveRole(roleName: string): Promise<void> {
   await app.request(`/api/iam/roles/${roleName}`, { method: 'DELETE' });
 }
+
+const LOG_GROUPS = '/api/cloudwatch/log-groups';
+
+export async function createLiveLogGroup(name: string): Promise<void> {
+  const response = await app.request(LOG_GROUPS, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) throw new Error(`The log group was refused: ${await response.text()}`);
+}
+
+export async function deleteLiveLogGroup(name: string): Promise<void> {
+  await app.request(`${LOG_GROUPS}/${encodeURIComponent(name)}`, { method: 'DELETE' });
+}

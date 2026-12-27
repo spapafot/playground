@@ -8,7 +8,10 @@ const suffix = uniqueSuffix().replace('-', '_');
 const evaluatorName = `lc_ac_judge_${suffix}`;
 const configurationName = `lc_ac_live_${suffix}`;
 const roleName = `lc-ac-evaluation-${suffix}`;
+// The service refuses the name of a log group that does not exist
+const logGroupName = `/aws/lc-ac-agent-${suffix}`;
 const API_PATH = '/bedrock-agentcore';
+const LOG_GROUPS_PATH = '/cloudwatch/log-groups';
 const PAGE_PATH = '/bedrock-agentcore/evaluations';
 const EVALUATORS_PATH = `${PAGE_PATH}?tab=evaluators`;
 const CONFIGURATIONS_PATH = `${PAGE_PATH}?tab=evaluation-configurations`;
@@ -47,12 +50,13 @@ async function evaluator({ page, log, openPage, screenshot, expectText }) {
 }
 
 async function configuration({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
+  await api('POST', LOG_GROUPS_PATH, { name: logGroupName });
   log('Create an evaluation configuration with the evaluator');
   await openPage(CONFIGURATIONS_PATH);
   await page.getByRole('button', { name: 'Create evaluation configuration' }).last().click();
   await page.getByPlaceholder('Enter a name').fill(configurationName);
   await page.getByPlaceholder('<agent name>.DEFAULT').fill('lc_agent.DEFAULT');
-  await page.getByRole('textbox', { name: 'Log group names' }).fill('/aws/lc-agent');
+  await page.getByRole('textbox', { name: 'Log group names' }).fill(logGroupName);
   await page.getByRole('button', { name: /Choose evaluators/ }).click();
   await page.getByRole('option', { name: evaluatorName }).click();
   await page.getByRole('option', { name: /Builtin\.Correctness/ }).click();
@@ -121,6 +125,11 @@ async function cleanUp() {
     await api('DELETE', `${API_PATH}/evaluators/${id}`);
   }
   await api('DELETE', `/iam/roles/${roleName}`);
+  // Its own log group and the one that the service made for the results
+  const { logGroups } = await (await api('GET', LOG_GROUPS_PATH)).json();
+  for (const { name } of logGroups.filter((group) => group.name.includes(suffix))) {
+    await api('DELETE', `${LOG_GROUPS_PATH}/${encodeURIComponent(name)}`);
+  }
 }
 
 await runSmoke({

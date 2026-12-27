@@ -9,6 +9,7 @@ import { newRoleUriError, type ServiceRoleChoice } from '../components/service-r
 import {
   describeSkill,
   NEW_SKILL,
+  skillBucketArn,
   type SkillErrors,
   skillObjectsArn,
   type SkillValues,
@@ -25,10 +26,11 @@ interface SkillsFieldsProps {
 function permissionHint(uri: string, role: ServiceRoleChoice): string | undefined {
   if (newRoleUriError(role, uri)) return undefined;
   if (role.mode === 'new') {
-    return 'The new service role gets permission to read it (s3:GetObject).';
+    return 'The new service role gets permission to read it (s3:GetObject) and to list its bucket (s3:ListBucket).';
   }
   const objects = isS3Uri(uri) ? skillObjectsArn(uri) : 'its objects';
-  return `The service role needs s3:GetObject on ${objects}. Playground doesn't change an existing role: if the permission is missing, add it in IAM.`;
+  const bucket = isS3Uri(uri) ? skillBucketArn(uri) : 'its bucket';
+  return `The service role needs s3:GetObject on ${objects} and s3:ListBucket on ${bucket}. Playground doesn't change an existing role: if a permission is missing, add it in IAM.`;
 }
 
 /** Built without a capture: the instructions in Amazon S3 that the agent gets. */

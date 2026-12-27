@@ -27,7 +27,7 @@ From `16-evaluators.html`.
 
 - **Create evaluation configuration** (`/bedrock-agentcore/evaluations/evaluation-configurations/create`):
   - "Configuration details": "Name" (as evaluators), "Description - optional" (200 characters), checkbox "Enable the configuration after it is created" (on).
-  - "Data source": "Service name" (one), "Log groups" (Names, Name prefixes) with "Log group names" or "Log group name prefixes", one per line.
+  - "Data source": "Service name" (one), "Log groups" (Names, Name prefixes) with "Log group names" ("Enter one per line. Each log group must exist.") or "Log group name prefixes", one per line.
   - "Evaluators": the picker of the batch evaluation form, 1 to 10.
   - "Filters and sampling": "Sampling percentage" (0.01 to 100, starts at 10), "Session timeout - optional" (1 to 1440 minutes; the service uses 15), "Filters - optional" (up to 5 rows: Key with letters, numbers and `.` `_` `-`, Operator, Value type with Text, Number and "True or false", Value).
   - "Permissions": the service role field.
@@ -53,7 +53,7 @@ From `16-evaluators.html`.
 
 ## Emulator behaviour
 
-- **Evaluation configurations:** names as those of evaluators; a duplicate answers 409. Create, update and delete take about 3 seconds each (`CREATING`, `UPDATING`, `DELETING`); a change meanwhile answers 409. Exactly one service name, at most 5 filters. The role has to exist and trust the service; the log groups and the evaluators are not checked. A filter with an empty text, more than 10 evaluators and a data source without log groups are stored. The service names the log group of the results.
+- **Evaluation configurations:** names as those of evaluators; a duplicate answers 409. Create, update and delete take about 3 seconds each (`CREATING`, `UPDATING`, `DELETING`); a change meanwhile answers 409. Exactly one service name, at most 5 filters. The role has to exist and trust the service; the evaluators are not checked. Since release 1.0.1407 every named log group has to exist, on each save that sends the data source (400 "One or more specified log groups do not exist"); a prefix may match none. The SDK documents that exactly one of `logGroupNames` and `logGroupNamePrefixes` is needed, but the emulator stores none and both, so Playground checks it. A filter with an empty text and more than 10 evaluators are stored. The service names the log group of the results.
 - **Update:** `rule` and `dataSourceConfig` are replaced as a whole, everything else is kept when it is not sent. A description cannot be emptied. The date of the last update moves when an update starts and not again when it is done.
 - **Evaluators:** names match `[a-zA-Z][a-zA-Z0-9_]{0,47}`; a duplicate answers 409. Create answers `ACTIVE` at once; a deleted evaluator stays listed as `DELETING` for about 3 seconds. A description has 1 to 200 characters and cannot be emptied. The ten built-in evaluators are listed with the type `Builtin` and are locked.
 - **Configuration:** UpdateEvaluator keeps the description and the level that it is not sent, but takes `evaluatorConfig` only as a whole. The model ID is not checked. The Lambda function has to exist (400 "Lambda function not found: ..."). Labels have 1 to 100 characters, numerical values start at 0. A blank label and a scale without levels are stored.

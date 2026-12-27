@@ -13,6 +13,12 @@ const TIMEOUT_MS = 60_000;
 const EVALUATION_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:online-evaluation-config/lc_ac_none-abcdefghij';
 
+const BUNDLE = {
+  bundleArn:
+    'arn:aws:bedrock-agentcore:us-east-1:000000000000:configuration-bundle/lc_ac_none-abcdefghij',
+  versionId: '5b8e11bf-7fa3-4714-9ff2-da4724d77ae4',
+};
+
 interface AbTestBody {
   abTest: AbTestDto;
 }
@@ -84,6 +90,17 @@ describeLive('A/B tests', () => {
         });
         expect(stored.startedAt).not.toBeNull();
         expect(stored.stoppedAt).not.toBeNull();
+
+        // A variant with a target and a bundle keeps both when only the traffic changes
+        const both = {
+          ...variants,
+          control: { type: 'TARGET_AND_BUNDLE', targetName: 'stable', ...BUNDLE },
+        };
+        expect(await save({ variants: both })).toBe(200);
+        expect((await read()).variants).toEqual(both);
+        const shifted = { ...both, treatmentPercentage: 70 };
+        expect(await save({ variants: shifted, loaded: { variants: both } })).toBe(200);
+        expect((await read()).variants).toEqual(shifted);
 
         expect((await sendLive(path, 'DELETE')).status).toBe(204);
         await sleep(200);

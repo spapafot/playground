@@ -3,6 +3,7 @@ import { BedrockAgentCoreControlClient } from '@aws-sdk/client-bedrock-agentcore
 import { ECRClient } from '@aws-sdk/client-ecr';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { S3Client } from '@aws-sdk/client-s3';
+import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { AgentCoreContext } from './agentcore-context.js';
@@ -20,12 +21,14 @@ export function createTestAgentCoreContext(): AgentCoreContext {
   const iam = new IAMClient(TEST_CLIENT_CONFIG);
   const ecr = new ECRClient(TEST_CLIENT_CONFIG);
   const s3 = new S3Client({ ...TEST_CLIENT_CONFIG, forcePathStyle: true });
+  const secrets = new SecretsManagerClient(TEST_CLIENT_CONFIG);
   return {
     control: () => control,
     data: () => data,
     iam: () => iam,
     ecr: () => ecr,
     s3: () => s3,
+    secrets: () => secrets,
   };
 }
 

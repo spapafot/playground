@@ -1,6 +1,10 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import { indentJson } from '../../../../utils/json';
+import {
+  API_KEY_PROVIDER_ARN_PATTERN,
+  OAUTH_PROVIDER_ARN_PATTERN,
+} from '../../components/provider-arns';
 import { editsOf, storedStates } from '../../components/stored-values';
 import { formatList, splitList } from '../../components/value-lists';
 import {
@@ -125,12 +129,37 @@ function chosenProviderArn(values: TargetFormValues): string {
   return type === 'API_KEY' ? values.apiKeyProviderArn : '';
 }
 
+function providerArnError(values: TargetFormValues): string | null {
+  const type = outboundAuthType(values);
+  const arn = chosenProviderArn(values);
+  if (type === 'OAUTH' && !OAUTH_PROVIDER_ARN_PATTERN.test(arn)) {
+    return 'Choose an OAuth client or enter its ARN.';
+  }
+  if (type === 'API_KEY' && !API_KEY_PROVIDER_ARN_PATTERN.test(arn)) {
+    return 'Choose an API key or enter its ARN.';
+  }
+  return null;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch {
     return undefined;
   }
+}
+
+/** Whether a schema can be YAML, which the form does not check: JSON has its keys in quotes. */
+function isMaybeYaml(text: string): boolean {
+  return /^\s*([^\s{[]|\{\s*[^\s"{}[\],]+\s*:)/.test(text);
+}
+
+/** Whether an edited schema can be in the format of the stored one, which is not JSON. */
+function isInFormatOf(stored: string, text: string): boolean {
+  if (isMaybeYaml(text)) return true;
+  // Only a YAML parser tells {"openapi": 3.0.0} from broken JSON, so a stored one can stay so
+  const start = text.trimStart().charAt(0);
+  return start !== '' && start === stored.trimStart().charAt(0) && !isMaybeYaml(stored);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -155,8 +184,6 @@ function toolSchemaError(text: string): string | null {
 
 export function validateTargetForm(values: TargetFormValues): TargetFormErrors {
   const type = values.targetType;
-  const needsProvider =
-    outboundAuthType(values) === 'OAUTH' || outboundAuthType(values) === 'API_KEY';
   return {
     name: !values.name
       ? 'Enter a target name.'
@@ -180,10 +207,7 @@ export function validateTargetForm(values: TargetFormValues): TargetFormErrors {
       type === 'MCP_SERVER' && !MCP_ENDPOINT_PATTERN.test(values.endpoint)
         ? 'Enter an https:// URL.'
         : null,
-    providerArn:
-      needsProvider && !chosenProviderArn(values).startsWith('arn:')
-        ? 'Choose a credential provider or enter its ARN.'
-        : null,
+    providerArn: providerArnError(values),
   };
 }
 
@@ -365,15 +389,17 @@ export function validateTargetChanges(
   const ofSameType = stored.filter(({ targetType }) => targetType === values.targetType);
   const hasEdited = editsOf(values, stored);
   const hasEditedUnit = editsOf(values, ofSameType);
-  const hasNewAuth = hasEditedUnit(
-    'oauthProviderArn',
-    'apiKeyProviderArn',
-    'openApiAuth',
-    'mcpAuth',
-  );
+  // The API keeps a provider of the wrong type only while it is the stored one
+  const hasNewAuth = editsOf(
+    values,
+    ofSameType.filter((state) => state === opened),
+  )('oauthProviderArn', 'apiKeyProviderArn', 'openApiAuth', 'mcpAuth');
   // A schema in YAML was not made by the form, which can still change it
-  const wasOtherFormat = ofSameType.some(
-    ({ openApiSchema }) => openApiSchema !== '' && parseJson(openApiSchema) === undefined,
+  const isInStoredFormat = ofSameType.some(
+    ({ openApiSchema }) =>
+      openApiSchema !== '' &&
+      parseJson(openApiSchema) === undefined &&
+      isInFormatOf(openApiSchema, values.openApiSchema),
   );
   const needsSchema = !values.isSchemaInS3;
   return {
@@ -383,9 +409,7 @@ export function validateTargetChanges(
     toolSchema:
       needsSchema && (hasEditedUnit('toolSchema') || !values.toolSchema) ? errors.toolSchema : null,
     openApiSchema:
-      needsSchema &&
-      (hasEditedUnit('openApiSchema') || !values.openApiSchema) &&
-      !(wasOtherFormat && values.openApiSchema.trim())
+      needsSchema && (hasEditedUnit('openApiSchema') || !values.openApiSchema) && !isInStoredFormat
         ? errors.openApiSchema
         : null,
     endpoint: hasEditedUnit('endpoint') ? errors.endpoint : null,

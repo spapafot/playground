@@ -1,4 +1,5 @@
 import {
+  BedrockAgentCoreServiceException,
   type HarnessContentBlock,
   InvokeHarnessCommand,
   type InvokeHarnessStreamOutput,
@@ -118,8 +119,8 @@ async function readAnswer(
 
 /** An error in the stream comes after the status 200, so it has none of its own. */
 function withStatus(error: unknown): unknown {
-  const candidate = error as { $metadata?: { httpStatusCode?: number } };
-  if (!(error instanceof Error) || candidate.$metadata?.httpStatusCode) return error;
+  if (!(error instanceof BedrockAgentCoreServiceException)) return error;
+  if (error.$metadata.httpStatusCode) return error;
   return Object.assign(error, { $metadata: { httpStatusCode: HTTP_FAILED_DEPENDENCY } });
 }
 
@@ -129,14 +130,15 @@ export async function invokeHarness(
   input: InvokeHarnessInput,
 ): Promise<HarnessAnswerDto> {
   const { arn } = await getHarness(context, id);
-  const { stream } = await context.data().send(
-    new InvokeHarnessCommand({
-      harnessArn: arn,
-      runtimeSessionId: input.sessionId,
-      messages: [{ role: 'user', content: toContent(input) }],
-    }),
-  );
   try {
+    // The SDK already reads the first event of the stream here, which can be an error
+    const { stream } = await context.data().send(
+      new InvokeHarnessCommand({
+        harnessArn: arn,
+        runtimeSessionId: input.sessionId,
+        messages: [{ role: 'user', content: toContent(input) }],
+      }),
+    );
     return await readAnswer(stream ?? (async function* () {})());
   } catch (error) {
     throw withStatus(error);

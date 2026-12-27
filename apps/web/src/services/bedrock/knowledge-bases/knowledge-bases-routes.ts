@@ -96,6 +96,7 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
       LIST_CRUMB,
       { text: CREATE_VECTOR_TITLE, href: knowledgeBasesPaths.createVector },
     ],
+    closesNavigation: true,
   },
   {
     path: knowledgeBasesPaths.knowledgeBasePattern,
