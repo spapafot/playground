@@ -15,6 +15,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isChangedSinceOpened, isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -44,6 +45,7 @@ import { Ipv4AddressUsesAlert } from './Ipv4AddressUsesAlert';
 
 const PAGE_TITLE = 'Change networking type';
 const RESOURCES_STEP = 1;
+const CONFIRM_STEP = 2;
 
 const I18N_STRINGS: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -176,146 +178,151 @@ function NetworkingTypeWizard({
     undefined;
 
   return (
-    <Wizard
-      i18nStrings={I18N_STRINGS}
-      activeStepIndex={activeStepIndex}
-      onNavigate={({ detail }) => changeStep(detail)}
-      onCancel={() => navigate(lightsailPaths.instance(instance.name, 'networking'))}
-      onSubmit={submit}
-      isLoadingNextStep={setIpAddressType.isPending}
-      steps={[
-        {
-          title: 'Select networking type',
-          errorText,
-          content: (
-            <Container header={<Header variant="h2">Networking type</Header>}>
-              <SpaceBetween size="m">
-                <FormField
-                  label="Select networking type"
-                  description={`The current networking type is ${currentType}.`}
-                  stretch
-                >
-                  <Tiles
-                    ariaLabel="Select networking type"
-                    value={networkType}
-                    onChange={({ detail }) => setPicked(detail.value as NetworkTypeId)}
-                    items={NETWORK_TYPES.map(({ id, label, description }) => ({
-                      value: id,
-                      label,
-                      description,
-                      disabled: !isPossible(id),
-                    }))}
-                  />
-                </FormField>
-                {noIpv6OnlyReason && openedType !== 'ipv6' && (
-                  <StatusIndicator type="warning">{noIpv6OnlyReason}</StatusIndicator>
-                )}
-              </SpaceBetween>
-            </Container>
-          ),
-        },
-        {
-          title: 'Review resources',
-          errorText,
-          content: (
-            <Container
-              header={
-                <Header
-                  variant="h2"
-                  description="The resources that use the network of this instance."
-                  actions={
-                    <Button
-                      iconName="refresh"
-                      ariaLabel="Refresh the attached resources"
-                      loading={isRefreshing}
-                      onClick={onRefresh}
+    <DoubleClickGuard active={activeStepIndex === CONFIRM_STEP}>
+      <Wizard
+        i18nStrings={I18N_STRINGS}
+        activeStepIndex={activeStepIndex}
+        onNavigate={({ detail }) => changeStep(detail)}
+        onCancel={() => navigate(lightsailPaths.instance(instance.name, 'networking'))}
+        onSubmit={submit}
+        isLoadingNextStep={setIpAddressType.isPending}
+        steps={[
+          {
+            title: 'Select networking type',
+            errorText,
+            content: (
+              <Container header={<Header variant="h2">Networking type</Header>}>
+                <SpaceBetween size="m">
+                  <FormField
+                    label="Select networking type"
+                    description={`The current networking type is ${currentType}.`}
+                    stretch
+                  >
+                    <Tiles
+                      ariaLabel="Select networking type"
+                      value={networkType}
+                      onChange={({ detail }) => setPicked(detail.value as NetworkTypeId)}
+                      items={NETWORK_TYPES.map(({ id, label, description }) => ({
+                        value: id,
+                        label,
+                        description,
+                        disabled: !isPossible(id),
+                      }))}
                     />
-                  }
-                >
-                  Attached resources
-                </Header>
-              }
-            >
-              <SpaceBetween size="l">
-                {blockingStaticIp && (
-                  <Alert type="warning" header="A static IP is attached">
-                    An IPv6-only instance can have no static IP. Detach {blockingStaticIp} on the{' '}
-                    <RouterLink href={lightsailPaths.instance(instance.name, 'networking')}>
-                      Networking tab
-                    </RouterLink>{' '}
-                    before you change the networking type.
-                  </Alert>
-                )}
-                {networkType === 'ipv6' && <Ipv4AddressUsesAlert {...addressUses} />}
-                <KeyValuePairs
-                  columns={2}
-                  items={[
-                    {
-                      label: 'Static IP address',
-                      value: staticIpName ? (
-                        <RouterLink href={lightsailPaths.staticIp(staticIpName)}>
-                          {staticIpName}
-                        </RouterLink>
-                      ) : (
-                        orDash(null)
-                      ),
-                    },
-                    {
-                      label: 'Load balancer',
-                      value:
-                        loadBalancerNames.length > 0 ? loadBalancerNames.join(', ') : orDash(null),
-                    },
-                  ]}
-                />
-                {loadBalancerNames.length > 0 && (
-                  <Box color="text-body-secondary">
-                    {`The instance stays attached to ${loadBalancerNames.join(', ')}.`}
-                  </Box>
-                )}
-              </SpaceBetween>
-            </Container>
-          ),
-        },
-        {
-          title: 'Confirm changes',
-          errorText,
-          content: (
-            <Container header={<Header variant="h2">Changes to {instance.name}</Header>}>
-              <SpaceBetween size="l">
-                <KeyValuePairs
-                  columns={3}
-                  items={[
-                    {
-                      label: 'Networking type',
-                      value: networkType
-                        ? `${currentType} to ${networkTypeLabel(networkType)}`
-                        : currentType,
-                    },
-                    {
-                      label: 'Pricing',
-                      value: currentBundle
-                        ? `${formatPrice(currentBundle.price)} USD per month`
-                        : orDash(instance.bundleId),
-                    },
-                    {
-                      label: 'Resource changes',
-                      value: networkType ? addressChanges(openedType, networkType) : orDash(null),
-                    },
-                  ]}
-                />
-                {counterpart && counterpart.bundleId !== currentBundle?.bundleId && (
-                  <Alert type="info" header="The emulator keeps the plan">
-                    On AWS the instance moves to the {networkTypeLabel(networkTypeOf(counterpart))}{' '}
-                    plan of the same size, for {formatPrice(counterpart.price)} USD per month. Here
-                    its plan and price stay as they are.
-                  </Alert>
-                )}
-              </SpaceBetween>
-            </Container>
-          ),
-        },
-      ]}
-    />
+                  </FormField>
+                  {noIpv6OnlyReason && openedType !== 'ipv6' && (
+                    <StatusIndicator type="warning">{noIpv6OnlyReason}</StatusIndicator>
+                  )}
+                </SpaceBetween>
+              </Container>
+            ),
+          },
+          {
+            title: 'Review resources',
+            errorText,
+            content: (
+              <Container
+                header={
+                  <Header
+                    variant="h2"
+                    description="The resources that use the network of this instance."
+                    actions={
+                      <Button
+                        iconName="refresh"
+                        ariaLabel="Refresh the attached resources"
+                        loading={isRefreshing}
+                        onClick={onRefresh}
+                      />
+                    }
+                  >
+                    Attached resources
+                  </Header>
+                }
+              >
+                <SpaceBetween size="l">
+                  {blockingStaticIp && (
+                    <Alert type="warning" header="A static IP is attached">
+                      An IPv6-only instance can have no static IP. Detach {blockingStaticIp} on the{' '}
+                      <RouterLink href={lightsailPaths.instance(instance.name, 'networking')}>
+                        Networking tab
+                      </RouterLink>{' '}
+                      before you change the networking type.
+                    </Alert>
+                  )}
+                  {networkType === 'ipv6' && <Ipv4AddressUsesAlert {...addressUses} />}
+                  <KeyValuePairs
+                    columns={2}
+                    items={[
+                      {
+                        label: 'Static IP address',
+                        value: staticIpName ? (
+                          <RouterLink href={lightsailPaths.staticIp(staticIpName)}>
+                            {staticIpName}
+                          </RouterLink>
+                        ) : (
+                          orDash(null)
+                        ),
+                      },
+                      {
+                        label: 'Load balancer',
+                        value:
+                          loadBalancerNames.length > 0
+                            ? loadBalancerNames.join(', ')
+                            : orDash(null),
+                      },
+                    ]}
+                  />
+                  {loadBalancerNames.length > 0 && (
+                    <Box color="text-body-secondary">
+                      {`The instance stays attached to ${loadBalancerNames.join(', ')}.`}
+                    </Box>
+                  )}
+                </SpaceBetween>
+              </Container>
+            ),
+          },
+          {
+            title: 'Confirm changes',
+            errorText,
+            content: (
+              <Container header={<Header variant="h2">Changes to {instance.name}</Header>}>
+                <SpaceBetween size="l">
+                  <KeyValuePairs
+                    columns={3}
+                    items={[
+                      {
+                        label: 'Networking type',
+                        value: networkType
+                          ? `${currentType} to ${networkTypeLabel(networkType)}`
+                          : currentType,
+                      },
+                      {
+                        label: 'Pricing',
+                        value: currentBundle
+                          ? `${formatPrice(currentBundle.price)} USD per month`
+                          : orDash(instance.bundleId),
+                      },
+                      {
+                        label: 'Resource changes',
+                        value: networkType ? addressChanges(openedType, networkType) : orDash(null),
+                      },
+                    ]}
+                  />
+                  {counterpart && counterpart.bundleId !== currentBundle?.bundleId && (
+                    <Alert type="info" header="The emulator keeps the plan">
+                      On AWS the instance moves to the{' '}
+                      {networkTypeLabel(networkTypeOf(counterpart))} plan of the same size, for{' '}
+                      {formatPrice(counterpart.price)} USD per month. Here its plan and price stay
+                      as they are.
+                    </Alert>
+                  )}
+                </SpaceBetween>
+              </Container>
+            ),
+          },
+        ]}
+      />
+    </DoubleClickGuard>
   );
 }
 
