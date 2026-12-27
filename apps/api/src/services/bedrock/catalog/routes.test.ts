@@ -144,11 +144,14 @@ describe('Bedrock catalog routes', () => {
       expect(response.body).toEqual({
         reply: {
           text: 'No language model runs',
+          toolUses: [],
           stopReason: 'max_tokens',
           inputTokens: 12,
           outputTokens: 4,
           totalTokens: 16,
           latencyMs: 3,
+          cacheReadInputTokens: null,
+          cacheWriteInputTokens: null,
         },
       });
       expect(runtimeMock.commandCalls(ConverseCommand)[0]?.args[0].input).toEqual({
@@ -182,16 +185,80 @@ describe('Bedrock catalog routes', () => {
       expect(response.body).toEqual({
         reply: {
           text: EMULATOR_REPLY,
+          toolUses: [],
           stopReason: 'end_turn',
           inputTokens: null,
           outputTokens: null,
           totalTokens: null,
           latencyMs: null,
+          cacheReadInputTokens: null,
+          cacheWriteInputTokens: null,
         },
       });
       const input = runtimeMock.commandCalls(ConverseCommand)[0]?.args[0].input;
       expect(input?.system).toBeUndefined();
       expect(input?.inferenceConfig).toBeUndefined();
+    });
+
+    it('should send the tools and the cache points and map the tool call', async () => {
+      // Arrange
+      runtimeMock.on(ConverseCommand).resolves({
+        output: {
+          message: {
+            role: 'assistant',
+            content: [{ toolUse: { toolUseId: 'tool-1', name: 'lookup', input: { id: 'id' } } }],
+          },
+        },
+        stopReason: 'tool_use',
+        usage: {
+          inputTokens: 0,
+          outputTokens: 6,
+          totalTokens: 26,
+          cacheReadInputTokens: 5,
+          cacheWriteInputTokens: 15,
+        },
+      });
+      const inputSchema = { type: 'object', properties: { id: { type: 'string' } } };
+      const cachePoint = { type: 'default' };
+
+      // Act
+      const response = await callRoute(routes, '/runtime/converse', 'POST', {
+        modelId: MODEL_ID,
+        system: 'You are terse.',
+        messages: [
+          { role: 'user', text: 'Hello' },
+          { role: 'user', text: 'Look it up' },
+        ],
+        toolConfiguration: {
+          tools: [{ name: 'lookup', description: null, inputSchema, strict: null }],
+          toolChoice: { type: 'any' },
+        },
+        caching: 'MESSAGES',
+      });
+
+      // Assert
+      expect(response.body?.reply).toMatchObject({
+        text: '',
+        toolUses: [{ name: 'lookup', input: { id: 'id' } }],
+        stopReason: 'tool_use',
+        cacheReadInputTokens: 5,
+        cacheWriteInputTokens: 15,
+      });
+      expect(runtimeMock.commandCalls(ConverseCommand)[0]?.args[0].input).toEqual({
+        modelId: MODEL_ID,
+        system: [{ text: 'You are terse.' }, { cachePoint }],
+        messages: [
+          { role: 'user', content: [{ text: 'Hello' }] },
+          { role: 'user', content: [{ text: 'Look it up' }, { cachePoint }] },
+        ],
+        toolConfig: {
+          tools: [
+            { toolSpec: { name: 'lookup', inputSchema: { json: inputSchema } } },
+            { cachePoint },
+          ],
+          toolChoice: { any: {} },
+        },
+      });
     });
 
     it('should join the text blocks of a reply and skip the others', async () => {

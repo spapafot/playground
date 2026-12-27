@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { listFoundationModels } from '../shared/shared-service.js';
+import { promptCachingSchema, toolConfigurationSchema } from '../shared/tool-configuration.js';
 import { converse, converseStream, countTokens, getFoundationModel } from './catalog-service.js';
 
 /** A model ARN or an inference profile ARN fits easily; AWS allows up to 2048 characters. */
@@ -40,6 +41,12 @@ const converseSchema = z.object({
   additionalModelRequestFields: z.record(z.string(), z.json()).optional(),
 });
 
+/** The prompt builder also sends the tools of the prompt and what of it is cached. */
+const promptRunSchema = converseSchema.extend({
+  toolConfiguration: toolConfigurationSchema.optional(),
+  caching: promptCachingSchema.optional(),
+});
+
 const countTokensSchema = z.object(conversationFields);
 
 /** Model catalog details, the playground and the prompt builder (Converse) and the tokenizer (CountTokens). */
@@ -55,7 +62,7 @@ export const createCatalogRoutes: BedrockAreaRoutes = (context) => {
     c.json({ model: await getFoundationModel(context, c.req.param('modelId')) }),
   );
 
-  routes.post('/runtime/converse', validate('json', converseSchema), async (c) =>
+  routes.post('/runtime/converse', validate('json', promptRunSchema), async (c) =>
     c.json({ reply: await converse(context, c.req.valid('json')) }),
   );
 

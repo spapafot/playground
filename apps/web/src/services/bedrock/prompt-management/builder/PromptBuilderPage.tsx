@@ -23,9 +23,10 @@ import {
   promptParts,
   validatePromptForm,
   valuesFromPrompt,
+  withCachedPart,
   type PromptFormValues,
 } from '../prompt-form';
-import { roleLabel } from '../prompt-format';
+import { cachingLabel, roleLabel, toolChoiceLabel, toolsText } from '../prompt-format';
 import { promptPaths } from '../prompt-paths';
 import { promptKeys, usePrompt, useUpdatePrompt } from '../prompt-queries';
 import type { Prompt, PromptChanges, PromptParts, PromptSettings } from '../prompt-types';
@@ -69,6 +70,11 @@ function storedMessagesText({ template }: PromptParts): string {
   ].join('\n');
 }
 
+function storedToolsText({ toolConfiguration: { tools, toolChoice } }: PromptParts): string {
+  if (tools.length === 0) return 'None';
+  return `Tool choice: ${toolChoiceLabel(toolChoice)}\n${toolsText(tools)}`;
+}
+
 interface ChangedPromptAlertProps {
   opened: PromptParts;
   stored: PromptParts;
@@ -77,21 +83,28 @@ interface ChangedPromptAlertProps {
 
 /** Shows every part that the next save replaces with the one of this form. */
 function ChangedPromptAlert({ opened, stored, changes }: ChangedPromptAlertProps) {
-  const replacesTemplate =
-    changes.template !== undefined && !isSamePart(opened.template, stored.template);
-  const replacesSettings =
-    changes.settings !== undefined && !isSamePart(opened.settings, stored.settings);
+  const isReplaced = (part: keyof PromptParts) =>
+    changes[part] !== undefined && !isSamePart(opened[part], stored[part]);
   return (
     <ChangedElsewhereAlert setting="The prompt">
       Saving again replaces the following with what this form holds. Stored now:
       <SpaceBetween size="s">
-        {replacesTemplate && (
+        {isReplaced('template') && (
           <JsonBlock text={storedMessagesText(stored)} label="Stored messages" />
         )}
-        {changes.settings && replacesSettings && (
+        {changes.settings && isReplaced('settings') && (
           <JsonBlock
             text={replacedSettingsText(stored.settings, changes.settings)}
             label="Stored configurations"
+          />
+        )}
+        {isReplaced('toolConfiguration') && (
+          <JsonBlock text={storedToolsText(stored)} label="Stored tools" />
+        )}
+        {isReplaced('caching') && (
+          <JsonBlock
+            text={`Prompt caching: ${cachingLabel(stored.caching)}`}
+            label="Stored prompt caching"
           />
         )}
       </SpaceBetween>
@@ -119,8 +132,11 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
   const [isCreatingVersion, setIsCreatingVersion] = useState(false);
   const errors = validatePromptForm(values, opened);
   const shownErrors = isChecked ? errors : null;
-  const changes = changedPromptFields(opened, values);
-  const hasChanges = Object.keys(changes).length > 0;
+  const ownChanges = changedPromptFields(opened, values);
+  const hasChanges = Object.keys(ownChanges).length > 0;
+  const changes = loadedPrompt.hasChanged
+    ? withCachedPart(ownChanges, values, promptParts(loadedPrompt.state))
+    : ownChanges;
   const failure = saveFailure(updatePrompt.error, 'Failed to save the draft');
 
   function change(update: Partial<PromptFormValues>): void {
@@ -190,7 +206,6 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
                 values={values}
                 errors={shownErrors}
                 isReadOnly={opened.template?.hasOtherContent ?? false}
-                hasCachePoint={opened.template?.hasCachePoint ?? false}
                 onChange={change}
               />
               <PromptTestPanel
@@ -204,7 +219,6 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
               values={values}
               errors={shownErrors}
               agentArn={opened.agentArn}
-              toolNames={opened.toolNames}
               onChange={change}
             />
           </Grid>
