@@ -2,6 +2,7 @@ import type { SelectProps } from '@cloudscape-design/components/select';
 
 import type { EditorLanguage } from '../../components/JsonEditor';
 import { EMPTY_VALUE } from '../../config';
+import { indentJson } from '../../utils/json';
 
 export const LATEST_VERSION = '$LATEST';
 export const DEFAULT_RUNTIME = 'nodejs26.x';
@@ -169,9 +170,5 @@ export const DEFAULT_TEST_EVENT = JSON.stringify(
 
 /** Pretty-prints JSON text, or returns it unchanged when it does not parse. */
 export function formatJsonText(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
+  return indentJson(text);
 }

@@ -37,7 +37,9 @@ describe('RestApiSettingsPage', () => {
     expect(screen.getByText('API status').parentElement).toHaveTextContent('Available');
     expect(screen.getByText('API key source').parentElement).toHaveTextContent('Header');
     expect(await screen.findByText('This API has no tags.')).toBeInTheDocument();
-    expect(document.title).toBe(`API settings | ${restApi.id} | API Gateway | us-east-1`);
+    expect(document.title).toBe(
+      `API settings | ${restApi.name} (${restApi.id}) | API Gateway | us-east-1`,
+    );
   });
 
   it('should add a tag through Manage tags', async () => {

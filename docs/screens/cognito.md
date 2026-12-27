@@ -24,7 +24,7 @@ Not captured (built from console conventions):
 
 ## Shared chrome
 
-- **Browser title:** the console reads `<page> > <pool name> > User pools > Amazon Cognito > <region> | Cognito | <region>`. Playground builds `<page> | Cognito | us-east-1`; pool pages put the pool id in the page part (`Users | <pool id>`), because route titles cannot wait for the pool name.
+- **Browser title:** the console reads `<page> > <pool name> > User pools > Amazon Cognito > <region> | Cognito | <region>`. Playground builds `<page> | Cognito | us-east-1`; pool pages put the pool name in the page part (`Users | <pool name>`), or the pool id until the name has loaded.
 - **Breadcrumbs:** "Amazon Cognito" > "User pools" > `<pool name>` > `<page>`. The view-only overview showed the pool id in the third crumb because the pool could not be read; Playground shows the name once loaded and the id until then. The wizard: "Amazon Cognito" > "Set up resources for your application". Provisioned limits: "Amazon Cognito" > "User pools" > "Provisioned limits".
 - **Service side nav** (list pages): title "Amazon Cognito", items "User pools", "Identity pools".
 - **Pool side nav** (every pool page; only the current item moves):

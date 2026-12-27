@@ -27,7 +27,7 @@ describe('CustomizationJobDetailPage', () => {
     expect(screen.getByText('Completed')).toBeInTheDocument();
     expect(screen.getByText('s3://lc-bucket/validation/data.jsonl')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Stop job' })).toBeNull();
-    expect(document.title).toBe('000005aa1nj0 | Amazon Bedrock | us-east-1');
+    expect(document.title).toBe('lc-job | Amazon Bedrock | us-east-1');
   });
 
   it('should stop a job that is in progress', async () => {

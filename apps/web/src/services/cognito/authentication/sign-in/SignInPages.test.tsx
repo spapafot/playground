@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { TEST_POOL_ID } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
   createMfaConfig,
@@ -36,7 +35,7 @@ describe('SignInPage', () => {
     renderApp(SIGN_IN_PATH);
 
     expect(await screen.findByRole('heading', { level: 1, name: /Sign-in/ })).toBeVisible();
-    expect(document.title).toBe(`Sign-in | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Sign-in | lc-cog-test-pool | Cognito | us-east-1');
     expect(within(container('Cognito user pool sign-in')).getByText('Email')).toBeVisible();
     const choices = within(container('Options for choice-based sign-in'));
     expect(choices.getByText('Inactive')).toBeVisible();

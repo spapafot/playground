@@ -1,3 +1,5 @@
+import { indentJson } from '../../../utils/json';
+
 const MAX_NAME_LENGTH = 128;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9]+$/;
@@ -41,11 +43,7 @@ function isJsonObject(value: string): boolean {
 
 /** Shows a stored schema indented, as it was most likely written. */
 export function formatSchema(schema: string): string {
-  try {
-    return JSON.stringify(JSON.parse(schema), null, SCHEMA_INDENT);
-  } catch {
-    return schema;
-  }
+  return indentJson(schema);
 }
 
 export function validateModel(values: ModelFormValues, takenNames: string[]): ModelFormErrors {

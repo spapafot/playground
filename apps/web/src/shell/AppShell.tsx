@@ -38,12 +38,13 @@ function buildDocumentTitle(
   activeRoute: ActiveRoute | null,
   searchParams: URLSearchParams,
   region: string,
+  loadedPageTitle: string | null,
 ): string {
   if (!activeRoute) {
     return `${CONSOLE_HOME_TITLE} | ${PRODUCT_NAME} | ${region}`;
   }
   const { service, route, params } = activeRoute;
-  const pageTitle = route.pageTitle(params, searchParams);
+  const pageTitle = loadedPageTitle ?? route.pageTitle(params, searchParams);
   const titleRegion = isGlobalService(service.id) ? GLOBAL_REGION_LABEL : region;
   return `${pageTitle} | ${service.documentTitleName} | ${titleRegion}`;
 }
@@ -74,6 +75,7 @@ export function AppShell() {
   const servicesMenu = useServicesMenuState();
   const splitPanel = useSplitPanelController();
   const [isNavigationOpen, setIsNavigationOpen] = useState(true);
+  const [loadedPageTitle, setLoadedPageTitle] = useState<string | null>(null);
 
   const activeRoute = findActiveRoute(pathname);
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
@@ -83,7 +85,7 @@ export function AppShell() {
   // The not found page has neither a side navigation nor help to show.
   const hidesPanels = !activeService && !isHome;
   const region = connection.health?.region ?? DEFAULT_REGION;
-  const documentTitle = buildDocumentTitle(activeRoute, searchParams, region);
+  const documentTitle = buildDocumentTitle(activeRoute, searchParams, region, loadedPageTitle);
   // Form pages and Console Home open with the side navigation closed, as in the console.
   const opensWithNavigationClosed = isHome || (activeRoute?.route.closesNavigation ?? false);
   const { resetTopic: resetHelpTopic } = helpPanel;
@@ -222,6 +224,7 @@ export function AppShell() {
                 activeRoute={activeRoute}
                 searchParams={searchParams}
                 onFollow={followLink}
+                onPageTitleChange={setLoadedPageTitle}
               />
             )
           }

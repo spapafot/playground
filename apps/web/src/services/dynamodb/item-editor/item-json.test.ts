@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Item } from '../dynamodb-types';
 import {
@@ -28,6 +28,10 @@ const EVERY_TYPE_ITEM: Item = {
 };
 
 describe('itemToPlain', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('should turn every DynamoDB type into its plain JSON form', () => {
     // Act
     const plain = itemToPlain(EVERY_TYPE_ITEM);
@@ -49,19 +53,36 @@ describe('itemToPlain', () => {
     });
   });
 
-  it('should keep a number as text when a JSON number would lose digits', () => {
+  it('should write a number with every digit, also one that a double cannot hold', () => {
     // Arrange
     const item: Item = {
       big: { N: '12345678901234567890.123456789' },
       padded: { N: '1.50' },
       exact: { N: '-3.25' },
+      set: { NS: ['12345678901234567890', '7'] },
     };
 
     // Act
-    const plain = itemToPlain(item);
+    const text = JSON.stringify(itemToPlain(item));
 
     // Assert
-    expect(plain).toEqual({ big: '12345678901234567890.123456789', padded: '1.50', exact: -3.25 });
+    expect(text).toBe(
+      '{"big":12345678901234567890.123456789,"padded":1.50,"exact":-3.25,' +
+        '"set":[12345678901234567890,7]}',
+    );
+  });
+
+  it('should keep a number as text in a browser without exact JSON numbers', async () => {
+    // Arrange
+    vi.stubGlobal('JSON', { parse: JSON.parse, stringify: JSON.stringify });
+    vi.resetModules();
+    const oldBrowser = await import('./item-json');
+
+    // Act
+    const plain = oldBrowser.itemToPlain({ big: { N: '12345678901234567890' } });
+
+    // Assert
+    expect(plain).toEqual({ big: '12345678901234567890' });
   });
 });
 
@@ -184,6 +205,56 @@ describe('parsePlainJson and formatItemJson', () => {
 
     // Assert
     expect(result).toEqual({ ok: true, value: item });
+  });
+
+  it('should save a typed number with every digit, wherever it is in the item', () => {
+    // Arrange
+    const text =
+      '{"pk": 12345678901234567890, "sk": 12345678901234567891, "price": 0.12345678901234567891,' +
+      ' "list": [12345678901234567892], "map": {"small": 1e-130}}';
+
+    // Act
+    const result = parsePlainJson(text, KEY_TYPES);
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        pk: { S: '12345678901234567890' },
+        sk: { N: '12345678901234567891' },
+        price: { N: '0.12345678901234567891' },
+        list: { L: [{ N: '12345678901234567892' }] },
+        map: { M: { small: { N: '1e-130' } } },
+      },
+    });
+  });
+
+  it('should keep a long number a number when the user edits a digit of it', () => {
+    // Arrange
+    const stored: Item = { pk: { S: 'a' }, id: { N: '12345678901234567890' } };
+    const text = formatItemJson(stored, false).replace(
+      '12345678901234567890',
+      '12345678901234567891',
+    );
+
+    // Act
+    const result = parsePlainJson(text, KEY_TYPES, stored);
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      value: { pk: { S: 'a' }, id: { N: '12345678901234567891' } },
+    });
+  });
+
+  it('should reject a long number in place of an item or of an attribute value', () => {
+    // Act
+    const item = parseItemJson('12345678901234567890', false, KEY_TYPES);
+    const value = parseItemJson('{"pk": 12345678901234567890}', true, KEY_TYPES);
+
+    // Assert
+    expect(item.ok).toBe(false);
+    expect(value.ok).toBe(false);
   });
 
   it('should format DynamoDB JSON with two-space indentation', () => {

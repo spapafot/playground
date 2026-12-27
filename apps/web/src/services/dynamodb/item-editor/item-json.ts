@@ -1,10 +1,22 @@
 import { hashKey } from '@tanstack/react-query';
 
+import {
+  isRawJsonNumber,
+  parseExactJson,
+  toRawJsonNumber,
+  type RawJsonNumber,
+} from '../../../utils/json';
 import type { AttributeValue, Item, KeyType } from '../dynamodb-types';
 import { validateAttributeValue } from './attribute-values';
 
 export type PlainJsonValue =
-  null | boolean | number | string | PlainJsonValue[] | { [name: string]: PlainJsonValue };
+  | null
+  | boolean
+  | number
+  | RawJsonNumber
+  | string
+  | PlainJsonValue[]
+  | { [name: string]: PlainJsonValue };
 
 export type PlainJsonObject = Record<string, PlainJsonValue>;
 
@@ -16,13 +28,16 @@ export type ConversionResult<Value> = { ok: true; value: Value } | { ok: false; 
 const JSON_INDENT = 2;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return (
+    typeof value === 'object' && value !== null && !Array.isArray(value) && !isRawJsonNumber(value)
+  );
 }
 
-/** A DynamoDB number becomes a JSON number only when that loses nothing, else it stays text. */
-function numberToPlain(text: string): number | string {
+/** A DynamoDB number has up to 38 digits, more than a double. Only an old browser shows text. */
+function numberToPlain(text: string): number | RawJsonNumber | string {
   const parsed = Number(text);
-  return Number.isFinite(parsed) && String(parsed) === text ? parsed : text;
+  if (Number.isFinite(parsed) && String(parsed) === text) return parsed;
+  return toRawJsonNumber(text) ?? text;
 }
 
 export function attributeToPlain(value: AttributeValue): PlainJsonValue {
@@ -50,6 +65,7 @@ function plainToAttribute(value: unknown): AttributeValue {
   if (value === null || value === undefined) return { NULL: true };
   if (typeof value === 'boolean') return { BOOL: value };
   if (typeof value === 'number') return { N: String(value) };
+  if (isRawJsonNumber(value)) return { N: value.rawJSON };
   if (typeof value === 'string') return { S: value };
   if (Array.isArray(value)) return { L: value.map(plainToAttribute) };
   const entries = Object.entries(value as Record<string, unknown>);
@@ -60,10 +76,11 @@ function plainToAttribute(value: unknown): AttributeValue {
 
 /** Key attributes are always scalars of the key type, whatever JSON type they were typed as. */
 function plainToKeyAttribute(value: unknown, keyType: KeyType): AttributeValue {
-  if (typeof value !== 'string' && typeof value !== 'number') {
-    return plainToAttribute(value);
+  const scalar = isRawJsonNumber(value) ? value.rawJSON : value;
+  if (typeof scalar !== 'string' && typeof scalar !== 'number') {
+    return plainToAttribute(scalar);
   }
-  const text = String(value);
+  const text = String(scalar);
   if (keyType === 'N') return { N: text };
   if (keyType === 'B') return { B: text };
   return { S: text };
@@ -96,10 +113,13 @@ export function formatJson(value: unknown): string {
   return JSON.stringify(value, null, JSON_INDENT);
 }
 
-function parseJsonObject(text: string): ConversionResult<Record<string, unknown>> {
+function parseJsonObject(
+  text: string,
+  parse: (text: string) => unknown,
+): ConversionResult<Record<string, unknown>> {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parse(text);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ok: false, error: `Invalid JSON: ${reason}` };
@@ -112,7 +132,7 @@ function parseJsonObject(text: string): ConversionResult<Record<string, unknown>
 
 /** Parses the editor text in DynamoDB JSON and checks every attribute value. */
 export function parseDynamoDbJson(text: string): ConversionResult<Item> {
-  const parsed = parseJsonObject(text);
+  const parsed = parseJsonObject(text, JSON.parse);
   if (!parsed.ok) {
     return parsed;
   }
@@ -131,7 +151,7 @@ export function parsePlainJson(
   keyTypes: KeyTypeHints,
   shownItem?: Item,
 ): ConversionResult<Item> {
-  const parsed = parseJsonObject(text);
+  const parsed = parseJsonObject(text, parseExactJson);
   if (!parsed.ok) {
     return parsed;
   }
