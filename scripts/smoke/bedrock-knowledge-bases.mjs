@@ -367,7 +367,7 @@ async function testKnowledgeBase(page) {
   );
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }).waitFor();
-  await expectTitle(page, `Test | ${vectorKnowledgeBaseId} | Knowledge Base | Amazon Bedrock`);
+  await expectTitle(page, `Test | ${vectorKnowledgeBaseName} | Knowledge Base | Amazon Bedrock`);
   const input = page.getByRole('textbox', { name: 'Enter your message here' });
   await input.fill('Text about leave');
   await page.getByRole('button', { name: 'Run' }).click();
