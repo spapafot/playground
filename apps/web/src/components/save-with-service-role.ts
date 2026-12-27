@@ -51,14 +51,19 @@ async function createRole(
       body: { roleName, ...details },
     });
   } catch (error) {
-    const { status, code, message } = toApiError(error);
-    throw new ApiError(status, code, `Failed to create the service role: ${message}`);
+    const apiError = toApiError(error);
+    const { status, code, message } = apiError;
+    // Some services use a role of that name again, the others answer that it exists already
+    const hint = isRefusal(apiError)
+      ? ''
+      : ` The role ${roleName} may exist all the same. Save again to use it, or choose it as an existing role if its name is taken.`;
+    throw new ApiError(status, code, `Failed to create the service role: ${message}${hint}`);
   }
 }
 
 /**
- * Whether the save certainly stored nothing. After a broken connection or a server error it may have
- * gone through.
+ * Whether the request certainly stored nothing. After a broken connection or a server error it may
+ * have gone through.
  */
 function isRefusal({ status }: ApiError): boolean {
   return (status >= 400 && status < 500) || status === NOT_IMPLEMENTED_STATUS;
