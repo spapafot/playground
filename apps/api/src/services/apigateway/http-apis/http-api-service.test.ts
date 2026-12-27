@@ -10,10 +10,12 @@ import {
   DeleteRouteSettingsCommand,
   GetApiCommand,
   GetRouteCommand,
+  GetRoutesCommand,
   GetStageCommand,
   GetStagesCommand,
   GetTagsCommand,
   ReimportApiCommand,
+  type Route,
   TagResourceCommand,
   UntagResourceCommand,
   UpdateApiCommand,
@@ -648,6 +650,37 @@ describe('route settings', () => {
         { throttling: null },
       ),
     ).toEqual({ DetailedMetricsEnabled: true });
+  });
+
+  it('should leave out the settings of a route that the API no longer has', async () => {
+    // Arrange
+    const kept = { ThrottlingBurstLimit: 7, ThrottlingRateLimit: 3 };
+    apiGatewayMock.on(GetStageCommand).resolves({
+      StageName: 'dev',
+      RouteSettings: {
+        'GET /orders': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5 },
+        'GET /items': kept,
+        'GET /deleted': kept,
+      },
+    });
+    apiGatewayMock
+      .on(GetRoutesCommand)
+      .resolvesOnce({ Items: [{ RouteKey: 'GET /orders' }] as Route[], NextToken: 'page-2' })
+      .resolvesOnce({ Items: [{ RouteKey: 'GET /items' }] as Route[] });
+    apiGatewayMock.on(UpdateStageCommand).resolves({ StageName: 'dev' });
+
+    // Act
+    await service.updateRouteSettings(API_ID, 'dev', 'GET /orders', {
+      throttling: { rateLimit: 4 },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)[0]?.args[0].input.RouteSettings).toEqual(
+      {
+        'GET /orders': { ThrottlingBurstLimit: 10, ThrottlingRateLimit: 4 },
+        'GET /items': kept,
+      },
+    );
   });
 });
 

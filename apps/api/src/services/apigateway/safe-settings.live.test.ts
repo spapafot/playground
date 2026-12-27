@@ -29,6 +29,7 @@ import {
   CreateRouteCommand,
   CreateStageCommand,
   DeleteApiCommand,
+  DeleteRouteCommand,
   GetApiCommand,
   GetRouteCommand,
   GetStageCommand as GetHttpStageCommand,
@@ -153,6 +154,12 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
     // Arrange
     const client = httpSdkClient();
     const ApiId = await createHttpApi();
+    // The settings of a stage can only name routes that the API has
+    const routeIds: Record<string, string | undefined> = {};
+    for (const RouteKey of ['GET /a', 'GET /b', 'GET /c']) {
+      const { RouteId } = await client.send(new CreateRouteCommand({ ApiId, RouteKey }));
+      routeIds[RouteKey] = RouteId;
+    }
     const stage = { ApiId, StageName: 'live' };
     const other = { ThrottlingBurstLimit: 7, ThrottlingRateLimit: 3 };
     await client.send(
@@ -164,7 +171,11 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
           ThrottlingBurstLimit: 200,
           ThrottlingRateLimit: 100,
         },
-        RouteSettings: { 'GET /a': { ...other, DetailedMetricsEnabled: true }, 'GET /b': other },
+        RouteSettings: {
+          'GET /a': { ...other, DetailedMetricsEnabled: true },
+          'GET /b': other,
+          'GET /c': other,
+        },
       }),
     );
     const stageUrl = `${API}/http-apis/${ApiId}/stages/live`;
@@ -201,6 +212,16 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
     await expectStatus(await saveDefault(null), 200);
     const off = await read();
     const refused = await saveDefault({ burstLimit: 400 });
+    // A deleted route leaves its settings behind, which must not stop the next save
+    await client.send(new DeleteRouteCommand({ ApiId, RouteId: routeIds['GET /c'] }));
+    const withDeletedRoute = await read();
+    await expectStatus(
+      await sendJson(`${stageUrl}/route-settings`, 'PUT', {
+        routeKey: 'GET /b',
+        throttling: { rateLimit: 5 },
+      }),
+      200,
+    );
 
     // Assert
     expect(changed).toEqual({
@@ -217,11 +238,19 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
           ThrottlingRateLimit: 4,
         },
         'GET /b': other,
+        'GET /c': other,
       },
     });
     expect(off).toEqual({ ...changed, DefaultRouteSettings: { DetailedMetricsEnabled: true } });
     await expectStatus(refused, 409);
-    expect(await read()).toEqual(off);
+    expect(withDeletedRoute).toEqual(off);
+    expect(await read()).toEqual({
+      ...off,
+      RouteSettings: {
+        'GET /a': changed.RouteSettings?.['GET /a'],
+        'GET /b': { ...other, ThrottlingRateLimit: 5 },
+      },
+    });
   });
 
   it('should keep the ID, name and authorization of an HTTP route without its integration', async () => {
