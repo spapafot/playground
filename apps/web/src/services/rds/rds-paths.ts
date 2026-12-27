@@ -109,6 +109,11 @@ export const rdsPaths = {
   createOptionGroup: `${OPTION_GROUPS}/create`,
   optionGroupPattern: `${OPTION_GROUPS}/:name`,
   optionGroup: (name: string) => `${OPTION_GROUPS}/${segment(name)}`,
+  addOptionPattern: `${OPTION_GROUPS}/:name/options/add`,
+  addOption: (name: string) => `${OPTION_GROUPS}/${segment(name)}/options/add`,
+  modifyOptionPattern: `${OPTION_GROUPS}/:name/options/:option/modify`,
+  modifyOption: (name: string, option: string) =>
+    `${OPTION_GROUPS}/${segment(name)}/options/${segment(option)}/modify`,
 
   reservedInstances: RESERVED_INSTANCES,
   purchaseReservedInstance: `${RESERVED_INSTANCES}/purchase`,

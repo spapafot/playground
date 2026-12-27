@@ -20,7 +20,7 @@ Built without a capture (from console conventions):
 - Subnet group details and Edit DB subnet group, and the Delete subnet group dialog.
 - The Tags tab of a group, and the comparison of two parameter groups.
 - The list items and dialogs of the parameter groups "Actions" menu (Edit, Copy, Reset, Delete), the parameter group details page with its Parameters table, the Edit parameters page and the Copy and Reset dialogs.
-- Create option group, option group details, the Copy option group, Delete option group and Delete option dialogs.
+- Create option group, option group details, Add option, Modify option, the Copy option group, Delete option group and Delete option dialogs.
 - Every list with rows, and the empty state of the Default parameter groups tab with rows filtered out.
 
 ## Playground routes
@@ -41,6 +41,8 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 | `/rds/option-groups`                                                  | Option groups                     |
 | `/rds/option-groups/create`                                           | Create option group               |
 | `/rds/option-groups/:name`                                            | Option group details              |
+| `/rds/option-groups/:name/options/add`                                | Add option                        |
+| `/rds/option-groups/:name/options/:option/modify`                     | Modify option                     |
 
 ## Shared chrome
 
@@ -156,7 +158,7 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 ### List
 
 - Header "Option groups" with the counter "(0)", no "Info".
-- Captured actions: refresh, "Add option", "Modify option", "Delete option", "Delete option group", "Create group" (primary). Playground keeps refresh, "Delete option" (one selected group that has options), "Delete option group" (one or more, not default groups) and "Create group".
+- Captured actions: refresh, "Add option", "Modify option", "Delete option", "Delete option group", "Create group" (primary). Playground has all of them: "Add option" for one selected group (off for a default group, with the reason), "Modify option" and "Delete option" for one selected group that has options, "Delete option group" for one or more, not default groups. "Modify option" opens the first option of the group; the page switches to the others.
 - Filter placeholder "Filter by option groups".
 - Columns: "Name" (link), "Description", "Engine", "Engine version", "Options" (the option names, comma separated; "-" when none, convention).
 - Empty state: "No option groups found". Playground adds "Create group" (convention).
@@ -175,11 +177,28 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 
 - Title `<name>`; actions "Delete", "Copy" ("Delete" disabled on default groups).
 - Container "Details": "Name", "Description", "Engine", "Engine version", "ARN" (copy), "Copied from" and "Copy time" (only on a copy).
-- Table "Options (`<n>`)": "Option name", "Description", "Settings" ("`<name>`: `<value>`" per line), "Persistent", "Permanent" ("Yes"/"No"). Multi selection with "Delete option" in the header. Empty "No options", "This option group has no options." (options can only be added through the API or the AWS CLI, see "Left out").
+- Table "Options (`<n>`)": "Option name", "Description", "Settings" ("`<name>`: `<value>`" per line), "Port", "Security groups", "Persistent", "Permanent" ("Yes"/"No"). Multi selection with "Add option", "Modify option" (one selected option) and "Delete option" in the header. Empty "No options", "This option group has no options."
+
+### Add option (built without a capture)
+
+- The RDS User Guide names the choice of the option, its port and security groups, its settings and "Apply immediately"; the layout follows console conventions. Path `/rds/option-groups/<name>/options/add`, primary button "Add option".
+- Container "Option details":
+  - "Option name": the options that DescribeOptionGroupOptions answers for the engine and major version of the group, with their descriptions. One that the group has is off ("The group has this option already."). A persistent or permanent option says below the field when it can be removed again.
+  - "Port" (only when the option needs one, with the default port of RDS) and "Security groups - optional".
+  - "Apply immediately": "Yes" / "No" (default). An option with a port is always applied now, as in RDS.
+- Container "Option settings": one field per setting, named as RDS names it, with its description, default and allowed values. A list of allowed values is a select, or a multiselect when the setting takes several; a range or a free text is an input. Settings that RDS sets itself come last and are off. The page checks a changed value against the allowed values, because the emulator takes any.
+- Sends ModifyOptionGroup `OptionsToInclude` with the settings that differ from the default. An option that somebody else added meanwhile answers 409, because RDS would change that one.
+- An engine without options (PostgreSQL) shows "RDS has no options for `<engine>` `<version>`." A default group shows why it has no form.
+
+### Modify option (built without a capture)
+
+- Path `/rds/option-groups/<name>/options/<option>/modify`: "Installed options" (another option opens its own page), then the fields of "Add option" with the stored values. Primary button "Modify option".
+- Sends only the changed values: RDS keeps the port and settings that a request leaves out. Security groups are replaced as a whole, so the API applies the added and removed ones to the current list. A port or setting that was changed elsewhere too answers 409, and the form names the stored values that the next save replaces. An option removed meanwhile answers 404, because RDS would add it again.
+- A changed port sets "Apply immediately" to "Yes".
 
 ### Delete option (convention)
 
-- A modal "Delete option" with "Options" (a multiselect of the group's options, preselected from the table) and "Apply immediately" ("Yes" / "No"); "Cancel" / "Delete". Sends ModifyOptionGroup `OptionsToRemove`.
+- A modal "Delete option" with "Options" (a multiselect of the group's options, preselected from the table; a permanent option is off) and "Apply immediately" ("Yes" / "No"); "Cancel" / "Delete". Sends ModifyOptionGroup `OptionsToRemove`. A refusal shows inside the dialog.
 
 ### Copy and Delete option group (convention)
 
@@ -188,12 +207,11 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 
 ## Left out
 
-| Item                                                      | Why                                                                                                                                                           |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| "Add option", "Modify option" (option groups)             | Not built yet. DescribeOptionGroupOptions answers the options of MySQL and MariaDB with their settings, and ModifyOptionGroup adds, changes and removes them. |
-| Copy, edit, reset and delete of a default parameter group | The emulator refuses copy ("you can't copy a default DB parameter group" / "DB cluster parameter group"), modify and reset; AWS refuses delete.               |
-| Default groups of docdb, neptune, Oracle, SQL Server, Db2 | Not RDS engines Playground offers (`rds.md` Scope).                                                                                                           |
-| Option groups for Aurora engines                          | The emulator refuses `aurora-mysql` and `aurora-postgresql` as option group engines.                                                                          |
+| Item                                                      | Why                                                                                                                                             |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Copy, edit, reset and delete of a default parameter group | The emulator refuses copy ("you can't copy a default DB parameter group" / "DB cluster parameter group"), modify and reset; AWS refuses delete. |
+| Default groups of docdb, neptune, Oracle, SQL Server, Db2 | Not RDS engines Playground offers (`rds.md` Scope).                                                                                             |
+| Option groups for Aurora engines                          | The emulator refuses `aurora-mysql` and `aurora-postgresql` as option group engines.                                                            |
 
 ## Emulator behaviour
 
@@ -208,6 +226,6 @@ Probed on release 1.0.553 (2026-11-21, `lc-rds-groups-probe-*`, deleted afterwar
 - **Parameters:** DescribeDBParameters pages with `MaxRecords` and `Marker` (the 23 rows of an aurora-postgresql17 DB parameter group come as 20 + 3); mysql8.0 has 75 parameters, an aurora-mysql8.0 cluster group 6. Every parameter reports `ApplyMethod` `pending-reboot`, dynamic ones included. Some have no value (`back_log`) or a formula (`{DBInstanceClassMemory*3/4}`).
 - **ModifyDBParameterGroup** takes at most 20 parameters per call (`ValidationException` "Parameters carries 21 entries: a maximum of 20 parameters can be modified in a single request"); Playground sends changes in batches of 20. A non-modifiable parameter: "The parameter `<name>` cannot be modified."; unknown: "Could not find parameter with name: `<name>`"; out of range: "Value: -5 is outside of range: 1-65535 for parameter: `<name>`"; an empty value for a boolean: "Invalid boolean value: ". A static parameter with `pending-reboot` works.
 - **ResetDBParameterGroup** with named parameters works with or without `ApplyMethod`; afterwards the parameters no longer list under `Source` `user`.
-- **Option groups:** valid engines are db2-ae, db2-ce, db2-se, mariadb, mysql, oracle-ee, oracle-ee-cdb, oracle-se2, oracle-se2-cdb, postgres and the SQL Server editions; an unknown major version answers `InvalidParameterCombination` "Cannot find major version 9.9 for mysql". 38 default option groups, all without options. CopyOptionGroup of a default group works and records `SourceOptionGroup`, `SourceAccountId` and `CopyTimestamp`. ModifyOptionGroup `OptionsToRemove` with an option the group lacks succeeds silently. Deleting a group an instance uses answers `InvalidOptionGroupStateFault` "The option group '`<name>`' cannot be deleted because it is in use." (400, Playground 409).
+- **Option groups:** valid engines are db2-ae, db2-ce, db2-se, mariadb, mysql, oracle-ee, oracle-ee-cdb, oracle-se2, oracle-se2-cdb, postgres and the SQL Server editions; an unknown major version answers `InvalidParameterCombination` "Cannot find major version 9.9 for mysql". 38 default option groups, all without options. CopyOptionGroup of a default group works and records `SourceOptionGroup`, `SourceAccountId` and `CopyTimestamp`. ModifyOptionGroup `OptionsToRemove` with an option the group lacks succeeds silently. `OptionsToInclude` changes one setting at a time and keeps the others; it refuses an unknown option or setting and one that can't be changed, but takes any value, port and security group. A change with `ApplyImmediately` false is stored right away too. MySQL has the options `MARIADB_AUDIT_PLUGIN` and `MEMCACHED`, MariaDB the first one, PostgreSQL none. Deleting a group an instance uses answers `InvalidOptionGroupStateFault` "The option group '`<name>`' cannot be deleted because it is in use." (400, Playground 409).
 - **Tags:** ListTagsForResource answers the tags given on create for subnet groups, and an empty list for parameter and option groups. AddTagsToResource and RemoveTagsFromResource work for every custom group; for a default group all three answer 404.
 - **Engine defaults:** DescribeEngineDefaultParameters and DescribeEngineDefaultClusterParameters answer the same parameters as the default group of the family, so the comparison reads the default group.

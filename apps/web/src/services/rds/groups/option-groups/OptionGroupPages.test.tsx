@@ -24,7 +24,7 @@ function listRoutes() {
 
 describe('Option groups', () => {
   describe('list', () => {
-    it('should list the groups with their options and the kept actions', async () => {
+    it('should list the groups with their options', async () => {
       mockApi(listRoutes());
 
       renderApp('/rds/option-groups');
@@ -32,9 +32,19 @@ describe('Option groups', () => {
       expect(await screen.findByRole('link', { name: 'lc-audit' })).toBeInTheDocument();
       expect(screen.getByText('MARIADB_AUDIT_PLUGIN')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /Option groups/ })).toHaveTextContent('(2)');
-      expect(screen.queryByRole('button', { name: 'Add option' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Modify option' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Create group' })).toBeInTheDocument();
+    });
+
+    it.each(['Add option', 'Modify option'])('should open "%s" for a group', async (action) => {
+      const user = userEvent.setup();
+      const optionGroup = createOptionGroup('lc-audit', { options: [AUDIT_OPTION] });
+      mockApi({ ...listRoutes(), [`${LIST_API}/lc-audit`]: { body: { optionGroup } } });
+      renderApp('/rds/option-groups');
+      await user.click(await screen.findByRole('checkbox', { name: 'Select lc-audit' }));
+
+      await user.click(screen.getByRole('button', { name: action }));
+
+      expect(await screen.findByRole('heading', { level: 1, name: action })).toBeInTheDocument();
     });
 
     it('should not delete a default group', async () => {
@@ -46,6 +56,11 @@ describe('Option groups', () => {
 
       expect(screen.getByRole('button', { name: 'Delete option group' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Delete option' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Modify option' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Add option' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
 
     it('should remove the chosen option from the selected group', async () => {
