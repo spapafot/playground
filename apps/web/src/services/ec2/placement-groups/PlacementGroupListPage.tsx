@@ -80,7 +80,7 @@ function DeletePlacementGroupModal({
             <Button
               variant="primary"
               loading={deleteGroup.isPending}
-              disabled={instances.isPending}
+              disabled={instances.isPending || usedBy.length > 0}
               onClick={confirm}
             >
               Delete
@@ -95,9 +95,8 @@ function DeletePlacementGroupModal({
         </div>
         {usedBy.length > 0 && (
           <Alert type="warning">
-            Instances use this placement group: {usedBy.map(instanceLabel).join(', ')}. EC2 would
-            not delete it. The emulator does, and the instances keep the name of a group that is
-            gone.
+            Instances use this placement group: {usedBy.map(instanceLabel).join(', ')}. EC2 only
+            deletes it after you move these instances to another placement or terminate them.
           </Alert>
         )}
         {instances.error && (

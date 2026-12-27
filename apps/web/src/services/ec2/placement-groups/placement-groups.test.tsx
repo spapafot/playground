@@ -65,7 +65,7 @@ describe('Placement groups', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', `${API}/hpc`)).toHaveLength(1);
   });
 
-  it('should name the instances that use the group before it is deleted', async () => {
+  it('should name the instances that keep the group from being deleted', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({
@@ -93,11 +93,13 @@ describe('Placement groups', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Delete placement group' }));
 
     // Assert
+    const dialog = within(await screen.findByRole('dialog'));
     expect(
-      await within(await screen.findByRole('dialog')).findByText(
-        /^Instances use this placement group: i-0a \(db\)\. EC2 would not delete it\./,
+      await dialog.findByText(
+        /^Instances use this placement group: i-0a \(db\)\. EC2 only deletes it after you move/,
       ),
     ).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
 
   it('should create a partition group with the chosen number of partitions', async () => {
