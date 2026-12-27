@@ -59,7 +59,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Service page - Deployments            | Tab  | Built         | Partial  | Deploy and modify; versions. The public URL answers 501 (no container runtime), shown with a note                                                            |
 | Service page - Capacity, Tags, Delete | Tab  | Built         | Works    | -                                                                                                                                                            |
 | Service page - Logs, Images, Metrics  | Tab  | Not supported | Partial  | The emulator runs no containers, so there are no log events or metric data, and its image registry refuses the login of Lightsail, so no image can be pushed |
-| Service page - Custom domains         | Tab  | Missing       | Works    | Needs an issued certificate                                                                                                                                  |
+| Service page - Custom domains         | Tab  | Built         | Works    | Certificates and up to four domains. A distribution of the service does not add its default domain here, as AWS does                                         |
 
 ## Storage
 
