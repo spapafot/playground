@@ -53,6 +53,16 @@ const createBucketSchema = z.object({
   tags: tagsInputSchema.default([]),
 });
 
+// The emulator checks the values; a field that it doesn't know would be lost without a word
+const corsRuleSchema = z.strictObject({
+  id: z.string().optional(),
+  allowedMethods: z.array(z.string()),
+  allowedOrigins: z.array(z.string()),
+  allowedHeaders: z.array(z.string()).optional(),
+  exposeHeaders: z.array(z.string()).optional(),
+  maxAgeSeconds: z.number().int().optional(),
+});
+
 const updateBucketSchema = z
   .object({
     // A rule that is left out stays as it is
@@ -71,18 +81,35 @@ const updateBucketSchema = z
         message: 'Each account can be listed once',
       })
       .optional(),
+    accessLogConfig: z
+      .discriminatedUnion('enabled', [
+        z.object({ enabled: z.literal(false) }),
+        z.object({
+          enabled: z.literal(true),
+          destination: z.string().min(1),
+          prefix: z.string().min(1).optional(),
+        }),
+      ])
+      .optional(),
+    corsRules: z.array(corsRuleSchema).optional(),
     /** What the page showed: the access rules, and the accounts to save the difference of. */
     loaded: z
       .object({
         accessRules: z.object({ getObject: z.string(), allowPublicOverrides: z.boolean() }),
         readonlyAccessAccounts: z.array(z.string()),
+        accessLogConfig: z.object({
+          enabled: z.boolean(),
+          destination: z.string().nullable(),
+          prefix: z.string().nullable(),
+        }),
+        corsRules: z.array(corsRuleSchema),
       })
       .partial()
       .optional(),
   })
   .refine(
-    ({ accessRules, versioning, readonlyAccessAccounts }) =>
-      [accessRules, versioning, readonlyAccessAccounts].some((change) => change !== undefined),
+    (update) =>
+      Object.entries(update).some(([name, value]) => name !== 'loaded' && value !== undefined),
     { message: 'Name at least one change' },
   );
 

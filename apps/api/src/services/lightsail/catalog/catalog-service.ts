@@ -39,6 +39,8 @@ export interface BlueprintSummary {
   platform: string | null;
   /** The lowest bundle power the blueprint runs on (0 = any bundle). */
   minPower: number;
+  /** Whether it runs without a public IPv4 address. */
+  supportsIpv6Only: boolean;
   isActive: boolean;
   productUrl: string | null;
   licenseUrl: string | null;
@@ -121,6 +123,16 @@ export function toRegionInfo(region: Region): RegionInfo {
   };
 }
 
+/**
+ * The applications that AWS lists as compatible with IPv6-only plans, by blueprint group. Every
+ * operating system and Windows blueprint is compatible. GetBlueprints doesn't tell.
+ */
+const IPV6_ONLY_APP_GROUPS: ReadonlySet<string> = new Set(['lamp-bitnami', 'mean', 'redmine']);
+
+function supportsIpv6Only({ type, platform, group }: Blueprint): boolean {
+  return type !== 'app' || platform === 'WINDOWS' || IPV6_ONLY_APP_GROUPS.has(group ?? '');
+}
+
 export function toBlueprintSummary(blueprint: Blueprint): BlueprintSummary {
   return {
     blueprintId: blueprint.blueprintId ?? '',
@@ -131,6 +143,7 @@ export function toBlueprintSummary(blueprint: Blueprint): BlueprintSummary {
     version: blueprint.version ?? null,
     platform: blueprint.platform ?? null,
     minPower: blueprint.minPower ?? 0,
+    supportsIpv6Only: supportsIpv6Only(blueprint),
     isActive: blueprint.isActive ?? true,
     productUrl: blueprint.productUrl ?? null,
     licenseUrl: blueprint.licenseUrl ?? null,

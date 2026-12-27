@@ -8,6 +8,7 @@ import {
   GetDiskCommand,
   GetDisksCommand,
 } from '@aws-sdk/client-lightsail';
+import { type LightsailAddOn, toAddOn } from '../auto-snapshots/auto-snapshots-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -34,6 +35,7 @@ export interface DiskSummary {
   attachedTo: string | null;
   /** The device path on the instance, for example /dev/xvdf. */
   path: string | null;
+  addOns: LightsailAddOn[];
   tags: LightsailTag[];
 }
 
@@ -61,6 +63,7 @@ export function toDiskSummary(disk: Disk, region: string): DiskSummary {
     isAttached: disk.isAttached ?? false,
     attachedTo: disk.attachedTo ?? null,
     path: disk.path ?? null,
+    addOns: (disk.addOns ?? []).map(toAddOn),
     tags: toTags(disk.tags),
   };
 }
@@ -114,9 +117,16 @@ export async function createDiskFromSnapshot(
   return getDisk(context, input.diskName);
 }
 
-/** The emulator refuses an attached disk (OperationFailureException, 409). */
-export async function deleteDisk(context: LightsailContext, diskName: string): Promise<void> {
-  await context.lightsail().send(new DeleteDiskCommand({ diskName }));
+/**
+ * The emulator refuses an attached disk (OperationFailureException, 409), and a disk with
+ * automatic snapshots on unless forceDeleteAddOns is set. Those snapshots go with the disk.
+ */
+export async function deleteDisk(
+  context: LightsailContext,
+  diskName: string,
+  forceDeleteAddOns: boolean,
+): Promise<void> {
+  await context.lightsail().send(new DeleteDiskCommand({ diskName, forceDeleteAddOns }));
 }
 
 /** Attaching works on a running instance; the disk must be in the instance's zone. */

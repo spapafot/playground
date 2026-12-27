@@ -107,7 +107,7 @@ export function DiskPage() {
             label: 'Attach',
             content: <AttachTab disk={data} onDetached={() => setAwaitingDetach(true)} />,
           },
-          { id: 'snapshots', label: 'Snapshots', content: <DiskSnapshotsTab diskName={name} /> },
+          { id: 'snapshots', label: 'Snapshots', content: <DiskSnapshotsTab disk={data} /> },
           {
             id: 'tags',
             label: 'Tags',
@@ -133,7 +133,7 @@ export function DiskPage() {
                 <DeleteResourceTab
                   resourceType="disk"
                   resourceName={name}
-                  description="Deleting the disk removes it and its data for good. Its snapshots are kept, so you can create a new disk from them."
+                  description="Deleting the disk removes it, its data and its automatic snapshots for good. Its manual snapshots are kept, so you can create a new disk from them."
                   isDeleting={deleteDisk.isPending}
                   onDelete={confirmDelete}
                 />

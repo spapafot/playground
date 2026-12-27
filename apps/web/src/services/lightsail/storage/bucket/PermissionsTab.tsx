@@ -18,8 +18,14 @@ import { InstanceSelect } from '../../components/InstanceSelect';
 import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useSetResourceAccess, useUpdateBucket } from '../storage-queries';
-import type { BucketAccessRules, BucketResourceAccess, BucketSummary } from '../storage-types';
+import type {
+  BucketAccessRules,
+  BucketDetail,
+  BucketResourceAccess,
+  BucketSummary,
+} from '../storage-types';
 import { AccessKeysSection } from './AccessKeysSection';
+import { CorsSection } from './CorsSection';
 
 const ACCOUNT_ID_PATTERN = /^\d{12}$/;
 const MAX_READONLY_ACCOUNTS = 10;
@@ -363,16 +369,17 @@ function CrossAccountSection({ bucket }: { bucket: BucketSummary }) {
 }
 
 /**
- * Permissions (built without a capture): bucket access, instances with access, access keys and
- * cross-account read-only access.
+ * Permissions (built without a capture): bucket access, instances with access, access keys,
+ * cross-account read-only access and CORS.
  */
-export function PermissionsTab({ bucket }: { bucket: BucketSummary }) {
+export function PermissionsTab({ bucket }: { bucket: BucketDetail }) {
   return (
     <SpaceBetween size="l">
       <BucketAccessSection bucket={bucket} />
       <ResourceAccessSection bucket={bucket} />
       <AccessKeysSection bucketName={bucket.name} />
       <CrossAccountSection bucket={bucket} />
+      <CorsSection bucket={bucket} />
     </SpaceBetween>
   );
 }

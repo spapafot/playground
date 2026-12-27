@@ -11,9 +11,9 @@ import { useState } from 'react';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { certificateDomainNames } from '../../lightsail-format';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useCertificates } from '../../lightsail-queries';
-import type { CertificateSummary } from '../../lightsail-types';
 import { toWebAddress } from '../../web-addresses/web-address-rules';
 import {
   useAttachDistributionCertificate,
@@ -22,13 +22,6 @@ import {
 import type { DistributionSummary } from '../networking-types';
 
 const ISSUED = 'ISSUED';
-
-function certificateDomains(certificate: CertificateSummary): string {
-  const names = [certificate.domainName, ...certificate.subjectAlternativeNames].filter(
-    (name): name is string => Boolean(name),
-  );
-  return [...new Set(names)].join(', ');
-}
 
 /**
  * "Custom domains" (built without a capture): attach one ISSUED certificate of the account,
@@ -45,7 +38,7 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
   const options = issued.map((certificate) => ({
     value: certificate.name,
     label: certificate.name,
-    description: certificateDomains(certificate),
+    description: certificateDomainNames(certificate).join(', '),
   }));
 
   function attachCertificate(): void {

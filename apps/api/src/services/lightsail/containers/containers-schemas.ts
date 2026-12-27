@@ -16,6 +16,7 @@ export const MAX_SCALE = 20;
 
 const MAX_SERVICE_NAME_LENGTH = 63;
 const MAX_CONTAINER_NAME_LENGTH = 53;
+const MAX_DOMAIN_NAME_LENGTH = 253;
 const MAX_PORT = 65_535;
 // Playground's safety limits: AWS documents none for these
 const MAX_CONTAINERS_PER_DEPLOYMENT = 50;
@@ -190,7 +191,20 @@ export const updateContainerServiceSchema = z
     { message: 'Change the power, the scale or isDisabled' },
   );
 
+export const attachCertificateSchema = z.object({ certificateName: z.string().min(1) });
+
+export const detachCertificateSchema = z.object({
+  /** The domains of the certificate that the dialog named. */
+  loaded: z.array(z.string()).optional(),
+});
+
+export const domainAssignmentSchema = z.object({
+  certificateName: z.string().min(1),
+  domainName: z.string().trim().toLowerCase().min(1).max(MAX_DOMAIN_NAME_LENGTH),
+});
+
 export type DeploymentInput = z.infer<typeof deploymentInputSchema>;
+export type DomainAssignmentInput = z.infer<typeof domainAssignmentSchema>;
 export type CreateDeploymentInput = z.infer<typeof createDeploymentSchema>;
 export type CreateContainerServiceInput = z.infer<typeof createContainerServiceSchema>;
 export type UpdateContainerServiceInput = z.infer<typeof updateContainerServiceSchema>;

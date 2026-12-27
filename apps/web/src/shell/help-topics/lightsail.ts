@@ -13,6 +13,17 @@ export const help: ServiceHelp = {
       data transfer. To move to a larger plan later, take a snapshot and create a new instance from
       it.
     `,
+    'Select a plan type': `
+      General purpose fits most workloads. Memory-optimized plans have more memory for each vCPU, for
+      databases and analytics that keep their data in memory. They start at the size Large.
+    `,
+    'Select a network type': `
+      A dual-stack instance has a public IPv4 and a public IPv6 address. An IPv6-only instance has no
+      public IPv4 address and costs less. Clients and services that know only IPv4 can't reach it.
+
+      Some applications don't run on an IPv6-only plan. You can change the network type later on the
+      Networking tab of the instance.
+    `,
     'Launch script': `
       A shell script that runs once, as root, when the instance starts for the first time. Use it to
       install packages or to download your application.

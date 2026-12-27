@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
@@ -9,9 +10,12 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { lightsailPaths } from '../../lightsail-paths';
-import { formatIpAddressType, orDash } from '../instances-format';
-import { useInstancePorts, useStaticIps } from '../instances-queries';
-import type { InstanceDetail } from '../instances-types';
+import { Ipv6NetworkingContainer } from '../../components/Ipv6NetworkingContainer';
+import type { IpAddressType } from '../../networking/networking-types';
+import { orDash } from '../instances-format';
+import { useInstancePorts, useSetInstanceIpAddressType, useStaticIps } from '../instances-queries';
+import type { FirewallRule, InstanceDetail } from '../instances-types';
+import { type FirewallFamily, rowsFor } from './firewall-rules';
 import { FirewallTable } from './FirewallTable';
 import { AttachStaticIpModal, DetachStaticIpModal } from './StaticIpModals';
 
@@ -19,13 +23,39 @@ function copyable(label: string, value: string | null | undefined) {
   return value ? <CopyableValue label={label} value={value} /> : orDash(value);
 }
 
+/** The family that an instance with one kind of address has no address of. */
+function missingFamily(ipAddressType: string | null): FirewallFamily | null {
+  if (ipAddressType === 'ipv4') return 'ipv6';
+  return ipAddressType === 'ipv6' ? 'ipv4' : null;
+}
+
+/** An instance that lost an address keeps the rules for it, until a save has to leave them out. */
+function UnusedRulesAlert({
+  family,
+  rules,
+}: {
+  family: FirewallFamily;
+  rules: readonly FirewallRule[];
+}) {
+  if (rowsFor(rules, family).length === 0) return null;
+  const [unused, used] = family === 'ipv6' ? ['IPv6', 'IPv4'] : ['IPv4', 'IPv6'];
+  return (
+    <Alert type="info" header={`${unused} firewall rules are still stored`}>
+      They have no effect, as the instance has no public {unused} address. The next change to the{' '}
+      {used} firewall deletes them.
+    </Alert>
+  );
+}
+
 /**
  * Networking (built without a capture): IPv4 addresses with the static IP, the IPv4 firewall,
- * then the IPv6 addresses and the IPv6 firewall.
+ * then the IPv6 switch with the address, and the IPv6 firewall. An instance with one kind of
+ * address has the firewall of that kind only.
  */
 export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
   const ports = useInstancePorts(instance.name);
   const staticIps = useStaticIps();
+  const setIpAddressType = useSetInstanceIpAddressType<IpAddressType>(instance.ipAddressType);
   const [isAttaching, setAttaching] = useState(false);
   // The name is kept while the modal is open: the refetch after the detach would unmount it
   // before its success message, as the static IP is then no longer attached
@@ -34,6 +64,7 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
     (staticIp) => staticIp.attachedTo === instance.name,
   );
   const rules = ports.data ?? instance.ports;
+  const unusedFamily = missingFamily(instance.ipAddressType);
 
   return (
     <SpaceBetween size="l">
@@ -55,7 +86,15 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
                   Detach static IP
                 </Button>
               ) : (
-                <Button disabled={staticIps.isPending} onClick={() => setAttaching(true)}>
+                <Button
+                  disabled={staticIps.isPending || instance.ipAddressType === 'ipv6'}
+                  disabledReason={
+                    instance.ipAddressType === 'ipv6'
+                      ? 'An IPv6-only instance has no public IPv4 address, so it can have no static IP.'
+                      : undefined
+                  }
+                  onClick={() => setAttaching(true)}
+                >
                   Attach static IP
                 </Button>
               )
@@ -89,42 +128,38 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
           ]}
         />
       </Container>
-      <FirewallTable
-        instanceName={instance.name}
-        family="ipv4"
-        rules={rules}
-        isLoading={ports.isPending}
-      />
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="IPv6 addresses are public and accessible to the internet."
-          >
-            IPv6 networking
-          </Header>
-        }
+      {unusedFamily && <UnusedRulesAlert family={unusedFamily} rules={rules} />}
+      {unusedFamily !== 'ipv4' && (
+        <FirewallTable
+          instanceName={instance.name}
+          family="ipv4"
+          rules={rules}
+          isLoading={ports.isPending}
+        />
+      )}
+      <Ipv6NetworkingContainer
+        resourceType="instance"
+        resourceName={instance.name}
+        ipAddressType={instance.ipAddressType}
+        setIpAddressType={setIpAddressType}
       >
         <KeyValuePairs
-          columns={3}
           items={[
             {
               label: 'IPv6 address',
-              value:
-                instance.ipv6Addresses.length > 0
-                  ? copyable('IPv6 address', instance.ipv6Addresses.join(', '))
-                  : orDash(null),
+              value: copyable('IPv6 address', instance.ipv6Addresses.join(', ')),
             },
-            { label: 'Network type', value: formatIpAddressType(instance.ipAddressType) },
           ]}
         />
-      </Container>
-      <FirewallTable
-        instanceName={instance.name}
-        family="ipv6"
-        rules={rules}
-        isLoading={ports.isPending}
-      />
+      </Ipv6NetworkingContainer>
+      {unusedFamily !== 'ipv6' && (
+        <FirewallTable
+          instanceName={instance.name}
+          family="ipv6"
+          rules={rules}
+          isLoading={ports.isPending}
+        />
+      )}
       {isAttaching && (
         <AttachStaticIpModal
           instanceName={instance.name}

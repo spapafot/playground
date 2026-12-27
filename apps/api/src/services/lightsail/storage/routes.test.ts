@@ -282,12 +282,50 @@ describe('Lightsail storage routes', () => {
       });
     });
 
+    it('should save access logging and CORS rules only from the state that is stored', async () => {
+      // Arrange
+      const rule = { allowedMethods: ['GET'], allowedOrigins: ['*'] };
+      const accessLogConfig = { enabled: true, destination: 'logs', prefix: 'a/' };
+      lightsailMock.on(GetBucketsCommand).resolves({
+        buckets: [{ name: BUCKET, accessLogConfig, cors: { rules: [rule] } }],
+      });
+      lightsailMock.on(UpdateBucketCommand).resolves({});
+      const patch = async (body: unknown) =>
+        (await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', body)).status;
+
+      // Act
+      const statuses = [
+        await patch({ accessLogConfig: { enabled: false }, loaded: { accessLogConfig } }),
+        await patch({ corsRules: [], loaded: { corsRules: [rule] } }),
+        await patch({
+          accessLogConfig: { enabled: false },
+          loaded: { accessLogConfig: { ...accessLogConfig, prefix: null } },
+        }),
+        await patch({ corsRules: [rule], loaded: { corsRules: [] } }),
+      ];
+
+      // Assert
+      expect(statuses).toEqual([204, 204, 409, 409]);
+      const sent = lightsailMock
+        .commandCalls(UpdateBucketCommand)
+        .map((call) => call.args[0].input);
+      expect(sent).toEqual([
+        { bucketName: BUCKET, accessLogConfig: { enabled: false } },
+        { bucketName: BUCKET, cors: { rules: [] } },
+      ]);
+    });
+
     it.each([
       ['no change', {}],
       ['only the accounts that the page showed', { loaded: { readonlyAccessAccounts: [] } }],
       ['an account ID that is not 12 digits', { readonlyAccessAccounts: ['1234'] }],
       ['an account listed twice', { readonlyAccessAccounts: ['111122223333', '111122223333'] }],
       ['NeverEnabled versioning', { versioning: 'NeverEnabled' }],
+      ['access logging without a destination', { accessLogConfig: { enabled: true } }],
+      [
+        'a CORS rule with a field of S3',
+        { corsRules: [{ allowedMethods: ['GET'], allowedOrigins: ['*'], MaxAgeSeconds: 5 }] },
+      ],
     ])('should refuse %s', async (_case, body) => {
       // Act
       const response = await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', body);
