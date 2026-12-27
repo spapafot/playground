@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
@@ -9,6 +10,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { isNotFound } from '../../../../api/client';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { DeleteResourceTab } from '../../components/DeleteResourceTab';
@@ -26,6 +28,7 @@ import {
   useSetDistributionIpAddressType,
 } from '../networking-queries';
 import type { DistributionSummary } from '../networking-types';
+import { wafOutsidePlan } from '../waf-rule-groups';
 import { CachingTab } from './CachingTab';
 import { ChangePlanTab } from './ChangePlanTab';
 import { DomainsTab } from './DomainsTab';
@@ -91,6 +94,23 @@ function DistributionSummaryContainer({ distribution }: { distribution: Distribu
         ]}
       />
     </Container>
+  );
+}
+
+/** Deleting is one of them, as a distribution has to be disabled first. */
+const TABS_WITH_REFUSED_CHANGES: readonly string[] = ['general', 'origin', 'caching', 'delete'];
+
+/** After a change of the plan outside of this page. The Security tab names what has to go off. */
+function RefusedChangesAlert({ distribution }: { distribution: DistributionSummary }) {
+  if (!wafOutsidePlan(distribution.waf, distribution.bundleId)) return null;
+  return (
+    <Alert type="warning" header="More of WAF is on than the plan includes">
+      Lightsail refuses changes on the General, Origin and Caching tabs until you turn it off on the{' '}
+      <RouterLink href={lightsailPaths.distribution(distribution.name, 'security')}>
+        Security tab
+      </RouterLink>
+      .
+    </Alert>
   );
 }
 
@@ -187,6 +207,9 @@ export function DistributionPage() {
     return (
       <SpaceBetween size="l">
         <DistributionSummaryContainer distribution={data} />
+        {TABS_WITH_REFUSED_CHANGES.includes(activeTab) && (
+          <RefusedChangesAlert distribution={data} />
+        )}
         <Tabs
           activeTabId={activeTab}
           onChange={({ detail }) =>

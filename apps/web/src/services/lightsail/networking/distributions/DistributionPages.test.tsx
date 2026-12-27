@@ -738,6 +738,30 @@ describe('DistributionPage', () => {
     ]);
   });
 
+  it('should not call the plan unchanged when only WAF failed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The plan was changed, but WAF is as it was.';
+    mockApi(
+      pageRoutes(testDistribution(), {
+        [`PUT ${distributionApi(DISTRIBUTION_NAME, '/bundle')}`]: {
+          status: 500,
+          body: errorBody('ServiceException', message),
+        },
+      }),
+    );
+    renderApp(`${PAGE}?tab=plan`);
+    const tiles = await screen.findByRole('radiogroup', { name: 'Distribution plan' });
+    await user.click(await within(tiles).findByRole('radio', { name: /^\$10 USD per month/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Change plan' }));
+
+    // Assert
+    expect(await screen.findByText('The change of the plan was not completed')).toBeVisible();
+    expect(screen.getByText(message)).toBeVisible();
+  });
+
   it('should say which protection a smaller plan turns off, and again after a change elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();

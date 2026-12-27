@@ -459,6 +459,9 @@ describe('Lightsail networking routes', () => {
     it('should answer 409 when the plan was already changed this cycle', async () => {
       // Arrange
       lightsailMock
+        .on(GetDistributionsCommand)
+        .resolves({ distributions: [{ name: 'lc-ls-net-cdn' }] });
+      lightsailMock
         .on(UpdateDistributionBundleCommand)
         .rejects(
           lightsailError(

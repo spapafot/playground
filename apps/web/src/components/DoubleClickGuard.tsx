@@ -1,8 +1,14 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 
 interface DoubleClickGuardProps {
   children: ReactNode;
 }
+
+/**
+ * Where the row stretches the guard, as in Amplify's dialogs, the button gets the height of its
+ * neighbours. A grid would stretch the button to the width of the guard as well.
+ */
+const GUARD_STYLE: CSSProperties = { display: 'flex' };
 
 /**
  * Around the button that saves: drops the second click of a double click. The local API can refuse
@@ -17,5 +23,9 @@ export function DoubleClickGuard({ children }: DoubleClickGuardProps) {
     event.stopPropagation();
   }
 
-  return <div onClickCapture={dropRepeatedClick}>{children}</div>;
+  return (
+    <div style={GUARD_STYLE} onClickCapture={dropRepeatedClick}>
+      {children}
+    </div>
+  );
 }
