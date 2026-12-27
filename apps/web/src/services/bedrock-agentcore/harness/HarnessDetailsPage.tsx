@@ -157,6 +157,19 @@ function SkillsTable({ skills }: { skills: HarnessSkill[] }) {
   );
 }
 
+/** What the emulator does not do with these hooks. */
+function hooksDescription(hooks: HarnessHook[]): string | undefined {
+  const sentences = [
+    ...(hooks.some(({ event }) => event === 'AFTER_TOOL_CALL')
+      ? ['The emulator never runs a hook after a tool call.']
+      : []),
+    ...(hooks.some(({ target }) => target.type !== 'LAMBDA')
+      ? ['The emulator sends nothing to SNS topics and EventBridge event buses.']
+      : []),
+  ];
+  return sentences.join(' ') || undefined;
+}
+
 function HooksTable({ hooks }: { hooks: HarnessHook[] }) {
   return (
     <Table
@@ -165,14 +178,7 @@ function HooksTable({ hooks }: { hooks: HarnessHook[] }) {
       wrapLines
       ariaLabels={{ tableLabel: 'Hooks' }}
       header={
-        <Header
-          counter={`(${hooks.length})`}
-          description={
-            hooks.some(({ target }) => target.type !== 'LAMBDA')
-              ? 'The emulator sends nothing to SNS topics and EventBridge event buses.'
-              : undefined
-          }
-        >
+        <Header counter={`(${hooks.length})`} description={hooksDescription(hooks)}>
           Hooks
         </Header>
       }

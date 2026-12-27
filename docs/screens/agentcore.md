@@ -13,6 +13,7 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 | evaluations        | `agentcore-evaluations.md`        | Evaluation configurations, custom evaluators                                        |
 | policy             | `agentcore-policy.md`             | Policy engines, policies, the gateways that use them                                |
 | capacity-providers | `agentcore-capacity-providers.md` | Capacity providers, the agents that use them                                        |
+| optimizations      | `agentcore-optimizations.md`      | Optimizations page with the A/B tests                                               |
 
 ## Captures
 
@@ -57,7 +58,7 @@ Feature states, not permission gaps: Observability is not enabled and Insights s
 
 Captured verbatim: title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Connections**: Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth, Payments; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
+Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
 
 ## Scope
 
@@ -65,7 +66,7 @@ Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Int
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Observability                              | Feature state (not enabled); the insights operations of the emulator are stubs.                                                                                                                  |
 | Payments                                   | `ListPaymentManagers`, `ListPaymentConnectors` and `ListPaymentCredentialProviders` are stubs.                                                                                                   |
-| Optimizations                              | Insights are stubs. The lists of A/B tests and recommendations answer, but the area is not built.                                                                                                |
+| Optimizations: Insights, Recommendations   | The insights operations are stubs, and a recommendation ends with a fixed text (`agentcore-optimizations.md`).                                                                                   |
 | Registry                                   | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                         |
 | Code Interpreter: custom code interpreters | Create, get and delete work, but `ListCodeInterpreters` is a stub and no other call names them (`agentcore-tools.md`). Only the built-in `aws.codeinterpreter.v1` is shown (GetCodeInterpreter). |
 | Harness endpoints                          | `ListHarnessEndpoints` is a stub.                                                                                                                                                                |
@@ -87,6 +88,7 @@ Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Int
 | `/bedrock-agentcore/evaluations`          | Evaluations (`?tab=` for evaluation configurations and evaluators) | identity-memory, evaluations |
 | `/bedrock-agentcore/policy`               | Policy                                                             | policy                       |
 | `/bedrock-agentcore/capacity-providers`   | Capacity providers                                                 | capacity-providers           |
+| `/bedrock-agentcore/optimizations`        | Optimizations (A/B tests)                                          | optimizations                |
 
 ## Emulator behaviour
 
@@ -115,4 +117,4 @@ Resources were named `lc_agentcore_*` (runtimes, browsers, code interpreters, me
 - **Outbound Auth:** OAuth2 credential providers (built-in vendors and custom) create `READY`, get, list, update and delete work; client secrets go to Secrets Manager. Workload identities create, list, get, update and delete work. Token vault get and set CMK work.
 - **Memory:** create needs a name and an event expiry (strategies optional); `CREATING` > `ACTIVE`; update (description, expiry, add, modify and delete strategies) `UPDATING` > `ACTIVE`; delete `DELETING`. Events, sessions and actors work on the data plane.
 - **Batch evaluations:** start needs a name and a data source configuration (evaluators optional); `PENDING` > `COMPLETED`; stop `STOPPING` > `STOPPED` (a finished one answers 409); delete.
-- **Tags:** agent runtimes, gateways, memories, custom browsers, browser profiles, configuration bundles, policy engines and workload identities take tags. Evaluators, evaluation configurations and capacity providers answer 400.
+- **Tags:** agent runtimes, gateways, memories, custom browsers, browser profiles, configuration bundles, policy engines and workload identities take tags. Evaluators, evaluation configurations, capacity providers and consent portals answer 400.

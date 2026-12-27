@@ -31,6 +31,15 @@ const CODE_VALUES = {
   entryPoint: 'main.py',
 };
 
+/** The service stores one that limits nothing, which the form refuses. */
+const UNLIMITED_JWT = {
+  ...JWT,
+  allowedAudiences: [],
+  allowedClients: [],
+  allowedScopes: [],
+  customClaims: [],
+};
+
 /** The request of the update form after `edit` changed what it was opened with. */
 function updateInput(opened: AgentRuntime, edit: Partial<AgentFormValues>) {
   return updateInputFrom(opened, { ...agentValuesFrom(opened), ...edit });
@@ -201,6 +210,13 @@ describe('agent-form', () => {
       // Assert
       expect(agentChanges(odd, oddValues)).toEqual({});
       expect(hasAgentFormErrors(changeErrors(odd, oddValues))).toBe(false);
+    });
+
+    it('should not check odd values that were stored elsewhere while the form was open', () => {
+      const [first, stored] = [createRuntime(), createRuntime({ jwt: UNLIMITED_JWT })];
+      const mine = { ...agentValuesFrom(stored), description: 'Mine' };
+      const errors = validateAgentChanges(mine, agentValuesFrom(first), stored);
+      expect(hasAgentFormErrors(errors)).toBe(false);
     });
 
     it('should ask for an image when a stored one was cleared', () => {

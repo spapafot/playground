@@ -1,0 +1,299 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  AB_TEST_ID,
+  AB_TEST_NAME,
+  BUNDLE_ARN,
+  createAbTest,
+  EVALUATION_ARN,
+  EVALUATION_ID,
+  FORM_ROUTES,
+  GATEWAY_ID,
+  GATEWAY_NAME,
+  OPTIMIZATIONS_API,
+  OTHER_EVALUATION_ARN,
+  ROLE_ARN,
+  VERSION_ID,
+} from './optimizations-test-data';
+import type { AbTest } from './optimizations-types';
+
+const PAGE = '/bedrock-agentcore/optimizations';
+const DETAILS_PAGE = `${PAGE}/ab-tests/${AB_TEST_ID}`;
+const PATCH_AB_TEST = `PATCH ${OPTIMIZATIONS_API.abTest}`;
+const LIMITATION = /splits no traffic between the variants and computes no results/;
+
+const button = (name: string) => screen.getByRole('button', { name });
+const traffic = () => screen.getByRole('textbox', { name: 'Traffic for the treatment (%)' });
+
+async function choose(user: UserEvent, label: RegExp, option: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: label }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(`^${option}`) }));
+}
+
+async function confirmDeletion(user: UserEvent): Promise<void> {
+  const dialog = within(await screen.findByRole('dialog', { name: 'Delete A/B test' }));
+  await user.type(dialog.getByRole('textbox'), 'delete');
+  await user.click(dialog.getByRole('button', { name: 'Delete' }));
+}
+
+function mockAbTest(abTest: AbTest) {
+  return mockApi({
+    ...FORM_ROUTES,
+    [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
+    [PATCH_AB_TEST]: { body: { abTest } },
+  });
+}
+
+describe('Optimizations page', () => {
+  it('should list the A/B tests, say what the emulator leaves out, and delete one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let abTests = [createAbTest({ executionStatus: 'RUNNING' })];
+    const fetchMock = mockApi({
+      [OPTIMIZATIONS_API.abTests]: () => ({ body: { abTests } }),
+      [`DELETE ${OPTIMIZATIONS_API.abTest}`]: () => {
+        abTests = [];
+        return { status: 204 };
+      },
+    });
+    renderApp(PAGE);
+    const row = await screen.findByRole('row', { name: new RegExp(AB_TEST_NAME) });
+    expect(within(row).getByText('Active')).toBeVisible();
+    expect(within(row).getByText('Running')).toBeVisible();
+    expect(screen.getByText(LIMITATION)).toBeVisible();
+    expect(button('Delete')).toBeDisabled();
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: `Select ${AB_TEST_NAME}` }));
+    await user.click(button('Delete'));
+    await confirmDeletion(user);
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} was deleted.`)).toBeVisible();
+    expect(await screen.findByText('No A/B tests available')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'DELETE', OPTIMIZATIONS_API.abTest)).toHaveLength(1);
+  });
+});
+
+describe('Create A/B test', () => {
+  it('should ask for the missing values and create a test of a target and a bundle', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const abTest = createAbTest();
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      [`POST ${OPTIMIZATIONS_API.abTests}`]: { status: 201, body: { abTest } },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
+      'POST /api/bedrock-agentcore/service-roles': {
+        status: 201,
+        body: { role: { arn: ROLE_ARN } },
+      },
+    });
+    renderApp(`${PAGE}/ab-tests/create`);
+    await screen.findByRole('heading', { level: 1, name: 'Create A/B test' });
+    await user.click(button('Create A/B test'));
+    expect(screen.getByText('Enter a name.')).toBeVisible();
+    expect(screen.getByText('Choose a gateway.')).toBeVisible();
+    expect(screen.getAllByText('Choose a gateway first.')).toHaveLength(2);
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), AB_TEST_NAME);
+    await user.click(screen.getByRole('checkbox', { name: /^Start the A\/B test/ }));
+    await choose(user, /^Gateway/, GATEWAY_NAME);
+    fireEvent.change(traffic(), { target: { value: '20' } });
+    expect(screen.getByText(/The control gets the other 80%/)).toBeVisible();
+    await choose(user, /^Control target/, 'stable');
+    await user.click(
+      within(screen.getByRole('radiogroup', { name: 'Treatment type' })).getByRole('radio', {
+        name: 'Configuration bundle',
+      }),
+    );
+    await choose(user, /^Treatment configuration bundle/, 'lc_bundle');
+    await choose(user, /^Treatment bundle version/, VERSION_ID);
+    await user.click(screen.getByRole('checkbox', { name: /^Use one evaluation/ }));
+    await choose(user, /^Evaluation configuration of the control/, 'lc_live');
+    await choose(user, /^Evaluation configuration of the treatment/, 'lc_other');
+    await user.click(button('Create A/B test'));
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', OPTIMIZATIONS_API.abTests)).toEqual([
+      {
+        name: AB_TEST_NAME,
+        gatewayId: GATEWAY_ID,
+        variants: {
+          control: { type: 'TARGET', targetName: 'stable' },
+          treatment: { type: 'BUNDLE', bundleArn: BUNDLE_ARN, versionId: VERSION_ID },
+          treatmentPercentage: 20,
+        },
+        targetPath: null,
+        evaluation: {
+          sharedArn: null,
+          controlArn: EVALUATION_ARN,
+          treatmentArn: OTHER_EVALUATION_ARN,
+        },
+        roleArn: ROLE_ARN,
+        isStarted: true,
+      },
+    ]);
+  });
+});
+
+describe('Edit A/B test', () => {
+  async function openForm(): Promise<void> {
+    renderApp(`${DETAILS_PAGE}/edit`);
+    await screen.findByRole('heading', { level: 1, name: `Edit ${AB_TEST_NAME}` });
+  }
+
+  it('should send only what the user changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockAbTest(createAbTest());
+    await openForm();
+    expect(screen.getByRole('textbox', { name: 'Gateway' })).toBeDisabled();
+    await user.clear(screen.getByRole('textbox', { name: /^Target path/ }));
+    await user.click(button('Save changes'));
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { targetPath: null, loaded: { targetPath: '/shop' } },
+    ]);
+  });
+
+  it('should put the changes on top of what was saved elsewhere, and name what it replaces', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { variants } = createAbTest();
+    const newer = {
+      ...variants,
+      control: { type: 'TARGET', targetName: 'next' } as const,
+      treatmentPercentage: 40,
+    };
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      ...changedElsewhere({
+        read: OPTIMIZATIONS_API.abTest,
+        save: PATCH_AB_TEST,
+        before: { abTest: createAbTest() },
+        after: { abTest: createAbTest({ variants: newer }) },
+        saved: { status: 200, body: { abTest: createAbTest() } },
+      }),
+    });
+    await openForm();
+    fireEvent.change(traffic(), { target: { value: '50' } });
+
+    // Act
+    await user.click(button('Save changes'));
+    const alert = await screen.findByText('The A/B test changed since you opened this page');
+    expect(alert).toBeVisible();
+    expect(screen.getByText(/Traffic for the treatment: 40%/)).toBeVisible();
+    expect(traffic()).toHaveValue('50');
+    await user.click(button('Save changes'));
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { variants: { ...variants, treatmentPercentage: 50 }, loaded: { variants } },
+      { variants: { ...newer, treatmentPercentage: 50 }, loaded: { variants: newer } },
+    ]);
+  });
+
+  it('should show a stored target and evaluation configuration that were deleted', async () => {
+    mockApi({
+      ...FORM_ROUTES,
+      [`/api/bedrock-agentcore/gateways/${GATEWAY_ID}/targets`]: { body: { targets: [] } },
+      '/api/bedrock-agentcore/evaluation-configurations': {
+        body: { evaluationConfigurations: [] },
+      },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest: createAbTest() } },
+    });
+    await openForm();
+    expect(await screen.findByText('stable (deleted)')).toBeVisible();
+    expect(await screen.findByText(`${EVALUATION_ID} (deleted)`)).toBeVisible();
+  });
+});
+
+describe('A/B test details', () => {
+  it('should show the variants and start the test', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let abTest = createAbTest();
+    const fetchMock = mockApi({
+      ...FORM_ROUTES,
+      [OPTIMIZATIONS_API.abTest]: () => ({ body: { abTest } }),
+      [PATCH_AB_TEST]: () => {
+        abTest = createAbTest({ executionStatus: 'RUNNING' });
+        return { body: { abTest } };
+      },
+    });
+    renderApp(DETAILS_PAGE);
+    const table = within(await screen.findByRole('table', { name: 'Variants' }));
+    expect(
+      table.getByRole('row', { name: `Control Gateway target stable 80% ${EVALUATION_ID}` }),
+    ).toBeVisible();
+    expect(await table.findByRole('link', { name: 'next' })).toHaveAttribute(
+      'href',
+      `/bedrock-agentcore/gateways/${GATEWAY_ID}/targets/target0002`,
+    );
+    expect(screen.getByText(LIMITATION)).toBeVisible();
+    expect(button('Pause')).toBeDisabled();
+    expect(button('Stop')).toBeDisabled();
+
+    // Act
+    await user.click(button('Start'));
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} started.`)).toBeVisible();
+    expect(await screen.findByText('Running')).toBeVisible();
+    expect(button('Pause')).toBeEnabled();
+    expect(button('Start')).toBeDisabled();
+    expect(getRequestBodies(fetchMock, 'PATCH', OPTIMIZATIONS_API.abTest)).toEqual([
+      { executionStatus: 'RUNNING', loaded: { executionStatus: 'NOT_STARTED' } },
+    ]);
+  });
+
+  it('should say in plain words that the test was deleted before it could be paused', async () => {
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const notFound = { status: 404, body: errorBody('ResourceNotFoundException', 'Not found') };
+    mockApi({
+      ...FORM_ROUTES,
+      [OPTIMIZATIONS_API.abTest]: () =>
+        isDeleted ? notFound : { body: { abTest: createAbTest({ executionStatus: 'RUNNING' }) } },
+      [PATCH_AB_TEST]: () => {
+        isDeleted = true;
+        return notFound;
+      },
+    });
+    renderApp(DETAILS_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Pause' }));
+    expect(await screen.findByText(/It was deleted since you opened this page/)).toBeVisible();
+    expect(await screen.findByText('A/B test not found')).toBeVisible();
+  });
+
+  it('should offer no change while the service works on the last one', async () => {
+    mockAbTest(createAbTest({ status: 'UPDATING' }));
+    renderApp(DETAILS_PAGE);
+    await screen.findByText('Updating');
+    for (const name of [/^Start/, /^Edit/, /^Delete/]) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+    }
+  });
+
+  it('should delete the test and go back to the list', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...FORM_ROUTES,
+      [OPTIMIZATIONS_API.abTests]: { body: { abTests: [] } },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest: createAbTest() } },
+      [`DELETE ${OPTIMIZATIONS_API.abTest}`]: { status: 204 },
+    });
+    renderApp(DETAILS_PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    await confirmDeletion(user);
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} was deleted.`)).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Optimizations' })).toBeVisible();
+  });
+});

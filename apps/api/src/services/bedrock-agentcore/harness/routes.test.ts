@@ -376,6 +376,13 @@ describe('AgentCore harness routes', () => {
       ['system prompt', { systemPrompt: 'Mine', loaded: { systemPrompt: 'Older' } }],
       ['memory', { memory: { type: 'DISABLED' }, loaded: { memory: { type: 'MANAGED' } } }],
       ['skill list', { skills: [], loaded: { skills: [{ type: 'AWS', paths: [] }] } }],
+      [
+        'skill list of a new role',
+        {
+          roleArn: 'arn:aws:iam::000000000000:role/lc-new',
+          loaded: { skills: [{ type: 'S3', uri: 's3://lc-skills/sum/' }] },
+        },
+      ],
       ['hook list', { hooks: [], loaded: { hooks: [HOOKS[0]?.[1]] } }],
       [
         'network',

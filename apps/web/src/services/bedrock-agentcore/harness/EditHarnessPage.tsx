@@ -13,7 +13,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { suggestRoleName } from '../components/service-role';
-import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   describeHarness,
@@ -51,7 +50,7 @@ function EditHarnessForm({ harness }: { harness: Harness }) {
   });
   const updateHarness = useUpdateHarness(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateHarnessChanges(values, storedValues(firstOpened, openedValues));
+  const errors = validateHarnessChanges(values, firstOpened, openedValues);
   const detailsPath = harnessPaths.harness(harness.id);
 
   function submit(event: FormEvent): void {

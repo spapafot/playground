@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
   describeNetwork,
   type NetworkValues,
@@ -15,6 +15,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import type { VpcErrors } from '../components/vpc-values';
 import { formatModel, resourceId } from './harness-format';
 import type {
@@ -137,7 +138,7 @@ function limitError(text: string): string | undefined {
 /** A skill or hook that `stored` has is not checked. */
 export function validateHarness(
   values: HarnessFormValues,
-  stored?: HarnessFormValues,
+  stored?: Pick<HarnessFormValues, 'skills' | 'hooks'>,
 ): HarnessFormErrors {
   const network = validateNetwork(values.network);
   return {
@@ -149,7 +150,7 @@ export function validateHarness(
     modelId: values.modelId.trim() ? undefined : 'Choose or enter a model.',
     memoryArn:
       values.memoryType === 'EXISTING' && !values.memoryArn ? 'Choose a memory.' : undefined,
-    skills: validateSkills(values.skills, stored?.skills),
+    skills: validateSkills(values.skills, values.role, stored?.skills),
     hooks: validateHooks(values.hooks, stored?.hooks),
     network: Object.values(network).some(Boolean) ? network : undefined,
     role: serviceRoleError(values.role) ?? undefined,
@@ -161,19 +162,28 @@ export function validateHarness(
 
 const MEMORY_FIELDS = ['memoryType', 'memoryArn'] as const;
 
-/** A setting that was stored when the form was `firstOpened` does not block another change. */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateHarnessChanges(
   values: HarnessFormValues,
   firstOpened: HarnessFormValues,
+  opened = firstOpened,
 ): HarnessFormErrors {
-  const errors = errorsOfChanges(validateHarness(values, firstOpened), values, firstOpened, {
-    memoryArn: MEMORY_FIELDS,
+  const stored = storedStates(firstOpened, opened);
+  const errors = validateHarness(values, {
+    skills: stored.flatMap(({ skills }) => skills),
+    hooks: stored.flatMap(({ hooks }) => hooks),
   });
-  const hasNoLimit = firstOpened.maxTokens !== '' && values.maxTokens === '';
-  return {
-    ...errors,
-    ...(hasNoLimit ? { maxTokens: 'The maximum can be changed but not removed.' } : {}),
-  };
+  return errorsOfEdits(
+    {
+      ...errors,
+      maxTokens: values.maxTokens
+        ? errors.maxTokens
+        : 'The maximum can be changed but not removed.',
+    },
+    values,
+    stored,
+    { memoryArn: MEMORY_FIELDS, skills: ['skills', 'role'] },
+  );
 }
 
 function toMemory({ memoryType, memoryArn }: HarnessFormValues): HarnessMemoryInput {
@@ -221,10 +231,12 @@ export function harnessChanges(
     { memory: toMemory(values), network: toNetwork(values.network) },
   );
   const { networkMode, vpc } = opened;
+  // A new role may read the skills that the form shows, so they must still be all
+  const dependsOnSkills = changed.skills !== undefined || changed.role?.mode === 'new';
   const loaded = {
     ...(changed.modelId !== undefined ? { model: opened.model } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: opened.systemPrompt } : {}),
-    ...(changed.skills ? { skills: opened.skills } : {}),
+    ...(dependsOnSkills ? { skills: opened.skills } : {}),
     ...(changed.hooks ? { hooks: opened.hooks } : {}),
     ...(memory ? { memory: opened.memory } : {}),
     ...(network ? { network: { networkMode, vpc } } : {}),
