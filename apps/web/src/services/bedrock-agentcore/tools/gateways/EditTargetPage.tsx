@@ -34,6 +34,7 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
   const updateTarget = useUpdateTarget(gatewayId, target.id);
   const {
     state: opened,
+    opened: openedValues,
     firstOpened,
     values,
     change,
@@ -45,7 +46,7 @@ function EditTargetForm({ gatewayId, target }: { gatewayId: string; target: Targ
     describe: describeTarget,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateTargetChanges(values, firstOpened);
+  const errors = validateTargetChanges(values, firstOpened, openedValues);
   const detailsPath = toolsPaths.target(gatewayId, target.id);
 
   function submit(event: FormEvent): void {
