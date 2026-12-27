@@ -13,7 +13,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { suggestRoleName } from '../components/service-role';
-import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   abTestChanges,
@@ -48,7 +47,7 @@ function EditAbTestForm({ test }: { test: AbTest }) {
   } = useEditForm(abTestKey(id), test, abTestFormValues, { describe: describeAbTest });
   const reportFailure = useReportUpdateFailure(`A/B test ${opened.name}`);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateAbTestChanges(values, storedValues(firstOpened, openedValues));
+  const errors = validateAbTestChanges(values, firstOpened, openedValues);
   const detailsPath = optimizationsPaths.abTest(id);
 
   function submit(event: FormEvent): void {

@@ -13,7 +13,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { suggestRoleName } from '../components/service-role';
-import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   consentPortalChanges,
@@ -56,7 +55,7 @@ function EditConsentPortalForm({ portal }: { portal: ConsentPortal }) {
     describe: describeConsentPortal,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateConsentPortalChanges(values, storedValues(firstOpened, openedValues));
+  const errors = validateConsentPortalChanges(values, firstOpened, openedValues);
   const detailsPath = consentPortalPaths.portal(id);
 
   function submit(event: FormEvent): void {

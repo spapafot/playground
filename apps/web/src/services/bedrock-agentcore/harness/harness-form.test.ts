@@ -139,6 +139,13 @@ describe('harness form', () => {
     expect(Object.values(errors).filter(Boolean)).toEqual([]);
   });
 
+  it('should not check a single setting that was changed elsewhere while the form was open', () => {
+    const firstOpened = harnessValuesFrom(createHarness({ maxIterations: 5, timeoutSeconds: 60 }));
+    const opened = harnessValuesFrom(createHarness({ maxIterations: null, timeoutSeconds: null }));
+    const errors = validateHarnessChanges({ ...opened, systemPrompt: 'Mine' }, firstOpened, opened);
+    expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  });
+
   it('should name each skill that a new role cannot get permission for, also a stored one', () => {
     // Arrange
     const uris = ['s3://lc-skills/*/', 's3://lc-skills/a?/', 's3://lc-skills/${b}/'];

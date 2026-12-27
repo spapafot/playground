@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
   describeServiceRole,
   type ServiceRoleChoice,
@@ -7,6 +7,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import { idOfArn } from '../optimizations/optimizations-format';
 import type {
   ConsentPortal,
@@ -105,12 +106,13 @@ export function hasConsentPortalErrors(errors: ConsentPortalFormErrors): boolean
   return Object.values(errors).some(Boolean);
 }
 
-/** A setting that was stored when the form was `firstOpened` does not block another change. */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateConsentPortalChanges(
   values: ConsentPortalFormValues,
   firstOpened: ConsentPortalFormValues,
+  opened: ConsentPortalFormValues,
 ): ConsentPortalFormErrors {
-  return errorsOfChanges(validateConsentPortal(values), values, firstOpened);
+  return errorsOfEdits(validateConsentPortal(values), values, storedStates(firstOpened, opened));
 }
 
 function toIdentityProvider(values: ConsentPortalFormValues): PortalIdentityProvider {

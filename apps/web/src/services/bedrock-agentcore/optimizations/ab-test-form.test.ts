@@ -103,6 +103,11 @@ describe('validateAbTestChanges', () => {
     expect(hasAbTestErrors(errors)).toBe(false);
   });
 
+  it('should not ask for a value that went missing elsewhere while the form was open', () => {
+    const errors = validateAbTestChanges({ ...opened, description: 'Another' }, values, opened);
+    expect(hasAbTestErrors(errors)).toBe(false);
+  });
+
   it('should ask for the missing control once another part of the variants changes', () => {
     const errors = validateAbTestChanges({ ...opened, treatmentPercentage: '30' }, opened);
     expect(errors.control).toBe('Choose a target.');

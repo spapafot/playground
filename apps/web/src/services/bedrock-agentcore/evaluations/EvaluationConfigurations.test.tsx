@@ -272,6 +272,8 @@ describe('Edit evaluation configuration', () => {
             updatedAt: later,
             logGroupNames: [],
             logGroupNamePrefixes: ['/aws/newer'],
+            // The form would refuse an empty value, but the user did not touch the filters
+            filters: [{ key: 'user', operator: 'Equals', value: '' }],
           }),
         },
         saved: { status: 200, body: { evaluationConfiguration: createConfiguration() } },

@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, type FieldTexts } from '../../../utils/edited-form';
+import type { FieldTexts } from '../../../utils/edited-form';
 import {
   describeServiceRole,
   type ServiceRoleChoice,
@@ -7,6 +7,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import { idOfArn } from './optimizations-format';
 import type {
   AbTest,
@@ -23,6 +24,7 @@ const WHOLE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_TARGET_PATH_LENGTH = 500;
 const MAX_TREATMENT_PERCENTAGE = 99;
+const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreABTestRole';
 
@@ -206,23 +208,19 @@ export function abTestChanges(
 /** The service takes the variants as a whole, so a change of one needs all of them. */
 const VARIANT_FIELDS = ['control', 'treatment', 'treatmentPercentage'] as const;
 
-/** A setting that was stored when the form was `firstOpened` does not block another change. */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateAbTestChanges(
   values: AbTestFormValues,
   firstOpened: AbTestFormValues,
+  opened = firstOpened,
 ): AbTestFormErrors {
-  const errors = errorsOfChanges(validateAbTestForm(values), values, firstOpened, {
-    control: VARIANT_FIELDS,
-    treatment: VARIANT_FIELDS,
-    treatmentPercentage: VARIANT_FIELDS,
-  });
-  const hasNoDescription = firstOpened.description !== '' && values.description === '';
-  return {
-    ...errors,
-    ...(hasNoDescription
-      ? { description: 'The service cannot remove a description. Enter another one.' }
-      : {}),
-  };
+  const errors = validateAbTestForm(values);
+  return errorsOfEdits(
+    { ...errors, description: values.description ? errors.description : DESCRIPTION_REMOVED },
+    values,
+    storedStates(firstOpened, opened),
+    { control: VARIANT_FIELDS, treatment: VARIANT_FIELDS, treatmentPercentage: VARIANT_FIELDS },
+  );
 }
 
 export function describeCandidate(candidate: AbTestCandidate | null): string {

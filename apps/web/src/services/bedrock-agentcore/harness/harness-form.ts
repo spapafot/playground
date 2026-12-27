@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
   describeNetwork,
   type NetworkValues,
@@ -15,7 +15,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
-import { storedValues } from '../components/stored-values';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import type { VpcErrors } from '../components/vpc-values';
 import { formatModel, resourceId } from './harness-format';
 import type {
@@ -138,7 +138,7 @@ function limitError(text: string): string | undefined {
 /** A skill or hook that `stored` has is not checked. */
 export function validateHarness(
   values: HarnessFormValues,
-  stored?: HarnessFormValues,
+  stored?: Pick<HarnessFormValues, 'skills' | 'hooks'>,
 ): HarnessFormErrors {
   const network = validateNetwork(values.network);
   return {
@@ -162,29 +162,28 @@ export function validateHarness(
 
 const MEMORY_FIELDS = ['memoryType', 'memoryArn'] as const;
 
-/**
- * A setting that was stored when the form was `firstOpened`, or that came from elsewhere since then
- * (`opened`), does not block another change.
- */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateHarnessChanges(
   values: HarnessFormValues,
   firstOpened: HarnessFormValues,
   opened = firstOpened,
 ): HarnessFormErrors {
-  const stored = {
-    ...storedValues(firstOpened, opened),
-    skills: [...firstOpened.skills, ...opened.skills],
-    hooks: [...firstOpened.hooks, ...opened.hooks],
-  };
-  const errors = errorsOfChanges(validateHarness(values, stored), values, stored, {
-    memoryArn: MEMORY_FIELDS,
-    skills: ['skills', 'role'],
+  const stored = storedStates(firstOpened, opened);
+  const errors = validateHarness(values, {
+    skills: stored.flatMap(({ skills }) => skills),
+    hooks: stored.flatMap(({ hooks }) => hooks),
   });
-  const hasNoLimit = stored.maxTokens !== '' && values.maxTokens === '';
-  return {
-    ...errors,
-    ...(hasNoLimit ? { maxTokens: 'The maximum can be changed but not removed.' } : {}),
-  };
+  return errorsOfEdits(
+    {
+      ...errors,
+      maxTokens: values.maxTokens
+        ? errors.maxTokens
+        : 'The maximum can be changed but not removed.',
+    },
+    values,
+    stored,
+    { memoryArn: MEMORY_FIELDS, skills: ['skills', 'role'] },
+  );
 }
 
 function toMemory({ memoryType, memoryArn }: HarnessFormValues): HarnessMemoryInput {
