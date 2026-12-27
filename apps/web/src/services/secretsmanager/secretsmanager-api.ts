@@ -11,6 +11,7 @@ import type {
   PolicyValidation,
   ReplicaRegionInput,
   RotationInput,
+  RotationSettings,
   SecretDetail,
   SecretSummary,
   SecretValue,
@@ -81,6 +82,9 @@ export const secretsManagerApi = {
         body: secretName ? { policy, secretId: secretName } : { policy },
       })
     ).validation,
+
+  getRotationSettings: async (name: string): Promise<RotationSettings> =>
+    (await request<{ rotation: RotationSettings }>(secretApiPath(name, '/rotation'))).rotation,
 
   configureRotation: (name: string, input: RotationInput): Promise<void> =>
     request<void>(secretApiPath(name, '/rotation'), { method: 'PUT', body: input }),

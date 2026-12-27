@@ -6,8 +6,8 @@
 //
 // It stores a secret through the API and a rotation function (role, function, permission) with
 // the SDK, then drives the page: retrieve, hide and edit the value, edit the description, tags
-// and resource policy, configure rotation and watch AWSCURRENT move, replicate to a Region and
-// remove the replica, schedule the deletion and cancel it again. Everything it made is deleted.
+// and resource policy, configure rotation and watch AWSCURRENT move, choose days of the week and
+// the alternating users strategy, replicate to a Region and remove the replica, schedule the deletion and cancel it again. Everything it made is deleted.
 import { CloudWatchLogsClient, DeleteLogGroupCommand } from '@aws-sdk/client-cloudwatch-logs';
 import {
   CreateRoleCommand,
@@ -64,6 +64,7 @@ mkdirSync(screenshotDirectory, { recursive: true });
 
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const secretName = `lc-sm-smoke-${suffix}/app`;
+const adminSecretName = `lc-sm-smoke-${suffix}/admin`;
 const functionName = `lc-sm-smoke-${suffix}-rotate`;
 const roleName = `lc-sm-smoke-${suffix}-role`;
 const rolePolicyName = 'secrets-manager-rotation';
@@ -333,8 +334,16 @@ async function storeSecret() {
   await api('POST', '/secretsmanager/secrets', {
     name: secretName,
     description: 'Stored by the smoke test',
-    secretString: JSON.stringify({ username: 'admin', password: 'first-password' }),
+    secretString: JSON.stringify({
+      username: 'admin',
+      password: 'first-password',
+      engine: 'mysql',
+    }),
     tags: { env: 'smoke' },
+  });
+  await api('POST', '/secretsmanager/secrets', {
+    name: adminSecretName,
+    secretString: JSON.stringify({ username: 'root', password: 'root-password' }),
   });
 }
 
@@ -465,6 +474,37 @@ async function checkRotation(page) {
   );
 }
 
+async function checkRotationStrategy(page) {
+  log('Rotate on days of the week with alternating users');
+  await page.getByRole('button', { name: 'Edit rotation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit rotation' });
+  await dialog.getByRole('radio', { name: 'Single user' }).waitFor();
+  await chooseOption(page, dialog, / Time unit /, 'Weeks');
+  await dialog.getByRole('button', { name: / Days of the week/ }).click();
+  await page.getByRole('option', { name: 'Monday' }).click();
+  await page.getByRole('option', { name: 'Saturday' }).click();
+  await page.keyboard.press('Escape');
+  await chooseOption(page, dialog, / Start time /, '18:00');
+  await dialog.getByRole('radio', { name: 'Alternating users' }).check();
+  await chooseOption(page, dialog, /^Secret that performs rotation/, adminSecretName);
+  await dialog.getByText(/^Saving adds the key masterarn/).waitFor();
+  await screenshot(page, 'edit-rotation-strategy');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expectFlash(page, `Rotation configuration of secret ${secretName} updated.`);
+  await page.getByText('cron(0 18 ? * MON,SAT *)').waitFor();
+  const { value } = await api('GET', `${secretApiPath}/value`);
+  const { masterarn, engine } = JSON.parse(value.secretString);
+  if (!masterarn?.includes(adminSecretName) || engine !== 'mysql') {
+    problems.push(`The value after the new strategy: masterarn ${masterarn}, engine ${engine}`);
+  }
+
+  await page.getByRole('button', { name: 'Edit rotation' }).click();
+  await dialog.getByRole('radio', { name: 'Alternating users' }).waitFor();
+  await dialog.getByRole('button', { name: / Time unit Weeks/ }).waitFor();
+  await screenshot(page, 'edit-rotation-weeks');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+}
+
 async function checkReplication(page) {
   log(`Replicate to ${REPLICA_REGION} and remove the replica`);
   await openTab(page, 'Replication');
@@ -529,6 +569,9 @@ async function cleanUp() {
     api('POST', `${secretApiPath}/replicas/remove`, { regions: [REPLICA_REGION] }),
   );
   await ignoreFailure('delete secret', () => api('DELETE', `${secretApiPath}?force=true`));
+  await ignoreFailure('delete admin secret', () =>
+    api('DELETE', `/secretsmanager/secrets/${encodeURIComponent(adminSecretName)}?force=true`),
+  );
   await ignoreFailure('delete function', () =>
     lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })),
   );
@@ -554,6 +597,7 @@ async function main() {
     await checkDescriptionAndTags(page);
     await checkResourcePolicy(page);
     await checkRotation(page);
+    await checkRotationStrategy(page);
     await checkReplication(page);
     await checkDeletion(page);
   } catch (error) {

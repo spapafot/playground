@@ -14,6 +14,7 @@ import {
   TagResourceCommand,
   UntagResourceCommand,
   UpdateSecretCommand,
+  UpdateSecretVersionStageCommand,
   ValidateResourcePolicyCommand,
 } from '@aws-sdk/client-secrets-manager';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -348,6 +349,187 @@ describe('createSecretsManagerService', () => {
     expect(smMock.commandCalls(TagResourceCommand)[1]?.args[0].input.Tags).toEqual([
       { Key: 'old', Value: '1' },
     ]);
+  });
+
+  describe('the rotation strategy', () => {
+    const DATABASE = { username: 'app', password: 'secret', engine: 'mysql', port: 3306 };
+    const ADMIN_ARN = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:admin-AbCdEf';
+    const STAGES = { v1: ['AWSPREVIOUS'], v2: ['AWSCURRENT'] };
+
+    function currentValue(value: string | object, stages: Record<string, string[]> = STAGES): void {
+      const SecretString = typeof value === 'string' ? value : JSON.stringify(value);
+      smMock.on(DescribeSecretCommand).resolves({ VersionIdsToStages: stages });
+      smMock.on(GetSecretValueCommand).resolves({ SecretString, VersionId: 'v2' });
+      smMock.on(PutSecretValueCommand).resolves({ VersionId: 'v3' });
+      smMock.on(RotateSecretCommand).resolves({});
+      smMock.on(UpdateSecretVersionStageCommand).resolves({});
+    }
+
+    function setStrategy(adminSecretArn: string | null, versionId = 'v2'): Promise<void> {
+      return service.configureRotation('app/db', {
+        rotateImmediately: true,
+        strategy: { adminSecretArn, loaded: { versionId } },
+      });
+    }
+
+    it.each([
+      ['a single user', DATABASE, { adminSecretArn: null, versionId: 'v2' }],
+      [
+        'alternating users',
+        { ...DATABASE, masterarn: ADMIN_ARN },
+        { adminSecretArn: ADMIN_ARN, versionId: 'v2' },
+      ],
+      ['no database', { apiKey: 'secret' }, null],
+      ['plain text', 'secret', null],
+    ])('should answer the strategy of %s without the value', async (_kind, value, strategy) => {
+      // Arrange
+      currentValue(value);
+
+      // Act
+      const settings = await service.getRotationSettings('app/db');
+
+      // Assert
+      expect(settings).toMatchObject({ enabled: false, strategy, strategyError: null });
+      expect(JSON.stringify(settings)).not.toContain('secret"');
+    });
+
+    it('should answer the other settings when the value cannot be read', async () => {
+      // Arrange
+      currentValue(DATABASE);
+      smMock.on(GetSecretValueCommand).rejects(new Error('The key is disabled.'));
+
+      // Act
+      const settings = await service.getRotationSettings('app/db');
+
+      // Assert
+      expect(settings).toMatchObject({ strategy: null, strategyError: 'The key is disabled.' });
+    });
+
+    it('should not read the value of a secret that has none', async () => {
+      // Arrange
+      currentValue(DATABASE, {});
+
+      // Act
+      const settings = await service.getRotationSettings('app/db');
+
+      // Assert
+      expect(settings).toMatchObject({ strategy: null, strategyError: null });
+      expect(smMock.commandCalls(GetSecretValueCommand)).toHaveLength(0);
+    });
+
+    it('should store the secret that performs the rotation in the value before it rotates', async () => {
+      // Arrange
+      currentValue(DATABASE);
+
+      // Act
+      await setStrategy(ADMIN_ARN);
+
+      // Assert
+      const [put] = smMock.commandCalls(PutSecretValueCommand);
+      const [rotate] = smMock.commandCalls(RotateSecretCommand);
+      expect(JSON.parse(put?.args[0].input.SecretString ?? '')).toEqual({
+        ...DATABASE,
+        masterarn: ADMIN_ARN,
+      });
+      expect(put?.calledBefore(rotate!)).toBe(true);
+    });
+
+    it('should take the key out of the value for a single user', async () => {
+      // Arrange
+      currentValue({ ...DATABASE, masterarn: ADMIN_ARN });
+
+      // Act
+      await setStrategy(null);
+
+      // Assert
+      const [put] = smMock.commandCalls(PutSecretValueCommand);
+      expect(JSON.parse(put?.args[0].input.SecretString ?? '')).toEqual(DATABASE);
+    });
+
+    it('should make no new version when the value already has the strategy', async () => {
+      // Arrange
+      currentValue(DATABASE);
+
+      // Act
+      await setStrategy(null);
+
+      // Assert
+      expect(smMock.commandCalls(PutSecretValueCommand)).toHaveLength(0);
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(1);
+    });
+
+    it('should refuse the strategy when the value changed since the form was opened', async () => {
+      // Arrange
+      currentValue(DATABASE);
+
+      // Act
+      const save = setStrategy(ADMIN_ARN, 'v1');
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(smMock.commandCalls(PutSecretValueCommand)).toHaveLength(0);
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(0);
+    });
+
+    it('should refuse the strategy for a value that is not one of a database', async () => {
+      // Arrange
+      currentValue({ apiKey: 'secret' });
+
+      // Act
+      const save = setStrategy(ADMIN_ARN);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ $metadata: { httpStatusCode: 400 } });
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['the version before it', STAGES, 'v1'],
+      ['no version', { v2: ['AWSCURRENT'] }, undefined],
+    ])(
+      'should put the labels back when the rotation is refused, with AWSPREVIOUS on %s',
+      async (_kind, stages, previousVersionId) => {
+        // Arrange
+        currentValue(DATABASE, stages);
+        smMock.on(RotateSecretCommand).rejects(new Error('Cannot invoke the function.'));
+
+        // Act
+        const save = setStrategy(ADMIN_ARN);
+
+        // Assert
+        await expect(save).rejects.toThrow(/^Cannot invoke the function\.$/);
+        const moves = smMock.commandCalls(UpdateSecretVersionStageCommand);
+        expect(moves.map((move) => move.args[0].input)).toEqual([
+          {
+            SecretId: 'app/db',
+            VersionStage: 'AWSCURRENT',
+            MoveToVersionId: 'v2',
+            RemoveFromVersionId: 'v3',
+          },
+          {
+            SecretId: 'app/db',
+            VersionStage: 'AWSPREVIOUS',
+            MoveToVersionId: previousVersionId,
+            RemoveFromVersionId: 'v3',
+          },
+        ]);
+      },
+    );
+
+    it('should say that the new value stays when the labels cannot be put back', async () => {
+      // Arrange
+      currentValue(DATABASE);
+      smMock.on(RotateSecretCommand).rejects(new Error('Cannot invoke the function.'));
+      smMock.on(UpdateSecretVersionStageCommand).rejects(new Error('No'));
+
+      // Act
+      const save = setStrategy(ADMIN_ARN);
+
+      // Assert
+      await expect(save).rejects.toThrow(
+        'Cannot invoke the function. The new rotation strategy stays in the value of the secret.',
+      );
+    });
   });
 
   describe('with the state that the form was opened with', () => {

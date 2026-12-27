@@ -9,11 +9,11 @@ import {
   validateRotationEdit,
   validateRotationDraft,
 } from './rotation-form';
-import type { SecretRotation } from './secretsmanager-types';
+import type { RotationSettings } from './secretsmanager-types';
 
 const LAMBDA_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-sm-rotate';
 
-function rotation(overrides: Partial<SecretRotation>): SecretRotation {
+function rotation(overrides: Partial<RotationSettings>): RotationSettings {
   return {
     enabled: true,
     lambdaArn: LAMBDA_ARN,
@@ -22,6 +22,8 @@ function rotation(overrides: Partial<SecretRotation>): SecretRotation {
     duration: null,
     lastRotatedDate: null,
     nextRotationDate: null,
+    strategy: null,
+    strategyError: null,
     ...overrides,
   };
 }
@@ -184,6 +186,39 @@ describe('rotation form', () => {
 
     // Assert
     expect(changes).toMatchObject({ lambdaArn, rules: { automaticallyAfterDays: 30 } });
+  });
+
+  it('should send nothing for a secret that was chosen for a strategy which is not selected', () => {
+    // Arrange
+    const stored = rotation({
+      automaticallyAfterDays: 30,
+      strategy: { adminSecretArn: null, versionId: 'v1' },
+    });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, adminSecretArn: 'arn:admin' });
+
+    // Assert
+    expect(changes).toBeNull();
+  });
+
+  it('should leave the strategy alone when the value stopped to be one of a database', () => {
+    // Arrange
+    const stored = rotation({ automaticallyAfterDays: 30, strategy: null });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, {
+      ...opened,
+      strategy: 'alternating',
+      adminSecretArn: 'arn:admin',
+      windowHours: '2',
+    });
+
+    // Assert
+    expect(changes?.rules).toEqual({ automaticallyAfterDays: 30, duration: '2h' });
+    expect(changes?.strategy).toBeUndefined();
   });
 
   it('should send only the function when nothing else changed, and nothing without a change', () => {

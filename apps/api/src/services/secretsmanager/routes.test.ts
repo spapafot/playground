@@ -21,6 +21,7 @@ function createStubService() {
     putPolicy: vi.fn(async () => undefined),
     deletePolicy: vi.fn(async () => undefined),
     validatePolicy: vi.fn(async () => ({ valid: true, errors: [] })),
+    getRotationSettings: vi.fn(async () => ({ enabled: false, strategy: null })),
     configureRotation: vi.fn(async () => undefined),
     rotateImmediately: vi.fn(async () => undefined),
     cancelRotation: vi.fn(async () => undefined),
@@ -236,7 +237,36 @@ describe('Secrets Manager routes', () => {
     });
   });
 
+  describe('GET /secrets/:id/rotation', () => {
+    it('should answer the rotation settings', async () => {
+      // Act
+      const response = await routes.request('/secrets/app%2Fdb/rotation');
+
+      // Assert
+      expect(await response.json()).toEqual({ rotation: { enabled: false, strategy: null } });
+      expect(service.getRotationSettings).toHaveBeenCalledWith('app/db');
+    });
+  });
+
   describe('PUT /secrets/:id/rotation', () => {
+    it('should pass on the rotation strategy with the version of the value', async () => {
+      // Arrange
+      const strategy = { adminSecretArn: null, loaded: { versionId: 'v1' } };
+
+      // Act
+      const response = await routes.request(
+        '/secrets/app/rotation',
+        json('PUT', { rotateImmediately: false, strategy }),
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(service.configureRotation).toHaveBeenCalledWith('app', {
+        rotateImmediately: false,
+        strategy,
+      });
+    });
+
     it('should configure rotation, rotating immediately by default', async () => {
       // Act
       const response = await routes.request(

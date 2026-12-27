@@ -17,6 +17,8 @@ import {
   buildRotationInput,
   createDefaultForm,
   findInvalidStep,
+  hasRotationStrategy,
+  rotationOf,
   STEP_INDEX,
   STEP_TITLES,
   type StoreSecretForm,
@@ -25,6 +27,8 @@ import {
 } from './store-secret-model';
 
 const HTTP_CONFLICT = 409;
+const STRATEGY_NOTE =
+  'With alternating users, the key masterarn in the value of your secret holds the ARN of the secret that performs rotation.';
 
 const I18N_STRINGS: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -176,8 +180,9 @@ export function StoreSecretPage() {
       content: (
         <RotationFields
           draft={form.rotation}
-          errors={showsErrors(STEP_INDEX.rotation) ? validateRotationDraft(form.rotation) : {}}
+          errors={showsErrors(STEP_INDEX.rotation) ? validateRotationDraft(rotationOf(form)) : {}}
           onChange={(rotation) => change({ rotation })}
+          strategy={hasRotationStrategy(form) ? { note: STRATEGY_NOTE } : undefined}
         />
       ),
     },

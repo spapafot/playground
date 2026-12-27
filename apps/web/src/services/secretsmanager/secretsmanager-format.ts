@@ -113,6 +113,11 @@ export function formatWindowDuration(duration: string | null): string {
   return Number.isNaN(hours) ? duration : `${hours} hour${hours === 1 ? '' : 's'}`;
 }
 
+/** The name inside a secret's ARN, without the six characters Secrets Manager adds to it. */
+export function secretNameFromArn(secretArn: string): string {
+  return (secretArn.split(':secret:')[1] ?? secretArn).replace(/-[A-Za-z0-9]{6}$/, '');
+}
+
 /** The function name of a Lambda ARN ("arn:aws:lambda:...:function:<name>[:qualifier]"). */
 export function lambdaFunctionName(functionArn: string | null): string {
   if (!functionArn) return EMPTY_VALUE;

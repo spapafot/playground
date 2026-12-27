@@ -14,6 +14,7 @@ import { lambdaPaths } from '../../lambda/lambda-paths';
 import { lambdaFunctionName } from '../secretsmanager-format';
 import { useLambdaFunctions } from '../secretsmanager-queries';
 import type { RotationDraft, RotationErrors, ScheduleMode } from '../rotation-form';
+import { RotationStrategyField } from './RotationStrategyField';
 import { ScheduleBuilderFields } from './ScheduleBuilderFields';
 
 interface RotationFieldsProps {
@@ -21,6 +22,13 @@ interface RotationFieldsProps {
   onChange: (draft: RotationDraft) => void;
   /** Shown once the user tried to go on; see validateRotationDraft. */
   errors: RotationErrors;
+  /** Only for the secret of a database: who changes its password. */
+  strategy?: {
+    /** The secret that rotates, once it is stored. */
+    secretArn?: string;
+    /** What the save does to the value of the secret. */
+    note?: string;
+  };
 }
 
 /**
@@ -28,7 +36,7 @@ interface RotationFieldsProps {
  * shared with the secret page's Edit rotation modal. Every field is disabled while rotation is
  * off, as captured.
  */
-export function RotationFields({ draft, onChange, errors }: RotationFieldsProps) {
+export function RotationFields({ draft, onChange, errors, strategy }: RotationFieldsProps) {
   const disabled = !draft.enabled;
 
   function update(changes: Partial<RotationDraft>): void {
@@ -125,12 +133,23 @@ export function RotationFields({ draft, onChange, errors }: RotationFieldsProps)
           </Header>
         }
       >
-        <RotationFunctionField
-          value={draft.lambdaArn}
-          disabled={disabled}
-          errorText={errors.lambdaArn}
-          onChange={(lambdaArn) => update({ lambdaArn })}
-        />
+        <SpaceBetween size="l">
+          <RotationFunctionField
+            value={draft.lambdaArn}
+            disabled={disabled}
+            errorText={errors.lambdaArn}
+            onChange={(lambdaArn) => update({ lambdaArn })}
+          />
+          {strategy && (
+            <RotationStrategyField
+              {...strategy}
+              draft={draft}
+              disabled={disabled}
+              errorText={errors.adminSecretArn}
+              onChange={update}
+            />
+          )}
+        </SpaceBetween>
       </Container>
     </SpaceBetween>
   );

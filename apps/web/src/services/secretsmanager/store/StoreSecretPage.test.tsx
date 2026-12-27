@@ -12,6 +12,7 @@ import {
 import {
   createDatabase,
   createSecretDetail,
+  createSecretSummary,
   CUSTOMER_KEY_ARN,
   databasesUrl,
   ENCRYPTION_KEYS_URL,
@@ -274,6 +275,40 @@ describe('StoreSecretPage', () => {
           port: 5432,
           dbname: 'orders',
         },
+      ]);
+    });
+
+    it('should store the secret that performs the rotation with alternating users', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockWizardApi({
+        [SECRETS_LIST_URL]: { body: { secrets: [createSecretSummary('admin')] } },
+        [`PUT ${secretApiUrl(SECRET_NAME, '/rotation')}`]: { status: 204 },
+      });
+      renderApp(STORE_PATH);
+      await chooseSecretType(user, 'Credentials for other database');
+      await enterCredentials(user);
+      await user.click(screen.getByRole('radio', { name: 'MySQL' }));
+      await clickNext(user);
+      await user.type(await screen.findByLabelText('Secret name'), SECRET_NAME);
+      await clickNext(user);
+      await user.click(await screen.findByRole('checkbox', { name: 'Automatic rotation' }));
+      await user.click(screen.getByRole('button', { name: /^Lambda rotation function/ }));
+      await user.click(await screen.findByRole('option', { name: ROTATION_FUNCTION.functionName }));
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: 'Alternating users' }));
+      await user.click(screen.getByRole('button', { name: /^Secret that performs rotation/ }));
+      await user.click(await screen.findByRole('option', { name: 'admin' }));
+      await clickNext(user);
+      const rotationFunction = within(await findContainer('Rotation function'));
+      expect(rotationFunction.getByText('admin')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Store' }));
+
+      // Assert
+      await screen.findByText(`Secret ${SECRET_NAME} stored.`);
+      expect(storedSecretStrings(fetchMock).map((value) => JSON.parse(value))).toEqual([
+        { username: 'admin', password: 'p@ss', engine: 'mysql', masterarn: secretArn('admin') },
       ]);
     });
 

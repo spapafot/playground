@@ -7,6 +7,7 @@ import {
 } from '../components/ReplicaRegionsEditor';
 import { regionName } from '../replica-regions';
 import {
+  adminSecretOf,
   defaultRotationDraft,
   hasRotationErrors,
   type RotationDraft,
@@ -227,7 +228,7 @@ export function isStepValid(stepIndex: number, form: StoreSecretForm): boolean {
     case STEP_INDEX.configure:
       return !hasConfigureErrors(validateConfigureStep(form));
     case STEP_INDEX.rotation:
-      return !hasRotationErrors(validateRotationDraft(form.rotation));
+      return !hasRotationErrors(validateRotationDraft(rotationOf(form)));
     default:
       return true;
   }
@@ -293,27 +294,35 @@ function otherDatabaseSecretValue(form: StoreSecretForm): Record<string, unknown
   };
 }
 
-/**
- * The SecretString to store, per the spec's "Secret value JSON" table. A database type without a
- * chosen database stores the user name and password only.
- */
-export function buildSecretString(form: StoreSecretForm): string {
-  switch (form.secretType) {
-    case 'rds':
-      return JSON.stringify(
-        form.rdsInstance ? rdsSecretValue(form, form.rdsInstance) : credentials(form),
-      );
-    case 'docdb':
-      return JSON.stringify(
-        form.docdbCluster ? docdbSecretValue(form, form.docdbCluster) : credentials(form),
-      );
-    case 'redshift':
-      return JSON.stringify(credentials(form));
-    case 'other-database':
-      return JSON.stringify(otherDatabaseSecretValue(form));
-    case 'other':
-      return secretStringFromDraft(form.value);
+/** A database type without a chosen database stores the user name and password only. */
+function databaseSecretValue(form: StoreSecretForm): Record<string, unknown> {
+  if (form.secretType === 'rds' && form.rdsInstance) return rdsSecretValue(form, form.rdsInstance);
+  if (form.secretType === 'docdb' && form.docdbCluster) {
+    return docdbSecretValue(form, form.docdbCluster);
   }
+  return form.secretType === 'other-database' ? otherDatabaseSecretValue(form) : credentials(form);
+}
+
+/** The rotation functions for databases read the engine first, so without one there is no choice. */
+export function hasRotationStrategy(form: StoreSecretForm): boolean {
+  return isDatabaseType(form.secretType) && 'engine' in databaseSecretValue(form);
+}
+
+/** The rotation without a strategy that was chosen before the secret type or database changed. */
+export function rotationOf(form: StoreSecretForm): RotationDraft {
+  return hasRotationStrategy(form) ? form.rotation : { ...form.rotation, strategy: 'single' };
+}
+
+/** The secret that performs the rotation with alternating users, or null. */
+export function adminSecretArnOf(form: StoreSecretForm): string | null {
+  return form.rotation.enabled ? adminSecretOf(rotationOf(form)) : null;
+}
+
+/** The SecretString to store, per the spec's "Secret value JSON" table. */
+export function buildSecretString(form: StoreSecretForm): string {
+  if (!isDatabaseType(form.secretType)) return secretStringFromDraft(form.value);
+  const masterarn = adminSecretArnOf(form);
+  return JSON.stringify({ ...databaseSecretValue(form), ...(masterarn && { masterarn }) });
 }
 
 /** CreateSecret's input: the default key, an empty description, tags or replicas are omitted. */

@@ -1,11 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { secretsManagerPaths } from '../secretsmanager-paths';
-import { createSecretDetail, ROTATION_FUNCTION, secretApiUrl } from '../secretsmanager-test-data';
+import {
+  createRotationSettings,
+  createSecretDetail,
+  createSecretSummary,
+  ROTATION_FUNCTION,
+  secretApiUrl,
+  secretArn,
+  SECRETS_LIST_URL,
+} from '../secretsmanager-test-data';
 import type { SecretDetail } from '../secretsmanager-types';
 import { createSecretVersion, SECRET_NAME, secretPageRoutes } from './secret-page-test-data';
 
@@ -28,6 +36,13 @@ const rotatingSecret: SecretDetail = createSecretDetail(SECRET_NAME, {
 function loadedRotation({ rotation }: SecretDetail) {
   const { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration } = rotation;
   return { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration };
+}
+
+/** Opens the dialog and waits until it has read the rotation settings. */
+async function openEditRotation(user: UserEvent): Promise<HTMLElement> {
+  await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
+  await screen.findByRole('checkbox', { name: 'Automatic rotation' });
+  return screen.getByRole('dialog', { name: 'Edit rotation' });
 }
 
 function valueOf(label: string): string | null | undefined {
@@ -62,8 +77,7 @@ describe('Secret page Rotation tab', () => {
       secretPageRoutes(rotatingSecret, { [`PUT ${ROTATION_URL}`]: { status: 204 } }),
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
     const every = within(dialog).getByRole('spinbutton', { name: 'Every N days' });
 
     // Act
@@ -99,8 +113,7 @@ describe('Secret page Rotation tab', () => {
       secretPageRoutes(saturdays, { [`PUT ${ROTATION_URL}`]: { status: 204 } }),
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
     expect(within(dialog).getByRole('button', { name: / Time unit / })).toHaveTextContent('Weeks');
 
     // Act
@@ -124,7 +137,6 @@ describe('Secret page Rotation tab', () => {
   it('should turn rotation on again with the typed schedule when it was turned off meanwhile', async () => {
     // Arrange
     const user = userEvent.setup();
-    const secretUrl = secretApiUrl(SECRET_NAME);
     const elsewhere: SecretDetail = {
       ...rotatingSecret,
       rotation: {
@@ -137,16 +149,15 @@ describe('Secret page Rotation tab', () => {
     const fetchMock = mockApi(
       secretPageRoutes(rotatingSecret, {
         ...changedElsewhere({
-          read: `GET ${secretUrl}`,
+          read: `GET ${ROTATION_URL}`,
           save: `PUT ${ROTATION_URL}`,
-          before: { secret: rotatingSecret },
-          after: { secret: elsewhere },
+          before: { rotation: createRotationSettings(rotatingSecret) },
+          after: { rotation: createRotationSettings(elsewhere) },
         }),
       }),
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
     const every = within(dialog).getByRole('spinbutton', { name: 'Every N days' });
     await user.clear(every);
     await user.type(every, '20');
@@ -186,8 +197,7 @@ describe('Secret page Rotation tab', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(secretPageRoutes(rotatingSecret));
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -197,6 +207,135 @@ describe('Secret page Rotation tab', () => {
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([]);
   });
 
+  describe('with the secret of a database', () => {
+    const ADMIN_ARN = secretArn('admin');
+    const OTHER_ARN = secretArn('other-admin');
+    const LIST = {
+      secrets: [SECRET_NAME, 'admin', 'other-admin'].map((n) => createSecretSummary(n)),
+    };
+
+    it('should store the secret that performs rotation, and say so before', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(rotatingSecret, {
+          [`GET ${ROTATION_URL}`]: {
+            body: { rotation: createRotationSettings(rotatingSecret, null) },
+          },
+          [`PUT ${ROTATION_URL}`]: { status: 204 },
+          [SECRETS_LIST_URL]: { body: LIST },
+        }),
+      );
+      renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+      const dialog = await openEditRotation(user);
+      expect(within(dialog).getByRole('radio', { name: 'Single user' })).toBeChecked();
+
+      // Act
+      await user.click(within(dialog).getByRole('radio', { name: 'Alternating users' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        within(dialog).getByText('Choose the secret that performs rotation.'),
+      ).toBeInTheDocument();
+
+      // Act
+      await user.click(
+        within(dialog).getByRole('button', { name: /Secret that performs rotation/ }),
+      );
+      expect(screen.queryByRole('option', { name: SECRET_NAME })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('option', { name: 'admin' }));
+
+      // Assert
+      expect(
+        within(dialog).getByText(/^Saving adds the key masterarn to the value of this secret\./),
+      ).toBeInTheDocument();
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+      expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
+        {
+          rotateImmediately: false,
+          loaded: loadedRotation(rotatingSecret),
+          strategy: { adminSecretArn: ADMIN_ARN, loaded: { versionId: 'v1-current' } },
+        },
+      ]);
+    });
+
+    it('should save a single user over another secret that was chosen meanwhile', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const elsewhere = createRotationSettings(rotatingSecret, OTHER_ARN);
+      const fetchMock = mockApi(
+        secretPageRoutes(rotatingSecret, {
+          [SECRETS_LIST_URL]: { body: LIST },
+          ...changedElsewhere({
+            read: `GET ${ROTATION_URL}`,
+            save: `PUT ${ROTATION_URL}`,
+            before: { rotation: createRotationSettings(rotatingSecret, ADMIN_ARN) },
+            after: {
+              rotation: {
+                ...elsewhere,
+                strategy: { adminSecretArn: OTHER_ARN, versionId: 'v2-elsewhere' },
+              },
+            },
+          }),
+        }),
+      );
+      renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+      const dialog = await openEditRotation(user);
+      await user.click(within(dialog).getByRole('radio', { name: 'Single user' }));
+      expect(within(dialog).getByText(/^Saving removes the key masterarn/)).toBeInTheDocument();
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await within(dialog).findByText(`Secret that performs rotation: ${OTHER_ARN}`),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByRole('radio', { name: 'Single user' })).toBeChecked();
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+      expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)[1]).toMatchObject({
+        strategy: { adminSecretArn: null, loaded: { versionId: 'v2-elsewhere' } },
+      });
+    });
+  });
+
+  it('should show the other settings when the secret value cannot be read', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      secretPageRoutes(rotatingSecret, {
+        [`GET ${ROTATION_URL}`]: {
+          body: {
+            rotation: {
+              ...createRotationSettings(rotatingSecret),
+              strategyError: 'The key is disabled.',
+            },
+          },
+        },
+      }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+
+    // Act
+    const dialog = await openEditRotation(user);
+
+    // Assert
+    expect(within(dialog).getByText(/could not be read: The key is disabled\./)).toBeVisible();
+    expect(within(dialog).queryByText('Rotation strategy')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('should turn automatic rotation off through CancelRotateSecret', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -204,8 +343,7 @@ describe('Secret page Rotation tab', () => {
       secretPageRoutes(rotatingSecret, { [`DELETE ${ROTATION_URL}`]: { status: 204 } }),
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
 
     // Act
     await user.click(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' }));
@@ -224,8 +362,7 @@ describe('Secret page Rotation tab', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    const dialog = await openEditRotation(user);
     await user.click(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' }));
 
     // Act

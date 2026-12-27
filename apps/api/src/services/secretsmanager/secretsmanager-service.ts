@@ -27,11 +27,19 @@ import {
   paginateListSecrets,
 } from '@aws-sdk/client-secrets-manager';
 import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
+import { withReportedRollback } from '../shared/reported-rollback.js';
 import { saveTags, type TagsChange } from '../shared/save-tags.js';
+import {
+  CURRENT_STAGE,
+  readRotationStrategy,
+  type RotationStrategyDto,
+  type RotationStrategyInput,
+  saveRotationStrategy,
+} from './rotation-strategy.js';
 
 const MALFORMED_POLICY = 'MalformedPolicyDocumentException';
 const SYNTAX_CHECK = 'SyntaxCheck';
-const CURRENT_STAGE = 'AWSCURRENT';
+const STRATEGY_LEFTOVER = 'The new rotation strategy stays in the value of the secret.';
 export interface SecretSummary {
   arn: string;
   name: string;
@@ -142,6 +150,16 @@ export interface RotationInput {
   rules?: RotationRulesInput;
   rotateImmediately: boolean;
   loaded?: LoadedRotation;
+  /** Without it, the strategy and the value that holds it stay. */
+  strategy?: RotationStrategyInput;
+}
+
+/** What the rotation form edits. */
+export interface RotationSettingsDto extends RotationDto {
+  /** Null when the secret has no value of a database. */
+  strategy: RotationStrategyDto | null;
+  /** Why the value could not be read, for example because its key is disabled. */
+  strategyError: string | null;
 }
 
 export interface SecretValueInput {
@@ -449,23 +467,45 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     }
   }
 
+  async function getRotationSettings(secretId: string): Promise<RotationSettingsDto> {
+    const secret = await describeSecret(secretId);
+    const settings = { ...toRotation(secret), strategy: null, strategyError: null };
+    if (currentVersionId(secret) === null) return settings;
+    try {
+      return { ...settings, strategy: await readRotationStrategy(getClient(), secretId) };
+    } catch (error) {
+      // The other settings can still be edited
+      return { ...settings, strategyError: (error as Error).message };
+    }
+  }
+
+  /**
+   * The strategy goes first: a rotation that starts at once reads it from the value. When Secrets
+   * Manager then refuses the rotation, the secret gets its old version back.
+   */
   async function configureRotation(secretId: string, input: RotationInput): Promise<void> {
-    if (input.loaded) {
-      const current = toRotation(await describeSecret(secretId));
+    const { strategy, loaded } = input;
+    const secret = strategy || loaded ? await describeSecret(secretId) : undefined;
+    if (secret && loaded) {
       assertLoadedState(
         `The rotation of ${secretId}`,
-        replacedRotation(input.loaded, input),
-        replacedRotation(current, input),
+        replacedRotation(loaded, input),
+        replacedRotation(toRotation(secret), input),
       );
     }
-    await getClient().send(
-      new RotateSecretCommand({
-        SecretId: secretId,
-        ...(input.lambdaArn !== undefined && { RotationLambdaARN: input.lambdaArn }),
-        ...(input.rules && { RotationRules: toRotationRules(input.rules) }),
-        RotateImmediately: input.rotateImmediately,
-      }),
-    );
+    await withReportedRollback(STRATEGY_LEFTOVER, async (onFailure) => {
+      if (secret && strategy) {
+        await saveRotationStrategy(getClient(), secretId, strategy, secret, onFailure);
+      }
+      await getClient().send(
+        new RotateSecretCommand({
+          SecretId: secretId,
+          ...(input.lambdaArn !== undefined && { RotationLambdaARN: input.lambdaArn }),
+          ...(input.rules && { RotationRules: toRotationRules(input.rules) }),
+          RotateImmediately: input.rotateImmediately,
+        }),
+      );
+    });
   }
 
   async function rotateImmediately(secretId: string): Promise<void> {
@@ -519,6 +559,7 @@ export function createSecretsManagerService({ getClient }: SecretsManagerService
     putPolicy,
     deletePolicy,
     validatePolicy,
+    getRotationSettings,
     configureRotation,
     rotateImmediately,
     cancelRotation,
