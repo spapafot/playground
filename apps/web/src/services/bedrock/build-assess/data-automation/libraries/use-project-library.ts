@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { isChangedSinceOpened } from '../../../../../api/client';
 import { dialogFailure } from '../../../../../components/dialog-failure';
 import { type FailureMessage, useNotifications } from '../../../../../shell/notifications';
-import { useClickPause } from '../../../components/use-click-pause';
 import { arnLastSegment } from '../../build-assess-format';
 import { useProject } from '../../build-assess-queries';
 import { useLibraries, useSetProjectLibrary } from './library-queries';
@@ -29,8 +28,6 @@ interface ProjectLibraryEdit {
   /** The library was changed elsewhere, and `stored` is the new one: the dialog has to say so. */
   hasChanged: boolean;
   isSaving: boolean;
-  /** Another library has just taken the place of `stored`, which the next click would replace. */
-  isClickPaused: boolean;
   failure: FailureMessage | undefined;
   save: (library: LibraryName | null, successText: string) => void;
 }
@@ -50,8 +47,6 @@ export function useProjectLibrary({
   // Without the project there is no new state to show, so the refusal itself is shown
   const hasChanged = isRefused && project !== undefined;
   const stored = hasChanged ? nameLibrary(project.libraryArn) : openedWith;
-
-  const isClickPaused = useClickPause(stored?.arn);
 
   function nameLibrary(arn: string | null): LibraryName | null {
     if (!arn) return null;
@@ -81,7 +76,6 @@ export function useProjectLibrary({
     stored,
     hasChanged,
     isSaving: isPending,
-    isClickPaused,
     failure:
       hasChanged && isChangedSinceOpened(error) ? undefined : dialogFailure(error, failureHeader),
     save,

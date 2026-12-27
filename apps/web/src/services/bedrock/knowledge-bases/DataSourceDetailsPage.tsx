@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -24,6 +25,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { DeleteDataSourceModal } from './DeleteDataSourceModal';
+import { EmptySyncsAlert } from './EmptySyncsAlert';
 import {
   canStopSync,
   canSync,
@@ -44,7 +46,7 @@ import {
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
 import { DocumentsTable } from './documents/DocumentsTable';
-import { toSyncFailure } from './sync-failures';
+import { toEmptySync, toSyncFailure } from './sync-failures';
 import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
@@ -170,13 +172,15 @@ function SyncHistory({ knowledgeBaseId, dataSourceId }: SyncHistoryProps) {
                 loading={isFetching && !isPending}
                 onClick={() => void refetch()}
               />
-              <Button
-                disabled={!selected || !canStopSync(selected)}
-                loading={stopSync.isPending}
-                onClick={() => selected && stop(selected)}
-              >
-                Stop
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={!selected || !canStopSync(selected)}
+                  loading={stopSync.isPending}
+                  onClick={() => selected && stop(selected)}
+                >
+                  Stop
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >
@@ -334,6 +338,7 @@ export function DataSourceDetailsPage() {
     }
     if (isPending || !dataSource) return <LoadingState text="Loading data source" />;
     const failure = toSyncFailure(dataSource, latestJob);
+    const emptySync = toEmptySync(dataSource, latestJob);
     return (
       <SpaceBetween size="l">
         {dataSource.failureReasons.length > 0 && (
@@ -347,6 +352,7 @@ export function DataSourceDetailsPage() {
             vectorStore={knowledgeBase.data?.vectorStore ?? null}
           />
         )}
+        {emptySync && <EmptySyncsAlert syncs={[emptySync]} />}
         <DataSourceOverview
           dataSource={dataSource}
           knowledgeBaseName={knowledgeBase.data?.name ?? knowledgeBaseId}
@@ -385,14 +391,16 @@ export function DataSourceDetailsPage() {
                   Edit
                 </Button>
                 {hasSyncs(dataSource) && (
-                  <Button
-                    variant="primary"
-                    disabled={!isSyncable}
-                    loading={startSync.isPending}
-                    onClick={sync}
-                  >
-                    Sync
-                  </Button>
+                  <DoubleClickGuard>
+                    <Button
+                      variant="primary"
+                      disabled={!isSyncable}
+                      loading={startSync.isPending}
+                      onClick={sync}
+                    >
+                      Sync
+                    </Button>
+                  </DoubleClickGuard>
                 )}
               </SpaceBetween>
             )

@@ -3,6 +3,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -84,14 +85,16 @@ export function FlowVersionsTable({ flow }: { flow: FlowSummary }) {
             >
               Delete
             </Button>
-            <Button
-              loading={publishVersion.isPending}
-              disabled={flow.status !== 'Prepared'}
-              disabledReason="A version is a snapshot of the working draft, which has to be prepared without errors first."
-              onClick={publish}
-            >
-              Publish version
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                loading={publishVersion.isPending}
+                disabled={flow.status !== 'Prepared'}
+                disabledReason="A version is a snapshot of the working draft, which has to be prepared without errors first."
+                onClick={publish}
+              >
+                Publish version
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         )}
       />

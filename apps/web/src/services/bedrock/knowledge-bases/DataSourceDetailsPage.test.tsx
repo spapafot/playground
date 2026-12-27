@@ -8,6 +8,7 @@ import {
   DATA_SOURCE_API,
   DOCUMENTS_API,
   DS_ID,
+  emptyIngestionJob,
   INGESTION_JOBS_API,
   ingestionJob,
   KB_DETAIL_API,
@@ -83,6 +84,19 @@ describe('DataSourceDetailsPage', () => {
       await screen.findByText('lc-kb-data-source: 1 file failed. The newest reason.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/An older reason/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [2, 'The last sync found no files and deleted 2 documents from the Knowledge Base.'],
+    [1, 'The last sync found no files and deleted 1 document from the Knowledge Base.'],
+    [0, 'The last sync found no files.'],
+  ])('should warn after a sync without files that deleted %i', async (deletedCount, text) => {
+    // Act
+    openDataSource({ type: 'S3' }, [emptyIngestionJob(deletedCount), ingestionJob()]);
+
+    // Assert
+    expect(await screen.findByText(`lc-kb-data-source: ${text}`)).toBeInTheDocument();
+    expect(screen.getByText(/^Check that the bucket of the data source exists/)).toBeVisible();
   });
 
   it('should open the texts of the warnings of a sync', async () => {

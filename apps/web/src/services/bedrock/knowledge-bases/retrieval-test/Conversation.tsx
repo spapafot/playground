@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import type { RetrievalSettings } from '../../bedrock-types';
 import '../../catalog/playground/playground.css';
 import { ClearChatIcon } from '../../catalog/playground/playground-icons';
@@ -119,14 +120,16 @@ export function Conversation({
           onChange={({ detail }) => onQuestionChange(detail.value)}
           onAction={run}
           customPrimaryAction={
-            <Button
-              variant="primary"
-              iconName="caret-right-filled"
-              loading={ask.isPending}
-              onClick={run}
-            >
-              Run
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                iconName="caret-right-filled"
+                loading={ask.isPending}
+                onClick={run}
+              >
+                Run
+              </Button>
+            </DoubleClickGuard>
           }
         />
       </FormField>

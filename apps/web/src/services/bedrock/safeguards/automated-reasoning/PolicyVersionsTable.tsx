@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
@@ -70,13 +71,15 @@ export function PolicyVersionsTable({ policy }: { policy: Policy }) {
           counter={`(${versions?.length ?? 0})`}
           description="A version is a snapshot of the working draft that a guardrail can use."
           actions={
-            <Button
-              disabled={!policy.definitionHash}
-              loading={createVersion.isPending}
-              onClick={create}
-            >
-              Create version
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                disabled={!policy.definitionHash}
+                loading={createVersion.isPending}
+                onClick={create}
+              >
+                Create version
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Versions

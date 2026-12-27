@@ -12,6 +12,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EMPTY_VALUE } from '../../../../config';
 import { useReportError } from '../../../../shell/notifications';
 import {
@@ -221,9 +222,11 @@ export function GuardrailTestPanel({ guardrail }: { guardrail: Guardrail }) {
             onChange={({ detail }) => setText(detail.value)}
           />
         </FormField>
-        <Button variant="primary" loading={apply.isPending} onClick={run}>
-          Run
-        </Button>
+        <DoubleClickGuard>
+          <Button variant="primary" loading={apply.isPending} onClick={run}>
+            Run
+          </Button>
+        </DoubleClickGuard>
         {apply.data && <TestResult result={apply.data} />}
       </SpaceBetween>
     </Container>

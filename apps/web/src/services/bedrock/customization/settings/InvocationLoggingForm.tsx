@@ -12,6 +12,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import { useLoadedState } from '../../../../api/use-loaded-state';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
 import {
   RoleLeftBehindError,
@@ -172,9 +173,11 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
       <Form
         errorText={saveError}
         actions={
-          <Button variant="primary" disabled={!isChanged} loading={isSaving}>
-            Save settings
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" disabled={!isChanged} loading={isSaving}>
+              Save settings
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

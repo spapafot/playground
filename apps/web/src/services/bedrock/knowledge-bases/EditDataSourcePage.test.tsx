@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -15,6 +15,8 @@ import {
   KB_DETAIL_API,
   KB_ID,
   knowledgeBase,
+  NO_BUCKET_MESSAGE,
+  NO_BUCKET_RESPONSE,
 } from './knowledge-bases-test-data';
 import type { DataSource } from './knowledge-bases-types';
 import { MODEL_OPTIONS, NOVA_LITE } from './vector/vector-test-data';
@@ -226,6 +228,35 @@ describe('EditDataSourcePage', () => {
     // Assert
     expect((await screen.findAllByText('The key is not valid.'))[0]).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Data source name' })).toHaveValue('hr-docs');
+  });
+
+  it('should name a bucket that does not exist at the S3 URI until it changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = openForm(s3DataSource(), {
+      [`PATCH ${DATA_SOURCE_API}`]: NO_BUCKET_RESPONSE,
+    });
+    await retype('S3 URI', 's3://lc-dosc/docs/');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+    // Assert
+    expect(await screen.findByText(NO_BUCKET_MESSAGE)).toBeInTheDocument();
+    const field = screen.getByRole('textbox', { name: 'S3 URI' });
+    expect(field).toBeInvalid();
+    expect(field).toHaveAccessibleDescription(new RegExp(NO_BUCKET_MESSAGE));
+    // Only at the field, not above the buttons too
+    expect(screen.queryByText('Failed to save the data source')).not.toBeInTheDocument();
+    await retype('S3 URI', 's3://lc-docs/new/');
+    expect(screen.queryByText(NO_BUCKET_MESSAGE)).not.toBeInTheDocument();
+    expect(field).toBeValid();
+    // The refused save is tried again: the bucket can exist by now
+    await retype('S3 URI', 's3://lc-dosc/docs/');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', DATA_SOURCE_API)).toHaveLength(2),
+    );
   });
 
   it('should say so when the data source was deleted meanwhile', async () => {

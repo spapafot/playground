@@ -9,9 +9,9 @@ export interface OpenSearchStoreDraft {
 
 export type OpenSearchStoreErrors = Partial<Record<keyof OpenSearchStoreDraft, string>>;
 
-// Bedrock's own rule for the ARN. It has the ID of the collection, not its name.
+// Bedrock takes a hyphen at the end too, but only the name of a collection can have one
 const COLLECTION_ARN_PATTERN =
-  /^arn:aws(-[^:]+)?:aoss:[a-z0-9-]+:[0-9]{12}:collection\/[a-z0-9-]{3,32}$/;
+  /^arn:aws(-[^:]+)?:aoss:[a-z0-9-]+:[0-9]{12}:collection\/[a-z0-9]{3,32}$/;
 
 export const EMPTY_OPEN_SEARCH_STORE: OpenSearchStoreDraft = {
   collectionArn: '',
@@ -34,7 +34,7 @@ export function trimOpenSearchStore(store: OpenSearchStoreDraft): OpenSearchStor
 function collectionArnError(collectionArn: string): string | undefined {
   if (!collectionArn) return 'Enter the ARN of the collection.';
   if (COLLECTION_ARN_PATTERN.test(collectionArn)) return undefined;
-  return 'Enter an ARN such as arn:aws:aoss:us-east-1:000000000000:collection/abc123. It ends with the ID of the collection, not with its name.';
+  return 'Enter an ARN such as arn:aws:aoss:us-east-1:000000000000:collection/abc123. It ends with the ID of the collection (lowercase letters and digits), not with its name.';
 }
 
 export function validateOpenSearchStore(draft: OpenSearchStoreDraft): OpenSearchStoreErrors {

@@ -290,12 +290,9 @@ describe('PolicyDetailsPage', () => {
   it('should show a refused build in its dialog', async () => {
     // Arrange
     const user = userEvent.setup();
-    const message = 'Two builds of this policy run already.';
+    const message = 'The policy has as many builds as Bedrock allows.';
     mockDetailsApi({
-      [`POST ${BUILDS_API}`]: {
-        status: 400,
-        body: errorBody('ServiceQuotaExceededException', message),
-      },
+      [`POST ${BUILDS_API}`]: { status: 409, body: errorBody('TooManyBuilds', message) },
     });
     renderApp(DETAILS_PATH);
     await user.click(await screen.findByRole('button', { name: 'Start build' }));
@@ -330,6 +327,61 @@ describe('PolicyDetailsPage', () => {
     // Assert
     expect(await screen.findByText(`Cancelling build ${WORKFLOW_ID}.`)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', cancelApi)).toHaveLength(1);
+  });
+
+  it('should delete a build that has ended, in the state that the table shows', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let builds = [buildWorkflow({ id: 'running', status: 'BUILDING' }), buildWorkflow()];
+    const deletePath = `${BUILDS_API}/${WORKFLOW_ID}?updatedAt=${encodeURIComponent('2026-11-20T10:01:12.000Z')}`;
+    const fetchMock = mockDetailsApi({
+      [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
+      [`DELETE ${deletePath}`]: () => {
+        builds = builds.slice(0, 1);
+        return { status: 204 };
+      },
+    });
+    renderApp(DETAILS_PATH);
+    const deleteButton = await screen.findByRole('button', { name: 'Delete build' });
+    await user.click(await screen.findByRole('radio', { name: 'Select build running' }));
+    expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('radio', { name: `Select build ${WORKFLOW_ID}` }));
+
+    // Act
+    await user.click(deleteButton);
+    const dialog = await screen.findByRole('dialog', { name: 'Delete build' });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Build ${WORKFLOW_ID} was deleted.`)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('radio', { name: `Select build ${WORKFLOW_ID}` }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(getRequestBodies(fetchMock, 'DELETE', deletePath)).toHaveLength(1);
+  });
+
+  it('should read the policy again when one of two builds has ended', async () => {
+    // Arrange
+    const newer = buildWorkflow({ id: 'newer', status: 'BUILDING' });
+    let builds = [newer, buildWorkflow({ status: 'TESTING' })];
+    const fetchMock = mockDetailsApi({
+      [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
+    });
+    renderApp(DETAILS_PATH);
+    await screen.findByText('Testing');
+    const readsBefore = getRequestBodies(fetchMock, 'GET', POLICY_API).length;
+
+    // Act
+    builds = [newer, buildWorkflow()];
+
+    // Assert
+    await screen.findByText('Completed', {}, { timeout: 4000 });
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'GET', POLICY_API)).toHaveLength(readsBefore + 1),
+    );
   });
 
   it('should show the not found state for an unknown policy id', async () => {

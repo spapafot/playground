@@ -7,6 +7,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import type { ReactNode } from 'react';
 
+import { DoubleClickGuard } from '../../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../../config';
 import { formatDateTime } from '../../../../../utils/format';
@@ -160,14 +161,16 @@ export function PolicyTestsTable({
           }
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                disabled={blockedReason !== undefined || tests.length === 0}
-                disabledReason={blockedReason ?? 'The policy has no tests.'}
-                loading={isStartingRun}
-                onClick={onRunAll}
-              >
-                Validate all tests
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={blockedReason !== undefined || tests.length === 0}
+                  disabledReason={blockedReason ?? 'The policy has no tests.'}
+                  loading={isStartingRun}
+                  onClick={onRunAll}
+                >
+                  Validate all tests
+                </Button>
+              </DoubleClickGuard>
               {generateButton}
               <Button variant="primary" onClick={onAdd}>
                 Add

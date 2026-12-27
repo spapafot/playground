@@ -10,7 +10,6 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
-import { DeleteResourceModal } from '../../../../components/DeleteResourceModal';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -19,9 +18,10 @@ import { formatDateTime } from '../../../../utils/format';
 import { isMissingResource } from '../../bedrock-errors';
 import { buildStatus, buildTypeLabel, isBuildRunning } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
-import { useBuildWorkflow, useDeleteBuildWorkflow } from '../safeguards-queries';
+import { useBuildWorkflow } from '../safeguards-queries';
 import type { BuildWorkflow } from '../safeguards-types';
 import { BuildResultsSections } from './BuildResultsSections';
+import { DeleteBuildModal } from './DeleteBuildModal';
 
 function BuildDetails({ build }: { build: BuildWorkflow }) {
   const status = buildStatus(build.status);
@@ -70,7 +70,6 @@ export function BuildResultsPage() {
   const { policyId = '', buildWorkflowId = '' } = useParams();
   const navigate = useNavigate();
   const { data: build, error, isPending, refetch } = useBuildWorkflow(policyId, buildWorkflowId);
-  const deletion = useDeleteBuildWorkflow(policyId);
   const [deletingBuild, setDeletingBuild] = useState<BuildWorkflow>();
   const policyPath = safeguardsPaths.policy(policyId);
 
@@ -123,16 +122,12 @@ export function BuildResultsPage() {
     >
       {renderContent()}
       {deletingBuild && (
-        <DeleteResourceModal
-          resourceType="build"
-          name={deletingBuild.id}
-          deletion={deletion}
-          variables={deletingBuild}
+        <DeleteBuildModal
+          policyId={policyId}
+          build={deletingBuild}
           onDismiss={() => setDeletingBuild(undefined)}
           onDeleted={() => navigate(policyPath)}
-        >
-          Its results are lost. The policy keeps its working draft and its versions.
-        </DeleteResourceModal>
+        />
       )}
     </ContentLayout>
   );

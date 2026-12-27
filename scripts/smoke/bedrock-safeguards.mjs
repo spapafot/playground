@@ -403,7 +403,7 @@ async function policyVersionAndDelete(page) {
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, 'Failed to delete policy');
   await page
-    .getByText(/is referenced by guardrail/)
+    .getByText(`guardrails use the policy: ${helperGuardrailName} (working draft).`)
     .first()
     .waitFor();
   await screenshot(page, 'policy-delete-refused');
@@ -564,7 +564,43 @@ async function buildResults(page) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByText(/^Build .* was deleted\.$/).waitFor();
-  await builds.getByRole('link').nth(2).waitFor({ state: 'detached' });
+  await builds.getByRole('link').nth(1).waitFor({ state: 'detached' });
+}
+
+/** The policy has two builds now, of the definition and of the scenarios, and may have no third. */
+async function buildLimit(page) {
+  log('A third build is refused until one is deleted');
+  expectedApiErrors.push(['POST', `/${samplePolicyId}/build-workflows`, 409]);
+  await page.getByRole('button', { name: 'Start build', exact: true }).click();
+  const startDialog = page.getByRole('dialog', { name: 'Start build' });
+  await startDialog.getByRole('radio', { name: /^Text/ }).check();
+  await startDialog
+    .getByRole('textbox', { name: 'Source content', exact: true })
+    .fill('Remote work is allowed.');
+  const start = startDialog.getByRole('button', { name: 'Start build', exact: true });
+  await start.click();
+  await startDialog.getByText(/has as many builds as Bedrock allows/).waitFor();
+  await screenshot(page, 'third-build-refused');
+  await startDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expectedApiErrors.length = 0;
+
+  const builds = page.getByRole('table', { name: 'Build workflows' });
+  await builds.getByRole('radio').last().check();
+  await page.getByRole('button', { name: 'Delete build', exact: true }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete build' });
+  await deleteDialog.getByRole('textbox').fill('delete');
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await deleteDialog.waitFor({ state: 'detached' });
+  await builds.getByRole('link').nth(1).waitFor({ state: 'detached' });
+
+  await page.getByRole('button', { name: 'Start build', exact: true }).click();
+  await startDialog.getByRole('radio', { name: /^Text/ }).check();
+  await startDialog
+    .getByRole('textbox', { name: 'Source content', exact: true })
+    .fill('Remote work is allowed.');
+  await start.click();
+  await startDialog.waitFor({ state: 'detached' });
+  await builds.getByRole('link').nth(1).waitFor();
 }
 
 async function cleanUp() {
@@ -612,8 +648,9 @@ async function run() {
     await policyVersionAndDelete(page);
     await importFields(page);
     await samplePolicy(page);
-    await policyTests(page);
     await buildResults(page);
+    await policyTests(page);
+    await buildLimit(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

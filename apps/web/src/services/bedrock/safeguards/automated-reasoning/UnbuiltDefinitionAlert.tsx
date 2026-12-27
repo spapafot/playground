@@ -2,6 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStartBuildWorkflow } from '../safeguards-queries';
 import type { UnbuiltDefinition } from './policy-builds';
@@ -21,7 +22,7 @@ interface UnbuiltDefinitionAlertProps {
   policyId: string;
   /** From useUnbuiltDefinition. */
   unbuilt: UnbuiltDefinition;
-  /** A policy runs one build at a time. */
+  /** The button waits for the build that runs: two together can be more than a policy may have. */
   isBuildRunning: boolean;
 }
 
@@ -51,14 +52,16 @@ export function UnbuiltDefinitionAlert({
       type="warning"
       header={header}
       action={
-        <Button
-          disabled={isBuildRunning}
-          disabledReason="Another build is running."
-          loading={startBuild.isPending}
-          onClick={() => void build()}
-        >
-          Build definition
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            disabled={isBuildRunning}
+            disabledReason="Another build is running."
+            loading={startBuild.isPending}
+            onClick={() => void build()}
+          >
+            Build definition
+          </Button>
+        </DoubleClickGuard>
       }
     >
       {content}

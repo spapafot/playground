@@ -4,13 +4,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { LoadingState } from '../../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../../shell/notifications';
+import { refusedLocation } from '../../../components/refused-location';
 import { isMissingResource } from '../../../bedrock-errors';
 import { buildAssessPaths } from '../../build-assess-paths';
 import { isJobRunning } from './library-format';
 import { useCreateVocabulary, useLibrary } from './library-queries';
 import type { Library } from './library-types';
 import { LibraryNotFound } from './LibraryNotFound';
-import { EMPTY_PHRASE, lastOutputUri, refusedLocation } from './vocabulary-form';
+import { EMPTY_PHRASE, lastOutputUri } from './vocabulary-form';
 import { VocabularyForm } from './VocabularyForm';
 
 function AddVocabularyForm({ library }: { library: Library }) {

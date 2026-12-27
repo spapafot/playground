@@ -16,6 +16,8 @@ import {
   dataSource,
   dataSourceWithSync,
   knowledgeBase,
+  NO_BUCKET_MESSAGE,
+  NO_BUCKET_RESPONSE,
 } from './knowledge-bases-test-data';
 
 const CREATE_PATH = '/bedrock/knowledge-bases/create-knowledge-base-managed';
@@ -129,6 +131,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
         name: 'hr-docs',
         description: 'HR documents',
         roleArn: NEW_ROLE_ARN,
+        dataSourceS3Uri: 's3://lc-docs/docs/',
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
@@ -164,6 +167,23 @@ describe('CreateManagedKnowledgeBasePage', () => {
     expect(
       screen.getByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
     ).toBeInTheDocument();
+  });
+
+  it('should name a bucket that does not exist at the S3 URI and add nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...NEW_ROLE_ROUTES, [`POST ${KB_API}`]: NO_BUCKET_RESPONSE });
+    renderApp(CREATE_PATH);
+    const field = await screen.findByRole('textbox', { name: 'S3 URI' });
+    await user.type(field, 's3://lc-dosc/docs/');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    expect(await screen.findByText(NO_BUCKET_MESSAGE)).toBeInTheDocument();
+    expect(field).toHaveAccessibleDescription(new RegExp(NO_BUCKET_MESSAGE));
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([]);
   });
 
   it('should delete the new role again when the Knowledge Base is refused', async () => {

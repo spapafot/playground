@@ -50,7 +50,7 @@ export function tierLabel(tier: GuardrailTier): string {
   return tier === 'STANDARD' ? 'Standard' : 'Classic';
 }
 
-/** A Standard tier without a guardrail profile, which AWS refuses. */
+/** A Standard tier without a guardrail profile, which Bedrock refuses. */
 export function lacksProfile(tiers: GuardrailTiers, policy: TieredPolicy): boolean {
   return tiers[policy] === 'STANDARD' && tiers.guardrailProfileId === null;
 }

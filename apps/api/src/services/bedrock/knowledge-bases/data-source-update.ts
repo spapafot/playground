@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-bedrock-agent';
 import { assertNotChangedByBoth } from '../../shared/merge-edit.js';
 import type { BedrockContext } from '../bedrock-context.js';
+import { assertLocationBucket } from '../shared/location-bucket.js';
 import {
   type LoadedParsing,
   type ParsingSettings,
@@ -122,6 +123,11 @@ export async function updateDataSource(
 ): Promise<DataSourceDto> {
   const current = await getDataSourceRecord(context, knowledgeBaseId, dataSourceId);
   assertUnitsNotChanged(current, input);
+  let { dataSourceConfiguration } = current;
+  if (input.s3Uri !== undefined) {
+    dataSourceConfiguration = withS3Uri(dataSourceConfiguration, input.s3Uri);
+    await assertLocationBucket(context, input.s3Uri);
+  }
   const response = await context.agent().send(
     new UpdateDataSourceCommand({
       knowledgeBaseId,
@@ -129,10 +135,7 @@ export async function updateDataSource(
       name: input.name ?? current.name,
       description: (input.description ?? current.description) || undefined,
       dataDeletionPolicy: input.dataDeletionPolicy ?? current.dataDeletionPolicy,
-      dataSourceConfiguration:
-        input.s3Uri === undefined
-          ? current.dataSourceConfiguration
-          : withS3Uri(current.dataSourceConfiguration, input.s3Uri),
+      dataSourceConfiguration,
       vectorIngestionConfiguration:
         input.parsing === undefined
           ? current.vectorIngestionConfiguration

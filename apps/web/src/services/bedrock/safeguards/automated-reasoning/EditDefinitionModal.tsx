@@ -26,7 +26,7 @@ import type { PolicyDefinition, PolicyDefinitionInput } from '../safeguards-type
 import { definitionText, parsePolicyDefinition } from './policy-form';
 
 const EDITOR_HEIGHT_PX = 420;
-/** A policy runs one build at a time. */
+/** Bedrock can refuse a build while another one runs. */
 const BUILD_RUNNING_CODE = 'ResourceInUseException';
 
 interface EditDefinitionModalProps {

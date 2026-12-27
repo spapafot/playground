@@ -15,8 +15,8 @@ const HTTP_CONFLICT = 409;
 
 /** What the list of a policy's builds says. Every page takes it from here. */
 export interface PolicyBuilds {
-  /** The build that runs now, of any type. A policy runs one build at a time. */
-  running: BuildWorkflow | undefined;
+  /** The builds that run now, of any type. */
+  running: BuildWorkflow[];
   /** The build that tests run on: the newest completed one that made a definition. */
   latest: BuildWorkflow | undefined;
 }
@@ -32,14 +32,14 @@ function makesDefinition({ type }: BuildWorkflow): boolean {
 
 /** `builds` has the newest one first, as the API lists them. */
 export function policyBuildsOf(builds: readonly BuildWorkflow[]): PolicyBuilds {
-  const running = builds.find(({ status }) => isBuildRunning(status));
+  const running = builds.filter(({ status }) => isBuildRunning(status));
   const latest = builds.find((build) => build.status === 'COMPLETED' && makesDefinition(build));
   return { running, latest };
 }
 
 export function testRunBuildOf({ running, latest }: PolicyBuilds): TestRunBuild {
   // The page shows the results on the newest build, so it would drop those of a run made now
-  if (running && makesDefinition(running)) {
+  if (running.some(makesDefinition)) {
     return { blockedReason: 'A build is running. Run the tests when it has ended.' };
   }
   return latest
@@ -75,7 +75,7 @@ export function useUnbuiltDefinition(
   const { running, latest } = policyBuildsOf(builds ?? []);
   const { data: definition } = usePolicyDefinition(policyId);
   const { data: results } = useBuildResults(policyId, latest?.id ?? '', Boolean(latest));
-  if (!builds || !definition || (running && makesDefinition(running))) return undefined;
+  if (!builds || !definition || running.some(makesDefinition)) return undefined;
   if (!latest) return 'without-build';
   const built = results?.definition;
   return built && !isSameDefinition(built, definition) ? 'newer-than-build' : undefined;
