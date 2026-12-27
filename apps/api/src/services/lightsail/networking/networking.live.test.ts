@@ -607,6 +607,7 @@ describeLive('Lightsail networking against the emulator', () => {
         wafToTurnOff: [linux],
         loaded: { ...loaded, ruleGroups: [common, linux] },
       }),
+      await changePlan(mediumName, { bundleId: 'medium_1_0' }),
       await changePlan(mediumName, { bundleId: 'medium_1_0', wafToTurnOff: [linux, php], loaded }),
       await changePlan(smallName, { bundleId: 'small_1_0', wafToTurnOff: 'all', loaded }),
       await send(`/distributions/${mediumName}`, 'PATCH', { isEnabled: false }),
@@ -618,7 +619,7 @@ describeLive('Lightsail networking against the emulator', () => {
     await send(`/buckets/${bucketName}?force=true`, 'DELETE');
 
     // Assert
-    expect(statuses).toEqual([409, 204, 204, 204, 204]);
+    expect(statuses).toEqual([409, 409, 204, 204, 204, 204]);
     expect([medium.bundleId, small.bundleId]).toEqual(['medium_1_0', 'small_1_0']);
     expect(medium.waf.ruleGroups.map(({ name }) => name)).toEqual([common]);
     expect(small.waf).toEqual({ isEnabled: false, ruleGroups: [] });

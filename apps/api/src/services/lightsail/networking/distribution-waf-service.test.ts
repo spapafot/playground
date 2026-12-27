@@ -228,6 +228,26 @@ describe('change of the distribution plan', () => {
     expect(sentCommands()).toEqual([]);
   });
 
+  it.each([
+    ['WAF on with the smallest plan', { bundleId: 'small_1_0' }, 'WAF is on for lc-ls-net-cdn'],
+    [
+      'a rule group on that the plan does not include',
+      { bundleId: 'medium_1_0', wafToTurnOff: [PHP] },
+      `does not include these WAF rule groups of lc-ls-net-cdn: ${LOGIN}.`,
+    ],
+  ])('should refuse a plan that would leave %s', async (_case, body, message) => {
+    // Arrange
+    mockStored([storedLogin, { name: COMMON }, { name: PHP }]);
+
+    // Act
+    const response = await callRoute(routes(), BUNDLE, 'PUT', body);
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ error: { message: expect.stringContaining(message) } });
+    expect(sentCommands()).toEqual([]);
+  });
+
   it('should leave WAF alone when the plan is refused, and say when only WAF failed', async () => {
     // Arrange
     mockStored([storedLogin]);

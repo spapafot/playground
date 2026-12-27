@@ -119,7 +119,7 @@ function CreateCertificateForm({ existingNames }: { existingNames: readonly stri
         >
           <FormField
             label="Domain name"
-            constraintText="Lower-case letters, numbers and hyphens, with dots between the parts. Wildcard domains are not offered: the emulator refuses them."
+            constraintText="Lower-case letters, numbers and hyphens, with dots between the parts. Lightsail does not support wildcard domains in a certificate."
             errorText={isSubmitted ? primaryError : null}
           >
             <Input

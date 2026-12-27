@@ -22,6 +22,7 @@ import { useNotifications, useReportError } from '../../../../shell/notification
 import { formatDateTime } from '../../../../utils/format';
 import { DeleteResourceTab } from '../../components/DeleteResourceTab';
 import { InstanceSelect } from '../../components/InstanceSelect';
+import { canTakeStaticIp } from '../../instances/instances-format';
 import { DetachStaticIpModal } from '../../instances/instance/StaticIpModals';
 import { useAttachStaticIp } from '../../instances/instances-queries';
 import type { StaticIpSummary } from '../../instances/instances-types';
@@ -119,7 +120,7 @@ function AttachTab({ staticIp }: { staticIp: StaticIpSummary }) {
           <InstanceSelect
             value={instanceName}
             onChange={setInstanceName}
-            filter={(instance) => !instance.isStaticIp}
+            filter={canTakeStaticIp}
           />
         </FormField>
         <Box>

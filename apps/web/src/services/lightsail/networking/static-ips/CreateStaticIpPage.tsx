@@ -14,6 +14,7 @@ import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useFormFlash } from '../../../../shell/use-form-flash';
 import { InstanceSelect } from '../../components/InstanceSelect';
+import { canTakeStaticIp } from '../../instances/instances-format';
 import { LocationSection } from '../../components/LocationSection';
 import { resourceNameError } from '../../instances/create/create-instance-model';
 import {
@@ -134,7 +135,7 @@ export function CreateStaticIpPage() {
                   <InstanceSelect
                     value={instanceName}
                     onChange={setInstanceName}
-                    filter={(instance) => !instance.isStaticIp}
+                    filter={canTakeStaticIp}
                     invalid={isSubmitted && Boolean(instanceError)}
                   />
                 </FormField>

@@ -280,6 +280,34 @@ describe('CreateInstancePage', () => {
     ]);
   });
 
+  it.each([
+    ['an IPv6-only', 'nano_ipv6_3_0', 20],
+    ['a memory-optimized', 'm_large_1_0', 160],
+  ])(
+    'should start with the plan of %s source of the snapshot',
+    async (_case, bundleId, sizeInGb) => {
+      // Arrange
+      const user = userEvent.setup();
+      const snapshot = testInstanceSnapshot({ fromBundleId: bundleId, sizeInGb });
+      const fetchMock = mockApi(
+        formRoutes({
+          [`/api/lightsail/instance-snapshots/${snapshot.name}`]: {
+            body: { instanceSnapshot: snapshot },
+          },
+        }),
+      );
+      renderApp(`${CREATE_PATH}?snapshot=${snapshot.name}`);
+      await screen.findByRole('heading', { name: 'Instance snapshot' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create instance' }));
+
+      // Assert
+      await screen.findByText('Created the instance Ubuntu_24_04-1.');
+      expect(getRequestBodies(fetchMock, 'POST', INSTANCES_API)).toMatchObject([{ bundleId }]);
+    },
+  );
+
   it('should show the API error and stay on the form', async () => {
     // Arrange
     const user = userEvent.setup();

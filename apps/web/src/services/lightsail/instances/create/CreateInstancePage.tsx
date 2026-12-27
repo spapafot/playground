@@ -25,7 +25,7 @@ import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { LocationSection } from '../../components/LocationSection';
 import { lightsailPaths, SNAPSHOT_SEARCH_PARAM } from '../../lightsail-paths';
 import { useBlueprints, useBundles, useInstances, useRegion } from '../../lightsail-queries';
-import type { BlueprintSummary } from '../../lightsail-types';
+import type { BlueprintSummary, InstanceBundle } from '../../lightsail-types';
 import { defaultInstanceName, instanceNamesFor } from '../instances-format';
 import { useCreateInstances, useInstanceSnapshot } from '../instances-queries';
 import type { CreateInstancesInput } from '../instances-types';
@@ -45,13 +45,23 @@ import {
   WINDOWS_PLATFORM,
 } from './create-instance-model';
 import { ImageSection, SnapshotImageSection } from './ImageSection';
-import { ipv6OnlyProblem, offeredPlanTypes } from './instance-plan-types';
+import {
+  ipv6OnlyProblem,
+  networkTypeOf,
+  offeredPlanTypes,
+  planTypeOf,
+} from './instance-plan-types';
 import { SizeSection } from './SizeSection';
 import { useSubmitOnce } from '../../components/use-submit-once';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
 
+const DEFAULT_PLAN: InstancePlanType = { planType: 'general', networkType: 'dualstack' };
 const FALLBACK_ZONE = 'us-east-1a';
 const AUTOMATIC_SNAPSHOTS_TITLE = 'Automatic snapshots - optional';
+
+function planOf(bundle: InstanceBundle): InstancePlanType {
+  return { planType: planTypeOf(bundle), networkType: networkTypeOf(bundle) };
+}
 
 /** Builds the API input; the default key pair is sent as no key pair at all. */
 function toCreateInput(fields: {
@@ -107,10 +117,7 @@ export function CreateInstancePage() {
   const [platform, setPlatform] = useState<PlatformId>('linux-apps');
   const [blueprintId, setBlueprintId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SizeSortId>('price');
-  const [planChoice, setPlanChoice] = useState<InstancePlanType>({
-    planType: 'general',
-    networkType: 'dualstack',
-  });
+  const [planChanges, setPlanChanges] = useState<Partial<InstancePlanType>>({});
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [countText, setCountText] = useState('1');
@@ -133,6 +140,12 @@ export function CreateInstancePage() {
   const blueprint = snapshotName ? snapshotBlueprint : pickedBlueprint;
 
   const allBundles = bundles.data ?? [];
+  // An instance from a snapshot starts with the plan of its source
+  const sourceBundle = allBundles.find((bundle) => bundle.bundleId === snapshot.data?.fromBundleId);
+  const planChoice: InstancePlanType = {
+    ...(sourceBundle ? planOf(sourceBundle) : DEFAULT_PLAN),
+    ...planChanges,
+  };
   const isWindows = blueprint?.platform === WINDOWS_PLATFORM;
   const platformBundles = bundlesFor(allBundles, blueprint?.platform ?? null);
   const planTypes = offeredPlanTypes(platformBundles);
@@ -157,7 +170,7 @@ export function CreateInstancePage() {
   );
   const effectiveBundleId = selectedBundleId(
     options,
-    allBundles.find((bundle) => bundle.bundleId === bundleId),
+    allBundles.find((bundle) => bundle.bundleId === bundleId) ?? sourceBundle,
   );
   const effectiveZone = zone ?? region.data?.availabilityZones[0] ?? FALLBACK_ZONE;
   const effectiveName =
@@ -295,7 +308,7 @@ export function CreateInstancePage() {
           <SizeSection
             planTypes={planTypes}
             plan={plan}
-            onPlanChange={(changes) => setPlanChoice({ ...planChoice, ...changes })}
+            onPlanChange={(changes) => setPlanChanges({ ...planChanges, ...changes })}
             ipv6OnlyProblem={ipv6Problem}
             options={options}
             sortBy={sortBy}

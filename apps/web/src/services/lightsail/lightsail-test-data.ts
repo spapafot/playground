@@ -129,6 +129,7 @@ export function testInstance(overrides: Partial<InstanceSummary> = {}): Instance
     blueprintName: 'Ubuntu 24 04',
     bundleId: 'micro_3_0',
     state: 'running',
+    ipAddressType: 'dualstack',
     publicIpAddress: '198.18.0.3',
     privateIpAddress: '172.26.0.3',
     ipv6Addresses: ['2001:DB8:0:0:0:0:0:3'],

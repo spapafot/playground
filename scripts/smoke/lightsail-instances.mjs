@@ -31,6 +31,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const instanceName = `lc-ls-inst-smoke-${suffix}`;
 const staticIpName = `lc-ls-inst-ip-${suffix}`;
 const keyPairName = `lc-ls-inst-key-${suffix}`;
+const zoneName = `lc-ls-inst-${suffix}.dev`;
 const instancePath = `/lightsail/instances/${encodeURIComponent(instanceName)}`;
 
 const problems = [];
@@ -50,8 +51,12 @@ function recordProblem(problem) {
   if (!isWarmingUp) problems.push(problem);
 }
 
-async function api(method, apiPath) {
-  const response = await fetch(`${API_URL}${apiPath}`, { method });
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
   if (!response.ok && response.status !== 404) {
     throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
   }
@@ -223,11 +228,22 @@ async function stopStartAndDelete(page) {
 }
 
 async function changeNetworkingType(page) {
+  const { instance } = await api('GET', `/lightsail/instances/${instanceName}`);
+  await api('POST', '/lightsail/domains', { domainName: zoneName });
+  await api('POST', `/lightsail/domains/${zoneName}/entries`, {
+    name: `www.${zoneName}`,
+    type: 'A',
+    target: instance.publicIpAddress,
+    isAlias: false,
+  });
   const steps = page.getByRole('heading', { level: 1, name: 'Change networking type' });
   await openPage(page, `${BASE_URL}${instancePath}/networking-type`, steps);
   await page.getByRole('radio', { name: /^IPv6-only/, checked: true }).waitFor();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('heading', { name: 'Attached resources' }).waitFor();
+  await page.getByText('These use the IPv4 address that is removed').waitFor();
+  await page.getByText(`www.${zoneName}`).waitFor();
+  await screenshot(page, 'networking-type-resources');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByText('Dual-stack to IPv6-only').waitFor();
   await screenshot(page, 'networking-type-confirm');
@@ -285,6 +301,7 @@ async function cleanUp() {
     () => api('POST', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}/detach`),
     () => api('DELETE', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}`),
     () => api('DELETE', `/lightsail/key-pairs/${encodeURIComponent(keyPairName)}`),
+    () => api('DELETE', `/lightsail/domains/${zoneName}`),
   ];
   for (const step of steps) {
     try {

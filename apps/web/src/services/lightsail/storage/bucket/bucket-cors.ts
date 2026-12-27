@@ -3,6 +3,7 @@ import type { BucketCorsRule } from '../storage-types';
 
 const JSON_INDENT_SPACES = 2;
 const MAX_RULES = 20;
+const MAX_ID_LENGTH = 255;
 const RULE_FIELDS = [
   'id',
   'allowedMethods',
@@ -39,6 +40,9 @@ function ruleError(rule: unknown): string | null {
   }
   const { id, allowedMethods, allowedOrigins, allowedHeaders, exposeHeaders, maxAgeSeconds } = rule;
   if (id !== undefined && typeof id !== 'string') return 'needs "id" as text.';
+  if (id !== undefined && id.length > MAX_ID_LENGTH) {
+    return `has an "id" of ${id.length} characters. Use at most ${MAX_ID_LENGTH}.`;
+  }
   if (!isTextList(allowedMethods) || allowedMethods.length === 0) {
     return 'needs "allowedMethods", a list such as ["GET", "PUT"].';
   }
