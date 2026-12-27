@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createGroupSummary, createInlinePolicy, iamApiUrls } from '../iam-test-data';
-import { openJsonPolicyEditor } from '../policy-form/policy-editor-test-utils';
+import {
+  CONDITION_POLICY_DOCUMENT,
+  LOSSY_CONDITION_EDITS,
+  openJsonPolicyEditor,
+} from '../policy-form/policy-editor-test-utils';
+import { CATALOG_ROUTE } from '../policy-visual/policy-actions-test-data';
 
 const GROUP_NAME = 'readers';
 const GROUP_API_PATH = iamApiUrls.group(GROUP_NAME);
@@ -93,6 +98,29 @@ describe('CreateInlinePolicyPage', () => {
     await user.type(nameField, '-2');
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
+
+  it.each(LOSSY_CONDITION_EDITS)(
+    'should keep the user on the editor while %s',
+    async (_title, edit, message) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockGroupApi(CATALOG_ROUTE);
+      renderApp(`/iam/groups/${GROUP_NAME}/inline-policy`);
+      fireEvent.change(await openJsonPolicyEditor(), {
+        target: { value: CONDITION_POLICY_DOCUMENT },
+      });
+      await user.click(screen.getByRole('button', { name: 'Visual' }));
+      await screen.findByRole('textbox', { name: 'Condition value 1' });
+
+      // Act
+      await edit(user);
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+
+      // Assert
+      expect(screen.getByText(message)).toBeVisible();
+      expect(screen.queryByLabelText('Policy name')).not.toBeInTheDocument();
+    },
+  );
 
   it('should keep the user on the editor while the JSON is invalid', async () => {
     // Arrange

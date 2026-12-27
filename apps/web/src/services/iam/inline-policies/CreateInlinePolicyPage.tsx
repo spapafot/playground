@@ -22,6 +22,7 @@ import {
   validateDocument,
 } from '../policy-form/policy-form-model';
 import { PolicyEditorContainer } from '../policy-form/PolicyEditorContainer';
+import type { VisualPolicy } from '../policy-visual/policy-visual-model';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { validateInlinePolicyName } from './inline-policy-model';
 
@@ -38,6 +39,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
   const policies = usePrincipalPolicies(kind, name);
   const createPolicy = useCreateInlinePolicy(kind, name);
   const [document, setDocument] = useState(DEFAULT_POLICY_DOCUMENT);
+  const [draft, setDraft] = useState<VisualPolicy | null>(null);
   const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [policyName, setPolicyName] = useState('');
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
@@ -53,7 +55,7 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
     rejectedDocument?.value === document
       ? rejectedDocument.message
       : validatedSteps.has(STEP_INDEX.permissions)
-        ? validateDocument(document, editorMode)
+        ? validateDocument(document, editorMode, draft)
         : undefined;
   const nameError =
     rejectedName?.value === policyName.trim()
@@ -65,14 +67,14 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
   function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
     if (requestedStepIndex > activeStepIndex) {
       setValidatedSteps((current) => new Set([...current, activeStepIndex]));
-      if (validateDocument(document) !== undefined) return;
+      if (validateDocument(document, editorMode, draft) !== undefined) return;
     }
     setActiveStepIndex(requestedStepIndex);
   }
 
   function submit(): void {
     setValidatedSteps((current) => new Set([...current, STEP_INDEX.review]));
-    if (validateDocument(document) !== undefined) {
+    if (validateDocument(document, editorMode, draft) !== undefined) {
       setActiveStepIndex(STEP_INDEX.permissions);
       return;
     }
@@ -110,10 +112,14 @@ function CreateInlinePolicyPage({ kind }: { kind: PrincipalKind }) {
       content: (
         <PolicyEditorContainer
           document={document}
+          draft={draft}
           errorText={documentError}
           mode={editorMode}
           onModeChange={setEditorMode}
-          onChange={setDocument}
+          onChange={(changedDocument, changedDraft) => {
+            setDocument(changedDocument);
+            setDraft(changedDraft);
+          }}
         />
       ),
     },

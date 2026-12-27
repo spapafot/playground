@@ -57,10 +57,13 @@ export function RolePermissionsStep({ values, errors, onChange }: RolePermission
         <SpaceBetween size="l">
           <PolicyEditorContainer
             document={values.inlinePolicyDocument}
+            draft={values.inlinePolicyDraft}
             errorText={errors.inlinePolicyDocument}
             mode={values.inlinePolicyEditorMode}
             onModeChange={(inlinePolicyEditorMode) => onChange({ inlinePolicyEditorMode })}
-            onChange={(inlinePolicyDocument) => onChange({ inlinePolicyDocument })}
+            onChange={(inlinePolicyDocument, inlinePolicyDraft) =>
+              onChange({ inlinePolicyDocument, inlinePolicyDraft })
+            }
           />
           <Container header={<Header variant="h2">Inline policy details</Header>}>
             <FormField

@@ -1,10 +1,11 @@
 import { isSameValue } from '../../utils/changed-fields';
 import { parseExactJson } from '../../utils/json';
 import {
+  findStatementGap,
+  hasIncompleteRows,
   readStatement,
-  splitConditionValues,
   type VisualStatement,
-  writeStatement,
+  writeStatementList,
 } from '../iam/policy-visual/policy-visual-model';
 
 const POLICY_VERSION = '2012-10-17';
@@ -26,6 +27,9 @@ export interface PrincipalDraft {
 /** One statement in the "Edit statement" panel: IAM's visual statement, and who it is about. */
 export interface StatementDraft {
   principals: PrincipalDraft[];
+  storedPrincipal: unknown;
+  /** The Principal element with the edits so far. It waits while a row is not complete. */
+  principal: unknown;
   statement: VisualStatement;
 }
 
@@ -67,8 +71,16 @@ export function statementLabel(statement: unknown, index: number): string {
 }
 
 function withStatements(policyText: string, statements: unknown[]): string {
-  const policy = { Version: POLICY_VERSION, ...parsePolicy(policyText), Statement: statements };
-  return JSON.stringify(policy, null, JSON_INDENT);
+  const policy = parsePolicy(policyText) ?? {};
+  const Statement = writeStatementList(statements, policy.Statement);
+  return JSON.stringify({ ...policy, Statement }, null, JSON_INDENT);
+}
+
+/** Only for a policy without statements: the version changes how the others are read. */
+function withVersion(policyText: string): string {
+  const policy = parsePolicy(policyText) ?? {};
+  if ('Version' in policy || toList(policy.Statement).length > 0) return policyText;
+  return JSON.stringify({ Version: POLICY_VERSION, ...policy });
 }
 
 /** Adds a statement for this secret that still needs its principal and its actions. */
@@ -84,7 +96,7 @@ export function addStatement(policyText: string): string {
     Action: [],
     Resource: '*',
   };
-  return withStatements(policyText, [...statements, statement]);
+  return withStatements(withVersion(policyText), [...statements, statement]);
 }
 
 export function removeStatement(policyText: string, index: number): string {
@@ -111,24 +123,35 @@ function readPrincipals(principal: unknown): PrincipalDraft[] | null {
   return principals;
 }
 
-function writePrincipals(principals: readonly PrincipalDraft[]): JsonObject {
-  const entries = PRINCIPAL_TYPE_OPTIONS.map(({ value: type }) => {
-    const values = principals
-      .filter((principal) => principal.type === type)
-      .map((principal) => principal.value.trim())
-      .filter(Boolean);
-    return [type, values.length === 1 ? values[0] : values] as const;
-  });
-  return Object.fromEntries(entries.filter(([, values]) => values?.length));
+/** The principals of one type, as a single value or a list like before. */
+function writePrincipalValues(values: string[], stored: unknown): unknown {
+  if (isSameValue(values, toList(stored))) return stored;
+  const texts = values.map((value) => (toList(stored).includes(value) ? value : value.trim()));
+  return texts.length === 1 && !Array.isArray(stored) ? texts[0] : texts;
 }
 
-/** The form writes the values of a condition separated by commas, so it can't hold these. */
-function hasUnwritableValue(condition: unknown): boolean {
-  if (!isRecord(condition)) return false;
-  return Object.values(condition)
-    .filter(isRecord)
-    .flatMap((keys) => Object.values(keys).flatMap(toList))
-    .some((value) => typeof value === 'string' && splitConditionValues(value)[0] !== value);
+function writePrincipals(principals: readonly PrincipalDraft[], stored: unknown): unknown {
+  if (isSameValue(principals, readPrincipals(stored))) return stored;
+  const storedValues = isRecord(stored) ? stored : {};
+  const types = new Set([...Object.keys(storedValues), ...principals.map(({ type }) => type)]);
+  const entries = [...types].map((type) => {
+    const values = principals.filter((item) => item.type === type).map(({ value }) => value);
+    const written = writePrincipalValues(values, storedValues[type]);
+    // Without its last principal, the type goes away
+    return [type, values.length === 0 && written !== storedValues[type] ? undefined : written];
+  });
+  return Object.fromEntries(entries.filter(([, values]) => values !== undefined));
+}
+
+/** What each row of the principals still needs. Stored rows need nothing. */
+export function findPrincipalErrors({
+  principals,
+  storedPrincipal,
+}: Pick<StatementDraft, 'principals' | 'storedPrincipal'>): (string | undefined)[] {
+  const isStored = isSameValue(principals, readPrincipals(storedPrincipal));
+  return principals.map(({ value }) =>
+    value.trim() === '' && !isStored ? 'Enter a principal, or remove the row.' : undefined,
+  );
 }
 
 /** Reads a statement for the form, or says why it can be edited in JSON only. */
@@ -137,52 +160,67 @@ export function readStatementDraft(stored: unknown): StatementDraft | string {
   const { Principal: principal, ...rest } = stored;
   const principals = readPrincipals(principal);
   if (principals === null) return 'it has a type of principal that this form does not offer';
-  if (hasUnwritableValue(rest.Condition)) {
-    return 'a value of its condition is empty, has commas, or starts or ends with a space';
-  }
   const statement = readStatement(rest);
   if (statement.kind === 'raw') return statement.reason;
   return {
     principals,
+    storedPrincipal: principal,
+    principal,
     statement: { ...statement, service: statement.service || SECRETS_MANAGER_PREFIX },
   };
 }
 
-/** Rows that are not filled in yet stay in the form: Secrets Manager would store such a condition. */
-function writeDraft({ principals, statement }: StatementDraft): JsonObject {
-  const filled: VisualStatement = {
-    ...statement,
-    resources: statement.resources.map((arn) => arn.trim()).filter(Boolean),
-    conditions: statement.conditions
-      .map((condition) => ({ ...condition, key: condition.key.trim() }))
-      .filter(({ key, values }) => key !== '' && splitConditionValues(values).length > 0),
-  };
-  return { ...(writeStatement(filled) as JsonObject), Principal: writePrincipals(principals) };
+export function changePrincipals(
+  draft: StatementDraft,
+  principals: PrincipalDraft[],
+): StatementDraft {
+  const next = { ...draft, principals };
+  if (findPrincipalErrors(next).some(Boolean)) return next;
+  return { ...next, principal: writePrincipals(principals, draft.storedPrincipal) };
 }
 
-/**
- * Writes what the user changed in a statement into the policy. The other parts keep the way they
- * are written, for example a single action as text instead of a list.
- */
-export function changeStatement(
+/** Whether a row of the form is not in the policy yet, because it is not complete. */
+export function isIncomplete(draft: StatementDraft): boolean {
+  return findPrincipalErrors(draft).some(Boolean) || hasIncompleteRows(draft.statement);
+}
+
+/** Writes a statement of the form into the policy. What was not edited stays as it is. */
+export function writeStatementDraft(
   policyText: string,
   index: number,
-  before: StatementDraft,
-  after: StatementDraft,
+  { principal, statement }: StatementDraft,
 ): string {
-  const [writtenBefore, writtenAfter] = [writeDraft(before), writeDraft(after)];
-  const changedKeys = [...Object.keys({ ...writtenBefore, ...writtenAfter })].filter(
-    (key) => !isSameValue(writtenBefore[key], writtenAfter[key]),
+  const statements = readStatements(policyText) ?? [];
+  const current = statements[index];
+  if (!isRecord(current)) return policyText;
+  const changed = { ...current, ...statement.json };
+  if (principal !== undefined) changed.Principal = principal;
+  if (!('Condition' in statement.json)) delete changed.Condition;
+  // The layout of the text stays too when nothing changed
+  if (JSON.stringify(changed) === JSON.stringify(current)) return policyText;
+  return withStatements(
+    policyText,
+    statements.map((item, itemIndex) => (itemIndex === index ? changed : item)),
   );
-  if (changedKeys.length === 0) return policyText;
-  const statements = (readStatements(policyText) ?? []).map((statement, statementIndex) => {
-    if (statementIndex !== index || !isRecord(statement)) return statement;
-    const changed = { ...statement };
-    for (const key of changedKeys) {
-      if (writtenAfter[key] === undefined) delete changed[key];
-      else changed[key] = writtenAfter[key];
-    }
-    return changed;
+}
+
+const GAP_TEXTS = {
+  service: 'choose a service.',
+  actions: 'choose at least one action.',
+  resources: 'add an ARN, or choose All.',
+  'action element': 'add an action.',
+} as const;
+
+/** What the statements of a policy still need. Secrets Manager only says "syntax error" then. */
+export function findPolicyGaps(policyText: string): string[] {
+  return (readStatements(policyText) ?? []).flatMap((stored, index) => {
+    const draft = readStatementDraft(stored);
+    if (typeof draft === 'string') return [];
+    const gap = findStatementGap(draft.statement);
+    const texts = [
+      ...(draft.principals.length === 0 ? ['add a principal.'] : []),
+      ...(gap ? [GAP_TEXTS[gap]] : []),
+    ];
+    return texts.map((text) => `${statementLabel(stored, index)}: ${text}`);
   });
-  return withStatements(policyText, statements);
 }

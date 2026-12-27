@@ -10,6 +10,7 @@ import {
   type EditorMode,
   validateDocument,
 } from '../policy-form/policy-form-model';
+import type { VisualPolicy } from '../policy-visual/policy-visual-model';
 
 export type TrustedEntityType =
   'AWS_SERVICE' | 'AWS_ACCOUNT' | 'WEB_IDENTITY' | 'SAML' | 'CUSTOM_TRUST_POLICY';
@@ -221,6 +222,8 @@ export interface RoleWizardValues {
   policyArns: string[];
   inlinePolicyName: string;
   inlinePolicyDocument: string;
+  /** What was edited in the visual editor. Null after an edit of the JSON. */
+  inlinePolicyDraft: VisualPolicy | null;
   inlinePolicyEditorMode: EditorMode;
   usesBoundary: boolean;
   boundaryArn: string | null;
@@ -263,6 +266,7 @@ export function createDefaultValues(): RoleWizardValues {
     policyArns: [],
     inlinePolicyName: '',
     inlinePolicyDocument: DEFAULT_POLICY_DOCUMENT,
+    inlinePolicyDraft: null,
     inlinePolicyEditorMode: 'visual',
     usesBoundary: false,
     boundaryArn: null,
@@ -400,6 +404,7 @@ export function validatePermissions(values: RoleWizardValues): PermissionsErrors
     const documentError = validateDocument(
       values.inlinePolicyDocument,
       values.inlinePolicyEditorMode,
+      values.inlinePolicyDraft,
     );
     if (documentError) errors.inlinePolicyDocument = documentError;
     const nameError = validateInlinePolicyName(values.inlinePolicyName, [], '');

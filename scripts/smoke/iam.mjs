@@ -395,8 +395,36 @@ async function createPolicy(page) {
   await page.getByRole('checkbox', { name: /All CloudWatch Logs actions/ }).check();
   await page.getByRole('radio', { name: 'All', exact: true }).check();
   await screenshot(page, 'create-policy-visual-editor');
+  // Typed key by key: the JSON may not lose a condition while its row is not complete
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 1' }).pressSequentially('aws:username');
+  await page.getByRole('textbox', { name: 'Condition value 1' }).pressSequentially('smoke');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 2' }).pressSequentially('aws:username');
+  await page.getByRole('textbox', { name: 'Condition value 2' }).pressSequentially('other');
+  await clickNext(page);
+  await page.getByText(/^Another condition has this operator and key already/).waitFor();
+  await page.getByText('Statement 1: complete or remove the rows with an error.').waitFor();
+  await screenshot(page, 'create-policy-repeated-condition');
+  await page.getByRole('textbox', { name: 'Condition key 2' }).fill('aws:userid');
   await page.getByRole('button', { name: 'JSON', exact: true }).click();
   await page.getByText('of 6144 characters remaining').waitFor();
+  await page.getByText('"aws:username"').waitFor();
+  await page.getByText('"aws:userid"').waitFor();
+  // The simulator step below needs the policy without conditions
+  await page.getByRole('button', { name: 'Visual', exact: true }).click();
+  for (const number of [2, 1]) {
+    await page
+      .getByRole('group')
+      .filter({ has: page.getByRole('textbox', { name: `Condition key ${number}` }) })
+      .getByRole('button', { name: 'Remove', exact: true })
+      .last()
+      .click();
+  }
+  await page.getByText('No conditions.').waitFor();
+  await page.getByRole('button', { name: 'JSON', exact: true }).click();
+  await page.getByText('of 6144 characters remaining').waitFor();
+  await page.getByText('"Condition"').waitFor({ state: 'detached' });
   await page.getByText('"logs:*"').waitFor();
   await screenshot(page, 'create-policy-editor');
   await clickNext(page);

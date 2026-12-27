@@ -14,7 +14,16 @@ import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { isSameJson } from '../../../utils/json';
-import { addStatement, readStatements } from '../policy-statement';
+import {
+  addStatement,
+  findPolicyGaps,
+  isIncomplete,
+  readStatements,
+  removeStatement,
+  type StatementDraft,
+  statementLabel,
+  writeStatementDraft,
+} from '../policy-statement';
 import { formatJsonForDisplay } from '../secret-value';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { EditStatementPanel } from './EditStatementPanel';
@@ -55,6 +64,10 @@ interface PolicyEdit {
   openedWith: string | null;
   /** True once a save was refused because the policy was changed elsewhere too. */
   hasChanged: boolean;
+  /** The statement in the "Edit statement" panel. */
+  selectedIndex: number | null;
+  /** Its form, once something was edited there. It goes away when the text itself is edited. */
+  draft: StatementDraft | null;
 }
 
 interface SaveFailure {
@@ -80,20 +93,47 @@ export function ResourcePermissionsContainer({
   const [edit, setEdit] = useState<PolicyEdit | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [saving, setSaving] = useState(false);
-  const [selectedStatement, setSelectedStatement] = useState<number | null>(null);
+  const [showsStatementErrors, setShowsStatementErrors] = useState(false);
 
   function startEditing(): void {
     const text = policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE;
-    setEdit({ text, openedWith: policy, hasChanged: false });
+    setEdit({ text, openedWith: policy, hasChanged: false, selectedIndex: null, draft: null });
     setFailure(null);
-    setSelectedStatement(null);
+    setShowsStatementErrors(false);
   }
 
-  async function save({ text, openedWith, hasChanged }: PolicyEdit): Promise<void> {
+  /** Another statement in the panel. A row that is not in the policy yet has to be finished first. */
+  function showStatement(current: PolicyEdit, text: string, selectedIndex: number | null): void {
+    if (current.draft && isIncomplete(current.draft)) {
+      setShowsStatementErrors(true);
+      return;
+    }
+    setShowsStatementErrors(false);
+    setEdit({ ...current, text, selectedIndex, draft: null });
+  }
+
+  function refuseStatements(messages: string[]): void {
+    setShowsStatementErrors(true);
+    setFailure({ header: 'The resource policy is not valid', messages });
+  }
+
+  async function save(current: PolicyEdit): Promise<void> {
+    const { text, openedWith, hasChanged, selectedIndex, draft } = current;
+    // Before anything else: the text doesn't have these rows, so it can look unchanged
+    if (draft && selectedIndex !== null && isIncomplete(draft)) {
+      const label = statementLabel(readStatements(text)?.[selectedIndex], selectedIndex);
+      refuseStatements([`${label}: complete or remove the rows with an error.`]);
+      return;
+    }
     // The alert shows the policy that is stored now, so a second save may replace it
     const loaded = hasChanged ? policy : openedWith;
     if (loaded !== null && isSameJson(text, loaded)) {
       setEdit(null);
+      return;
+    }
+    const gaps = findPolicyGaps(text);
+    if (gaps.length > 0) {
+      refuseStatements(gaps);
       return;
     }
     setSaving(true);
@@ -171,7 +211,10 @@ export function ResourcePermissionsContainer({
             <SpaceBetween size="s">
               <JsonEditor
                 value={edit.text}
-                onChange={(text) => setEdit({ ...edit, text })}
+                onChange={(text) => {
+                  // The editor also reports the text that the form wrote
+                  if (text !== edit.text) setEdit({ ...edit, text, draft: null });
+                }}
                 ariaLabel="Resource policy"
                 height={EDITOR_HEIGHT_PX}
                 validate
@@ -179,19 +222,30 @@ export function ResourcePermissionsContainer({
               <Button
                 iconName="add-plus"
                 disabled={statements === null}
-                onClick={() => {
-                  setEdit({ ...edit, text: addStatement(edit.text) });
-                  setSelectedStatement(statements?.length ?? 0);
-                }}
+                onClick={() =>
+                  showStatement(edit, addStatement(edit.text), statements?.length ?? 0)
+                }
               >
                 Add new statement
               </Button>
             </SpaceBetween>
             <EditStatementPanel
               policyText={edit.text}
-              selectedIndex={selectedStatement}
-              onSelect={setSelectedStatement}
-              onChange={(text) => setEdit({ ...edit, text })}
+              selectedIndex={edit.selectedIndex}
+              draft={edit.draft}
+              showErrors={showsStatementErrors}
+              onSelect={(index) => showStatement(edit, edit.text, index)}
+              onRemove={(index) =>
+                setEdit({
+                  ...edit,
+                  text: removeStatement(edit.text, index),
+                  selectedIndex: null,
+                  draft: null,
+                })
+              }
+              onChange={(draft, index) =>
+                setEdit({ ...edit, text: writeStatementDraft(edit.text, index, draft), draft })
+              }
             />
           </Grid>
           {failure && (

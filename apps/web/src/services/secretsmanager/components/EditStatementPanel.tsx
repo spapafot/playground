@@ -7,7 +7,6 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
@@ -15,33 +14,44 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { usePolicyActionCatalog } from '../../iam/policy-visual/policy-actions-api';
 import { VisualStatementEditor } from '../../iam/policy-visual/VisualStatementEditor';
 import {
-  changeStatement,
+  changePrincipals,
+  findPrincipalErrors,
+  isIncomplete,
   PRINCIPAL_TYPE_OPTIONS,
   type PrincipalDraft,
   type PrincipalType,
   readStatementDraft,
   readStatements,
-  removeStatement,
   SECRETS_MANAGER_PREFIX,
   statementLabel,
   type StatementDraft,
 } from '../policy-statement';
 
+const INCOMPLETE_PRINCIPALS_NOTE =
+  'The policy keeps its last complete principals until every row here is complete.';
 const EMPTY_PRINCIPAL: PrincipalDraft = { type: 'AWS', value: '' };
 
 interface EditStatementPanelProps {
   policyText: string;
   /** The statement of the policy that the panel edits, or null for none yet. */
   selectedIndex: number | null;
-  onSelect: (index: number | null) => void;
-  onChange: (policyText: string) => void;
+  /** What was typed in the form of that statement, or null while it is as in the text. */
+  draft: StatementDraft | null;
+  /** After a refused save: each field says what it still needs. */
+  showErrors: boolean;
+  onSelect: (index: number) => void;
+  onRemove: (index: number) => void;
+  onChange: (draft: StatementDraft, index: number) => void;
 }
 
 /** The console's "Edit statement" next to the policy editor: one statement of the text as a form. */
 export function EditStatementPanel({
   policyText,
   selectedIndex,
+  draft,
+  showErrors,
   onSelect,
+  onRemove,
   onChange,
 }: EditStatementPanelProps) {
   const statements = readStatements(policyText);
@@ -60,14 +70,7 @@ export function EditStatementPanel({
           actions={
             selected &&
             selectedIndex !== null && (
-              <Button
-                onClick={() => {
-                  onChange(removeStatement(policyText, selectedIndex));
-                  onSelect(null);
-                }}
-              >
-                Remove statement
-              </Button>
+              <Button onClick={() => onRemove(selectedIndex)}>Remove statement</Button>
             )
           }
         >
@@ -82,6 +85,11 @@ export function EditStatementPanel({
           <FormField
             label="Select a statement"
             description="Select an existing statement in the policy or add a new statement."
+            errorText={
+              showErrors && draft && isIncomplete(draft)
+                ? 'Complete or remove the rows with an error first.'
+                : undefined
+            }
           >
             <Select
               selectedOption={selected ?? null}
@@ -93,11 +101,9 @@ export function EditStatementPanel({
           </FormField>
           {selected && selectedIndex !== null && (
             <StatementForm
-              key={selectedIndex}
-              policyText={policyText}
-              index={selectedIndex}
-              stored={statements[selectedIndex]}
-              onChange={onChange}
+              draft={draft ?? readStatementDraft(statements[selectedIndex])}
+              showErrors={showErrors}
+              onChange={(changed) => onChange(changed, selectedIndex)}
             />
           )}
         </SpaceBetween>
@@ -107,17 +113,14 @@ export function EditStatementPanel({
 }
 
 interface StatementFormProps {
-  policyText: string;
-  index: number;
-  stored: unknown;
-  onChange: (policyText: string) => void;
+  /** The statement, or why the form cannot show it. */
+  draft: StatementDraft | string;
+  showErrors: boolean;
+  onChange: (draft: StatementDraft) => void;
 }
 
-function StatementForm({ policyText, index, stored, onChange }: StatementFormProps) {
+function StatementForm({ draft, showErrors, onChange }: StatementFormProps) {
   const catalog = usePolicyActionCatalog();
-  // What was typed, such as a value up to a comma, until somebody edits the text itself
-  const [typed, setTyped] = useState<{ draft: StatementDraft; policyText: string } | null>(null);
-  const draft = typed?.policyText === policyText ? typed.draft : readStatementDraft(stored);
 
   if (typeof draft === 'string') {
     return <Box>This statement can be edited in the JSON editor only, because {draft}.</Box>;
@@ -133,34 +136,33 @@ function StatementForm({ policyText, index, stored, onChange }: StatementFormPro
   }
   if (catalog.isPending) return <LoadingState text="Loading actions" />;
 
-  function change(before: StatementDraft, changes: Partial<StatementDraft>): void {
-    const after = { ...before, ...changes };
-    const newText = changeStatement(policyText, index, before, after);
-    setTyped({ draft: after, policyText: newText });
-    if (newText !== policyText) onChange(newText);
-  }
-
   return (
     <SpaceBetween size="l">
       <PrincipalsField
-        principals={draft.principals}
-        onChange={(principals) => change(draft, { principals })}
+        draft={draft}
+        showErrors={showErrors}
+        onChange={(principals) => onChange(changePrincipals(draft, principals))}
       />
       <VisualStatementEditor
         statement={draft.statement}
         catalog={catalog.data.filter((service) => service.prefix === SECRETS_MANAGER_PREFIX)}
-        onChange={(statement) => change(draft, { statement })}
+        showErrors={showErrors}
+        onChange={(statement) => onChange({ ...draft, statement })}
       />
     </SpaceBetween>
   );
 }
 
 interface PrincipalsFieldProps {
-  principals: PrincipalDraft[];
+  draft: StatementDraft;
+  showErrors: boolean;
   onChange: (principals: PrincipalDraft[]) => void;
 }
 
-function PrincipalsField({ principals, onChange }: PrincipalsFieldProps) {
+function PrincipalsField({ draft, showErrors, onChange }: PrincipalsFieldProps) {
+  const { principals } = draft;
+  const errors = findPrincipalErrors(draft);
+
   function changeAt(index: number, changes: Partial<PrincipalDraft>): void {
     onChange(
       principals.map((principal, principalIndex) =>
@@ -173,6 +175,7 @@ function PrincipalsField({ principals, onChange }: PrincipalsFieldProps) {
     <FormField
       label="Principals"
       description="Who the statement is about. Enter an ARN, an account ID or a service such as lambda.amazonaws.com, or * for everyone."
+      errorText={showErrors && principals.length === 0 ? 'Add a principal.' : undefined}
     >
       <AttributeEditor
         items={principals}
@@ -180,6 +183,7 @@ function PrincipalsField({ principals, onChange }: PrincipalsFieldProps) {
         removeButtonText="Remove"
         removeButtonAriaLabel={({ value }) => `Remove principal ${value}`.trim()}
         empty={<Box>No principals.</Box>}
+        additionalInfo={errors.some(Boolean) ? INCOMPLETE_PRINCIPALS_NOTE : undefined}
         onAddButtonClick={() => onChange([...principals, EMPTY_PRINCIPAL])}
         onRemoveButtonClick={({ detail }) =>
           onChange(principals.filter((_principal, index) => index !== detail.itemIndex))
@@ -200,6 +204,7 @@ function PrincipalsField({ principals, onChange }: PrincipalsFieldProps) {
           },
           {
             label: 'Principal',
+            errorText: (_principal, index) => (showErrors ? errors[index] : undefined),
             control: ({ value }, index) => (
               <Input
                 ariaLabel={`Principal ${index + 1}`}

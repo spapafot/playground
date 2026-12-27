@@ -9,7 +9,12 @@ import {
   createRoleDetail,
   iamApiUrls,
 } from '../iam-test-data';
-import { openJsonPolicyEditor } from '../policy-form/policy-editor-test-utils';
+import {
+  CONDITION_POLICY_DOCUMENT,
+  LOSSY_CONDITION_EDITS,
+  openJsonPolicyEditor,
+} from '../policy-form/policy-editor-test-utils';
+import { CATALOG_ROUTE } from '../policy-visual/policy-actions-test-data';
 
 const CREATE_ROLE_PATH = '/iam/roles/create';
 const ROLE_NAME = 'orders-role';
@@ -154,6 +159,33 @@ describe('CreateRolePage', () => {
       expect(body).toMatchObject({ inlinePolicy: { policyName: 'logs-access', document } });
       expect(body).not.toHaveProperty('policyArns');
     });
+
+    it.each(LOSSY_CONDITION_EDITS)(
+      'should stay on the permissions while %s',
+      async (_title, edit, message) => {
+        // Arrange
+        const user = userEvent.setup();
+        mockWizardApi(CATALOG_ROUTE);
+        renderApp(CREATE_ROLE_PATH);
+        await chooseLambda(user);
+        await clickNext(user);
+        await user.click(await screen.findByRole('radio', { name: /Create inline policy/ }));
+        fireEvent.change(await openJsonPolicyEditor(), {
+          target: { value: CONDITION_POLICY_DOCUMENT },
+        });
+        await user.type(screen.getByLabelText('Policy name'), 'queue-access');
+        await user.click(screen.getByRole('button', { name: 'Visual' }));
+        await screen.findByRole('textbox', { name: 'Condition value 1' });
+
+        // Act
+        await edit(user);
+        await clickNext(user);
+
+        // Assert
+        expect(screen.getByText(message)).toBeVisible();
+        expect(screen.queryByLabelText('Role name')).not.toBeInTheDocument();
+      },
+    );
   });
 
   describe('when the user sets a permissions boundary', () => {

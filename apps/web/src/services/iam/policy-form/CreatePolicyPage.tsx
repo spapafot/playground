@@ -102,7 +102,7 @@ export function CreatePolicyPage() {
     rejectedDocument?.value === values.document
       ? rejectedDocument.message
       : validatedSteps.has(STEP_INDEX.permissions)
-        ? validateDocument(values.document, editorMode)
+        ? validateDocument(values.document, editorMode, values.draft)
         : undefined;
   const detailErrors = validatedSteps.has(STEP_INDEX.review) ? validatePolicyDetails(values) : {};
   const nameError =
@@ -119,10 +119,11 @@ export function CreatePolicyPage() {
       content: (
         <PolicyEditorContainer
           document={values.document}
+          draft={values.draft}
           errorText={documentError}
           mode={editorMode}
           onModeChange={setEditorMode}
-          onChange={(document) => change({ document })}
+          onChange={(document, draft) => change({ document, draft })}
         />
       ),
     },

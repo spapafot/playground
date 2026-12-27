@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { changeStatement } from '../iam/policy-visual/policy-visual-model';
 import {
   addStatement,
-  changeStatement,
+  changePrincipals,
+  findPolicyGaps,
+  isIncomplete,
   readStatementDraft,
   removeStatement,
   type StatementDraft,
   statementLabel,
+  writeStatementDraft,
 } from './policy-statement';
 
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/app';
@@ -29,10 +33,13 @@ function draftOf(statement: unknown): StatementDraft {
   return draft;
 }
 
-function changed(statement: object, changes: (draft: StatementDraft) => StatementDraft): unknown {
-  const before = draftOf(statement);
-  const text = changeStatement(policyWith(statement), 0, before, changes(before));
+function changed(statement: object, change: (draft: StatementDraft) => StatementDraft): unknown {
+  const text = writeStatementDraft(policyWith(statement), 0, change(draftOf(statement)));
   return (JSON.parse(text) as { Statement: unknown[] }).Statement[0];
+}
+
+function deny(draft: StatementDraft): StatementDraft {
+  return { ...draft, statement: changeStatement(draft.statement, { effect: 'Deny' }) };
 }
 
 describe('policy statements', () => {
@@ -51,11 +58,24 @@ describe('policy statements', () => {
     });
   });
 
-  it('should start a policy from an empty text', () => {
-    expect(JSON.parse(addStatement(''))).toMatchObject({
+  it.each(['', '{}', '{"Statement": []}'])('should give the empty policy %j a version', (text) => {
+    expect(JSON.parse(addStatement(text))).toMatchObject({
       Version: '2012-10-17',
       Statement: [{ Sid: 'Statement1' }],
     });
+  });
+
+  it('should give no version to a policy that has none', () => {
+    // Arrange: a single statement may also stand without a list
+    const text = JSON.stringify({ Statement: STATEMENT });
+
+    // Act
+    const edited = writeStatementDraft(text, 0, deny(draftOf(STATEMENT)));
+
+    // Assert
+    expect(JSON.parse(edited)).toEqual({ Statement: { ...STATEMENT, Effect: 'Deny' } });
+    expect(JSON.parse(addStatement(text))).not.toHaveProperty('Version');
+    expect(JSON.parse(removeStatement(text, 0))).toEqual({ Statement: [] });
   });
 
   it('should remove only the chosen statement', () => {
@@ -71,73 +91,79 @@ describe('policy statements', () => {
     expect(statementLabel({ Effect: 'Allow' }, 1)).toBe('Statement 2');
   });
 
-  it('should change only the part that the user edited', () => {
+  it.each([
+    [{ AWS: ROLE_ARN }, { AWS: ROLE_ARN, Service: 'lambda.amazonaws.com' }],
+    [{ AWS: [ROLE_ARN] }, { AWS: [ROLE_ARN], Service: 'lambda.amazonaws.com' }],
+    [
+      { Service: ['a.amazonaws.com'], AWS: [ROLE_ARN, '*'] },
+      { Service: ['a.amazonaws.com', 'lambda.amazonaws.com'], AWS: [ROLE_ARN, '*'] },
+    ],
+    [
+      { AWS: [], Federated: 'x' },
+      { AWS: [], Federated: 'x', Service: 'lambda.amazonaws.com' },
+    ],
+  ])('should add a principal to %j and keep the others', (stored, expected) => {
     // Act
-    const statement = changed(STATEMENT, (draft) => ({
-      ...draft,
-      principals: [...draft.principals, { type: 'Service', value: ' lambda.amazonaws.com ' }],
-    }));
+    const statement = changed({ ...STATEMENT, Principal: stored }, (draft) =>
+      changePrincipals(draft, [
+        ...draft.principals,
+        { type: 'Service', value: ' lambda.amazonaws.com ' },
+      ]),
+    );
 
-    // Assert: the single action and the condition keep the way they were written
-    expect(statement).toEqual({
-      ...STATEMENT,
-      Principal: { AWS: ROLE_ARN, Service: 'lambda.amazonaws.com' },
-    });
+    // Assert
+    expect(JSON.stringify(statement)).toBe(JSON.stringify({ ...STATEMENT, Principal: expected }));
   });
 
-  it('should leave the text alone while a new row is not filled in', () => {
+  it.each(['*', { AWS: '*' }, { AWS: ['*'] }])(
+    'should keep %j when something else changes',
+    (principal) => {
+      const stored = { ...STATEMENT, Principal: principal };
+      expect(changed(stored, deny)).toEqual({ ...stored, Effect: 'Deny' });
+    },
+  );
+
+  it('should leave the text alone while a principal is not complete', () => {
     // Arrange
     const text = policyWith(STATEMENT);
-    const before = draftOf(STATEMENT);
-    const statement = {
-      ...before.statement,
-      conditions: [
-        ...before.statement.conditions,
-        { operator: 'StringEquals', key: 'aws:PrincipalOrgID', values: ' ' },
-      ],
-    };
 
     // Act
-    const after = changeStatement(text, 0, before, {
-      principals: [...before.principals, { type: 'AWS', value: '' }],
-      statement,
-    });
+    const added = changePrincipals(draftOf(STATEMENT), [
+      { type: 'AWS', value: ROLE_ARN },
+      { type: 'AWS', value: '' },
+    ]);
+    const cleared = changePrincipals(draftOf(STATEMENT), [{ type: 'AWS', value: ' ' }]);
 
     // Assert
-    expect(after).toBe(text);
+    expect([added, cleared].map(isIncomplete)).toEqual([true, true]);
+    expect(writeStatementDraft(text, 0, added)).toBe(text);
+    expect(writeStatementDraft(text, 0, cleared)).toBe(text);
   });
 
-  it('should remove the condition with its last row', () => {
-    // Act
-    const statement = changed(STATEMENT, (draft) => ({
-      ...draft,
-      statement: { ...draft.statement, conditions: [] },
-    }));
-
-    // Assert
-    expect(statement).not.toHaveProperty('Condition');
-  });
-
-  it('should read "*" as everyone and keep how it is written', () => {
+  it('should name what the statements still need', () => {
     // Arrange
-    const everyone = { ...STATEMENT, Effect: 'Deny', Principal: '*' };
+    const withoutPrincipals = changed(STATEMENT, (draft) => changePrincipals(draft, []));
+    const text = policyWith(
+      withoutPrincipals,
+      { ...STATEMENT, Sid: 'NoArn', Resource: [] },
+      { ...STATEMENT, Sid: undefined, Action: [] },
+      { ...STATEMENT, Sid: 'JsonOnly', Action: undefined, NotAction: 'secretsmanager:*' },
+      STATEMENT,
+    );
 
-    // Act
-    const statement = changed(everyone, (draft) => ({
-      ...draft,
-      statement: { ...draft.statement, allActions: true, actions: [] },
-    }));
-
-    // Assert
-    expect(draftOf(everyone).principals).toEqual([{ type: 'AWS', value: '*' }]);
-    expect(statement).toEqual({ ...everyone, Action: 'secretsmanager:*' });
+    // Act and assert
+    expect(findPolicyGaps(text)).toEqual([
+      'Read: add a principal.',
+      'NoArn: add an ARN, or choose All.',
+      'Statement 3: choose at least one action.',
+    ]);
   });
 
   it.each([
     [{ Principal: undefined, NotPrincipal: { AWS: ROLE_ARN } }, 'it uses NotPrincipal'],
     [{ Principal: { CanonicalUser: 'a' } }, 'it has a type of principal'],
     [{ Action: 'secretsmanager:Get*' }, 'it uses action wildcards'],
-    [{ Condition: { StringEquals: { 'aws:PrincipalTag/name': 'Doe, J' } } }, 'has commas'],
+    [{ Condition: { StringEquals: { 'aws:PrincipalTag/name': 'Doe, J' } } }, 'has a comma'],
   ])('should leave a statement with %j to the JSON editor', (parts, reason) => {
     expect(readStatementDraft(JSON.parse(JSON.stringify({ ...STATEMENT, ...parts })))).toContain(
       reason,

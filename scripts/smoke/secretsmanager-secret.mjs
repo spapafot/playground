@@ -425,14 +425,26 @@ async function checkResourcePolicy(page) {
   await page.getByRole('textbox', { name: 'Principal 1' }).fill('lambda.amazonaws.com');
   await chooseOption(page, page, /^Actions .*Choose actions/, /^GetSecretValue$/);
   await page.keyboard.press('Escape');
+  // Typed key by key: the text may not lose a condition while its row is not complete
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 1' }).pressSequentially('aws:username');
+  await page.getByRole('textbox', { name: 'Condition value 1' }).pressSequentially('smoke');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 2' }).pressSequentially('aws:username');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Statement2: complete or remove the rows with an error.').waitFor();
+  await page.getByText(/^Another condition has this operator and key already/).waitFor();
   await screenshot(page, 'policy-statement-panel');
+  await page.getByRole('textbox', { name: 'Condition key 2' }).fill('aws:userid');
+  await page.getByRole('textbox', { name: 'Condition value 2' }).pressSequentially('other');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectFlash(page, `Resource policy of secret ${secretName} saved.`);
   const { policy } = await api('GET', `${secretApiPath}/policy`);
   const [first, second] = JSON.parse(policy).Statement;
   if (
     !first.Action.includes('secretsmanager:DescribeSecret') ||
-    second.Principal.Service !== 'lambda.amazonaws.com'
+    second.Principal.Service !== 'lambda.amazonaws.com' ||
+    Object.keys(second.Condition?.StringEquals ?? {}).join() !== 'aws:username,aws:userid'
   ) {
     problems.push(`The policy after the statement panel: ${policy}`);
   }
