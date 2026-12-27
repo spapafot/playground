@@ -99,7 +99,8 @@ function Requirements({ store, role, dimension }: OpenSearchStoreFieldsProps) {
         <SpaceBetween size="s">
           <Box>
             The commands are for a shell such as Bash and use what you entered in this form. Replace{' '}
-            {EXAMPLE_COLLECTION_NAME} with the name of your collection.
+            {EXAMPLE_COLLECTION_NAME} with the name of your collection. Leave out what the
+            collection has already, for example for another Knowledge Base.
           </Box>
           {steps.map(({ title, command }) => (
             <SpaceBetween key={title} size="xxs">
