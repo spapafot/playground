@@ -1,24 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import FileUpload, { type FileUploadProps } from '@cloudscape-design/components/file-upload';
+import FileUpload from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
 import Popover from '@cloudscape-design/components/popover';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { fileUploadStrings } from '../../components/file-upload-strings';
 import type { DocumentInputType, DocumentSourceErrors, DocumentSourceValues } from './policy-form';
-
-export function fileUploadStrings(buttonText: string): FileUploadProps.I18nStrings {
-  return {
-    uploadButtonText: () => buttonText,
-    dropzoneText: () => 'Drop a file to upload',
-    removeFileAriaLabel: (_fileIndex, fileName) => `Remove file ${fileName}`,
-    limitShowFewer: 'Show fewer files',
-    limitShowMore: 'Show more files',
-    errorIconAriaLabel: 'Error',
-    warningIconAriaLabel: 'Warning',
-  };
-}
 
 const DOCUMENT_UPLOAD_STRINGS = fileUploadStrings('Choose PDF or TXT file');
 

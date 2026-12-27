@@ -4,7 +4,8 @@ import FileUpload from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { DocumentSourceFields, fileUploadStrings } from './DocumentSourceFields';
+import { fileUploadStrings } from '../../components/file-upload-strings';
+import { DocumentSourceFields } from './DocumentSourceFields';
 import type { CreatePolicyErrors, CreatePolicyFormValues } from './policy-form';
 
 const DEFINITION_UPLOAD_STRINGS = fileUploadStrings('Choose JSON file');

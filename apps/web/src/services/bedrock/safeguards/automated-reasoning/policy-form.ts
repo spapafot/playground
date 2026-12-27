@@ -1,4 +1,5 @@
 import { type TagDraft } from '../../../../utils/tags';
+import { encodeBase64, encodeUtf8Base64 } from '../../base64';
 import { validateBedrockTags } from '../../components/bedrock-tags';
 import {
   DEFAULT_KMS_KEY,
@@ -22,7 +23,6 @@ export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 export const TEXT_DOCUMENT_NAME = 'source-content.txt';
 
 const POLICY_NAME_PATTERN = /^[0-9a-zA-Z-_ ]+$/;
-const BASE64_CHUNK_SIZE = 0x8000;
 
 export type PolicySourceType = 'document' | 'import';
 export type DocumentInputType = 'file' | 'text';
@@ -160,19 +160,6 @@ export function hasCreatePolicyErrors(errors: CreatePolicyErrors): boolean {
     hasDocumentErrors(errors.document) ||
     hasAdvancedErrors(errors)
   );
-}
-
-/** Base64 of the bytes, in chunks so a large file does not overflow the call stack. */
-export function encodeBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let start = 0; start < bytes.length; start += BASE64_CHUNK_SIZE) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + BASE64_CHUNK_SIZE));
-  }
-  return btoa(binary);
-}
-
-export function encodeUtf8Base64(text: string): string {
-  return encodeBase64(new TextEncoder().encode(text));
 }
 
 /** The build document: the chosen file's bytes, or the typed text as a .txt file. */

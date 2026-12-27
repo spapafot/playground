@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   documentTypeOf,
   emptyDocumentSource,
-  encodeBase64,
   parsePolicyDefinition,
   readDocument,
   validateDocumentSource,
@@ -14,17 +13,6 @@ import {
 const CAFE_UTF8_BASE64 = 'Q2Fmw6k=';
 
 describe('policy form', () => {
-  it('should encode bytes larger than one chunk as base64', () => {
-    // Arrange
-    const bytes = new Uint8Array(70_000).map((_value, index) => index % 256);
-
-    // Act
-    const encoded = encodeBase64(bytes);
-
-    // Assert
-    expect(Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))).toEqual(bytes);
-  });
-
   it('should send typed text as a UTF-8 .txt document', async () => {
     // Act
     const document = await readDocument({
