@@ -14,6 +14,7 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -138,9 +139,11 @@ function DeleteCertificateModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteCertificate.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteCertificate.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

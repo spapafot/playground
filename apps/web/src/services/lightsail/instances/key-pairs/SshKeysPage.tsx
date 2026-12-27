@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -129,9 +130,11 @@ export function SshKeysPage() {
                 >
                   Delete
                 </Button>
-                <Button loading={downloadDefault.isPending} onClick={downloadDefaultKey}>
-                  Download default key
-                </Button>
+                <DoubleClickGuard>
+                  <Button loading={downloadDefault.isPending} onClick={downloadDefaultKey}>
+                    Download default key
+                  </Button>
+                </DoubleClickGuard>
                 <Button onClick={() => setOpenModal('upload')}>Upload key</Button>
                 <Button variant="primary" onClick={() => setOpenModal('create')}>
                   Create key
@@ -163,9 +166,15 @@ export function SshKeysPage() {
                 <Button variant="link" onClick={() => setDeletingName(null)}>
                   Cancel
                 </Button>
-                <Button variant="primary" loading={deleteKeyPair.isPending} onClick={confirmDelete}>
-                  Delete
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    loading={deleteKeyPair.isPending}
+                    onClick={confirmDelete}
+                  >
+                    Delete
+                  </Button>
+                </DoubleClickGuard>
               </SpaceBetween>
             </Box>
           }

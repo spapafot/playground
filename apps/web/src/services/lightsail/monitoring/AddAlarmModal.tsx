@@ -12,6 +12,7 @@ import { useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { DialogError } from '../../../components/DialogError';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications } from '../../../shell/notifications';
 import { formatState } from '../lightsail-format';
 import {
@@ -152,9 +153,11 @@ export function AddAlarmModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={putAlarm.isPending} onClick={create}>
-              Create alarm
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={putAlarm.isPending} onClick={create}>
+                Create alarm
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

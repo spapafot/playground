@@ -3,6 +3,7 @@ import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 
 interface ConfirmActionModalProps {
   title: string;
@@ -34,9 +35,11 @@ export function ConfirmActionModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={loading} onClick={onConfirm}>
-              {confirmLabel}
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={loading} onClick={onConfirm}>
+                {confirmLabel}
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

@@ -5,6 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 
 interface EditWindowModalProps {
   title: string;
@@ -48,9 +49,11 @@ export function EditWindowModal({
             <Button variant="link" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isSaving} onClick={save}>
-              Save
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isSaving} onClick={save}>
+                Save
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

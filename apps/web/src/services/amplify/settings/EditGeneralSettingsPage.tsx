@@ -2,6 +2,7 @@ import { Alert, Button, Divider, Text, TextField } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { AppPage, useAppIdParam, type AppPageContentProps } from '../hosting/AppPage';
 import { PageHeading, useAmplifyToast } from '../ui';
@@ -81,9 +82,11 @@ function EditGeneralSettings({ app }: AppPageContentProps) {
             <Button onClick={() => void navigate(amplifyPaths.generalSettings(app.appId))}>
               Cancel
             </Button>
-            <Button variation="primary" isLoading={update.isPending} onClick={save}>
-              Save
-            </Button>
+            <DoubleClickGuard>
+              <Button variation="primary" isLoading={update.isPending} onClick={save}>
+                Save
+              </Button>
+            </DoubleClickGuard>
           </div>
         </div>
       </div>

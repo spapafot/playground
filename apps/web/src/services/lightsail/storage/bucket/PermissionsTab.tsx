@@ -10,6 +10,7 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -82,14 +83,16 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
           variant="h2"
           description="Choose who can read the objects in this bucket without credentials."
           actions={
-            <Button
-              variant="primary"
-              disabled={!isChanged}
-              loading={updateBucket.isPending}
-              onClick={save}
-            >
-              Save
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!isChanged}
+                loading={updateBucket.isPending}
+                onClick={save}
+              >
+                Save
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Bucket access permissions
@@ -200,13 +203,15 @@ function ResourceAccessSection({ bucket }: { bucket: BucketSummary }) {
             counter={`(${granted.length})`}
             description="Instances with access can read and write the bucket's objects without an access key."
             actions={
-              <Button
-                disabled={!selected}
-                loading={setResourceAccess.isPending && selected !== undefined}
-                onClick={revoke}
-              >
-                Remove access
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={!selected}
+                  loading={setResourceAccess.isPending && selected !== undefined}
+                  onClick={revoke}
+                >
+                  Remove access
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Resource access
@@ -226,13 +231,15 @@ function ResourceAccessSection({ bucket }: { bucket: BucketSummary }) {
                 }
               />
             </FormField>
-            <Button
-              disabled={!instanceName}
-              loading={setResourceAccess.isPending && selected === undefined}
-              onClick={grant}
-            >
-              Give access
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                disabled={!instanceName}
+                loading={setResourceAccess.isPending && selected === undefined}
+                onClick={grant}
+              >
+                Give access
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </SpaceBetween>
       }
@@ -332,13 +339,15 @@ function CrossAccountSection({ bucket }: { bucket: BucketSummary }) {
             counter={`(${accounts.length})`}
             description="Other AWS accounts that can read every object in the bucket."
             actions={
-              <Button
-                disabled={!selected}
-                loading={updateBucket.isPending && selected !== undefined}
-                onClick={remove}
-              >
-                Remove
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={!selected}
+                  loading={updateBucket.isPending && selected !== undefined}
+                  onClick={remove}
+                >
+                  Remove
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Cross-account access
@@ -352,9 +361,11 @@ function CrossAccountSection({ bucket }: { bucket: BucketSummary }) {
                 onChange={({ detail }) => setAccountId(detail.value)}
               />
             </FormField>
-            <Button loading={updateBucket.isPending && selected === undefined} onClick={add}>
-              Add account
-            </Button>
+            <DoubleClickGuard>
+              <Button loading={updateBucket.isPending && selected === undefined} onClick={add}>
+                Add account
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </SpaceBetween>
       }

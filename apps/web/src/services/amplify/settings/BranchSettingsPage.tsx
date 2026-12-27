@@ -10,6 +10,7 @@ import {
 } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useAmplifyBranches, useDeleteAmplifyBranch } from '../amplify-queries';
 import type { AmplifyBranch } from '../amplify-types';
 import { AMPLIFY_DOCS } from '../hosting/amplify-docs';
@@ -212,9 +213,11 @@ function EditBranchDialog({ appId, branch, branches, onClose }: EditBranchDialog
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variation="primary" isLoading={update.isPending} onClick={save}>
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={update.isPending} onClick={save}>
+              Save
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >
@@ -264,21 +267,23 @@ function DeleteBranchDialog({ appId, branchName, onClose }: DeleteBranchDialogPr
       footer={
         <>
           <Button onClick={() => onClose(false)}>Cancel</Button>
-          <Button
-            variation="destructive"
-            isDisabled={confirmation !== CONFIRM_WORD}
-            isLoading={remove.isPending}
-            onClick={() =>
-              remove.mutate(branchName, {
-                onSuccess: () => {
-                  toast.show({ type: 'success', message: `Successfully deleted ${branchName}.` });
-                  onClose(true);
-                },
-              })
-            }
-          >
-            Delete branch
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="destructive"
+              isDisabled={confirmation !== CONFIRM_WORD}
+              isLoading={remove.isPending}
+              onClick={() =>
+                remove.mutate(branchName, {
+                  onSuccess: () => {
+                    toast.show({ type: 'success', message: `Successfully deleted ${branchName}.` });
+                    onClose(true);
+                  },
+                })
+              }
+            >
+              Delete branch
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

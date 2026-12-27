@@ -9,7 +9,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { formatDateTime } from '../../../../utils/format';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
 import { useStoredForm } from '../../components/use-stored-form';
@@ -32,16 +33,15 @@ import { CachingFields } from './CachingFields';
 function CacheResetSection({ distributionName }: { distributionName: string }) {
   const latest = useLatestCacheReset(distributionName);
   const reset = useResetDistributionCache();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-cache-reset-section');
 
   function resetCache(): void {
     reset.mutate(distributionName, {
       onSuccess: () => {
-        notify({ type: 'success', content: `Resetting the cache of ${distributionName}.` });
+        flash.reportSuccess(`Resetting the cache of ${distributionName}.`);
         void latest.refetch();
       },
-      onError: (error) => reportError(error, 'Failed to reset the cache'),
+      onError: (error) => flash.reportFailure(error, 'Failed to reset the cache'),
     });
   }
 
@@ -52,9 +52,11 @@ function CacheResetSection({ distributionName }: { distributionName: string }) {
           variant="h2"
           description="Resetting the cache removes every cached file, so the next requests fetch fresh copies from the origin."
           actions={
-            <Button loading={reset.isPending} onClick={resetCache}>
-              Reset cache
-            </Button>
+            <DoubleClickGuard>
+              <Button loading={reset.isPending} onClick={resetCache}>
+                Reset cache
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Reset cache
@@ -90,8 +92,7 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
   const { opened, values: draft, change } = form;
   const [isSubmitted, setSubmitted] = useState(false);
   const update = useUpdateDistribution();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-caching');
   const errors = cachingChangeErrors(opened, draft);
   const changes = toCachingUpdate(opened, draft);
   const replaced = replacedCaching(opened, changes);
@@ -110,10 +111,10 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
         onSuccess: () => {
           setSubmitted(false);
           form.markSaved(draft);
-          notify({ type: 'success', content: `Saved the caching of ${distribution.name}.` });
+          flash.reportSuccess(`Saved the caching of ${distribution.name}.`);
         },
         onError: (error) => {
-          if (!form.reloadAfter(error)) reportError(error, 'Failed to save the caching');
+          if (!form.reloadAfter(error)) flash.reportFailure(error, 'Failed to save the caching');
         },
       },
     );
@@ -127,14 +128,16 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
             variant="h2"
             description="Saving deploys the distribution again."
             actions={
-              <Button
-                variant="primary"
-                disabled={!form.isChanged}
-                loading={update.isPending}
-                onClick={save}
-              >
-                Save changes
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={!form.isChanged}
+                  loading={update.isPending}
+                  onClick={save}
+                >
+                  Save changes
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Caching

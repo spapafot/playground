@@ -9,7 +9,8 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { reapplyFields } from '../../../../utils/edited-form';
 import { useStoredForm } from '../../components/use-stored-form';
 import { useBuckets, useUpdateBucket } from '../storage-queries';
@@ -65,8 +66,7 @@ export function AccessLoggingTab({ bucket }: { bucket: BucketSummary }) {
   const [isSubmitted, setSubmitted] = useState(false);
   const buckets = useBuckets();
   const updateBucket = useUpdateBucket();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-access-logging');
 
   const prefix = values.prefix.trim();
   const noDestination = values.isEnabled && !values.destination;
@@ -92,11 +92,11 @@ export function AccessLoggingTab({ bucket }: { bucket: BucketSummary }) {
         onSuccess: () => {
           form.markSaved(values);
           setSubmitted(false);
-          notify({ type: 'success', content: `Saved the access logging of ${bucket.name}.` });
+          flash.reportSuccess(`Saved the access logging of ${bucket.name}.`);
         },
         onError: (error) => {
           if (!form.reloadAfter(error)) {
-            reportError(error, `Failed to save the access logging of ${bucket.name}`);
+            flash.reportFailure(error, `Failed to save the access logging of ${bucket.name}`);
           }
         },
       },
@@ -114,14 +114,16 @@ export function AccessLoggingTab({ bucket }: { bucket: BucketSummary }) {
               <Button disabled={!isChanged} onClick={() => change(form.opened)}>
                 Reset
               </Button>
-              <Button
-                variant="primary"
-                disabled={!isChanged}
-                loading={updateBucket.isPending}
-                onClick={save}
-              >
-                Save
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={!isChanged}
+                  loading={updateBucket.isPending}
+                  onClick={save}
+                >
+                  Save
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >

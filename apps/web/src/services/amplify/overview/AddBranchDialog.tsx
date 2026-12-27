@@ -1,6 +1,7 @@
 import { Alert, Button, TextField } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useCreateAmplifyBranch } from '../amplify-queries';
 import { branchNameProblem, errorMessage } from '../create/create-validation';
 import { AmplifyDialog, useAmplifyToast } from '../ui';
@@ -49,14 +50,16 @@ function OpenAddBranchDialog({ appId, onClose }: AddBranchDialogProps) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variation="primary"
-            isLoading={createBranch.isPending}
-            loadingText="Add branch"
-            onClick={submit}
-          >
-            Add branch
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="primary"
+              isLoading={createBranch.isPending}
+              loadingText="Add branch"
+              onClick={submit}
+            >
+              Add branch
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

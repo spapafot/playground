@@ -13,10 +13,11 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../../utils/tags';
 import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { toTagInputs } from '../../components/lightsail-tags';
@@ -70,8 +71,7 @@ function sortedPlans(plans: readonly DistributionPlan[]): DistributionPlan[] {
  */
 export function CreateDistributionPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-distribution');
   const region = useRegion();
   const plans = useDistributionPlans();
   const distributions = useDistributions();
@@ -135,10 +135,11 @@ export function CreateDistributionPage() {
       },
       {
         onSuccess: (distribution) => {
-          notify({ type: 'success', content: `Created the distribution ${distribution.name}.` });
+          flash.reportSuccess(`Created the distribution ${distribution.name}.`);
           navigate(lightsailPaths.distribution(distribution.name));
         },
-        onError: (error) => reportError(error, `Failed to create the distribution ${trimmedName}`),
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to create the distribution ${trimmedName}`),
       },
     );
   }
@@ -158,9 +159,11 @@ export function CreateDistributionPage() {
     return (
       <Form
         actions={
-          <Button variant="primary" loading={createDistribution.isPending} onClick={submit}>
-            Create distribution
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createDistribution.isPending} onClick={submit}>
+              Create distribution
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

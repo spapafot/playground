@@ -2,6 +2,7 @@ import { Alert, Button, Text } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import { AppPage, type AppPageContentProps } from '../hosting/AppPage';
 import { AMPLIFY_DOCS } from '../hosting/amplify-docs';
@@ -159,23 +160,25 @@ function DeleteAlarmsDialog({ appId, alarmNames, onClose }: DeleteAlarmsDialogPr
       footer={
         <>
           <Button onClick={() => onClose(false)}>Cancel</Button>
-          <Button
-            variation="destructive"
-            isLoading={remove.isPending}
-            onClick={() =>
-              remove.mutate(alarmNames, {
-                onSuccess: () => {
-                  toast.show({
-                    type: 'success',
-                    message: `Successfully deleted ${alarmNames.length} alarm(s).`,
-                  });
-                  onClose(true);
-                },
-              })
-            }
-          >
-            Delete
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="destructive"
+              isLoading={remove.isPending}
+              onClick={() =>
+                remove.mutate(alarmNames, {
+                  onSuccess: () => {
+                    toast.show({
+                      type: 'success',
+                      message: `Successfully deleted ${alarmNames.length} alarm(s).`,
+                    });
+                    onClose(true);
+                  },
+                })
+              }
+            >
+              Delete
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

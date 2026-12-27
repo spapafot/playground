@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
@@ -9,6 +10,7 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import { dialogFailure } from '../../../../components/dialog-failure';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -16,12 +18,15 @@ import {
   useDeleteWafRuleGroup,
   useSaveWafRuleGroup,
   useSetWafEnabled,
+  useTurnOffWafRuleGroups,
 } from '../networking-queries';
 import type { DistributionSummary } from '../networking-types';
 import {
   listedRuleGroups,
   offersWaf,
   ruleGroupBlocker,
+  type WafOutsidePlan,
+  wafOutsidePlan,
   type WafRuleGroupInfo,
 } from '../waf-rule-groups';
 import { WafRuleGroupModal } from './WafRuleGroupModal';
@@ -29,7 +34,10 @@ import { WafRuleGroupModal } from './WafRuleGroupModal';
 const TITLE = 'Web Application Firewall (WAF)';
 
 type OpenDialog =
-  { action: 'disable-waf' } | { action: 'edit' | 'turn-off'; group: WafRuleGroupInfo } | null;
+  | { action: 'disable-waf' }
+  | { action: 'turn-off-outside-plan'; toTurnOff: string[]; labels: string[] }
+  | { action: 'edit' | 'turn-off'; group: WafRuleGroupInfo }
+  | null;
 
 function DisableWafModal({ name, onDismiss }: { name: string; onDismiss: () => void }) {
   const setEnabled = useSetWafEnabled();
@@ -101,6 +109,47 @@ function TurnOffRuleGroupModal({
   );
 }
 
+function TurnOffOutsidePlanModal({
+  name,
+  toTurnOff,
+  labels,
+  onDismiss,
+}: {
+  name: string;
+  toTurnOff: string[];
+  labels: string[];
+  onDismiss: () => void;
+}) {
+  const turnOff = useTurnOffWafRuleGroups();
+  const { notify } = useNotifications();
+
+  function confirm(): void {
+    turnOff.mutate(
+      { name, ruleGroups: toTurnOff },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Turned off ${labels.join(', ')} for ${name}.` });
+          onDismiss();
+        },
+      },
+    );
+  }
+
+  return (
+    <FormModal
+      header="Turn off the rule groups that need the largest plan?"
+      saveLabel="Turn off"
+      saving={turnOff.isPending}
+      error={dialogFailure(turnOff.error, 'Failed to turn off the rule groups')}
+      onSave={confirm}
+      onDismiss={onDismiss}
+    >
+      These rule groups stop blocking requests and their settings are deleted:{' '}
+      <strong>{labels.join(', ')}</strong>.
+    </FormModal>
+  );
+}
+
 function RuleGroups({
   distribution,
   onOpenDialog,
@@ -117,6 +166,8 @@ function RuleGroups({
   const isOn = (group: WafRuleGroupInfo) => waf.ruleGroups.some((item) => item.name === group.name);
   // Every change writes the whole list, so one has to end before the next one
   const isSaving = saveRuleGroup.isPending || deleteRuleGroup.isPending;
+  // Lightsail refuses to change one while another is on that the plan does not include
+  const outsidePlan = wafOutsidePlan(waf, bundleId);
 
   function changeStatus(group: WafRuleGroupInfo, isNowOn: boolean): void {
     if (group.settingsKind) {
@@ -160,15 +211,17 @@ function RuleGroups({
           cell: (group) => {
             const blocker = isOn(group) ? null : ruleGroupBlocker(group, bundleId);
             return (
-              <Toggle
-                checked={isOn(group)}
-                disabled={isSaving || blocker !== null}
-                description={blocker ?? undefined}
-                ariaLabel={group.label}
-                onChange={({ detail }) => changeStatus(group, detail.checked)}
-              >
-                {isOn(group) ? 'On' : 'Off'}
-              </Toggle>
+              <DoubleClickGuard>
+                <Toggle
+                  checked={isOn(group)}
+                  disabled={isSaving || blocker !== null || outsidePlan !== null}
+                  description={blocker ?? undefined}
+                  ariaLabel={group.label}
+                  onChange={({ detail }) => changeStatus(group, detail.checked)}
+                >
+                  {isOn(group) ? 'On' : 'Off'}
+                </Toggle>
+              </DoubleClickGuard>
             );
           },
         },
@@ -176,7 +229,7 @@ function RuleGroups({
           id: 'actions',
           header: 'Action',
           cell: (group) =>
-            group.settingsKind && isOn(group) ? (
+            group.settingsKind && isOn(group) && !outsidePlan ? (
               <Button
                 variant="icon"
                 iconName="edit"
@@ -191,8 +244,8 @@ function RuleGroups({
 }
 
 /**
- * "Security" (built without a capture): WAF with its rule groups. A plan without WAF can still
- * have it on from before, and it can be turned off then.
+ * "Security" (built without a capture): WAF with its rule groups. A plan that was changed outside
+ * of this page can leave more on than it includes, and that has to go off first.
  */
 export function SecurityTab({ distribution }: { distribution: DistributionSummary }) {
   const setEnabled = useSetWafEnabled();
@@ -201,6 +254,12 @@ export function SecurityTab({ distribution }: { distribution: DistributionSummar
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const closeDialog = () => setDialog(null);
   const { name, bundleId, waf } = distribution;
+  const outsidePlan = wafOutsidePlan(waf, bundleId);
+
+  function openTurnOffDialog({ toTurnOff, ruleGroups }: WafOutsidePlan): void {
+    if (toTurnOff === 'all') return;
+    setDialog({ action: 'turn-off-outside-plan', toTurnOff, labels: ruleGroups });
+  }
 
   function enable(): void {
     setEnabled.mutate(
@@ -215,15 +274,17 @@ export function SecurityTab({ distribution }: { distribution: DistributionSummar
   const action = waf.isEnabled ? (
     <Button onClick={() => setDialog({ action: 'disable-waf' })}>Disable WAF</Button>
   ) : (
-    <Button
-      variant="primary"
-      loading={setEnabled.isPending}
-      disabled={!offersWaf(bundleId)}
-      disabledReason="The smallest distribution plan does not include WAF. Change the plan first."
-      onClick={enable}
-    >
-      Enable WAF
-    </Button>
+    <DoubleClickGuard>
+      <Button
+        variant="primary"
+        loading={setEnabled.isPending}
+        disabled={!offersWaf(bundleId)}
+        disabledReason="The smallest distribution plan does not include WAF. Change the plan first."
+        onClick={enable}
+      >
+        Enable WAF
+      </Button>
+    </DoubleClickGuard>
   );
 
   return (
@@ -240,6 +301,23 @@ export function SecurityTab({ distribution }: { distribution: DistributionSummar
       }
     >
       <SpaceBetween size="l">
+        {outsidePlan && (
+          <Alert
+            type="warning"
+            header="The plan does not include all of this"
+            action={
+              outsidePlan.toTurnOff !== 'all' && (
+                <Button onClick={() => openTurnOffDialog(outsidePlan)}>
+                  Turn off these rule groups
+                </Button>
+              )
+            }
+          >
+            {outsidePlan.toTurnOff === 'all'
+              ? 'WAF is on, but the smallest plan does not include it. Lightsail refuses changes of the origin, the caching and WAF until you disable WAF.'
+              : `These rule groups need the largest plan: ${outsidePlan.ruleGroups.join(', ')}. Lightsail refuses changes of the origin, the caching and WAF until you turn them off.`}
+          </Alert>
+        )}
         {waf.isEnabled ? (
           <RuleGroups distribution={distribution} onOpenDialog={setDialog} />
         ) : (
@@ -249,6 +327,14 @@ export function SecurityTab({ distribution }: { distribution: DistributionSummar
         )}
       </SpaceBetween>
       {dialog?.action === 'disable-waf' && <DisableWafModal name={name} onDismiss={closeDialog} />}
+      {dialog?.action === 'turn-off-outside-plan' && (
+        <TurnOffOutsidePlanModal
+          name={name}
+          toTurnOff={dialog.toTurnOff}
+          labels={dialog.labels}
+          onDismiss={closeDialog}
+        />
+      )}
       {dialog?.action === 'turn-off' && (
         <TurnOffRuleGroupModal name={name} group={dialog.group} onDismiss={closeDialog} />
       )}

@@ -6,6 +6,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { DbInstance } from '../rds-types';
@@ -85,14 +86,16 @@ export function RotateCertificateModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={certificateId === ''}
-              loading={rotate.isPending}
-              onClick={confirm}
-            >
-              {actionLabel}
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={certificateId === ''}
+                loading={rotate.isPending}
+                onClick={confirm}
+              >
+                {actionLabel}
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

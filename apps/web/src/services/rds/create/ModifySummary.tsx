@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import type { ReactNode } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import type { ModificationRow } from './modify-diff';
 
 interface ModifySummaryProps {
@@ -53,14 +54,16 @@ export function ModifySummary({
             Cancel
           </Button>
           <Button onClick={onBack}>Back</Button>
-          <Button
-            variant="primary"
-            loading={isSubmitting}
-            disabled={rows.length === 0}
-            onClick={onSubmit}
-          >
-            {submitLabel}
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              loading={isSubmitting}
+              disabled={rows.length === 0}
+              onClick={onSubmit}
+            >
+              {submitLabel}
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
       }
     >

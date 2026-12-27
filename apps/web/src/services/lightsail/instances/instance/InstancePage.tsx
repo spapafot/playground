@@ -8,6 +8,7 @@ import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
@@ -53,26 +54,28 @@ function InstanceHeaderActions({ instance }: { instance: InstanceDetail }) {
   const { run, isPending } = useRunInstanceAction();
   const isBusy = isPending || isInstanceTransitional(instance.state);
   return (
-    <SpaceBetween direction="horizontal" size="xs">
-      {instance.state === 'stopped' ? (
-        <Button disabled={isBusy} onClick={() => run(instance.name, 'start')}>
-          Start
-        </Button>
-      ) : (
+    <DoubleClickGuard>
+      <SpaceBetween direction="horizontal" size="xs">
+        {instance.state === 'stopped' ? (
+          <Button disabled={isBusy} onClick={() => run(instance.name, 'start')}>
+            Start
+          </Button>
+        ) : (
+          <Button
+            disabled={isBusy || instance.state !== 'running'}
+            onClick={() => run(instance.name, 'stop')}
+          >
+            Stop
+          </Button>
+        )}
         <Button
           disabled={isBusy || instance.state !== 'running'}
-          onClick={() => run(instance.name, 'stop')}
+          onClick={() => run(instance.name, 'reboot')}
         >
-          Stop
+          Reboot
         </Button>
-      )}
-      <Button
-        disabled={isBusy || instance.state !== 'running'}
-        onClick={() => run(instance.name, 'reboot')}
-      >
-        Reboot
-      </Button>
-    </SpaceBetween>
+      </SpaceBetween>
+    </DoubleClickGuard>
   );
 }
 

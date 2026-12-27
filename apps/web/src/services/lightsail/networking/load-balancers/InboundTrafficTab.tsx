@@ -15,6 +15,7 @@ import Table from '@cloudscape-design/components/table';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
@@ -87,9 +88,11 @@ function DeleteCertificateModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteCertificate.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteCertificate.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -194,14 +197,16 @@ function CertificatesSection({ loadBalancer }: { loadBalancer: LoadBalancerSumma
             cell: (certificate) => (
               <SpaceBetween direction="horizontal" size="xs">
                 {!certificate.isAttached && (
-                  <Button
-                    variant="inline-link"
-                    ariaLabel={`Attach ${certificate.name}`}
-                    disabled={certificate.status !== ISSUED || attach.isPending}
-                    onClick={() => attachCertificate(certificate.name)}
-                  >
-                    Attach
-                  </Button>
+                  <DoubleClickGuard>
+                    <Button
+                      variant="inline-link"
+                      ariaLabel={`Attach ${certificate.name}`}
+                      disabled={certificate.status !== ISSUED || attach.isPending}
+                      onClick={() => attachCertificate(certificate.name)}
+                    >
+                      Attach
+                    </Button>
+                  </DoubleClickGuard>
                 )}
                 <Button
                   variant="inline-link"
@@ -345,14 +350,16 @@ function HttpsSettings({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) 
       }
     >
       <SpaceBetween size="l">
-        <Toggle
-          checked={loadBalancer.httpsRedirectionEnabled}
-          disabled={!hasHttps || update.isPending}
-          onChange={({ detail }) => setRedirection(detail.checked)}
-          description="Sends visitors who use HTTP to the HTTPS version of your site."
-        >
-          Redirect HTTP to HTTPS
-        </Toggle>
+        <DoubleClickGuard>
+          <Toggle
+            checked={loadBalancer.httpsRedirectionEnabled}
+            disabled={!hasHttps || update.isPending}
+            onChange={({ detail }) => setRedirection(detail.checked)}
+            description="Sends visitors who use HTTP to the HTTPS version of your site."
+          >
+            Redirect HTTP to HTTPS
+          </Toggle>
+        </DoubleClickGuard>
         <FormField
           label="TLS security policy"
           description={
@@ -372,13 +379,15 @@ function HttpsSettings({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) 
               loadingText="Loading TLS policies"
               errorText="The TLS policies could not be loaded."
             />
-            <Button
-              disabled={!hasHttps || !selectedPolicy || selectedPolicy === currentPolicy}
-              loading={update.isPending}
-              onClick={savePolicy}
-            >
-              Save
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                disabled={!hasHttps || !selectedPolicy || selectedPolicy === currentPolicy}
+                loading={update.isPending}
+                onClick={savePolicy}
+              >
+                Save
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </FormField>
       </SpaceBetween>

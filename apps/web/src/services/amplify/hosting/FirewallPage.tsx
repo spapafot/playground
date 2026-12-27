@@ -2,6 +2,7 @@ import { Alert, Button, Card, Heading, Text } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import {
   AmplifyDialog,
@@ -190,23 +191,25 @@ function RemoveFirewallDialog({ appId, description, open, onClose }: RemoveFirew
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button
-            variation="destructive"
-            isLoading={remove.isPending}
-            onClick={() =>
-              remove.mutate(undefined, {
-                onSuccess: ({ keptIpSets }) => {
-                  toast.show({
-                    type: 'success',
-                    message: `Successfully removed firewall.${describeKeptIpSets(keptIpSets)}`,
-                  });
-                  close();
-                },
-              })
-            }
-          >
-            Remove
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="destructive"
+              isLoading={remove.isPending}
+              onClick={() =>
+                remove.mutate(undefined, {
+                  onSuccess: ({ keptIpSets }) => {
+                    toast.show({
+                      type: 'success',
+                      message: `Successfully removed firewall.${describeKeptIpSets(keptIpSets)}`,
+                    });
+                    close();
+                  },
+                })
+              }
+            >
+              Remove
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

@@ -8,6 +8,7 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
 import { dialogFailure } from '../../../../components/dialog-failure';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { FormModal } from '../../../../components/FormModal';
 import { EMPTY_VALUE } from '../../../../config';
@@ -44,14 +45,16 @@ function PrivateOriginAccess({ distribution }: { distribution: DistributionSumma
   }
 
   return (
-    <Toggle
-      checked={origin?.isPrivateAccessEnabled ?? false}
-      disabled={setAccess.isPending}
-      description={`The distribution can then serve the private objects of ${origin?.name ?? 'the bucket'}, so the bucket does not have to be public.`}
-      onChange={({ detail }) => change(detail.checked)}
-    >
-      Enable private origin access
-    </Toggle>
+    <DoubleClickGuard>
+      <Toggle
+        checked={origin?.isPrivateAccessEnabled ?? false}
+        disabled={setAccess.isPending}
+        description={`The distribution can then serve the private objects of ${origin?.name ?? 'the bucket'}, so the bucket does not have to be public.`}
+        onChange={({ detail }) => change(detail.checked)}
+      >
+        Enable private origin access
+      </Toggle>
+    </DoubleClickGuard>
   );
 }
 

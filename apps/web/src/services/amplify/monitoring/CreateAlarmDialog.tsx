@@ -1,6 +1,7 @@
 import { Alert, Button, SelectField, Text, TextField } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { AmplifyDialog, Icon, SelectableCard, SelectableCardGroup, useAmplifyToast } from '../ui';
 import {
   ALARM_METRIC_LABELS,
@@ -162,9 +163,11 @@ export function CreateAlarmDialog({ appId, onClose }: CreateAlarmDialogProps) {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variation="primary" isLoading={create.isPending} onClick={confirm}>
-            Confirm
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={create.isPending} onClick={confirm}>
+              Confirm
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

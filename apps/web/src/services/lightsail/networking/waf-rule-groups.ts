@@ -1,5 +1,10 @@
 // The WAF rule groups of a distribution and the settings of the three that need some.
-import type { WafResponseCodes, WafRuleGroup, WafRuleGroupSettings } from './networking-types';
+import type {
+  DistributionWaf,
+  WafResponseCodes,
+  WafRuleGroup,
+  WafRuleGroupSettings,
+} from './networking-types';
 
 const MEDIUM_PLAN = 'medium_1_0';
 const LARGE_PLAN = 'large_1_0';
@@ -121,6 +126,32 @@ export function ruleGroupBlocker(group: WafRuleGroupInfo, bundleId: string | nul
   return group.needsLargePlan && bundleId !== LARGE_PLAN
     ? 'This rule group needs the largest distribution plan.'
     : null;
+}
+
+/** What is on now and not part of a plan. */
+export interface WafOutsidePlan {
+  /** All of WAF, or the names of some rule groups. */
+  toTurnOff: 'all' | string[];
+  /** The labels of the rule groups that go off. */
+  ruleGroups: string[];
+}
+
+/**
+ * The protection that has to go off with a plan; null for none. Lightsail lets it stay on after a
+ * change of the plan, but then refuses every other change of the distribution.
+ */
+export function wafOutsidePlan(
+  waf: DistributionWaf,
+  bundleId: string | null,
+): WafOutsidePlan | null {
+  if (!waf.isEnabled) return null;
+  const isOn = new Set(waf.ruleGroups.map(({ name }) => name));
+  const groups = listedRuleGroups(waf.ruleGroups).filter(
+    (group) => isOn.has(group.name) && ruleGroupBlocker(group, bundleId) !== null,
+  );
+  const ruleGroups = groups.map(({ label }) => label);
+  if (!offersWaf(bundleId)) return { toTurnOff: 'all', ruleGroups };
+  return groups.length > 0 ? { toTurnOff: groups.map(({ name }) => name), ruleGroups } : null;
 }
 
 /** The offered rule groups, and those that are on without being offered. */

@@ -14,10 +14,11 @@ import { useState } from 'react';
 
 import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { formatDateTime } from '../../../utils/format';
 import { formatState, stateIndicatorType } from '../lightsail-format';
 import { lightsailQueryKeys } from '../lightsail-queries';
@@ -254,8 +255,7 @@ interface DeploymentFormProps {
 /** "Modify your deployment" from the newest deployment, or "Create your first deployment". */
 function DeploymentForm({ service, onClose }: DeploymentFormProps) {
   const createDeployment = useCreateDeployment();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-deployment-form');
   const { state, hasChanged, reloadAfter } = useLoadedState(
     lightsailQueryKeys.containerService(service.name),
     service,
@@ -279,12 +279,11 @@ function DeploymentForm({ service, onClose }: DeploymentFormProps) {
       {
         onSuccess: (updated) => {
           const version = updated.nextDeployment?.version;
-          notify({
-            type: 'success',
-            content: version
+          flash.reportSuccess(
+            version
               ? `Deploying version ${version} of ${service.name}.`
               : `Deploying ${service.name}.`,
-          });
+          );
           onClose();
         },
         onError: (error) => {
@@ -296,7 +295,7 @@ function DeploymentForm({ service, onClose }: DeploymentFormProps) {
                 .healthCheckTimings,
             })),
           );
-          if (!wasChanged) reportError(error, `Failed to deploy ${service.name}`);
+          if (!wasChanged) flash.reportFailure(error, `Failed to deploy ${service.name}`);
         },
       },
     );
@@ -314,9 +313,11 @@ function DeploymentForm({ service, onClose }: DeploymentFormProps) {
           <Button variant="link" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" loading={createDeployment.isPending} onClick={deploy}>
-            Save and deploy
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createDeployment.isPending} onClick={deploy}>
+              Save and deploy
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
       }
     >
