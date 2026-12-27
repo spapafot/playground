@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { isChangedSinceOpened } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import {
   ChangedElsewhereWarning,
@@ -175,9 +176,11 @@ function AccessForm({ appId, openedWith }: AccessFormProps) {
           <Button variation="link" onClick={() => void navigate(amplifyPaths.accessControl(appId))}>
             Cancel
           </Button>
-          <Button variation="primary" type="submit" isLoading={update.isPending}>
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" type="submit" isLoading={update.isPending}>
+              Save
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </form>

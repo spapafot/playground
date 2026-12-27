@@ -8,6 +8,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { resourceNameError } from '../create/create-instance-model';
 import { useAllocateStaticIp, useAttachStaticIp, useDetachStaticIp } from '../instances-queries';
@@ -88,14 +89,16 @@ export function AttachStaticIpModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              loading={allocate.isPending || attach.isPending}
-              disabled={choice === 'existing' && !selectedName}
-              onClick={confirm}
-            >
-              Attach
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                loading={allocate.isPending || attach.isPending}
+                disabled={choice === 'existing' && !selectedName}
+                onClick={confirm}
+              >
+                Attach
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -190,9 +193,11 @@ export function DetachStaticIpModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={detach.isPending} onClick={confirm}>
-              Detach
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={detach.isPending} onClick={confirm}>
+                Detach
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

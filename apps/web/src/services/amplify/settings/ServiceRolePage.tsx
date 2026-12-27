@@ -2,6 +2,7 @@ import { Alert, Button, Divider, SelectField } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import { AppPage, useAppIdParam, type AppPageContentProps } from '../hosting/AppPage';
 import { ErrorState, PageHeading, useAmplifyToast } from '../ui';
@@ -92,14 +93,16 @@ function ServiceRoleForm({ app }: AppPageContentProps) {
           <Button onClick={() => void navigate(amplifyPaths.generalSettings(app.appId))}>
             Cancel
           </Button>
-          <Button
-            variation="primary"
-            isDisabled={roles.isPending || roles.isError}
-            isLoading={update.isPending}
-            onClick={save}
-          >
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="primary"
+              isDisabled={roles.isPending || roles.isError}
+              isLoading={update.isPending}
+              onClick={save}
+            >
+              Save
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </div>

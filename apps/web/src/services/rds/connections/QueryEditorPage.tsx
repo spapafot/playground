@@ -4,6 +4,7 @@ import Container from '@cloudscape-design/components/container';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useRef, useState } from 'react';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -262,14 +263,16 @@ export function QueryEditorPage() {
         }))}
       />
       <SpaceBetween direction="horizontal" size="xs">
-        <Button
-          variant="primary"
-          disabled={!connection}
-          loading={isRunning}
-          onClick={() => void run()}
-        >
-          Run
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variant="primary"
+            disabled={!connection}
+            loading={isRunning}
+            onClick={() => void run()}
+          >
+            Run
+          </Button>
+        </DoubleClickGuard>
         <Button onClick={() => setIsSaveOpen(true)}>Save</Button>
         <Button onClick={() => activeQuery && setQueryText(activeQuery.id, '')}>Clear</Button>
       </SpaceBetween>

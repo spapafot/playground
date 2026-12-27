@@ -6,7 +6,12 @@ import {
   saveErrorResponse,
   setPrivateOriginAccess,
 } from './distribution-hosting-service.js';
-import { deleteWafRuleGroup, saveWafRuleGroup, setWafEnabled } from './distribution-waf-service.js';
+import { updateDistributionBundle } from './distribution-plan-service.js';
+import {
+  saveWafRuleGroup,
+  setWafEnabled,
+  turnOffWafRuleGroups,
+} from './distribution-waf-service.js';
 import {
   attachDistributionCertificate,
   createDistribution,
@@ -17,7 +22,6 @@ import {
   listDistributions,
   resetDistributionCache,
   updateDistribution,
-  updateDistributionBundle,
 } from './distributions-service.js';
 import { setIpAddressType } from './ip-address-types-service.js';
 import {
@@ -48,6 +52,7 @@ import {
   privateOriginAccessSchema,
   saveErrorResponseSchema,
   saveWafRuleGroupSchema,
+  turnOffRuleGroupsSchema,
   updateDistributionSchema,
   wafEnabledSchema,
 } from './networking-schemas.js';
@@ -146,7 +151,7 @@ function distributionRoutes(context: LightsailContext): Hono {
       return c.body(null, 204);
     })
     .put('/distributions/:name/bundle', validate('json', distributionBundleSchema), async (c) => {
-      await updateDistributionBundle(context, c.req.param('name'), c.req.valid('json').bundleId);
+      await updateDistributionBundle(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .put(
@@ -197,9 +202,18 @@ function distributionRoutes(context: LightsailContext): Hono {
       },
     )
     .delete('/distributions/:name/waf/rule-groups/:ruleGroup', async (c) => {
-      await deleteWafRuleGroup(context, c.req.param('name'), c.req.param('ruleGroup'));
+      await turnOffWafRuleGroups(context, c.req.param('name'), [c.req.param('ruleGroup')]);
       return c.body(null, 204);
     })
+    .post(
+      '/distributions/:name/waf/rule-groups/turn-off',
+      validate('json', turnOffRuleGroupsSchema),
+      async (c) => {
+        const { ruleGroups } = c.req.valid('json');
+        await turnOffWafRuleGroups(context, c.req.param('name'), ruleGroups);
+        return c.body(null, 204);
+      },
+    )
     .post('/distributions/:name/cache-reset', async (c) =>
       c.json({ cacheReset: await resetDistributionCache(context, c.req.param('name')) }, 201),
     )

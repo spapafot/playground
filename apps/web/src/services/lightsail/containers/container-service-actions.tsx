@@ -4,6 +4,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteContainerService, useUpdateContainerService } from './containers-queries';
 
@@ -82,9 +83,11 @@ export function DeleteContainerServiceModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteService.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteService.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

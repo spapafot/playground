@@ -173,6 +173,40 @@ describe('InstancePage', () => {
       ]);
     });
 
+    it('should turn IPv6 off', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const typePath = instanceApi(INSTANCE_NAME, '/ip-address-type');
+      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${typePath}`]: { status: 204 } }));
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Act
+      await user.click(await screen.findByRole('checkbox', { name: 'IPv6 networking' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Turned off IPv6 networking for ${INSTANCE_NAME}.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', typePath)).toEqual([
+        { ipAddressType: 'ipv4', loaded: 'dualstack' },
+      ]);
+    });
+
+    it('should offer no static IP and no IPv6 switch for an IPv6-only instance', async () => {
+      // Arrange
+      mockApi(pageRoutes(testInstanceDetail({ ipAddressType: 'ipv6', publicIpAddress: null })));
+
+      // Act
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Assert
+      expect(await screen.findByRole('checkbox', { name: 'IPv6 networking' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Attach static IP' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+    });
+
     it('should show the attached static IP with Detach', async () => {
       // Arrange
       mockApi(
@@ -192,6 +226,46 @@ describe('InstancePage', () => {
         '/lightsail/networking/static-ips/lc-ls-ip',
       );
       expect(screen.getByRole('button', { name: 'Detach static IP' })).toBeVisible();
+    });
+
+    it.each([
+      ['ipv4', 'IPv4', 'IPv6'],
+      ['ipv6', 'IPv6', 'IPv4'],
+    ])(
+      'should show an instance with %s only one firewall and name the rules without effect',
+      async (ipAddressType, used, unused) => {
+        // Arrange
+        mockApi(pageRoutes(testInstanceDetail({ ipAddressType })));
+
+        // Act
+        renderApp(`${PAGE_PATH}?tab=networking`);
+
+        // Assert
+        const table = await screen.findByRole('table', { name: `${used} firewall` });
+        expect(await within(table).findAllByText(`Any ${used} address`)).toHaveLength(2);
+        expect(screen.queryByRole('table', { name: `${unused} firewall` })).not.toBeInTheDocument();
+        expect(screen.getByText(`${unused} firewall rules are still stored`)).toBeVisible();
+        expect(
+          screen.getByText(new RegExp(`The next change to the ${used} firewall deletes them`)),
+        ).toBeVisible();
+      },
+    );
+
+    it('should not warn when no rule of the missing address is stored', async () => {
+      // Arrange
+      const ports = defaultFirewall.map((rule) => ({ ...rule, ipv6Cidrs: [], state: 'open' }));
+      mockApi(
+        pageRoutes(testInstanceDetail({ ipAddressType: 'ipv4', ports }), {
+          [instanceApi(INSTANCE_NAME, '/ports')]: { body: { ports } },
+        }),
+      );
+
+      // Act
+      renderApp(`${PAGE_PATH}?tab=networking`);
+
+      // Assert
+      expect(await screen.findAllByText('Any IPv4 address')).toHaveLength(2);
+      expect(screen.queryByText(/firewall rules are still stored/)).not.toBeInTheDocument();
     });
 
     it('should add an IPv4 rule and keep the IPv6 sources of the other rules', async () => {
@@ -462,27 +536,6 @@ describe('InstancePage', () => {
   });
 
   describe('Snapshots tab', () => {
-    it('should turn on automatic snapshots at 06:00 UTC', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      const settingPath = instanceApi(INSTANCE_NAME, '/auto-snapshot');
-      const fetchMock = mockApi(pageRoutes(undefined, { [`PUT ${settingPath}`]: { status: 204 } }));
-      renderApp(`${PAGE_PATH}?tab=snapshots`);
-
-      // Act
-      await user.click(
-        await screen.findByRole('checkbox', { name: 'Automatic snapshots are off' }),
-      );
-
-      // Assert
-      expect(
-        await screen.findByText(`Automatic snapshots of ${INSTANCE_NAME} run daily at 06:00 UTC.`),
-      ).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PUT', settingPath)).toEqual([
-        { enabled: true, snapshotTimeOfDay: '06:00' },
-      ]);
-    });
-
     it('should list the manual snapshots and create an instance from one', async () => {
       // Arrange
       const user = userEvent.setup();

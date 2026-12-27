@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { createAutoSnapshotsRoutes } from './auto-snapshots/routes.js';
 import { createCatalogRoutes } from './catalog/routes.js';
 import { createContainersRoutes } from './containers/routes.js';
 import { createDatabasesRoutes } from './databases/routes.js';
@@ -20,6 +21,7 @@ const AREA_ROUTES: readonly LightsailAreaRoutes[] = [
   createCatalogRoutes,
   createTagsRoutes,
   createInstancesRoutes,
+  createAutoSnapshotsRoutes,
   createDatabasesRoutes,
   createContainersRoutes,
   createStorageRoutes,

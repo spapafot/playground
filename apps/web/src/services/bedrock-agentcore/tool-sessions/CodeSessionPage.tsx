@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { type EditorLanguage, JsonEditor } from '../../../components/JsonEditor';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
@@ -127,14 +128,16 @@ function CodeRunner({ toolId, session }: CodeRunnerProps) {
           </Header>
         }
         footer={
-          <Button
-            variant="primary"
-            disabled={!isRunning(session)}
-            loading={run.isPending}
-            onClick={submit}
-          >
-            Run
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={!isRunning(session)}
+              loading={run.isPending}
+              onClick={submit}
+            >
+              Run
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

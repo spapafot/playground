@@ -1,5 +1,6 @@
 import { isS3Uri } from '../../../components/s3-location';
 import { isSameValue } from '../../../utils/changed-fields';
+import { newRoleUriError, type ServiceRoleChoice } from '../components/service-role';
 import { resourceId } from './harness-format';
 import type { HarnessSkill } from './harness-types';
 
@@ -28,15 +29,23 @@ export function toSkill({ uri, kept }: SkillValues): HarnessSkill {
   return kept ?? { type: 'S3', uri };
 }
 
-/** One entry per skill, or undefined without an error. A skill that is `stored` has none. */
+/**
+ * One entry per skill, or undefined without an error. A skill that is `stored` has none, unless the
+ * save makes a new role, which must get permission to read it.
+ */
 export function validateSkills(
   skills: readonly SkillValues[],
+  role: ServiceRoleChoice,
   stored: readonly SkillValues[] = [],
 ): SkillErrors[] | undefined {
   const errors = skills.map((skill): SkillErrors => {
-    const isValid =
-      skill.kept || isS3Uri(skill.uri) || stored.some((other) => isSameValue(other, skill));
-    return isValid ? {} : { uri: 'Enter an S3 URI, such as s3://bucket/skills/my-skill/.' };
+    const isStored = stored.some((other) => isSameValue(other, skill));
+    if (skill.kept || (isStored && role.mode === 'existing')) return {};
+    if (!isS3Uri(skill.uri)) {
+      return { uri: 'Enter an S3 URI, such as s3://bucket/skills/my-skill/.' };
+    }
+    const uri = newRoleUriError(role, skill.uri);
+    return uri ? { uri } : {};
   });
   return errors.some(({ uri }) => uri) ? errors : undefined;
 }

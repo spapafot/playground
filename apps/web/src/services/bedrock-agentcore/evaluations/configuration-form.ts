@@ -1,5 +1,5 @@
-import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { changedFields, isSameValue } from '../../../utils/changed-fields';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import {
   describeServiceRole,
   type ServiceRoleChoice,
@@ -7,6 +7,7 @@ import {
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import { parseLines } from '../identity-memory/identity-memory-format';
 import { FILTER_OPERATOR_LABELS } from './evaluations-format';
 import type {
@@ -28,6 +29,7 @@ const MIN_SAMPLING_PERCENTAGE = 0.01;
 const MAX_SAMPLING_PERCENTAGE = 100;
 const MAX_SESSION_TIMEOUT_MINUTES = 1440;
 const MAX_EVALUATORS = 10;
+const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 export const MAX_FILTERS = 5;
 
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreEvaluationRole';
@@ -137,9 +139,12 @@ function filterErrors({ key, valueType, value }: FilterRow): FilterRowErrors {
   return errors;
 }
 
+/** A filter that is one of the `storedFilters` is not checked. */
 export function validateConfigurationForm(
   values: ConfigurationFormValues,
+  storedFilters: readonly FilterRow[] = [],
 ): ConfigurationFormErrors {
+  const isStored = (row: FilterRow) => storedFilters.some((filter) => isSameValue(filter, row));
   const { name, evaluatorIds } = values;
   const hasEvaluators = evaluatorIds.length > 0 && evaluatorIds.length <= MAX_EVALUATORS;
   let nameError: string | undefined;
@@ -156,7 +161,7 @@ export function validateConfigurationForm(
     evaluatorIds: hasEvaluators ? undefined : EVALUATORS_CONSTRAINT,
     samplingPercentage: samplingError(values.samplingPercentage),
     sessionTimeout: sessionTimeoutError(values.sessionTimeout),
-    filters: values.filters.map(filterErrors),
+    filters: values.filters.map((row) => (isStored(row) ? {} : filterErrors(row))),
     role: serviceRoleError(values.role),
   };
 }
@@ -249,21 +254,23 @@ export function configurationChanges(
 /** The two kinds of log group names are one setting: the service takes only one of them. */
 const LOG_GROUP_FIELDS = ['logGroupChoice', 'logGroups'] as const;
 
-/** A setting that was stored when the form was `firstOpened` does not block another change. */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateConfigurationChanges(
   values: ConfigurationFormValues,
   firstOpened: ConfigurationFormValues,
+  opened = firstOpened,
 ): ConfigurationFormErrors {
-  const errors = errorsOfChanges(validateConfigurationForm(values), values, firstOpened, {
-    logGroups: LOG_GROUP_FIELDS,
-  });
-  const hasNoDescription = firstOpened.description !== '' && values.description === '';
-  return {
-    ...errors,
-    ...(hasNoDescription
-      ? { description: 'The service cannot remove a description. Enter another one.' }
-      : {}),
-  };
+  const stored = storedStates(firstOpened, opened);
+  const errors = validateConfigurationForm(
+    values,
+    stored.flatMap(({ filters }) => filters),
+  );
+  return errorsOfEdits(
+    { ...errors, description: values.description ? errors.description : DESCRIPTION_REMOVED },
+    values,
+    stored,
+    { logGroups: LOG_GROUP_FIELDS },
+  );
 }
 
 /** The user's changes in a configuration that was changed elsewhere meanwhile. */

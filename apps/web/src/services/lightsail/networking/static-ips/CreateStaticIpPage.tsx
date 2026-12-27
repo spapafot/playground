@@ -10,8 +10,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { InstanceSelect } from '../../components/InstanceSelect';
 import { LocationSection } from '../../components/LocationSection';
 import { resourceNameError } from '../../instances/create/create-instance-model';
@@ -33,8 +34,7 @@ const ATTACH_TITLE = 'Attach to an instance';
  */
 export function CreateStaticIpPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-static-ip');
   const staticIps = useStaticIps();
   const allocate = useAllocateStaticIp();
   const submitOnce = useSubmitOnce(allocate);
@@ -56,7 +56,7 @@ export function CreateStaticIpPage() {
   const isPending = allocate.isPending || attach.isPending;
 
   function openStaticIp(name: string, message: string): void {
-    notify({ type: 'success', content: message });
+    flash.reportSuccess(message);
     navigate(lightsailPaths.staticIp(name));
   }
 
@@ -78,13 +78,14 @@ export function CreateStaticIpPage() {
                 `Created the static IP ${staticIp.name} and attached it to ${instanceName}.`,
               ),
             onError: (error) => {
-              reportError(error, `Created ${staticIp.name}, but failed to attach it`);
+              flash.reportFailure(error, `Created ${staticIp.name}, but failed to attach it`);
               navigate(lightsailPaths.staticIp(staticIp.name));
             },
           },
         );
       },
-      onError: (error) => reportError(error, `Failed to create the static IP ${trimmedName}`),
+      onError: (error) =>
+        flash.reportFailure(error, `Failed to create the static IP ${trimmedName}`),
     });
   }
 
@@ -101,9 +102,11 @@ export function CreateStaticIpPage() {
     >
       <Form
         actions={
-          <Button variant="primary" loading={isPending} onClick={submit}>
-            Create
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={isPending} onClick={submit}>
+              Create
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

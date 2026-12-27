@@ -6,10 +6,11 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { reapplyFields } from '../../../utils/edited-form';
 import { useStoredForm } from '../components/use-stored-form';
 import { useContainerPowers } from '../lightsail-queries';
@@ -38,8 +39,7 @@ function reapplyCapacity(
 export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
   const powers = useContainerPowers();
   const updateService = useUpdateContainerService();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-capacity');
   const form = useStoredForm(
     {
       power: isPowerName(service.power) ? service.power : DEFAULT_POWER,
@@ -64,12 +64,12 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Changing the capacity of ${service.name}.` });
+          flash.reportSuccess(`Changing the capacity of ${service.name}.`);
           form.markSaved(shown);
         },
         onError: (error) => {
           if (form.reloadAfter(error)) return;
-          reportError(error, `Failed to change the capacity of ${service.name}`);
+          flash.reportFailure(error, `Failed to change the capacity of ${service.name}`);
         },
       },
     );
@@ -97,14 +97,16 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
               <Button disabled={!isChanged} onClick={() => change(form.opened)}>
                 Reset
               </Button>
-              <Button
-                variant="primary"
-                disabled={!isChanged || isBusy}
-                loading={updateService.isPending}
-                onClick={save}
-              >
-                Save
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={!isChanged || isBusy}
+                  loading={updateService.isPending}
+                  onClick={save}
+                >
+                  Save
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >

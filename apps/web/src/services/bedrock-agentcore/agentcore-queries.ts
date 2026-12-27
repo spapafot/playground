@@ -24,11 +24,13 @@ export type AgentCoreQueryArea =
   | 'configuration-bundles'
   | 'outbound-auth'
   | 'workload-identities'
+  | 'consent-portals'
   | 'memories'
   | 'knowledge-bases'
   | 'evaluations'
   | 'evaluators'
-  | 'evaluation-configurations';
+  | 'evaluation-configurations'
+  | 'ab-tests';
 
 /**
  * Every AgentCore query key is ['bedrock-agentcore', <area>, ...]. Keep finer keys in the

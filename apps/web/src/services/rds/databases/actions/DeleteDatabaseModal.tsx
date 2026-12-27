@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { isClusterMember, isReadReplica } from '../databases-format';
 import { useDeleteCluster, useDeleteInstance } from '../databases-queries';
@@ -117,9 +118,11 @@ export function DeleteDatabaseModal({ target, onDismiss, onDeleted }: DeleteData
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={!canDelete} loading={isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" disabled={!canDelete} loading={isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

@@ -7,6 +7,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useRef, useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { isAwsManagedKey, kmsKeyLabel } from '../backups-format';
 import { useCreateKmsKey, useKmsKeys } from '../backups-queries';
@@ -77,9 +78,11 @@ function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={createKey.isPending} onClick={() => submit()}>
-              Create key
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={createKey.isPending} onClick={() => submit()}>
+                Create key
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

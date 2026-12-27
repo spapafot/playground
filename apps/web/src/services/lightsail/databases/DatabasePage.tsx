@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -51,20 +52,24 @@ function DatabaseHeaderActions({ database }: { database: DatabaseSummary }) {
 
   return (
     <SpaceBetween direction="horizontal" size="xs">
-      <Button
-        disabled={!isStateActionAllowed(toggleAction, database.state)}
-        loading={pendingAction === toggleAction}
-        onClick={() => stateActions.run(database.name, toggleAction)}
-      >
-        {stateActionLabel(toggleAction)}
-      </Button>
-      <Button
-        disabled={!isStateActionAllowed('reboot', database.state)}
-        loading={pendingAction === 'reboot'}
-        onClick={() => stateActions.run(database.name, 'reboot')}
-      >
-        {stateActionLabel('reboot')}
-      </Button>
+      <DoubleClickGuard>
+        <Button
+          disabled={!isStateActionAllowed(toggleAction, database.state)}
+          loading={pendingAction === toggleAction}
+          onClick={() => stateActions.run(database.name, toggleAction)}
+        >
+          {stateActionLabel(toggleAction)}
+        </Button>
+      </DoubleClickGuard>
+      <DoubleClickGuard>
+        <Button
+          disabled={!isStateActionAllowed('reboot', database.state)}
+          loading={pendingAction === 'reboot'}
+          onClick={() => stateActions.run(database.name, 'reboot')}
+        >
+          {stateActionLabel('reboot')}
+        </Button>
+      </DoubleClickGuard>
     </SpaceBetween>
   );
 }

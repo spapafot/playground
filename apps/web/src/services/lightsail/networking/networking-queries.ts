@@ -9,6 +9,7 @@ import type {
   CreateLoadBalancerInput,
   CreateTlsCertificateInput,
   DistributionCacheReset,
+  DistributionPlanChange,
   DistributionSummary,
   IpAddressTypeChange,
   LoadBalancerAttributesInput,
@@ -309,6 +310,16 @@ export function useDeleteWafRuleGroup(): UseMutationResult<
   return useLightsailMutation(networkingApi.deleteWafRuleGroup, [lightsailQueryKeys.distributions]);
 }
 
+export function useTurnOffWafRuleGroups(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; ruleGroups: string[] }
+> {
+  return useLightsailMutation(networkingApi.turnOffWafRuleGroups, [
+    lightsailQueryKeys.distributions,
+  ]);
+}
+
 export function useSetDistributionIpAddressType(): UseMutationResult<
   void,
   ApiError,
@@ -322,7 +333,7 @@ export function useSetDistributionIpAddressType(): UseMutationResult<
 export function useUpdateDistributionBundle(): UseMutationResult<
   void,
   ApiError,
-  { name: string; bundleId: string }
+  DistributionPlanChange
 > {
   return useLightsailMutation(networkingApi.updateDistributionBundle, [
     lightsailQueryKeys.distributions,

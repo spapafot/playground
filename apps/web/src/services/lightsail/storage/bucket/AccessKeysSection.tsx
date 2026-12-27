@@ -9,6 +9,7 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
@@ -146,17 +147,19 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
                 >
                   Delete
                 </Button>
-                <Button
-                  variant="primary"
-                  disabled={isAtLimit || accessKeys.isPending}
-                  disabledReason={
-                    isAtLimit ? 'A bucket can have at most two access keys.' : undefined
-                  }
-                  loading={createAccessKey.isPending}
-                  onClick={create}
-                >
-                  Create access key
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    disabled={isAtLimit || accessKeys.isPending}
+                    disabledReason={
+                      isAtLimit ? 'A bucket can have at most two access keys.' : undefined
+                    }
+                    loading={createAccessKey.isPending}
+                    onClick={create}
+                  >
+                    Create access key
+                  </Button>
+                </DoubleClickGuard>
               </SpaceBetween>
             }
           >
@@ -211,13 +214,15 @@ export function AccessKeysSection({ bucketName }: { bucketName: string }) {
                 <Button variant="link" onClick={() => setDeletingId(null)}>
                   Cancel
                 </Button>
-                <Button
-                  variant="primary"
-                  loading={deleteAccessKey.isPending}
-                  onClick={confirmDelete}
-                >
-                  Delete
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    loading={deleteAccessKey.isPending}
+                    onClick={confirmDelete}
+                  >
+                    Delete
+                  </Button>
+                </DoubleClickGuard>
               </SpaceBetween>
             </Box>
           }

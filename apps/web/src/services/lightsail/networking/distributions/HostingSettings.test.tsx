@@ -4,8 +4,15 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { catalogRoutes } from '../../lightsail-test-data';
-import { DISTRIBUTION_NAME, distributionApi, testDistribution } from '../networking-test-data';
+import { catalogRoutes, testInstance } from '../../lightsail-test-data';
+import { testBucket } from '../../storage/storage-test-data';
+import {
+  BUCKETS_API,
+  DISTRIBUTION_NAME,
+  distributionApi,
+  INSTANCES_API,
+  testDistribution,
+} from '../networking-test-data';
 import type { DistributionErrorResponse, DistributionSummary } from '../networking-types';
 
 const PAGE = `/lightsail/networking/distributions/${DISTRIBUTION_NAME}?tab=origin`;
@@ -64,6 +71,59 @@ describe('HostingSettings', () => {
     expect(await screen.findByText(/^Turned on private origin access/)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', ACCESS_API)).toEqual([
       { isEnabled: true, loaded: { originName: 'lc-ls-assets' } },
+    ]);
+  });
+
+  it('should say what a new origin does to private origin access, after its switch too', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isPrivate = false;
+    const withAccess = () => {
+      const distribution = bucketDistribution();
+      return {
+        ...distribution,
+        origin: { ...distribution.origin!, isPrivateAccessEnabled: isPrivate },
+      };
+    };
+    const buckets = ['lc-ls-assets', 'lc-ls-photos'].map((name) => testBucket({ name }));
+    const fetchMock = mockPage(bucketDistribution(), {
+      [BUCKETS_API]: { body: { buckets } },
+      [INSTANCES_API]: { body: { instances: [testInstance()] } },
+      [distributionApi()]: () => ({ body: { distribution: withAccess() } }),
+      [`PUT ${ACCESS_API}`]: () => {
+        isPrivate = true;
+        return { status: 204 };
+      },
+      [`PATCH ${distributionApi()}`]: { status: 204 },
+    });
+    renderApp(PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^Origin / }));
+    await user.click(await screen.findByRole('option', { name: 'lc-ls-photos' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable private origin access/ }));
+
+    // Assert
+    expect(await screen.findByText('Private origin access stays on')).toBeInTheDocument();
+    expect(screen.getByText(/private objects of lc-ls-photos too/)).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Instance' }));
+    await user.click(screen.getByRole('button', { name: /^Origin Origin Choose/ }));
+    await user.click(await screen.findByRole('option', { name: /^lc-ls-web-1/ }));
+    expect(
+      screen.getByText('Private origin access is turned off with this change'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(/now uses lc-ls-web-1 as its origin/);
+    expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toEqual([
+      {
+        origin: { name: 'lc-ls-web-1', regionName: 'us-east-1', protocolPolicy: 'http-only' },
+        isPrivateAccessEnabled: false,
+        loaded: { origin: withAccess().origin },
+      },
     ]);
   });
 

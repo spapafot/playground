@@ -1,9 +1,12 @@
 import type { UseMutationResult } from '@tanstack/react-query';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
+import type { ReactNode } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { IpAddressTypeChange } from '../networking/networking-types';
 
@@ -14,6 +17,8 @@ interface Ipv6NetworkingContainerProps {
   /** ipv4, dualstack or ipv6. */
   ipAddressType: string | null;
   setIpAddressType: UseMutationResult<void, ApiError, IpAddressTypeChange>;
+  /** Shown under the switch, for example the IPv6 address. */
+  children?: ReactNode;
 }
 
 /** "IPv6 networking" with its switch (built without a capture). */
@@ -22,6 +27,7 @@ export function Ipv6NetworkingContainer({
   resourceName,
   ipAddressType,
   setIpAddressType,
+  children,
 }: Ipv6NetworkingContainerProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -54,16 +60,21 @@ export function Ipv6NetworkingContainer({
         </Header>
       }
     >
-      <Toggle
-        checked={isOn}
-        disabled={isIpv6Only || setIpAddressType.isPending}
-        description={
-          isIpv6Only ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.` : undefined
-        }
-        onChange={({ detail }) => change(detail.checked)}
-      >
-        IPv6 networking
-      </Toggle>
+      <SpaceBetween size="m">
+        <DoubleClickGuard>
+          <Toggle
+            checked={isOn}
+            disabled={isIpv6Only || setIpAddressType.isPending}
+            description={
+              isIpv6Only ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.` : undefined
+            }
+            onChange={({ detail }) => change(detail.checked)}
+          >
+            IPv6 networking
+          </Toggle>
+        </DoubleClickGuard>
+        {children}
+      </SpaceBetween>
     </Container>
   );
 }

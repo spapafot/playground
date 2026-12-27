@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useStopCluster, useStopInstance } from '../databases-queries';
 import { type DatabaseTarget, targetId } from '../databases-types';
@@ -65,14 +66,16 @@ export function StopDatabaseModal({ target, onDismiss }: StopDatabaseModalProps)
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={!isAcknowledged || snapshotError !== null}
-              loading={isPending}
-              onClick={confirm}
-            >
-              Stop temporarily
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={!isAcknowledged || snapshotError !== null}
+                loading={isPending}
+                onClick={confirm}
+              >
+                Stop temporarily
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

@@ -145,6 +145,7 @@ export function describeOrigin(origin: DistributionOrigin): string {
       originIpAddressTypeOption(origin.ipAddressType)?.label ?? String(origin.ipAddressType),
     );
   }
+  if (origin.isPrivateAccessEnabled) parts.push('private origin access');
   return parts.join(', ');
 }
 

@@ -1,5 +1,6 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, emulatorHost, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { CertificateSummary } from '../domains/certificates-service.js';
 import type {
   ContainerDeployment,
   ContainerServiceDetail,
@@ -13,6 +14,8 @@ const STATE_TIMEOUT_MS = 10_000;
 
 const app = liveApp();
 const createdServices: string[] = [];
+const createdCertificates: string[] = [];
+const createdZones: string[] = [];
 
 function send(path: string, method = 'GET', body?: unknown) {
   return app.request(`${BASE}${path}`, {
@@ -35,6 +38,25 @@ async function waitForState(name: string, state: string): Promise<ContainerServi
     if (service.state === state || Date.now() > deadline) return service;
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
+}
+
+async function createIssuedCertificate(
+  certificateName: string,
+  domainName: string,
+  subjectAlternativeNames: string[],
+): Promise<string> {
+  await send('/certificates', 'POST', { certificateName, domainName, subjectAlternativeNames });
+  createdCertificates.push(certificateName);
+  const deadline = Date.now() + STATE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const { certificates } = (await (await send('/certificates')).json()) as {
+      certificates: CertificateSummary[];
+    };
+    const certificate = certificates.find(({ name }) => name === certificateName);
+    if (certificate?.status === 'ISSUED') break;
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  return certificateName;
 }
 
 async function createService(body: Record<string, unknown>): Promise<ContainerServiceDetail> {
@@ -67,6 +89,8 @@ describeLive('Lightsail container services against the emulator', () => {
     for (const name of createdServices) {
       await send(`/container-services/${name}`, 'DELETE');
     }
+    for (const name of createdCertificates) await send(`/certificates/${name}`, 'DELETE');
+    for (const name of createdZones) await send(`/domains/${name}`, 'DELETE');
   });
 
   it('should create a service without a deployment that turns READY', async () => {
@@ -124,6 +148,46 @@ describeLive('Lightsail container services against the emulator', () => {
     // Assert
     expect(taken.status).toBe(409);
     expect(upperCase.status).toBe(400);
+  });
+
+  it('should attach a certificate, change its domains one by one and detach it', async () => {
+    // Arrange
+    const serviceName = uniqueName(NAME_PREFIX);
+    const zone = `${serviceName}.dev`;
+    await createService({ serviceName, power: 'nano', scale: 1 });
+    // The emulator issues a certificate only when a DNS zone covers its domains
+    await send('/domains', 'POST', { domainName: zone });
+    createdZones.push(zone);
+    const certificateName = await createIssuedCertificate(serviceName, zone, [`www.${zone}`]);
+    await waitForState(serviceName, 'READY');
+    const path = `/container-services/${serviceName}`;
+    const readDomains = async () => (await waitForState(serviceName, 'READY')).publicDomainNames;
+
+    // Act
+    const statuses = [(await send(`${path}/certificates`, 'POST', { certificateName })).status];
+    const attached = await readDomains();
+    for (const domainName of [zone, `www.${zone}`]) {
+      const added = await send(`${path}/domains`, 'POST', { certificateName, domainName });
+      statuses.push(added.status);
+    }
+    const resized = await send(path, 'PATCH', { scale: 2 });
+    const assigned = await readDomains();
+    const certificatePath = `${path}/certificates/${certificateName}`;
+    statuses.push((await send(`${certificatePath}/domains/${zone}`, 'DELETE')).status);
+    const outdated = await send(`${certificatePath}/detach`, 'POST', { loaded: [zone] });
+    const remaining = await readDomains();
+    statuses.push(
+      (await send(`${certificatePath}/detach`, 'POST', { loaded: [`www.${zone}`] })).status,
+    );
+    const detached = await readDomains();
+
+    // Assert
+    expect(statuses).toEqual([204, 204, 204, 204, 204]);
+    expect([resized.status, outdated.status]).toEqual([204, 409]);
+    expect(attached).toEqual([{ certificateName, domainNames: [] }]);
+    expect(assigned).toEqual([{ certificateName, domainNames: [zone, `www.${zone}`] }]);
+    expect(remaining).toEqual([{ certificateName, domainNames: [`www.${zone}`] }]);
+    expect(detached).toEqual([]);
   });
 
   it('should deploy, redeploy, change capacity, disable, enable and delete a service', async () => {

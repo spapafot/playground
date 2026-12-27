@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { isChangedSinceOpened } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { reapplyEntries } from '../../../utils/edited-form';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
@@ -294,9 +295,11 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
           <Button variation="link" onClick={() => void navigate(amplifyPaths.notifications(appId))}>
             Cancel
           </Button>
-          <Button variation="primary" type="submit" isLoading={update.isPending}>
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" type="submit" isLoading={update.isPending}>
+              Save
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </form>

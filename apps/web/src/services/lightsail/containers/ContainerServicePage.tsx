@@ -11,6 +11,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -34,10 +35,11 @@ import {
   useDeleteContainerService,
 } from './containers-queries';
 import type { ContainerServiceDetail } from './containers-types';
+import { CustomDomainsTab } from './CustomDomainsTab';
 import { DeploymentsTab } from './DeploymentsTab';
 import { LightsailNotFound } from '../components/LightsailNotFound';
 
-const TAB_IDS = ['deployments', 'capacity', 'tags', 'delete'] as const;
+const TAB_IDS = ['deployments', 'capacity', 'domains', 'tags', 'delete'] as const;
 type ContainerServiceTabId = (typeof TAB_IDS)[number];
 const DEFAULT_TAB: ContainerServiceTabId = 'deployments';
 const DISABLED_STATE = 'DISABLED';
@@ -54,14 +56,13 @@ function copyable(label: string, value: string | null) {
 function ServiceHeaderActions({ service }: { service: ContainerServiceDetail }) {
   const { setDisabled, isPending } = useSetServiceDisabled();
   const isBusy = isPending || isContainerServiceTransitional(service.state);
-  return service.state === DISABLED_STATE ? (
-    <Button disabled={isBusy} onClick={() => setDisabled(service.name, false)}>
-      Enable
-    </Button>
-  ) : (
-    <Button disabled={isBusy} onClick={() => setDisabled(service.name, true)}>
-      Disable
-    </Button>
+  const isDisabled = service.state === DISABLED_STATE;
+  return (
+    <DoubleClickGuard>
+      <Button disabled={isBusy} onClick={() => setDisabled(service.name, !isDisabled)}>
+        {isDisabled ? 'Enable' : 'Disable'}
+      </Button>
+    </DoubleClickGuard>
   );
 }
 
@@ -117,7 +118,7 @@ function ServiceSummary({ service }: { service: ContainerServiceDetail }) {
 
 /**
  * The container service page (built without a capture): the header with Disable / Enable, a
- * summary, then the Deployments, Capacity, Tags and Delete tabs in ?tab=.
+ * summary, then the Deployments, Capacity, Custom domains, Tags and Delete tabs in ?tab=.
  */
 export function ContainerServicePage() {
   const { name = '' } = useParams();
@@ -156,6 +157,7 @@ export function ContainerServicePage() {
     const tabs: TabsProps.Tab[] = [
       { id: 'deployments', label: 'Deployments', content: <DeploymentsTab service={data} /> },
       { id: 'capacity', label: 'Capacity', content: <CapacityTab service={data} /> },
+      { id: 'domains', label: 'Custom domains', content: <CustomDomainsTab service={data} /> },
       {
         id: 'tags',
         label: 'Tags',

@@ -4,6 +4,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteInstance, useInstanceAction } from './instances-queries';
 import type { InstanceAction } from './instances-types';
@@ -16,7 +17,7 @@ const ACTION_TEXTS: Record<InstanceAction, { done: string; failed: string }> = {
 
 /** What deleting an instance does, for the confirmation and the Delete tab. */
 export const DELETE_INSTANCE_DESCRIPTION =
-  'Deleting an instance removes it permanently. Its attached disks and static IP are detached and kept, and so are its manual snapshots.';
+  'Deleting an instance removes it permanently. Its attached disks and static IP are detached and kept. Its automatic snapshots are deleted, its manual snapshots are kept.';
 
 /** Starts, stops or reboots an instance and reports the result as a flash message. */
 export function useRunInstanceAction(): {
@@ -88,9 +89,11 @@ export function DeleteInstanceModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteInstance.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteInstance.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

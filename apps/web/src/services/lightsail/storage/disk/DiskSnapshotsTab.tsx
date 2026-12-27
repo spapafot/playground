@@ -9,13 +9,16 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
+import { AutomaticSnapshots } from '../../auto-snapshots/AutomaticSnapshots';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
 import { lightsailPaths } from '../../lightsail-paths';
+import type { DiskSummary } from '../../lightsail-types';
 import { defaultSnapshotName, formatDiskSize, resourceNameError } from '../storage-format';
 import { useCreateDiskSnapshot, useDeleteDiskSnapshot, useDiskSnapshots } from '../storage-queries';
 import type { DiskSnapshotSummary } from '../storage-types';
@@ -59,9 +62,11 @@ function CreateSnapshotModal({ diskName, onDismiss }: CreateSnapshotModalProps) 
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={createSnapshot.isPending} onClick={confirm}>
-              Create
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={createSnapshot.isPending} onClick={confirm}>
+                Create
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -83,11 +88,8 @@ function CreateSnapshotModal({ diskName, onDismiss }: CreateSnapshotModalProps) 
   );
 }
 
-/**
- * Snapshots (built without a capture): this disk's snapshots with Create snapshot, Create new
- * disk (from a completed snapshot) and Delete.
- */
-export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
+/** This disk's snapshots with Create snapshot, Create new disk (from a completed one) and Delete. */
+function ManualSnapshots({ diskName }: { diskName: string }) {
   const snapshots = useDiskSnapshots();
   const deleteSnapshot = useDeleteDiskSnapshot();
   const navigate = useNavigate();
@@ -155,7 +157,7 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
               </SpaceBetween>
             }
           >
-            Snapshots
+            Manual snapshots
           </Header>
         }
         columnDefinitions={[
@@ -212,13 +214,15 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
                 <Button variant="link" onClick={() => setDeletingName(null)}>
                   Cancel
                 </Button>
-                <Button
-                  variant="primary"
-                  loading={deleteSnapshot.isPending}
-                  onClick={confirmDelete}
-                >
-                  Delete
-                </Button>
+                <DoubleClickGuard>
+                  <Button
+                    variant="primary"
+                    loading={deleteSnapshot.isPending}
+                    onClick={confirmDelete}
+                  >
+                    Delete
+                  </Button>
+                </DoubleClickGuard>
               </SpaceBetween>
             </Box>
           }
@@ -227,5 +231,22 @@ export function DiskSnapshotsTab({ diskName }: { diskName: string }) {
         </Modal>
       )}
     </>
+  );
+}
+
+/**
+ * Snapshots (built without a capture): automatic and manual snapshots, laid out like those of an
+ * instance. AWS has automatic snapshots of disks in its API only, not in its console.
+ */
+export function DiskSnapshotsTab({ disk }: { disk: DiskSummary }) {
+  return (
+    <SpaceBetween size="l">
+      <AutomaticSnapshots
+        source={{ collection: 'disks', name: disk.name }}
+        addOns={disk.addOns}
+        description="Automatic snapshots run on a daily schedule to create a backup of your disk."
+      />
+      <ManualSnapshots diskName={disk.name} />
+    </SpaceBetween>
   );
 }

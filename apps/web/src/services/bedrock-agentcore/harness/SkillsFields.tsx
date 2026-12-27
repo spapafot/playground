@@ -5,6 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import { isS3Uri } from '../../../components/s3-location';
 import { EntryList } from '../components/EntryList';
 import { S3LocationField } from '../components/S3LocationField';
+import { newRoleUriError, type ServiceRoleChoice } from '../components/service-role';
 import {
   describeSkill,
   NEW_SKILL,
@@ -17,18 +18,21 @@ interface SkillsFieldsProps {
   skills: SkillValues[];
   errors: SkillErrors[] | undefined;
   onChange: (skills: SkillValues[]) => void;
-  /** Whether the save makes the service role, which can then get the permission it needs. */
-  isNewRole: boolean;
+  /** A role that the save makes gets the permission it needs. */
+  role: ServiceRoleChoice;
 }
 
-function permissionHint(uri: string, isNewRole: boolean): string {
-  if (isNewRole) return 'The new service role gets permission to read it (s3:GetObject).';
+function permissionHint(uri: string, role: ServiceRoleChoice): string | undefined {
+  if (newRoleUriError(role, uri)) return undefined;
+  if (role.mode === 'new') {
+    return 'The new service role gets permission to read it (s3:GetObject).';
+  }
   const objects = isS3Uri(uri) ? skillObjectsArn(uri) : 'its objects';
   return `The service role needs s3:GetObject on ${objects}. Playground doesn't change an existing role: if the permission is missing, add it in IAM.`;
 }
 
 /** Built without a capture: the instructions in Amazon S3 that the agent gets. */
-export function SkillsFields({ skills, errors, onChange, isNewRole }: SkillsFieldsProps) {
+export function SkillsFields({ skills, errors, onChange, role }: SkillsFieldsProps) {
   return (
     <Container
       header={
@@ -51,7 +55,7 @@ export function SkillsFields({ skills, errors, onChange, isNewRole }: SkillsFiel
             <FormField
               label="S3 URI"
               description="The folder of the skill."
-              constraintText={permissionHint(uri, isNewRole)}
+              constraintText={permissionHint(uri, role)}
               errorText={errors?.[index]?.uri}
             >
               <S3LocationField

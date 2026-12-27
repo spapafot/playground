@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { isChangedSinceOpened } from '../../../api/client';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { isSameValue } from '../../../utils/changed-fields';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
@@ -314,14 +315,16 @@ function ManageSubdomainsDialog({
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variation="primary"
-            isDisabled={!branches.data}
-            isLoading={update.isPending}
-            onClick={save}
-          >
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variation="primary"
+              isDisabled={!branches.data}
+              isLoading={update.isPending}
+              onClick={save}
+            >
+              Save
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >
@@ -391,9 +394,11 @@ function DeleteDomainDialog({ appId, domainName, onClose }: DeleteDomainDialogPr
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variation="destructive" isLoading={remove.isPending} onClick={confirm}>
-            Delete
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="destructive" isLoading={remove.isPending} onClick={confirm}>
+              Delete
+            </Button>
+          </DoubleClickGuard>
         </>
       }
     >

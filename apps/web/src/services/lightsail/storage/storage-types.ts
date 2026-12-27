@@ -19,6 +19,13 @@ export interface BucketResourceAccess {
   resourceType: string | null;
 }
 
+export interface BucketAccessLogConfig {
+  enabled: boolean;
+  /** The bucket that the logs go to. Null, like the prefix, while logging is off. */
+  destination: string | null;
+  prefix: string | null;
+}
+
 export interface BucketSummary {
   name: string;
   arn: string | null;
@@ -36,8 +43,22 @@ export interface BucketSummary {
   accessRules: BucketAccessRules;
   readonlyAccessAccounts: string[];
   resourcesReceivingAccess: BucketResourceAccess[];
-  accessLogConfig: { enabled: boolean; destination: string | null; prefix: string | null };
+  accessLogConfig: BucketAccessLogConfig;
   tags: LightsailTag[];
+}
+
+/** A CORS rule as Lightsail names its fields, which differ from S3's. */
+export interface BucketCorsRule {
+  id?: string;
+  allowedMethods: string[];
+  allowedOrigins: string[];
+  allowedHeaders?: string[];
+  exposeHeaders?: string[];
+  maxAgeSeconds?: number;
+}
+
+export interface BucketDetail extends BucketSummary {
+  corsRules: BucketCorsRule[];
 }
 
 export interface CreateBucketInput {
@@ -51,8 +72,13 @@ export interface UpdateBucketInput {
   accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
   readonlyAccessAccounts?: string[];
+  accessLogConfig?: { enabled: false } | { enabled: true; destination: string; prefix?: string };
+  /** Every rule; an empty list removes them. */
+  corsRules?: BucketCorsRule[];
   /** What the page showed. */
-  loaded?: Partial<Pick<BucketSummary, 'accessRules' | 'readonlyAccessAccounts'>>;
+  loaded?: Partial<
+    Pick<BucketDetail, 'accessRules' | 'readonlyAccessAccounts' | 'accessLogConfig' | 'corsRules'>
+  >;
 }
 
 export interface BucketAccessKey {

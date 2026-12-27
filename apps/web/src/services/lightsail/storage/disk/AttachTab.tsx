@@ -8,6 +8,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -36,9 +37,11 @@ function AttachedSection({ disk, isDetaching, onDetach }: AttachedSectionProps) 
           variant="h2"
           description="Stop the instance before you detach the disk: the emulator refuses a detach while the instance runs."
           actions={
-            <Button loading={isDetaching} onClick={onDetach}>
-              Detach
-            </Button>
+            <DoubleClickGuard>
+              <Button loading={isDetaching} onClick={onDetach}>
+                Detach
+              </Button>
+            </DoubleClickGuard>
           }
         >
           Attached instance
@@ -132,14 +135,16 @@ function AttachSection({ disk, isAttaching, onAttach }: AttachSectionProps) {
           <Input value={diskPath} onChange={({ detail }) => setEditedPath(detail.value)} />
         </FormField>
         <Box>
-          <Button
-            variant="primary"
-            disabled={disk.state !== 'available'}
-            loading={isAttaching}
-            onClick={attach}
-          >
-            Attach
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={disk.state !== 'available'}
+              loading={isAttaching}
+              onClick={attach}
+            >
+              Attach
+            </Button>
+          </DoubleClickGuard>
         </Box>
       </SpaceBetween>
     </Container>

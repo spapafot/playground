@@ -25,6 +25,7 @@ import { formatBucketAccess, formatBucketPlan, formatVersioning } from '../stora
 import { BucketStateIndicator } from '../BucketStateIndicator';
 import { useBucket, useBucketObjects, useDeleteBucket } from '../storage-queries';
 import type { BucketSummary } from '../storage-types';
+import { AccessLoggingTab } from './AccessLoggingTab';
 import { BucketMetricsTab } from './BucketMetricsTab';
 import { ChangePlanModal } from './ChangePlanModal';
 import { ObjectsTab } from './ObjectsTab';
@@ -32,7 +33,15 @@ import { PermissionsTab } from './PermissionsTab';
 import { VersioningTab } from './VersioningTab';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
 
-const TAB_IDS = ['objects', 'metrics', 'permissions', 'versioning', 'tags', 'delete'] as const;
+const TAB_IDS = [
+  'objects',
+  'metrics',
+  'permissions',
+  'versioning',
+  'logging',
+  'tags',
+  'delete',
+] as const;
 type BucketTabId = (typeof TAB_IDS)[number];
 
 function readTab(searchParams: URLSearchParams): BucketTabId {
@@ -183,6 +192,7 @@ export function BucketPage() {
             { id: 'metrics', label: 'Metrics', content: <BucketMetricsTab bucketName={name} /> },
             { id: 'permissions', label: 'Permissions', content: <PermissionsTab bucket={data} /> },
             { id: 'versioning', label: 'Versioning', content: <VersioningTab bucket={data} /> },
+            { id: 'logging', label: 'Access logging', content: <AccessLoggingTab bucket={data} /> },
             {
               id: 'tags',
               label: 'Tags',

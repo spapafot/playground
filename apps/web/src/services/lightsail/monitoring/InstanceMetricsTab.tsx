@@ -11,6 +11,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import { type ReactNode, useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { MetricChart } from '../../../components/MetricChart';
 import { MetricTimeRangeControl } from '../../../components/MetricTimeRangeControl';
@@ -167,9 +168,11 @@ function ConfirmModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isPending} onClick={onConfirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isPending} onClick={onConfirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -393,13 +396,15 @@ export function InstanceMetricsTab({ instanceName }: { instanceName: string }) {
             cell: (contact) => (
               <SpaceBetween direction="horizontal" size="xs">
                 {contact.protocol === 'Email' && contact.status === 'PendingVerification' && (
-                  <Button
-                    variant="inline-link"
-                    loading={sendVerification.isPending}
-                    onClick={() => resendVerification(contact)}
-                  >
-                    Resend verification
-                  </Button>
+                  <DoubleClickGuard>
+                    <Button
+                      variant="inline-link"
+                      loading={sendVerification.isPending}
+                      onClick={() => resendVerification(contact)}
+                    >
+                      Resend verification
+                    </Button>
+                  </DoubleClickGuard>
                 )}
                 <Button
                   variant="inline-link"

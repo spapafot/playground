@@ -284,12 +284,14 @@ export function useConfigurationBundleVersion(
   });
 }
 
+/** An empty ID reads nothing, for a form in which no bundle is chosen yet. */
 export function useConfigurationBundleVersions(
   id: string,
 ): UseQueryResult<BundleVersionSummary[], ApiError> {
   return useQuery<BundleVersionSummary[], ApiError>({
     queryKey: toolsKeys.bundleVersions(id),
     queryFn: () => listConfigurationBundleVersions(id),
+    enabled: id !== '',
   });
 }
 

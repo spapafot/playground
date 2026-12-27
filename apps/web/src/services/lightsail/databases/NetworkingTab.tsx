@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useUpdateDatabase } from './databases-queries';
 import type { DatabaseSummary } from './databases-types';
@@ -40,13 +41,15 @@ export function NetworkingTab({ database }: { database: DatabaseSummary }) {
       }
     >
       <SpaceBetween size="m">
-        <Toggle
-          checked={database.publiclyAccessible}
-          disabled={updateDatabase.isPending}
-          onChange={({ detail }) => setPublicMode(detail.checked)}
-        >
-          Public mode
-        </Toggle>
+        <DoubleClickGuard>
+          <Toggle
+            checked={database.publiclyAccessible}
+            disabled={updateDatabase.isPending}
+            onChange={({ detail }) => setPublicMode(detail.checked)}
+          >
+            Public mode
+          </Toggle>
+        </DoubleClickGuard>
         <Alert type="info">
           The emulator records the setting only: the endpoint stays reachable from this machine
           either way.

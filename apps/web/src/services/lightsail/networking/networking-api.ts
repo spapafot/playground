@@ -6,6 +6,7 @@ import type {
   CreateLoadBalancerInput,
   CreateTlsCertificateInput,
   DistributionCacheReset,
+  DistributionPlanChange,
   DistributionSummary,
   IpAddressTypeChange,
   LoadBalancerAttributesInput,
@@ -204,6 +205,12 @@ export const networkingApi = {
       },
     );
   },
+  turnOffWafRuleGroups: async ({ name, ruleGroups }: { name: string; ruleGroups: string[] }) => {
+    await request<void>(distributionPath(name, '/waf/rule-groups/turn-off'), {
+      method: 'POST',
+      body: { ruleGroups },
+    });
+  },
   setDistributionIpAddressType: async ({ name, ipAddressType }: IpAddressTypeChange) => {
     await request<void>(distributionPath(name, '/ip-address-type'), {
       method: 'PUT',
@@ -216,14 +223,8 @@ export const networkingApi = {
       body: { ipAddressType },
     });
   },
-  updateDistributionBundle: async ({
-    name,
-    bundleId,
-  }: {
-    name: string;
-    bundleId: string;
-  }): Promise<void> => {
-    await request<void>(distributionPath(name, '/bundle'), { method: 'PUT', body: { bundleId } });
+  updateDistributionBundle: async ({ name, ...change }: DistributionPlanChange): Promise<void> => {
+    await request<void>(distributionPath(name, '/bundle'), { method: 'PUT', body: change });
   },
   deleteDistribution: async (name: string): Promise<void> => {
     await request<void>(distributionPath(name), { method: 'DELETE' });

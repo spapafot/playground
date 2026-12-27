@@ -72,6 +72,7 @@ describe('Lightsail disks service', () => {
         isAttached: true,
         attachedTo: 'lc-ls-st-web',
         path: '/dev/xvdf',
+        addOns: [],
         tags: [
           { key: 'only', value: null },
           { key: 'team', value: 'storage' },

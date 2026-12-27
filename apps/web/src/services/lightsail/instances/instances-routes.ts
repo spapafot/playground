@@ -13,6 +13,9 @@ const CreateInstancePage = lazy(async () => ({
 const InstancePage = lazy(async () => ({
   default: (await import('./instance/InstancePage')).InstancePage,
 }));
+const ChangeNetworkingTypePage = lazy(async () => ({
+  default: (await import('./instance/ChangeNetworkingTypePage')).ChangeNetworkingTypePage,
+}));
 const SshKeysPage = lazy(async () => ({
   default: (await import('./key-pairs/SshKeysPage')).SshKeysPage,
 }));
@@ -48,5 +51,16 @@ export const instancesRoutes: ServiceRoute[] = [
       INSTANCES,
       crumb(name(params), lightsailPaths.instance(name(params))),
     ],
+  },
+  {
+    path: lightsailPaths.networkingTypePattern,
+    component: ChangeNetworkingTypePage,
+    pageTitle: () => 'Change networking type',
+    breadcrumbs: (params) => [
+      INSTANCES,
+      crumb(name(params), lightsailPaths.instance(name(params))),
+      crumb('Change networking type', lightsailPaths.networkingType(name(params))),
+    ],
+    closesNavigation: true,
   },
 ];

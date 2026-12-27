@@ -8,12 +8,13 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { certificateDomainNames } from '../../lightsail-format';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useCertificates } from '../../lightsail-queries';
-import type { CertificateSummary } from '../../lightsail-types';
 import { toWebAddress } from '../../web-addresses/web-address-rules';
 import {
   useAttachDistributionCertificate,
@@ -22,13 +23,6 @@ import {
 import type { DistributionSummary } from '../networking-types';
 
 const ISSUED = 'ISSUED';
-
-function certificateDomains(certificate: CertificateSummary): string {
-  const names = [certificate.domainName, ...certificate.subjectAlternativeNames].filter(
-    (name): name is string => Boolean(name),
-  );
-  return [...new Set(names)].join(', ');
-}
 
 /**
  * "Custom domains" (built without a capture): attach one ISSUED certificate of the account,
@@ -45,7 +39,7 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
   const options = issued.map((certificate) => ({
     value: certificate.name,
     label: certificate.name,
-    description: certificateDomains(certificate),
+    description: certificateDomainNames(certificate).join(', '),
   }));
 
   function attachCertificate(): void {
@@ -84,9 +78,11 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
             variant="h2"
             description="The distribution answers on these domains with the attached certificate. Point their DNS records at the default domain."
             actions={
-              <Button loading={detach.isPending} onClick={detachCertificate}>
-                Detach certificate
-              </Button>
+              <DoubleClickGuard>
+                <Button loading={detach.isPending} onClick={detachCertificate}>
+                  Detach certificate
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Custom domains
@@ -153,14 +149,16 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
               empty="No issued certificates"
             />
           </FormField>
-          <Button
-            variant="primary"
-            disabled={!certificateName}
-            loading={attach.isPending}
-            onClick={attachCertificate}
-          >
-            Attach
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={!certificateName}
+              loading={attach.isPending}
+              onClick={attachCertificate}
+            >
+              Attach
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
         <Box variant="small">
           Create certificates on the{' '}

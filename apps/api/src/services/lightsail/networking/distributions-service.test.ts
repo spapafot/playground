@@ -330,7 +330,34 @@ describe('distributions service', () => {
         expect(sentUpdate()?.origin?.responseTimeout).toBeUndefined();
       });
 
+      it('should turn off private origin access with an origin that is not a bucket', async () => {
+        // Arrange
+        const origin = {
+          name: 'lc-ls-net-assets',
+          resourceType: 'Bucket',
+          isPrivateOriginAccessEnabled: true,
+        } as const;
+        mockStored({ origin });
+
+        // Act
+        await updateDistribution(context, 'lc-ls-net-cdn', {
+          origin: { name: 'lc-ls-net-web', protocolPolicy: 'http-only' },
+          isPrivateAccessEnabled: false,
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          origin: { name: 'lc-ls-net-web' },
+          enablePrivateOriginAccess: false,
+        });
+      });
+
       it.each([
+        [
+          'private origin access',
+          { origin: { ...deployedDistribution.origin, isPrivateOriginAccessEnabled: true } },
+          { origin: { name: 'lc-ls-net-lb' } },
+        ],
         [
           'the origin',
           { origin: { ...deployedDistribution.origin, name: 'lc-ls-net-other' } },

@@ -16,6 +16,7 @@ import {
   type ServiceRoleChoice,
   serviceRoleError,
 } from '../../components/service-role';
+import { editsOf, storedStates } from '../../components/stored-values';
 import type { Gateway, UpdateGatewayInput } from '../tools-types';
 
 export const GATEWAY_NAME_CONSTRAINT =
@@ -117,22 +118,22 @@ export function gatewayChanges(opened: Gateway, values: GatewayFormValues): Gate
   };
 }
 
-/**
- * Checks what the user changed since the form was `firstOpened`: a value that was stored then does
- * not block another change.
- */
+/** A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing. */
 export function validateGatewayChanges(
   values: GatewayFormValues,
   firstOpened: GatewayFormValues,
+  opened: GatewayFormValues,
 ): GatewayFormErrors {
-  const typed = changedFields(firstOpened, values);
+  const stored = storedStates(firstOpened, opened);
+  const hasEdited = editsOf(values, stored);
+  const hasNewJwt = stored.every(
+    (state) => changedAuthorizer(state, values)?.type === 'CUSTOM_JWT',
+  );
   return {
     name: null,
-    description: gatewayDescriptionError(typed.description ?? ''),
-    ...(changedAuthorizer(firstOpened, values)?.type === 'CUSTOM_JWT'
-      ? validateJwt(values)
-      : NO_JWT_ERRORS),
-    role: typed.role ? serviceRoleError(typed.role) : null,
+    description: hasEdited('description') ? gatewayDescriptionError(values.description) : null,
+    ...(hasNewJwt ? validateJwt(values) : NO_JWT_ERRORS),
+    role: hasEdited('role') ? serviceRoleError(values.role) : null,
   };
 }
 

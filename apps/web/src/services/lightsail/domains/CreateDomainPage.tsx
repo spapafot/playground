@@ -9,8 +9,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../utils/tags';
 import { toTagInputs } from '../components/lightsail-tags';
 import { LightsailTagsField, OLDER_FORM_TAGS_DESCRIPTION } from '../components/LightsailTagsField';
@@ -27,8 +28,7 @@ const DOMAIN_TITLE = 'Specify a domain';
  */
 export function CreateDomainPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-domain');
   const domains = useDomains();
   const createDomain = useCreateDomain();
   const submitOnce = useSubmitOnce(createDomain);
@@ -49,10 +49,10 @@ export function CreateDomainPage() {
       { domainName: name, tags: toTagInputs(tags) },
       {
         onSuccess: (domain) => {
-          notify({ type: 'success', content: `Created the DNS zone ${domain.name}.` });
+          flash.reportSuccess(`Created the DNS zone ${domain.name}.`);
           navigate(lightsailPaths.domain(domain.name));
         },
-        onError: (error) => reportError(error, `Failed to create the DNS zone ${name}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create the DNS zone ${name}`),
       },
     );
   }
@@ -61,9 +61,11 @@ export function CreateDomainPage() {
     <ContentLayout header={<Header variant="h1">Create a DNS zone</Header>}>
       <Form
         actions={
-          <Button variant="primary" loading={createDomain.isPending} onClick={submit}>
-            Create DNS zone
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createDomain.isPending} onClick={submit}>
+              Create DNS zone
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">
