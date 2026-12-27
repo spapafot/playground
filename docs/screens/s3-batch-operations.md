@@ -20,6 +20,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - Only four operations run: Copy, Invoke AWS Lambda function, Replace all object tags and Delete all object tags. The emulator accepts the others and then fails the job with "This emulator does not run the ... action", so the form leaves them out. A job made elsewhere still shows its operation and its failure reason.
 - A job takes a few seconds: New, Ready, Active, then Complete or Failed. Failed tasks don't fail the job.
 - A generated object list holds up to 1,000 objects. Filters on replication or encryption status fail the job, so the form offers the key filters only.
-- The job's role doesn't have to exist, but an existing role must trust `batchoperations.s3.amazonaws.com`, or the job fails. Permission policies are not checked.
+- The job's role must exist and trust `batchoperations.s3.amazonaws.com`. Otherwise the job fails about 3 seconds after it was created, before its confirmation, with 0 tasks and "Could not assume the IAM role: ..." (up to release 1.0.1341 a role that did not exist was accepted). So the pages also refresh for the first seconds of a job that waits for its confirmation. Permission policies are not checked: the new role of the form has only the trust policy, and runs every operation.
+- The priority of a job that ended can't be changed.
 - DescribeJob answers an unknown job with 400 "Job not found". The API turns that into a 404.
 - Jobs can't be deleted.
