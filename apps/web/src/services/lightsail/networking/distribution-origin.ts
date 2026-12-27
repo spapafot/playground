@@ -21,6 +21,7 @@ export const ORIGIN_TYPE_OPTIONS: readonly { value: OriginResourceType; label: s
   { value: 'Instance', label: 'Instance' },
   { value: 'Bucket', label: 'Bucket' },
   { value: 'LoadBalancer', label: 'Load balancer' },
+  { value: 'ContainerService', label: 'Container service' },
 ];
 
 export const PROTOCOL_POLICY_OPTIONS: readonly { value: OriginProtocolPolicy; label: string }[] = [
@@ -34,9 +35,9 @@ export function emptyOriginDraft(): OriginDraft {
   return { resourceType: 'Instance', name: null, protocolPolicy: 'http-only' };
 }
 
-/** A bucket origin is always reached over HTTPS, so only instances and load balancers take one. */
+/** Buckets and container services are always reached over HTTPS. */
 export function takesProtocolPolicy(resourceType: OriginResourceType): boolean {
-  return resourceType !== 'Bucket';
+  return resourceType === 'Instance' || resourceType === 'LoadBalancer';
 }
 
 export function toOriginDraft(origin: DistributionOrigin | null): OriginDraft {
@@ -68,6 +69,7 @@ export function originDraftError(draft: OriginDraft): string | null {
   if (draft.name) return null;
   if (draft.resourceType === 'Bucket') return 'Choose a bucket.';
   if (draft.resourceType === 'LoadBalancer') return 'Choose a load balancer.';
+  if (draft.resourceType === 'ContainerService') return 'Choose a container service.';
   return 'Choose an instance.';
 }
 

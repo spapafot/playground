@@ -105,7 +105,7 @@ export type CacheBehavior = 'cache' | 'dont-cache';
 export type ForwardOption = 'none' | 'allow-list' | 'all';
 export type OriginProtocolPolicy = 'http-only' | 'https-only';
 /** The origin types Playground offers (the emulator also takes container services). */
-export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer';
+export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer' | 'ContainerService';
 
 export interface DistributionOrigin {
   name: string;

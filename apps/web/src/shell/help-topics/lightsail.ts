@@ -114,8 +114,9 @@ export const help: ServiceHelp = {
       set the name servers of the zone at the company where you registered the domain.
     `,
     'Choose your origin': `
-      The origin is the resource with your content: an instance with a static IP, a load balancer or
-      a bucket. The distribution reads a file from there when it does not have it in its cache.
+      The origin is the resource with your content: an instance with a static IP, a load balancer, a
+      bucket or a container service. The distribution reads a file from there when it does not have
+      it in its cache.
     `,
     'Choose your caching preset': `
       Best for static content caches everything except what you exclude. Best for dynamic content

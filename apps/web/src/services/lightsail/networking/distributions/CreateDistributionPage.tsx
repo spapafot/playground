@@ -167,7 +167,7 @@ export function CreateDistributionPage() {
               <Header
                 variant="h2"
                 info={<InfoLink topic={ORIGIN_TITLE} />}
-                description="The origin holds the content the distribution caches and serves: an instance, a bucket or a load balancer."
+                description="The origin holds the content the distribution caches and serves: an instance, a bucket, a load balancer or a container service."
               >
                 {ORIGIN_TITLE}
               </Header>

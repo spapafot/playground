@@ -48,6 +48,11 @@ export const testAliasTargets: AliasTarget[] = [
     name: 'lc-ls-dns-lb',
     dnsName: 'lc-ls-dns-lb-1a2b.us-east-1.lb.lightsail.local',
   },
+  {
+    resourceType: 'ContainerService',
+    name: 'lc-ls-dns-api',
+    dnsName: '127.0.0.1:9297/lightsail-container-service/us-east-1/lc-ls-dns-api/1a2b',
+  },
 ];
 
 export function testCertificate(overrides: Partial<CertificateSummary> = {}): CertificateSummary {

@@ -28,6 +28,9 @@ function originHref(origin: DistributionOrigin): string | null {
   if (origin.resourceType === 'Instance') return lightsailPaths.instance(origin.name);
   if (origin.resourceType === 'Bucket') return lightsailPaths.bucket(origin.name);
   if (origin.resourceType === 'LoadBalancer') return lightsailPaths.loadBalancer(origin.name);
+  if (origin.resourceType === 'ContainerService') {
+    return lightsailPaths.containerService(origin.name);
+  }
   return null;
 }
 
@@ -96,7 +99,7 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
         header={
           <Header
             variant="h2"
-            description="Point the distribution at another instance, bucket or load balancer. The change deploys again."
+            description="Point the distribution at another instance, bucket, load balancer or container service. The change deploys again."
             actions={
               <Button
                 variant="primary"

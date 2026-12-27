@@ -75,7 +75,7 @@ describe('record drafts', () => {
       value: 'Enter the text of the record.',
     });
     expect(recordDraftErrors({ ...emptyRecordDraft('A'), isAlias: true })).toEqual({
-      aliasTarget: 'Choose a load balancer or distribution.',
+      aliasTarget: 'Choose a load balancer, distribution or container service.',
     });
     expect(
       recordDraftErrors({ ...emptyRecordDraft('CNAME'), subdomain: '*', value: 'www.example.org' }),

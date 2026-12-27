@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  CONTAINER_SERVICES_API,
+  SERVICE_NAME,
+  testContainerService,
+} from '../../containers/containers-test-data';
 import { catalogRoutes, testInstance } from '../../lightsail-test-data';
 import type { CertificateSummary } from '../../lightsail-types';
 import {
@@ -259,6 +264,34 @@ describe('DistributionPage', () => {
         origin: { name: 'lc-ls-net-lb', regionName: 'us-east-1', protocolPolicy: 'http-only' },
         loaded: { origin: testDistribution().origin },
       },
+    ]);
+  });
+
+  it('should change the origin to a container service, which takes no protocol', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes(testDistribution(), {
+        [CONTAINER_SERVICES_API]: { body: { containerServices: [testContainerService()] } },
+        [`PATCH ${distributionApi()}`]: { status: 204 },
+      }),
+    );
+    renderApp(`${PAGE}?tab=origin`);
+    await user.click(await screen.findByRole('radio', { name: 'Container service' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Origin/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SERVICE_NAME) }));
+    const hasProtocol = screen.queryByRole('button', { name: /^Origin protocol policy/ }) !== null;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(hasProtocol).toBe(false);
+    expect(
+      await screen.findByText(new RegExp(`now uses ${SERVICE_NAME} as its origin`)),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', distributionApi())).toMatchObject([
+      { origin: { name: SERVICE_NAME, regionName: 'us-east-1' } },
     ]);
   });
 

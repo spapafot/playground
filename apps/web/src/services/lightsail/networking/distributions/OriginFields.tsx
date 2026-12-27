@@ -3,6 +3,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { useContainerServices } from '../../containers/containers-queries';
 import { useInstances } from '../../lightsail-queries';
 import { useBuckets } from '../../storage/storage-queries';
 import {
@@ -38,6 +39,7 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
   const instances = useInstances();
   const buckets = useBuckets();
   const loadBalancers = useLoadBalancers();
+  const containerServices = useContainerServices();
   if (resourceType === 'Bucket') {
     return {
       options: (buckets.data ?? []).map((bucket) => ({ value: bucket.name, label: bucket.name })),
@@ -58,6 +60,18 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
       noun: 'load balancer',
     };
   }
+  if (resourceType === 'ContainerService') {
+    return {
+      options: (containerServices.data ?? []).map(({ name, url }) => ({
+        value: name,
+        label: name,
+        description: url ?? undefined,
+      })),
+      statusType: statusOf(containerServices),
+      onRetry: () => void containerServices.refetch(),
+      noun: 'container service',
+    };
+  }
   return {
     options: (instances.data ?? []).map((instance) => ({
       value: instance.name,
@@ -71,9 +85,9 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
 }
 
 /**
- * The origin of a distribution (built without a capture): an instance, a bucket or a load
- * balancer of the account, and for instances and load balancers the protocol the distribution
- * uses to reach it.
+ * The origin of a distribution (built without a capture): an instance, a bucket, a load balancer
+ * or a container service of the account, and for instances and load balancers the protocol the
+ * distribution uses to reach it.
  */
 export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) {
   const choices = useOriginChoices(value.resourceType);

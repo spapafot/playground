@@ -204,7 +204,7 @@ const cacheBehaviorsSchema = z
   });
 
 export const originSchema = z.object({
-  /** An instance, a bucket or a load balancer of the account. */
+  /** An instance, a bucket, a load balancer or a container service of the account. */
   name: resourceNameSchema,
   /** The emulator's one Region when left out. */
   regionName: z.string().min(1).optional(),

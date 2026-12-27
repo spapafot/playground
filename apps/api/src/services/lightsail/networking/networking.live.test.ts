@@ -453,6 +453,35 @@ describeLive('Lightsail networking against the emulator', () => {
     expect(afterDelete.status).toBe(404);
   });
 
+  it('should use a container service as an origin, and keep the service until then', async () => {
+    // Arrange
+    const serviceName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    await send('/container-services', 'POST', { serviceName, power: 'nano', scale: 1 });
+
+    // Act
+    const created = await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: serviceName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'small_1_0',
+    });
+    const distribution = await getDistribution(distributionName);
+    const deleteWhileUsed = await send(`/container-services/${serviceName}`, 'DELETE');
+    const deletedDistribution = await send(`/distributions/${distributionName}`, 'DELETE');
+    const deletedService = await send(`/container-services/${serviceName}`, 'DELETE');
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(distribution.origin).toMatchObject({
+      name: serviceName,
+      resourceType: 'ContainerService',
+      protocolPolicy: null,
+    });
+    expect(deleteWhileUsed.status).toBe(409);
+    expect([deletedDistribution.status, deletedService.status]).toEqual([204, 204]);
+  });
+
   it('should answer 404 when the origin does not exist', async () => {
     // Act
     const response = await send('/distributions', 'POST', {

@@ -89,7 +89,7 @@ Checks Playground makes that the emulator does not (400 `VALIDATION_ERROR`):
 ## Create a distribution
 
 - h1 "Create a distribution".
-- "Choose your origin": "Origin type" radio (Instance, Bucket, Load balancer), "Origin" select of that type, "Origin protocol policy" (HTTP only, HTTPS only) for instances and load balancers; "Choose an instance." / "Choose a bucket." / "Choose a load balancer."
+- "Choose your origin": "Origin type" radio (Instance, Bucket, Load balancer, Container service), "Origin" select of that type, "Origin protocol policy" (HTTP only, HTTPS only) for instances and load balancers, because buckets and container services are reached over HTTPS; "Choose an instance." / "Choose a bucket." / "Choose a load balancer." / "Choose a container service."
 - "Choose your caching preset" tiles (convention): **Cache everything** (default behavior `cache`, TTL 86,400 / 0 / 31,536,000 s, GET and HEAD, nothing forwarded), **Cache nothing** (`dont-cache`, same settings for overrides), **Best for dynamic content** (`cache`, default TTL 0 so the origin's headers decide, every method allowed, all cookies and query strings forwarded). Then the collapsed "Cache settings" (Default, Minimum and Maximum TTL, Allowed and Cached HTTP methods, Forward cookies / headers None, Allow list, All with the names, Forward query strings) and "Directory and file overrides - optional" (Path, Behavior Cache / Don't cache, "Add override").
 - "Choose your distribution plan" tiles from GetDistributionBundles ("$2.50 USD per month", "50 GB transfer per month"); "IP address type" (Dual-stack, IPv4); "Add-ons" with the check box "Add a web address", which shows "Web address name" and "Check availability" (`lightsail-web-addresses.md`); "Identify your distribution" ("Distribution name", default the first free `Distribution-<n>`); tags. Primary "Create distribution".
 
@@ -104,7 +104,7 @@ Checks Playground makes that the emulator does not (400 `VALIDATION_ERROR`):
   - "Custom domains": no certificate: "Certificate" select of ISSUED certificates (from `GET /certificates`) and "Attach", with a link to the SSL/TLS certificates page; attached: Certificate and Alternative domain names, "Detach certificate".
 - **Change plan**: plan tiles and "Change plan"; once changed, an info alert and disabled tiles.
 - **Tags**, **Delete** ("Delete distribution", off while a web address is attached).
-- Left out: metrics (no data), the console's custom error responses and response timeout, changing the IP address type after create, container service origins (the emulator takes them; the brief keeps instances, buckets and load balancers).
+- Left out: metrics (no data), the console's custom error responses and response timeout, changing the IP address type after create.
 
 ## Emulator behaviour (probed 2026-11-21)
 
@@ -113,7 +113,7 @@ Checks Playground makes that the emulator does not (400 `VALIDATION_ERROR`):
 - Attaching a certificate turns `protocol` into `HTTP_HTTPS` and `publicPorts` into `[80, 443]`. `tlsPolicyName` is absent until set; `configurationOptions` then holds `TlsPolicyName`. HttpsRedirectionEnabled is accepted without a certificate.
 - UpdateLoadBalancerAttribute accepts a health check path without `/`; it refuses a cookie duration outside 1 to 604800 and an unknown TLS policy (400 with the valid names).
 - Deleting an instance detaches it from its load balancers; deleting a load balancer that is a distribution's origin is `InvalidInputException` "LoadBalancer is in use: ..." (400).
-- CreateDistribution with a missing origin answers `NotFoundException` ("... is not an instance, bucket, container service or load balancer ..."), so container services are origins too. A load balancer origin created without a protocol policy has none; its `originPublicDNS` is the load balancer's DNS name.
+- CreateDistribution with a missing origin answers `NotFoundException` ("... is not an instance, bucket, container service or load balancer ..."), so container services are origins too. A container service can't be deleted while it is an origin (`ContainerService is in use`). AWS adds a distribution's custom domains and web address to the container service and allows 4 domains there; the emulator checks and adds nothing. A load balancer origin created without a protocol policy has none; its `originPublicDNS` is the load balancer's DNS name.
 - UpdateDistribution replaces `cacheBehaviorSettings` as a whole (left-out fields disappear) and accepts negative TTLs and override paths without `/`. ResetDistributionCache goes InProgress -> Completed; GetDistributionLatestCacheReset answers an empty body before the first reset.
 - DeleteDistribution succeeds while a web address is attached, and the web address then stays attached to a distribution that is gone. A certificate can be attached next to a web address. AWS refuses both, and so does Playground (409). CreateDistribution with a taken web address name (`subdomainName`) creates nothing.
 - AttachCertificateToDistribution refuses a PENDING_VALIDATION certificate; a certificate attached to a distribution can't be deleted (`InvalidInputException`, 400). Detaching when none is attached succeeds.

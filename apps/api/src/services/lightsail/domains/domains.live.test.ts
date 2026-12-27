@@ -1,7 +1,7 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { CertificateSummary } from './certificates-service.js';
-import type { DomainEntrySummary, DomainSummary } from './domains-service.js';
+import type { AliasTarget, DomainEntrySummary, DomainSummary } from './domains-service.js';
 
 const NAME_PREFIX = 'lc-ls-dns';
 const BASE = '/api/lightsail';
@@ -39,6 +39,36 @@ describeLive('Lightsail domains against the emulator', () => {
   afterAll(async () => {
     for (const name of created.domains) await send(`/domains/${name}`, 'DELETE');
     for (const name of created.certificates) await send(`/certificates/${name}`, 'DELETE');
+  });
+
+  it('should offer a container service as an alias and take its address', async () => {
+    // Arrange
+    const zone = `${uniqueName(NAME_PREFIX)}.dev`;
+    const serviceName = uniqueName(NAME_PREFIX);
+    await send('/domains', 'POST', { domainName: zone });
+    created.domains.push(zone);
+    const createdService = await send('/container-services', 'POST', {
+      serviceName,
+      power: 'nano',
+      scale: 1,
+    });
+
+    // Act
+    const response = await send('/domains/alias-targets');
+    const { aliasTargets } = (await response.json()) as { aliasTargets: AliasTarget[] };
+    const target = aliasTargets.find(({ name }) => name === serviceName);
+    const alias = await addEntry(zone, {
+      name: `api.${zone}`,
+      type: 'AAAA',
+      target: target?.dnsName ?? '',
+      isAlias: true,
+    });
+    await send(`/container-services/${serviceName}`, 'DELETE');
+
+    // Assert
+    expect(createdService.status).toBe(201);
+    expect(target?.resourceType).toBe('ContainerService');
+    expect(alias).toMatchObject({ type: 'AAAA', target: target?.dnsName, isAlias: true });
   });
 
   it('should create a zone, then add, edit and delete its records', async () => {
