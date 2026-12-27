@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import type { PolicyService } from '../../iam/policy-visual/policy-actions-api';
+import { POLICY_ACTIONS_URL } from '../../iam/policy-visual/policy-actions-test-data';
 import { secretsManagerPaths } from '../secretsmanager-paths';
 import {
   createSecretDetail,
@@ -32,6 +34,18 @@ const POLICY = JSON.stringify({
     },
   ],
 });
+
+const ROLE_ARN = 'arn:aws:iam::000000000000:role/app';
+const POLICY_SERVICES: PolicyService[] = [
+  {
+    prefix: 'secretsmanager',
+    name: 'Secrets Manager',
+    actions: [
+      { name: 'GetSecretValue', accessLevel: 'Read' },
+      { name: 'PutSecretValue', accessLevel: 'Write' },
+    ],
+  },
+];
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -432,6 +446,80 @@ describe('Secret page Overview tab', () => {
         { policy: POLICY, loaded: null },
       ]);
       expect(await screen.findByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    });
+
+    it('should write a new statement from the form into the policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: { body: { policy: null } },
+          [`PUT ${POLICY_URL}`]: { status: 204 },
+          [`POST ${POLICY_VALIDATE_URL}`]: { body: { validation: { valid: true, errors: [] } } },
+          [POLICY_ACTIONS_URL]: { body: { services: POLICY_SERVICES } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Add new statement' }));
+      await user.click(await screen.findByRole('button', { name: 'Add principal' }));
+      await user.type(screen.getByRole('textbox', { name: 'Principal 1' }), ROLE_ARN);
+      await user.click(screen.getByRole('button', { name: /^Actions .*Choose actions/ }));
+      await user.click(await screen.findByRole('option', { name: 'GetSecretValue' }));
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Resource policy of secret ${SECRET_NAME} saved.`);
+      const [saved] = getRequestBodies(fetchMock, 'PUT', POLICY_URL) as { policy: string }[];
+      expect(JSON.parse(saved?.policy ?? '')).toEqual({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Sid: 'Statement1',
+            Effect: 'Allow',
+            Principal: { AWS: ROLE_ARN },
+            Action: ['secretsmanager:GetSecretValue'],
+            Resource: '*',
+          },
+        ],
+      });
+    });
+
+    it('should follow the text that is typed in the editor', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: { body: { policy: POLICY } },
+          [POLICY_ACTIONS_URL]: { body: { services: POLICY_SERVICES } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+      await user.click(screen.getByRole('button', { name: /^Select a statement/ }));
+      await user.click(await screen.findByRole('option', { name: 'Statement 1' }));
+      expect(await screen.findByRole('radio', { name: 'Allow' })).toBeChecked();
+      const editor = screen.getByLabelText('Resource policy');
+
+      // Act and assert
+      fireEvent.change(editor, { target: { value: POLICY.replace('Allow', 'Deny') } });
+      expect(screen.getByRole('radio', { name: 'Deny' })).toBeChecked();
+
+      fireEvent.change(editor, { target: { value: POLICY.replace('GetSecretValue', 'Get*') } });
+      expect(
+        screen.getByText(/JSON editor only, because it uses action wildcards\./),
+      ).toBeInTheDocument();
+
+      fireEvent.change(editor, { target: { value: '{' } });
+      expect(screen.getByText(/^The policy is not valid JSON\./)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add new statement' })).toBeDisabled();
+
+      fireEvent.change(editor, { target: { value: POLICY } });
+      await user.click(screen.getByRole('button', { name: 'Remove statement' }));
+      expect(JSON.parse((editor as HTMLTextAreaElement).value)).toMatchObject({ Statement: [] });
     });
 
     it('should show the policy that was stored meanwhile and replace it with a second save', async () => {

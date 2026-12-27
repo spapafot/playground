@@ -2,6 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
+import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
@@ -13,11 +14,19 @@ import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { isSameJson } from '../../../utils/json';
+import { addStatement, readStatements } from '../policy-statement';
 import { formatJsonForDisplay } from '../secret-value';
 import { secretsManagerApi } from '../secretsmanager-api';
+import { EditStatementPanel } from './EditStatementPanel';
 
 /** The console's starting policy (capture 07); its empty Statement is refused until edited. */
 export const POLICY_TEMPLATE = JSON.stringify({ Version: '2012-10-17', Statement: [] }, null, 2);
+const EDITOR_HEIGHT_PX = 360;
+// The panel sits next to the editor when there is room for both
+const EDITOR_COLUMNS = [
+  { colspan: { default: 12, s: 7 } },
+  { colspan: { default: 12, s: 5 } },
+] as const;
 const DESCRIPTION = 'Add or edit a resource policy to access secrets across AWS accounts.';
 
 interface ResourcePermissionsContainerProps {
@@ -55,8 +64,8 @@ interface SaveFailure {
 
 /**
  * "Resource permissions - optional", with the inline editor of capture 07: Cancel and Save in the
- * header, the policy editor, and the errors ValidateResourcePolicy reports. The console's
- * "Edit statement" panel and Access Analyzer counters are left out.
+ * header, the policy editor with the "Edit statement" panel, and the errors ValidateResourcePolicy
+ * reports. The console's Access Analyzer counters are left out.
  */
 export function ResourcePermissionsContainer({
   policy,
@@ -71,11 +80,13 @@ export function ResourcePermissionsContainer({
   const [edit, setEdit] = useState<PolicyEdit | null>(null);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selectedStatement, setSelectedStatement] = useState<number | null>(null);
 
   function startEditing(): void {
     const text = policy ? formatJsonForDisplay(policy) : POLICY_TEMPLATE;
     setEdit({ text, openedWith: policy, hasChanged: false });
     setFailure(null);
+    setSelectedStatement(null);
   }
 
   async function save({ text, openedWith, hasChanged }: PolicyEdit): Promise<void> {
@@ -148,6 +159,7 @@ export function ResourcePermissionsContainer({
   );
 
   if (edit) {
+    const statements = readStatements(edit.text);
     return (
       <Container header={header}>
         <SpaceBetween size="s">
@@ -155,12 +167,33 @@ export function ResourcePermissionsContainer({
           {edit.hasChanged && (
             <ChangedPolicyAlert policyName="resource policy" storedPolicy={policy} />
           )}
-          <JsonEditor
-            value={edit.text}
-            onChange={(text) => setEdit({ ...edit, text })}
-            ariaLabel="Resource policy"
-            validate
-          />
+          <Grid gridDefinition={EDITOR_COLUMNS}>
+            <SpaceBetween size="s">
+              <JsonEditor
+                value={edit.text}
+                onChange={(text) => setEdit({ ...edit, text })}
+                ariaLabel="Resource policy"
+                height={EDITOR_HEIGHT_PX}
+                validate
+              />
+              <Button
+                iconName="add-plus"
+                disabled={statements === null}
+                onClick={() => {
+                  setEdit({ ...edit, text: addStatement(edit.text) });
+                  setSelectedStatement(statements?.length ?? 0);
+                }}
+              >
+                Add new statement
+              </Button>
+            </SpaceBetween>
+            <EditStatementPanel
+              policyText={edit.text}
+              selectedIndex={selectedStatement}
+              onSelect={setSelectedStatement}
+              onChange={(text) => setEdit({ ...edit, text })}
+            />
+          </Grid>
           {failure && (
             <Alert type="error" header={failure.header}>
               <ul>

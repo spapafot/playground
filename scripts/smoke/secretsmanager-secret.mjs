@@ -416,8 +416,26 @@ async function checkResourcePolicy(page) {
   await page.getByText('No resource policy is attached to this secret.').waitFor();
   await page.getByRole('button', { name: 'Edit permissions' }).click();
   await setEditorText(page, POLICY);
+  await chooseOption(page, page, /^Select a statement/, 'Statement 1');
+  await chooseOption(page, page, /^Actions .*Choose actions/, /^DescribeSecret$/);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add new statement' }).click();
+  await page.getByRole('button', { name: 'Add principal' }).click();
+  await chooseOption(page, page, /Principal type 1/, 'AWS service');
+  await page.getByRole('textbox', { name: 'Principal 1' }).fill('lambda.amazonaws.com');
+  await chooseOption(page, page, /^Actions .*Choose actions/, /^GetSecretValue$/);
+  await page.keyboard.press('Escape');
+  await screenshot(page, 'policy-statement-panel');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectFlash(page, `Resource policy of secret ${secretName} saved.`);
+  const { policy } = await api('GET', `${secretApiPath}/policy`);
+  const [first, second] = JSON.parse(policy).Statement;
+  if (
+    !first.Action.includes('secretsmanager:DescribeSecret') ||
+    second.Principal.Service !== 'lambda.amazonaws.com'
+  ) {
+    problems.push(`The policy after the statement panel: ${policy}`);
+  }
   await page
     .getByLabel('Resource policy', { exact: true })
     .getByText(/secretsmanager:GetSecretValue/)
