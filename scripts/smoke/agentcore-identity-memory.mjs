@@ -286,6 +286,8 @@ async function apiKeys(page) {
   await page.getByPlaceholder('Enter the API key').fill('lc-smoke-key-2');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `API key ${apiKeyName} updated.`);
+  // The message comes a moment before the form with the typed key goes
+  await page.getByRole('heading', { level: 1, name: apiKeyName, exact: true }).waitFor();
   if ((await page.content()).includes('lc-smoke-key')) throw new Error('The page holds the key.');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, 'Delete API key');
