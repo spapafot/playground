@@ -33,6 +33,7 @@ const ENABLED_FIREWALL: Firewall = {
     id: 'acl-1',
     arn: 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/lc-amp-acl/acl-1',
     managedByPlayground: true,
+    isUsedByOtherApps: false,
   },
   wafStatus: 'ASSOCIATION_SUCCESS',
   statusReason: null,
@@ -311,8 +312,8 @@ describe('FirewallPage', () => {
     // Assert
     expect(
       await screen.findByText(
-        'Successfully removed firewall. The IP set amplify-d1-ipv4 stays in AWS WAF, because ' +
-          'other rules still use it.',
+        'Successfully removed firewall. The IP set amplify-d1-ipv4 stays in AWS WAF as it is, ' +
+          'because other rules still use it.',
       ),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', FIREWALL_PATH)).toHaveLength(1);
@@ -464,6 +465,7 @@ describe('AddFirewallPage', () => {
       ...NO_FIREWALL,
       keptWebAcl: {
         name: 'amplify-d1',
+        settings: BLOCKED_GERMANY,
         rules: [
           createRule({ name: 'rate' }),
           createRule({
@@ -488,7 +490,7 @@ describe('AddFirewallPage', () => {
 
     // Assert
     const notice =
-      /^The web ACL amplify-d1 of this app is still in AWS WAF\. Saving uses it again .* Another app uses it too/;
+      /^The web ACL amplify-d1 of this app is still in AWS WAF\. Saving uses it again .* Stored there now: Country protection: Enabled - Block Germany\. Another app uses it too/;
     expect(screen.getByText(notice)).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -498,6 +500,70 @@ describe('AddFirewallPage', () => {
     expect(screen.getByText(/IpAddressProtection \(other settings\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Use existing WAF configuration/ }));
     expect(screen.queryByText(notice)).toBeNull();
+  });
+
+  it('should name what a kept web ACL has when it changed before it is used again', async () => {
+    // Arrange: somebody adds an address to the IP set while the form is open
+    const keptWith = (addresses: string[]): Firewall => ({
+      ...NO_FIREWALL,
+      keptWebAcl: {
+        name: 'amplify-d1',
+        settings: { ...NO_SETTINGS, ipProtection: { action: 'BLOCK', addresses } },
+        rules: [createRule({ name: 'rate' })],
+        isUsedByOtherApps: false,
+      },
+    });
+    const before = keptWith(['192.0.2.0/24']);
+    const after = keptWith(['192.0.2.0/24', '203.0.113.0/24']);
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${FIREWALL_PATH}`,
+        save: `POST ${FIREWALL_PATH}`,
+        before: { firewall: before },
+        after: { firewall: after },
+        saved: { status: 201, body: { firewall: ENABLED_FIREWALL, keptIpSets: [] } },
+      }),
+    });
+    const user = userEvent.setup();
+    await openAddFirewall();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add firewall' }));
+    const warning = await screen.findByText(/Saving again replaces these/);
+    await user.click(screen.getByRole('button', { name: 'Add firewall' }));
+
+    // Assert
+    expect(warning).toHaveTextContent(
+      'IP address protection: Enabled - Block 192.0.2.0/24, 203.0.113.0/24',
+    );
+    expect(await screen.findByText('Successfully added firewall.')).toBeInTheDocument();
+    expect(
+      getRequestBodies(fetchMock, 'POST', FIREWALL_PATH).map(
+        (body) => (body as { loaded: { settings: FirewallSettings } }).loaded.settings,
+      ),
+    ).toEqual([before.keptWebAcl?.settings, after.keptWebAcl?.settings]);
+  });
+
+  it('should say before an edit that another app uses the web ACL too', async () => {
+    // Arrange
+    const { webAcl } = ENABLED_FIREWALL;
+    const firewall: Firewall = {
+      ...ENABLED_FIREWALL,
+      webAcl: webAcl && { ...webAcl, isUsedByOtherApps: true },
+    };
+    mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+
+    // Act
+    await openAddFirewall();
+
+    // Assert
+    expect(
+      screen.getByText(
+        'This edits the web ACL lc-amp-acl. Another app uses it too, so the change applies to ' +
+          'that app as well.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should name both IP sets that stay after a save', async () => {
@@ -519,7 +585,7 @@ describe('AddFirewallPage', () => {
     expect(
       await screen.findByText(
         'Successfully updated firewall. The IP sets amplify-d1-ipv4 and amplify-d1-ipv6 stay in ' +
-          'AWS WAF, because other rules still use them.',
+          'AWS WAF as they are, because other rules still use them.',
       ),
     ).toBeInTheDocument();
   });

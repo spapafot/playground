@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -444,6 +444,123 @@ describe('BucketPage', () => {
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
         { readonlyAccessAccounts: ['123456789012'], loaded: { readonlyAccessAccounts: [] } },
+      ]);
+    });
+  });
+
+  describe('CORS', () => {
+    const ownRules = [{ allowedMethods: ['GET'], allowedOrigins: ['https://www.example.com'] }];
+    const editor = () =>
+      screen.findByRole('textbox', { name: 'Cross-origin resource sharing (CORS)' });
+
+    it('should save the rules, and replace those of somebody else only after it showed them', async () => {
+      // Arrange
+      const otherRules = [{ allowedMethods: ['PUT'], allowedOrigins: ['*'], maxAgeSeconds: 60 }];
+      const fetchMock = mockBucketPage(
+        testBucket(),
+        changedElsewhere({
+          read: bucketApi(NAME),
+          save: `PATCH ${bucketApi(NAME)}`,
+          before: { bucket: testBucket() },
+          after: { bucket: testBucket({ corsRules: otherRules }) },
+        }),
+      );
+      const user = await openTab('Permissions');
+      fireEvent.change(await editor(), {
+        target: { value: JSON.stringify({ rules: ownRules }) },
+      });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save CORS rules' }));
+      expect(await screen.findByLabelText('Stored CORS rules')).toHaveTextContent('PUT');
+      await user.click(screen.getByRole('button', { name: 'Save CORS rules' }));
+
+      // Assert
+      expect(await screen.findByText(`Saved the CORS rules of ${NAME}.`)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        { corsRules: ownRules, loaded: { corsRules: [] } },
+        { corsRules: ownRules, loaded: { corsRules: otherRules } },
+      ]);
+    });
+
+    it('should not save rules that Lightsail would refuse, and remove all with an empty editor', async () => {
+      // Arrange
+      const fetchMock = mockBucketPage(testBucket({ corsRules: ownRules }), {
+        [`PATCH ${bucketApi(NAME)}`]: { status: 204 },
+      });
+      const user = await openTab('Permissions');
+
+      // Act and assert
+      fireEvent.change(await editor(), { target: { value: '{"rules": [{}]}' } });
+      expect(screen.getByText(/^Rule 1 needs "allowedMethods"/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save CORS rules' })).toBeDisabled();
+      fireEvent.change(await editor(), { target: { value: '' } });
+      await user.click(screen.getByRole('button', { name: 'Save CORS rules' }));
+      await screen.findByText(`Saved the CORS rules of ${NAME}.`);
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        { corsRules: [], loaded: { corsRules: ownRules } },
+      ]);
+    });
+  });
+
+  describe('Access logging tab', () => {
+    const OFF = { enabled: false, destination: null, prefix: null };
+
+    it('should ask for a bucket and a folder, then turn access logging on', async () => {
+      // Arrange
+      const fetchMock = mockBucketPage(testBucket(), {
+        [BUCKETS_API]: { body: { buckets: [testBucket(), testBucket({ name: 'lc-ls-st-logs' })] } },
+        [`PATCH ${bucketApi(NAME)}`]: { status: 204 },
+      });
+      const user = await openTab('Access logging');
+      await user.click(await screen.findByRole('checkbox', { name: 'Access logging is off' }));
+      await user.type(screen.getByRole('textbox', { name: /^Log file prefix/ }), 'logs');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(screen.getByText('Choose a bucket.')).toBeInTheDocument();
+      expect(screen.getByText(/^End the prefix with/)).toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', { name: /^Log file prefix/ }), '/');
+      await user.click(screen.getByRole('button', { name: /^Destination bucket/ }));
+      await user.click(await screen.findByRole('option', { name: 'lc-ls-st-logs' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(await screen.findByText(`Saved the access logging of ${NAME}.`)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        {
+          accessLogConfig: { enabled: true, destination: 'lc-ls-st-logs', prefix: 'logs/' },
+          loaded: { accessLogConfig: OFF },
+        },
+      ]);
+    });
+
+    it('should turn it off only after it said that the logs go to another bucket by now', async () => {
+      // Arrange
+      const before = { enabled: true, destination: 'lc-ls-st-logs', prefix: 'old' };
+      const after = { enabled: true, destination: 'lc-ls-st-audit', prefix: null };
+      const fetchMock = mockBucketPage(
+        testBucket(),
+        changedElsewhere({
+          read: bucketApi(NAME),
+          save: `PATCH ${bucketApi(NAME)}`,
+          before: { bucket: testBucket({ accessLogConfig: before }) },
+          after: { bucket: testBucket({ accessLogConfig: after }) },
+        }),
+      );
+      const user = await openTab('Access logging');
+      await user.click(await screen.findByRole('checkbox', { name: 'Access logging is on' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText(/replaces what is stored now: logs go to lc-ls-st-audit\./);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(`Saved the access logging of ${NAME}.`);
+      expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
+        { accessLogConfig: { enabled: false }, loaded: { accessLogConfig: before } },
+        { accessLogConfig: { enabled: false }, loaded: { accessLogConfig: after } },
       ]);
     });
   });

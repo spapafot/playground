@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { LightsailContext } from '../lightsail-context.js';
-import { resourceNameSchema, tagsInputSchema } from '../lightsail-schemas.js';
+import {
+  deleteAddOnsQuerySchema,
+  resourceNameSchema,
+  tagsInputSchema,
+} from '../lightsail-schemas.js';
 import {
   createDiskSnapshot,
   deleteDiskSnapshot,
@@ -72,8 +76,8 @@ export function createDisksRoutes(context: LightsailContext): Hono {
     c.json({ disk: await getDisk(context, c.req.param('name')) }),
   );
 
-  routes.delete('/disks/:name', async (c) => {
-    await deleteDisk(context, c.req.param('name'));
+  routes.delete('/disks/:name', validate('query', deleteAddOnsQuerySchema), async (c) => {
+    await deleteDisk(context, c.req.param('name'), c.req.valid('query').forceDeleteAddOns);
     return c.body(null, 204);
   });
 

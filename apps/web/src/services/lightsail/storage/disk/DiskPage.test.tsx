@@ -16,6 +16,9 @@ import {
 const NAME = 'lc-ls-disk-1';
 const PAGE = `/lightsail/storage/disks/${NAME}`;
 
+// Lightsail refuses to delete a disk with automatic snapshots on without the flag
+const DELETE_PATH = diskApi(NAME, '?forceDeleteAddOns=true');
+
 const attachedDisk = testDisk({
   state: 'in-use',
   isAttached: true,
@@ -40,6 +43,7 @@ function mockDiskPage(disk: DiskSummary = testDisk(), extra: Parameters<typeof m
       },
     },
     [DISK_SNAPSHOTS_API]: { body: { snapshots: [] } },
+    [diskApi(NAME, '/auto-snapshots')]: { body: { autoSnapshots: [] } },
     ...extra,
   });
 }
@@ -291,7 +295,7 @@ describe('DiskPage', () => {
     it('should delete the disk and go back to Storage', async () => {
       // Arrange
       const fetchMock = mockDiskPage(testDisk(), {
-        [`DELETE ${diskApi(NAME)}`]: { status: 204 },
+        [`DELETE ${DELETE_PATH}`]: { status: 204 },
         '/api/lightsail/buckets': { body: { buckets: [] } },
       });
       const user = await openTab('Delete');
@@ -304,7 +308,7 @@ describe('DiskPage', () => {
       // Assert
       expect(await screen.findByText(`Deleted the disk ${NAME}.`)).toBeInTheDocument();
       await waitFor(() =>
-        expect(getRequestBodies(fetchMock, 'DELETE', diskApi(NAME))).toHaveLength(1),
+        expect(getRequestBodies(fetchMock, 'DELETE', DELETE_PATH)).toHaveLength(1),
       );
     });
   });

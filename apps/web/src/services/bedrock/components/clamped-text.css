@@ -1,0 +1,8 @@
+/* A long text in a table cell. The full text stays in the page for screen readers and for find. */
+.bedrock-clamped-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}

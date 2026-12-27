@@ -1,4 +1,10 @@
 import type { BlueprintSummary, InstanceBundle } from '../../lightsail-types';
+import {
+  networkTypeOf,
+  type NetworkTypeId,
+  planTypeOf,
+  type PlanTypeId,
+} from './instance-plan-types';
 
 export type PlatformId = 'linux-apps' | 'windows' | 'linux-os';
 export type SizeSortId = 'price' | 'memory' | 'processing' | 'storage' | 'transfer';
@@ -23,7 +29,13 @@ export interface ImageRequirements {
   minDiskSizeInGb?: number | null;
 }
 
-const WINDOWS_PLATFORM = 'WINDOWS';
+/** What the two choices above the sizes come to. */
+export interface InstancePlanType {
+  planType: PlanTypeId;
+  networkType: NetworkTypeId;
+}
+
+export const WINDOWS_PLATFORM = 'WINDOWS';
 const LINUX_PLATFORM = 'LINUX_UNIX';
 const APP_BLUEPRINT_TYPE = 'app';
 export const MAX_INSTANCE_COUNT = 20;
@@ -87,33 +99,31 @@ export function formatBlueprintCount(count: number): string {
   return `${count} ${count === 1 ? 'blueprint' : 'blueprints'}`;
 }
 
-/** Memory- and compute-optimized bundle IDs start with m_ or c_, for example m_large_1_0. */
-const OPTIMIZED_BUNDLE_ID_PATTERN = /^[mc]_/;
-
-/**
- * The page offers the console's default plan, general purpose and dual-stack, without the plan
- * type and network type choices. Since emulator release 1.0.1111 GetBundles also lists IPv6-only
- * bundles (no public IPv4 address) and memory-optimized ones, which those choices would offer.
- */
-function isGeneralPurposeDualStack(bundle: InstanceBundle): boolean {
-  return bundle.publicIpv4AddressCount !== 0 && !OPTIMIZED_BUNDLE_ID_PATTERN.test(bundle.bundleId);
+/** The bundles that run on the platform of an image. */
+export function bundlesFor(
+  bundles: readonly InstanceBundle[],
+  platform: string | null,
+): InstanceBundle[] {
+  return bundles.filter((bundle) => bundle.supportedPlatforms.includes(platform ?? LINUX_PLATFORM));
 }
 
 /**
- * The sizes for an image: only general purpose dual-stack bundles of its platform, and those below its minimum power (or
- * with a disk smaller than the snapshot) disabled with the console's reason. Sorted by the key,
- * then by price.
+ * The sizes of one plan type and network type. Those below the image's minimum power, or with a
+ * disk smaller than the snapshot, are disabled with the console's reason. Sorted by the key, then
+ * by price.
  */
 export function sizeOptions(
   bundles: readonly InstanceBundle[],
   image: ImageRequirements,
+  plan: InstancePlanType,
   sortBy: SizeSortId,
 ): SizeOption[] {
-  const platform = image.platform ?? LINUX_PLATFORM;
   const sortKey = SORT_KEYS[sortBy];
-  return bundles
-    .filter((bundle) => isGeneralPurposeDualStack(bundle))
-    .filter((bundle) => bundle.supportedPlatforms.includes(platform))
+  return bundlesFor(bundles, image.platform)
+    .filter(
+      (bundle) =>
+        planTypeOf(bundle) === plan.planType && networkTypeOf(bundle) === plan.networkType,
+    )
     .map((bundle) => {
       let unavailableReason: string | null = null;
       if (bundle.power < image.minPower) unavailableReason = NOT_AVAILABLE_FOR_BLUEPRINT;
@@ -128,12 +138,24 @@ export function sizeOptions(
     );
 }
 
-/** The cheapest size that can be picked, or null when there is none. */
-export function cheapestAvailableBundleId(options: readonly SizeOption[]): string | null {
+/**
+ * The size to select: the one the user picked, or the size of the same name after a change of the
+ * image, the plan type or the network type (each has a "Large" of its own). Otherwise the cheapest
+ * that can be picked, or null when there is none.
+ */
+export function selectedBundleId(
+  options: readonly SizeOption[],
+  picked: InstanceBundle | undefined,
+): string | null {
   const available = options
     .filter((option) => option.unavailableReason === null)
-    .sort((first, second) => first.bundle.price - second.bundle.price);
-  return available[0]?.bundle.bundleId ?? null;
+    .map((option) => option.bundle)
+    .sort((first, second) => first.price - second.price);
+  const selected =
+    available.find((bundle) => bundle.bundleId === picked?.bundleId) ??
+    available.find((bundle) => bundle.name === picked?.name) ??
+    available[0];
+  return selected?.bundleId ?? null;
 }
 
 /** The API's resourceNameSchema rule (instances, key pairs, static IPs), or null when valid. */

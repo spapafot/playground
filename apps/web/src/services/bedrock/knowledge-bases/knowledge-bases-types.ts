@@ -20,10 +20,13 @@ export interface KnowledgeBaseSummary {
 }
 
 export interface VectorStore {
-  /** S3_VECTORS, or a store that Playground does not create, such as OPENSEARCH_SERVERLESS. */
+  /** S3_VECTORS, OPENSEARCH_SERVERLESS, or a store that Playground can't connect to. */
   type: string;
   vectorBucketName: string | null;
   indexName: string | null;
+  /** The collection of OpenSearch Serverless, and the fields of its index. */
+  collectionArn: string | null;
+  fieldMapping: { vectorField: string; textField: string; metadataField: string } | null;
 }
 
 export type ChunkingSettings =
@@ -43,7 +46,7 @@ export type ChunkingSettings =
   | { strategy: 'NONE' };
 
 export type ParsingSettings =
-  | { strategy: 'BEDROCK_DATA_AUTOMATION' }
+  | { strategy: 'BEDROCK_DATA_AUTOMATION' | 'MULTI_MODAL_EMBEDDINGS' | 'SMART_PARSING' }
   | { strategy: 'BEDROCK_FOUNDATION_MODEL'; modelArn: string; prompt?: string };
 
 export type DataDeletionPolicy = 'DELETE' | 'RETAIN';
@@ -97,6 +100,8 @@ export interface DataSource {
   status: string;
   type: string | null;
   s3Uri: string | null;
+  /** Set only for a bucket that the data source names as one of another account. */
+  bucketOwnerAccountId: string | null;
   dataDeletionPolicy: string | null;
   /** Null for the default chunking. */
   chunking: ChunkingSettings | null;
@@ -121,7 +126,15 @@ interface NewKnowledgeBase {
 
 export type VectorStoreInput =
   | { method: 'QUICK_CREATE'; dimension: number; kmsKeyArn?: string }
-  | { method: 'EXISTING'; indexArn: string };
+  | { method: 'EXISTING'; indexArn: string }
+  | {
+      method: 'OPENSEARCH_SERVERLESS';
+      collectionArn: string;
+      indexName: string;
+      vectorField: string;
+      textField: string;
+      metadataField: string;
+    };
 
 export type CreateKnowledgeBaseInput =
   | ({ type: 'MANAGED' } & NewKnowledgeBase)
@@ -136,14 +149,50 @@ export type CreateKnowledgeBaseInput =
 /** Only what the user changed. An empty description removes it. */
 export type UpdateKnowledgeBaseInput = Partial<Record<'name' | 'description' | 'roleArn', string>>;
 
-export interface CreateDataSourceInput {
+interface NewDataSource {
   name: string;
   description?: string;
-  s3Uri: string;
   dataDeletionPolicy?: DataDeletionPolicy;
   chunking?: ChunkingSettings;
   parsing?: ParsingSettings;
   kmsKeyArn?: string;
+}
+
+export type CreateDataSourceInput =
+  ({ type: 'S3'; s3Uri: string } & NewDataSource) | ({ type: 'CUSTOM' } & NewDataSource);
+
+/** Only what the user changed. An empty description removes it. */
+export interface UpdateDataSourceInput {
+  name?: string;
+  description?: string;
+  s3Uri?: string;
+  dataDeletionPolicy?: DataDeletionPolicy;
+  /** Null for the default parser. */
+  parsing?: ParsingSettings | null;
+  /** Null for the key of Bedrock. */
+  kmsKeyArn?: string | null;
+  /** What the form was opened with, for the settings with parts that belong together. */
+  loaded?: Partial<Pick<DataSource, 's3Uri' | 'parsing'>>;
+}
+
+/** A document of a data source whose Knowledge Base has a vector store. */
+export interface KnowledgeBaseDocument {
+  /** The identifier of a custom document, or the S3 URI of a file. */
+  id: string;
+  status: string;
+  statusReason: string | null;
+  updatedAt: string | null;
+}
+
+/** Without an ID it is a document of an Amazon S3 data source, which its URI identifies. */
+export type NewDocument =
+  | { source: 'TEXT'; id: string; text: string }
+  | { source: 'FILE'; id: string; mimeType: string; contentBase64: string }
+  | { source: 'S3'; id?: string; s3Uri: string };
+
+export interface DeleteDocumentsInput {
+  dataSourceType: 'CUSTOM' | 'S3';
+  ids: string[];
 }
 
 /** A passage that a query found. */

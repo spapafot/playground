@@ -1,8 +1,6 @@
 import {
   CreateInstancesCommand,
   CreateInstancesFromSnapshotCommand,
-  DisableAddOnCommand,
-  EnableAddOnCommand,
   GetBlueprintsCommand,
   GetBundlesCommand,
   GetInstanceCommand,
@@ -10,6 +8,7 @@ import {
   GetOperationsForResourceCommand,
   type Instance,
   LightsailClient,
+  SetIpAddressTypeCommand,
 } from '@aws-sdk/client-lightsail';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -19,7 +18,7 @@ import {
   createInstances,
   type CreateInstancesInput,
   listOperations,
-  setAutoSnapshot,
+  setInstanceIpAddressType,
   toInstanceAccessInfo,
   toInstanceDetail,
   toSdkPortInfo,
@@ -80,6 +79,7 @@ function blueprint(overrides: Partial<BlueprintSummary> = {}): BlueprintSummary 
     version: '24.04',
     platform: 'LINUX_UNIX',
     minPower: 0,
+    supportsIpv6Only: true,
     isActive: true,
     productUrl: null,
     licenseUrl: null,
@@ -128,6 +128,13 @@ function mockCatalogs(): void {
       { bundleId: 'nano_3_0', power: 298, diskSizeInGb: 20, supportedPlatforms: ['LINUX_UNIX'] },
       { bundleId: 'micro_3_0', power: 500, diskSizeInGb: 40, supportedPlatforms: ['LINUX_UNIX'] },
       { bundleId: 'nano_win_3_0', power: 298, supportedPlatforms: ['WINDOWS'] },
+      {
+        bundleId: 'nano_ipv6_3_0',
+        power: 298,
+        diskSizeInGb: 20,
+        supportedPlatforms: ['LINUX_UNIX'],
+        publicIpv4AddressCount: 0,
+      },
     ],
   });
   lightsailMock.on(GetInstanceCommand).callsFake(({ instanceName }: { instanceName: string }) => ({
@@ -241,6 +248,14 @@ describe('planProblem', () => {
     );
   });
 
+  it('should refuse an IPv6-only bundle for a blueprint that needs IPv4', () => {
+    const ipv6Only = bundle({ bundleId: 'nano_ipv6_3_0', publicIpv4AddressCount: 0 });
+    expect(planProblem(blueprint(), ipv6Only)).toBeNull();
+    expect(planProblem(blueprint({ name: 'WordPress', supportsIpv6Only: false }), ipv6Only)).toBe(
+      "WordPress isn't compatible with an IPv6-only instance plan.",
+    );
+  });
+
   it('should refuse a bundle below the blueprint minimum power', () => {
     // Act
     const problem = planProblem(
@@ -295,6 +310,22 @@ describe('createInstances', () => {
     ]);
   });
 
+  it('should ask for IPv6 only when the plan has no public IPv4 address', async () => {
+    // Arrange
+    mockCatalogs();
+    lightsailMock.on(CreateInstancesCommand).resolves({});
+    lightsailMock.on(GetInstanceCommand).resolves({ instance: runningInstance });
+
+    // Act
+    await createInstances(context, createInput({ bundleId: 'nano_ipv6_3_0' }));
+
+    // Assert
+    expect(lightsailMock.commandCalls(CreateInstancesCommand)[0]?.args[0].input).toMatchObject({
+      bundleId: 'nano_ipv6_3_0',
+      ipAddressType: 'ipv6',
+    });
+  });
+
   it('should create from a snapshot and check the bundle against the snapshot', async () => {
     // Arrange
     mockCatalogs();
@@ -340,6 +371,68 @@ describe('createInstances', () => {
   });
 });
 
+describe('setInstanceIpAddressType', () => {
+  const sentTypes = () =>
+    lightsailMock.commandCalls(SetIpAddressTypeCommand).map((call) => call.args[0].input);
+
+  beforeEach(() => {
+    mockCatalogs();
+    lightsailMock.on(SetIpAddressTypeCommand).resolves({});
+  });
+
+  it.each([
+    ['dualstack', 'ipv4', undefined],
+    ['ipv4', 'dualstack', undefined],
+    ['dualstack', 'ipv6', true],
+    ['ipv6', 'dualstack', true],
+  ] as const)(
+    'should change %s to %s and accept a new plan only when needed',
+    async (from, to, accepts) => {
+      // Arrange
+      lightsailMock
+        .on(GetInstanceCommand)
+        .resolves({ instance: { ...runningInstance, ipAddressType: from } });
+
+      // Act
+      await setInstanceIpAddressType(context, 'web', { ipAddressType: to, loaded: from });
+
+      // Assert
+      expect(sentTypes()).toEqual([
+        {
+          resourceType: 'Instance',
+          resourceName: 'web',
+          ipAddressType: to,
+          acceptBundleUpdate: accepts,
+        },
+      ]);
+    },
+  );
+
+  it('should refuse a type that was changed elsewhere, and IPv6-only for an app that needs IPv4', async () => {
+    // Arrange
+    lightsailMock.on(GetBlueprintsCommand).resolves({
+      blueprints: [
+        { blueprintId: 'wordpress', name: 'WordPress', group: 'wordpress', type: 'app' },
+      ],
+    });
+    lightsailMock
+      .on(GetInstanceCommand)
+      .resolves({ instance: { ...runningInstance, blueprintId: 'wordpress' } });
+
+    // Act
+    const outdated = setInstanceIpAddressType(context, 'web', {
+      ipAddressType: 'dualstack',
+      loaded: 'ipv4',
+    });
+    const incompatible = setInstanceIpAddressType(context, 'web', { ipAddressType: 'ipv6' });
+
+    // Assert
+    await expect(outdated).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    await expect(incompatible).rejects.toThrow("WordPress isn't compatible");
+    expect(sentTypes()).toEqual([]);
+  });
+});
+
 describe('listOperations', () => {
   it('should list the operations newest first', async () => {
     // Arrange
@@ -358,30 +451,5 @@ describe('listOperations', () => {
       'StopInstance',
       'CreateInstance',
     ]);
-  });
-});
-
-describe('setAutoSnapshot', () => {
-  it('should enable the add-on at the given hour and disable it', async () => {
-    // Arrange
-    lightsailMock.on(EnableAddOnCommand).resolves({});
-    lightsailMock.on(DisableAddOnCommand).resolves({});
-
-    // Act
-    await setAutoSnapshot(context, 'lc-ls-inst-web', { enabled: true, snapshotTimeOfDay: '05:00' });
-    await setAutoSnapshot(context, 'lc-ls-inst-web', { enabled: false });
-
-    // Assert
-    expect(lightsailMock.commandCalls(EnableAddOnCommand)[0]?.args[0].input).toEqual({
-      resourceName: 'lc-ls-inst-web',
-      addOnRequest: {
-        addOnType: 'AutoSnapshot',
-        autoSnapshotAddOnRequest: { snapshotTimeOfDay: '05:00' },
-      },
-    });
-    expect(lightsailMock.commandCalls(DisableAddOnCommand)[0]?.args[0].input).toEqual({
-      resourceName: 'lc-ls-inst-web',
-      addOnType: 'AutoSnapshot',
-    });
   });
 });

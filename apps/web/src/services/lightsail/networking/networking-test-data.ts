@@ -138,6 +138,8 @@ export function testDistribution(
       regionName: 'us-east-1',
       protocolPolicy: 'http-only',
       responseTimeout: 30,
+      ipAddressType: null,
+      isPrivateAccessEnabled: false,
     },
     originPublicDns: null,
     defaultCacheBehavior: { behavior: 'cache' },
@@ -155,6 +157,9 @@ export function testDistribution(
     certificateName: null,
     alternativeDomainNames: [],
     ipAddressType: 'dualstack',
+    webAddress: null,
+    errorResponses: [],
+    waf: { isEnabled: false, ruleGroups: [] },
     tags: [],
     ...overrides,
   };

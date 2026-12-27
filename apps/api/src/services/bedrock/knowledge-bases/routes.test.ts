@@ -536,6 +536,7 @@ describe('Bedrock knowledge bases routes', () => {
             status: 'AVAILABLE',
             type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
             s3Uri: 's3://lc-docs/docs/',
+            bucketOwnerAccountId: null,
             dataDeletionPolicy: 'DELETE',
             chunking: null,
             parsing: null,
@@ -579,6 +580,7 @@ describe('Bedrock knowledge bases routes', () => {
 
       // Act
       const response = await callRoute(routes, `/knowledge-bases/${KB_ID}/data-sources`, 'POST', {
+        type: 'S3',
         name: 'lc-kb-data-source',
         s3Uri: 's3://lc-docs/docs/',
       });
@@ -606,6 +608,7 @@ describe('Bedrock knowledge bases routes', () => {
 
       // Act
       await callRoute(routes, `/knowledge-bases/${KB_ID}/data-sources`, 'POST', {
+        type: 'S3',
         name: 'lc-kb-data-source',
         s3Uri: 's3://lc-docs/',
         dataDeletionPolicy: 'RETAIN',
@@ -623,6 +626,7 @@ describe('Bedrock knowledge bases routes', () => {
     it('should refuse a source that is not an S3 URI', async () => {
       // Act
       const response = await callRoute(routes, `/knowledge-bases/${KB_ID}/data-sources`, 'POST', {
+        type: 'S3',
         name: 'lc-kb-data-source',
         s3Uri: 'https://example.com/docs',
       });

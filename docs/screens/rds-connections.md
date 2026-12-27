@@ -185,7 +185,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Tags" (shared `TagsEditor`).
 - "Encryption", with the description "By default, RDS encrypts all integrations with an AWS owned key. You can't change the encryption settings after you create the integration." and the checkbox "Customize encryption settings" (off). "Encryption", "Customize encryption settings" and the first sentence are the words of the AWS documentation. When on:
   - "AWS KMS key": the enabled customer managed keys, with "Create an AWS KMS key" next to it (the select of Export to Amazon S3). Description "In AWS, the key policy has to allow redshift.amazonaws.com the action kms:CreateGrant. The emulator doesn't check this." Error "Choose an AWS KMS key."
-  - "Encryption context - optional": up to 6 key-value pairs ("Add encryption context"), because RDS adds `aws:redshift:integration:arn` and `aws:servicename:id` to the 8 that KMS takes. Errors "Enter a key.", "Keys must be unique.", "RDS adds this pair itself."
+  - "Encryption context - optional": up to 6 key-value pairs ("Add encryption context"), because RDS adds `aws:redshift:integration:arn` and `aws:servicename:id` to the 8 that KMS takes. Under the pairs "You can add up to `<n>` more.", and with all six "You have added all 6 pairs that an integration can have." Errors "Enter a key.", "Keys must be unique.", "RDS adds this pair itself."
 - CreateIntegration; the integration goes `creating` → `active` within a second.
 
 ### Integration details (built without a capture)

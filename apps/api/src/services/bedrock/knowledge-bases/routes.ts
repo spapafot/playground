@@ -3,9 +3,17 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
+import { collectionArnSchema } from '../shared/collection-arn.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
-import { bedrockModelArnSchema, chunkingSchema, parsingSchema } from './ingestion-settings.js';
+import { updateDataSource } from './data-source-update.js';
+import { createDocumentRoutes } from './document-routes.js';
+import {
+  bedrockModelArnSchema,
+  chunkingSchema,
+  loadedParsingSchema,
+  parsingSchema,
+} from './ingestion-settings.js';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -34,6 +42,7 @@ const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const MAX_VECTOR_DIMENSION = 4096;
 const VECTOR_INDEX_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
+const MAX_OPENSEARCH_NAME_LENGTH = 2048;
 const MAX_QUERY_LENGTH = 20_000;
 const MAX_SESSION_ID_LENGTH = 100;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
@@ -53,6 +62,8 @@ const roleArn = z
 const newKnowledgeBase = { name: resourceName, description, roleArn, tags: tagsSchema.optional() };
 const vectorDimension = z.number().int().min(1).max(MAX_VECTOR_DIMENSION);
 
+const openSearchName = z.string().trim().min(1).max(MAX_OPENSEARCH_NAME_LENGTH);
+
 const vectorStoreSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('QUICK_CREATE'),
@@ -62,6 +73,14 @@ const vectorStoreSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('EXISTING'),
     indexArn: z.string().regex(VECTOR_INDEX_ARN_PATTERN, 'Expected the ARN of an S3 vector index'),
+  }),
+  z.object({
+    method: z.literal('OPENSEARCH_SERVERLESS'),
+    collectionArn: collectionArnSchema,
+    indexName: openSearchName,
+    vectorField: openSearchName,
+    textField: openSearchName,
+    metadataField: openSearchName,
   }),
 ]);
 
@@ -79,14 +98,39 @@ const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
 /** A field that is left out stays as it is; an empty description removes it. */
 const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
-const createDataSourceSchema = z.object({
+const dataDeletionPolicy = z.enum(['DELETE', 'RETAIN']).optional();
+const s3Uri = z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/');
+
+const newDataSource = {
   name: resourceName,
   description,
-  s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
-  dataDeletionPolicy: z.enum(['DELETE', 'RETAIN']).optional(),
+  dataDeletionPolicy,
   chunking: chunkingSchema.optional(),
   parsing: parsingSchema.optional(),
   kmsKeyArn: kmsKeyArnSchema.optional(),
+};
+
+const createDataSourceSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('S3'),
+    s3Uri,
+    ...newDataSource,
+  }),
+  z.object({ type: z.literal('CUSTOM'), ...newDataSource }),
+]);
+
+/** A field that is left out stays as it is. `loaded` is as the GET route answers it. */
+const updateDataSourceSchema = z.object({
+  name: resourceName.optional(),
+  description,
+  s3Uri: s3Uri.optional(),
+  dataDeletionPolicy,
+  parsing: parsingSchema.nullable().optional(),
+  kmsKeyArn: kmsKeyArnSchema.nullable().optional(),
+  loaded: z
+    .object({ s3Uri: z.string().nullable(), parsing: loadedParsingSchema.nullable() })
+    .partial()
+    .optional(),
 });
 
 const startIngestionJobSchema = z.object({ description });
@@ -101,7 +145,7 @@ const generateResponseSchema = retrieveSchema.extend({
   sessionId: z.string().min(1).max(MAX_SESSION_ID_LENGTH).optional(),
 });
 
-/** Knowledge bases, their data sources and ingestion jobs (syncs). */
+/** Knowledge bases, their data sources, documents and ingestion jobs (syncs). */
 export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
   const dataSourcePath = '/knowledge-bases/:id/data-sources/:dataSourceId';
@@ -171,6 +215,17 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
     }),
   );
 
+  routes.patch(dataSourcePath, validate('json', updateDataSourceSchema), async (c) =>
+    c.json({
+      dataSource: await updateDataSource(
+        context,
+        c.req.param('id'),
+        c.req.param('dataSourceId'),
+        c.req.valid('json'),
+      ),
+    }),
+  );
+
   routes.delete(dataSourcePath, async (c) => {
     await deleteDataSource(context, c.req.param('id'), c.req.param('dataSourceId'));
     return c.body(null, 204);
@@ -221,6 +276,8 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
       ),
     }),
   );
+
+  routes.route('/', createDocumentRoutes(context));
 
   return routes;
 };

@@ -331,10 +331,15 @@ async function run() {
     const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
-    await createPostgres(page);
-    await createMysql(page);
-    await createAuroraCluster(page);
-    await modifyPostgres(page);
+    try {
+      await createPostgres(page);
+      await createMysql(page);
+      await createAuroraCluster(page);
+      await modifyPostgres(page);
+    } catch (error) {
+      await screenshot(page, 'failure');
+      throw error;
+    }
   } finally {
     await browser.close();
     await cleanUp();

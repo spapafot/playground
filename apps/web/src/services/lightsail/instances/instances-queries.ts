@@ -10,14 +10,13 @@ import {
 import type { InstanceSummary } from '../lightsail-types';
 import { instancesApi } from './instances-api';
 import type {
-  AutoSnapshot,
-  AutoSnapshotSetting,
   CreateInstancesInput,
   FirewallEdit,
   FirewallRuleState,
   InstanceAccessInfo,
   InstanceAction,
   InstanceDetail,
+  InstanceIpAddressType,
   InstanceOperation,
   InstanceSnapshotSummary,
   KeyPairSummary,
@@ -36,8 +35,6 @@ export const instancesQueryKeys = {
   accessDetails: (name: string) =>
     [...lightsailQueryKeys.instance(name), 'access-details'] as const,
   operations: (name: string) => [...lightsailQueryKeys.instance(name), 'operations'] as const,
-  autoSnapshots: (name: string) =>
-    [...lightsailQueryKeys.instance(name), 'auto-snapshots'] as const,
   instanceSnapshots: [...lightsailQueryKeys.snapshots, 'instance'] as const,
   instanceSnapshot: (name: string) => [...lightsailQueryKeys.snapshots, 'instance', name] as const,
 };
@@ -75,13 +72,6 @@ export function useInstanceOperations(name: string): UseQueryResult<InstanceOper
   return useQuery<InstanceOperation[], ApiError>({
     queryKey: instancesQueryKeys.operations(name),
     queryFn: () => instancesApi.listOperations(name),
-  });
-}
-
-export function useAutoSnapshots(name: string): UseQueryResult<AutoSnapshot[], ApiError> {
-  return useQuery<AutoSnapshot[], ApiError>({
-    queryKey: instancesQueryKeys.autoSnapshots(name),
-    queryFn: () => instancesApi.listAutoSnapshots(name),
   });
 }
 
@@ -150,16 +140,19 @@ export function useInstanceAction(): UseMutationResult<
   return useLightsailMutation(instancesApi.runAction, [lightsailQueryKeys.instances]);
 }
 
-export function usePutPorts(): UseMutationResult<void, ApiError, FirewallEdit> {
-  return useLightsailMutation(instancesApi.putPorts, [lightsailQueryKeys.instances]);
+/** `loaded` is the type that the page shows, `Type` the types that it changes to. */
+export function useSetInstanceIpAddressType<Type extends InstanceIpAddressType>(
+  loaded: string | null,
+): UseMutationResult<void, ApiError, { name: string; ipAddressType: Type }> {
+  return useLightsailMutation(
+    (change: { name: string; ipAddressType: Type }) =>
+      instancesApi.setIpAddressType({ ...change, loaded }),
+    [lightsailQueryKeys.instances],
+  );
 }
 
-export function useSetAutoSnapshot(): UseMutationResult<
-  void,
-  ApiError,
-  { name: string; setting: AutoSnapshotSetting }
-> {
-  return useLightsailMutation(instancesApi.setAutoSnapshot, [lightsailQueryKeys.instances]);
+export function usePutPorts(): UseMutationResult<void, ApiError, FirewallEdit> {
+  return useLightsailMutation(instancesApi.putPorts, [lightsailQueryKeys.instances]);
 }
 
 export function useCreateKeyPair(): UseMutationResult<KeyPairWithPrivateKey, ApiError, string> {

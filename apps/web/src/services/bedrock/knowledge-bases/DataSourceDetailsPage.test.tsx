@@ -6,6 +6,7 @@ import { mockApi, renderApp } from '../../../test/test-utils';
 import {
   dataSource,
   DATA_SOURCE_API,
+  DOCUMENTS_API,
   DS_ID,
   INGESTION_JOBS_API,
   ingestionJob,
@@ -22,6 +23,7 @@ function openDataSource(overrides: Partial<DataSource>, jobs: IngestionJob[] = [
     [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } },
     [`GET ${DATA_SOURCE_API}`]: { body: { dataSource: dataSource(overrides) } },
     [`GET ${INGESTION_JOBS_API}`]: { body: { ingestionJobs: jobs } },
+    [`GET ${DOCUMENTS_API}`]: { body: { documents: [] } },
   });
   renderApp(`/bedrock/knowledge-bases/${KB_ID}/data-sources/${DS_ID}`);
 }
@@ -69,6 +71,20 @@ describe('DataSourceDetailsPage', () => {
     expect(screen.queryByText('Chunking strategy')).not.toBeInTheDocument();
   });
 
+  it('should say above the overview which files failed in the last sync only', async () => {
+    // Act
+    openDataSource({ type: 'S3' }, [
+      ingestionJob({ failureReasons: ['The newest reason.'] }),
+      ingestionJob({ id: 'JOB0000001', failureReasons: ['An older reason.'] }),
+    ]);
+
+    // Assert
+    expect(
+      await screen.findByText('lc-kb-data-source: 1 file failed. The newest reason.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/An older reason/)).not.toBeInTheDocument();
+  });
+
   it('should open the texts of the warnings of a sync', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -95,6 +111,11 @@ describe('DataSourceDetailsPage', () => {
       'is deleted with Delete',
       { type: 'S3', dataDeletionPolicy: 'DELETE' },
       /its sync history and the content that it added/,
+    ],
+    [
+      'also stays without a policy',
+      { type: 'CUSTOM', dataDeletionPolicy: null },
+      /its list of documents. It has no data deletion policy: the content .* stays/,
     ],
     [
       'of a managed connector is deleted in any case',

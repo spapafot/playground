@@ -67,7 +67,11 @@ function GroupSelect({ label, controlId, value, onChange, groups, lookup }: Grou
         options={options}
         filteringType="auto"
         empty="No groups found"
-        selectedOption={options.find((option) => option.value === selectedName) ?? null}
+        // A database that was upgraded can still have a group of its old major version
+        selectedOption={
+          options.find((option) => option.value === selectedName) ??
+          (selectedName ? { value: selectedName, label: selectedName } : null)
+        }
         onChange={({ detail }) => onChange(detail.selectedOption.value ?? '')}
         {...lookupStatusProps(lookup, 'Loading groups')}
       />

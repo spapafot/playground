@@ -1,7 +1,8 @@
 // Browser smoke test for the Lightsail containers area. Needs the API, the web dev server and the
 // emulator. It creates a container service with a first deployment in the form, waits for it to
-// run, opens every tab, deploys a second version, changes the capacity, disables and enables the
-// service and deletes it. The service is deleted again through the API, also when a step fails.
+// run, opens every tab, deploys a second version, changes the capacity and the custom domains,
+// disables and enables the service and deletes it. The service, its certificate and the DNS zone
+// are deleted again through the API, also when a step fails.
 // Usage: node scripts/smoke/lightsail-containers.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -29,6 +30,8 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const serviceName = `lc-ls-cs-smoke-${suffix}`;
 const servicePath = `/lightsail/containers/${encodeURIComponent(serviceName)}`;
+const zoneName = `${serviceName}.dev`;
+const certificateName = serviceName;
 
 const problems = [];
 let isWarmingUp = false;
@@ -47,8 +50,12 @@ function recordProblem(problem) {
   if (!isWarmingUp) problems.push(problem);
 }
 
-async function api(method, apiPath) {
-  const response = await fetch(`${API_URL}${apiPath}`, { method });
+async function api(method, apiPath, body) {
+  const response = await fetch(`${API_URL}${apiPath}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
   if (!response.ok && response.status !== 404) {
     throw new Error(`${method} ${apiPath} answered ${response.status}: ${await response.text()}`);
   }
@@ -199,6 +206,59 @@ async function changeCapacity(page) {
   log('Changed the capacity');
 }
 
+/** The emulator issues a certificate only when a DNS zone covers its domains. */
+async function createIssuedCertificate() {
+  await api('POST', '/lightsail/domains', { domainName: zoneName });
+  await api('POST', '/lightsail/certificates', {
+    certificateName,
+    domainName: zoneName,
+    subjectAlternativeNames: [`www.${zoneName}`],
+  });
+  const deadline = Date.now() + STEP_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const { certificates } = await api('GET', '/lightsail/certificates');
+    if (certificates.some(({ name, status }) => name === certificateName && status === 'ISSUED')) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error('The certificate was not issued');
+}
+
+async function changeCustomDomains(page) {
+  await createIssuedCertificate();
+  await openTab(page, 'Custom domains', page.getByText('No attached certificates'));
+  await page.getByRole('button', { name: 'Attach certificate' }).click();
+  const attachDialog = page.getByRole('dialog', { name: 'Attach certificate' });
+  await attachDialog.getByRole('button', { name: /^Certificate/ }).click();
+  await page.getByRole('option', { name: new RegExp(certificateName) }).click();
+  await attachDialog.getByRole('button', { name: 'Attach', exact: true }).click();
+  await expectFlash(page, `Attached the certificate ${certificateName} to ${serviceName}.`);
+
+  await page.getByRole('button', { name: 'Add domain assignment' }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add domain assignment' });
+  const domainField = addDialog.getByRole('combobox', { name: 'Domain name' });
+  await domainField.fill(`shop.${zoneName}`);
+  await addDialog.getByRole('button', { name: 'Add assignment' }).click();
+  await addDialog.getByText(/is not valid for this domain/).waitFor();
+  await domainField.fill(`www.${zoneName}`);
+  // The open suggestions cover the button
+  await page.getByRole('option').last().click();
+  await addDialog.getByRole('button', { name: 'Add assignment' }).click();
+  await expectFlash(page, `Added www.${zoneName} to ${serviceName}.`);
+  await page.getByRole('button', { name: `Remove www.${zoneName}` }).waitFor();
+  await screenshot(page, 'custom-domains-tab');
+
+  await page.getByRole('button', { name: `Detach ${certificateName}` }).click();
+  const detachDialog = page.getByRole('dialog', { name: `Detach ${certificateName}?` });
+  await detachDialog.getByRole('listitem').getByText(`www.${zoneName}`).waitFor();
+  await detachDialog.getByRole('button', { name: 'Detach', exact: true }).click();
+  await expectFlash(page, `Detached the certificate ${certificateName} from ${serviceName}.`);
+  await page.getByText('No custom domains', { exact: true }).waitFor();
+  await waitForState(page, 'Running');
+  log('Attached a certificate, assigned a domain and detached both');
+}
+
 async function disableAndEnable(page) {
   await page.getByRole('button', { name: 'Disable', exact: true }).click();
   await expectFlash(page, `Disabling ${serviceName}.`);
@@ -234,11 +294,18 @@ async function checkListAndDelete(page) {
 }
 
 async function cleanUp() {
-  try {
-    await api('DELETE', `/lightsail/container-services/${encodeURIComponent(serviceName)}`);
-  } catch (error) {
-    // The service is already gone or was never made
-    void error;
+  const paths = [
+    `/lightsail/container-services/${encodeURIComponent(serviceName)}`,
+    `/lightsail/certificates/${encodeURIComponent(certificateName)}`,
+    `/lightsail/domains/${encodeURIComponent(zoneName)}`,
+  ];
+  for (const resourcePath of paths) {
+    try {
+      await api('DELETE', resourcePath);
+    } catch (error) {
+      // The resource is already gone or was never made
+      void error;
+    }
   }
 }
 
@@ -254,6 +321,7 @@ async function main() {
     await checkTabs(page);
     await deploySecondVersion(page);
     await changeCapacity(page);
+    await changeCustomDomains(page);
     await disableAndEnable(page);
     await checkListAndDelete(page);
   } catch (error) {

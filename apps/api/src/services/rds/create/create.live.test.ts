@@ -32,6 +32,11 @@ const rds = clients.provider('rds-create-live-test', (baseConfig) => new RDSClie
 const app = liveApp();
 const snapshots: string[] = [];
 
+interface GroupOption {
+  name: string;
+  isDefault: boolean;
+}
+
 interface JsonResponse<Body> {
   status: number;
   body: Body;
@@ -209,6 +214,46 @@ describeLive('RDS create routes (live)', () => {
     expect(refused.status).toBe(409);
   });
 
+  it('should give every instance of an older Aurora cluster the version of the cluster', async () => {
+    // Arrange: 16 isn't the default major version, which RDS takes when a member names none
+    const clusterId = uniqueName(`${NAME_PREFIX}-old`);
+    const parameterGroupName = 'default.aurora-postgresql16';
+    const member = { engineVersion: '16.13', parameterGroups: [{ name: parameterGroupName }] };
+    const writer = { instanceClass: 'db.r6g.large', parameterGroupName };
+
+    // Act
+    const created = await send<{ instances: DbInstanceDto[] }>('POST', '/db-clusters', {
+      id: clusterId,
+      engine: 'aurora-postgresql',
+      engineVersion: '16.13',
+      masterUsername: 'postgres',
+      masterPassword: PASSWORD,
+      writer,
+      createReplica: true,
+    });
+    await waitUntilDBClusterAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBClusterIdentifier: clusterId },
+    );
+    const reader = await send<{ instance: DbInstanceDto }>('POST', '/db-instances', {
+      id: uniqueName(`${NAME_PREFIX}-old-reader`),
+      engine: 'aurora-postgresql',
+      clusterId,
+      ...writer,
+    });
+    const restored = await send<{ instances: DbInstanceDto[] }>(
+      'POST',
+      `/db-clusters/${clusterId}/restore-point-in-time`,
+      { id: uniqueName(`${NAME_PREFIX}-old-pitr`), writer },
+    );
+
+    // Assert
+    expect([created.status, reader.status, restored.status]).toEqual([201, 201, 201]);
+    expect(created.body.instances).toMatchObject([member, member]);
+    expect(reader.body.instance).toMatchObject(member);
+    expect(restored.body.instances).toMatchObject([member]);
+  }, 60_000);
+
   it('should keep a change pending until it is applied immediately', async () => {
     const pending = await send<{ instance: DbInstanceDto }>(
       'PATCH',
@@ -343,6 +388,140 @@ describeLive('RDS create routes (live)', () => {
     expect(fromSnapshot.status).toBe(201);
     expect(fromSnapshot.body.instance.endpoint?.address).toBe('127.0.0.1');
   });
+
+  it('should offer the groups of the new major version for an upgraded database and its snapshot', async () => {
+    // Arrange: an upgrade keeps the groups of the old major version, in the snapshot too
+    const upgradedId = uniqueName(`${NAME_PREFIX}-up`);
+    await send('POST', '/db-instances', {
+      id: upgradedId,
+      engine: 'postgres',
+      engineVersion: '16.4',
+      instanceClass: 'db.t4g.micro',
+      storageType: 'gp3',
+      allocatedStorage: 20,
+      masterUsername: 'postgres',
+      masterPassword: PASSWORD,
+      backupRetentionPeriod: 1,
+    });
+    await waitForInstance(upgradedId);
+    const upgrade = await send('PATCH', `/db-instances/${upgradedId}`, {
+      engineVersion: '17.9',
+      applyImmediately: true,
+    });
+    expect(upgrade.status).toBe(200);
+    await settle();
+    await waitForInstance(upgradedId);
+    await waitForRestorableTime(upgradedId);
+    const snapshotId = uniqueName(`${NAME_PREFIX}-up-snap`);
+    snapshots.push(snapshotId);
+    await rds().send(
+      new CreateDBSnapshotCommand({
+        DBSnapshotIdentifier: snapshotId,
+        DBInstanceIdentifier: upgradedId,
+      }),
+    );
+    await waitUntilDBSnapshotAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBSnapshotIdentifier: snapshotId },
+    );
+    const { instance: upgraded } = (
+      await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${upgradedId}`)
+    ).body;
+    const { snapshot } = (
+      await send<{ snapshot: { engineVersion: string; optionGroupName: string } }>(
+        'GET',
+        `/create-options/db-snapshots/${snapshotId}`,
+      )
+    ).body;
+    expect(upgraded.engineVersion).toBe('17.9');
+    expect(upgraded.parameterGroups[0]?.name).toBe('default.postgres16');
+    expect(snapshot).toMatchObject({
+      engineVersion: '17.9',
+      optionGroupName: 'default:postgres-16',
+    });
+
+    // Act: the form takes the default groups that its version offers, as here
+    const { optionGroups } = (
+      await send<{ optionGroups: GroupOption[] }>(
+        'GET',
+        '/create-options/option-groups?engine=postgres&majorVersion=17',
+      )
+    ).body;
+    const { parameterGroups } = (
+      await send<{ parameterGroups: GroupOption[] }>(
+        'GET',
+        '/create-options/parameter-groups?family=postgres17',
+      )
+    ).body;
+    const groups = {
+      optionGroupName: optionGroups.find((group) => group.isDefault)?.name,
+      parameterGroupName: parameterGroups.find((group) => group.isDefault)?.name,
+    };
+    const restores = [
+      await send<{ instance: DbInstanceDto }>('POST', `/db-snapshots/${snapshotId}/restore`, {
+        id: uniqueName(`${NAME_PREFIX}-up-rest`),
+        instanceClass: 'db.t4g.micro',
+        ...groups,
+      }),
+      await send<{ instance: DbInstanceDto }>(
+        'POST',
+        `/db-instances/${upgradedId}/restore-point-in-time`,
+        { id: uniqueName(`${NAME_PREFIX}-up-pitr`), ...groups },
+      ),
+      await send<{ instance: DbInstanceDto }>('POST', `/db-instances/${upgradedId}/read-replicas`, {
+        id: uniqueName(`${NAME_PREFIX}-up-rr`),
+        instanceClass: 'db.t4g.micro',
+        ...groups,
+      }),
+    ];
+
+    // Assert
+    expect(optionGroups.map((group) => group.name)).not.toContain('default:postgres-16');
+    expect(parameterGroups.map((group) => group.name)).not.toContain('default.postgres16');
+    for (const { status, body } of restores) {
+      expect(status).toBe(201);
+      expect(body.instance).toMatchObject({
+        engineVersion: '17.9',
+        optionGroups: [expect.objectContaining({ name: 'default:postgres-17' })],
+        parameterGroups: [expect.objectContaining({ name: 'default.postgres17' })],
+      });
+    }
+  }, 60_000);
+
+  it('should upgrade with the default groups of the new major version', async () => {
+    // Arrange
+    const id = uniqueName(`${NAME_PREFIX}-upg`);
+    await send('POST', '/db-instances', {
+      id,
+      engine: 'postgres',
+      engineVersion: '16.4',
+      instanceClass: 'db.t4g.micro',
+      storageType: 'gp3',
+      allocatedStorage: 20,
+      masterUsername: 'postgres',
+      masterPassword: PASSWORD,
+    });
+    await waitForInstance(id);
+
+    // Act
+    const upgrade = await send('PATCH', `/db-instances/${id}`, {
+      engineVersion: '17.9',
+      parameterGroupName: 'default.postgres17',
+      optionGroupName: 'default:postgres-17',
+      applyImmediately: true,
+    });
+    await settle();
+    await waitForInstance(id);
+
+    // Assert
+    expect(upgrade.status).toBe(200);
+    const { body } = await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${id}`);
+    expect(body.instance).toMatchObject({
+      engineVersion: '17.9',
+      optionGroups: [expect.objectContaining({ name: 'default:postgres-17' })],
+      parameterGroups: [expect.objectContaining({ name: 'default.postgres17' })],
+    });
+  }, 60_000);
 
   it('should migrate a MySQL snapshot to an encrypted Aurora cluster', async () => {
     // Arrange

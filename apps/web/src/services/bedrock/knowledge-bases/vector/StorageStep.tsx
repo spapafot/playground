@@ -10,12 +10,15 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { InfoLink } from '../../../../components/InfoLink';
 import { KmsKeyField } from '../../../../components/KmsKeyField';
 import { ModelSelectField } from '../../components/ModelSelectField';
+import { OpenSearchStoreFields } from './OpenSearchStoreFields';
 import {
   dimensionsOf,
   isEmbeddingModel,
   type StorageErrors,
+  storeTypeOf,
   type VectorKnowledgeBaseValues,
   type VectorStoreMethod,
+  type VectorStoreType,
 } from './vector-kb-form';
 import {
   useVectorBucketOptions,
@@ -29,6 +32,12 @@ const S3_VECTORS_OPTION = {
   label: 'Amazon S3 Vectors',
   description:
     'Select to store and index vector embeddings optimized for the cost-effective and durable storage of large, long-term vector data sets while maintaining sub-second query performance.',
+};
+const OPEN_SEARCH_OPTION = {
+  value: 'OPENSEARCH_SERVERLESS',
+  label: 'Amazon OpenSearch Serverless',
+  description:
+    'Select to keep the vector embeddings in the index of a vector search collection that you already have.',
 };
 
 interface StorageStepProps {
@@ -110,7 +119,7 @@ function NewStoreKey({ values, errors, onChange }: StorageStepProps) {
   );
 }
 
-function ExistingStoreFields({ values, errors, onChange }: StorageStepProps) {
+function S3VectorsStoreFields({ values, errors, onChange }: StorageStepProps) {
   const buckets = useVectorBucketOptions();
   const indexes = useVectorIndexOptions(values.vectorBucketName);
   const { data: indexDimension } = useVectorIndexDimension(
@@ -175,6 +184,8 @@ function ExistingStoreFields({ values, errors, onChange }: StorageStepProps) {
 
 export function StorageStep(props: StorageStepProps) {
   const { values, onChange } = props;
+  const usesExistingStore = values.storeMethod === 'EXISTING';
+  const storeType = storeTypeOf(values);
   return (
     <SpaceBetween size="l">
       <EmbeddingsModelContainer {...props} />
@@ -233,16 +244,37 @@ export function StorageStep(props: StorageStepProps) {
             label="Vector store type"
             info={<InfoLink topic="Vector store type" />}
             description="A vector store holds the vector embeddings representation of your data. This choice cannot be changed later. Not all vector stores support binary vector embeddings."
+            constraintText={
+              usesExistingStore
+                ? undefined
+                : 'For Amazon OpenSearch Serverless, choose "Use an existing vector store".'
+            }
           >
             <Select
-              selectedOption={S3_VECTORS_OPTION}
-              options={[S3_VECTORS_OPTION]}
+              selectedOption={
+                storeType === 'OPENSEARCH_SERVERLESS' ? OPEN_SEARCH_OPTION : S3_VECTORS_OPTION
+              }
+              options={
+                usesExistingStore ? [S3_VECTORS_OPTION, OPEN_SEARCH_OPTION] : [S3_VECTORS_OPTION]
+              }
               triggerVariant="option"
-              // Playground offers this store only
-              onChange={() => undefined}
+              onChange={({ detail }) => {
+                // A new store has one type, so a choice there must not change the one kept below
+                if (!usesExistingStore) return;
+                onChange({ existingStoreType: detail.selectedOption.value as VectorStoreType });
+              }}
             />
           </FormField>
-          {values.storeMethod === 'EXISTING' && <ExistingStoreFields {...props} />}
+          {usesExistingStore && storeType === 'S3_VECTORS' && <S3VectorsStoreFields {...props} />}
+          {storeType === 'OPENSEARCH_SERVERLESS' && (
+            <OpenSearchStoreFields
+              store={values.openSearchStore}
+              errors={props.errors?.openSearchStore}
+              role={values.role}
+              dimension={values.dimension}
+              onChange={(openSearchStore) => onChange({ openSearchStore })}
+            />
+          )}
         </SpaceBetween>
       </Container>
     </SpaceBetween>

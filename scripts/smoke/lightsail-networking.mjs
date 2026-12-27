@@ -2,8 +2,9 @@
 // emulator. It creates a test instance through the API, then through the forms: a static IP
 // attached to it (detach, delete), a load balancer (attach the instance, add and attach a TLS
 // certificate, change the health check path, delete) and a distribution with the instance as
-// origin (reset the cache, disable, enable, delete). Everything it makes is deleted again
-// through the API, also when a step fails.
+// origin, a web address and WAF (reset the cache, turn off IPv6, turn on a rule group, move to a
+// bucket origin with an error page, disable, enable, detach the web address, delete). Everything
+// it makes is deleted again through the API, also when a step fails.
 // Usage: node scripts/smoke/lightsail-networking.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -35,6 +36,8 @@ const staticIpName = `lc-ls-net-ip-${suffix}`;
 const loadBalancerName = `lc-ls-net-lb-${suffix}`;
 const certificateName = `lc-ls-net-cert-${suffix}`;
 const distributionName = `lc-ls-net-cdn-${suffix}`;
+const bucketName = `lc-ls-net-files-${suffix}`;
+const webAddressName = `lc-ls-net-${suffix}`;
 const FILTER_LABEL = 'Filter by name, location, tag, or type';
 
 const problems = [];
@@ -276,6 +279,10 @@ async function distributionFlow(page) {
   );
   await chooseOption(page, /^Origin Origin/, new RegExp(`^${instanceName}`));
   await page.getByRole('radio', { name: /^Cache everything/ }).waitFor();
+  await page.getByRole('radio', { name: /^\$5 USD per month/ }).check();
+  await page.getByRole('checkbox', { name: /^Enable WAF/ }).check();
+  await page.getByRole('checkbox', { name: /^Add a web address/ }).check();
+  await page.getByRole('textbox', { name: 'Web address name' }).fill(webAddressName);
   await page.getByRole('textbox', { name: 'Distribution name' }).fill(distributionName);
   await screenshot(page, 'create-distribution');
   await page.getByRole('button', { name: 'Create distribution' }).click();
@@ -284,7 +291,7 @@ async function distributionFlow(page) {
   await page.getByText('Deployed', { exact: true }).first().waitFor();
   await page.getByText('No content delivery in the emulator').waitFor();
   await screenshot(page, 'distribution-general');
-  log('Created a distribution with the instance as origin');
+  log('Created a distribution with the instance as origin, a web address and WAF');
 
   await openTab(page, 'Caching', page.getByRole('button', { name: 'Reset cache' }));
   await page.getByRole('button', { name: 'Reset cache' }).click();
@@ -293,8 +300,16 @@ async function distributionFlow(page) {
   await screenshot(page, 'distribution-caching');
   log('Reset the cache');
 
-  await openTab(page, 'Origin', page.getByRole('heading', { name: 'Current origin' }));
-  await openTab(page, 'Custom domains', page.getByRole('heading', { name: 'Custom domains' }));
+  await openTab(page, 'Networking', page.getByRole('heading', { name: 'IPv6 networking' }));
+  await page.getByRole('checkbox', { name: 'IPv6 networking' }).click();
+  await expectFlash(page, `Turned off IPv6 networking for ${distributionName}.`);
+  await openTab(page, 'Security', page.getByRole('table', { name: 'WAF rule groups' }));
+  await page.getByRole('checkbox', { name: 'Core rule set' }).click();
+  await expectFlash(page, `Turned on Core rule set for ${distributionName}.`);
+  await screenshot(page, 'distribution-security');
+  log('Turned off IPv6 networking and turned on a WAF rule group');
+
+  await bucketOriginFlow(page);
   await openTab(page, 'Change plan', page.getByRole('button', { name: 'Change plan' }));
 
   await openTab(page, 'General', page.getByRole('button', { name: 'Disable distribution' }));
@@ -308,6 +323,14 @@ async function distributionFlow(page) {
   await page.getByRole('button', { name: 'Disable distribution' }).waitFor();
   log('Disabled and enabled the distribution');
 
+  await openTab(page, 'Domains', page.getByRole('heading', { name: 'Custom domains' }));
+  await page.getByRole('button', { name: 'Detach web address' }).click();
+  await confirmInDialog(page, 'Detach web address', 'Detach');
+  await expectFlash(page, 'Detaching ');
+  await page.getByRole('button', { name: 'Attach web address' }).waitFor();
+  await screenshot(page, 'distribution-domains');
+  log('Detached the web address');
+
   await openTab(page, 'Delete', page.getByRole('button', { name: 'Delete distribution' }));
   await page.getByRole('button', { name: 'Delete distribution' }).click();
   await confirmInDialog(page, `Delete distribution ${distributionName}?`, 'Delete');
@@ -316,9 +339,55 @@ async function distributionFlow(page) {
   log('Deleted the distribution');
 }
 
+async function bucketOriginFlow(page) {
+  await openTab(page, 'Origin', page.getByRole('heading', { name: 'Current origin' }));
+  await page.getByRole('radio', { name: 'Bucket' }).check();
+  await chooseOption(page, /^Origin Origin/, new RegExp(`^${bucketName}`));
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `now uses ${bucketName} as its origin.`);
+  await page.getByRole('checkbox', { name: /^Enable private origin access/ }).click();
+  await expectFlash(page, `Turned on private origin access for ${distributionName}.`);
+  await page.getByRole('button', { name: 'Add custom error response' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add custom error response' });
+  await dialog.getByRole('radio', { name: /^Custom error response/ }).check();
+  await chooseOption(page, /^HTTP error code/, '404');
+  await dialog.getByRole('textbox', { name: 'Response path' }).fill('/404.html');
+  await chooseOption(page, /^HTTP response code/, '404');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, 'Saved the error response for 404.');
+  await page
+    .getByRole('table', { name: 'Custom error responses' })
+    .getByText('/404.html')
+    .waitFor();
+  await screenshot(page, 'distribution-hosting');
+  log('Moved the distribution to a bucket and added an error page');
+}
+
+async function webAddressFlow(page) {
+  await openPage(
+    page,
+    `${BASE_URL}/lightsail/web-addresses`,
+    page.getByRole('heading', { level: 1, name: 'Lightsail web addresses' }),
+  );
+  await page.getByRole('button', { name: new RegExp(`^Actions for ${webAddressName}\\.`) }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('confirm');
+  await confirmInDialog(page, 'Delete web address', 'Delete web address');
+  await expectFlash(page, `Deleted the web address ${webAddressName}.`);
+  log('Deleted the web address');
+}
+
+async function deleteWebAddress() {
+  const address = `/lightsail/web-addresses/${encodeURIComponent(webAddressName)}`;
+  await api('POST', `${address}/detach`, {}).catch(() => {});
+  await api('DELETE', address);
+}
+
 async function cleanUp() {
   const steps = [
+    deleteWebAddress,
     () => api('DELETE', `/lightsail/distributions/${encodeURIComponent(distributionName)}`),
+    () => api('DELETE', `/lightsail/buckets/${encodeURIComponent(bucketName)}?force=true`),
     () => api('DELETE', `/lightsail/load-balancers/${encodeURIComponent(loadBalancerName)}`),
     () => api('POST', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}/detach`),
     () => api('DELETE', `/lightsail/static-ips/${encodeURIComponent(staticIpName)}`),
@@ -339,6 +408,7 @@ async function main() {
   let page;
   try {
     await createTestInstance();
+    await api('POST', '/lightsail/buckets', { bucketName, bundleId: 'small_1_0' });
     page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
@@ -347,6 +417,7 @@ async function main() {
     await staticIpFlow(page);
     await loadBalancerFlow(page);
     await distributionFlow(page);
+    await webAddressFlow(page);
   } catch (error) {
     problems.push(`step failed: ${error instanceof Error ? error.message : String(error)}`);
     if (page) await screenshot(page, 'failure').catch(() => {});

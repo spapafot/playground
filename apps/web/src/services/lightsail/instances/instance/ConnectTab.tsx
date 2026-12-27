@@ -37,8 +37,11 @@ export function ConnectTab({ instance }: { instance: InstanceDetail }) {
   const access = useAccessDetails(instance.name);
   const ipAddress = access.data?.ipAddress ?? instance.publicIpAddress;
   const username = access.data?.username ?? instance.username;
+  const ipv6Address = access.data?.ipv6Addresses[0] ?? instance.ipv6Addresses[0] ?? null;
+  // An IPv6-only instance has no public IPv4 address
+  const sshAddress = ipAddress ?? ipv6Address;
   const command =
-    ipAddress && username ? `ssh -i ${keyFileName(instance)} ${username}@${ipAddress}` : null;
+    sshAddress && username ? `ssh -i ${keyFileName(instance)} ${username}@${sshAddress}` : null;
 
   return (
     <SpaceBetween size="l">
@@ -70,10 +73,7 @@ export function ConnectTab({ instance }: { instance: InstanceDetail }) {
               { label: 'Public IPv4 address', value: copyable('Public IPv4 address', ipAddress) },
               {
                 label: 'IPv6 address',
-                value: copyable(
-                  'IPv6 address',
-                  access.data?.ipv6Addresses[0] ?? instance.ipv6Addresses[0] ?? null,
-                ),
+                value: copyable('IPv6 address', ipv6Address),
               },
               { label: 'User name', value: copyable('User name', username) },
               {

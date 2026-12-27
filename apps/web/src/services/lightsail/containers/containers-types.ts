@@ -126,6 +126,12 @@ export interface CreateContainerServiceInput {
   deployment?: DeploymentInput;
 }
 
+/** One custom domain and the attached certificate that serves it. */
+export interface DomainAssignment {
+  certificateName: string;
+  domainName: string;
+}
+
 export interface UpdateContainerServiceInput {
   power?: ContainerPowerName;
   scale?: number;

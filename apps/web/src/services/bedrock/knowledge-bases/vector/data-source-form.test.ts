@@ -48,6 +48,7 @@ describe('validateDataSource', () => {
 describe('toVectorDataSourceInput', () => {
   it('should leave out everything that stays at the default', () => {
     expect(toVectorDataSourceInput(draft())).toEqual({
+      type: 'S3',
       name: 'docs',
       s3Uri: 's3://lc-docs/',
       dataDeletionPolicy: 'DELETE',

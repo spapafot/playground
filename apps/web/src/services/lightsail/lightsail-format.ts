@@ -1,7 +1,7 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../config';
-import type { LightsailLocation, LightsailTag } from './lightsail-types';
+import type { CertificateSummary, LightsailLocation, LightsailTag } from './lightsail-types';
 
 const MB_PER_GB = 1024;
 const GB_PER_TB = 1024;
@@ -25,6 +25,14 @@ export function formatPrice(price: number): string {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   })}`;
+}
+
+/** Every domain that a certificate is valid for, its own first. */
+export function certificateDomainNames({
+  domainName,
+  subjectAlternativeNames,
+}: Pick<CertificateSummary, 'domainName' | 'subjectAlternativeNames'>): string[] {
+  return [...new Set([...(domainName ? [domainName] : []), ...subjectAlternativeNames])];
 }
 
 /** Memory as the plan tiles show it: "512 MB", "1 GB", "16 GB". */
@@ -123,9 +131,26 @@ const IN_PROGRESS_STATES = new Set([
   'shutting-down',
   // A container service deployment between DEPLOYING and ACTIVE
   'activating',
+  'attaching',
+  'detaching',
+  'transferring',
 ]);
-const STOPPED_STATES = new Set(['stopped', 'disabled', 'inactive', 'detached', 'never synced']);
-const ERROR_STATES = new Set(['error', 'failed', 'failed validation', 'revoked', 'expired']);
+const STOPPED_STATES = new Set([
+  'stopped',
+  'disabled',
+  'inactive',
+  'detached',
+  'unattached',
+  'never synced',
+]);
+const ERROR_STATES = new Set([
+  'error',
+  'failed',
+  'create failed',
+  'failed validation',
+  'revoked',
+  'expired',
+]);
 
 /** The status icon for a state, matched case-insensitively. */
 export function stateIndicatorType(state: string | null | undefined): StatusIndicatorProps.Type {

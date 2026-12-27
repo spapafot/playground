@@ -4,14 +4,12 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import Tiles from '@cloudscape-design/components/tiles';
 
 import { TagsEditor } from '../../../../components/TagsEditor';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
 import { knowledgeBaseNameConstraint, MAX_DESCRIPTION_LENGTH } from '../knowledge-bases-format';
+import { DataSourceTypeField } from './DataSourceTypeField';
 import { type DetailsErrors, type VectorKnowledgeBaseValues, withName } from './vector-kb-form';
-
-const S3_TYPE = 'S3';
 
 interface DetailsStepProps {
   values: VectorKnowledgeBaseValues;
@@ -72,30 +70,11 @@ export function DetailsStep({ values, errors, onChange }: DetailsStepProps) {
           onChange={(role) => onChange({ role })}
         />
       </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="Select the data source type that you want to configure in the next step. You may add additional data sources once your Knowledge Base is created."
-          >
-            Choose data source type
-          </Header>
-        }
-      >
-        <Tiles
-          columns={3}
-          ariaLabel="Choose data source type"
-          value={S3_TYPE}
-          items={[
-            {
-              value: S3_TYPE,
-              label: 'Amazon S3',
-              description:
-                'Object storage service that stores data as objects within general purpose buckets. Add up to 5 buckets as data sources.',
-            },
-          ]}
-        />
-      </Container>
+      <DataSourceTypeField
+        value={values.dataSource.type}
+        description="Select the data source type that you want to configure in the next step. You may add additional data sources once your Knowledge Base is created."
+        onChange={(type) => onChange({ dataSource: { ...values.dataSource, type } })}
+      />
       <Container
         header={
           <Header

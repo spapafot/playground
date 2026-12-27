@@ -15,7 +15,6 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { ResourceTags } from '../../components/ResourceTags';
-import { isBuildRunning } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
 import {
   policyKeys,
@@ -27,8 +26,10 @@ import {
 import type { Policy } from '../safeguards-types';
 import { BuildWorkflowsTable } from './BuildWorkflowsTable';
 import { DeletePolicyModal } from './DeletePolicyModal';
+import { policyBuildsOf, useUnbuiltDefinition } from './policy-builds';
 import { PolicyDefinitionSection } from './PolicyDefinitionSection';
 import { PolicyVersionsTable } from './PolicyVersionsTable';
+import { UnbuiltDefinitionAlert } from './UnbuiltDefinitionAlert';
 import { isMissingResource } from '../../bedrock-errors';
 
 function PolicyOverview({ policy }: { policy: Policy }) {
@@ -85,7 +86,8 @@ export function PolicyDetailsPage() {
   const { data: policy, error, isPending, refetch } = usePolicy(policyId);
   const builds = useBuildWorkflows(policyId);
   const [isDeleting, setIsDeleting] = useState(false);
-  const isBuilding = (builds.data ?? []).some((workflow) => isBuildRunning(workflow.status));
+  const isBuilding = policyBuildsOf(builds.data ?? []).running !== undefined;
+  const unbuilt = useUnbuiltDefinition(policyId, builds.data);
   const wasBuilding = useRef(false);
 
   // A finished build can change the definition and its hash
@@ -116,6 +118,13 @@ export function PolicyDetailsPage() {
     if (isPending || !policy) return <LoadingState text="Loading policy" />;
     return (
       <SpaceBetween size="l">
+        {unbuilt && (
+          <UnbuiltDefinitionAlert
+            policyId={policy.id}
+            unbuilt={unbuilt}
+            isBuildRunning={isBuilding}
+          />
+        )}
         <PolicyOverview policy={policy} />
         <BuildWorkflowsTable policyId={policy.id} builds={builds} />
         <PolicyDefinitionSection policy={policy} />

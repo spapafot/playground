@@ -10,15 +10,25 @@ import type {
   CreateTlsCertificateInput,
   DistributionCacheReset,
   DistributionSummary,
+  IpAddressTypeChange,
   LoadBalancerAttributesInput,
   LoadBalancerSummary,
   LoadBalancerTlsCertificate,
   LoadBalancerTlsPolicy,
+  PrivateOriginAccessChange,
+  SaveErrorResponseInput,
+  SaveWafRuleGroupInput,
   UpdateDistributionInput,
 } from './networking-types';
 
 const TRANSITIONAL_LOAD_BALANCER_STATES = new Set(['provisioning']);
 const TRANSITIONAL_DISTRIBUTION_STATUSES = new Set(['InProgress']);
+const TRANSITIONAL_WEB_ADDRESS_STATES = new Set([
+  'Creating',
+  'Attaching',
+  'Detaching',
+  'Transferring',
+]);
 const TRANSITIONAL_CERTIFICATE_STATUSES = new Set(['PENDING_VALIDATION']);
 const TRANSITIONAL_CACHE_RESET_STATUSES = new Set(['InProgress']);
 
@@ -37,6 +47,13 @@ export function isLoadBalancerTransitional(state: string): boolean {
 /** True while a change deploys (the emulator settles it in about half a second). */
 export function isDistributionTransitional(status: string): boolean {
   return TRANSITIONAL_DISTRIBUTION_STATUSES.has(status);
+}
+
+function isDistributionChanging({ status, webAddress }: DistributionSummary): boolean {
+  return (
+    isDistributionTransitional(status) ||
+    TRANSITIONAL_WEB_ADDRESS_STATES.has(webAddress?.state ?? '')
+  );
 }
 
 /** Pass enabled false while the static IP is being deleted, so its page does not refetch a 404. */
@@ -150,6 +167,16 @@ export function useUpdateLoadBalancerAttributes(): UseMutationResult<
   return useLightsailMutation(networkingApi.updateAttributes, [lightsailQueryKeys.loadBalancers]);
 }
 
+export function useSetLoadBalancerIpAddressType(): UseMutationResult<
+  void,
+  ApiError,
+  IpAddressTypeChange
+> {
+  return useLightsailMutation(networkingApi.setLoadBalancerIpAddressType, [
+    lightsailQueryKeys.loadBalancers,
+  ]);
+}
+
 export function useCreateTlsCertificate(): UseMutationResult<
   LoadBalancerTlsCertificate,
   ApiError,
@@ -185,7 +212,7 @@ export function useDistributions(): UseQueryResult<DistributionSummary[], ApiErr
     queryKey: lightsailQueryKeys.distributions,
     queryFn: networkingApi.listDistributions,
     refetchInterval: pollWhile((distributions: DistributionSummary[]) =>
-      distributions.some((distribution) => isDistributionTransitional(distribution.status)),
+      distributions.some(isDistributionChanging),
     ),
   });
 }
@@ -199,9 +226,7 @@ export function useDistribution(
     queryKey: lightsailQueryKeys.distribution(name),
     queryFn: () => networkingApi.getDistribution(name),
     enabled,
-    refetchInterval: pollWhile((distribution: DistributionSummary) =>
-      isDistributionTransitional(distribution.status),
-    ),
+    refetchInterval: pollWhile(isDistributionChanging),
   });
 }
 
@@ -225,7 +250,7 @@ export function useCreateDistribution(): UseMutationResult<
 > {
   return useLightsailMutation(
     networkingApi.createDistribution,
-    [lightsailQueryKeys.distributions],
+    [lightsailQueryKeys.distributions, lightsailQueryKeys.webAddresses],
     {
       changesCount: true,
     },
@@ -238,6 +263,60 @@ export function useUpdateDistribution(): UseMutationResult<
   { name: string; update: UpdateDistributionInput }
 > {
   return useLightsailMutation(networkingApi.updateDistribution, [lightsailQueryKeys.distributions]);
+}
+
+export function useSetPrivateOriginAccess(): UseMutationResult<
+  void,
+  ApiError,
+  PrivateOriginAccessChange
+> {
+  return useLightsailMutation(networkingApi.setPrivateOriginAccess, [
+    lightsailQueryKeys.distributions,
+  ]);
+}
+
+export function useSaveErrorResponse(): UseMutationResult<void, ApiError, SaveErrorResponseInput> {
+  return useLightsailMutation(networkingApi.saveErrorResponse, [lightsailQueryKeys.distributions]);
+}
+
+export function useDeleteErrorResponse(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; errorCode: number }
+> {
+  return useLightsailMutation(networkingApi.deleteErrorResponse, [
+    lightsailQueryKeys.distributions,
+  ]);
+}
+
+export function useSetWafEnabled(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; isEnabled: boolean }
+> {
+  return useLightsailMutation(networkingApi.setWafEnabled, [lightsailQueryKeys.distributions]);
+}
+
+export function useSaveWafRuleGroup(): UseMutationResult<void, ApiError, SaveWafRuleGroupInput> {
+  return useLightsailMutation(networkingApi.saveWafRuleGroup, [lightsailQueryKeys.distributions]);
+}
+
+export function useDeleteWafRuleGroup(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; ruleGroup: string }
+> {
+  return useLightsailMutation(networkingApi.deleteWafRuleGroup, [lightsailQueryKeys.distributions]);
+}
+
+export function useSetDistributionIpAddressType(): UseMutationResult<
+  void,
+  ApiError,
+  IpAddressTypeChange
+> {
+  return useLightsailMutation(networkingApi.setDistributionIpAddressType, [
+    lightsailQueryKeys.distributions,
+  ]);
 }
 
 export function useUpdateDistributionBundle(): UseMutationResult<

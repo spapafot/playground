@@ -1,5 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Form from '@cloudscape-design/components/form';
@@ -23,6 +24,8 @@ import { resourceNameError } from '../../instances/create/create-instance-model'
 import { lightsailPaths } from '../../lightsail-paths';
 import { useDistributionPlans, useRegion } from '../../lightsail-queries';
 import type { DistributionPlan } from '../../lightsail-types';
+import { newWebAddressName } from '../../web-addresses/web-address-rules';
+import { WebAddressNameField } from '../../web-addresses/WebAddressNameField';
 import {
   CACHING_PRESETS,
   type CachingDraft,
@@ -45,6 +48,8 @@ import {
   formatDistributionTransfer,
 } from '../networking-format';
 import { useCreateDistribution, useDistributions } from '../networking-queries';
+import type { IpAddressType } from '../networking-types';
+import { offersWaf } from '../waf-rule-groups';
 import { CachingFields } from './CachingFields';
 import { OriginFields } from './OriginFields';
 import { useSubmitOnce } from '../../components/use-submit-once';
@@ -54,8 +59,6 @@ const ORIGIN_TITLE = 'Choose your origin';
 const CACHING_TITLE = 'Choose your caching preset';
 const PLAN_TITLE = 'Choose your distribution plan';
 const DEFAULT_PRESET: CachingPresetId = 'cache-everything';
-
-type IpAddressType = 'dualstack' | 'ipv4';
 
 function sortedPlans(plans: readonly DistributionPlan[]): DistributionPlan[] {
   return plans.filter((plan) => plan.isActive).sort((first, second) => first.price - second.price);
@@ -80,6 +83,9 @@ export function CreateDistributionPage() {
   const [selectedBundleId, setSelectedBundleId] = useState<string | null>(null);
   const [ipAddressType, setIpAddressType] = useState<IpAddressType>('dualstack');
   const [editedName, setEditedName] = useState<string | null>(null);
+  const [isWafWanted, setWafWanted] = useState(false);
+  const [hasWebAddress, setHasWebAddress] = useState(false);
+  const [typedWebAddress, setTypedWebAddress] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [isSubmitted, setSubmitted] = useState(false);
 
@@ -95,6 +101,7 @@ export function CreateDistributionPage() {
       : null);
   const originError = originDraftError(origin);
   const cachingErrors = cachingDraftErrors(caching);
+  const webAddress = newWebAddressName(typedWebAddress);
   const tagErrors = validateTags(tags);
 
   function choosePreset(id: CachingPresetId): void {
@@ -110,6 +117,7 @@ export function CreateDistributionPage() {
       originError ||
       !bundleId ||
       hasCachingErrors(cachingErrors) ||
+      (hasWebAddress && webAddress.error) ||
       tagErrors.some(Boolean)
     ) {
       return;
@@ -121,6 +129,8 @@ export function CreateDistributionPage() {
         ...toCachingInput(caching),
         bundleId,
         ipAddressType,
+        isWafEnabled: (isWafWanted && offersWaf(bundleId)) || undefined,
+        webAddressName: hasWebAddress ? webAddress.name : undefined,
         tags: toTagInputs(tags),
       },
       {
@@ -159,7 +169,7 @@ export function CreateDistributionPage() {
               <Header
                 variant="h2"
                 info={<InfoLink topic={ORIGIN_TITLE} />}
-                description="The origin holds the content the distribution caches and serves: an instance, a bucket or a load balancer."
+                description="The origin holds the content the distribution caches and serves: an instance, a bucket, a load balancer or a container service."
               >
                 {ORIGIN_TITLE}
               </Header>
@@ -224,6 +234,20 @@ export function CreateDistributionPage() {
               }))}
             />
           </Container>
+          <Container header={<Header variant="h2">Security controls</Header>}>
+            <Checkbox
+              checked={isWafWanted && offersWaf(bundleId)}
+              disabled={!offersWaf(bundleId)}
+              onChange={({ detail }) => setWafWanted(detail.checked)}
+              description={
+                offersWaf(bundleId)
+                  ? 'Web Application Firewall (WAF) starts without a rule group. Turn them on in the Security tab of the distribution.'
+                  : 'The smallest distribution plan does not include Web Application Firewall (WAF).'
+              }
+            >
+              Enable WAF
+            </Checkbox>
+          </Container>
           <Container header={<Header variant="h2">IP address type</Header>}>
             <RadioGroup
               value={ipAddressType}
@@ -242,6 +266,24 @@ export function CreateDistributionPage() {
                 },
               ]}
             />
+          </Container>
+          <Container header={<Header variant="h2">Add-ons</Header>}>
+            <SpaceBetween size="m">
+              <Checkbox
+                checked={hasWebAddress}
+                onChange={({ detail }) => setHasWebAddress(detail.checked)}
+                description="A new name under amazonlightsail.com that leads to the distribution over HTTPS. You can also attach one later."
+              >
+                Add a web address
+              </Checkbox>
+              {hasWebAddress && (
+                <WebAddressNameField
+                  value={typedWebAddress}
+                  onChange={setTypedWebAddress}
+                  showError={isSubmitted}
+                />
+              )}
+            </SpaceBetween>
           </Container>
           <Container
             header={

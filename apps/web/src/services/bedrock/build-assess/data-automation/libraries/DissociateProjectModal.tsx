@@ -17,7 +17,7 @@ export function DissociateProjectModal({
   library,
   onDismiss,
 }: DissociateProjectModalProps) {
-  const { stored, hasChanged, isSaving, failure, save } = useProjectLibrary({
+  const { stored, hasChanged, isSaving, isClickPaused, failure, save } = useProjectLibrary({
     projectArn: project.arn,
     openedWith: library,
     failureHeader: 'Failed to dissociate project',
@@ -29,6 +29,7 @@ export function DissociateProjectModal({
       header="Dissociate project"
       saveLabel={stored ? 'Dissociate project' : 'Close'}
       saving={isSaving}
+      saveDisabled={isClickPaused}
       error={failure}
       onSave={() =>
         save(null, `Library ${stored?.name ?? ''} dissociated from project ${project.name}.`)

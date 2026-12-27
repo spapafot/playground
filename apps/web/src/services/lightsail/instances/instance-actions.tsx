@@ -16,7 +16,7 @@ const ACTION_TEXTS: Record<InstanceAction, { done: string; failed: string }> = {
 
 /** What deleting an instance does, for the confirmation and the Delete tab. */
 export const DELETE_INSTANCE_DESCRIPTION =
-  'Deleting an instance removes it permanently. Its attached disks and static IP are detached and kept, and so are its manual snapshots.';
+  'Deleting an instance removes it permanently. Its attached disks and static IP are detached and kept. Its automatic snapshots are deleted, its manual snapshots are kept.';
 
 /** Starts, stops or reboots an instance and reports the result as a flash message. */
 export function useRunInstanceAction(): {

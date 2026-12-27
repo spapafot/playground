@@ -15,19 +15,24 @@ import { useRegion } from '../../lightsail-queries';
 import {
   isOriginChanged,
   originDraftError,
+  originIpAddressTypeOption,
   reapplyOrigin,
   toOriginInput,
   toOriginValues,
 } from '../distribution-origin';
-import { formatOriginType, formatProtocolPolicy } from '../networking-format';
+import { describeOrigin, formatOriginType, formatProtocolPolicy } from '../networking-format';
 import { useUpdateDistribution } from '../networking-queries';
 import type { DistributionOrigin, DistributionSummary } from '../networking-types';
+import { HostingSettings } from './HostingSettings';
 import { OriginFields } from './OriginFields';
 
 function originHref(origin: DistributionOrigin): string | null {
   if (origin.resourceType === 'Instance') return lightsailPaths.instance(origin.name);
   if (origin.resourceType === 'Bucket') return lightsailPaths.bucket(origin.name);
   if (origin.resourceType === 'LoadBalancer') return lightsailPaths.loadBalancer(origin.name);
+  if (origin.resourceType === 'ContainerService') {
+    return lightsailPaths.containerService(origin.name);
+  }
   return null;
 }
 
@@ -37,7 +42,10 @@ function OriginName({ origin }: { origin: DistributionOrigin | null }) {
   return href ? <RouterLink href={href}>{origin.name}</RouterLink> : <>{origin.name}</>;
 }
 
-/** "Origin" (built without a capture): the current origin and a form to point at another one. */
+/**
+ * "Origin" (built without a capture): the current origin, a form to point at another one, and the
+ * hosting settings of a bucket origin.
+ */
 export function OriginTab({ distribution }: { distribution: DistributionSummary }) {
   const region = useRegion();
   const update = useUpdateDistribution();
@@ -88,6 +96,13 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
               label: 'Origin protocol policy',
               value: formatProtocolPolicy(origin?.protocolPolicy ?? null),
             },
+            {
+              label: 'Origin IP address type',
+              value:
+                origin?.resourceType === 'Instance'
+                  ? originIpAddressTypeOption(origin.ipAddressType)?.label
+                  : EMPTY_VALUE,
+            },
             { label: 'Origin public DNS', value: distribution.originPublicDns ?? EMPTY_VALUE },
           ]}
         />
@@ -96,7 +111,7 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
         header={
           <Header
             variant="h2"
-            description="Point the distribution at another instance, bucket or load balancer. The change deploys again."
+            description="Point the distribution at another instance, bucket, load balancer or container service. The change deploys again."
             actions={
               <Button
                 variant="primary"
@@ -121,12 +136,13 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
           {form.hasConflict && (
             <ChangedElsewhereAlert setting="The origin">
               {origin
-                ? `Saving again replaces ${origin.name ?? EMPTY_VALUE} (${formatOriginType(origin.resourceType)}, ${formatProtocolPolicy(origin.protocolPolicy)}).`
+                ? `Saving again replaces ${origin.name} (${describeOrigin(origin)}).`
                 : 'The distribution has no origin now.'}
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>
       </Container>
+      <HostingSettings distribution={distribution} />
     </SpaceBetween>
   );
 }
