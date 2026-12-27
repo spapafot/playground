@@ -60,12 +60,12 @@ A dialog:
 
 ## Left out
 
-| Console item                        | Why                                                                                   |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| Compare variants                    | Bedrock stores one variant; the replies to compare would all be the emulator's notice |
-| Reasoning, prompt caching           | No model runs in the emulator                                                         |
-| Configure tools                     | Tools of a prompt are shown and kept                                                  |
-| Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept                |
+| Console item                        | Why                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Compare variants                    | Not supported: the emulator runs no model, so every variant would get the same reply |
+| Reasoning, prompt caching           | No model runs in the emulator                                                        |
+| Configure tools                     | Tools of a prompt are shown and kept                                                 |
+| Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept               |
 
 ## Emulator behaviour
 
