@@ -3,7 +3,7 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -11,6 +11,7 @@ import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { FormWizard } from '../../../components/FormWizard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -89,7 +90,7 @@ function EditPolicyWizard({ policy }: { policy: PolicyDetail }) {
   }
 
   return (
-    <Wizard
+    <FormWizard
       activeStepIndex={activeStepIndex}
       i18nStrings={POLICY_WIZARD_I18N}
       submitButtonText="Save changes"

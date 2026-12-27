@@ -1,8 +1,9 @@
 import Link from '@cloudscape-design/components/link';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { useFormFlash } from '../../../shell/use-form-flash';
 import { usePasswordPolicy } from '../account-settings/account-settings-queries';
 import { iamPaths } from '../iam-paths';
@@ -183,7 +184,7 @@ export function CreateUserPage() {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={I18N_STRINGS}
