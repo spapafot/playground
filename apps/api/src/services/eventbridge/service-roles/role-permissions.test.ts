@@ -67,6 +67,22 @@ describe('rolePermissions', () => {
     ]);
   });
 
+  it('should let an ECS target run every revision of a task definition named without one', () => {
+    const familyArn = TASK_DEFINITION_ARN.replace(/:\d+$/, '');
+
+    const statements = rolePermissions({
+      ...NO_USAGE,
+      targetArns: [`arn:aws:ecs:${REGION}:${ACCOUNT_ID}:cluster/main`],
+      taskDefinitionArns: [familyArn],
+    });
+
+    expect(statements[0]).toEqual({
+      Effect: 'Allow',
+      Action: ['ecs:RunTask'],
+      Resource: [familyArn, `${familyArn}:*`],
+    });
+  });
+
   it('should give no permission for an ARN it does not know', () => {
     expect(
       rolePermissions({

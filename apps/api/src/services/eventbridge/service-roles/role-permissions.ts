@@ -2,6 +2,7 @@ import type { PermissionStatement } from '../../shared/service-role.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 
 const AWS_SDK_PREFIX = 'arn:aws:scheduler:::aws-sdk:';
+const TASK_DEFINITION_REVISION_PATTERN = /:task-definition\/[^:]+:/;
 
 export interface RoleUsage {
   /** What the role sends to: rule, schedule and pipe targets, and dead-letter queues. */
@@ -77,11 +78,19 @@ function targetStatement(arn: string): PermissionStatement | null {
   return actions ? allow(actions, arn) : null;
 }
 
+/**
+ * An ARN without a revision means the latest one. ECS checks the permission on the revision that it
+ * runs, so the role gets every revision of the family.
+ */
+function taskDefinitionResources(arn: string): string[] {
+  return TASK_DEFINITION_REVISION_PATTERN.test(arn) ? [arn] : [arn, `${arn}:*`];
+}
+
 /** Like the console's role for ECS: run the task definition, and hand its roles to ECS only. */
 function taskStatements(taskDefinitionArns: string[]): PermissionStatement[] {
   if (taskDefinitionArns.length === 0) return [];
   return [
-    allow(['ecs:RunTask'], taskDefinitionArns),
+    allow(['ecs:RunTask'], taskDefinitionArns.flatMap(taskDefinitionResources)),
     {
       ...allow(['iam:PassRole'], '*'),
       Condition: { StringLike: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
