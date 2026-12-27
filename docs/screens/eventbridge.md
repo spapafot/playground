@@ -381,6 +381,8 @@ Built without a capture. Modals, not pages.
 
 Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playground uses returned 501.
 
+- **Descriptions (release 1.0.1407):** the description of an archive, a replay, a connection, an API destination and a pipe can't hold a line break ("Member must satisfy regular expression pattern: .*"), so their forms refuse one. The description of a bus, a rule, a schedule, a registry and a schema can.
+
 - **Lambda targets (probed 2026-12-08 on 1.0.1111):** PutEvents reaches a Lambda target only when the function's resource-based policy allows `events.amazonaws.com` with `AWS:SourceArn` set to the rule ARN. Without that statement nothing is delivered and nothing reports an error. With it, the function runs about 300 ms after `PutEvents`, on the default bus and on custom buses alike. The function's output reaches its log group `/aws/lambda/<name>` only when its execution role allows `logs:CreateLogGroup`, `logs:CreateLogStream` and `logs:PutLogEvents`.
 - `AddPermission` statement IDs must match `[a-zA-Z0-9-_]+` (no dots, colons or slashes) and be at most 100 characters; a second statement with the same ID fails with `ResourceConflictException`.
 - `ListEventBuses` always lists "default"; it has no `CreationTime`, `Description` or `Policy`. Custom buses carry `CreationTime` and `LastModifiedTime`.
@@ -400,9 +402,9 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - A target with a role is reached as that role, so the role needs the permission. For SQS, SNS, Lambda and log groups either the role or the resource policy can allow it, and an explicit deny wins.
   - Constant input, input paths and input transformers work, with the reserved names `<aws.events.event>`, `<aws.events.event.json>`, `<aws.events.rule-arn>`, `<aws.events.rule-name>` and `<aws.events.event.ingestion-time>`.
   - An event that can't be delivered reaches the dead-letter queue only when the queue's policy allows `events.amazonaws.com`. The message attributes are ERROR_CODE, ERROR_MESSAGE, RULE_ARN and TARGET_ARN.
+  - ECS checks `ecs:RunTask` on the revision that it runs. A target can name a task definition without a revision (the latest one), so a role that Playground creates then allows every revision of the family; the ARN without a revision alone is not enough since release 1.0.1407.
   - A Glue workflow starts only when it has a trigger of the type EVENT. Without one the error is NO_RESOURCE.
 - `PutTargets`: a FIFO queue without `SqsParameters.MessageGroupId` and a bus target without `RoleArn` are rejected; Lambda ARNs are accepted without the function existing. `ListTargetsByRule` pages with `NextToken`. The number of path parameters is not compared with the `*` parts of the path.
-  - ECS checks `ecs:RunTask` on the revision that it runs. A target can name a task definition without a revision (the latest one), so a role that Playground creates then allows every revision of the family; the ARN without a revision alone is not enough since release 1.0.1407.
 - Delivery: events reach SQS and SNS targets only when the queue or topic policy allows `events.amazonaws.com` (an `aws:SourceArn` condition is honoured). Disabled rules and non-matching events deliver nothing. Bus-to-bus forwarding works with a role that does not exist.
 - `PutEvents`: a malformed or non-object detail gives `MalformedDetail`, an "aws." source gives `NotAuthorizedForSourceException`, more than 10 entries is a `ValidationException`. An entry for a bus that does not exist still gets an event ID.
 - `TestEventPattern` needs the full envelope (`version` is optional); an invalid `time` gives "Parameter Event is not valid. Reason: Invalid time."; the account is not compared.
@@ -414,12 +416,12 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
   - A connection's KMS key is not checked for permissions; an unknown alias gives `ValidationException`. Private APIs (`InvocationConnectivityParameters`) are accepted only with OAuth.
   - `UpdateApiDestination` keeps a rate limit that is left out and refuses 0. A destination created without one reports 300.
   - A rule delivers to an API destination even without a role. Pipes accept an API destination target but never call it.
-- **Pipes.** Pipes run with SQS, Kinesis and DynamoDB stream sources, and deliver to SQS, SNS, Lambda, Step Functions, Kinesis and event buses. Targets of other types (API Gateway, API destinations, ECS, Firehose, CloudWatch Logs) are accepted and the pipe says `RUNNING`, but they are never called, so the wizard doesn't offer them. Only Lambda functions and express state machines work as an enrichment; what they return replaces the batch.
+- **Pipes.** Pipes run with SQS, Kinesis and DynamoDB stream sources, and deliver to SQS, SNS, Lambda, Step Functions, Kinesis and event buses. Since release 1.0.1407 they also deliver to CloudWatch Logs log groups and submit Batch jobs; the wizard has no form for these two. Targets of other types (API Gateway, API destinations, ECS, Firehose) are accepted and the pipe says `RUNNING`, but they are never called, so the wizard doesn't offer them. Only Lambda functions and express state machines work as an enrichment; what they return replaces the batch.
   - Without an input template the target receives the whole source record as JSON, not only its body.
   - A pipe whose source doesn't exist becomes `CREATE_FAILED` with a reason. A role that lacks a permission delivers nothing and reports nothing.
   - A batch size over the target's limit (10 for queues and event buses) gives `ValidationException`. A second start or stop during a change gives `ConflictException`.
   - `UpdatePipe` keeps every setting that is left out, so Playground sends empty values to clear them. "Split batch on error" can't be turned off again.
-  - Logs reach only a CloudWatch log group that exists and that the role may write to. S3 and Firehose log destinations receive nothing.
+  - Logs reach only a CloudWatch log group that exists and that the role may write to. An S3 log destination gets one gzipped object per execution under `<prefix>/AWSLogs/<account>/PipesLogs/<region>/<pipe>/` since release 1.0.1407. A Firehose log destination receives nothing.
 - `DeleteScheduleGroup` puts the group in `DELETING` and removes its schedules shortly after.
 - **Schema registry.** The `aws.events` registry holds the schemas of AWS events (about 1,800, in pages of 100). Its schemas have no ARN, and every write to it answers `ForbiddenException` "Registry aws.events is an AWS-managed registry".
   - `DeleteRegistry` on a registry that holds schemas gives `ConflictException` "The registry you tried to delete is not empty."
@@ -442,7 +444,7 @@ Probed on 2026-11-14 against emulator v1.0.364. No EventBridge operation Playgro
 - Cross-account targets, and the target types the emulator never calls (such as Batch, Redshift and SageMaker). AppSync, Run Command and OpsItem targets are kept when a rule that has them is edited.
 - Event bus log delivery to S3 and Firehose.
 - "CloudFormation Template" export, the "New" / "Updated" badges, and next-trigger-date previews for schedules.
-- Pipes: Amazon MQ, Amazon MSK and self-managed Kafka sources, the target types the emulator never calls, and S3 and Firehose log destinations.
+- Pipes: Amazon MQ, Amazon MSK and self-managed Kafka sources, CloudWatch Logs and Batch targets, the target types the emulator never calls, and S3 and Firehose log destinations.
 - Scheduler: the target parameters of a Step Functions execution name, SageMaker pipelines and the ECS placement, capacity provider and tag settings. A schedule that has them keeps them when it is edited.
 
 ## Captures still needed

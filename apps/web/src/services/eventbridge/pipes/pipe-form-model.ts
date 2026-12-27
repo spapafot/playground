@@ -16,6 +16,7 @@ import {
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { formatRoleChoice } from '../service-roles/format-role-choice';
 import type { RoleUsage } from '../service-roles/resolve-role';
+import { singleLineDescriptionError } from '../single-line-description';
 import { keepStoredTarget } from '../targets/keep-stored-target';
 import {
   buildPipeSource,
@@ -46,7 +47,6 @@ import type { PipeDetail, PipeEdit, PipeInput } from './pipe-types';
 import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
-const MAX_DESCRIPTION_LENGTH = 512;
 const DEFAULT_LOG_GROUP_PREFIX = '/aws/vendedlogs/pipes/';
 export const PIPE_ROLE_NAME_PREFIX = 'Amazon_EventBridge_Pipe';
 export const PIPE_NAME_CONSTRAINT =
@@ -171,9 +171,8 @@ export function pipeLogGroupName(values: PipeFormValues): string | undefined {
 export function validatePipeName({ name, description }: PipeFormValues): PipeNameErrors {
   const errors: PipeNameErrors = {};
   if (!NAME_PATTERN.test(name.trim())) errors.name = `Enter a pipe name. ${PIPE_NAME_CONSTRAINT}`;
-  if (description.trim().length > MAX_DESCRIPTION_LENGTH) {
-    errors.description = `Use up to ${MAX_DESCRIPTION_LENGTH} characters.`;
-  }
+  const descriptionError = singleLineDescriptionError(description);
+  if (descriptionError) errors.description = descriptionError;
   return errors;
 }
 

@@ -159,6 +159,25 @@ describe('archives', () => {
     expect(getRequestBodies(fetchMock, 'POST', ARCHIVES_API_PATH)).toEqual([]);
   });
 
+  it('should refuse a description with a line break', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockArchivesApi();
+    renderApp(eventbridgePaths.createArchive('orders'));
+    await user.type(await screen.findByPlaceholderText('Enter archive name'), 'orders-archive');
+    await user.type(
+      screen.getByRole('textbox', { name: 'Description - optional' }),
+      'first{Enter}second',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create archive' }));
+
+    // Assert
+    expect(await screen.findByText("The description can't have line breaks.")).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', ARCHIVES_API_PATH)).toEqual([]);
+  });
+
   it('should clear the settings the user turns off when an archive is edited', async () => {
     // Arrange
     const user = userEvent.setup();

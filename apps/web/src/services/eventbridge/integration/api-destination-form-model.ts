@@ -1,5 +1,6 @@
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { resourceNameFromArn } from '../eventbridge-format';
+import { singleLineDescriptionError } from '../single-line-description';
 import {
   buildCreateConnectionInput,
   type ConnectionFormErrors,
@@ -17,7 +18,6 @@ import type {
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const HTTPS_URL = /^https:\/\/\S+$/;
-const MAX_DESCRIPTION_LENGTH = 512;
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_RATE_LIMIT_PER_SECOND = 300;
 /**
@@ -136,10 +136,7 @@ export function validateApiDestinationForm(
   const endpoint = values.endpoint.trim();
   return {
     name: isEdit || NAME_PATTERN.test(values.name) ? undefined : API_DESTINATION_NAME_CONSTRAINT,
-    description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
-        ? `Use up to ${MAX_DESCRIPTION_LENGTH} characters.`
-        : undefined,
+    description: singleLineDescriptionError(values.description),
     endpoint:
       HTTPS_URL.test(endpoint) && endpoint.length <= MAX_ENDPOINT_LENGTH
         ? undefined
