@@ -65,7 +65,7 @@ export function ErrorResponseModal({
   const saveResponse = useSaveErrorResponse();
   const { notify } = useNotifications();
   const draftErrors = isEditing
-    ? errorsOfChanges(errorResponseErrors(draft), draft, form.opened, {
+    ? errorsOfChanges(errorResponseErrors(draft), draft, form.firstOpened, {
         responsePagePath: ['type', 'responsePagePath'],
         responseCode: ['type', 'responseCode'],
       })
