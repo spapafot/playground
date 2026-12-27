@@ -14,10 +14,11 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useHealth } from '../../../api/queries';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { LocationSection } from '../components/LocationSection';
 import { lightsailPaths } from '../lightsail-paths';
 import { useContainerPowers, useRegion } from '../lightsail-queries';
@@ -49,8 +50,7 @@ const DEFAULT_EMULATOR_ENDPOINT = 'https://127.0.0.1:9297';
  */
 export function CreateContainerServicePage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-container-service');
   const powers = useContainerPowers();
   const region = useRegion();
   const health = useHealth();
@@ -88,11 +88,11 @@ export function CreateContainerServicePage() {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Created the container service ${serviceName}.` });
+          flash.reportSuccess(`Created the container service ${serviceName}.`);
           navigate(lightsailPaths.containerService(serviceName));
         },
         onError: (error) =>
-          reportError(error, `Failed to create the container service ${serviceName}`),
+          flash.reportFailure(error, `Failed to create the container service ${serviceName}`),
       },
     );
   }
@@ -112,9 +112,11 @@ export function CreateContainerServicePage() {
     return (
       <Form
         actions={
-          <Button variant="primary" loading={createService.isPending} onClick={submit}>
-            Create container service
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createService.isPending} onClick={submit}>
+              Create container service
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

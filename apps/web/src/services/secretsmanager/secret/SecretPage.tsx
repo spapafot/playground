@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -55,9 +56,11 @@ function ScheduledForDeletionAlert({ secret }: { secret: SecretDetail }) {
     <Alert
       type="warning"
       action={
-        <Button loading={restore.isPending} onClick={cancelDeletion}>
-          Cancel deletion
-        </Button>
+        <DoubleClickGuard>
+          <Button loading={restore.isPending} onClick={cancelDeletion}>
+            Cancel deletion
+          </Button>
+        </DoubleClickGuard>
       }
     >
       This secret is scheduled for deletion. It was marked for deletion on{' '}

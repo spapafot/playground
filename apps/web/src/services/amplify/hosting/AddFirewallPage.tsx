@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { isChangedSinceOpened } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { errorsOfChanges } from '../../../utils/edited-form';
 import { amplifyPaths } from '../amplify-paths';
 import {
@@ -253,9 +254,11 @@ function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewa
           {!isNew && (
             <Button onClick={() => void navigate(amplifyPaths.firewall(appId))}>Cancel</Button>
           )}
-          <Button variation="primary" isLoading={save.isPending} onClick={submit}>
-            {isNew ? 'Add firewall' : 'Save'}
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={save.isPending} onClick={submit}>
+              {isNew ? 'Add firewall' : 'Save'}
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { useState } from 'react';
 
 import { isChangedSinceOpened } from '../../../api/client';
 import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
@@ -122,9 +123,11 @@ export function ResourcePermissionsContainer({
             <Button onClick={() => setEdit(null)} disabled={saving}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => void save(edit)} loading={saving}>
-              Save
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" onClick={() => void save(edit)} loading={saving}>
+                Save
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         ) : (
           <SpaceBetween direction="horizontal" size="xs">

@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications } from '../../../../shell/notifications';
 import { resourceNameError } from '../create/create-instance-model';
 import { useCreateKeyPair, useImportKeyPair } from '../instances-queries';
@@ -65,9 +66,11 @@ function ModalFrame({
               <Button variant="link" formAction="none" onClick={onDismiss}>
                 Cancel
               </Button>
-              <Button variant="primary" loading={isSubmitting}>
-                {submitText}
-              </Button>
+              <DoubleClickGuard>
+                <Button variant="primary" loading={isSubmitting}>
+                  {submitText}
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >

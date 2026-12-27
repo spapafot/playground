@@ -14,12 +14,13 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../utils/tags';
 import { toTagInputs } from '../components/lightsail-tags';
 import { LightsailTagsField, OLDER_FORM_TAGS_DESCRIPTION } from '../components/LightsailTagsField';
@@ -95,8 +96,7 @@ interface CreateDiskFormProps {
 
 function CreateDiskForm({ snapshot, existingNames }: CreateDiskFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-disk-form');
   const createDisk = useCreateDisk();
   const submitOnce = useSubmitOnce(createDisk);
   const minimumGb = Math.max(snapshot?.sizeInGb ?? MIN_DISK_SIZE_GB, MIN_DISK_SIZE_GB);
@@ -135,10 +135,10 @@ function CreateDiskForm({ snapshot, existingNames }: CreateDiskFormProps) {
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Created the disk ${trimmed}.` });
+          flash.reportSuccess(`Created the disk ${trimmed}.`);
           navigate(lightsailPaths.storage);
         },
-        onError: (error) => reportError(error, `Failed to create disk ${trimmed}`),
+        onError: (error) => flash.reportFailure(error, `Failed to create disk ${trimmed}`),
       },
     );
   }
@@ -146,14 +146,16 @@ function CreateDiskForm({ snapshot, existingNames }: CreateDiskFormProps) {
   return (
     <Form
       actions={
-        <Button
-          variant="primary"
-          disabled={isSnapshotPending}
-          loading={createDisk.isPending}
-          onClick={submit}
-        >
-          Create disk
-        </Button>
+        <DoubleClickGuard>
+          <Button
+            variant="primary"
+            disabled={isSnapshotPending}
+            loading={createDisk.isPending}
+            onClick={submit}
+          >
+            Create disk
+          </Button>
+        </DoubleClickGuard>
       }
     >
       <SpaceBetween size="l">

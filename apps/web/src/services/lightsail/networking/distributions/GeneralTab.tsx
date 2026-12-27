@@ -6,6 +6,7 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
@@ -48,15 +49,11 @@ export function GeneralTab({ distribution }: { distribution: DistributionSummary
           variant="h2"
           description="A disabled distribution keeps its settings but serves no content."
           actions={
-            distribution.isEnabled ? (
-              <Button disabled={isBusy} onClick={() => setEnabled(false)}>
-                Disable distribution
+            <DoubleClickGuard>
+              <Button disabled={isBusy} onClick={() => setEnabled(!distribution.isEnabled)}>
+                {distribution.isEnabled ? 'Disable distribution' : 'Enable distribution'}
               </Button>
-            ) : (
-              <Button disabled={isBusy} onClick={() => setEnabled(true)}>
-                Enable distribution
-              </Button>
-            )
+            </DoubleClickGuard>
           }
         >
           General

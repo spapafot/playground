@@ -12,6 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { formatDateTime } from '../../../../utils/format';
@@ -89,14 +90,16 @@ function UploadModal({ bucketName, prefix, onDismiss }: UploadModalProps) {
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              disabled={files.length === 0}
-              loading={upload.isPending}
-              onClick={confirm}
-            >
-              Upload
-            </Button>
+            <DoubleClickGuard>
+              <Button
+                variant="primary"
+                disabled={files.length === 0}
+                loading={upload.isPending}
+                onClick={confirm}
+              >
+                Upload
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -167,9 +170,11 @@ function CreateFolderModal({ bucketName, prefix, onDismiss }: CreateFolderModalP
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={createFolder.isPending} onClick={confirm}>
-              Create folder
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={createFolder.isPending} onClick={confirm}>
+                Create folder
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
@@ -228,9 +233,11 @@ function DeleteObjectsModal({ bucketName, rows, onDismiss, onDeleted }: DeleteOb
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteObjects.isPending} onClick={confirm}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteObjects.isPending} onClick={confirm}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

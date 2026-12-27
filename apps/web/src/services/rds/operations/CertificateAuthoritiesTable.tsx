@@ -6,6 +6,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
@@ -133,21 +134,25 @@ export function CertificateAuthoritiesTable({ query }: CertificateAuthoritiesTab
           counter={`(${certificates?.length ?? 0})`}
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                disabled={!hasOverride}
-                loading={removeOverride.isPending}
-                onClick={restoreSystemDefault}
-              >
-                Remove override
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!selected || selected.isDefaultForNewLaunches}
-                loading={setDefault.isPending}
-                onClick={() => selected && makeDefault(selected)}
-              >
-                Set as default
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  disabled={!hasOverride}
+                  loading={removeOverride.isPending}
+                  onClick={restoreSystemDefault}
+                >
+                  Remove override
+                </Button>
+              </DoubleClickGuard>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={!selected || selected.isDefaultForNewLaunches}
+                  loading={setDefault.isPending}
+                  onClick={() => selected && makeDefault(selected)}
+                >
+                  Set as default
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >

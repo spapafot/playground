@@ -6,6 +6,7 @@ import Toggle from '@cloudscape-design/components/toggle';
 import type { ReactNode } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { IpAddressTypeChange } from '../networking/networking-types';
 
@@ -60,16 +61,18 @@ export function Ipv6NetworkingContainer({
       }
     >
       <SpaceBetween size="m">
-        <Toggle
-          checked={isOn}
-          disabled={isIpv6Only || setIpAddressType.isPending}
-          description={
-            isIpv6Only ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.` : undefined
-          }
-          onChange={({ detail }) => change(detail.checked)}
-        >
-          IPv6 networking
-        </Toggle>
+        <DoubleClickGuard>
+          <Toggle
+            checked={isOn}
+            disabled={isIpv6Only || setIpAddressType.isPending}
+            description={
+              isIpv6Only ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.` : undefined
+            }
+            onChange={({ detail }) => change(detail.checked)}
+          >
+            IPv6 networking
+          </Toggle>
+        </DoubleClickGuard>
         {children}
       </SpaceBetween>
     </Container>

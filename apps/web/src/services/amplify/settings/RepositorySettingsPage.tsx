@@ -2,6 +2,7 @@ import { Alert, Button, Divider, TextField } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { amplifyPaths } from '../amplify-paths';
 import type { AmplifyApp } from '../amplify-types';
 import { AppPage, useAppIdParam, type AppPageContentProps } from '../hosting/AppPage';
@@ -93,9 +94,11 @@ function RepositoryForm({ app, repository }: { app: AmplifyApp; repository: stri
           <Button onClick={() => void navigate(amplifyPaths.generalSettings(app.appId))}>
             Cancel
           </Button>
-          <Button variation="primary" isLoading={update.isPending} onClick={save}>
-            Save
-          </Button>
+          <DoubleClickGuard>
+            <Button variation="primary" isLoading={update.isPending} onClick={save}>
+              Save
+            </Button>
+          </DoubleClickGuard>
         </div>
       </div>
     </>

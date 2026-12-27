@@ -197,14 +197,18 @@ describe('CreateDistributionPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toHaveLength(0);
   });
 
-  it('should show the emulator message when the create fails', async () => {
+  it('should show the emulator message when the create fails, until a later try works', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isOriginMissing = true;
     mockCreateForm({
-      [`POST ${DISTRIBUTIONS_API}`]: {
-        status: 404,
-        body: errorBody('NotFoundException', 'The origin does not exist: lc-ls-web-1'),
-      },
+      [`POST ${DISTRIBUTIONS_API}`]: () =>
+        isOriginMissing
+          ? {
+              status: 404,
+              body: errorBody('NotFoundException', 'The origin does not exist: lc-ls-web-1'),
+            }
+          : { status: 201, body: { distribution: testDistribution({ name: 'Distribution-1' }) } },
     });
     renderApp('/lightsail/networking/distributions/create');
     await screen.findByRole('heading', { level: 2, name: /Choose your origin/ });
@@ -215,6 +219,14 @@ describe('CreateDistributionPage', () => {
 
     // Assert
     expect(await screen.findByText('The origin does not exist: lc-ls-web-1')).toBeInTheDocument();
+
+    // Act
+    isOriginMissing = false;
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    // Assert
+    expect(await screen.findByText('Created the distribution Distribution-1.')).toBeInTheDocument();
+    expect(screen.queryByText('The origin does not exist: lc-ls-web-1')).not.toBeInTheDocument();
   });
 });
 
@@ -528,7 +540,7 @@ describe('DistributionPage', () => {
 
     // Act
     await user.click(await screen.findByRole('option', { name: 'mysite.amazonlightsail.com' }));
-    await user.click(screen.getByRole('button', { name: 'Attach web address' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Attach web address' }));
 
     // Assert
     expect(
@@ -541,17 +553,13 @@ describe('DistributionPage', () => {
 
   describe('with a web address', () => {
     const webAddress = { name: 'mysite', state: 'Attached', errorDetails: null };
-    const routes = pageRoutes(testDistribution({ webAddress }), {
-      [WEB_ADDRESSES_API]: {
-        body: {
-          webAddresses: [
-            testWebAddress({
-              state: 'ATTACHED',
-              attachedResource: { arn: 'arn:cdn', name: DISTRIBUTION_NAME },
-            }),
-          ],
-        },
-      },
+    const withWebAddress = testDistribution({ webAddress });
+    const attachedWebAddress = testWebAddress({
+      state: 'ATTACHED',
+      attachedResource: { arn: 'arn:cdn', name: DISTRIBUTION_NAME },
+    });
+    const routes = pageRoutes(withWebAddress, {
+      [WEB_ADDRESSES_API]: { body: { webAddresses: [attachedWebAddress] } },
       [`POST ${webAddressApi('mysite', '/detach')}`]: { status: 204 },
     });
 
@@ -577,6 +585,40 @@ describe('DistributionPage', () => {
       expect(getRequestBodies(fetchMock, 'POST', webAddressApi('mysite', '/detach'))).toEqual([
         { loaded: { resourceArn: 'arn:cdn' } },
       ]);
+    });
+
+    it('should say in the dialog that it was detached elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDetached = false;
+      const detachApi = webAddressApi('mysite', '/detach');
+      mockApi({
+        ...routes,
+        [distributionApi()]: () => ({
+          body: { distribution: isDetached ? testDistribution() : withWebAddress },
+        }),
+        [WEB_ADDRESSES_API]: () => ({
+          body: { webAddresses: [isDetached ? testWebAddress() : attachedWebAddress] },
+        }),
+        [`POST ${detachApi}`]: () => {
+          isDetached = true;
+          return { status: 409, body: errorBody('ChangedSinceOpened', 'It changed.') };
+        },
+      });
+      renderApp(`${PAGE}?tab=domains`);
+      const detachButton = await screen.findByRole('button', { name: 'Detach web address' });
+      await waitFor(() => expect(detachButton).toBeEnabled());
+
+      // Act
+      await user.click(detachButton);
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Detach' }));
+
+      // Assert
+      const text = await within(dialog).findByText(/^Nothing was detached\./);
+      expect(text).toHaveTextContent('It is not attached to a distribution now.');
+      expect(await screen.findByRole('button', { name: 'Attach web address' })).toBeVisible();
+      expect(dialog).toBeVisible();
     });
 
     it('should not offer to delete the distribution', async () => {

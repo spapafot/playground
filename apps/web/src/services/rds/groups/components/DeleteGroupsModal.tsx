@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { ApiError } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 
 interface DeleteGroupsModalProps<Group> {
@@ -79,9 +80,11 @@ export function DeleteGroupsModal<Group>({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isDeleting} onClick={() => void confirmDelete()}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isDeleting} onClick={() => void confirmDelete()}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

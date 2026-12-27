@@ -8,6 +8,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -77,9 +78,11 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
             variant="h2"
             description="The distribution answers on these domains with the attached certificate. Point their DNS records at the default domain."
             actions={
-              <Button loading={detach.isPending} onClick={detachCertificate}>
-                Detach certificate
-              </Button>
+              <DoubleClickGuard>
+                <Button loading={detach.isPending} onClick={detachCertificate}>
+                  Detach certificate
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Custom domains
@@ -146,14 +149,16 @@ export function CustomDomainsContainer({ distribution }: { distribution: Distrib
               empty="No issued certificates"
             />
           </FormField>
-          <Button
-            variant="primary"
-            disabled={!certificateName}
-            loading={attach.isPending}
-            onClick={attachCertificate}
-          >
-            Attach
-          </Button>
+          <DoubleClickGuard>
+            <Button
+              variant="primary"
+              disabled={!certificateName}
+              loading={attach.isPending}
+              onClick={attachCertificate}
+            >
+              Attach
+            </Button>
+          </DoubleClickGuard>
         </SpaceBetween>
         <Box variant="small">
           Create certificates on the{' '}

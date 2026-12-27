@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { isChangedSinceOpened } from '../../../../api/client';
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { useDistributionPlans } from '../../lightsail-queries';
 import { formatDistributionPrice, formatDistributionTransfer } from '../networking-format';
 import { useUpdateDistributionBundle } from '../networking-queries';
@@ -44,8 +44,7 @@ function LostProtectionAlert({ lost }: { lost: WafOutsidePlan }) {
 export function ChangePlanTab({ distribution }: { distribution: DistributionSummary }) {
   const plans = useDistributionPlans();
   const update = useUpdateDistributionBundle();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-change-plan');
   const [selectedBundleId, setSelectedBundleId] = useState<string | null>(null);
   const bundleId = selectedBundleId ?? distribution.bundleId;
   const canChange = distribution.ableToUpdateBundle;
@@ -82,13 +81,13 @@ export function ChangePlanTab({ distribution }: { distribution: DistributionSumm
       },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Changed the plan of ${distribution.name}.` });
+          flash.reportSuccess(`Changed the plan of ${distribution.name}.`);
           setSelectedBundleId(null);
           setConflict(false);
         },
         onError: (error) => {
           if (isChangedSinceOpened(error)) setConflict(true);
-          else reportError(error, 'Failed to change the plan');
+          else flash.reportFailure(error, 'Failed to change the plan');
         },
       },
     );

@@ -10,10 +10,11 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { LightsailTagsField, OLDER_FORM_TAGS_DESCRIPTION } from '../components/LightsailTagsField';
 import { LocationSection } from '../components/LocationSection';
 import { lightsailPaths, SNAPSHOT_SEARCH_PARAM } from '../lightsail-paths';
@@ -44,8 +45,7 @@ export function CreateDatabasePage() {
   const [searchParams] = useSearchParams();
   const snapshotName = searchParams.get(SNAPSHOT_SEARCH_PARAM);
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-create-database');
   const blueprints = useDatabaseBlueprints();
   const bundles = useDatabaseBundles();
   const databases = useDatabases();
@@ -78,10 +78,10 @@ export function CreateDatabasePage() {
     const name = form.name.trim();
     submitOnce(toCreateDatabaseInput(form, snapshotName), {
       onSuccess: () => {
-        notify({ type: 'success', content: `Started creating database ${name}.` });
+        flash.reportSuccess(`Started creating database ${name}.`);
         navigate(lightsailPaths.databases);
       },
-      onError: (error) => reportError(error, `Failed to create database ${name}`),
+      onError: (error) => flash.reportFailure(error, `Failed to create database ${name}`),
     });
   }
 
@@ -115,9 +115,11 @@ export function CreateDatabasePage() {
     return (
       <Form
         actions={
-          <Button variant="primary" loading={createDatabase.isPending} onClick={submit}>
-            Create database
-          </Button>
+          <DoubleClickGuard>
+            <Button variant="primary" loading={createDatabase.isPending} onClick={submit}>
+              Create database
+            </Button>
+          </DoubleClickGuard>
         }
       >
         <SpaceBetween size="l">

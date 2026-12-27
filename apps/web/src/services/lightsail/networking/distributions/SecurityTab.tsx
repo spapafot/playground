@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import { dialogFailure } from '../../../../components/dialog-failure';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -210,15 +211,17 @@ function RuleGroups({
           cell: (group) => {
             const blocker = isOn(group) ? null : ruleGroupBlocker(group, bundleId);
             return (
-              <Toggle
-                checked={isOn(group)}
-                disabled={isSaving || blocker !== null || outsidePlan !== null}
-                description={blocker ?? undefined}
-                ariaLabel={group.label}
-                onChange={({ detail }) => changeStatus(group, detail.checked)}
-              >
-                {isOn(group) ? 'On' : 'Off'}
-              </Toggle>
+              <DoubleClickGuard>
+                <Toggle
+                  checked={isOn(group)}
+                  disabled={isSaving || blocker !== null || outsidePlan !== null}
+                  description={blocker ?? undefined}
+                  ariaLabel={group.label}
+                  onChange={({ detail }) => changeStatus(group, detail.checked)}
+                >
+                  {isOn(group) ? 'On' : 'Off'}
+                </Toggle>
+              </DoubleClickGuard>
             );
           },
         },
@@ -271,15 +274,17 @@ export function SecurityTab({ distribution }: { distribution: DistributionSummar
   const action = waf.isEnabled ? (
     <Button onClick={() => setDialog({ action: 'disable-waf' })}>Disable WAF</Button>
   ) : (
-    <Button
-      variant="primary"
-      loading={setEnabled.isPending}
-      disabled={!offersWaf(bundleId)}
-      disabledReason="The smallest distribution plan does not include WAF. Change the plan first."
-      onClick={enable}
-    >
-      Enable WAF
-    </Button>
+    <DoubleClickGuard>
+      <Button
+        variant="primary"
+        loading={setEnabled.isPending}
+        disabled={!offersWaf(bundleId)}
+        disabledReason="The smallest distribution plan does not include WAF. Change the plan first."
+        onClick={enable}
+      >
+        Enable WAF
+      </Button>
+    </DoubleClickGuard>
   );
 
   return (

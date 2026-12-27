@@ -7,6 +7,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { passwordConstraint, passwordError, type DatabaseEngine } from './databases-format';
 import { useUpdateDatabase } from './databases-queries';
@@ -65,9 +66,11 @@ export function ChangePasswordModal({ databaseName, engine, onClose }: ChangePas
             <Button variant="link" onClick={onClose}>
               Cancel
             </Button>
-            <Button variant="primary" loading={updateDatabase.isPending} onClick={save}>
-              Change password
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={updateDatabase.isPending} onClick={save}>
+                Change password
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

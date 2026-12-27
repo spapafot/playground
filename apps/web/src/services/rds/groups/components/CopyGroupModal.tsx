@@ -6,6 +6,7 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { descriptionError, groupIdentifierError } from '../groups-format';
 import type { CopyTarget } from '../groups-types';
 
@@ -53,9 +54,11 @@ export function CopyGroupModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={isCopying} onClick={() => submit()}>
-              Copy
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={isCopying} onClick={() => submit()}>
+                Copy
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

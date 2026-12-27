@@ -5,6 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 
 interface DeleteResourceTabProps {
   /** Lower-case resource type for the texts, for example "instance" or "load balancer". */
@@ -64,9 +65,11 @@ export function DeleteResourceTab({
               <Button variant="link" onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
-              <Button variant="primary" loading={isDeleting} onClick={onDelete}>
-                Delete
-              </Button>
+              <DoubleClickGuard>
+                <Button variant="primary" loading={isDeleting} onClick={onDelete}>
+                  Delete
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           </Box>
         }

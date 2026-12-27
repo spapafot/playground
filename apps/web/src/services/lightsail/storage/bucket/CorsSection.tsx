@@ -5,9 +5,10 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { JsonEditor } from '../../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { useStoredForm } from '../../components/use-stored-form';
 import { useUpdateBucket } from '../storage-queries';
 import type { BucketCorsRule, BucketDetail } from '../storage-types';
@@ -31,8 +32,7 @@ export function CorsSection({ bucket }: { bucket: BucketDetail }) {
   });
   const { values, change, isChanged } = form;
   const updateBucket = useUpdateBucket();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-cors-section');
   const { rules, errorText } = parseCorsRules(values.text);
 
   function save(): void {
@@ -44,11 +44,11 @@ export function CorsSection({ bucket }: { bucket: BucketDetail }) {
       {
         onSuccess: () => {
           form.markSaved(values);
-          notify({ type: 'success', content: `Saved the CORS rules of ${bucket.name}.` });
+          flash.reportSuccess(`Saved the CORS rules of ${bucket.name}.`);
         },
         onError: (error) => {
           if (!form.reloadAfter(error)) {
-            reportError(error, `Failed to save the CORS rules of ${bucket.name}`);
+            flash.reportFailure(error, `Failed to save the CORS rules of ${bucket.name}`);
           }
         },
       },
@@ -66,14 +66,16 @@ export function CorsSection({ bucket }: { bucket: BucketDetail }) {
               <Button disabled={!isChanged} onClick={() => change(form.opened)}>
                 Reset
               </Button>
-              <Button
-                variant="primary"
-                disabled={!isChanged || errorText !== null}
-                loading={updateBucket.isPending}
-                onClick={save}
-              >
-                Save CORS rules
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  variant="primary"
+                  disabled={!isChanged || errorText !== null}
+                  loading={updateBucket.isPending}
+                  onClick={save}
+                >
+                  Save CORS rules
+                </Button>
+              </DoubleClickGuard>
             </SpaceBetween>
           }
         >

@@ -10,7 +10,7 @@ import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAl
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useFormFlash } from '../../../../shell/use-form-flash';
 import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useRegion } from '../../lightsail-queries';
@@ -69,8 +69,7 @@ function PrivateAccessAlert({ bucketName, draft }: { bucketName: string; draft: 
 export function OriginTab({ distribution }: { distribution: DistributionSummary }) {
   const region = useRegion();
   const update = useUpdateDistribution();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('lightsail-origin');
   const form = useStoredForm(toOriginValues(distribution.origin), reapplyOrigin);
   const { values: draft } = form;
   const [isSubmitted, setSubmitted] = useState(false);
@@ -99,13 +98,12 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
         onSuccess: () => {
           setSubmitted(false);
           form.markSaved(draft);
-          notify({
-            type: 'success',
-            content: `The distribution ${distribution.name} now uses ${draft.name ?? ''} as its origin.`,
-          });
+          flash.reportSuccess(
+            `The distribution ${distribution.name} now uses ${draft.name ?? ''} as its origin.`,
+          );
         },
         onError: (error) => {
-          if (!form.reloadAfter(error)) reportError(error, 'Failed to change the origin');
+          if (!form.reloadAfter(error)) flash.reportFailure(error, 'Failed to change the origin');
         },
       },
     );
