@@ -372,6 +372,29 @@ describe('harness pages', () => {
       ]);
     });
 
+    it('should refuse a skill at its field when a new role cannot get permission for it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const harness = createHarness({ skills: [{ type: 'S3', uri: 's3://lc-skills/a*/' }] });
+      const fetchMock = mockApi({
+        ...FORM_ROUTES,
+        ...PICKER_ROUTES,
+        [API.harness]: { body: { harness } },
+      });
+      renderApp(`${DETAILS}/edit`);
+
+      // Act
+      await user.click(
+        await screen.findByRole('radio', { name: 'Create and use a new service role' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(screen.getByText(/^A new service role can't get permission/)).toBeVisible();
+      expect(screen.queryByText(/^The new service role gets permission/)).not.toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', TOOLS_API.serviceRoles)).toHaveLength(0);
+    });
+
     it('should let a new service role read a skill that was added elsewhere', async () => {
       // Arrange
       const user = userEvent.setup();
