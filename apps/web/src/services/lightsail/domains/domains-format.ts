@@ -41,7 +41,7 @@ export function matchCountText(count: number): string {
 
 /**
  * A DNS zone or certificate domain: at least two labels of lower-case letters, digits and
- * hyphens (the emulator refuses "*", so wildcard certificates are not offered).
+ * hyphens. The emulator issues certificates for "*.example.com" too, but AWS does not.
  */
 export function isDomainName(value: string): boolean {
   if (value.length === 0 || value.length > MAX_DOMAIN_NAME_LENGTH) return false;

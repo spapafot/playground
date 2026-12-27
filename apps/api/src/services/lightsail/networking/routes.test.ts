@@ -101,6 +101,16 @@ describe('Lightsail networking routes', () => {
           },
         },
       ],
+      [
+        'a certificate with a wildcard',
+        {
+          certificate: {
+            certificateName: 'lc-ls-net-cert',
+            domainName: 'example.com',
+            alternativeNames: ['*.example.com'],
+          },
+        },
+      ],
     ])('should refuse %s', async (_label, overrides) => {
       // Act
       const response = await callRoute(routes(), '/load-balancers', 'POST', {

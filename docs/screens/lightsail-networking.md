@@ -51,7 +51,7 @@ The networking area of the Lightsail console: the Networking page, static IPs, l
 
 Checks Playground makes that the emulator does not (400 `VALIDATION_ERROR`):
 
-- Load balancers: instance port 1 to 65535 (the emulator takes -1); the health check path starts with `/` and has no spaces (the emulator stores `ping`); cookie duration 1 to 604,800 s (the emulator checks too); certificate domains are DNS names (an optional `*.` first label), up to 9 unique alternative names.
+- Load balancers: instance port 1 to 65535 (the emulator takes -1); the health check path starts with `/` and has no spaces (the emulator stores `ping`); cookie duration 1 to 604,800 s (the emulator checks too); certificate domains are DNS names without a wildcard, which AWS and the emulator refuse, up to 9 unique alternative names.
 - Distributions: allowed methods `GET,HEAD`, `GET,HEAD,OPTIONS` or `GET,HEAD,OPTIONS,PUT,PATCH,POST,DELETE` (the emulator checks too) and cached methods `GET,HEAD` or `GET,HEAD,OPTIONS`; TTLs whole seconds from 0 (the emulator takes -5), minimum <= default <= maximum; forwarded headers from the SDK's HeaderEnum; override paths non-empty, without spaces, one behavior each; origin protocol policy `http-only` or `https-only`; IP address type `dualstack` or `ipv4`.
 
 ## Networking (built without a capture, with resources)
