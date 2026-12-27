@@ -1,9 +1,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { AutoSnapshot } from '../auto-snapshots/auto-snapshots-service.js';
 import type { InstanceSnapshotSummary } from './instance-snapshots-service.js';
 import type {
-  AutoSnapshot,
   FirewallRuleState,
   InstanceAccessInfo,
   InstanceDetail,
@@ -176,6 +176,60 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(response.status).toBe(400);
   });
 
+  it('should create an instance without a public IPv4 address on an IPv6-only plan', async () => {
+    // Arrange
+    const [name, refusedName] = [uniqueName(NAME_PREFIX), uniqueName(NAME_PREFIX)];
+    const plan = { availabilityZone: 'us-east-1a', bundleId: 'small_ipv6_3_0' };
+
+    // Act
+    await createInstance({ ...plan, instanceNames: [name], blueprintId: 'debian_12' });
+    const running = await waitForState(name, 'running');
+    const refused = await send('/instances', 'POST', {
+      ...plan,
+      instanceNames: [refusedName],
+      blueprintId: 'wordpress',
+    });
+
+    // Assert
+    expect(running).toMatchObject({ ipAddressType: 'ipv6', publicIpAddress: null });
+    expect(running.ipv6Addresses).toHaveLength(1);
+    expect(refused.status).toBe(400);
+  });
+
+  it('should turn IPv6 off and on, and change to IPv6-only and back', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    await createInstance({
+      instanceNames: [name],
+      availabilityZone: 'us-east-1a',
+      blueprintId: 'debian_12',
+      bundleId: 'nano_3_0',
+    });
+    await waitForState(name, 'running');
+    const change = async (ipAddressType: string, loaded: string) =>
+      (await send(`/instances/${name}/ip-address-type`, 'PUT', { ipAddressType, loaded })).status;
+    const readTypes = async () => {
+      const { ipAddressType, publicIpAddress, ipv6Addresses } = await getInstance(name);
+      return [ipAddressType, publicIpAddress !== null, ipv6Addresses.length > 0];
+    };
+
+    // Act
+    const statuses = [await change('ipv4', 'dualstack')];
+    const ipv4Only = await readTypes();
+    statuses.push(await change('ipv6', 'ipv4'));
+    const ipv6Only = await readTypes();
+    const outdated = await change('ipv4', 'dualstack');
+    statuses.push(await change('dualstack', 'ipv6'));
+    const dualStack = await readTypes();
+
+    // Assert
+    expect(statuses).toEqual([204, 204, 204]);
+    expect(outdated).toBe(409);
+    expect(ipv4Only).toEqual(['ipv4', true, false]);
+    expect(ipv6Only).toEqual(['ipv6', false, true]);
+    expect(dualStack).toEqual(['dualstack', true, true]);
+  });
+
   it('should replace the firewall, read access details and switch automatic snapshots', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
@@ -231,6 +285,11 @@ describeLive('Lightsail instances against the emulator', () => {
       snapshotTimeOfDay: '04:00',
     });
     const enabled = await getInstance(name);
+    const outdatedTimeResponse = await send(`/instances/${name}/auto-snapshot`, 'PUT', {
+      enabled: true,
+      snapshotTimeOfDay: '05:00',
+      loaded: { enabled: true, snapshotTimeOfDay: '03:00' },
+    });
     const { autoSnapshots } = await readJson<{ autoSnapshots: AutoSnapshot[] }>(
       `/instances/${name}/auto-snapshots`,
     );
@@ -256,6 +315,7 @@ describeLive('Lightsail instances against the emulator', () => {
     expect(accessDetails.ipAddress).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
     expect(JSON.stringify(accessDetails)).not.toContain('PRIVATE KEY');
     expect([enableResponse.status, disableResponse.status]).toEqual([204, 204]);
+    expect(outdatedTimeResponse.status).toBe(409);
     expect(enabled.addOns[0]).toMatchObject({ name: 'AutoSnapshot', snapshotTimeOfDay: '04:00' });
     expect(Array.isArray(autoSnapshots)).toBe(true);
     expect(disabled.addOns).toEqual([expect.objectContaining({ status: 'Disabled' })]);

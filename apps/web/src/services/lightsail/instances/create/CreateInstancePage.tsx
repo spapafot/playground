@@ -17,6 +17,8 @@ import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { type TagDraft, validateTags } from '../../../../utils/tags';
+import { NO_WINDOWS_AUTO_SNAPSHOTS } from '../../auto-snapshots/auto-snapshots-types';
+import { DEFAULT_SNAPSHOT_TIME, SnapshotTimeField } from '../../auto-snapshots/SnapshotTimeField';
 import { toTagInputs } from '../../components/lightsail-tags';
 import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { LocationSection } from '../../components/LocationSection';
@@ -29,16 +31,20 @@ import type { CreateInstancesInput } from '../instances-types';
 import { AdvancedSettings } from './AdvancedSettings';
 import {
   blueprintsOf,
-  cheapestAvailableBundleId,
+  bundlesFor,
   instanceNameError,
+  type InstancePlanType,
   MAX_INSTANCE_COUNT,
   MAX_LAUNCH_SCRIPT_LENGTH,
   parseInstanceCount,
   type PlatformId,
+  selectedBundleId,
   sizeOptions,
   type SizeSortId,
+  WINDOWS_PLATFORM,
 } from './create-instance-model';
 import { ImageSection, SnapshotImageSection } from './ImageSection';
+import { ipv6OnlyProblem, offeredPlanTypes } from './instance-plan-types';
 import { SizeSection } from './SizeSection';
 import { useSubmitOnce } from '../../components/use-submit-once';
 import { LightsailNotFound } from '../../components/LightsailNotFound';
@@ -56,7 +62,8 @@ function toCreateInput(fields: {
   keyPairName: string;
   launchScript: string | null;
   tags: TagDraft[];
-  automaticSnapshots: boolean;
+  /** The hour of the daily automatic snapshot, or null for none. */
+  snapshotTimeOfDay: string | null;
 }): CreateInstancesInput {
   return {
     instanceNames: fields.names,
@@ -68,7 +75,8 @@ function toCreateInput(fields: {
     ...(fields.keyPairName ? { keyPairName: fields.keyPairName } : {}),
     ...(fields.launchScript?.trim() ? { userData: fields.launchScript } : {}),
     tags: toTagInputs(fields.tags),
-    automaticSnapshots: fields.automaticSnapshots,
+    automaticSnapshots: fields.snapshotTimeOfDay !== null,
+    ...(fields.snapshotTimeOfDay ? { snapshotTimeOfDay: fields.snapshotTimeOfDay } : {}),
   };
 }
 
@@ -98,10 +106,15 @@ export function CreateInstancePage() {
   const [platform, setPlatform] = useState<PlatformId>('linux-apps');
   const [blueprintId, setBlueprintId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SizeSortId>('price');
+  const [planChoice, setPlanChoice] = useState<InstancePlanType>({
+    planType: 'general',
+    networkType: 'dualstack',
+  });
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [countText, setCountText] = useState('1');
   const [automaticSnapshots, setAutomaticSnapshots] = useState(false);
+  const [snapshotTimeOfDay, setSnapshotTimeOfDay] = useState(DEFAULT_SNAPSHOT_TIME);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [launchScript, setLaunchScript] = useState<string | null>(null);
   const [keyPairName, setKeyPairName] = useState('');
@@ -118,19 +131,33 @@ export function CreateInstancePage() {
     null;
   const blueprint = snapshotName ? snapshotBlueprint : pickedBlueprint;
 
+  const allBundles = bundles.data ?? [];
+  const isWindows = blueprint?.platform === WINDOWS_PLATFORM;
+  const platformBundles = bundlesFor(allBundles, blueprint?.platform ?? null);
+  const planTypes = offeredPlanTypes(platformBundles);
+  const planType = planTypes.some((offered) => offered.id === planChoice.planType)
+    ? planChoice.planType
+    : 'general';
+  const ipv6Problem = ipv6OnlyProblem(platformBundles, planType, blueprint);
+  // A choice that the image or the plan type rules out is kept, for when they change back
+  const plan: InstancePlanType = {
+    planType,
+    networkType: ipv6Problem ? 'dualstack' : planChoice.networkType,
+  };
   const options = sizeOptions(
-    bundles.data ?? [],
+    allBundles,
     {
       platform: blueprint?.platform ?? null,
       minPower: blueprint?.minPower ?? 0,
       minDiskSizeInGb: snapshot.data?.sizeInGb ?? null,
     },
+    plan,
     sortBy,
   );
-  const isBundleAvailable = options.some(
-    (option) => option.bundle.bundleId === bundleId && option.unavailableReason === null,
+  const effectiveBundleId = selectedBundleId(
+    options,
+    allBundles.find((bundle) => bundle.bundleId === bundleId),
   );
-  const effectiveBundleId = isBundleAvailable ? bundleId : cheapestAvailableBundleId(options);
   const effectiveZone = zone ?? region.data?.availabilityZones[0] ?? FALLBACK_ZONE;
   const effectiveName =
     name ?? defaultInstanceName(blueprint?.name ?? snapshot.data?.fromInstanceName ?? '');
@@ -170,7 +197,7 @@ export function CreateInstancePage() {
       keyPairName,
       launchScript,
       tags,
-      automaticSnapshots,
+      snapshotTimeOfDay: automaticSnapshots && !isWindows ? snapshotTimeOfDay : null,
     });
     submitOnce(input, {
       onSuccess: (created) => {
@@ -263,6 +290,10 @@ export function CreateInstancePage() {
             />
           )}
           <SizeSection
+            planTypes={planTypes}
+            plan={plan}
+            onPlanChange={(changes) => setPlanChoice({ ...planChoice, ...changes })}
+            ipv6OnlyProblem={ipv6Problem}
             options={options}
             sortBy={sortBy}
             onSortChange={setSortBy}
@@ -310,11 +341,16 @@ export function CreateInstancePage() {
                   {AUTOMATIC_SNAPSHOTS_TITLE}
                 </Header>
                 <Checkbox
-                  checked={automaticSnapshots}
+                  checked={automaticSnapshots && !isWindows}
+                  disabled={isWindows}
+                  description={isWindows ? NO_WINDOWS_AUTO_SNAPSHOTS : undefined}
                   onChange={({ detail }) => setAutomaticSnapshots(detail.checked)}
                 >
                   Enable Automatic Snapshots
                 </Checkbox>
+                {automaticSnapshots && !isWindows && (
+                  <SnapshotTimeField value={snapshotTimeOfDay} onChange={setSnapshotTimeOfDay} />
+                )}
               </SpaceBetween>
             </SpaceBetween>
           </Container>

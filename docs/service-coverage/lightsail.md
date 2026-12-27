@@ -22,15 +22,16 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | ----------------------------------------------- | ------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------------- |
 | Instances (empty state)                         | Page    | Built      | Works    | -                                                                                                             |
 | Instances with resources (cards, actions menu)  | Page    | Built      | Works    | Stop/Start, Reboot, Delete per card                                                                           |
-| Create an instance                              | Page    | Partial    | Works    | General purpose dual-stack sizes only, without the plan type and network type choices                         |
-| Create - automatic snapshot time                | Setting | Partial    | Works    | The checkbox only; the emulator picks 06:00 and the Snapshots tab changes it                                  |
+| Create an instance                              | Page    | Partial    | Works    | No compute-optimized plans: the emulator has no such sizes                                                    |
+| Create - automatic snapshot time                | Setting | Built      | Works    | -                                                                                                             |
 | Create from an instance snapshot (`?snapshot=`) | Page    | Built      | Works    | Reached from the instance's Snapshots tab and the Snapshots page                                              |
 | SSH keys                                        | Page    | Built      | Works    | Create (downloads the .pem), upload (pasted ssh-rsa text, no file picker), download default key, delete       |
 | Instance page - Connect                         | Tab     | Partial    | Partial  | "Connect using your own SSH client" details only; no browser SSH or RDP (the emulator runs no instance OS)    |
 | Instance page - Metrics                         | Tab     | Built      | Partial  | Charts and alarms; the emulator answers one zero datapoint per call                                           |
-| Instance page - Networking                      | Tab     | Built      | Works    | Static IP attach/detach, IPv4 and IPv6 firewall rules (PutInstancePublicPorts). Turning IPv6 off is not built |
+| Instance page - Networking                      | Tab     | Built      | Works    | Static IP attach/detach, IPv4 and IPv6 firewall rules (PutInstancePublicPorts), a switch for IPv6 (on or off) |
+| Change networking type                          | Page    | Built      | Works    | Dual-stack or IPv6-only; the emulator keeps the plan and its price, where AWS changes both                    |
 | Instance page - Storage                         | Tab     | Built      | Works    | Attach / detach additional disks; detach waits for the emulator to let go (about 0.5 s)                       |
-| Instance page - Snapshots                       | Tab     | Built      | Works    | Manual snapshots, automatic snapshots on/off with the time                                                    |
+| Instance page - Snapshots                       | Tab     | Built      | Works    | Manual snapshots; automatic snapshots on/off with the time, history, keep one, delete one                     |
 | Instance page - Tags, History, Delete           | Tab     | Built      | Works    | History from GetOperationsForResource                                                                         |
 
 ## Databases
@@ -58,7 +59,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Service page - Deployments            | Tab  | Built         | Partial  | Deploy and modify; versions. The public URL answers 501 (no container runtime), shown with a note                                                            |
 | Service page - Capacity, Tags, Delete | Tab  | Built         | Works    | -                                                                                                                                                            |
 | Service page - Logs, Images, Metrics  | Tab  | Not supported | Partial  | The emulator runs no containers, so there are no log events or metric data, and its image registry refuses the login of Lightsail, so no image can be pushed |
-| Service page - Custom domains         | Tab  | Missing       | Works    | Needs an issued certificate                                                                                                                                  |
+| Service page - Custom domains         | Tab  | Built         | Works    | Certificates and up to four domains. A distribution of the service does not add its default domain here, as AWS does                                         |
 
 ## Storage
 
@@ -70,10 +71,10 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Bucket page - Metrics                               | Tab     | Built      | Works    | BucketSizeBytes and NumberOfObjects                                                                                                                                   |
 | Bucket page - Permissions                           | Tab     | Partial    | Works    | Bucket access, instance access, access keys (max 2), cross-account access. Without individual object permissions: the emulator refuses to make a single object public |
 | Bucket page - Versioning, Change plan, Tags, Delete | Tab     | Built      | Works    | Change plan once per month, as the emulator enforces                                                                                                                  |
-| Bucket access logging, CORS                         | Setting | Missing    | Works    | -                                                                                                                                                                     |
+| Bucket access logging, CORS                         | Setting | Built      | Partial  | Stored, but the emulator writes no log files and applies no CORS rules. On AWS only the API and the CLI have both                                                     |
 | Create an additional storage disk                   | Page    | Built      | Works    | `?snapshot=` creates from a disk snapshot                                                                                                                             |
 | Disk page - Attach, Snapshots, Tags, Delete         | Tab     | Built      | Works    | Detach needs the instance stopped (emulator)                                                                                                                          |
-| Disk automatic snapshots                            | Tab     | Missing    | Works    | -                                                                                                                                                                     |
+| Disk automatic snapshots                            | Tab     | Built      | Works    | On/off with the time, history, keep one as a manual snapshot, delete. AWS has this in its API only, not in its console                                                |
 
 ## Networking
 

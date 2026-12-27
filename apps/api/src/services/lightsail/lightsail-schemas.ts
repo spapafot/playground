@@ -30,5 +30,20 @@ export const tagsInputSchema = z
     message: 'Tag keys must be unique',
   });
 
+/** Automatic snapshots run at a whole hour in UTC ("must be in HH:00 format"). */
+const SNAPSHOT_TIME_PATTERN = /^([01]\d|2[0-3]):00$/;
+
+export const snapshotTimeSchema = z
+  .string()
+  .regex(SNAPSHOT_TIME_PATTERN, 'Use a whole hour in UTC, for example 06:00');
+
+/** For a delete that takes the automatic snapshots along; without it Lightsail refuses. */
+export const deleteAddOnsQuerySchema = z.object({
+  forceDeleteAddOns: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+});
+
 /** The :name path segment every resource route uses; Hono decodes it. */
 export const nameParamSchema = z.object({ name: z.string().min(1) });

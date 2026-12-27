@@ -6,6 +6,7 @@ import type {
   BucketAccessKey,
   BucketMetrics,
   BucketObjectListing,
+  BucketDetail,
   BucketSummary,
   CreateBucketInput,
   CreateDiskInput,
@@ -28,8 +29,8 @@ export const storageApi = {
   listBuckets: async (): Promise<BucketSummary[]> =>
     (await request<{ buckets: BucketSummary[] }>('/lightsail/buckets')).buckets,
 
-  getBucket: async (name: string): Promise<BucketSummary> =>
-    (await request<{ bucket: BucketSummary }>(bucketPath(name))).bucket,
+  getBucket: async (name: string): Promise<BucketDetail> =>
+    (await request<{ bucket: BucketDetail }>(bucketPath(name))).bucket,
 
   createBucket: async (input: CreateBucketInput): Promise<BucketSummary> =>
     (
@@ -122,7 +123,8 @@ export const storageApi = {
       .disk,
 
   deleteDisk: async (name: string): Promise<void> => {
-    await request<void>(diskPath(name), { method: 'DELETE' });
+    // Without the flag, Lightsail refuses to delete a disk that has automatic snapshots on
+    await request<void>(`${diskPath(name)}?forceDeleteAddOns=true`, { method: 'DELETE' });
   },
 
   listDiskSnapshots: async (): Promise<DiskSnapshotSummary[]> =>

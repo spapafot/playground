@@ -6,9 +6,11 @@ import { containersApi } from './containers-api';
 import type {
   ContainerDeployment,
   ContainerServiceDetail,
+  ContainerServiceDomains,
   ContainerServiceSummary,
   CreateContainerServiceInput,
   CreateDeploymentInput,
+  DomainAssignment,
   UpdateContainerServiceInput,
 } from './containers-types';
 
@@ -84,6 +86,48 @@ export function useUpdateContainerService(): UseMutationResult<
   return useLightsailMutation(containersApi.updateContainerService, [
     lightsailQueryKeys.containerServices,
   ]);
+}
+
+function useCustomDomainsMutation<Variables>(
+  change: (variables: Variables) => Promise<void>,
+): UseMutationResult<void, ApiError, Variables> {
+  // The certificates count the resources that use them
+  return useLightsailMutation(change, [
+    lightsailQueryKeys.containerServices,
+    lightsailQueryKeys.certificates,
+  ]);
+}
+
+export function useAttachServiceCertificate(
+  serviceName: string,
+): UseMutationResult<void, ApiError, string> {
+  return useCustomDomainsMutation((certificateName: string) =>
+    containersApi.attachCertificate(serviceName, certificateName),
+  );
+}
+
+export function useDetachServiceCertificate(
+  serviceName: string,
+): UseMutationResult<void, ApiError, ContainerServiceDomains> {
+  return useCustomDomainsMutation((domains: ContainerServiceDomains) =>
+    containersApi.detachCertificate(serviceName, domains),
+  );
+}
+
+export function useAddServiceDomain(
+  serviceName: string,
+): UseMutationResult<void, ApiError, DomainAssignment> {
+  return useCustomDomainsMutation((assignment: DomainAssignment) =>
+    containersApi.addDomain(serviceName, assignment),
+  );
+}
+
+export function useRemoveServiceDomain(
+  serviceName: string,
+): UseMutationResult<void, ApiError, DomainAssignment> {
+  return useCustomDomainsMutation((assignment: DomainAssignment) =>
+    containersApi.removeDomain(serviceName, assignment),
+  );
 }
 
 export function useDeleteContainerService(): UseMutationResult<void, ApiError, string> {

@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { testBlueprints, testBundles } from '../lightsail-test-data';
 import {
   blueprintsOf,
-  cheapestAvailableBundleId,
+  type InstancePlanType,
   NOT_AVAILABLE_FOR_BLUEPRINT,
   NOT_AVAILABLE_FOR_SNAPSHOT,
   parseInstanceCount,
   platformOf,
+  selectedBundleId,
   sizeOptions,
 } from './create/create-instance-model';
+import { ipv6OnlyProblem } from './create/instance-plan-types';
 import {
   applicationOf,
   formatPorts,
@@ -77,6 +79,8 @@ describe('instance formatting', () => {
   });
 });
 
+const GENERAL_DUAL_STACK: InstancePlanType = { planType: 'general', networkType: 'dualstack' };
+
 describe('create instance sizes', () => {
   const windows = testBlueprints.find((blueprint) => blueprint.platform === 'WINDOWS');
 
@@ -91,30 +95,66 @@ describe('create instance sizes', () => {
 
   it('should offer only Windows sizes for Windows and disable those below its minimum power', () => {
     // Act
-    const options = sizeOptions(testBundles, { platform: 'WINDOWS', minPower: 500 }, 'price');
+    const options = sizeOptions(
+      testBundles,
+      { platform: 'WINDOWS', minPower: 500 },
+      GENERAL_DUAL_STACK,
+      'price',
+    );
 
     // Assert
     expect(options.map((option) => [option.bundle.bundleId, option.unavailableReason])).toEqual([
       ['nano_win_3_0', NOT_AVAILABLE_FOR_BLUEPRINT],
       ['micro_win_3_0', null],
     ]);
-    expect(cheapestAvailableBundleId(options)).toBe('micro_win_3_0');
+    expect(selectedBundleId(options, undefined)).toBe('micro_win_3_0');
   });
 
-  it('should leave out IPv6-only and memory-optimized bundles', () => {
-    // Arrange: emulator release 1.0.1111 lists both next to the dual-stack ones
-    const [nano] = testBundles;
-    const bundles = [
-      ...testBundles,
-      { ...nano!, bundleId: 'nano_ipv6_3_0', price: 3.5, publicIpv4AddressCount: 0 },
-      { ...nano!, bundleId: 'm_large_1_0', price: 74 },
-    ];
+  it('should offer the sizes of the chosen plan type and network type only', () => {
+    // Arrange
+    const linux = { platform: 'LINUX_UNIX', minPower: 0 };
+    const idsOf = (plan: InstancePlanType) =>
+      sizeOptions(testBundles, linux, plan, 'price').map((option) => option.bundle.bundleId);
 
-    // Act
-    const options = sizeOptions(bundles, { platform: 'LINUX_UNIX', minPower: 0 }, 'price');
+    // Act and Assert
+    expect(idsOf(GENERAL_DUAL_STACK)).toEqual(['nano_3_0', 'micro_3_0']);
+    expect(idsOf({ planType: 'general', networkType: 'ipv6' })).toEqual([
+      'nano_ipv6_3_0',
+      'micro_ipv6_3_0',
+    ]);
+    expect(idsOf({ planType: 'memory', networkType: 'dualstack' })).toEqual(['m_large_1_0']);
+  });
 
-    // Assert
-    expect(options.map((option) => option.bundle.bundleId)).toEqual(['nano_3_0', 'micro_3_0']);
+  it('should keep the size of the same name, or else take the cheapest', () => {
+    // Arrange
+    const options = sizeOptions(
+      testBundles,
+      { platform: 'LINUX_UNIX', minPower: 0 },
+      { planType: 'general', networkType: 'ipv6' },
+      'price',
+    );
+    const bundle = (id: string) => testBundles.find((candidate) => candidate.bundleId === id);
+
+    // Act and Assert
+    expect(selectedBundleId(options, bundle('micro_3_0'))).toBe('micro_ipv6_3_0');
+    expect(selectedBundleId(options, bundle('m_large_1_0'))).toBe('nano_ipv6_3_0');
+    expect(selectedBundleId(options, undefined)).toBe('nano_ipv6_3_0');
+    expect(selectedBundleId([], undefined)).toBeNull();
+  });
+
+  it('should say why an IPv6-only plan is not possible', () => {
+    // Arrange
+    const ubuntu = { name: 'Ubuntu', supportsIpv6Only: true };
+    const wordpress = { name: 'Wordpress', supportsIpv6Only: false };
+
+    // Act and Assert
+    expect(ipv6OnlyProblem(testBundles, 'general', ubuntu)).toBeNull();
+    expect(ipv6OnlyProblem(testBundles, 'general', wordpress)).toBe(
+      "Wordpress isn't compatible with an IPv6-only instance plan.",
+    );
+    expect(ipv6OnlyProblem(testBundles, 'memory', ubuntu)).toBe(
+      'Memory-optimized plans have no IPv6-only size.',
+    );
   });
 
   it('should disable sizes whose disk is smaller than the snapshot', () => {
@@ -122,6 +162,7 @@ describe('create instance sizes', () => {
     const options = sizeOptions(
       testBundles,
       { platform: 'LINUX_UNIX', minPower: 0, minDiskSizeInGb: 40 },
+      GENERAL_DUAL_STACK,
       'memory',
     );
 

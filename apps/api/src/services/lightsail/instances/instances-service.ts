@@ -1,14 +1,9 @@
 import {
-  type AddOn,
   type AddOnRequest,
-  type AutoSnapshotDetails,
   CreateInstancesCommand,
   CreateInstancesFromSnapshotCommand,
   DeleteInstanceCommand,
-  DisableAddOnCommand,
   type Disk,
-  EnableAddOnCommand,
-  GetAutoSnapshotsCommand,
   GetInstanceAccessDetailsCommand,
   GetInstanceCommand,
   GetInstancePortStatesCommand,
@@ -22,11 +17,17 @@ import {
   type PortInfo,
   PutInstancePublicPortsCommand,
   RebootInstanceCommand,
+  SetIpAddressTypeCommand,
   StartInstanceCommand,
   StopInstanceCommand,
 } from '@aws-sdk/client-lightsail';
 import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
-import { listBlueprints, listBundles } from '../catalog/catalog-service.js';
+import {
+  AUTO_SNAPSHOT_ADD_ON,
+  type LightsailAddOn,
+  toAddOn,
+} from '../auto-snapshots/auto-snapshots-service.js';
+import { type InstanceBundle, listBlueprints, listBundles } from '../catalog/catalog-service.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -38,11 +39,14 @@ import {
   toTags,
 } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
-import { planProblem, snapshotSizeProblem } from './instance-plan.js';
+import {
+  ipv6OnlyBlueprintProblem,
+  isIpv6Only,
+  planProblem,
+  snapshotSizeProblem,
+} from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
 import { LightsailRequestError } from './lightsail-request-error.js';
-
-const AUTO_SNAPSHOT_ADD_ON = 'AutoSnapshot';
 
 /** An instance as the list, the cards and the instance pickers show it. */
 export interface InstanceSummary {
@@ -88,14 +92,6 @@ export interface FirewallRuleState extends FirewallRule {
   state: string | null;
 }
 
-export interface InstanceAddOn {
-  name: string;
-  status: string | null;
-  /** The daily snapshot time in UTC, "HH:00". */
-  snapshotTimeOfDay: string | null;
-  nextSnapshotTimeOfDay: string | null;
-}
-
 /** The system disk or an attached block storage disk. */
 export interface InstanceDisk {
   name: string | null;
@@ -112,7 +108,7 @@ export interface InstanceDetail extends InstanceSummary {
   /** dualstack, ipv4 or ipv6. */
   ipAddressType: string | null;
   ports: FirewallRule[];
-  addOns: InstanceAddOn[];
+  addOns: LightsailAddOn[];
   monthlyTransferInGb: number | null;
   disks: InstanceDisk[];
 }
@@ -144,14 +140,6 @@ export interface InstanceOperation {
   errorDetails: string | null;
 }
 
-export interface AutoSnapshot {
-  date: string;
-  createdAt: string | null;
-  /** Success, Failed, InProgress, NotFound. */
-  status: string | null;
-  fromAttachedDisks: { path: string | null; sizeInGb: number | null }[];
-}
-
 export interface CreateInstancesInput {
   instanceNames: string[];
   availabilityZone: string;
@@ -166,11 +154,6 @@ export interface CreateInstancesInput {
   tags: LightsailTagInput[];
   automaticSnapshots: boolean;
   /** The daily time in UTC, "HH:00"; the emulator picks 06:00 when it is omitted. */
-  snapshotTimeOfDay?: string;
-}
-
-export interface AutoSnapshotSetting {
-  enabled: boolean;
   snapshotTimeOfDay?: string;
 }
 
@@ -197,15 +180,6 @@ export function toSdkPortInfo(rule: FirewallRule): PortInfo {
     cidrs: rule.cidrs,
     ipv6Cidrs: rule.ipv6Cidrs,
     cidrListAliases: rule.cidrListAliases.length > 0 ? rule.cidrListAliases : undefined,
-  };
-}
-
-function toInstanceAddOn(addOn: AddOn): InstanceAddOn {
-  return {
-    name: addOn.name ?? '',
-    status: addOn.status ?? null,
-    snapshotTimeOfDay: addOn.snapshotTimeOfDay ?? null,
-    nextSnapshotTimeOfDay: addOn.nextSnapshotTimeOfDay ?? null,
   };
 }
 
@@ -251,7 +225,7 @@ export function toInstanceDetail(instance: Instance, region: string): InstanceDe
     supportCode: instance.supportCode ?? null,
     ipAddressType: instance.ipAddressType ?? null,
     ports: (instance.networking?.ports ?? []).map(toFirewallRule),
-    addOns: (instance.addOns ?? []).map(toInstanceAddOn),
+    addOns: (instance.addOns ?? []).map(toAddOn),
     monthlyTransferInGb: instance.networking?.monthlyTransfer?.gbPerMonthAllocated ?? null,
     // The system disk first, then the attached disks by device path
     disks: disks.sort(
@@ -291,18 +265,6 @@ export function toInstanceOperation(operation: Operation): InstanceOperation {
   };
 }
 
-export function toAutoSnapshot(snapshot: AutoSnapshotDetails): AutoSnapshot {
-  return {
-    date: snapshot.date ?? '',
-    createdAt: toIso(snapshot.createdAt),
-    status: snapshot.status ?? null,
-    fromAttachedDisks: (snapshot.fromAttachedDisks ?? []).map((disk) => ({
-      path: disk.path ?? null,
-      sizeInGb: disk.sizeInGb ?? null,
-    })),
-  };
-}
-
 function autoSnapshotAddOns(input: CreateInstancesInput): AddOnRequest[] | undefined {
   if (!input.automaticSnapshots) return undefined;
   return [
@@ -336,13 +298,13 @@ export async function getInstance(
 }
 
 /**
- * Checks the size against the image the way AWS does (the emulator checks neither): the
+ * Answers the bundle, after checking the size against the image the way AWS does (the emulator checks neither): the
  * blueprint of a new instance, or the blueprint and disk size a snapshot was taken from.
  */
-async function assertPlanFits(
+async function readFittingBundle(
   context: LightsailContext,
   input: CreateInstancesInput,
-): Promise<void> {
+): Promise<InstanceBundle> {
   const snapshot = input.instanceSnapshotName
     ? await getInstanceSnapshot(context, input.instanceSnapshotName)
     : null;
@@ -367,6 +329,7 @@ async function assertPlanFits(
     (blueprint ? planProblem(blueprint, bundle) : null) ??
     (snapshot ? snapshotSizeProblem(snapshot.name, snapshot.sizeInGb, bundle) : null);
   if (problem) throw new LightsailRequestError('InvalidInputException', problem);
+  return bundle;
 }
 
 /** Creates one or more instances from a blueprint or an instance snapshot; they start pending. */
@@ -374,11 +337,13 @@ export async function createInstances(
   context: LightsailContext,
   input: CreateInstancesInput,
 ): Promise<InstanceSummary[]> {
-  await assertPlanFits(context, input);
+  const bundle = await readFittingBundle(context, input);
   const common = {
     instanceNames: input.instanceNames,
     availabilityZone: input.availabilityZone,
     bundleId: input.bundleId,
+    // Left out, an instance on an IPv6-only plan gets a public IPv4 address all the same
+    ipAddressType: isIpv6Only(bundle) ? ('ipv6' as const) : undefined,
     keyPairName: input.keyPairName,
     userData: input.userData,
     tags: toSdkTags(input.tags),
@@ -449,6 +414,45 @@ export async function getPortStates(
 ): Promise<FirewallRuleState[]> {
   const output = await context.lightsail().send(new GetInstancePortStatesCommand({ instanceName }));
   return (output.portStates ?? []).map(toFirewallRuleState);
+}
+
+export interface InstanceIpAddressTypeInput {
+  /** ipv4 (IPv6 is off), dualstack or ipv6 (no IPv4 address). */
+  ipAddressType: 'ipv4' | 'dualstack' | 'ipv6';
+  loaded?: string | null;
+}
+
+/**
+ * Changes which public addresses the instance has. A change to or from ipv6 is a change of the
+ * plan on AWS, which the request has to accept; the emulator asks for that too but keeps the plan.
+ * It refuses ipv6 while a static IP is attached.
+ */
+export async function setInstanceIpAddressType(
+  context: LightsailContext,
+  instanceName: string,
+  { ipAddressType, loaded }: InstanceIpAddressTypeInput,
+): Promise<void> {
+  const instance = await getInstance(context, instanceName);
+  assertLoadedState(`The networking type of ${instanceName}`, loaded, instance.ipAddressType);
+  if (ipAddressType === 'ipv6') {
+    const blueprints = await listBlueprints(context);
+    const blueprint = blueprints.find(({ blueprintId }) => blueprintId === instance.blueprintId);
+    if (blueprint && !blueprint.supportsIpv6Only) {
+      throw new LightsailRequestError(
+        'InvalidInputException',
+        ipv6OnlyBlueprintProblem(blueprint.name),
+      );
+    }
+  }
+  const changesPlan = ipAddressType === 'ipv6' || instance.ipAddressType === 'ipv6';
+  await context.lightsail().send(
+    new SetIpAddressTypeCommand({
+      resourceType: 'Instance',
+      resourceName: instanceName,
+      ipAddressType,
+      acceptBundleUpdate: changesPlan || undefined,
+    }),
+  );
 }
 
 const SOURCE_FIELDS = ['cidrs', 'ipv6Cidrs', 'cidrListAliases'] as const;
@@ -560,37 +564,4 @@ export async function listOperations(
   return operations
     .map(toInstanceOperation)
     .sort((first, second) => (second.createdAt ?? '').localeCompare(first.createdAt ?? ''));
-}
-
-export async function listAutoSnapshots(
-  context: LightsailContext,
-  resourceName: string,
-): Promise<AutoSnapshot[]> {
-  const output = await context.lightsail().send(new GetAutoSnapshotsCommand({ resourceName }));
-  return (output.autoSnapshots ?? []).map(toAutoSnapshot);
-}
-
-/** Turns the AutoSnapshot add-on on (or changes its time) or off. */
-export async function setAutoSnapshot(
-  context: LightsailContext,
-  resourceName: string,
-  setting: AutoSnapshotSetting,
-): Promise<void> {
-  if (!setting.enabled) {
-    await context
-      .lightsail()
-      .send(new DisableAddOnCommand({ resourceName, addOnType: AUTO_SNAPSHOT_ADD_ON }));
-    return;
-  }
-  await context.lightsail().send(
-    new EnableAddOnCommand({
-      resourceName,
-      addOnRequest: {
-        addOnType: AUTO_SNAPSHOT_ADD_ON,
-        autoSnapshotAddOnRequest: setting.snapshotTimeOfDay
-          ? { snapshotTimeOfDay: setting.snapshotTimeOfDay }
-          : undefined,
-      },
-    }),
-  );
 }

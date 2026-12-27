@@ -9,8 +9,10 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { lightsailPaths } from '../../lightsail-paths';
-import { formatIpAddressType, orDash } from '../instances-format';
-import { useInstancePorts, useStaticIps } from '../instances-queries';
+import { Ipv6NetworkingContainer } from '../../components/Ipv6NetworkingContainer';
+import type { IpAddressType } from '../../networking/networking-types';
+import { orDash } from '../instances-format';
+import { useInstancePorts, useSetInstanceIpAddressType, useStaticIps } from '../instances-queries';
 import type { InstanceDetail } from '../instances-types';
 import { FirewallTable } from './FirewallTable';
 import { AttachStaticIpModal, DetachStaticIpModal } from './StaticIpModals';
@@ -21,11 +23,12 @@ function copyable(label: string, value: string | null | undefined) {
 
 /**
  * Networking (built without a capture): IPv4 addresses with the static IP, the IPv4 firewall,
- * then the IPv6 addresses and the IPv6 firewall.
+ * then the IPv6 switch with the address, and the IPv6 firewall.
  */
 export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
   const ports = useInstancePorts(instance.name);
   const staticIps = useStaticIps();
+  const setIpAddressType = useSetInstanceIpAddressType<IpAddressType>(instance.ipAddressType);
   const [isAttaching, setAttaching] = useState(false);
   // The name is kept while the modal is open: the refetch after the detach would unmount it
   // before its success message, as the static IP is then no longer attached
@@ -55,7 +58,15 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
                   Detach static IP
                 </Button>
               ) : (
-                <Button disabled={staticIps.isPending} onClick={() => setAttaching(true)}>
+                <Button
+                  disabled={staticIps.isPending || instance.ipAddressType === 'ipv6'}
+                  disabledReason={
+                    instance.ipAddressType === 'ipv6'
+                      ? 'An IPv6-only instance has no public IPv4 address, so it can have no static IP.'
+                      : undefined
+                  }
+                  onClick={() => setAttaching(true)}
+                >
                   Attach static IP
                 </Button>
               )
@@ -95,30 +106,21 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
         rules={rules}
         isLoading={ports.isPending}
       />
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="IPv6 addresses are public and accessible to the internet."
-          >
-            IPv6 networking
-          </Header>
-        }
+      <Ipv6NetworkingContainer
+        resourceType="instance"
+        resourceName={instance.name}
+        ipAddressType={instance.ipAddressType}
+        setIpAddressType={setIpAddressType}
       >
         <KeyValuePairs
-          columns={3}
           items={[
             {
               label: 'IPv6 address',
-              value:
-                instance.ipv6Addresses.length > 0
-                  ? copyable('IPv6 address', instance.ipv6Addresses.join(', '))
-                  : orDash(null),
+              value: copyable('IPv6 address', instance.ipv6Addresses.join(', ')),
             },
-            { label: 'Network type', value: formatIpAddressType(instance.ipAddressType) },
           ]}
         />
-      </Container>
+      </Ipv6NetworkingContainer>
       <FirewallTable
         instanceName={instance.name}
         family="ipv6"

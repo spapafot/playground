@@ -80,6 +80,50 @@ describe('CreateInstancePage', () => {
     expect(screen.getByRole('checkbox', { name: 'Enable Automatic Snapshots' })).not.toBeChecked();
   });
 
+  it('should create a memory-optimized instance and an IPv6-only one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(formRoutes());
+    renderApp(CREATE_PATH);
+    await user.click(await screen.findByRole('radio', { name: /Linux operating system/ }));
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /^Memory-optimized/ }));
+    expect(screen.getByRole('radio', { name: /^IPv6-only/ })).toBeDisabled();
+    expect(screen.getByText('Memory-optimized plans have no IPv6-only size.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Create instance' }));
+
+    // Assert
+    await screen.findByRole('searchbox', { name: /Filter by name/ });
+    expect(getRequestBodies(fetchMock, 'POST', INSTANCES_API)).toEqual([
+      expect.objectContaining({ bundleId: 'm_large_1_0', automaticSnapshots: false }),
+    ]);
+  });
+
+  it('should keep the size after a change to IPv6-only, and explain when an app needs IPv4', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(formRoutes());
+    renderApp(CREATE_PATH);
+    expect(
+      await screen.findByText("Wordpress isn't compatible with an IPv6-only instance plan."),
+    ).toBeVisible();
+    expect(screen.getByRole('radio', { name: /^IPv6-only/ })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: /Linux operating system/ }));
+    await user.click(screen.getByRole('radio', { name: /\$7/ }));
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /^IPv6-only/ }));
+    expect(screen.getByRole('radio', { name: /\$5\s*USD per month/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Create instance' }));
+
+    // Assert
+    await screen.findByRole('searchbox', { name: /Filter by name/ });
+    expect(getRequestBodies(fetchMock, 'POST', INSTANCES_API)).toEqual([
+      expect.objectContaining({ bundleId: 'micro_ipv6_3_0' }),
+    ]);
+  });
+
   it('should disable Windows sizes below the blueprint minimum', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -98,6 +142,7 @@ describe('CreateInstancePage', () => {
     expect(screen.getByText('Not available for selected blueprint')).toBeVisible();
     expect(screen.getByRole('radio', { name: /\$14/ })).toBeChecked();
     expect(screen.queryByRole('radio', { name: /\$5\s/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Enable Automatic Snapshots' })).toBeDisabled();
   });
 
   it('should create several instances with tags, snapshots and a launch script', async () => {
@@ -115,6 +160,8 @@ describe('CreateInstancePage', () => {
     await user.clear(count);
     await user.type(count, '2');
     await user.click(screen.getByRole('checkbox', { name: 'Enable Automatic Snapshots' }));
+    await user.click(screen.getByRole('button', { name: /Snapshot time/ }));
+    await user.click(await screen.findByRole('option', { name: '22:00 UTC' }));
     await user.click(screen.getByRole('button', { name: 'Add new tag' }));
     await user.type(screen.getByRole('textbox', { name: 'Key' }), 'env');
     await user.click(screen.getByRole('button', { name: 'Add launch script' }));
@@ -134,6 +181,7 @@ describe('CreateInstancePage', () => {
         userData: 'echo hi',
         tags: [{ key: 'env' }],
         automaticSnapshots: true,
+        snapshotTimeOfDay: '22:00',
       },
     ]);
     expect(await screen.findByRole('searchbox', { name: /Filter by name/ })).toBeVisible();

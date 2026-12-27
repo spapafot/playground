@@ -10,6 +10,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { isNotFound } from '../../../../api/client';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { DeleteResourceTab } from '../../components/DeleteResourceTab';
@@ -20,7 +21,7 @@ import { lightsailPaths, TAB_SEARCH_PARAM } from '../../lightsail-paths';
 import { lightsailQueryKeys, useBundles, useRegion } from '../../lightsail-queries';
 import { InstanceMetricsTab } from '../../monitoring/InstanceMetricsTab';
 import { DELETE_INSTANCE_DESCRIPTION, useRunInstanceAction } from '../instance-actions';
-import { formatBlueprint, formatPlan, orDash } from '../instances-format';
+import { formatBlueprint, formatIpAddressType, formatPlan, orDash } from '../instances-format';
 import { isInstanceTransitional, useDeleteInstance, useInstance } from '../instances-queries';
 import type { InstanceDetail } from '../instances-types';
 import { ConnectTab } from './ConnectTab';
@@ -91,6 +92,17 @@ function InstanceSummaryContainer({ instance }: { instance: InstanceDetail }) {
           { label: 'Public IPv4 address', value: orDash(instance.publicIpAddress) },
           { label: 'Private IPv4 address', value: orDash(instance.privateIpAddress) },
           { label: 'IPv6 address', value: orDash(instance.ipv6Addresses[0]) },
+          {
+            label: 'Networking type',
+            value: (
+              <SpaceBetween size="xxs">
+                <span>{formatIpAddressType(instance.ipAddressType)}</span>
+                <RouterLink href={lightsailPaths.networkingType(instance.name)}>
+                  Change networking type
+                </RouterLink>
+              </SpaceBetween>
+            ),
+          },
           {
             label: 'Plan',
             value: bundle

@@ -12,6 +12,7 @@ import type { DiskSummary } from '../lightsail-types';
 import { storageApi } from './storage-api';
 import type {
   BucketAccessKey,
+  BucketDetail,
   BucketObjectListing,
   BucketSummary,
   CreateBucketInput,
@@ -52,8 +53,8 @@ export function useBuckets(): UseQueryResult<BucketSummary[], ApiError> {
 }
 
 /** isEnabled false stops reading it, for example while it is being deleted. */
-export function useBucket(name: string, isEnabled = true): UseQueryResult<BucketSummary, ApiError> {
-  return useQuery<BucketSummary, ApiError>({
+export function useBucket(name: string, isEnabled = true): UseQueryResult<BucketDetail, ApiError> {
+  return useQuery<BucketDetail, ApiError>({
     queryKey: lightsailQueryKeys.bucket(name),
     queryFn: () => storageApi.getBucket(name),
     enabled: isEnabled,
