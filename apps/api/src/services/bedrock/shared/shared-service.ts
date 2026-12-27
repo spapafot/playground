@@ -5,7 +5,12 @@ import {
   ListInferenceProfilesCommand,
 } from '@aws-sdk/client-bedrock';
 import { ListKnowledgeBasesCommand } from '@aws-sdk/client-bedrock-agent';
-import { CreateRoleCommand, ListRolesCommand, type Role } from '@aws-sdk/client-iam';
+import {
+  CreateRoleCommand,
+  GetRoleCommand,
+  ListRolesCommand,
+  type Role,
+} from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import { deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import type { BedrockContext } from '../bedrock-context.js';
@@ -163,11 +168,45 @@ export interface CreateServiceRoleInput {
 /** Marks the roles that Playground made, so that nothing else can be deleted through it. */
 const ROLE_DESCRIPTION = 'Created by Playground for Amazon Bedrock';
 
+export interface CreatedServiceRoleDto {
+  role: ServiceRoleDto;
+  /** False for a role that was there already. A form must not delete that one. */
+  created: boolean;
+}
+
+/** The role of that name, when Playground made it for the same service. */
+async function findOwnServiceRole(
+  context: BedrockContext,
+  { roleName, servicePrincipal }: CreateServiceRoleInput,
+): Promise<ServiceRoleDto | null> {
+  const { Role: role } = await context.iam().send(new GetRoleCommand({ RoleName: roleName }));
+  if (role?.Description !== ROLE_DESCRIPTION) return null;
+  const existing = toServiceRoleDto(role);
+  return existing.servicePrincipals.includes(servicePrincipal) ? existing : null;
+}
+
 /**
  * The console's "Create and use a new service role": a role the given service can assume. The
  * emulator does not evaluate policies like AWS, so the role carries no permission policy.
+ *
+ * A form keeps its new role when the answer to its save was lost, and sends the same name again
+ * with the next save. That gets the role that is there.
  */
 export async function createServiceRole(
+  context: BedrockContext,
+  input: CreateServiceRoleInput,
+): Promise<CreatedServiceRoleDto> {
+  try {
+    return { role: await createNewServiceRole(context, input), created: true };
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'EntityAlreadyExistsException') throw error;
+    const role = await findOwnServiceRole(context, input);
+    if (!role) throw error;
+    return { role, created: false };
+  }
+}
+
+async function createNewServiceRole(
   context: BedrockContext,
   input: CreateServiceRoleInput,
 ): Promise<ServiceRoleDto> {

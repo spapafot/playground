@@ -10,6 +10,7 @@ import {
   IAMClient,
   ListRolePoliciesCommand,
   ListRolesCommand,
+  type Role,
 } from '@aws-sdk/client-iam';
 import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -177,6 +178,49 @@ describe('Bedrock shared routes', () => {
       const input = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
       expect(JSON.parse(input?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
         Statement: [{ Principal: { Service: 'bedrock.amazonaws.com' }, Action: 'sts:AssumeRole' }],
+      });
+    });
+
+    describe('when a role of that name is there already', () => {
+      const createAgain = async (existing: Partial<Role>) => {
+        iamMock.on(CreateRoleCommand).rejects(
+          Object.assign(new Error('Role with name lc-role already exists.'), {
+            name: 'EntityAlreadyExistsException',
+            $metadata: { httpStatusCode: 409 },
+          }),
+        );
+        iamMock.on(GetRoleCommand).resolves({
+          Role: {
+            ...ROLE,
+            Description: 'Created by Playground for Amazon Bedrock',
+            AssumeRolePolicyDocument: BEDROCK_TRUST,
+            ...existing,
+          },
+        });
+        return callRoute(routes, '/service-roles', 'POST', { roleName: 'lc-role' });
+      };
+
+      it('should answer the role that an earlier try of the form made', async () => {
+        // Act
+        const response = await createAgain({});
+
+        // Assert
+        expect(response.status).toBe(201);
+        expect(response.body).toMatchObject({
+          role: { name: 'lc-role', arn: ROLE.Arn },
+          created: false,
+        });
+      });
+
+      it.each([
+        ['somebody else made', { Description: 'Admins' }],
+        ['trusts another service', { AssumeRolePolicyDocument: encodeURIComponent('{}') }],
+      ])('should refuse a role that %s', async (_label, existing) => {
+        // Act
+        const response = await createAgain(existing);
+
+        // Assert
+        expect(response.status).toBe(409);
       });
     });
 

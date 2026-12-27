@@ -32,8 +32,8 @@ export const createSharedRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/service-roles', async (c) => c.json({ roles: await listServiceRoles(context) }));
 
   routes.post('/service-roles', validate('json', createServiceRoleSchema), async (c) => {
-    const role = await createServiceRole(context, c.req.valid('json'));
-    return c.json({ role }, 201);
+    const { role, created } = await createServiceRole(context, c.req.valid('json'));
+    return c.json({ role, created }, 201);
   });
   routes.delete('/service-roles/:roleName', validate('param', roleNameParamSchema), async (c) => {
     await deleteServiceRole(context, c.req.valid('param').roleName);
