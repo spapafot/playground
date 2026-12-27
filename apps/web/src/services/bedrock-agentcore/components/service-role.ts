@@ -12,6 +12,16 @@ export {
   suggestRoleName,
 } from '../../../components/service-role';
 
+// IAM reads these as more than the characters of an object key
+const NOT_FOR_PERMISSIONS_PATTERN = /[*?]|\$\{/;
+
+/** A new role gets permission for the objects under the S3 URI of a form, where IAM can name them. */
+export function newRoleUriError(role: ServiceRoleChoice, s3Uri: string): string | null {
+  return role.mode === 'new' && NOT_FOR_PERMISSIONS_PATTERN.test(s3Uri)
+    ? "A new service role can't get permission for an S3 URI with *, ? or ${. Enter another S3 URI or use an existing service role."
+    : null;
+}
+
 /** What the field says, to name the stored role that a save replaces. */
 export function describeServiceRole(role: ServiceRoleChoice): string {
   return role.mode === 'new' ? role.roleName : (role.roleArn ?? '');

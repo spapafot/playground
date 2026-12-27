@@ -119,7 +119,7 @@ export async function getBatchInferenceJob(
 }
 
 /**
- * The role must exist in IAM (an unknown role is 403 "Cross-account pass role is not allowed").
+ * Bedrock refuses a role that does not exist in IAM.
  * Tags are not sent: they are accepted but can never be read back.
  */
 export async function createBatchInferenceJob(

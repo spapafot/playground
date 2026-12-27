@@ -1,6 +1,6 @@
 # Amazon Bedrock AgentCore
 
-Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth with API keys and workload identities, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators, policy engines with their policies, and capacity providers.
+Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth with API keys and workload identities, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators, policy engines with their policies, capacity providers, and A/B tests.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -12,6 +12,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Agents - "Start with harness"                                | Action  | Built         | Partial    | Create, edit, delete, with skills in Amazon S3 and Lambda hooks; no harness endpoints or tags                      |
 | Agents - harness skills from Git, a path or AWS              | Setting | Not supported | Partial    | The emulator keeps them but never reads them                                                                       |
 | Agents - harness hooks to SNS and EventBridge                | Setting | Not supported | Partial    | The emulator keeps them but sends nothing to the topic or event bus                                                |
+| Agents - harness hooks after a tool call                     | Setting | Not supported | Partial    | The emulator keeps them but never runs them                                                                        |
 | Agents - harness network                                     | Setting | Built         | Partial    | The emulator keeps the VPC settings but runs no harness in a VPC                                                   |
 | Agents - Deploy your code                                    | Page    | Built         | Works      | An ECR image, or a .zip file in S3; HTTP, MCP, A2A, AG-UI                                                          |
 | Agents - agent details                                       | Page    | Built         | Works      | Configuration, environment variables                                                                               |
@@ -35,12 +36,12 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Code Interpreter - Create, Delete custom                     | Action  | Not supported | Partial    | The emulator can create custom code interpreters but not list them                                                 |
 | Connections - Knowledge Bases (KB)                           | Nav     | Built         | Works      | The same bedrock-agent knowledge bases, read from /api/bedrock/knowledge-bases, linked to Bedrock's pages          |
 | Knowledge Bases - Test, "Use with Amazon Quick"              | Action  | Out of scope  | -          | As in Bedrock                                                                                                      |
-| Connections - Outbound Auth                                  | Nav     | Built         | Works      | "How it works", OAuth clients and API keys, workload identities, the token vault key                               |
+| Connections - Outbound Auth                                  | Nav     | Built         | Works      | "How it works", OAuth clients and API keys, consent portals, workload identities, the token vault key              |
 | Outbound Auth - Add, Edit, Delete OAuth client               | Action  | Built         | Works      | 8 vendors including Custom; an edit keeps the settings that the form does not have                                 |
 | Outbound Auth - KMS key (Token vault)                        | Setting | Built         | Works      | The key is not checked by the emulator                                                                             |
 | Outbound Auth - Add, Edit, Delete API key                    | Action  | Built         | Works      | A stored key is never shown; a key kept in the user's own secret cannot be added, only shown                       |
 | Outbound Auth - Workload identities                          | Page    | Built         | Works      | Return URLs and tags; identities that AgentCore makes for agents and gateways are not listed                       |
-| Outbound Auth - consent portals                              | Page    | Out of scope  | -          | Need a gateway                                                                                                     |
+| Outbound Auth - Consent portals                              | Page    | Built         | Partial    | List, create, details, edit, delete; no user can sign in or give consent in the emulator                           |
 | Connections - Payments                                       | Nav     | Out of scope  | Stub (501) | The emulator does not implement the payment manager and connector lists                                            |
 | Resources - Memory                                           | Nav     | Built         | Works      | List; metric columns left out (no metrics)                                                                         |
 | Memory - Create, details, Edit, Delete                       | Action  | Built         | Works      | Semantic, summarization and user preference strategies, changed in one update                                      |
@@ -73,6 +74,12 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Capacity providers - additional settings                     | Setting | Built         | Partial    | Monitoring, key pair, profile, reservation, performance and encryption of the volumes; no instance uses them       |
 | Capacity providers - settings without a field                | Setting | Out of scope  | Partial    | Licenses, propagated tags, CPU options, instance store: named on the details page and copied by Duplicate          |
 | Capacity providers - tags                                    | Setting | Not supported | Partial    | The emulator takes tags at the creation but cannot show or change them                                             |
-| Resources - Optimizations                                    | Nav     | Out of scope  | Partial    | The lists of A/B tests and recommendations work in the emulator; insights do not                                   |
+| Resources - Optimizations                                    | Nav     | Built         | Partial    | The A/B tests; the tabs for recommendations and insights are not supported                                         |
+| Optimizations - A/B Tests                                    | Tab     | Built         | Partial    | List and details; the emulator splits no traffic and computes no results. No "Evaluators" column                   |
+| Optimizations - Create, Edit, Delete A/B test                | Page    | Built         | Partial    | Targets or configuration bundles; the emulator checks none of the chosen resources                                 |
+| Optimizations - Start, Pause, Stop A/B test                  | Action  | Built         | Partial    | Only the status changes                                                                                            |
+| Optimizations - A/B test tags                                | Setting | Not supported | Partial    | The emulator takes tags at the creation but cannot show or change them                                             |
+| Optimizations - Recommendations                              | Tab     | Not supported | Partial    | The emulator runs no language model, so a recommendation never has a better prompt or tool description             |
+| Optimizations - Insights                                     | Tab     | Not supported | Stub (501) | The emulator does not implement the insights operations                                                            |
 | Resources - Registry                                         | Nav     | Out of scope  | Stub (501) | ListRegistries answers AccessDenied (a stub); the console reports a regional limit                                 |
 | Amazon Bedrock                                               | Nav     | Built         | -          | Link to Playground's Bedrock Overview                                                                              |

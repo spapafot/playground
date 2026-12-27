@@ -9,6 +9,7 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { FormModal } from '../../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -141,9 +142,11 @@ function DeleteVersionModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteVersion.isPending} onClick={confirmDelete}>
-              Delete
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={deleteVersion.isPending} onClick={confirmDelete}>
+                Delete
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }

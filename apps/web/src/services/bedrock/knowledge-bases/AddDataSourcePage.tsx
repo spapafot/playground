@@ -10,12 +10,13 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { DataSourceFields } from './DataSourceFields';
-import { defaultDataSourceName } from './knowledge-bases-format';
+import { defaultDataSourceName, locationOf } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useDataSources, useKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
 import { isMissingResource } from '../bedrock-errors';
 import { hasErrors } from '../components/form-errors';
+import { refusedLocation, refusedLocationError } from '../components/refused-location';
 import {
   type DataSourceDraft,
   initialDataSource,
@@ -40,7 +41,11 @@ function AddDataSourceForm({
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateDataSource(draft);
-  const shown = hasSubmitted ? errors : null;
+  const sentInput = createDataSource.variables?.input;
+  const refused = refusedLocation(createDataSource.error, sentInput && locationOf(sentInput));
+  const shown = hasSubmitted
+    ? { ...errors, s3Uri: errors.s3Uri ?? refusedLocationError(refused, draft.s3Uri) }
+    : null;
   // A managed Knowledge Base parses and chunks on its own
   const isManaged = knowledgeBase.type === 'MANAGED';
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBase.id);
@@ -73,7 +78,7 @@ function AddDataSourceForm({
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Add data source</Header>}
-        errorText={createDataSource.error?.message}
+        errorText={refused ? undefined : createDataSource.error?.message}
         actions={
           <FormActions
             submitLabel="Add data source"

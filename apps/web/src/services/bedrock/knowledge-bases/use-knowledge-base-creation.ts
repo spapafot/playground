@@ -6,6 +6,8 @@ import { saveWithServiceRole } from '../../../components/save-with-service-role'
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { BEDROCK_SERVICE_ID } from '../components/bedrock-service-ids';
+import { refusedLocation } from '../components/refused-location';
+import { locationOf } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useCreateKnowledgeBase } from './knowledge-bases-queries';
 import type {
@@ -37,7 +39,11 @@ export function useKnowledgeBaseCreation() {
       const knowledgeBase = await saveWithServiceRole(
         role,
         BEDROCK_SERVICE_ID,
-        (roleArn) => createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn)),
+        (roleArn) =>
+          createKnowledgeBase.mutateAsync({
+            ...toKnowledgeBase(roleArn),
+            dataSourceS3Uri: locationOf(dataSource),
+          }),
         { details: collectionArn ? { collectionArn } : {} },
       );
       try {
@@ -53,8 +59,12 @@ export function useKnowledgeBaseCreation() {
     },
   });
 
-  function create(knowledgeBase: NewKnowledgeBase): void {
+  /** `onRefusedLocation` is for a form that has to open the step with the location. */
+  function create(knowledgeBase: NewKnowledgeBase, onRefusedLocation?: () => void): void {
     creation.mutate(knowledgeBase, {
+      onError: (error) => {
+        if (refusedLocation(error, locationOf(knowledgeBase.dataSource))) onRefusedLocation?.();
+      },
       onSuccess: ({ id, name }) => {
         notify({ type: 'success', content: `Knowledge Base ${name} created.` });
         navigate(knowledgeBasesPaths.knowledgeBase(id));
@@ -62,5 +72,14 @@ export function useKnowledgeBaseCreation() {
     });
   }
 
-  return { create, isCreating: creation.isPending, errorText: creation.error?.message };
+  const refused = refusedLocation(
+    creation.error,
+    creation.variables && locationOf(creation.variables.dataSource),
+  );
+  return {
+    create,
+    isCreating: creation.isPending,
+    errorText: refused ? undefined : creation.error?.message,
+    refusedLocation: refused,
+  };
 }

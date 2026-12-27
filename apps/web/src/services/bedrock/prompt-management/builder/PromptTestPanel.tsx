@@ -10,19 +10,41 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCount, formatLatency } from '../../catalog/catalog-format';
-import type { ConverseReply } from '../../catalog/catalog-types';
+import type { ConverseReply, ToolUse } from '../../catalog/catalog-types';
 import { toTestRequest, variablesIn, type PromptFormValues } from '../prompt-form';
 import type { PromptTest } from './use-prompt-test';
 
 const TEST_VALUE_ROWS = 2;
 
-function TestReply({ reply }: { reply: ConverseReply }) {
+/** The tools that the model asks for, instead of a text or next to it. */
+function ToolCalls({ toolUses }: { toolUses: readonly ToolUse[] }) {
   return (
     <SpaceBetween size="s">
-      <JsonBlock text={reply.text} label="Model response" />
+      {toolUses.map(({ name, input }, index) => (
+        <div key={index}>
+          <Box variant="awsui-key-label">Tool call: {name}</Box>
+          <JsonBlock text={JSON.stringify(input, null, 2)} label={`Input for ${name}`} />
+        </div>
+      ))}
+      <Box color="text-body-secondary">
+        The emulator runs no model. It calls a tool of the prompt and makes up the input from the
+        input schema.
+      </Box>
+    </SpaceBetween>
+  );
+}
+
+function TestReply({ reply }: { reply: ConverseReply }) {
+  const { text, toolUses, cacheReadInputTokens, cacheWriteInputTokens } = reply;
+  const usesCache = Boolean(cacheReadInputTokens) || Boolean(cacheWriteInputTokens);
+  return (
+    <SpaceBetween size="s">
+      {(text !== '' || toolUses.length === 0) && <JsonBlock text={text} label="Model response" />}
+      {toolUses.length > 0 && <ToolCalls toolUses={toolUses} />}
       <KeyValuePairs
         columns={4}
         items={[
@@ -30,6 +52,12 @@ function TestReply({ reply }: { reply: ConverseReply }) {
           { label: 'Input tokens', value: formatCount(reply.inputTokens) },
           { label: 'Output tokens', value: formatCount(reply.outputTokens) },
           { label: 'Latency', value: formatLatency(reply.latencyMs) },
+          ...(usesCache
+            ? [
+                { label: 'Tokens read from cache', value: formatCount(cacheReadInputTokens) },
+                { label: 'Tokens written to cache', value: formatCount(cacheWriteInputTokens) },
+              ]
+            : []),
         ]}
       />
     </SpaceBetween>
@@ -86,15 +114,17 @@ export function PromptTestPanel({ values, agentArn, test, checkPrompt }: PromptT
           <Header
             variant="h2"
             actions={
-              <Button
-                formAction="none"
-                loading={run.isPending}
-                disabled={runsOnAgent}
-                disabledReason="Playground runs prompts on models only."
-                onClick={runPrompt}
-              >
-                Run
-              </Button>
+              <DoubleClickGuard>
+                <Button
+                  formAction="none"
+                  loading={run.isPending}
+                  disabled={runsOnAgent}
+                  disabledReason="Playground runs prompts on models only."
+                  onClick={runPrompt}
+                >
+                  Run
+                </Button>
+              </DoubleClickGuard>
             }
           >
             Test window

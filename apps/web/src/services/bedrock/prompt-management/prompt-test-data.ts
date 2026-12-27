@@ -1,3 +1,4 @@
+import type { ToolConfiguration, ToolDefinition } from '../catalog/catalog-types';
 import type { Prompt, PromptSummary } from './prompt-types';
 
 export const PROMPT_ID = 'PROMPT1234';
@@ -8,6 +9,21 @@ export const BUILDER_PATH = `${PROMPT_PATH}/builder`;
 export const MODEL_ID = 'amazon.nova-pro-v1:0';
 export const KMS_KEY_ARN =
   'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
+
+export const NO_TOOLS: ToolConfiguration = { tools: [], toolChoice: { type: 'auto' } };
+
+export const WEATHER_TOOL: ToolDefinition = {
+  name: 'get_weather',
+  description: 'The weather in a city',
+  inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+  strict: true,
+};
+export const CLOCK_TOOL: ToolDefinition = {
+  name: 'clock',
+  description: null,
+  inputSchema: { type: 'object' },
+  strict: null,
+};
 
 export function promptSummary(overrides: Partial<PromptSummary> = {}): PromptSummary {
   return {
@@ -34,14 +50,14 @@ export function prompt(overrides: Partial<Prompt> = {}): Prompt {
       messages: [{ role: 'user', text: 'Summarize {{topic}}' }],
       variables: ['topic'],
       hasOtherContent: false,
-      hasCachePoint: false,
     },
     temperature: 0.5,
     topP: null,
     maxTokens: 300,
     stopSequences: [],
     additionalModelRequestFields: null,
-    toolNames: [],
+    toolConfiguration: NO_TOOLS,
+    caching: 'NONE',
     ...overrides,
   };
 }

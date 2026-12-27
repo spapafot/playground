@@ -12,7 +12,6 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import { evaluationPaths } from './evaluations-paths';
 import { evaluationKeys, useEvaluator, useUpdateEvaluator } from './evaluations-queries';
@@ -48,7 +47,7 @@ function EditEvaluatorForm({ evaluator }: { evaluator: Evaluator }) {
     describe: describeEvaluator,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateEvaluatorChanges(values, storedValues(firstOpened, openedValues), opened);
+  const errors = validateEvaluatorChanges(values, firstOpened, openedValues);
   const detailsPath = evaluationPaths.evaluator(evaluator.id);
 
   function submit(event: FormEvent): void {

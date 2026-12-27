@@ -1,16 +1,23 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  changedTwiceElsewhere,
+  doubleClickAroundAnswer,
+} from '../../components/bedrock-component-test-utils';
+import {
   BUILDER_PATH,
+  CLOCK_TOOL,
   emptyPrompt,
   MODEL_ID,
+  NO_TOOLS,
   prompt,
   PROMPT_API,
   textTemplate,
+  WEATHER_TOOL,
 } from '../prompt-test-data';
 import type { Prompt } from '../prompt-types';
 
@@ -26,6 +33,12 @@ const SETTINGS = {
   stopSequences: [],
   additionalModelRequestFields: null,
 };
+const LOADED = {
+  template: textTemplate('Summarize {{topic}}'),
+  settings: SETTINGS,
+  toolConfiguration: NO_TOOLS,
+  caching: 'NONE',
+};
 const REPLY = {
   text: 'No language model runs in this emulator.',
   stopReason: 'end_turn',
@@ -33,6 +46,9 @@ const REPLY = {
   outputTokens: 8,
   totalTokens: 12,
   latencyMs: 1,
+  toolUses: [],
+  cacheReadInputTokens: 0,
+  cacheWriteInputTokens: 0,
 };
 
 function mockPrompt(stored: Prompt, routes: Parameters<typeof mockApi>[0] = {}) {
@@ -72,7 +88,7 @@ describe('PromptBuilderPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([
       {
         settings: { ...SETTINGS, temperature: 0.9 },
-        loaded: { template: textTemplate('Summarize {{topic}}'), settings: SETTINGS },
+        loaded: LOADED,
       },
     ]);
     expect(isBlockedBefore).toBe('true');
@@ -149,6 +165,48 @@ describe('PromptBuilderPage', () => {
     });
   });
 
+  it('should not save over a second change elsewhere with the end of a double click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      changedTwiceElsewhere({
+        read: READ,
+        save: SAVE,
+        states: [
+          { prompt: prompt() },
+          { prompt: withText('Their first text') },
+          { prompt: withText('Their second text') },
+        ],
+        saved: { body: { prompt: withText('Mine') } },
+      }),
+    );
+    renderApp(BUILDER_PATH);
+    await typeMessage('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText(/Their first text/);
+
+    // Act
+    await doubleClickAroundAnswer('Save draft', 'Their second text');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toHaveLength(2);
+    expect(screen.getByText(/Their second text/)).toBeInTheDocument();
+  });
+
+  it('should save once for a double click', async () => {
+    // Arrange
+    const fetchMock = mockPrompt(prompt(), { [SAVE]: { body: { prompt: withText('Mine') } } });
+    renderApp(BUILDER_PATH);
+    await typeMessage('Mine');
+
+    // Act
+    await doubleClickAroundAnswer('Save draft', 'Draft of lc-prompt saved.');
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toHaveLength(1);
+    expect(screen.queryByText('The draft has no changes to save.')).not.toBeInTheDocument();
+  });
+
   it('should name the stored settings that the second save replaces with those of the form', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -183,16 +241,202 @@ describe('PromptBuilderPage', () => {
     });
   });
 
-  it('should say when a cache point limits the prompt to one message', async () => {
-    // Arrange
-    const stored = prompt();
-    mockPrompt({ ...stored, template: { ...stored.template!, hasCachePoint: true } });
+  describe('tools and prompt caching', () => {
+    const WITH_TOOL = {
+      tools: [WEATHER_TOOL],
+      toolChoice: { type: 'tool' as const, name: WEATHER_TOOL.name },
+    };
 
-    // Act
-    renderApp(BUILDER_PATH);
+    async function openToolsDialog(user: UserEvent): Promise<HTMLElement> {
+      await user.click(await screen.findByRole('button', { name: 'Configure tools' }));
+      return screen.findByRole('dialog', { name: 'Configure tools' });
+    }
 
-    // Assert
-    expect(await screen.findByText(/This prompt has a cache point/)).toBeInTheDocument();
+    async function choose(user: UserEvent, field: HTMLElement, option: RegExp): Promise<void> {
+      await user.click(field);
+      await user.click(await screen.findByRole('option', { name: option }));
+    }
+
+    it('should add a tool that the model has to use and save only the tools', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockPrompt(prompt(), {
+        [SAVE]: { body: { prompt: prompt({ toolConfiguration: WITH_TOOL }) } },
+      });
+      renderApp(BUILDER_PATH);
+
+      // Act
+      const dialog = await openToolsDialog(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Add tool' }));
+      const tool = within(within(dialog).getByRole('group', { name: 'Tool 1' }));
+      await user.type(tool.getByRole('textbox', { name: 'Name' }), 'clock');
+      fireEvent.change(tool.getByLabelText('Input schema of tool 1'), {
+        target: { value: '{"type":"object"}' },
+      });
+      await choose(user, within(dialog).getByRole('button', { name: /Tool choice/ }), /^clock/);
+      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      expect(dialog).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+      // Assert
+      expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([
+        {
+          toolConfiguration: {
+            tools: [CLOCK_TOOL],
+            toolChoice: { type: 'tool', name: 'clock' },
+          },
+          loaded: LOADED,
+        },
+      ]);
+    });
+
+    it('should keep the dialog open while a tool has an error', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockPrompt(prompt());
+      renderApp(BUILDER_PATH);
+
+      // Act
+      const dialog = await openToolsDialog(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Add tool' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+      // Assert
+      expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+    });
+
+    it('should ask for a system prompt before it caches one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockPrompt(prompt(), {
+        [SAVE]: { body: { prompt: prompt({ caching: 'SYSTEM' }) } },
+      });
+      renderApp(BUILDER_PATH);
+
+      // Act
+      await choose(
+        user,
+        await screen.findByRole('button', { name: /Prompt caching/ }),
+        /^Tools, system instructions(?!, and)/,
+      );
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+      const message = screen.getByText(/The prompt has no system prompt/);
+      await user.type(screen.getByRole('textbox', { name: /^System prompt/ }), 'Be brief');
+      expect(message).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+      // Assert
+      expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([
+        {
+          template: { ...textTemplate('Summarize {{topic}}'), system: 'Be brief' },
+          caching: 'SYSTEM',
+          loaded: LOADED,
+        },
+      ]);
+    });
+
+    it('should show the stored tools after a change elsewhere and save on the second try', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const theirs = { tools: [CLOCK_TOOL], toolChoice: { type: 'any' as const } };
+      const fetchMock = mockApi(
+        changedElsewhere({
+          read: READ,
+          save: SAVE,
+          before: { prompt: prompt({ toolConfiguration: WITH_TOOL }) },
+          after: { prompt: prompt({ toolConfiguration: theirs }) },
+          saved: { status: 200, body: { prompt: prompt() } },
+        }),
+      );
+      renderApp(BUILDER_PATH);
+
+      // Act
+      const dialog = await openToolsDialog(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove tool 1' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+      const stored = await screen.findByLabelText('Stored tools');
+      expect(stored).toHaveTextContent('Tool choice: Any');
+      expect(stored).toHaveTextContent('"name": "clock"');
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+      // Assert
+      expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)[1]).toEqual({
+        toolConfiguration: NO_TOOLS,
+        loaded: { ...LOADED, toolConfiguration: theirs },
+      });
+    });
+
+    it('should name the caching that the second save turns off with the tools', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        changedElsewhere({
+          read: READ,
+          save: SAVE,
+          before: { prompt: prompt({ toolConfiguration: WITH_TOOL }) },
+          after: { prompt: prompt({ toolConfiguration: WITH_TOOL, caching: 'TOOLS' }) },
+          saved: { status: 200, body: { prompt: prompt() } },
+        }),
+      );
+      renderApp(BUILDER_PATH);
+
+      // Act
+      const dialog = await openToolsDialog(user);
+      await user.click(within(dialog).getByRole('button', { name: 'Remove tool 1' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+      const stored = await screen.findByLabelText('Stored prompt caching');
+      expect(stored).toHaveTextContent('Prompt caching: Tools');
+      await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+      // Assert
+      expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)[1]).toMatchObject({
+        toolConfiguration: NO_TOOLS,
+        caching: 'NONE',
+        loaded: { caching: 'TOOLS' },
+      });
+    });
+
+    it('should run the prompt with its tools and show the tool call and the cached tokens', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const stored = { ...withText('Hello'), toolConfiguration: WITH_TOOL };
+      const fetchMock = mockPrompt(
+        { ...stored, caching: 'MESSAGES' },
+        {
+          [`POST ${CONVERSE_API}`]: {
+            body: {
+              reply: {
+                ...REPLY,
+                text: '',
+                toolUses: [{ name: 'get_weather', input: { city: 'city' } }],
+                stopReason: 'tool_use',
+                cacheWriteInputTokens: 21,
+              },
+            },
+          },
+        },
+      );
+      renderApp(BUILDER_PATH);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Run' }));
+
+      // Assert
+      expect(await screen.findByLabelText('Input for get_weather')).toHaveTextContent(
+        '{ "city": "city" }',
+      );
+      expect(screen.getByText('Tokens written to cache')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Model response')).not.toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toMatchObject([
+        { toolConfiguration: WITH_TOOL, caching: 'MESSAGES' },
+      ]);
+    });
   });
 
   it('should show why a save was refused and keep what was typed', async () => {

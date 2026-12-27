@@ -101,6 +101,41 @@ describeLive('Bedrock catalog against the emulator', () => {
     expect(secondTurn.text.startsWith(EMULATOR_REPLY)).toBe(true);
   });
 
+  it('should answer a tool call and count the tokens that go through the cache', async () => {
+    // Arrange
+    const request = {
+      modelId: TEXT_MODEL_ID,
+      system: 'You are terse.',
+      messages: [{ role: 'user', text: 'What is the weather in Athens?' }],
+      toolConfiguration: {
+        tools: [
+          {
+            name: 'get_weather',
+            // The cache of an earlier run must not answer the first call
+            description: `The weather in a city ${crypto.randomUUID()}`,
+            inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+            strict: null,
+          },
+        ],
+        toolChoice: { type: 'tool', name: 'get_weather' },
+      },
+      caching: 'MESSAGES',
+    };
+
+    // Act
+    const first = await converse(request);
+    const second = await converse(request);
+
+    // Assert
+    expect(first).toMatchObject({
+      stopReason: 'tool_use',
+      toolUses: [{ name: 'get_weather', input: expect.any(Object) }],
+      cacheReadInputTokens: 0,
+    });
+    expect(first.cacheWriteInputTokens).toBeGreaterThan(0);
+    expect(second.cacheReadInputTokens).toBe(first.cacheWriteInputTokens);
+  });
+
   it('should stream the fixed reply in pieces and end with the usage', async () => {
     // Act
     const response = await postJson('/api/bedrock/runtime/converse-stream', {

@@ -11,6 +11,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { FormActions } from '../../../../../components/FormActions';
 import { hasErrors } from '../../../components/form-errors';
+import type { RefusedLocation } from '../../../components/refused-location';
 import { NAME_CONSTRAINT } from '../project-form';
 import { DESCRIPTION_CONSTRAINT } from './library-form';
 import { isVocabularyLanguage, LANGUAGE_OPTIONS } from './library-format';
@@ -21,7 +22,6 @@ import {
   hasContentChanges,
   locationError,
   MAX_PHRASES,
-  type RefusedLocation,
   toSaveVocabularyInput,
   validateVocabularyForm,
   type VocabularyFormValues,

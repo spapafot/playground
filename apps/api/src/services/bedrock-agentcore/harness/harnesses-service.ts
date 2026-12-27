@@ -384,7 +384,8 @@ function assertOpenedHarness(
   if (input.systemPrompt !== undefined) {
     assertLoadedState(`The system prompt of harness ${name}`, loaded?.systemPrompt, systemPrompt);
   }
-  if (input.skills) assertLoadedState(`The skills of harness ${name}`, loaded?.skills, skills);
+  // Also when only the role changes: a new role gets permission to read the skills of the page
+  assertLoadedState(`The skills of harness ${name}`, loaded?.skills, skills);
   if (input.hooks) assertLoadedState(`The hooks of harness ${name}`, loaded?.hooks, hooks);
   if (input.memory) assertLoadedState(`The memory of harness ${name}`, loaded?.memory, memory);
   if (input.network) {

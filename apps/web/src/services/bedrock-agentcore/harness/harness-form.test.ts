@@ -116,6 +116,68 @@ describe('harness form', () => {
     ]);
   });
 
+  it('should not check a skill or hook that was added elsewhere while the form was open', () => {
+    // Arrange
+    const firstOpened = harnessValuesFrom(createHarness());
+    const target = {
+      type: 'LAMBDA' as const,
+      arn: 'lc-guard',
+      timeoutSeconds: 5,
+      failureMode: null,
+    };
+    const opened = harnessValuesFrom(
+      createHarness({
+        skills: [{ type: 'S3', uri: 's3://Old_bucket' }],
+        hooks: [{ name: 'theirs', event: 'BEFORE_INVOCATION', target }],
+      }),
+    );
+
+    // Act
+    const errors = validateHarnessChanges({ ...opened, systemPrompt: 'Mine' }, firstOpened, opened);
+
+    // Assert
+    expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  });
+
+  it('should not check a single setting that was changed elsewhere while the form was open', () => {
+    const firstOpened = harnessValuesFrom(createHarness({ maxIterations: 5, timeoutSeconds: 60 }));
+    const opened = harnessValuesFrom(createHarness({ maxIterations: null, timeoutSeconds: null }));
+    const errors = validateHarnessChanges({ ...opened, systemPrompt: 'Mine' }, firstOpened, opened);
+    expect(Object.values(errors).filter(Boolean)).toEqual([]);
+  });
+
+  it('should name each skill that a new role cannot get permission for, also a stored one', () => {
+    // Arrange
+    const uris = ['s3://lc-skills/*/', 's3://lc-skills/a?/', 's3://lc-skills/${b}/'];
+    const skills = [...uris, 's3://lc-skills/$c {d}/\u65e5/'].map((uri) => ({
+      type: 'S3' as const,
+      uri,
+    }));
+    const stored = harnessValuesFrom(createHarness({ skills: [...skills, ...SKILLS] }));
+    const withNewRole = { ...stored, role: { mode: 'new' as const, roleName: 'lc-new' } };
+
+    // Act
+    const errors = validateHarnessChanges(withNewRole, stored);
+
+    // Assert
+    const uri = expect.stringMatching(/^A new service role can't get permission/);
+    expect(errors.skills).toEqual([{ uri }, { uri }, { uri }, {}, ...SKILLS.map(() => ({}))]);
+    const { role } = harnessValuesFrom(createHarness({ roleArn: `${MEMORY_ARN}-other` }));
+    expect(validateHarnessChanges({ ...stored, role }, stored).skills).toBeUndefined();
+  });
+
+  it('should send the skills that a new role was made for, but not with an existing role', () => {
+    const opened = createHarness({ skills: SKILLS });
+    const values = harnessValuesFrom(opened);
+    const role = { mode: 'new' as const, roleName: 'lc-new' };
+    expect(harnessChanges(opened, { ...values, role })).toEqual({
+      role,
+      loaded: { skills: SKILLS },
+    });
+    const existing = { mode: 'existing' as const, roleArn: 'arn:aws:iam::000000000000:role/other' };
+    expect(harnessChanges(opened, { ...values, role: existing })).toEqual({ role: existing });
+  });
+
   it('should send a changed hook list and network with what they replace', () => {
     const opened = createHarness({ hooks: HOOKS, networkMode: 'VPC', vpc: VPC });
     const values = harnessValuesFrom(opened);

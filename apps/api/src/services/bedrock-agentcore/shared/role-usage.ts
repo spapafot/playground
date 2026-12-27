@@ -26,8 +26,8 @@ export async function findHarnessesWithRole(
 
 /**
  * Whether a browser or a harness has the role. Agents, gateways, memories, evaluation
- * configurations and capacity providers are not asked: their lists do not name the role either, so
- * each refused save would read every one of them.
+ * configurations, capacity providers, A/B tests and consent portals are not asked: their lists do
+ * not name the role either, so each refused save would read every one of them.
  */
 export async function isRoleInUse(context: AgentCoreContext, roleName: string): Promise<boolean> {
   const users = await Promise.all([

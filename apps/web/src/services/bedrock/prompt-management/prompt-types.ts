@@ -1,3 +1,5 @@
+import type { PromptCaching, ToolConfiguration } from '../catalog/catalog-types';
+
 /** Shapes of the prompt routes (apps/api/src/services/bedrock/prompt-management). */
 
 export interface PromptSummary {
@@ -23,8 +25,6 @@ export interface PromptTemplate {
   variables: string[];
   /** Content other than text, such as images, which the builder cannot change. */
   hasOtherContent: boolean;
-  /** Only a TEXT prompt; it is lost when the prompt gets a system prompt or more messages. */
-  hasCachePoint: boolean;
 }
 
 export type JsonObject = Record<string, unknown>;
@@ -40,7 +40,8 @@ export interface Prompt extends PromptSummary {
   maxTokens: number | null;
   stopSequences: string[];
   additionalModelRequestFields: JsonObject | null;
-  toolNames: string[];
+  toolConfiguration: ToolConfiguration;
+  caching: PromptCaching;
 }
 
 export interface CreatePromptInput {
@@ -66,6 +67,8 @@ export type PromptSettings = Pick<
 export interface PromptParts {
   template: Pick<PromptTemplate, 'system' | 'messages'> | null;
   settings: PromptSettings;
+  toolConfiguration: ToolConfiguration;
+  caching: PromptCaching;
 }
 
 /** A field that is left out stays as it is. */
@@ -74,6 +77,8 @@ export interface PromptChanges {
   description?: string;
   template?: Pick<PromptTemplate, 'system' | 'messages'>;
   settings?: PromptSettings;
+  toolConfiguration?: ToolConfiguration;
+  caching?: PromptCaching;
 }
 
 export interface UpdatePromptInput extends PromptChanges {

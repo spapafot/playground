@@ -32,7 +32,7 @@ export const SKILLS: HarnessSkill[] = [
 
 export const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-guard';
 
-/** One of each target. */
+/** One of each target, and one that the emulator never runs. */
 export const HOOKS: HarnessHook[] = [
   {
     name: 'guard',
@@ -51,6 +51,11 @@ export const HOOKS: HarnessHook[] = [
       type: 'EVENT_BRIDGE',
       arn: 'arn:aws:events:us-east-1:000000000000:event-bus/lc-bus',
     },
+  },
+  {
+    name: 'audit',
+    event: 'AFTER_TOOL_CALL',
+    target: { type: 'LAMBDA', arn: FUNCTION_ARN, timeoutSeconds: 30, failureMode: 'deny' },
   },
 ];
 

@@ -15,6 +15,7 @@ import {
   OPEN_SEARCH_STORE,
   ROLE_ARN,
   dataSourceWithSync,
+  emptyIngestionJob,
   ingestionJob,
   knowledgeBase,
 } from './knowledge-bases-test-data';
@@ -239,6 +240,31 @@ describe('KnowledgeBaseDetailsPage', () => {
     expect(screen.getByText(COLLECTION_ARN)).toBeInTheDocument();
     expect(screen.getByText('embeddings')).toBeInTheDocument();
     expect(screen.queryByText('S3 vector index')).not.toBeInTheDocument();
+  });
+
+  it('should name the data source whose last sync found no files', async () => {
+    // Arrange
+    const typo = { id: 'DS2', name: 'typo', latestIngestionJob: emptyIngestionJob(2) };
+    mockApi(
+      detailRoutes({
+        [`GET ${DATA_SOURCES_API}`]: {
+          body: { dataSources: [dataSourceWithSync(), dataSourceWithSync(typo)] },
+        },
+      }),
+    );
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'typo: The last sync found no files and deleted 2 documents from the Knowledge Base.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/lc-kb-data-source: The last sync found no files/),
+    ).not.toBeInTheDocument();
   });
 
   it('should show the not found state for a missing Knowledge Base', async () => {

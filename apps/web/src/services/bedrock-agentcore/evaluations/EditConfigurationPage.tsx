@@ -13,7 +13,6 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { suggestRoleName } from '../components/service-role';
-import { storedValues } from '../components/stored-values';
 import { useReportUpdateFailure } from '../components/update-failure';
 import {
   configurationChanges,
@@ -56,7 +55,7 @@ function EditConfigurationForm({ configuration }: { configuration: EvaluationCon
     describe: describeConfiguration,
   });
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateConfigurationChanges(values, storedValues(firstOpened, openedValues));
+  const errors = validateConfigurationChanges(values, firstOpened, openedValues);
   const detailsPath = evaluationPaths.configuration(id);
 
   function submit(event: FormEvent): void {

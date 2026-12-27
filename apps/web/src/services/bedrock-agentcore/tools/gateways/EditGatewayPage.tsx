@@ -39,6 +39,7 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
   const updateGateway = useUpdateGateway(gateway.id);
   const {
     state: opened,
+    opened: openedValues,
     firstOpened,
     values,
     change,
@@ -51,7 +52,7 @@ function EditGatewayForm({ gateway }: { gateway: Gateway }) {
   });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateGatewayChanges(values, firstOpened);
+  const errors = validateGatewayChanges(values, firstOpened, openedValues);
 
   function submit(event: FormEvent): void {
     event.preventDefault();

@@ -140,6 +140,12 @@ describeLive('evaluation configurations', () => {
     // Arrange
     const roleName = uniqueName('lc-ac-evaluation');
     const evaluator = await createEvaluator(underscoreName('lc_ac_eval'));
+    // The form keeps the last two, which it would refuse, when they are stored
+    const filters = [
+      { key: 'tokens', operator: 'GreaterThan', value: 100 },
+      { key: 'user', operator: 'Equals', value: '' },
+      { key: 'cost', operator: 'GreaterThan', value: 1e-7 },
+    ];
     let path = '';
     try {
       const { status, body } = await sendLive('/evaluation-configurations', 'POST', {
@@ -149,7 +155,7 @@ describeLive('evaluation configurations', () => {
         evaluatorIds: ['Builtin.Correctness', evaluator.id],
         samplingPercentage: 10,
         sessionTimeoutMinutes: 15,
-        filters: [{ key: 'tokens', operator: 'GreaterThan', value: 100 }],
+        filters,
         roleArn: await createRole(roleName),
         isEnabled: true,
       });
@@ -172,7 +178,7 @@ describeLive('evaluation configurations', () => {
         evaluationConfiguration: {
           samplingPercentage: 20,
           sessionTimeoutMinutes: 15,
-          filters: [{ key: 'tokens', operator: 'GreaterThan', value: 100 }],
+          filters,
         },
       });
       expect(refused.status).toBe(409);

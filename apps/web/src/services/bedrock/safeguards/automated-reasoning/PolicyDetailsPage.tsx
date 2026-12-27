@@ -86,17 +86,18 @@ export function PolicyDetailsPage() {
   const { data: policy, error, isPending, refetch } = usePolicy(policyId);
   const builds = useBuildWorkflows(policyId);
   const [isDeleting, setIsDeleting] = useState(false);
-  const isBuilding = policyBuildsOf(builds.data ?? []).running !== undefined;
+  const { running } = policyBuildsOf(builds.data ?? []);
+  const endedCount = builds.data && builds.data.length - running.length;
   const unbuilt = useUnbuiltDefinition(policyId, builds.data);
-  const wasBuilding = useRef(false);
+  const lastEndedCount = useRef(endedCount);
 
-  // A finished build can change the definition and its hash
+  // A finished build can change the definition and its hash, also while another one still runs
   useEffect(() => {
-    if (wasBuilding.current && !isBuilding) {
-      void queryClient.invalidateQueries({ queryKey: policyKeys.policy(policyId) });
-    }
-    wasBuilding.current = isBuilding;
-  }, [isBuilding, policyId, queryClient]);
+    const last = lastEndedCount.current;
+    lastEndedCount.current = endedCount;
+    if (last === undefined || endedCount === undefined || endedCount <= last) return;
+    void queryClient.invalidateQueries({ queryKey: policyKeys.policy(policyId) });
+  }, [endedCount, policyId, queryClient]);
 
   if (isMissingResource(error)) {
     return (
@@ -122,7 +123,7 @@ export function PolicyDetailsPage() {
           <UnbuiltDefinitionAlert
             policyId={policy.id}
             unbuilt={unbuilt}
-            isBuildRunning={isBuilding}
+            isBuildRunning={running.length > 0}
           />
         )}
         <PolicyOverview policy={policy} />

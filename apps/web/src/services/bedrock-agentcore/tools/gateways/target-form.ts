@@ -1,6 +1,7 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import { indentJson } from '../../../../utils/json';
+import { editsOf, storedStates } from '../../components/stored-values';
 import { formatList, splitList } from '../../components/value-lists';
 import {
   formatApiKeyLocation,
@@ -350,37 +351,46 @@ export function targetChanges(opened: Target, values: TargetFormValues): UpdateT
 }
 
 /**
- * Checks what the user typed since the form was `firstOpened`: a value that was stored then does
- * not block another change. A field that a change elsewhere left empty has to be filled.
+ * A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing.
+ * What a target calls is compared with a target of the same type only, as another type gets all of
+ * it. A field that a change elsewhere left empty has to be filled.
  */
 export function validateTargetChanges(
   values: TargetFormValues,
   firstOpened: TargetFormValues,
+  opened: TargetFormValues,
 ): TargetFormErrors {
   const errors = validateTargetForm(values);
-  const typed = changedFields(firstOpened, values);
-  const hasTypedAuth = (
-    ['oauthProviderArn', 'apiKeyProviderArn', 'openApiAuth', 'mcpAuth'] as const
-  ).some((field) => field in typed);
+  const stored = storedStates(firstOpened, opened);
+  const ofSameType = stored.filter(({ targetType }) => targetType === values.targetType);
+  const hasEdited = editsOf(values, stored);
+  const hasEditedUnit = editsOf(values, ofSameType);
+  const hasNewAuth = hasEditedUnit(
+    'oauthProviderArn',
+    'apiKeyProviderArn',
+    'openApiAuth',
+    'mcpAuth',
+  );
   // A schema in YAML was not made by the form, which can still change it
-  const wasOtherFormat =
-    firstOpened.openApiSchema !== '' && parseJson(firstOpened.openApiSchema) === undefined;
+  const wasOtherFormat = ofSameType.some(
+    ({ openApiSchema }) => openApiSchema !== '' && parseJson(openApiSchema) === undefined,
+  );
   const needsSchema = !values.isSchemaInS3;
   return {
-    name: 'name' in typed ? errors.name : null,
-    description: 'description' in typed ? errors.description : null,
-    lambdaArn: 'lambdaArn' in typed ? errors.lambdaArn : null,
+    name: hasEdited('name') ? errors.name : null,
+    description: hasEdited('description') ? errors.description : null,
+    lambdaArn: hasEditedUnit('lambdaArn') ? errors.lambdaArn : null,
     toolSchema:
-      needsSchema && ('toolSchema' in typed || !values.toolSchema) ? errors.toolSchema : null,
+      needsSchema && (hasEditedUnit('toolSchema') || !values.toolSchema) ? errors.toolSchema : null,
     openApiSchema:
       needsSchema &&
-      ('openApiSchema' in typed || !values.openApiSchema) &&
+      (hasEditedUnit('openApiSchema') || !values.openApiSchema) &&
       !(wasOtherFormat && values.openApiSchema.trim())
         ? errors.openApiSchema
         : null,
-    endpoint: 'endpoint' in typed ? errors.endpoint : null,
+    endpoint: hasEditedUnit('endpoint') ? errors.endpoint : null,
     providerArn:
-      values.otherAuth === null && (hasTypedAuth || !chosenProviderArn(values))
+      values.otherAuth === null && (hasNewAuth || !chosenProviderArn(values))
         ? errors.providerArn
         : null,
   };

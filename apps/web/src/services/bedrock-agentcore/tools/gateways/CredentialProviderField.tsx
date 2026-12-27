@@ -124,8 +124,13 @@ const API_KEY_TEXTS: ProviderTexts = {
 };
 
 /** Built without a capture: an OAuth client of Outbound Auth, or the ARN of another one. */
-export function OAuthProviderField(props: CredentialProviderFieldProps) {
-  return <ProviderListField {...props} texts={OAUTH_TEXTS} query={useOAuthClients()} />;
+export function OAuthProviderField({
+  label = OAUTH_TEXTS.label,
+  ...props
+}: CredentialProviderFieldProps & { label?: string }) {
+  return (
+    <ProviderListField {...props} texts={{ ...OAUTH_TEXTS, label }} query={useOAuthClients()} />
+  );
 }
 
 /** The same for the API keys of Outbound Auth. */

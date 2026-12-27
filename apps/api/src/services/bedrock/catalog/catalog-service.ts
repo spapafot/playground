@@ -14,6 +14,13 @@ import {
 import { type ApiError, toApiError } from '../../../emulator/errors.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import { type FoundationModelDto, toFoundationModelDto } from '../shared/shared-service.js';
+import {
+  cachedPartsOf,
+  type PromptCaching,
+  type ToolConfigurationInput,
+  toToolConfiguration,
+  withCachePoint,
+} from '../shared/tool-configuration.js';
 
 export type ChatRole = 'user' | 'assistant';
 
@@ -41,20 +48,38 @@ export interface ConverseInput {
   additionalModelRequestFields?: ConverseCommandInput['additionalModelRequestFields'];
 }
 
+export interface PromptRunInput extends ConverseInput {
+  toolConfiguration?: ToolConfigurationInput;
+  /** The last part of the prompt that is cached. */
+  caching?: PromptCaching;
+}
+
 export interface CountTokensInput {
   modelId: string;
   system?: string;
   messages: ChatMessageInput[];
 }
 
-/** The model's answer to one Converse call, with what the playground shows under it. */
-export interface ConverseReplyDto {
-  text: string;
+interface ReplyEndDto {
   stopReason: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
   latencyMs: number | null;
+}
+
+export interface ToolUseDto {
+  name: string;
+  input: unknown;
+}
+
+/** The model's answer to one Converse call, with what the prompt builder shows under it. */
+export interface ConverseReplyDto extends ReplyEndDto {
+  text: string;
+  /** The tools that the model wants to use, with the input for each. */
+  toolUses: ToolUseDto[];
+  cacheReadInputTokens: number | null;
+  cacheWriteInputTokens: number | null;
 }
 
 /**
@@ -63,7 +88,7 @@ export interface ConverseReplyDto {
  */
 export type ConverseEventDto =
   | { type: 'text'; text: string }
-  | ({ type: 'end' } & Omit<ConverseReplyDto, 'text'>)
+  | ({ type: 'end' } & ReplyEndDto)
   | { type: 'error'; error: Pick<ApiError, 'code' | 'message'> };
 
 export interface TokenCountDto {
@@ -115,14 +140,19 @@ function textOf(content: readonly ContentBlock[]): string {
 }
 
 export function toConverseReplyDto(output: ConverseCommandOutput): ConverseReplyDto {
-  const message = output.output?.message;
+  const content = output.output?.message?.content ?? [];
   return {
-    text: message ? textOf(message.content ?? []) : '',
+    text: textOf(content),
+    toolUses: content.flatMap(({ toolUse }) =>
+      toolUse ? [{ name: toolUse.name ?? '', input: toolUse.input ?? null }] : [],
+    ),
     stopReason: output.stopReason ?? null,
     inputTokens: output.usage?.inputTokens ?? null,
     outputTokens: output.usage?.outputTokens ?? null,
     totalTokens: output.usage?.totalTokens ?? null,
     latencyMs: output.metrics?.latencyMs ?? null,
+    cacheReadInputTokens: output.usage?.cacheReadInputTokens ?? null,
+    cacheWriteInputTokens: output.usage?.cacheWriteInputTokens ?? null,
   };
 }
 
@@ -136,15 +166,40 @@ function toConverseInput(input: ConverseInput): ConverseCommandInput {
   };
 }
 
+/** The request with the tools of the prompt, and a cache point after each part that is cached. */
+function toPromptRunInput({
+  toolConfiguration,
+  caching = 'NONE',
+  ...input
+}: PromptRunInput): ConverseCommandInput {
+  const { system, messages = [], ...request } = toConverseInput(input);
+  const toolConfig = toolConfiguration && toToolConfiguration(toolConfiguration);
+  const cached = cachedPartsOf(caching);
+  const lastIndex = messages.length - 1;
+  return {
+    ...request,
+    system: system && withCachePoint(system, cached.SYSTEM),
+    messages: messages.map((message, index) => ({
+      ...message,
+      content: withCachePoint(message.content ?? [], index === lastIndex && cached.MESSAGES),
+    })),
+    toolConfig: toolConfig && {
+      ...toolConfig,
+      tools: withCachePoint(toolConfig.tools, cached.TOOLS),
+    },
+  };
+}
+
 /**
  * The prompt builder's Run. No model runs in the emulator: every reply is the fixed text "No
  * language model runs in this emulator." (cut to maxTokens or a stop sequence), with real usage.
+ * With tools it is a call of one of them instead, with an input made up from its schema.
  */
 export async function converse(
   context: BedrockContext,
-  input: ConverseInput,
+  input: PromptRunInput,
 ): Promise<ConverseReplyDto> {
-  const output = await context.runtime().send(new ConverseCommand(toConverseInput(input)));
+  const output = await context.runtime().send(new ConverseCommand(toPromptRunInput(input)));
   return toConverseReplyDto(output);
 }
 

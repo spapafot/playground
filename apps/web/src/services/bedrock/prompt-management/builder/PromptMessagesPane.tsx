@@ -7,7 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
 import type { PromptFormErrors, PromptFormValues } from '../prompt-form';
-import { CACHE_POINT_TEXT, OTHER_CONTENT_TEXT, roleLabel } from '../prompt-format';
+import { OTHER_CONTENT_TEXT, roleLabel } from '../prompt-format';
 
 const MESSAGE_ROWS = 5;
 const SYSTEM_ROWS = 3;
@@ -16,7 +16,6 @@ interface PromptMessagesPaneProps {
   values: PromptFormValues;
   errors: PromptFormErrors | null;
   isReadOnly: boolean;
-  hasCachePoint: boolean;
   onChange: (changes: Partial<PromptFormValues>) => void;
 }
 
@@ -25,7 +24,6 @@ export function PromptMessagesPane({
   values: { system, messages },
   errors,
   isReadOnly,
-  hasCachePoint,
   onChange,
 }: PromptMessagesPaneProps) {
   function changeMessage(index: number, text: string): void {
@@ -54,7 +52,6 @@ export function PromptMessagesPane({
     >
       <SpaceBetween size="l">
         {isReadOnly && <Alert type="info">{OTHER_CONTENT_TEXT}</Alert>}
-        {hasCachePoint && <Alert type="info">{CACHE_POINT_TEXT}</Alert>}
         {errors?.variables && <Alert type="error">{errors.variables}</Alert>}
         <FormField
           stretch
