@@ -1,6 +1,7 @@
 import {
   type AccessKey,
   type Bucket,
+  type BucketCorsRule as BucketCorsRuleOutput,
   type BucketMetricName,
   CreateBucketAccessKeyCommand,
   CreateBucketCommand,
@@ -77,6 +78,21 @@ export interface BucketSummary {
   tags: LightsailTag[];
 }
 
+/** A CORS rule as Lightsail names its fields, which differ from S3's. */
+export interface BucketCorsRule {
+  id?: string;
+  allowedMethods: string[];
+  allowedOrigins: string[];
+  allowedHeaders?: string[];
+  exposeHeaders?: string[];
+  maxAgeSeconds?: number;
+}
+
+/** The bucket page: the summary plus what only a read of one bucket answers. */
+export interface BucketDetail extends BucketSummary {
+  corsRules: BucketCorsRule[];
+}
+
 /** An access key as listed; the secret is only in the create response. */
 export interface BucketAccessKey {
   accessKeyId: string;
@@ -103,10 +119,15 @@ export interface UpdateBucketInput {
   accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
   readonlyAccessAccounts?: string[];
+  accessLogConfig?: { enabled: false } | { enabled: true; destination: string; prefix?: string };
+  /** Every rule: the list replaces the stored one, and an empty list removes them. */
+  corsRules?: BucketCorsRule[];
   /** What the edit started from. Without the accounts the list replaces the current one. */
   loaded?: {
     accessRules?: { getObject: string; allowPublicOverrides: boolean };
     readonlyAccessAccounts?: string[];
+    accessLogConfig?: BucketAccessLogConfig;
+    corsRules?: BucketCorsRule[];
   };
 }
 
@@ -174,6 +195,14 @@ export function toBucketSummary(bucket: Bucket, region: string): BucketSummary {
   };
 }
 
+function toCorsRule(rule: BucketCorsRuleOutput): BucketCorsRule {
+  return {
+    ...rule,
+    allowedMethods: rule.allowedMethods ?? [],
+    allowedOrigins: rule.allowedOrigins ?? [],
+  };
+}
+
 export function toBucketAccessKey(accessKey: AccessKey): BucketAccessKey {
   return {
     accessKeyId: accessKey.accessKeyId ?? '',
@@ -214,12 +243,17 @@ export async function listBuckets(context: LightsailContext): Promise<BucketSumm
 export async function getBucket(
   context: LightsailContext,
   bucketName: string,
-): Promise<BucketSummary> {
+): Promise<BucketDetail> {
   const output = await context
     .lightsail()
-    .send(new GetBucketsCommand({ bucketName, includeConnectedResources: true }));
+    .send(
+      new GetBucketsCommand({ bucketName, includeConnectedResources: true, includeCors: true }),
+    );
   const bucket = output.buckets?.find((candidate) => candidate.name === bucketName);
-  return toBucketSummary(bucket ?? { name: bucketName }, context.region);
+  return {
+    ...toBucketSummary(bucket ?? { name: bucketName }, context.region),
+    corsRules: (bucket?.cors?.rules ?? []).map(toCorsRule),
+  };
 }
 
 export async function createBucket(
@@ -251,7 +285,8 @@ export async function deleteBucket(
 /**
  * UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list.
  * The switch for public objects means something only in a private bucket, so the two access rules
- * are one setting: `loaded` has to match both.
+ * are one setting: `loaded` has to match both. So are the destination and the prefix of the access
+ * logs, and the CORS rules, as the first one that matches a request counts.
  */
 export async function updateBucket(
   context: LightsailContext,
@@ -261,6 +296,16 @@ export async function updateBucket(
   const current = loaded && (await getBucket(context, bucketName));
   if (current && changes.accessRules) {
     assertLoadedState(`The access of ${bucketName}`, loaded.accessRules, current.accessRules);
+  }
+  if (current && changes.accessLogConfig) {
+    assertLoadedState(
+      `The access logging of ${bucketName}`,
+      loaded.accessLogConfig,
+      current.accessLogConfig,
+    );
+  }
+  if (current && changes.corsRules) {
+    assertLoadedState(`The CORS rules of ${bucketName}`, loaded.corsRules, current.corsRules);
   }
   const readonlyAccessAccounts =
     current && changes.readonlyAccessAccounts && loaded.readonlyAccessAccounts
@@ -276,6 +321,8 @@ export async function updateBucket(
       accessRules: changes.accessRules,
       versioning: changes.versioning,
       readonlyAccessAccounts,
+      accessLogConfig: changes.accessLogConfig,
+      cors: changes.corsRules && { rules: changes.corsRules },
     }),
   );
 }

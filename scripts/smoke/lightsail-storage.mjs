@@ -1,7 +1,7 @@
 // Browser smoke test for the Lightsail storage area. Needs the API, the web dev server and the
 // emulator. It creates a bucket in the form, uploads and downloads an object, creates and deletes
-// an access key, makes the bucket public, turns on versioning, opens Metrics and force-deletes
-// the bucket; then it creates a disk in the form, attaches it to a stopped test instance and
+// an access key, makes the bucket public, turns on versioning, opens Metrics, saves access
+// logging and CORS rules and force-deletes the bucket; then it creates a disk in the form, attaches it to a stopped test instance and
 // detaches it, turns on automatic snapshots and keeps one, takes a snapshot, creates a disk from
 // it and deletes everything. Whatever it makes is deleted again through the API, also when a step
 // fails.
@@ -229,6 +229,29 @@ async function checkVersioningAndMetrics(page) {
   log('Opened the Metrics tab');
 }
 
+async function saveLoggingAndCors(page) {
+  await openTab(page, 'Access logging', page.getByRole('heading', { name: 'Access logging' }));
+  await page.getByRole('checkbox', { name: 'Access logging is off' }).click();
+  await page.getByRole('button', { name: /^Destination bucket/ }).click();
+  await page.getByRole('option', { name: bucketName }).click();
+  await page.getByText(/Writing the logs to the bucket itself/).waitFor();
+  await page.getByRole('textbox', { name: /^Log file prefix/ }).fill('logs/');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, `Saved the access logging of ${bucketName}.`);
+  await screenshot(page, 'access-logging-tab');
+
+  await openTab(page, 'Permissions', page.getByRole('heading', { name: /CORS/ }));
+  const rule = { allowedMethods: ['GET'], allowedOrigins: ['*'] };
+  await page.locator('.ace_editor').click();
+  await page.keyboard.press('Control+A');
+  // Typing key by key races ace's live autocompletion, which swallows some keys
+  await page.keyboard.insertText(JSON.stringify({ rules: [rule] }));
+  await page.getByRole('button', { name: 'Save CORS rules' }).click();
+  await expectFlash(page, `Saved the CORS rules of ${bucketName}.`);
+  await screenshot(page, 'cors-rules');
+  log('Saved the access logging and the CORS rules');
+}
+
 async function deleteBucket(page) {
   await openTab(page, 'Delete', page.getByRole('button', { name: 'Delete bucket' }));
   await page.getByRole('button', { name: 'Delete bucket' }).click();
@@ -392,6 +415,7 @@ async function main() {
     await uploadAndDownload(page);
     await checkPermissions(page);
     await checkVersioningAndMetrics(page);
+    await saveLoggingAndCors(page);
     await deleteBucket(page);
     await createStoppedInstance();
     await createDiskInForm(page, `${BASE_URL}/lightsail/storage/disks/create`, diskName);

@@ -199,6 +199,45 @@ describeLive('Lightsail storage against the emulator', () => {
     });
   });
 
+  it('should save access logging and CORS rules, and refuse a save from an older state', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const logBucketName = `${bucketName}-l`;
+    await createBucket(bucketName);
+    await createBucket(logBucketName);
+    const off = { enabled: false, destination: null, prefix: null };
+    const on = { enabled: true, destination: logBucketName, prefix: 'logs/' };
+    const corsRules = [
+      { id: 'pages', allowedMethods: ['GET', 'HEAD'], allowedOrigins: ['*'], maxAgeSeconds: 300 },
+    ];
+    const patch = async (body: unknown) =>
+      (await send(`/buckets/${bucketName}`, 'PATCH', body)).status;
+
+    // Act
+    const statuses = [
+      await patch({ accessLogConfig: on, loaded: { accessLogConfig: off } }),
+      await patch({ corsRules, loaded: { corsRules: [] } }),
+      // Another setting keeps both
+      await patch({ versioning: 'Enabled' }),
+    ];
+    const saved = await getBucket(bucketName);
+    const outdated = [
+      await patch({ accessLogConfig: { enabled: false }, loaded: { accessLogConfig: off } }),
+      await patch({ corsRules: [], loaded: { corsRules: [] } }),
+    ];
+    statuses.push(
+      await patch({ accessLogConfig: { enabled: false }, loaded: { accessLogConfig: on } }),
+      await patch({ corsRules: [], loaded: { corsRules } }),
+    );
+    const cleared = await getBucket(bucketName);
+
+    // Assert
+    expect(statuses).toEqual([204, 204, 204, 204, 204]);
+    expect(outdated).toEqual([409, 409]);
+    expect(saved).toMatchObject({ accessLogConfig: on, corsRules });
+    expect(cleared).toMatchObject({ accessLogConfig: off, corsRules: [] });
+  });
+
   it('should hold at most two access keys and show the secret only on create', async () => {
     // Arrange
     const bucketName = uniqueName(NAME_PREFIX);

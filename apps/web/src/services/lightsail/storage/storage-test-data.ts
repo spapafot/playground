@@ -3,7 +3,7 @@ import type { BucketBundle } from '../lightsail-types';
 import type {
   BucketAccessKey,
   BucketObjectListing,
-  BucketSummary,
+  BucketDetail,
   DiskSnapshotSummary,
 } from './storage-types';
 
@@ -56,7 +56,7 @@ export const testBucketBundles: BucketBundle[] = [
   },
 ];
 
-export function testBucket(overrides: Partial<BucketSummary> = {}): BucketSummary {
+export function testBucket(overrides: Partial<BucketDetail> = {}): BucketDetail {
   const name = overrides.name ?? 'lc-ls-st-bucket';
   return {
     name,
@@ -73,6 +73,7 @@ export function testBucket(overrides: Partial<BucketSummary> = {}): BucketSummar
     readonlyAccessAccounts: [],
     resourcesReceivingAccess: [],
     accessLogConfig: { enabled: false, destination: null, prefix: null },
+    corsRules: [],
     tags: [],
     ...overrides,
   };

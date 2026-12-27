@@ -99,6 +99,7 @@ describe('Lightsail buckets service', () => {
       expect(lightsailMock.commandCalls(GetBucketsCommand)[0]?.args[0].input).toEqual({
         bucketName: 'lc-ls-st-bucket',
         includeConnectedResources: true,
+        includeCors: true,
       });
     });
   });
