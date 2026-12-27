@@ -304,7 +304,12 @@ describe('DocumentsTable', () => {
     // Assert
     expect(screen.getByRole('link', { name: FILE_URI })).toBeInTheDocument();
     const dialog = await screen.findByRole('dialog', { name: 'Delete document' });
-    expect(within(dialog).getByText(/the next sync adds them again/)).toBeInTheDocument();
+    // Single files can come from another place, which the sync does not read
+    expect(
+      within(dialog).getByText(
+        /The next sync adds those at the S3 URI of the data source again\.$/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should read the documents again when a sync ends', async () => {
