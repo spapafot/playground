@@ -12,6 +12,8 @@ interface SecretModalProps {
   header: string;
   primaryLabel: string;
   loading: boolean;
+  /** While the content is still loading, or could not be loaded. */
+  primaryDisabled?: boolean;
   /**
    * The failed request's error. It shows inside the modal, so what was entered is kept. After a
    * change made elsewhere the content shows a ChangedElsewhereAlert instead.
@@ -31,6 +33,7 @@ export function SecretModal({
   header,
   primaryLabel,
   loading,
+  primaryDisabled = false,
   error,
   onPrimary,
   onDismiss,
@@ -51,7 +54,12 @@ export function SecretModal({
               Cancel
             </Button>
             <DoubleClickGuard>
-              <Button variant="primary" loading={loading} onClick={onPrimary}>
+              <Button
+                variant="primary"
+                loading={loading}
+                disabled={primaryDisabled}
+                onClick={onPrimary}
+              >
                 {primaryLabel}
               </Button>
             </DoubleClickGuard>

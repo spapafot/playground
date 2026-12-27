@@ -1,5 +1,6 @@
 import type { mockApi } from '../../../test/test-utils';
 import {
+  createRotationSettings,
   ENCRYPTION_KEYS_URL,
   encryptionKeys,
   LAMBDA_FUNCTIONS_URL,
@@ -45,6 +46,9 @@ export function secretPageRoutes(secret: SecretDetail, extra: MockRoutes = {}): 
   return {
     [secretApiUrl(secret.name)]: { body: { secret } },
     [secretApiUrl(secret.name, '/policy')]: { body: { policy: null } },
+    [secretApiUrl(secret.name, '/rotation')]: {
+      body: { rotation: createRotationSettings(secret) },
+    },
     [secretApiUrl(secret.name, '/versions')]: {
       body: { versions: [createSecretVersion('v1-current')] },
     },

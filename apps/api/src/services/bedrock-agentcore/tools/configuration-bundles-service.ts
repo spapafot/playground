@@ -13,9 +13,9 @@ import {
   UpdateConfigurationBundleCommand,
   type VersionLineageMetadata,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { fromJsonText, toJsonText } from '../../shared/exact-json.js';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
-import { fromJsonText, toJsonText } from '../shared/exact-json.js';
 import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 import { toIsoString, withQuotedBundleTimestamps } from './tools-format.js';
 

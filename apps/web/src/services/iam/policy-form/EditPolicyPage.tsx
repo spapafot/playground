@@ -17,6 +17,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { isSameJson } from '../../../utils/json';
 import { useFormFlash } from '../../../shell/use-form-flash';
+import type { VisualPolicy } from '../policy-visual/policy-visual-model';
 import { PolicySummaryView } from '../policy-visual/PolicySummaryView';
 import { formatPolicyDocument } from '../iam-format';
 import { isPolicyArn, policyNameFromArn } from '../iam-names';
@@ -42,6 +43,7 @@ function EditPolicyWizard({ policy }: { policy: PolicyDetail }) {
   const policyName = policyNameFromArn(policyArn);
   const opened = useLoadedState(iamQueryKeys.policy(policyArn), policy);
   const [document, setDocument] = useState(() => formatPolicyDocument(policy.document));
+  const [draft, setDraft] = useState<VisualPolicy | null>(null);
   const [editorMode, setEditorMode] = useState<EditorMode>('visual');
   const [setAsDefault, setSetAsDefault] = useState(true);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.permissions);
@@ -52,13 +54,13 @@ function EditPolicyWizard({ policy }: { policy: PolicyDetail }) {
     rejection?.document === document
       ? rejection.message
       : hasTriedNext
-        ? validateDocument(document, editorMode)
+        ? validateDocument(document, editorMode, draft)
         : undefined;
 
   function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
     if (requestedStepIndex > activeStepIndex) {
       setHasTriedNext(true);
-      if (validateDocument(document)) return;
+      if (validateDocument(document, editorMode, draft)) return;
     }
     setActiveStepIndex(requestedStepIndex);
   }
@@ -106,10 +108,14 @@ function EditPolicyWizard({ policy }: { policy: PolicyDetail }) {
           content: (
             <PolicyEditorContainer
               document={document}
+              draft={draft}
               errorText={documentError}
               mode={editorMode}
               onModeChange={setEditorMode}
-              onChange={setDocument}
+              onChange={(changedDocument, changedDraft) => {
+                setDocument(changedDocument);
+                setDraft(changedDraft);
+              }}
             />
           ),
         },

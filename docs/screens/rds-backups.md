@@ -121,7 +121,7 @@ Playground (fields by convention):
 ## Copy snapshot (built without a capture)
 
 - h1 "Copy snapshot"; container "Settings": "Source DB snapshot" (read only), "New DB snapshot identifier" (description "Identifier for the copy of the snapshot.", the snapshot name constraint), "Copy tags" checkbox ("Copy all tags from the source snapshot to the new snapshot.").
-- Container "Encryption": "Enable encryption" checkbox ("Encrypt the copy with an AWS KMS key."); checked and locked when the source is encrypted, as AWS keeps an encrypted copy encrypted. With it, "AWS KMS key": every enabled symmetric key, "(default) aws/rds" first; default the source's key, otherwise aws/rds. "(default) aws/rds" is offered before the key exists too, with "Created when it is first used" under it, and is sent as `alias/aws/rds`.
+- Container "Encryption": "Enable encryption" checkbox ("Encrypt the copy with an AWS KMS key."); checked and locked when the source is encrypted, as AWS keeps an encrypted copy encrypted. With it, "AWS KMS key": every enabled symmetric key, "(default) aws/rds" first; default the source's key, otherwise aws/rds. When the source's key can't be used, for example because it is disabled, a warning under the field says that aws/rds is selected instead, until a key is chosen (Migrate snapshot too). "(default) aws/rds" is offered before the key exists too, with "Created when it is first used" under it, and is sent as `alias/aws/rds`.
 - Footer "Cancel" and "Copy snapshot"; success returns to the Snapshots list with "Successfully started copying `<source>` to `<target>`.".
 - Left out: "Destination Region" and "Target option group" (one Region only).
 

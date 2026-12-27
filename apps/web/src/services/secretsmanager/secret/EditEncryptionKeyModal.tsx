@@ -75,7 +75,7 @@ export function EditEncryptionKeyModal({ secret, onDismiss }: EditEncryptionKeyM
         description="You can encrypt using the KMS key that Secrets Manager creates or a customer managed KMS key that you create."
         stretch
       >
-        <EncryptionKeySelect value={kmsKeyId} onChange={setChosenKeyId} />
+        <EncryptionKeySelect value={kmsKeyId} onChange={setChosenKeyId} offersNewKey />
       </FormField>
     </SecretModal>
   );

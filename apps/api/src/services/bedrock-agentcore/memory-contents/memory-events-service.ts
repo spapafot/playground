@@ -10,7 +10,7 @@ import {
 } from '@aws-sdk/client-bedrock-agentcore';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, toIsoString } from '../identity-memory/identity-memory-format.js';
-import { toJsonText } from '../shared/exact-json.js';
+import { toJsonText } from '../../shared/exact-json.js';
 
 export const EVENT_ROLES = ['USER', 'ASSISTANT', 'TOOL', 'OTHER'] as const satisfies Role[];
 

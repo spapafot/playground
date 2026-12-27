@@ -1,4 +1,5 @@
 import { EMPTY_VALUE } from '../../config';
+import { indentJson } from '../../utils/json';
 import type { AttachedPolicyType, EntityType, PolicySummary } from './iam-types';
 
 const SECONDS_PER_MINUTE = 60;
@@ -151,11 +152,7 @@ export function matchesTypeFilter(type: AttachedPolicyType, filterValue: string)
 
 /** Policy documents as the console shows them: pretty-printed with 4-space indents. */
 export function formatPolicyDocument(document: string): string {
-  try {
-    return JSON.stringify(JSON.parse(document), null, POLICY_INDENT);
-  } catch {
-    return document;
-  }
+  return indentJson(document, POLICY_INDENT);
 }
 
 /** The editor's "6042 of 6144 characters remaining" counts every character but whitespace. */

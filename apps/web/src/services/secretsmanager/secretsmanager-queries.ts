@@ -15,6 +15,7 @@ import type {
   DatabaseType,
   EncryptionKey,
   LambdaFunctionOption,
+  RotationSettings,
   SecretDetail,
   SecretSummary,
   SecretValue,
@@ -27,10 +28,11 @@ export const secretsManagerKeys = {
   secretLists: ['secretsmanager', 'secrets'] as const,
   secrets: (includePlannedDeletion: boolean) =>
     ['secretsmanager', 'secrets', { includePlannedDeletion }] as const,
-  /** Prefix of everything about one secret (detail, versions, policy). */
+  /** Prefix of everything about one secret (detail, versions, policy, rotation settings). */
   secret: (name: string) => ['secretsmanager', 'secret', name] as const,
   versions: (name: string) => ['secretsmanager', 'secret', name, 'versions'] as const,
   policy: (name: string) => ['secretsmanager', 'secret', name, 'policy'] as const,
+  rotationSettings: (name: string) => ['secretsmanager', 'secret', name, 'rotation'] as const,
   encryptionKeys: ['secretsmanager', 'encryption-keys'] as const,
   databases: (type: DatabaseType) => ['secretsmanager', 'databases', type] as const,
   lambdaFunctions: ['secretsmanager', 'lambda-functions'] as const,
@@ -67,6 +69,14 @@ export function useSecretPolicy(name: string): UseQueryResult<string | null, Api
   return useQuery<string | null, ApiError>({
     queryKey: secretsManagerKeys.policy(name),
     queryFn: () => secretsManagerApi.getPolicy(name),
+  });
+}
+
+/** The API reads the secret's value for it, which sets "Last retrieved": only for the form. */
+export function useRotationSettings(name: string): UseQueryResult<RotationSettings, ApiError> {
+  return useQuery<RotationSettings, ApiError>({
+    queryKey: secretsManagerKeys.rotationSettings(name),
+    queryFn: () => secretsManagerApi.getRotationSettings(name),
   });
 }
 

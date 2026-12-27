@@ -184,6 +184,38 @@ describe('CreateDistributionPage', () => {
     ]);
   });
 
+  it.each([
+    ['go back to IPv4 for a dual-stack instance', false, 'ipv4'],
+    ['keep the IP address type that the user chose', true, 'ipv6'],
+  ])('should %s after an IPv6-only one', async (_title, isTypeChosen, ipAddressType) => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreateForm({
+      [INSTANCES_API]: {
+        body: {
+          instances: [
+            testInstance({ ipAddressType: 'ipv6', publicIpAddress: null }),
+            testInstance({ name: 'lc-ls-dual', ipAddressType: 'dualstack' }),
+          ],
+        },
+      },
+    });
+    renderApp('/lightsail/networking/distributions/create');
+    await screen.findByRole('heading', { level: 2, name: /Choose your origin/ });
+    if (isTypeChosen) await choose(user, /^Origin IP address type/, /^IPv6-only/);
+    await choose(user, /^Origin Origin Choose/, /^lc-ls-web-1/);
+
+    // Act
+    await choose(user, /^Origin Origin lc-ls-web-1/, /^lc-ls-dual/);
+    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+
+    // Assert
+    await screen.findByText('Created the distribution Distribution-1.');
+    expect(getRequestBodies(fetchMock, 'POST', DISTRIBUTIONS_API)).toMatchObject([
+      { origin: { name: 'lc-ls-dual', ipAddressType } },
+    ]);
+  });
+
   it('should create a web address with the distribution once its name is right', async () => {
     // Arrange
     const user = userEvent.setup();

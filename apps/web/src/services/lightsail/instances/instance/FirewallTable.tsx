@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import type { ApiError } from '../../../../api/client';
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { EmptyState } from '../../../../components/EmptyState';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
@@ -53,25 +54,24 @@ export function FirewallTable({
 
   function deleteSelected(): void {
     if (!selectedRow) return;
-    putPorts.mutate(
-      {
-        name: instanceName,
-        ports: replaceRows(
-          rules,
-          family,
-          rows.filter((row) => row.key !== selectedRow.key),
-        ),
-        loaded: replaceRows(rules, family, rows),
-      },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Deleted the ${applicationOf(selectedRow).label} rule of ${instanceName}.`,
-          });
-        },
-        onError: (error) => reportError(error, `Failed to update the ${familyLabel} firewall`),
-      },
+    const edit = {
+      name: instanceName,
+      ports: replaceRows(
+        rules,
+        family,
+        rows.filter((row) => row.key !== selectedRow.key),
+      ),
+      loaded: replaceRows(rules, family, rows),
+    };
+    // Not the callbacks of mutate(): they are lost when the refetch finds that the instance has no
+    // address of this kind any more, which takes the table away
+    putPorts.mutateAsync(edit).then(
+      () =>
+        notify({
+          type: 'success',
+          content: `Deleted the ${applicationOf(selectedRow).label} rule of ${instanceName}.`,
+        }),
+      (error: ApiError) => reportError(error, `Failed to update the ${familyLabel} firewall`),
     );
   }
 

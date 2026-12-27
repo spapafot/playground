@@ -12,6 +12,7 @@ const SECRET_NAME_PATTERN = /^[A-Za-z0-9/_+=.@-]+$/;
 const MAX_DESCRIPTION_LENGTH = 2048;
 const MAX_SECRET_STRING_LENGTH = 65536;
 const MAX_KMS_KEY_ID_LENGTH = 2048;
+const MAX_SECRET_ID_LENGTH = 2048;
 const MAX_POLICY_LENGTH = 20480;
 const MAX_TAGS = 50;
 const MAX_TAG_KEY_LENGTH = 128;
@@ -129,6 +130,12 @@ const rotationSchema = z.object({
       duration: z.string().nullable(),
     })
     .optional(),
+  strategy: z
+    .object({
+      adminSecretArn: z.string().min(1).max(MAX_SECRET_ID_LENGTH).nullable(),
+      loaded: z.object({ versionId: z.string().nullable() }).optional(),
+    })
+    .optional(),
 });
 
 const addReplicasSchema = z.object({
@@ -212,6 +219,9 @@ export function createSecretsManagerRoutes(
       const { policy, secretId } = context.req.valid('json');
       return context.json({ validation: await service.validatePolicy(policy, secretId) });
     })
+    .get('/secrets/:id/rotation', async (context) =>
+      context.json({ rotation: await service.getRotationSettings(context.req.param('id')) }),
+    )
     .put('/secrets/:id/rotation', validate('json', rotationSchema), async (context) => {
       await service.configureRotation(context.req.param('id'), context.req.valid('json'));
       return context.body(null, 204);

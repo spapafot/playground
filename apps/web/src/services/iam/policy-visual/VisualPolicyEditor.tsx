@@ -3,17 +3,15 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { useMemo } from 'react';
 
 import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { type PolicyService, usePolicyActionCatalog } from './policy-actions-api';
-import { STATEMENT_GAP_MESSAGES } from '../policy-form/policy-form-model';
 import {
-  EMPTY_STATEMENT,
+  createStatement,
   type EditorStatement,
-  findStatementGap,
   readVisualPolicy,
   type VisualPolicy,
   writeVisualPolicy,
@@ -21,11 +19,15 @@ import {
 import { VisualStatementEditor } from './VisualStatementEditor';
 
 interface VisualPolicyEditorProps {
-  /** Read once when the editor opens; every change writes a new document. */
   document: string;
+  /**
+   * The statements as they were edited here, or null while they are as in the document. The page
+   * holds them: a row that is not complete is not in the document yet.
+   */
+  draft: VisualPolicy | null;
   /** After Next was refused: each statement says what it still needs on its fields. */
   showStatementErrors?: boolean;
-  onChange: (document: string) => void;
+  onChange: (document: string, draft: VisualPolicy) => void;
 }
 
 function statementTitle(statement: EditorStatement, index: number, catalog: PolicyService[]) {
@@ -34,31 +36,20 @@ function statementTitle(statement: EditorStatement, index: number, catalog: Poli
   return `${service?.name ?? statement.service} (${statement.effect})`;
 }
 
-function statementErrors(statement: EditorStatement) {
-  const gap = findStatementGap(statement);
-  if (gap === 'service') return { service: STATEMENT_GAP_MESSAGES.service };
-  if (gap === 'actions') return { actions: STATEMENT_GAP_MESSAGES.actions };
-  return {};
-}
-
 function VisualPolicyStatements({
-  initialPolicy,
+  policy,
   catalog,
   showStatementErrors,
   onChange,
 }: {
-  initialPolicy: VisualPolicy;
+  policy: VisualPolicy;
   catalog: PolicyService[];
   showStatementErrors: boolean;
-  onChange: (document: string) => void;
+  onChange: (document: string, draft: VisualPolicy) => void;
 }) {
-  // The editor keeps its own drafts, such as a value typed up to a comma, and writes the document
-  const [policy, setPolicy] = useState(initialPolicy);
-
   function update(statements: EditorStatement[]): void {
     const next = { ...policy, statements };
-    setPolicy(next);
-    onChange(writeVisualPolicy(next));
+    onChange(writeVisualPolicy(next), next);
   }
 
   return (
@@ -95,7 +86,7 @@ function VisualPolicyStatements({
             <VisualStatementEditor
               statement={statement}
               catalog={catalog}
-              errors={showStatementErrors ? statementErrors(statement) : {}}
+              showErrors={showStatementErrors}
               onChange={(changed) =>
                 update(
                   policy.statements.map((item, itemIndex) =>
@@ -107,7 +98,7 @@ function VisualPolicyStatements({
           )}
         </ExpandableSection>
       ))}
-      <Button iconName="add-plus" onClick={() => update([...policy.statements, EMPTY_STATEMENT])}>
+      <Button iconName="add-plus" onClick={() => update([...policy.statements, createStatement()])}>
         Add more permissions
       </Button>
     </SpaceBetween>
@@ -120,12 +111,13 @@ function VisualPolicyStatements({
  */
 export function VisualPolicyEditor({
   document,
+  draft,
   showStatementErrors = false,
   onChange,
 }: VisualPolicyEditorProps) {
-  const [initialPolicy] = useState(() => readVisualPolicy(document));
+  const policy = useMemo(() => draft ?? readVisualPolicy(document), [draft, document]);
   const { data: catalog, error, isPending, refetch } = usePolicyActionCatalog();
-  if (!initialPolicy) {
+  if (!policy) {
     return (
       <Alert type="warning" header="The visual editor needs a valid policy">
         The JSON is not a valid policy document. Fix it in JSON, then choose Visual again.
@@ -144,7 +136,7 @@ export function VisualPolicyEditor({
   if (isPending) return <LoadingState text="Loading services and actions" />;
   return (
     <VisualPolicyStatements
-      initialPolicy={initialPolicy}
+      policy={policy}
       catalog={catalog}
       showStatementErrors={showStatementErrors}
       onChange={onChange}

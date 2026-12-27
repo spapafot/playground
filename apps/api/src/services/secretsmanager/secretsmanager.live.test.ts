@@ -22,6 +22,7 @@ import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { EncryptionKeyDto } from './lookups-service.js';
 import type {
+  RotationSettingsDto,
   SecretDetail,
   SecretSummary,
   SecretValueDto,
@@ -97,6 +98,17 @@ async function getSecret(name: string): Promise<SecretDetail> {
   return ((await response.json()) as { secret: SecretDetail }).secret;
 }
 
+async function getRotationSettings(name: string): Promise<RotationSettingsDto> {
+  const response = await app.request(secretPath(name, '/rotation'));
+  return ((await response.json()) as { rotation: RotationSettingsDto }).rotation;
+}
+
+async function getValue(name: string): Promise<Record<string, unknown>> {
+  const response = await app.request(secretPath(name, '/value'));
+  const { value } = (await response.json()) as { value: SecretValueDto };
+  return JSON.parse(value.secretString ?? '{}') as Record<string, unknown>;
+}
+
 async function listSecrets(includePlannedDeletion = false): Promise<SecretSummary[]> {
   const query = includePlannedDeletion ? '?includePlannedDeletion=true' : '';
   const response = await app.request(`/api/secretsmanager/secrets${query}`);
@@ -133,6 +145,75 @@ afterAll(async () => {
   }
   for (const step of cleanUpSteps.reverse()) await step().catch(() => undefined);
 });
+
+/** A function that gives the secret a new password. Secrets Manager may not call it yet. */
+async function createRotationFunction(
+  lambda: LambdaClient,
+): Promise<{ functionName: string; functionArn: string }> {
+  const iam = new IAMClient(rawClientConfig());
+  const logs = new CloudWatchLogsClient(rawClientConfig());
+  const roleName = uniqueName(`${PREFIX}-role`);
+  const functionName = uniqueName(`${PREFIX}-rotate`);
+  await iam.send(
+    new CreateRoleCommand({
+      RoleName: roleName,
+      AssumeRolePolicyDocument: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: { Service: 'lambda.amazonaws.com' },
+            Action: 'sts:AssumeRole',
+          },
+        ],
+      }),
+    }),
+  );
+  cleanUpSteps.push(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
+  await iam.send(
+    new PutRolePolicyCommand({
+      RoleName: roleName,
+      PolicyName: 'secrets',
+      PolicyDocument: JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [{ Effect: 'Allow', Action: ['secretsmanager:*', 'logs:*'], Resource: '*' }],
+      }),
+    }),
+  );
+  cleanUpSteps.push(() =>
+    iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: 'secrets' })),
+  );
+  const { FunctionArn: functionArn } = await lambda.send(
+    new CreateFunctionCommand({
+      FunctionName: functionName,
+      Runtime: 'nodejs22.x',
+      Role: `arn:aws:iam::${ACCOUNT}:role/${roleName}`,
+      Handler: 'index.handler',
+      Timeout: 10,
+      Code: { ZipFile: zipSync({ 'index.mjs': strToU8(ROTATION_HANDLER) }) },
+    }),
+  );
+  cleanUpSteps.push(() =>
+    logs.send(new DeleteLogGroupCommand({ logGroupName: `/aws/lambda/${functionName}` })),
+  );
+  cleanUpSteps.push(() => lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })));
+  await waitFor(
+    () => lambda.send(new GetFunctionConfigurationCommand({ FunctionName: functionName })),
+    (configuration) => configuration.State === 'Active',
+  );
+  return { functionName, functionArn: functionArn ?? '' };
+}
+
+async function allowRotation(lambda: LambdaClient, functionName: string): Promise<void> {
+  await lambda.send(
+    new AddPermissionCommand({
+      FunctionName: functionName,
+      StatementId: 'secretsmanager',
+      Action: 'lambda:InvokeFunction',
+      Principal: 'secretsmanager.amazonaws.com',
+    }),
+  );
+}
 
 describeLive('Secrets Manager against the emulator', () => {
   describe('storing and reading secrets', () => {
@@ -369,59 +450,7 @@ describeLive('Secrets Manager against the emulator', () => {
     it('should rotate through the function and turn rotation off again', async () => {
       // Arrange
       const lambda = new LambdaClient(rawClientConfig());
-      const iam = new IAMClient(rawClientConfig());
-      const logs = new CloudWatchLogsClient(rawClientConfig());
-      const roleName = uniqueName(`${PREFIX}-role`);
-      const functionName = uniqueName(`${PREFIX}-rotate`);
-      await iam.send(
-        new CreateRoleCommand({
-          RoleName: roleName,
-          AssumeRolePolicyDocument: JSON.stringify({
-            Version: '2012-10-17',
-            Statement: [
-              {
-                Effect: 'Allow',
-                Principal: { Service: 'lambda.amazonaws.com' },
-                Action: 'sts:AssumeRole',
-              },
-            ],
-          }),
-        }),
-      );
-      cleanUpSteps.push(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
-      await iam.send(
-        new PutRolePolicyCommand({
-          RoleName: roleName,
-          PolicyName: 'secrets',
-          PolicyDocument: JSON.stringify({
-            Version: '2012-10-17',
-            Statement: [{ Effect: 'Allow', Action: ['secretsmanager:*', 'logs:*'], Resource: '*' }],
-          }),
-        }),
-      );
-      cleanUpSteps.push(() =>
-        iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: 'secrets' })),
-      );
-      const { FunctionArn: functionArn } = await lambda.send(
-        new CreateFunctionCommand({
-          FunctionName: functionName,
-          Runtime: 'nodejs22.x',
-          Role: `arn:aws:iam::${ACCOUNT}:role/${roleName}`,
-          Handler: 'index.handler',
-          Timeout: 10,
-          Code: { ZipFile: zipSync({ 'index.mjs': strToU8(ROTATION_HANDLER) }) },
-        }),
-      );
-      cleanUpSteps.push(() =>
-        logs.send(new DeleteLogGroupCommand({ logGroupName: `/aws/lambda/${functionName}` })),
-      );
-      cleanUpSteps.push(() =>
-        lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })),
-      );
-      await waitFor(
-        () => lambda.send(new GetFunctionConfigurationCommand({ FunctionName: functionName })),
-        (configuration) => configuration.State === 'Active',
-      );
+      const { functionName, functionArn } = await createRotationFunction(lambda);
       const name = uniqueName(PREFIX);
       await storeSecret(name, '{"username":"app","password":"first"}');
       const before = await getSecret(name);
@@ -429,14 +458,7 @@ describeLive('Secrets Manager against the emulator', () => {
 
       // Act
       const refused = await sendJson('PUT', secretPath(name, '/rotation'), rotation);
-      await lambda.send(
-        new AddPermissionCommand({
-          FunctionName: functionName,
-          StatementId: 'secretsmanager',
-          Action: 'lambda:InvokeFunction',
-          Principal: 'secretsmanager.amazonaws.com',
-        }),
-      );
+      await allowRotation(lambda, functionName);
       const configured = await sendJson('PUT', secretPath(name, '/rotation'), rotation);
       const rotated = await waitFor(
         () => getSecret(name),
@@ -455,9 +477,24 @@ describeLive('Secrets Manager against the emulator', () => {
         rotateImmediately: false,
         loaded,
       });
+      // As the time unit "Weeks" of the form writes it
+      const weekly = { scheduleExpression: 'cron(0 18 ? * MON,SAT *)', duration: '6h' };
+      const weeklySaved = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: weekly,
+        rotateImmediately: false,
+        loaded: windowed.rotation,
+      });
+      const onWeekdays = await getSecret(name);
+      const pastMidnight = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: { ...weekly, duration: '7h' },
+        rotateImmediately: false,
+      });
       const cancelled = await app.request(secretPath(name, '/rotation'), { method: 'DELETE' });
 
       // Assert
+      expect(weeklySaved.status).toBe(204);
+      expect(onWeekdays.rotation).toMatchObject(weekly);
+      expect(pastMidnight.status).toBe(400);
       expect(newWindow.status).toBe(204);
       expect(windowed.rotation).toMatchObject({
         lambdaArn: functionArn,
@@ -477,6 +514,56 @@ describeLive('Secrets Manager against the emulator', () => {
       expect(JSON.parse(rotatedValue.secretString ?? '{}').password).toMatch(/^rotated-/);
       expect(cancelled.status).toBe(204);
       expect((await getSecret(name)).rotation.enabled).toBe(false);
+    });
+
+    it('should keep the strategy in the value of a database secret', async () => {
+      // Arrange
+      const lambda = new LambdaClient(rawClientConfig());
+      const { functionName, functionArn } = await createRotationFunction(lambda);
+      const adminName = uniqueName(`${PREFIX}-admin`);
+      const name = uniqueName(PREFIX);
+      const database = { username: 'app', password: 'first', engine: 'mysql' };
+      await storeSecret(adminName, '{"username":"admin","password":"admin"}');
+      await storeSecret(name, JSON.stringify(database));
+      const { arn: adminSecretArn } = await getSecret(adminName);
+      const before = await getSecret(name);
+      const opened = await getRotationSettings(name);
+      const save = {
+        lambdaArn: functionArn,
+        rules: { scheduleExpression: 'rate(30 days)' },
+        rotateImmediately: true,
+        strategy: { adminSecretArn, loaded: { versionId: opened.strategy?.versionId } },
+      };
+
+      // Act: refused, as Secrets Manager may not call the function yet
+      const refused = await sendJson('PUT', secretPath(name, '/rotation'), save);
+      const afterRefusal = await getSecret(name);
+      await allowRotation(lambda, functionName);
+      const saved = await sendJson('PUT', secretPath(name, '/rotation'), save);
+      const rotated = await waitFor(
+        () => getValue(name),
+        (value) => value.password !== database.password,
+      );
+      const outdated = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rotateImmediately: false,
+        strategy: { ...save.strategy, adminSecretArn: null },
+      });
+      const { strategy } = await getRotationSettings(name);
+      const single = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rotateImmediately: false,
+        strategy: { adminSecretArn: null, loaded: { versionId: strategy?.versionId } },
+      });
+
+      // Assert
+      expect(opened.strategy).toMatchObject({ adminSecretArn: null });
+      expect(refused.status).toBe(400);
+      expect(afterRefusal.versionStages).toEqual(before.versionStages);
+      expect(saved.status).toBe(204);
+      expect(rotated).toMatchObject({ engine: 'mysql', masterarn: adminSecretArn });
+      expect(outdated.status).toBe(409);
+      expect(strategy).toMatchObject({ adminSecretArn });
+      expect(single.status).toBe(204);
+      expect(await getValue(name)).toEqual({ ...database, password: rotated.password });
     });
   });
 

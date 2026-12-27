@@ -119,6 +119,25 @@ describe('CustomDomainsTab', () => {
     ]);
   });
 
+  it('should close the suggestions once a whole name is typed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockTab(serviceWith([]));
+    renderApp(TAB_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Add domain assignment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add domain assignment' });
+    const domainField = within(dialog).getByRole('combobox', { name: 'Domain name' });
+
+    // Act
+    await user.type(domainField, 'www');
+    const suggestion = await within(dialog).findByRole('option', { name: /www\.example\.com/ });
+    await user.type(domainField, '.example.com');
+
+    // Assert
+    expect(suggestion).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('option')).not.toBeInTheDocument();
+  });
+
   it('should offer no fifth domain', async () => {
     // Arrange
     mockTab(serviceWith(['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com']));

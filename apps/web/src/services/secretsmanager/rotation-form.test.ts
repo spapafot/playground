@@ -9,11 +9,11 @@ import {
   validateRotationEdit,
   validateRotationDraft,
 } from './rotation-form';
-import type { SecretRotation } from './secretsmanager-types';
+import type { RotationSettings } from './secretsmanager-types';
 
 const LAMBDA_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-sm-rotate';
 
-function rotation(overrides: Partial<SecretRotation>): SecretRotation {
+function rotation(overrides: Partial<RotationSettings>): RotationSettings {
   return {
     enabled: true,
     lambdaArn: LAMBDA_ARN,
@@ -22,6 +22,8 @@ function rotation(overrides: Partial<SecretRotation>): SecretRotation {
     duration: null,
     lastRotatedDate: null,
     nextRotationDate: null,
+    strategy: null,
+    strategyError: null,
     ...overrides,
   };
 }
@@ -48,8 +50,8 @@ describe('rotation form', () => {
 
   it.each([
     ['hours', '3', 'Enter a number from 4 to 23 hours.'],
-    ['days', '0', 'Enter a number from 1 to 1000 days.'],
-    ['days', '1001', 'Enter a number from 1 to 1000 days.'],
+    ['days', '0', 'Enter a number from 1 to 999 days.'],
+    ['days', '1000', 'Enter a number from 1 to 999 days.'],
   ] as const)('should refuse every %s = %s', (timeUnit, every, message) => {
     expect(
       validateRotationDraft({
@@ -110,7 +112,7 @@ describe('rotation form', () => {
     ).toBe('rate(1 day)');
   });
 
-  it('should read day counts and rate() into the builder, and cron() as an expression', () => {
+  it('should read a schedule into the builder, and one that does not fit as an expression', () => {
     expect(draftFromRotation(rotation({ automaticallyAfterDays: 7 }))).toMatchObject({
       mode: 'builder',
       timeUnit: 'days',
@@ -122,7 +124,39 @@ describe('rotation form', () => {
     ).toMatchObject({ mode: 'builder', timeUnit: 'hours', every: '6', windowHours: '3' });
     expect(
       draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON *)' })),
-    ).toMatchObject({ mode: 'expression', expression: 'cron(0 8 ? * MON *)' });
+    ).toMatchObject({ mode: 'builder', timeUnit: 'weeks', weekdays: ['MON'], startHour: '8' });
+    expect(
+      draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON#1 *)' })),
+    ).toMatchObject({ mode: 'expression', expression: 'cron(0 8 ? * MON#1 *)' });
+  });
+
+  it('should keep a cron() schedule that Secrets Manager answers together with a day count', () => {
+    // Arrange
+    const scheduleExpression = 'cron(0 18 ? * SAT *)';
+    const stored = rotation({ scheduleExpression, automaticallyAfterDays: 7 });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, windowHours: '3' });
+
+    // Assert
+    expect(opened).toMatchObject({ timeUnit: 'weeks', weekdays: ['SAT'], startHour: '18' });
+    expect(changes?.rules).toEqual({ scheduleExpression, duration: '3h' });
+  });
+
+  it('should check a window again when only its schedule changed', () => {
+    // Arrange
+    const opened = draftFromRotation(
+      rotation({ scheduleExpression: 'cron(0 18 ? * SAT *)', duration: '6h' }),
+    );
+
+    // Act
+    const errors = validateRotationEdit(opened, { ...opened, startHour: '20' });
+
+    // Assert
+    expect(errors).toEqual({
+      windowHours: 'The window has to end by midnight UTC. Enter 4 hours or less.',
+    });
   });
 
   it('should send the stored schedule back as it is when only the window changed', () => {
@@ -152,6 +186,39 @@ describe('rotation form', () => {
 
     // Assert
     expect(changes).toMatchObject({ lambdaArn, rules: { automaticallyAfterDays: 30 } });
+  });
+
+  it('should send nothing for a secret that was chosen for a strategy which is not selected', () => {
+    // Arrange
+    const stored = rotation({
+      automaticallyAfterDays: 30,
+      strategy: { adminSecretArn: null, versionId: 'v1' },
+    });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, adminSecretArn: 'arn:admin' });
+
+    // Assert
+    expect(changes).toBeNull();
+  });
+
+  it('should leave the strategy alone when the value stopped to be one of a database', () => {
+    // Arrange
+    const stored = rotation({ automaticallyAfterDays: 30, strategy: null });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, {
+      ...opened,
+      strategy: 'alternating',
+      adminSecretArn: 'arn:admin',
+      windowHours: '2',
+    });
+
+    // Assert
+    expect(changes?.rules).toEqual({ automaticallyAfterDays: 30, duration: '2h' });
+    expect(changes?.strategy).toBeUndefined();
   });
 
   it('should send only the function when nothing else changed, and nothing without a change', () => {

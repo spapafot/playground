@@ -3,6 +3,7 @@ import type {
   Database,
   EncryptionKey,
   LambdaFunctionOption,
+  RotationSettings,
   SecretDetail,
   SecretSummary,
 } from './secretsmanager-types';
@@ -69,6 +70,18 @@ export function createSecretDetail(
     replicas: [],
     versionStages: { 'v1-current': ['AWSCURRENT'] },
     ...overrides,
+  };
+}
+
+/** What the rotation form reads. Without a strategy, the secret is not one of a database. */
+export function createRotationSettings(
+  { rotation }: SecretDetail,
+  adminSecretArn?: string | null,
+): RotationSettings {
+  return {
+    ...rotation,
+    strategy: adminSecretArn === undefined ? null : { adminSecretArn, versionId: 'v1-current' },
+    strategyError: null,
   };
 }
 

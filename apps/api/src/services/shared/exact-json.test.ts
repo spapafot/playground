@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fromJsonText, quoteTopLevelNumbers, toJsonText } from './exact-json.js';
+import {
+  fromJsonText,
+  parseWithNumberTexts,
+  quoteTopLevelNumbers,
+  toJsonText,
+} from './exact-json.js';
 
 const TEXT = '{"id":12345678901234567890,"limits":[-9007199254740993,1.5],"max":1e+25}';
 
@@ -15,6 +20,15 @@ describe('exact JSON', () => {
       max: 1e25,
     });
     expect(toJsonText(document)).toBe(TEXT);
+  });
+
+  it('should write every number again as it was', () => {
+    // Arrange
+    const text =
+      '{"a":1.0,"b":1.50,"c":1e5,"d":-0,"e":1e400,"f":[0.12345678901234567890,12345678901234567890],"g":{"h":"1.0","i":5432}}';
+
+    // Act and assert
+    expect(JSON.stringify(parseWithNumberTexts(text))).toBe(text);
   });
 
   it('should quote the named numbers at the top and none inside', () => {

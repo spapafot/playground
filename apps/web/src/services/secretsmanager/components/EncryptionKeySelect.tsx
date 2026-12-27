@@ -1,8 +1,10 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { kmsPaths } from '../../kms/kms-paths';
 import { useEncryptionKeys } from '../secretsmanager-queries';
 import {
   DEFAULT_KEY_ALIAS,
@@ -25,12 +27,13 @@ interface EncryptionKeySelectProps {
   /** The console's refresh label, for example "Refresh encryption key list for eu-west-1". */
   refreshAriaLabel?: string;
   disabled?: boolean;
+  /** Links to the KMS console. Not for a replica: its key is in another Region. */
+  offersNewKey?: boolean;
 }
 
 /**
  * The console's encryption key picker: aws/secretsmanager first, then the enabled customer
- * managed keys, with a refresh button and "Last updated". "Add new key" is left out: it opens
- * the KMS console, which Playground does not have.
+ * managed keys, with a refresh button, "Add new key" and "Last updated".
  */
 export function EncryptionKeySelect({
   value,
@@ -38,6 +41,7 @@ export function EncryptionKeySelect({
   ariaLabel = 'Encryption key',
   refreshAriaLabel = 'Refresh encryption key list',
   disabled = false,
+  offersNewKey = false,
 }: EncryptionKeySelectProps) {
   const keys = useEncryptionKeys();
   const customerOptions: SelectProps.Option[] = (keys.data ?? [])
@@ -83,6 +87,11 @@ export function EncryptionKeySelect({
         loading={keys.isFetching}
         onClick={() => void keys.refetch()}
       />
+      {offersNewKey && (
+        <Link external externalIconAriaLabel="Opens in a new tab" href={kmsPaths.customerKeys}>
+          Add new key
+        </Link>
+      )}
       <Box variant="small" color="text-body-secondary">
         Last updated {formatLastUpdated(keys.dataUpdatedAt)}
       </Box>

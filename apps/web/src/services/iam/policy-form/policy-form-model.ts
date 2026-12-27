@@ -5,7 +5,13 @@ import { toTagMap, type TagDraft } from '../../../utils/tags';
 import { countPolicyCharacters, MAX_POLICY_CHARACTERS } from '../iam-format';
 import { hasTagErrors, validateIamTags } from '../iam-tags';
 import type { CreatePolicyInput } from '../iam-types';
-import { findFirstStatementGap, type StatementGap } from '../policy-visual/policy-visual-model';
+import {
+  findFirstStatementGap,
+  hasIncompleteRows,
+  readVisualPolicy,
+  type StatementGap,
+  type VisualPolicy,
+} from '../policy-visual/policy-visual-model';
 
 export const POLICY_WIZARD_I18N: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -35,6 +41,8 @@ export const DEFAULT_POLICY_DOCUMENT = JSON.stringify(
 
 export interface PolicyFormValues {
   document: string;
+  /** What was edited in the visual editor. Null after an edit of the JSON. */
+  draft: VisualPolicy | null;
   policyName: string;
   description: string;
   tags: TagDraft[];
@@ -46,20 +54,25 @@ export interface PolicyDetailsErrors {
 }
 
 export function createDefaultValues(): PolicyFormValues {
-  return { document: DEFAULT_POLICY_DOCUMENT, policyName: '', description: '', tags: [] };
+  return {
+    document: DEFAULT_POLICY_DOCUMENT,
+    draft: null,
+    policyName: '',
+    description: '',
+    tags: [],
+  };
 }
 
 /** The policy editor shows the same document as statement forms or as JSON text. */
 export type EditorMode = 'visual' | 'json';
 
-/** Field messages of the visual editor, for a statement that still needs a choice. */
-export const STATEMENT_GAP_MESSAGES: Record<Exclude<StatementGap, 'action element'>, string> = {
-  service: 'Choose a service.',
-  actions: 'Choose at least one action.',
-};
-
 function statementGapMessage(index: number, gap: StatementGap, mode: EditorMode): string {
   const statement = `Statement ${index + 1}`;
+  if (gap === 'resources') {
+    return mode === 'json'
+      ? `${statement} has no resources. Add a Resource or NotResource element.`
+      : `${statement}: add an ARN, or choose All.`;
+  }
   if (mode === 'json' || gap === 'action element') {
     return `${statement} has no actions. Add an Action or NotAction element.`;
   }
@@ -68,15 +81,35 @@ function statementGapMessage(index: number, gap: StatementGap, mode: EditorMode)
     : `${statement}: choose at least one action.`;
 }
 
-/** IAM refuses a statement without actions, so the editor stops it before the next step. */
-export function validateDocument(document: string, mode: EditorMode = 'json'): string | undefined {
+/** The document doesn't have such a row, so without this message it would be lost in a save. */
+function incompleteRowsMessage(draft: VisualPolicy, mode: EditorMode): string | undefined {
+  const index = draft.statements.findIndex(hasIncompleteRows);
+  if (index === -1) return undefined;
+  return mode === 'visual'
+    ? `Statement ${index + 1}: complete or remove the rows with an error.`
+    : `Statement ${index + 1} has rows in the visual editor that are not complete, so they are not in this JSON. Complete or remove them there.`;
+}
+
+/**
+ * IAM refuses a statement without actions or resources, so the editor stops it before the next
+ * step. `draft` is what the visual editor holds of the document.
+ */
+export function validateDocument(
+  document: string,
+  mode: EditorMode = 'json',
+  draft: VisualPolicy | null = null,
+): string | undefined {
   if (!document.trim()) return 'Enter a policy document.';
   const syntaxError = getJsonErrorText(document);
   if (syntaxError) return syntaxError;
   if (countPolicyCharacters(document) > MAX_POLICY_CHARACTERS) {
     return `The policy can have up to ${MAX_POLICY_CHARACTERS} characters, not counting whitespace.`;
   }
-  const statementGap = findFirstStatementGap(document);
+  const incompleteRows = draft && incompleteRowsMessage(draft, mode);
+  if (incompleteRows) return incompleteRows;
+  // The form also knows the service of a statement whose actions were all removed
+  const { statements } = draft ?? readVisualPolicy(document) ?? { statements: [] };
+  const statementGap = findFirstStatementGap(statements);
   if (statementGap) return statementGapMessage(statementGap.index, statementGap.gap, mode);
   return undefined;
 }
@@ -98,7 +131,9 @@ export function validatePolicyDetails(values: PolicyFormValues): PolicyDetailsEr
 }
 
 export function isStepValid(stepIndex: number, values: PolicyFormValues): boolean {
-  if (stepIndex === STEP_INDEX.permissions) return validateDocument(values.document) === undefined;
+  if (stepIndex === STEP_INDEX.permissions) {
+    return validateDocument(values.document, 'json', values.draft) === undefined;
+  }
   return (
     Object.keys(validatePolicyDetails(values)).length === 0 &&
     !hasTagErrors(validateIamTags(values.tags))

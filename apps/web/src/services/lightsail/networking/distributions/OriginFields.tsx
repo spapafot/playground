@@ -2,12 +2,14 @@ import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
 import { useContainerServices } from '../../containers/containers-queries';
 import { useInstances } from '../../lightsail-queries';
 import { useBuckets } from '../../storage/storage-queries';
 import {
   canReachInstance,
+  ipAddressTypeForInstance,
   type OriginDraft,
   ORIGIN_IP_ADDRESS_TYPE_OPTIONS,
   ORIGIN_TYPE_OPTIONS,
@@ -100,21 +102,23 @@ function useOriginChoices(resourceType: OriginResourceType): OriginChoices {
 export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) {
   const choices = useOriginChoices(value.resourceType);
   const instances = useInstances();
+  const [isTypeChosen, setTypeChosen] = useState(false);
   const instanceIpAddressType = ipAddressTypeOf(value.name);
   const missingAddress = `${value.name} has no ${instanceIpAddressType === 'ipv6' ? 'IPv4' : 'IPv6'} address.`;
 
-  function ipAddressTypeOf(instanceName: string | null): string | null {
+  function ipAddressTypeOf(instanceName: string | null): OriginIpAddressType | null {
     if (value.resourceType !== 'Instance') return null;
-    return instances.data?.find(({ name }) => name === instanceName)?.ipAddressType ?? null;
+    const instance = instances.data?.find(({ name }) => name === instanceName);
+    return (instance?.ipAddressType ?? null) as OriginIpAddressType | null;
   }
 
-  function chooseOrigin(name: string | null): void {
-    const newType = ipAddressTypeOf(name);
-    // An instance with one kind of address is reached on that one only
-    const ipAddressType = canReachInstance(value.ipAddressType, newType)
-      ? value.ipAddressType
-      : (newType as OriginIpAddressType);
-    onChange({ ...value, name, ipAddressType });
+  function chooseOrigin(resourceType: OriginResourceType, name: string | null): void {
+    const ipAddressType = ipAddressTypeForInstance(value.ipAddressType, {
+      from: instanceIpAddressType,
+      to: ipAddressTypeOf(name),
+      isChosen: isTypeChosen,
+    });
+    onChange({ ...value, resourceType, name, ipAddressType });
   }
 
   return (
@@ -122,9 +126,7 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
       <FormField label="Origin type">
         <RadioGroup
           value={value.resourceType}
-          onChange={({ detail }) =>
-            onChange({ ...value, resourceType: detail.value as OriginResourceType, name: null })
-          }
+          onChange={({ detail }) => chooseOrigin(detail.value as OriginResourceType, null)}
           ariaLabel="Origin type"
           items={ORIGIN_TYPE_OPTIONS.map((option) => ({
             value: option.value,
@@ -135,7 +137,9 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
       <FormField label="Origin" errorText={errorText}>
         <Select
           selectedOption={choices.options.find((option) => option.value === value.name) ?? null}
-          onChange={({ detail }) => chooseOrigin(detail.selectedOption.value ?? null)}
+          onChange={({ detail }) =>
+            chooseOrigin(value.resourceType, detail.selectedOption.value ?? null)
+          }
           options={choices.options}
           ariaLabel="Origin"
           placeholder={`Choose ${choices.noun === 'instance' ? 'an' : 'a'} ${choices.noun}`}
@@ -182,12 +186,13 @@ export function OriginFields({ value, onChange, errorText }: OriginFieldsProps) 
         >
           <Select
             selectedOption={originIpAddressTypeOption(value.ipAddressType)}
-            onChange={({ detail }) =>
+            onChange={({ detail }) => {
+              setTypeChosen(true);
               onChange({
                 ...value,
                 ipAddressType: (detail.selectedOption.value ?? null) as OriginIpAddressType | null,
-              })
-            }
+              });
+            }}
             options={ORIGIN_IP_ADDRESS_TYPE_OPTIONS.map((option) => {
               const isPossible = canReachInstance(option.value, instanceIpAddressType);
               return {

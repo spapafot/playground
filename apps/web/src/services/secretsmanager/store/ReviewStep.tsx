@@ -8,9 +8,14 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
 import { formatRotationDraftSchedule } from '../rotation-form';
 import { formatJsonForDisplay } from '../secret-value';
-import { formatEncryptionKey, lambdaFunctionName } from '../secretsmanager-format';
+import {
+  formatEncryptionKey,
+  lambdaFunctionName,
+  secretNameFromArn,
+} from '../secretsmanager-format';
 import { useEncryptionKeys } from '../secretsmanager-queries';
 import {
+  adminSecretArnOf,
   formatDescription,
   formatReplicationLines,
   formatTagLines,
@@ -38,6 +43,7 @@ function Lines({ lines }: { lines: readonly string[] }) {
 export function ReviewStep({ form }: { form: StoreSecretForm }) {
   const { data: keys } = useEncryptionKeys();
   const { rotation } = form;
+  const adminSecretArn = adminSecretArnOf(form);
 
   return (
     <SpaceBetween size="l">
@@ -101,8 +107,10 @@ export function ReviewStep({ form }: { form: StoreSecretForm }) {
               label: 'Lambda rotation function',
               value: rotation.enabled ? lambdaFunctionName(rotation.lambdaArn) : EMPTY_VALUE,
             },
-            // Always "-": the alternating users strategy is left out (see the spec)
-            { label: 'Secret that performs rotation', value: EMPTY_VALUE },
+            {
+              label: 'Secret that performs rotation',
+              value: adminSecretArn ? secretNameFromArn(adminSecretArn) : EMPTY_VALUE,
+            },
           ]}
         />
       </Container>

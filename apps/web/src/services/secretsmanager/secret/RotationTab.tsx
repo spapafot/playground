@@ -153,7 +153,11 @@ export function RotationTab({ secret, restrictions, onRefresh }: RotationTabProp
         ]}
       />
       {openModal === 'edit' && (
-        <EditRotationModal secret={secret} onDismiss={() => setOpenModal(null)} />
+        <EditRotationModal
+          secretName={secret.name}
+          secretArn={secret.arn}
+          onDismiss={() => setOpenModal(null)}
+        />
       )}
       {openModal === 'rotate' && (
         <RotateImmediatelyModal

@@ -13,18 +13,22 @@ import { InfoLink } from '../../../components/InfoLink';
 import { lambdaPaths } from '../../lambda/lambda-paths';
 import { lambdaFunctionName } from '../secretsmanager-format';
 import { useLambdaFunctions } from '../secretsmanager-queries';
-import type { RotationDraft, RotationErrors, ScheduleMode, TimeUnit } from '../rotation-form';
-
-const TIME_UNIT_OPTIONS: SelectProps.Option[] = [
-  { value: 'hours', label: 'Hours' },
-  { value: 'days', label: 'Days' },
-];
+import type { RotationDraft, RotationErrors, ScheduleMode } from '../rotation-form';
+import { RotationStrategyField } from './RotationStrategyField';
+import { ScheduleBuilderFields } from './ScheduleBuilderFields';
 
 interface RotationFieldsProps {
   draft: RotationDraft;
   onChange: (draft: RotationDraft) => void;
   /** Shown once the user tried to go on; see validateRotationDraft. */
   errors: RotationErrors;
+  /** Only for the secret of a database: who changes its password. */
+  strategy?: {
+    /** The secret that rotates, once it is stored. */
+    secretArn?: string;
+    /** What the save does to the value of the secret. */
+    note?: string;
+  };
 }
 
 /**
@@ -32,7 +36,7 @@ interface RotationFieldsProps {
  * shared with the secret page's Edit rotation modal. Every field is disabled while rotation is
  * off, as captured.
  */
-export function RotationFields({ draft, onChange, errors }: RotationFieldsProps) {
+export function RotationFields({ draft, onChange, errors, strategy }: RotationFieldsProps) {
   const disabled = !draft.enabled;
 
   function update(changes: Partial<RotationDraft>): void {
@@ -74,33 +78,12 @@ export function RotationFields({ draft, onChange, errors }: RotationFieldsProps)
                 ]}
               />
               {draft.mode === 'builder' ? (
-                <SpaceBetween direction="horizontal" size="m">
-                  <FormField label="Time unit">
-                    <Select
-                      selectedOption={
-                        TIME_UNIT_OPTIONS.find((option) => option.value === draft.timeUnit) ?? null
-                      }
-                      options={TIME_UNIT_OPTIONS}
-                      disabled={disabled}
-                      onChange={({ detail }) =>
-                        update({ timeUnit: (detail.selectedOption.value ?? 'hours') as TimeUnit })
-                      }
-                    />
-                  </FormField>
-                  <FormField
-                    label={draft.timeUnit === 'hours' ? 'Hours' : 'Days'}
-                    errorText={errors.every}
-                  >
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      value={draft.every}
-                      disabled={disabled}
-                      ariaLabel={draft.timeUnit === 'hours' ? 'Every N hours' : 'Every N days'}
-                      onChange={({ detail }) => update({ every: detail.value })}
-                    />
-                  </FormField>
-                </SpaceBetween>
+                <ScheduleBuilderFields
+                  builder={draft}
+                  errors={errors}
+                  disabled={disabled}
+                  onChange={update}
+                />
               ) : (
                 <FormField
                   label="Schedule expression"
@@ -150,12 +133,23 @@ export function RotationFields({ draft, onChange, errors }: RotationFieldsProps)
           </Header>
         }
       >
-        <RotationFunctionField
-          value={draft.lambdaArn}
-          disabled={disabled}
-          errorText={errors.lambdaArn}
-          onChange={(lambdaArn) => update({ lambdaArn })}
-        />
+        <SpaceBetween size="l">
+          <RotationFunctionField
+            value={draft.lambdaArn}
+            disabled={disabled}
+            errorText={errors.lambdaArn}
+            onChange={(lambdaArn) => update({ lambdaArn })}
+          />
+          {strategy && (
+            <RotationStrategyField
+              {...strategy}
+              draft={draft}
+              disabled={disabled}
+              errorText={errors.adminSecretArn}
+              onChange={update}
+            />
+          )}
+        </SpaceBetween>
       </Container>
     </SpaceBetween>
   );

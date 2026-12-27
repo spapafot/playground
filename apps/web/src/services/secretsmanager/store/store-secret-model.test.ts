@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { CUSTOMER_KEY_ARN, createDatabase, ROTATION_FUNCTION } from '../secretsmanager-test-data';
+import {
+  CUSTOMER_KEY_ARN,
+  createDatabase,
+  ROTATION_FUNCTION,
+  secretArn,
+} from '../secretsmanager-test-data';
 import {
   buildCreateSecretInput,
   buildRotationInput,
@@ -11,6 +16,7 @@ import {
   formatTagLines,
   NAME_CONSTRAINT,
   rdsSecretEngine,
+  isStepValid,
   STEP_INDEX,
   type StoreSecretForm,
   validateConfigureStep,
@@ -225,6 +231,45 @@ describe('store-secret-model', () => {
           { region: 'eu-central-1', kmsKeyId: CUSTOMER_KEY_ARN },
         ],
       });
+    });
+  });
+
+  describe('the alternating users strategy', () => {
+    const rotation: StoreSecretForm['rotation'] = {
+      ...createDefaultForm().rotation,
+      enabled: true,
+      lambdaArn: ROTATION_FUNCTION.functionArn,
+      strategy: 'alternating',
+      adminSecretArn: secretArn('admin'),
+    };
+    const mysql = { ...createDefaultForm().otherDatabase, engine: 'mysql' } as const;
+
+    it('should store the secret that performs rotation in the value of a database', () => {
+      // Arrange
+      const form = createForm({ secretType: 'other-database', otherDatabase: mysql, rotation });
+
+      // Act
+      const secretString = buildSecretString(form);
+
+      // Assert
+      expect(JSON.parse(secretString)).toEqual({
+        username: 'admin',
+        password: 'p@ss',
+        engine: 'mysql',
+        masterarn: secretArn('admin'),
+      });
+    });
+
+    it.each([
+      ['rotation is off', { otherDatabase: mysql, rotation: { ...rotation, enabled: false } }],
+      ['no engine is chosen any more', { rotation: { ...rotation, adminSecretArn: '' } }],
+    ])('should store no such secret and ask for none when %s', (_case, overrides) => {
+      // Arrange
+      const form = createForm({ secretType: 'other-database', ...overrides });
+
+      // Act and assert
+      expect(JSON.parse(buildSecretString(form))).not.toHaveProperty('masterarn');
+      expect(isStepValid(STEP_INDEX.rotation, form)).toBe(true);
     });
   });
 

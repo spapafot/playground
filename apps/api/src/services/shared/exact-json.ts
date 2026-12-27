@@ -35,11 +35,16 @@ export function fromJsonText(text: string): unknown {
   );
 }
 
-/** Turns the numbers under `keys` at the top of a JSON object into strings, and changes nothing else. */
-export function quoteTopLevelNumbers(text: string, keys: readonly string[]): string {
-  const document = parseWithSource(text, (_key, value, { source }) =>
+/** A document to change and write again with JSON.stringify: 1.0 stays 1.0, and 1e400 stays too. */
+export function parseWithNumberTexts(text: string): unknown {
+  return parseWithSource(text, (_key, value, { source }) =>
     typeof value === 'number' ? rawJSON(source) : value,
   );
+}
+
+/** Turns the numbers under `keys` at the top of a JSON object into strings, and changes nothing else. */
+export function quoteTopLevelNumbers(text: string, keys: readonly string[]): string {
+  const document = parseWithNumberTexts(text);
   if (typeof document !== 'object' || document === null) return text;
   const quoted = Object.entries(document).map(([key, value]) => [
     key,

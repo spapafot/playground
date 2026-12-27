@@ -6,8 +6,8 @@
 //
 // It stores a secret through the API and a rotation function (role, function, permission) with
 // the SDK, then drives the page: retrieve, hide and edit the value, edit the description, tags
-// and resource policy, configure rotation and watch AWSCURRENT move, replicate to a Region and
-// remove the replica, schedule the deletion and cancel it again. Everything it made is deleted.
+// and resource policy, configure rotation and watch AWSCURRENT move, choose days of the week and
+// the alternating users strategy, replicate to a Region and remove the replica, schedule the deletion and cancel it again. Everything it made is deleted.
 import { CloudWatchLogsClient, DeleteLogGroupCommand } from '@aws-sdk/client-cloudwatch-logs';
 import {
   CreateRoleCommand,
@@ -64,6 +64,7 @@ mkdirSync(screenshotDirectory, { recursive: true });
 
 const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 const secretName = `lc-sm-smoke-${suffix}/app`;
+const adminSecretName = `lc-sm-smoke-${suffix}/admin`;
 const functionName = `lc-sm-smoke-${suffix}-rotate`;
 const roleName = `lc-sm-smoke-${suffix}-role`;
 const rolePolicyName = 'secrets-manager-rotation';
@@ -333,8 +334,16 @@ async function storeSecret() {
   await api('POST', '/secretsmanager/secrets', {
     name: secretName,
     description: 'Stored by the smoke test',
-    secretString: JSON.stringify({ username: 'admin', password: 'first-password' }),
+    secretString: JSON.stringify({
+      username: 'admin',
+      password: 'first-password',
+      engine: 'mysql',
+    }),
     tags: { env: 'smoke' },
+  });
+  await api('POST', '/secretsmanager/secrets', {
+    name: adminSecretName,
+    secretString: JSON.stringify({ username: 'root', password: 'root-password' }),
   });
 }
 
@@ -407,8 +416,38 @@ async function checkResourcePolicy(page) {
   await page.getByText('No resource policy is attached to this secret.').waitFor();
   await page.getByRole('button', { name: 'Edit permissions' }).click();
   await setEditorText(page, POLICY);
+  await chooseOption(page, page, /^Select a statement/, 'Statement 1');
+  await chooseOption(page, page, /^Actions .*Choose actions/, /^DescribeSecret$/);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Add new statement' }).click();
+  await page.getByRole('button', { name: 'Add principal' }).click();
+  await chooseOption(page, page, /Principal type 1/, 'AWS service');
+  await page.getByRole('textbox', { name: 'Principal 1' }).fill('lambda.amazonaws.com');
+  await chooseOption(page, page, /^Actions .*Choose actions/, /^GetSecretValue$/);
+  await page.keyboard.press('Escape');
+  // Typed key by key: the text may not lose a condition while its row is not complete
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 1' }).pressSequentially('aws:username');
+  await page.getByRole('textbox', { name: 'Condition value 1' }).pressSequentially('smoke');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('textbox', { name: 'Condition key 2' }).pressSequentially('aws:username');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Statement2: complete or remove the rows with an error.').waitFor();
+  await page.getByText(/^Another condition has this operator and key already/).waitFor();
+  await screenshot(page, 'policy-statement-panel');
+  await page.getByRole('textbox', { name: 'Condition key 2' }).fill('aws:userid');
+  await page.getByRole('textbox', { name: 'Condition value 2' }).pressSequentially('other');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectFlash(page, `Resource policy of secret ${secretName} saved.`);
+  const { policy } = await api('GET', `${secretApiPath}/policy`);
+  const [first, second] = JSON.parse(policy).Statement;
+  if (
+    !first.Action.includes('secretsmanager:DescribeSecret') ||
+    second.Principal.Service !== 'lambda.amazonaws.com' ||
+    Object.keys(second.Condition?.StringEquals ?? {}).join() !== 'aws:username,aws:userid'
+  ) {
+    problems.push(`The policy after the statement panel: ${policy}`);
+  }
   await page
     .getByLabel('Resource policy', { exact: true })
     .getByText(/secretsmanager:GetSecretValue/)
@@ -463,6 +502,37 @@ async function checkRotation(page) {
     'the rotation date is shown',
     async () => (await lastRotated.textContent()) !== '-',
   );
+}
+
+async function checkRotationStrategy(page) {
+  log('Rotate on days of the week with alternating users');
+  await page.getByRole('button', { name: 'Edit rotation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit rotation' });
+  await dialog.getByRole('radio', { name: 'Single user' }).waitFor();
+  await chooseOption(page, dialog, / Time unit /, 'Weeks');
+  await dialog.getByRole('button', { name: / Days of the week/ }).click();
+  await page.getByRole('option', { name: 'Monday' }).click();
+  await page.getByRole('option', { name: 'Saturday' }).click();
+  await page.keyboard.press('Escape');
+  await chooseOption(page, dialog, / Start time /, '18:00');
+  await dialog.getByRole('radio', { name: 'Alternating users' }).check();
+  await chooseOption(page, dialog, /^Secret that performs rotation/, adminSecretName);
+  await dialog.getByText(/^Saving adds the key masterarn/).waitFor();
+  await screenshot(page, 'edit-rotation-strategy');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expectFlash(page, `Rotation configuration of secret ${secretName} updated.`);
+  await page.getByText('cron(0 18 ? * MON,SAT *)').waitFor();
+  const { value } = await api('GET', `${secretApiPath}/value`);
+  const { masterarn, engine } = JSON.parse(value.secretString);
+  if (!masterarn?.includes(adminSecretName) || engine !== 'mysql') {
+    problems.push(`The value after the new strategy: masterarn ${masterarn}, engine ${engine}`);
+  }
+
+  await page.getByRole('button', { name: 'Edit rotation' }).click();
+  await dialog.getByRole('radio', { name: 'Alternating users' }).waitFor();
+  await dialog.getByRole('button', { name: / Time unit Weeks/ }).waitFor();
+  await screenshot(page, 'edit-rotation-weeks');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
 
 async function checkReplication(page) {
@@ -529,6 +599,9 @@ async function cleanUp() {
     api('POST', `${secretApiPath}/replicas/remove`, { regions: [REPLICA_REGION] }),
   );
   await ignoreFailure('delete secret', () => api('DELETE', `${secretApiPath}?force=true`));
+  await ignoreFailure('delete admin secret', () =>
+    api('DELETE', `/secretsmanager/secrets/${encodeURIComponent(adminSecretName)}?force=true`),
+  );
   await ignoreFailure('delete function', () =>
     lambda.send(new DeleteFunctionCommand({ FunctionName: functionName })),
   );
@@ -554,6 +627,7 @@ async function main() {
     await checkDescriptionAndTags(page);
     await checkResourcePolicy(page);
     await checkRotation(page);
+    await checkRotationStrategy(page);
     await checkReplication(page);
     await checkDeletion(page);
   } catch (error) {

@@ -28,6 +28,22 @@ export interface SecretRotation {
   nextRotationDate: string | null;
 }
 
+/** Who changes the password of a database secret. It is a part of the secret's value. */
+export interface StoredRotationStrategy {
+  /** The secret that performs the rotation with alternating users, null for a single user. */
+  adminSecretArn: string | null;
+  /** The version of the value that holds it. */
+  versionId: string | null;
+}
+
+/** What the rotation form edits. */
+export interface RotationSettings extends SecretRotation {
+  /** Null when the secret has no value of a database. */
+  strategy: StoredRotationStrategy | null;
+  /** Why the value could not be read, for example because its key is disabled. */
+  strategyError: string | null;
+}
+
 export type ReplicaStatus = 'InSync' | 'InProgress' | 'Failed';
 
 export interface SecretReplica {
@@ -107,6 +123,11 @@ export interface RotationInput {
     SecretRotation,
     'enabled' | 'lambdaArn' | 'automaticallyAfterDays' | 'scheduleExpression' | 'duration'
   >;
+  /** Without it, the strategy stays. A change makes a new version of the secret's value. */
+  strategy?: {
+    adminSecretArn: string | null;
+    loaded: Pick<StoredRotationStrategy, 'versionId'>;
+  };
 }
 
 export interface SecretValueInput {

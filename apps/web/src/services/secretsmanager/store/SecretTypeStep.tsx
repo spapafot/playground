@@ -47,7 +47,11 @@ export function SecretTypeStep({ form, errors, showErrors, onChange }: SecretTyp
         </Header>
       }
     >
-      <EncryptionKeySelect value={form.kmsKeyId} onChange={(kmsKeyId) => onChange({ kmsKeyId })} />
+      <EncryptionKeySelect
+        value={form.kmsKeyId}
+        onChange={(kmsKeyId) => onChange({ kmsKeyId })}
+        offersNewKey
+      />
     </Container>
   );
 

@@ -10,12 +10,21 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { ACCESS_LEVEL_LABELS, ACCESS_LEVELS, type PolicyService } from './policy-actions-api';
 import {
+  changeStatement,
   CONDITION_OPERATORS,
   type ConditionDraft,
   type Effect,
+  findConditionErrors,
+  findResourceErrors,
+  findStatementGap,
+  type StatementFields,
   type VisualStatement,
 } from './policy-visual-model';
 
+const INCOMPLETE_CONDITIONS_NOTE =
+  'The policy keeps its last complete conditions until every row here is complete.';
+const INCOMPLETE_RESOURCES_NOTE =
+  'The policy keeps its last complete resources until every row here has an ARN.';
 const EMPTY_CONDITION: ConditionDraft = { operator: 'StringEquals', key: '', values: '' };
 const ACTION_TOKEN_LIMIT = 8;
 
@@ -31,7 +40,8 @@ function actionOptions(service: PolicyService): MultiselectProps.OptionGroup[] {
 interface VisualStatementEditorProps {
   statement: VisualStatement;
   catalog: PolicyService[];
-  errors?: { service?: string; actions?: string };
+  /** After a save was refused: each field says what it still needs. */
+  showErrors?: boolean;
   onChange: (statement: VisualStatement) => void;
 }
 
@@ -39,7 +49,7 @@ interface VisualStatementEditorProps {
 export function VisualStatementEditor({
   statement,
   catalog,
-  errors = {},
+  showErrors = false,
   onChange,
 }: VisualStatementEditorProps) {
   const service = catalog.find((entry) => entry.prefix === statement.service);
@@ -54,7 +64,10 @@ export function VisualStatementEditor({
     : statement.service
       ? { value: statement.service, label: statement.service }
       : null;
-  const change = (update: Partial<VisualStatement>) => onChange({ ...statement, ...update });
+  const change = (update: Partial<StatementFields>) => onChange(changeStatement(statement, update));
+  const gap = showErrors ? findStatementGap(statement) : null;
+  const resourceErrors = findResourceErrors(statement);
+  const conditionErrors = findConditionErrors(statement.conditions);
   const verb = statement.effect === 'Allow' ? 'allowed' : 'denied';
 
   return (
@@ -72,7 +85,7 @@ export function VisualStatementEditor({
       <FormField
         label="Service"
         description="Specify the service the statement applies to."
-        errorText={errors.service}
+        errorText={gap === 'service' ? 'Choose a service.' : undefined}
       >
         <Select
           selectedOption={selectedService}
@@ -93,7 +106,7 @@ export function VisualStatementEditor({
           <FormField
             label={`Actions ${verb}`}
             description={`Specify actions from the service to be ${verb}.`}
-            errorText={errors.actions}
+            errorText={gap === 'actions' ? 'Choose at least one action.' : undefined}
           >
             <SpaceBetween size="xs">
               <Checkbox
@@ -125,7 +138,10 @@ export function VisualStatementEditor({
               )}
             </SpaceBetween>
           </FormField>
-          <FormField label="Resources">
+          <FormField
+            label="Resources"
+            errorText={gap === 'resources' ? 'Add an ARN, or choose All.' : undefined}
+          >
             <SpaceBetween size="xs">
               <RadioGroup
                 value={statement.allResources ? 'all' : 'specific'}
@@ -151,6 +167,9 @@ export function VisualStatementEditor({
                   addButtonText="Add ARN"
                   removeButtonText="Remove"
                   empty={<Box>No resources. Add an ARN, or choose All.</Box>}
+                  additionalInfo={
+                    resourceErrors.some(Boolean) ? INCOMPLETE_RESOURCES_NOTE : undefined
+                  }
                   onAddButtonClick={() => change({ resources: [...statement.resources, ''] })}
                   onRemoveButtonClick={({ detail }) =>
                     change({
@@ -162,6 +181,7 @@ export function VisualStatementEditor({
                   definition={[
                     {
                       label: 'ARN',
+                      errorText: (_arn, index) => (showErrors ? resourceErrors[index] : undefined),
                       control: (arn, index) => (
                         <Input
                           ariaLabel={`Resource ARN ${index + 1}`}
@@ -195,6 +215,11 @@ export function VisualStatementEditor({
               addButtonText="Add condition"
               removeButtonText="Remove"
               empty={<Box>No conditions.</Box>}
+              additionalInfo={
+                conditionErrors.some((errors) => Object.keys(errors).length > 0)
+                  ? INCOMPLETE_CONDITIONS_NOTE
+                  : undefined
+              }
               onAddButtonClick={() =>
                 change({ conditions: [...statement.conditions, EMPTY_CONDITION] })
               }
@@ -208,6 +233,10 @@ export function VisualStatementEditor({
               definition={[
                 {
                   label: 'Condition key',
+                  // Said at once, as two rows can't both be in the policy
+                  errorText: (_condition, index) =>
+                    conditionErrors[index]?.duplicate ??
+                    (showErrors ? conditionErrors[index]?.key : undefined),
                   control: (condition, index) => (
                     <Input
                       ariaLabel={`Condition key ${index + 1}`}
@@ -219,6 +248,8 @@ export function VisualStatementEditor({
                 },
                 {
                   label: 'Operator',
+                  errorText: (_condition, index) =>
+                    showErrors ? conditionErrors[index]?.operator : undefined,
                   control: (condition, index) => (
                     <Select
                       ariaLabel={`Operator ${index + 1}`}
@@ -234,6 +265,8 @@ export function VisualStatementEditor({
                 },
                 {
                   label: 'Value',
+                  errorText: (_condition, index) =>
+                    showErrors ? conditionErrors[index]?.values : undefined,
                   control: (condition, index) => (
                     <Input
                       ariaLabel={`Condition value ${index + 1}`}
