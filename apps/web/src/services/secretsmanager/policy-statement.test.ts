@@ -140,6 +140,24 @@ describe('policy statements', () => {
     expect(writeStatementDraft(text, 0, cleared)).toBe(text);
   });
 
+  it('should take a principal out again when its row is removed', () => {
+    // Arrange: a statement pasted from IAM has no principal
+    const action = 'secretsmanager:GetSecretValue';
+    const statement = { Sid: 'Read', Effect: 'Allow', Action: action, Resource: '*' };
+    const original = policyWith(statement);
+    const added = changePrincipals(draftOf(statement), [{ type: 'AWS', value: ROLE_ARN }]);
+    const withPrincipal = writeStatementDraft(original, 0, added);
+
+    // Act
+    const text = writeStatementDraft(withPrincipal, 0, changePrincipals(added, []));
+
+    // Assert
+    expect(JSON.parse(withPrincipal)).toEqual(
+      JSON.parse(policyWith({ ...statement, Principal: { AWS: ROLE_ARN } })),
+    );
+    expect(JSON.parse(text)).toEqual(JSON.parse(original));
+  });
+
   it('should name what the statements still need', () => {
     // Arrange
     const withoutPrincipals = changed(STATEMENT, (draft) => changePrincipals(draft, []));

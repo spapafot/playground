@@ -194,7 +194,9 @@ export function writeStatementDraft(
   const current = statements[index];
   if (!isRecord(current)) return policyText;
   const changed = { ...current, ...statement.json };
-  if (principal !== undefined) changed.Principal = principal;
+  // Without rows the policy must not keep a principal that a row wrote before
+  if (principal === undefined) delete changed.Principal;
+  else changed.Principal = principal;
   if (!('Condition' in statement.json)) delete changed.Condition;
   // The layout of the text stays too when nothing changed
   if (JSON.stringify(changed) === JSON.stringify(current)) return policyText;
