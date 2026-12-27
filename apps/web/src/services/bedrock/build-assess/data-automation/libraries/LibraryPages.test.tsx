@@ -392,19 +392,18 @@ describe('a library that was changed elsewhere', () => {
     await user.click(await screen.findByRole('radio', { name: 'Select lc-invoices' }));
     await user.click(screen.getByRole('button', { name: 'Dissociate project' }));
     const dialog = await screen.findByRole('dialog', { name: 'Dissociate project' });
-    await user.click(within(dialog).getByRole('button', { name: 'Dissociate project' }));
+    // The second half of the double click must not save over what nobody has read
+    await user.dblClick(within(dialog).getByRole('button', { name: 'Dissociate project' }));
 
     // Act
     const notice = await within(dialog).findByText(/uses the library lc-other now/);
     const question = within(dialog).getByText(/^Take the library/).textContent;
     const dissociate = within(dialog).getByRole('button', { name: 'Dissociate project' });
-    const takesDoubleClick = !dissociate.hasAttribute('disabled');
     await waitFor(() => expect(dissociate).toBeEnabled());
     await user.click(dissociate);
 
     // Assert
     expect(notice).toHaveTextContent('Nothing was saved.');
-    expect(takesDoubleClick).toBe(false);
     expect(question).toContain('Take the library lc-other out of the project lc-invoices?');
     await screen.findByText('Library lc-other dissociated from project lc-invoices.');
     expect(getRequestBodies(fetchMock, 'PUT', PROJECT_LIBRARY_API)).toEqual([

@@ -677,10 +677,11 @@ describe('PolicyTestsPage', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
       await within(dialog).findByText('Scenario one.');
       await clickOnceEnabled(user, dialog, 'Save and add another');
+      const saveAnother = within(dialog).getByRole('button', { name: 'Save and add another' });
       await within(dialog).findByText('Scenario two.');
 
       // Act
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+      fireEvent.click(saveAnother, { detail: 2 });
 
       // Assert
       expect(within(dialog).getByText('Scenario two.')).toBeInTheDocument();
