@@ -13,6 +13,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useModelOptions } from '../../bedrock-queries';
 import type { ModelSelection } from '../../components/model-selection';
 import { ModelSelectorModal } from '../../components/ModelSelectorModal';
+import { useClickPause } from '../../components/use-click-pause';
 import { hasTextOutput } from '../catalog-format';
 import { PLAYGROUND_MODEL_PARAM } from '../catalog-paths';
 import { ChatPane } from './ChatPane';
@@ -96,6 +97,8 @@ export function PlaygroundPage() {
   const [selectingChatId, setSelectingChatId] = useState<number | null>(null);
   const [isPromptExpanded, setPromptExpanded] = useState(false);
   const [prompt, setPrompt] = useState('');
+  // Run and Stop share one place. The button stays enabled, or it would lose the keyboard focus
+  const isClickPaused = useClickPause(isRunning);
 
   const requestedSelection = useMemo(
     () =>
@@ -193,7 +196,12 @@ export function PlaygroundPage() {
       }
       customPrimaryAction={
         isRunning ? (
-          <Button iconName="status-stopped" onClick={playground.stop}>
+          <Button
+            iconName="status-stopped"
+            onClick={() => {
+              if (!isClickPaused) playground.stop();
+            }}
+          >
             Stop
           </Button>
         ) : (
@@ -201,7 +209,9 @@ export function PlaygroundPage() {
             variant="primary"
             iconName="caret-right-filled"
             disabled={!isRunEnabled}
-            onClick={() => void run()}
+            onClick={() => {
+              if (!isClickPaused) void run();
+            }}
           >
             Run
           </Button>
