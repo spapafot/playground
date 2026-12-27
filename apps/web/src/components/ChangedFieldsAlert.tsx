@@ -1,7 +1,9 @@
 import Box from '@cloudscape-design/components/box';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 
 import type { ReplacedValue } from '../utils/edited-form';
 import { ChangedElsewhereAlert } from './ChangedElsewhereAlert';
+import { JsonBlock } from './JsonBlock';
 
 const MAX_TEXT_LENGTH = 200;
 const NO_VALUE = 'none';
@@ -15,9 +17,18 @@ interface ChangedFieldsAlertProps {
   notes?: readonly string[];
 }
 
-function shorten(text: string): string {
+/** One stored value. A long one opens in full, as the change can be behind the shortened text. */
+function StoredValue({ label, text }: ReplacedValue) {
   const line = text.trim().replace(/\s+/g, ' ');
-  return line.length > MAX_TEXT_LENGTH ? `${line.slice(0, MAX_TEXT_LENGTH)}...` : line;
+  if (line.length <= MAX_TEXT_LENGTH) return `${label}: ${line || NO_VALUE}`;
+  return (
+    <>
+      {label}: {line.slice(0, MAX_TEXT_LENGTH)}...
+      <ExpandableSection variant="inline" headerText="Show the whole value">
+        <JsonBlock text={text.trim()} label={label} />
+      </ExpandableSection>
+    </>
+  );
 }
 
 /** The ChangedElsewhereAlert of a form that uses useEditForm, which saves single fields. */
@@ -32,9 +43,9 @@ export function ChangedFieldsAlert({ setting, replaced, notes = [] }: ChangedFie
       {replaced.length > 0 && (
         <Box variant="div">
           <ul>
-            {replaced.map(({ label, text }) => (
-              <li key={label}>
-                {label}: {shorten(text) || NO_VALUE}
+            {replaced.map((value) => (
+              <li key={value.label}>
+                <StoredValue {...value} />
               </li>
             ))}
           </ul>
