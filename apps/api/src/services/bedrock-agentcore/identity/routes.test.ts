@@ -9,12 +9,19 @@ import {
   UpdateApiKeyCredentialProviderCommand,
   UpdateWorkloadIdentityCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import {
+  DescribeSecretCommand,
+  GetSecretValueCommand,
+  ResourceNotFoundException,
+  SecretsManagerClient,
+} from '@aws-sdk/client-secrets-manager';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestAgentCoreContext, withApiErrors } from '../agentcore-test-context.js';
 import { createIdentityRoutes } from './routes.js';
 
 const controlMock = mockClient(BedrockAgentCoreControlClient);
+const secretsMock = mockClient(SecretsManagerClient);
 const routes = withApiErrors(createIdentityRoutes(createTestAgentCoreContext()));
 
 const API_KEYS = '/api-key-credential-providers';
@@ -25,6 +32,8 @@ const KEY_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:token-vault/de
 const SECRET_ARN = 'arn:aws:secretsmanager:us-east-1:000000000000:secret:lc-key';
 const IDENTITY_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity/lc-ci';
 const DATES = { createdAt: CREATED_AT.toISOString(), updatedAt: UPDATED_AT.toISOString() };
+
+const STORED_AT = { secretArn: SECRET_ARN, secretJsonKey: null, secretVersionId: 'version-2' };
 
 const STORED_KEY = {
   name: 'lc-key',
@@ -45,6 +54,10 @@ beforeEach(() => {
     ...STORED_KEY,
     apiKeySecretArn: { secretArn: SECRET_ARN },
     apiKeySecretSource: 'MANAGED',
+  });
+  secretsMock.reset();
+  secretsMock.on(DescribeSecretCommand, { SecretId: SECRET_ARN }).resolves({
+    VersionIdsToStages: { 'version-1': ['AWSPREVIOUS'], 'version-2': ['AWSCURRENT'] },
   });
 });
 
@@ -80,10 +93,20 @@ describe('API keys', () => {
         name: 'lc-key',
         arn: KEY_ARN,
         ...DATES,
-        secretArn: SECRET_ARN,
+        ...STORED_AT,
         secretSource: 'MANAGED',
-        secretJsonKey: null,
       },
+    });
+    expect(secretsMock.commandCalls(GetSecretValueCommand)).toHaveLength(0);
+  });
+
+  it('should show a provider whose secret was deleted', async () => {
+    const error = { message: 'No such secret.', $metadata: { httpStatusCode: 400 } };
+    secretsMock.on(DescribeSecretCommand).rejects(new ResourceNotFoundException(error));
+    const { status, body } = await callRoute(routes, `${API_KEYS}/lc-key`);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      credentialProvider: { secretArn: SECRET_ARN, secretVersionId: null },
     });
   });
 
@@ -98,17 +121,23 @@ describe('API keys', () => {
     controlMock.on(UpdateApiKeyCredentialProviderCommand).resolves({});
     const { status } = await callRoute(routes, `${API_KEYS}/lc-key`, 'PUT', {
       apiKey: 'new-secret',
-      loaded: { updatedAt: DATES.updatedAt },
+      loaded: STORED_AT,
     });
     expect(status).toBe(200);
     const [call] = controlMock.commandCalls(UpdateApiKeyCredentialProviderCommand);
     expect(call?.args[0].input).toEqual({ name: 'lc-key', apiKey: 'new-secret' });
   });
 
-  it('should refuse a new key when the provider was changed elsewhere', async () => {
+  // The date of the provider stays the same in all of these cases
+  it.each([
+    ['the key was replaced', { secretVersionId: 'version-1' }],
+    ['the provider got another secret', { secretArn: `${SECRET_ARN}-of-the-user` }],
+    ['the provider reads another key of the secret', { secretJsonKey: 'key' }],
+    ['the secret was missing before', { secretVersionId: null }],
+  ])('should refuse a new key when %s elsewhere', async (_case, before) => {
     const { status, body } = await callRoute(routes, `${API_KEYS}/lc-key`, 'PUT', {
       apiKey: 'new-secret',
-      loaded: { updatedAt: DATES.createdAt },
+      loaded: { ...STORED_AT, ...before },
     });
     expect(status).toBe(409);
     expect(body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });

@@ -46,8 +46,9 @@ function EditForm({ stored }: { stored: ApiKey }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (errorText) return;
+    const { secretArn, secretJsonKey, secretVersionId } = opened;
     updateApiKey.mutate(
-      { apiKey, loaded: { updatedAt: opened.updatedAt } },
+      { apiKey, loaded: { secretArn, secretJsonKey, secretVersionId } },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `API key ${name} updated.` });

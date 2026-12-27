@@ -58,6 +58,7 @@ describe('agentCoreModule', () => {
       'bedrock-agentcore',
       'bedrock-agentcore-iam',
       'bedrock-agentcore-ecr',
+      'bedrock-agentcore-secrets',
     ]);
   });
 

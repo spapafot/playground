@@ -40,7 +40,13 @@ const createApiKeySchema = z.object({
 
 const updateApiKeySchema = z.object({
   apiKey: apiKeySchema,
-  loaded: z.object({ updatedAt: z.string().nullable() }).optional(),
+  loaded: z
+    .object({
+      secretArn: z.string().nullable(),
+      secretJsonKey: z.string().nullable(),
+      secretVersionId: z.string().nullable(),
+    })
+    .optional(),
 });
 
 const createWorkloadIdentitySchema = z.object({

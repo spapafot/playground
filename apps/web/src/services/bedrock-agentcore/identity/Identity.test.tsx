@@ -15,7 +15,6 @@ import {
   IDENTITY_API,
   IDENTITY_NAME,
   KEY_NAME,
-  KEY_UPDATED_AT,
 } from './identity-test-data';
 
 const PAGE = '/bedrock-agentcore/outbound-auth';
@@ -105,13 +104,15 @@ describe('API keys', () => {
   it('should ask again before a key that was stored meanwhile is replaced', async () => {
     // Arrange
     const user = userEvent.setup();
-    const later = '2026-12-22T10:00:00.000Z';
+    // The date of the API key stays the same when its key is replaced
+    const { secretArn, secretJsonKey } = createApiKey();
+    const stored = { secretArn, secretJsonKey };
     const fetchMock = mockApi(
       changedElsewhere({
         read: IDENTITY_API.apiKey,
         save: `PUT ${IDENTITY_API.apiKey}`,
         before: { credentialProvider: createApiKey() },
-        after: { credentialProvider: createApiKey({ updatedAt: later }) },
+        after: { credentialProvider: createApiKey({ secretVersionId: 'version-2' }) },
         saved: { status: 200, body: { credentialProvider: createApiKey() } },
       }),
     );
@@ -129,8 +130,8 @@ describe('API keys', () => {
     // Assert
     expect(await screen.findByText(`API key ${KEY_NAME} updated.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', IDENTITY_API.apiKey)).toEqual([
-      { apiKey: NEW_KEY, loaded: { updatedAt: KEY_UPDATED_AT } },
-      { apiKey: NEW_KEY, loaded: { updatedAt: later } },
+      { apiKey: NEW_KEY, loaded: { ...stored, secretVersionId: 'version-1' } },
+      { apiKey: NEW_KEY, loaded: { ...stored, secretVersionId: 'version-2' } },
     ]);
   });
 

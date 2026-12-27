@@ -11,6 +11,8 @@ export interface ApiKey extends ApiKeySummary {
   /** MANAGED, or EXTERNAL for a secret that the user keeps in Secrets Manager. */
   secretSource: string | null;
   secretJsonKey: string | null;
+  /** Another one after each new value of the secret. Null when the secret does not exist. */
+  secretVersionId: string | null;
 }
 
 export interface CreateApiKeyInput {
@@ -20,8 +22,8 @@ export interface CreateApiKeyInput {
 
 export interface UpdateApiKeyInput {
   apiKey: string;
-  /** From the API key that the page was opened with. */
-  loaded: Pick<ApiKey, 'updatedAt'>;
+  /** Where the key was when the page was opened. */
+  loaded: Pick<ApiKey, 'secretArn' | 'secretJsonKey' | 'secretVersionId'>;
 }
 
 export interface WorkloadIdentitySummary {
