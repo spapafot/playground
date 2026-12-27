@@ -69,7 +69,7 @@ A dialog:
 
 ## Emulator behaviour
 
-- The test reply is the fixed notice "No language model runs in this emulator", with real token counts.
+- The test reply is the fixed notice "No language model runs in this emulator". The emulator estimates the token counts.
 - `Converse` with a prompt ARN as the model answers 404, so the test window sends the text of the prompt instead.
 - A prompt has at most one variant. Two prompts can have the same name.
 - Numbers are kept in single precision: a Top P of 0.9 comes back as 0.8999999761581421. Playground rounds it for display and sends it back unrounded when it was not changed.

@@ -1,6 +1,6 @@
 # Amazon Bedrock
 
-Playground covers the model catalog, the chat playground and tokenizer, inference profiles, batch inference, Provisioned Throughput, custom models, prompt routers, knowledge bases, Automated Reasoning, guardrails, Prompt Management, Flows, Data Automation, evaluations and invocation logging. No model runs in the emulator: Converse and InvokeModel answer a fixed notice with real token counts.
+Playground covers the model catalog, the chat playground and tokenizer, inference profiles, batch inference, Provisioned Throughput, custom models, prompt routers, knowledge bases, Automated Reasoning, guardrails, Prompt Management, Flows, Data Automation, evaluations and invocation logging. No model runs in the emulator: Converse and InvokeModel answer a fixed notice, and the emulator estimates the token counts.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
