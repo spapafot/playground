@@ -1,8 +1,8 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { type ReactNode, useState } from 'react';
 
-import { DoubleClickGuard } from '../../../../../components/DoubleClickGuard';
+import { FormWizard } from '../../../../../components/FormWizard';
 import type { TieredPolicy } from '../../safeguards-types';
 import {
   GUARDRAIL_STEP,
@@ -227,20 +227,18 @@ export function GuardrailWizard({
   ];
 
   return (
-    <DoubleClickGuard active={activeStepIndex === GUARDRAIL_STEP.review}>
-      <Wizard
-        steps={steps}
-        activeStepIndex={activeStepIndex}
-        // The console's create wizard has no "Skip to" (34-create-guardrail.html); editing an
-        // existing draft one section at a time does
-        allowSkipTo={mode === 'edit'}
-        i18nStrings={I18N_STRINGS}
-        submitButtonText={mode === 'create' ? 'Create guardrail' : 'Save changes'}
-        isLoadingNextStep={isSubmitting}
-        onNavigate={({ detail }) => navigate(detail)}
-        onCancel={onCancel}
-        onSubmit={submit}
-      />
-    </DoubleClickGuard>
+    <FormWizard
+      steps={steps}
+      activeStepIndex={activeStepIndex}
+      // The console's create wizard has no "Skip to" (34-create-guardrail.html); editing an
+      // existing draft one section at a time does
+      allowSkipTo={mode === 'edit'}
+      i18nStrings={I18N_STRINGS}
+      submitButtonText={mode === 'create' ? 'Create guardrail' : 'Save changes'}
+      isLoadingNextStep={isSubmitting}
+      onNavigate={({ detail }) => navigate(detail)}
+      onCancel={onCancel}
+      onSubmit={submit}
+    />
   );
 }

@@ -5,10 +5,11 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { FormWizard } from '../../../components/FormWizard';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { iamPaths } from '../iam-paths';
@@ -188,10 +189,11 @@ export function CreateAccessKeyPage() {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={buildI18nStrings(activeStepIndex)}
+      firstSavingStepIndex={STEP_INDEX.description}
       isLoadingNextStep={createAccessKey.isPending}
       onNavigate={({ detail }) => navigateTo(detail)}
       onCancel={() => navigate(userPath)}

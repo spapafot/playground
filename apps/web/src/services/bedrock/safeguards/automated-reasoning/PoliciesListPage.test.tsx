@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { doubleClickAroundAnswer } from '../../components/bedrock-component-test-utils';
 import {
   buildWorkflow,
   POLICIES_API,
@@ -101,6 +102,26 @@ describe('PoliciesListPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', buildsApi)).toEqual([
       expect.objectContaining({ type: 'INGEST_CONTENT' }),
     ]);
+  });
+
+  it('should ask once for a sample policy when the button is double-clicked', async () => {
+    // Arrange
+    const message = 'The account has as many policies as Bedrock allows.';
+    const fetchMock = mockApi({
+      [`GET ${POLICIES_API}`]: { body: { policies: [] } },
+      [`POST ${POLICIES_API}`]: {
+        status: 400,
+        body: errorBody('ServiceQuotaExceededException', message),
+      },
+    });
+    renderApp(LIST_PATH);
+    await screen.findByText('There are currently no policy resources.');
+
+    // Act
+    await doubleClickAroundAnswer('Create sample policy', message);
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'POST', POLICIES_API)).toHaveLength(1);
   });
 
   it('should delete the selected policy with force', async () => {

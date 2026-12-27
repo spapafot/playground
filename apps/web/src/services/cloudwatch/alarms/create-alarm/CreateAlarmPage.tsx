@@ -1,11 +1,12 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
+import type { WizardProps } from '@cloudscape-design/components/wizard';
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
 import { useEditForm } from '../../../../api/use-edit-form';
 import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
+import { FormWizard } from '../../../../components/FormWizard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { isSameValue } from '../../../../utils/changed-fields';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
@@ -288,7 +289,7 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   ];
 
   return (
-    <Wizard
+    <FormWizard
       steps={steps}
       activeStepIndex={activeStepIndex}
       i18nStrings={WIZARD_I18N_STRINGS}
