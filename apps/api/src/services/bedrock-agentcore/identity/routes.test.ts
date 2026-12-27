@@ -130,11 +130,11 @@ describe('API keys', () => {
 
   // The date of the provider stays the same in all of these cases
   it.each([
-    ['the key was replaced', { secretVersionId: 'version-1' }],
-    ['the provider got another secret', { secretArn: `${SECRET_ARN}-of-the-user` }],
-    ['the provider reads another key of the secret', { secretJsonKey: 'key' }],
+    ['the key was replaced elsewhere', { secretVersionId: 'version-1' }],
+    ['the provider got another secret elsewhere', { secretArn: `${SECRET_ARN}-of-the-user` }],
+    ['the provider reads another key of the secret meanwhile', { secretJsonKey: 'key' }],
     ['the secret was missing before', { secretVersionId: null }],
-  ])('should refuse a new key when %s elsewhere', async (_case, before) => {
+  ])('should refuse a new key when %s', async (_case, before) => {
     const { status, body } = await callRoute(routes, `${API_KEYS}/lc-key`, 'PUT', {
       apiKey: 'new-secret',
       loaded: { ...STORED_AT, ...before },
