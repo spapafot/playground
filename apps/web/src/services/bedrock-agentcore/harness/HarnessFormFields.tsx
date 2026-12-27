@@ -304,7 +304,7 @@ export function HarnessFormFields({
         skills={values.skills}
         errors={errors?.skills}
         onChange={(skills) => onChange({ skills })}
-        isNewRole={values.role.mode === 'new'}
+        role={values.role}
       />
       <HooksFields
         hooks={values.hooks}

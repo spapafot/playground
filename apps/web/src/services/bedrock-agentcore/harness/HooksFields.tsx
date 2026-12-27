@@ -8,16 +8,17 @@ import Select from '@cloudscape-design/components/select';
 
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { EntryList } from '../components/EntryList';
-import type { HarnessHookEvent, HookDecision } from './harness-types';
+import type { HarnessHook, HookDecision } from './harness-types';
 import {
   describeHook,
   FAILURE_MODE_LABELS,
-  HOOK_EVENT_LABELS,
   HOOK_NAME_CONSTRAINT,
   type HookErrors,
   type HookValues,
   MAX_HOOKS,
   NEW_HOOK,
+  NEW_HOOK_EVENT_LABELS,
+  type NewHookEvent,
 } from './hook-values';
 
 interface HookFieldsProps {
@@ -63,9 +64,9 @@ function HookFields({ hook, errors, onChange }: HookFieldsProps) {
           onChange={({ detail }) => onChange({ name: detail.value })}
         />
       </FormField>
-      <LabelSelect<HarnessHookEvent>
+      <LabelSelect<NewHookEvent>
         label="Event"
-        labels={HOOK_EVENT_LABELS}
+        labels={NEW_HOOK_EVENT_LABELS}
         value={hook.event}
         onChange={(event) => onChange({ event })}
       />
@@ -96,6 +97,18 @@ function HookFields({ hook, errors, onChange }: HookFieldsProps) {
         onChange={(failureMode) => onChange({ failureMode })}
       />
     </ColumnLayout>
+  );
+}
+
+function KeptHook({ hook }: { hook: HarnessHook }) {
+  return (
+    <Box>
+      {describeHook(hook)}. The harness keeps this hook, but the emulator{' '}
+      {hook.event === 'AFTER_TOOL_CALL'
+        ? 'never runs one after a tool call'
+        : 'sends nothing to its target'}
+      .
+    </Box>
   );
 }
 
@@ -131,10 +144,7 @@ export function HooksFields({
       >
         {(hook, index, update) =>
           hook.kept ? (
-            <Box>
-              {describeHook(hook.kept)}. The harness keeps this hook, but the emulator sends nothing
-              to its target.
-            </Box>
+            <KeptHook hook={hook.kept} />
           ) : (
             <HookFields hook={hook} errors={errors?.[index]} onChange={update} />
           )

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import './harness-chat.css';
 import type { ApiError } from '../../../api/client';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { RouterLink } from '../../../components/RouterLink';
 import { describeFailure, useNotifications, useReportError } from '../../../shell/notifications';
@@ -123,9 +124,11 @@ function ToolResultsForm({
           />
         </FormField>
       ))}
-      <Button variant="primary" loading={isSending} onClick={() => onSend(results)}>
-        Send result
-      </Button>
+      <DoubleClickGuard>
+        <Button variant="primary" loading={isSending} onClick={() => onSend(results)}>
+          Send result
+        </Button>
+      </DoubleClickGuard>
     </SpaceBetween>
   );
 }

@@ -18,6 +18,7 @@ export const agentCorePaths = {
   gateways: `${AGENTCORE_BASE_PATH}/gateways`,
   policy: `${AGENTCORE_BASE_PATH}/policy`,
   capacityProviders: `${AGENTCORE_BASE_PATH}/capacity-providers`,
+  optimizations: `${AGENTCORE_BASE_PATH}/optimizations`,
 } as const;
 
 /** Other services' pages, linked by path only so no service imports another's code. */

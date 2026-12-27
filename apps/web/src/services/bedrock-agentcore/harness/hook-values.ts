@@ -6,10 +6,17 @@ import type {
   HookDecision,
 } from './harness-types';
 
-export const HOOK_EVENT_LABELS: Record<HarnessHookEvent, string> = {
+/** The event of a hook that the form can add. The emulator never runs one after a tool call. */
+export type NewHookEvent = Exclude<HarnessHookEvent, 'AFTER_TOOL_CALL'>;
+
+export const NEW_HOOK_EVENT_LABELS: Record<NewHookEvent, string> = {
   BEFORE_INVOCATION: 'Before an invocation',
   AFTER_INVOCATION: 'After an invocation',
   BEFORE_TOOL_CALL: 'Before a tool call',
+};
+
+export const HOOK_EVENT_LABELS: Record<HarnessHookEvent, string> = {
+  ...NEW_HOOK_EVENT_LABELS,
   AFTER_TOOL_CALL: 'After a tool call',
 };
 
@@ -39,12 +46,12 @@ const FUNCTION_ARN_PATTERN = /^arn:aws[^:]*:lambda:[a-z0-9-]+:[0-9]{12}:function
 
 export interface HookValues {
   name: string;
-  event: HarnessHookEvent;
+  event: NewHookEvent;
   functionArn: string;
   /** In seconds. */
   timeout: string;
   failureMode: HookDecision;
-  /** A stored hook of a topic or an event bus, which the form keeps as it is. */
+  /** A stored hook that the emulator never runs, which the form keeps as it is. */
   kept: HarnessHook | null;
 }
 
@@ -61,7 +68,9 @@ export const NEW_HOOK: HookValues = {
 
 export function hookValues(hook: HarnessHook): HookValues {
   const { name, event, target } = hook;
-  if (target.type !== 'LAMBDA') return { ...NEW_HOOK, name, event, kept: hook };
+  if (target.type !== 'LAMBDA' || event === 'AFTER_TOOL_CALL') {
+    return { ...NEW_HOOK, name, kept: hook };
+  }
   return {
     name,
     event,

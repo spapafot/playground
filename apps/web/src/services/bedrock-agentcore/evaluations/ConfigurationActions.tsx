@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { useNotifications } from '../../../shell/notifications';
 import { updateFailure } from '../components/update-failure';
 import { NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
@@ -72,14 +73,17 @@ export function ConfigurationActions({
         >
           Delete
         </Button>
-        <Button
-          disabled={disabled}
-          disabledReason={disabledReason}
-          loading={updateConfiguration.isPending}
-          onClick={() => configuration && toggle(configuration)}
-        >
-          {configuration ? toggleLabel : 'Enable/Disable'}
-        </Button>
+        {/* The second click of a double click would undo the first */}
+        <DoubleClickGuard>
+          <Button
+            disabled={disabled}
+            disabledReason={disabledReason}
+            loading={updateConfiguration.isPending}
+            onClick={() => configuration && toggle(configuration)}
+          >
+            {configuration ? toggleLabel : 'Enable/Disable'}
+          </Button>
+        </DoubleClickGuard>
         {children}
       </SpaceBetween>
       {deleting && (

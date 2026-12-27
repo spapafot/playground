@@ -1,5 +1,6 @@
-import { changedFields } from '../../../utils/changed-fields';
+import { changedFields, isSameValue } from '../../../utils/changed-fields';
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { errorsOfEdits, storedStates } from '../components/stored-values';
 import { formatLevel } from './evaluations-format';
 import type {
   CreateEvaluatorInput,
@@ -19,6 +20,7 @@ const DECIMAL_PATTERN = /^[0-9]+(\.[0-9]+)?$/;
 export const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_LABEL_LENGTH = 100;
 const MAX_TIMEOUT_SECONDS = 300;
+const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 
 export const NAME_CONSTRAINT =
   'Start with a letter. Up to 48 letters, numbers and underscores (_).';
@@ -140,8 +142,12 @@ function ratingLevelErrors(row: RatingLevelRow, type: RatingScaleType): RatingLe
   return errors;
 }
 
-function judgeErrors(values: EvaluatorFormValues): EvaluatorFormErrors {
+function judgeErrors(
+  values: EvaluatorFormValues,
+  storedLevels: readonly RatingLevelRow[],
+): EvaluatorFormErrors {
   const { maxTokens, ratingLevels, scaleType } = values;
+  const isStored = (row: RatingLevelRow) => storedLevels.some((level) => isSameValue(level, row));
   const isWholeNumber = WHOLE_NUMBER_PATTERN.test(maxTokens.trim());
   return {
     instructions: instructionsError(values),
@@ -149,7 +155,9 @@ function judgeErrors(values: EvaluatorFormValues): EvaluatorFormErrors {
     maxTokens: maxTokens.trim() && !isWholeNumber ? 'Enter a whole number from 1.' : undefined,
     temperature: fractionError(values.temperature),
     topP: fractionError(values.topP),
-    ratingLevels: ratingLevels.map((row) => ratingLevelErrors(row, scaleType)),
+    ratingLevels: ratingLevels.map((row) =>
+      isStored(row) ? {} : ratingLevelErrors(row, scaleType),
+    ),
     scale: ratingLevels.length === 0 ? 'Add at least one level.' : undefined,
   };
 }
@@ -163,7 +171,11 @@ function lambdaErrors({ functionArn, timeout }: EvaluatorFormValues): EvaluatorF
   };
 }
 
-export function validateEvaluatorForm(values: EvaluatorFormValues): EvaluatorFormErrors {
+/** A level that is one of the `storedLevels` is not checked. */
+export function validateEvaluatorForm(
+  values: EvaluatorFormValues,
+  storedLevels: readonly RatingLevelRow[] = [],
+): EvaluatorFormErrors {
   let name: string | undefined;
   if (!values.name) name = 'Enter a name.';
   else if (!NAME_PATTERN.test(values.name)) name = NAME_CONSTRAINT;
@@ -171,7 +183,7 @@ export function validateEvaluatorForm(values: EvaluatorFormValues): EvaluatorFor
     name,
     description:
       values.description.length > MAX_DESCRIPTION_LENGTH ? 'Use up to 200 characters.' : undefined,
-    ...(values.kind === 'JUDGE' ? judgeErrors(values) : lambdaErrors(values)),
+    ...(values.kind === 'JUDGE' ? judgeErrors(values, storedLevels) : lambdaErrors(values)),
   };
 }
 
@@ -268,37 +280,45 @@ export function evaluatorChanges(
   return { ...changes, loaded: { updatedAt: opened.updatedAt } };
 }
 
+/** The levels of a scale have a number or not. */
+const SCALE_FIELDS = ['scaleType', 'ratingLevels'] as const;
+
 /**
- * Checks what the user changed since the form was `firstOpened`: a setting that was stored then
- * does not block another change. `stored` is the evaluator that the save changes.
+ * A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing.
+ * An evaluator that became one of the other kind elsewhere gets every setting of the form, so what
+ * is stored now counts only for an evaluator of the same kind.
  */
 export function validateEvaluatorChanges(
   values: EvaluatorFormValues,
   firstOpened: EvaluatorFormValues,
-  stored: Evaluator,
+  opened = firstOpened,
 ): EvaluatorFormErrors {
-  const errors = { ...validateEvaluatorForm(values), name: undefined };
-  const changed = changedFields(firstOpened, values);
-  const description =
-    changed.description === ''
-      ? 'The service cannot remove a description. Enter another one.'
-      : errors.description;
-  // An evaluator that became one of the other kind elsewhere gets all settings of the form
-  if (values.kind !== kindOf(stored)) return { ...errors, description };
-  const hasNewScale = 'scaleType' in changed || 'ratingLevels' in changed;
-  const { ratingLevels, scale, ...fieldErrors } = { ...errors, description };
+  const stored = storedStates(firstOpened, opened);
+  const ofSameKind = stored.filter(({ kind }) => kind === values.kind);
+  const storedLevels = ofSameKind
+    .filter(({ scaleType }) => scaleType === values.scaleType)
+    .flatMap(({ ratingLevels }) => ratingLevels);
+  const { description, ...settings } = validateEvaluatorForm(values, storedLevels);
   return {
-    ...Object.fromEntries(
-      Object.entries(fieldErrors).filter(
-        // Another level takes other placeholders
-        ([field]) => field in changed || (field === 'instructions' && 'level' in changed),
-      ),
+    ...errorsOfEdits(
+      { description: values.description ? description : DESCRIPTION_REMOVED },
+      values,
+      stored,
     ),
-    ...(hasNewScale ? { ratingLevels, scale } : {}),
+    ...errorsOfEdits<EvaluatorFormErrors, EvaluatorFormValues>(
+      { ...settings, name: undefined },
+      values,
+      ofSameKind,
+      {
+        // Another level takes other placeholders
+        instructions: ['instructions', 'level'],
+        ratingLevels: SCALE_FIELDS,
+        scale: SCALE_FIELDS,
+      },
+    ),
   };
 }
 
-const SCALE_FIELDS = ['scaleType', 'ratingLevels'] as const;
 const JUDGE_FIELDS = [
   'instructions',
   'modelId',
@@ -320,7 +340,6 @@ export function reapplyEvaluatorEdits(
 ): EvaluatorFormValues {
   const isOtherKind = reopened.kind !== current.kind;
   return reapplyFields(opened, current, reopened, [
-    // The levels of a scale have a number or not
     SCALE_FIELDS,
     ...(isOtherKind ? [['kind', ...JUDGE_FIELDS, ...LAMBDA_FIELDS] as const] : []),
   ]);

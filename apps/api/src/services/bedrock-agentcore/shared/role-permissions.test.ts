@@ -147,6 +147,32 @@ describe('The permissions of a role that is used again', () => {
     expect(resourcesFor('s3:PutObject')).toEqual(['arn:aws:s3:::lc-recordings/a/*']);
   });
 
+  it('should escape the characters of a key that IAM refuses in a policy', async () => {
+    // Arrange
+    const skillS3Uris = [
+      's3://lc-skills/\u65e5\u672c/',
+      's3://lc-skills/\u{1f600}/',
+      's3://lc-skills/\u00fc/',
+    ];
+
+    // Act
+    const { status } = await requestRole({ skillS3Uris, permissionId: FIRST_ID });
+    await requestRole({ skillS3Uris, permissionId: SECOND_ID });
+
+    // Assert
+    expect(status).toBe(201);
+    expect(iamMock.commandCalls(PutRolePolicyCommand)).toHaveLength(1);
+    const policy = policies.get(`AgentCoreHarnessSkillRead-${FIRST_ID}`);
+    // IAM's own rule for the text of a policy
+    expect(policy).toMatch(/^[\t\n\r\u0020-\u00ff]+$/);
+    expect(policy).toContain('"arn:aws:s3:::lc-skills/\\u65e5\\u672c/*"');
+    expect(resourcesFor('s3:GetObject')).toEqual([
+      'arn:aws:s3:::lc-skills/\u65e5\u672c/*',
+      'arn:aws:s3:::lc-skills/\u{1f600}/*',
+      'arn:aws:s3:::lc-skills/\u00fc/*',
+    ]);
+  });
+
   it.each([
     ['cannot be read', 'not a policy'],
     [

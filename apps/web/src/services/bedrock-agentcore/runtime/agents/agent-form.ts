@@ -25,6 +25,7 @@ import {
   serviceRoleError,
   type WithRole,
 } from '../../components/service-role';
+import { editsOf, storedStates } from '../../components/stored-values';
 import { NO_VPC_ERRORS, type VpcErrors } from '../../components/vpc-values';
 import { formatServerProtocol } from '../runtime-format';
 import type {
@@ -296,28 +297,27 @@ export function agentChanges(opened: AgentRuntime, values: AgentFormValues): Age
 }
 
 /**
- * Checks what the user changed since the form was `firstOpened`: a value that was stored then does
- * not block another change. `stored` is the version that the save changes.
+ * A value that was stored when the form was `firstOpened`, or is now (`opened`), blocks nothing.
  */
 export function validateAgentChanges(
   values: AgentFormValues,
   firstOpened: AgentFormValues,
-  stored: AgentRuntime,
+  opened: AgentRuntime,
 ): AgentFormErrors {
-  const typed = changedFields(firstOpened, values);
+  const hasEdited = editsOf(values, storedStates(firstOpened, agentValuesFrom(opened)));
   const errors = validateAgentForm(values);
-  const hasTypedTimes = 'idleSessionTimeout' in typed || 'maxLifetime' in typed;
+  const hasNewTimes = hasEdited('idleSessionTimeout', 'maxLifetime');
   return {
     name: null,
-    description: typed.description === undefined ? null : errors.description,
-    source: typed.source ? errors.source : NO_SOURCE_ERRORS,
-    role: typed.role ? errors.role : null,
-    network: typed.network ? errors.network : NO_VPC_ERRORS,
-    authorizer: typed.authorizer ? errors.authorizer : NO_JWT_ERRORS,
+    description: hasEdited('description') ? errors.description : null,
+    source: hasEdited('source') ? errors.source : NO_SOURCE_ERRORS,
+    role: hasEdited('role') ? errors.role : null,
+    network: hasEdited('network') ? errors.network : NO_VPC_ERRORS,
+    authorizer: hasEdited('authorizer') ? errors.authorizer : NO_JWT_ERRORS,
     // An empty or repeated key would be lost in the changes
-    ...variableErrors(values.environmentVariables, Object.keys(stored.environmentVariables)),
-    idleSessionTimeout: hasTypedTimes ? errors.idleSessionTimeout : null,
-    maxLifetime: hasTypedTimes ? errors.maxLifetime : null,
+    ...variableErrors(values.environmentVariables, Object.keys(opened.environmentVariables)),
+    idleSessionTimeout: hasNewTimes ? errors.idleSessionTimeout : null,
+    maxLifetime: hasNewTimes ? errors.maxLifetime : null,
   };
 }
 

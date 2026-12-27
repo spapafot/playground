@@ -1,5 +1,9 @@
 import { isS3Uri } from '../../../../components/s3-location';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
+import {
+  newRoleUriError,
+  serviceRoleError,
+  type ServiceRoleChoice,
+} from '../../components/service-role';
 
 export const TOOL_NAME_CONSTRAINT =
   'Start with a letter. Use up to 48 letters, numbers and underscores (_).';
@@ -40,7 +44,7 @@ function recordingError(values: BrowserFormValues): string | null {
   if (!isS3Uri(values.recordingS3Uri) || !PREFIX_AFTER_BUCKET.test(values.recordingS3Uri)) {
     return 'Enter an S3 URI with a prefix, such as s3://bucket/recordings/.';
   }
-  return null;
+  return newRoleUriError(values.role, values.recordingS3Uri);
 }
 
 export function validateBrowserForm(values: BrowserFormValues): BrowserFormErrors {

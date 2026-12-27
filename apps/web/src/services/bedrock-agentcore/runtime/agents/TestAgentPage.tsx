@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
+import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { LoadingState } from '../../../../components/LoadingState';
@@ -178,9 +179,11 @@ function AgentTester({ runtime }: { runtime: AgentRuntime }) {
         header={<Header variant="h2">Request</Header>}
         footer={
           <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="primary" loading={invocation.isPending} onClick={send}>
-              Send
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" loading={invocation.isPending} onClick={send}>
+                Send
+              </Button>
+            </DoubleClickGuard>
             {/* With a reason a disabled button keeps the keyboard focus */}
             <Button
               disabled={!invocation.isPending}
