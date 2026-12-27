@@ -379,9 +379,8 @@ async function checkProxyEndpoint(page) {
     page.getByRole('heading', { name: 'Create proxy endpoint' }),
   );
   await page.getByRole('textbox', { name: 'Proxy endpoint name' }).fill(names.endpoint);
-  if (await page.getByRole('radio', { name: /^Read only/ }).isEnabled()) {
-    problems.push('a read-only endpoint is offered for a DB instance');
-  }
+  // A DB instance has no reader, which the page knows once the targets of the proxy have loaded
+  await page.getByRole('radio', { name: /^Read only/, disabled: true }).waitFor();
   await screenshot(page, 'proxy-endpoint-create');
   await page.getByRole('button', { name: 'Create proxy endpoint', exact: true }).click();
   await page.getByText(`Successfully created proxy endpoint ${names.endpoint}.`).waitFor();

@@ -123,8 +123,10 @@ async function expectFlash(page, text) {
 async function choose(page, label, optionNames, scope = page) {
   await scope.getByRole('button', { name: label }).click();
   for (const optionName of optionNames) {
-    const exact = typeof optionName === 'string';
-    await page.getByRole('option', { name: optionName, exact }).first().click();
+    // The option that is chosen already has the name "Selected <option>"
+    const name =
+      typeof optionName === 'string' ? new RegExp(`^(Selected )?${optionName}$`) : optionName;
+    await page.getByRole('option', { name }).first().click();
   }
   await page.keyboard.press('Escape');
 }
