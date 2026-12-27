@@ -6,6 +6,7 @@ import {
   type GetCapacityProviderCommandOutput,
   GetCapacityProviderCommand,
   ListAgentRuntimeVersionsByCapacityProviderCommand,
+  type LaunchParameters,
   ListCapacityProvidersCommand,
   UpdateCapacityProviderCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
@@ -51,22 +52,47 @@ const EC2: Ec2Configuration = {
   rootVolume: { volumeType: 'gp3', freeSpaceGiB: 30 },
   lifecycleConfiguration: { idleInstanceTimeout: 600, maxLifetime: 7200 },
 };
-/** Settings that Playground does not have a field for. */
-const EC2_WITH_OTHERS: Ec2Configuration = {
+const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+const PROFILE_ARN = 'arn:aws:iam::000000000000:instance-profile/lc-profile';
+const RESERVATION_ID = 'cr-0123456789abcdef0';
+const SNAPSHOT_ID = 'snap-0123456789abcdef0';
+/** The launch settings without a field, which a duplicate gets as they are. */
+const OTHER_LAUNCH_SETTINGS: LaunchParameters = {
+  ...EC2.launchTemplateSource?.launchParameters,
+  operatingSystem: 'LINUX_X86_64',
+  instanceRequirements: { allowedInstanceTypes: ['m5.large'] },
+  propagatedTags: { team: 'support' },
+  cpuOptions: { nestedVirtualization: 'ENABLED' },
+};
+const EVERY_SETTING: Ec2Configuration = {
   ...EC2,
   launchTemplateSource: {
     launchParameters: {
-      operatingSystem: 'LINUX_X86_64',
-      instanceRequirements: { allowedInstanceTypes: ['m5.large'] },
+      ...OTHER_LAUNCH_SETTINGS,
       monitoring: 'DETAILED',
       sshKeyName: 'lc-key',
+      instanceProfileArn: PROFILE_ARN,
+      capacityReservationSpecification: {
+        capacityReservationPreference: 'capacity-reservations-only',
+        capacityReservationTarget: { capacityReservationId: RESERVATION_ID },
+      },
     },
   },
   volumes: [
-    { ebsConfiguration: { name: 'data', sizeGiB: 20, volumeType: 'gp3', iops: 4000 } },
-    { ebsConfiguration: { name: 'fast', sizeGiB: 10, volumeType: 'io2', iops: 9000 } },
+    {
+      ebsConfiguration: {
+        name: 'data',
+        sizeGiB: 20,
+        volumeType: 'gp3',
+        iops: 4000,
+        throughput: 300,
+        encrypted: true,
+        kmsKeyId: KEY_ARN,
+        snapshotId: SNAPSHOT_ID,
+      },
+    },
   ],
-  rootVolume: { volumeType: 'gp3', freeSpaceGiB: 30, encrypted: true },
+  rootVolume: { volumeType: 'io2', iops: 9000, freeSpaceGiB: 30, encrypted: false },
 };
 const INPUT = {
   name: 'lc_gpu',
@@ -114,8 +140,8 @@ describe('capacity provider routes', () => {
     });
   });
 
-  it('should answer the settings, and name those that Playground does not have', async () => {
-    controlMock.on(GetCapacityProviderCommand).resolves(provider(EC2_WITH_OTHERS));
+  it('should answer every setting', async () => {
+    controlMock.on(GetCapacityProviderCommand).resolves(provider(EVERY_SETTING));
     const { body } = await callRoute(routes, PROVIDER);
     expect(body).toEqual({
       capacityProvider: {
@@ -128,14 +154,40 @@ describe('capacity provider routes', () => {
         instanceTypes: ['m5.large'],
         subnetIds: ['subnet-1'],
         securityGroupIds: ['sg-1'],
-        rootVolumeFreeSpaceGiB: 30,
+        monitoring: 'DETAILED',
+        keyPairName: 'lc-key',
+        instanceProfileArn: PROFILE_ARN,
+        capacityReservation: {
+          preference: 'capacity-reservations-only',
+          id: RESERVATION_ID,
+          resourceGroupArn: null,
+        },
+        rootVolume: {
+          freeSpaceGiB: 30,
+          volumeType: 'io2',
+          iops: 9000,
+          throughput: null,
+          encrypted: false,
+          kmsKeyArn: null,
+        },
         volumes: [
-          { name: 'data', sizeGiB: 20, volumeType: 'gp3' },
-          { name: 'fast', sizeGiB: 10, volumeType: 'io2' },
+          {
+            name: 'data',
+            sizeGiB: 20,
+            volumeType: 'gp3',
+            iops: 4000,
+            throughput: 300,
+            encrypted: true,
+            kmsKeyArn: KEY_ARN,
+            snapshotId: SNAPSHOT_ID,
+          },
         ],
         idleInstanceTimeoutSeconds: 600,
         maxLifetimeSeconds: 7200,
-        otherSettings: ['monitoring', 'sshKeyName', 'rootVolume', 'volumes'],
+        otherLaunchSettings: {
+          propagatedTags: { team: 'support' },
+          cpuOptions: { nestedVirtualization: 'ENABLED' },
+        },
       },
     });
   });
@@ -166,43 +218,48 @@ describe('capacity provider routes', () => {
     });
   });
 
-  it('should duplicate the settings that the form does not have', async () => {
+  it('should create one with every setting', async () => {
     // Arrange
-    controlMock.on(GetCapacityProviderCommand).resolves(provider(EC2_WITH_OTHERS));
     controlMock.on(CreateCapacityProviderCommand).resolves(SUMMARY);
 
     // Act
-    await callRoute(routes, PROVIDERS, 'POST', {
+    const { status, body } = await callRoute(routes, PROVIDERS, 'POST', {
       ...INPUT,
-      name: 'lc_copy',
-      duplicateOf: ID,
-      rootVolumeFreeSpaceGiB: 40,
-      // The second volume gets another type, so its IOPS don't fit any more
+      monitoring: 'DETAILED',
+      keyPairName: 'lc-key',
+      instanceProfileArn: PROFILE_ARN,
+      capacityReservation: { preference: 'capacity-reservations-only', id: RESERVATION_ID },
+      rootVolume: { volumeType: 'io2', iops: 9000, freeSpaceGiB: 30, encrypted: false },
       volumes: [
-        { name: 'data', sizeGiB: 25, volumeType: 'gp3' },
-        { name: 'fast', sizeGiB: 10, volumeType: 'st1' },
+        {
+          name: 'data',
+          sizeGiB: 20,
+          iops: 4000,
+          throughput: 300,
+          encrypted: true,
+          kmsKeyArn: KEY_ARN,
+          snapshotId: SNAPSHOT_ID,
+        },
       ],
-      maxLifetimeSeconds: 3600,
+      idleInstanceTimeoutSeconds: 600,
+      maxLifetimeSeconds: 7200,
+      otherLaunchSettings: {
+        propagatedTags: { team: 'support' },
+        cpuOptions: { nestedVirtualization: 'ENABLED' },
+      },
     });
 
     // Assert
+    expect(status, JSON.stringify(body)).toBe(201);
     expect(createdConfiguration()?.computeConfiguration).toEqual({
-      ec2Configuration: {
-        launchTemplateSource: EC2_WITH_OTHERS.launchTemplateSource,
-        vpcConfiguration: EC2.vpcConfiguration,
-        rootVolume: { volumeType: 'gp3', freeSpaceGiB: 40, encrypted: true },
-        volumes: [
-          { ebsConfiguration: { name: 'data', sizeGiB: 25, volumeType: 'gp3', iops: 4000 } },
-          { ebsConfiguration: { name: 'fast', sizeGiB: 10, volumeType: 'st1' } },
-        ],
-        lifecycleConfiguration: { maxLifetime: 3600 },
-      },
+      ec2Configuration: EVERY_SETTING,
     });
   });
 
   it.each([
     ['no instance type', { instanceTypes: [] }],
     ['a time below a minute', { idleInstanceTimeoutSeconds: 59 }],
+    ['the alias of a KMS key', { rootVolume: { kmsKeyArn: 'alias/aws/ebs' } }],
     [
       'two volumes of one name',
       {

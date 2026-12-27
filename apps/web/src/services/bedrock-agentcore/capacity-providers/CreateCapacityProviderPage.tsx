@@ -15,6 +15,8 @@ import { suggestRoleName } from '../components/service-role';
 import {
   capacityFormValues,
   type CapacityFormValues,
+  hasAdditionalErrors,
+  hasAdditionalSettings,
   hasCapacityFormErrors,
   ROLE_NAME_PREFIX,
   toCreateCapacityProviderInput,
@@ -34,9 +36,12 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
   const createProvider = useCreateCapacityProvider();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [values, setValues] = useState(() => capacityFormValues(defaultRoleName, duplicated));
+  const [isAdditionalExpanded, setIsAdditionalExpanded] = useState(() =>
+    hasAdditionalSettings(values),
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateCapacityForm(values);
-  const otherSettings = duplicated?.otherSettings ?? [];
+  const otherSettings = formatOtherSettings(values.otherLaunchSettings);
 
   function change(changes: Partial<CapacityFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -45,8 +50,9 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
+    if (hasAdditionalErrors(errors)) setIsAdditionalExpanded(true);
     if (hasCapacityFormErrors(errors)) return;
-    createProvider.mutate(toCreateCapacityProviderInput(values, duplicated?.id), {
+    createProvider.mutate(toCreateCapacityProviderInput(values), {
       onSuccess: ({ id, name }) => {
         notify({ type: 'success', content: `Capacity provider ${name} is being created.` });
         navigate(capacityPaths.provider(id));
@@ -72,10 +78,10 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
         }
       >
         <SpaceBetween size="l">
-          {duplicated && otherSettings.length > 0 && (
+          {duplicated && otherSettings && (
             <Alert type="info">
               The new capacity provider also gets the settings of {duplicated.name} that this form
-              does not have: {formatOtherSettings(otherSettings)}.
+              does not have: {otherSettings}.
             </Alert>
           )}
           <CapacityProviderFormFields
@@ -83,6 +89,8 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
             onChange={change}
             errors={hasSubmitted ? errors : null}
             defaultRoleName={defaultRoleName}
+            isAdditionalExpanded={isAdditionalExpanded}
+            onAdditionalExpandedChange={setIsAdditionalExpanded}
           />
         </SpaceBetween>
       </Form>

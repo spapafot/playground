@@ -6,18 +6,25 @@ import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { NETWORK_ROUTES } from '../runtime/runtime-test-data';
 import {
+  ADDITIONAL_SETTINGS,
   CAPACITY_API,
   createProvider,
+  INSTANCE_PROFILE_ARN,
   INSTANCE_TYPES,
+  KMS_KEY_ARN,
   OPERATOR_ROLE_ARN,
   PROVIDER_ID,
+  RESERVATION_ID,
+  SNAPSHOT_ID,
 } from './capacity-test-data';
 
 type MockRoutes = Parameters<typeof mockApi>[0];
 
 const PAGE = '/bedrock-agentcore/capacity-providers';
 const DETAILS_PAGE = `${PAGE}/${PROVIDER_ID}`;
+const DUPLICATE_PAGE = `${PAGE}/create?duplicate=${PROVIDER_ID}`;
 const SERVICE_ROLES = '/api/bedrock-agentcore/service-roles';
+const KMS_KEYS = '/api/kms/keys?manager=customer';
 const NO_INSTANCES = /starts no EC2 instances/;
 
 function providerRoutes(overrides: MockRoutes = {}): MockRoutes {
@@ -29,6 +36,33 @@ function providerRoutes(overrides: MockRoutes = {}): MockRoutes {
       body: { agentVersions: [{ agentId: 'lc_agent-abcdefghij', version: '1', status: 'READY' }] },
     },
     [CAPACITY_API.instanceTypes]: { body: INSTANCE_TYPES },
+    [CAPACITY_API.keyPairs]: { body: { keyPairs: [{ keyName: 'lc-key' }] } },
+    [CAPACITY_API.instanceProfiles]: {
+      body: {
+        instanceProfiles: [{ instanceProfileName: 'lc-profile', arn: INSTANCE_PROFILE_ARN }],
+      },
+    },
+    [CAPACITY_API.capacityReservations]: {
+      body: {
+        capacityReservations: [
+          {
+            capacityReservationId: RESERVATION_ID,
+            name: 'lc-reserved',
+            instanceType: 'm5.large',
+            availabilityZone: 'us-east-1a',
+            state: 'active',
+          },
+          {
+            capacityReservationId: 'cr-00000000000000000',
+            name: 'lc-over',
+            instanceType: 'm5.large',
+            availabilityZone: 'us-east-1a',
+            state: 'cancelled',
+          },
+        ],
+      },
+    },
+    [KMS_KEYS]: { body: { keys: [] } },
     [SERVICE_ROLES]: {
       body: {
         roles: [
@@ -44,6 +78,11 @@ function providerRoutes(overrides: MockRoutes = {}): MockRoutes {
     ...overrides,
   };
 }
+
+const CREATED = {
+  status: 201,
+  body: { capacityProvider: createProvider({ name: 'lc_gpu_copy' }) },
+};
 
 const button = (name: string) => screen.getByRole('button', { name });
 const textbox = (name: RegExp) => screen.getByRole('textbox', { name });
@@ -122,11 +161,35 @@ describe('CapacityProviderDetailsPage', () => {
     expect((await crumbs.findAllByText('lc_gpu'))[0]).toBeInTheDocument();
     expect(screen.getByText('10 minutes')).toBeVisible();
     expect(screen.getByRole('row', { name: /data 20 GiB gp3/ })).toBeVisible();
-    expect(screen.getByText(/does not show: monitoring\./)).toBeVisible();
+    expect(screen.queryByText(/Playground does not show/)).not.toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'lc_agent-abcdefghij' })).toHaveAttribute(
       'href',
       '/bedrock-agentcore/agents/lc_agent-abcdefghij',
     );
+  });
+
+  it('should show the additional settings and name those that have no field', async () => {
+    mockApi(
+      providerRoutes({
+        [CAPACITY_API.provider]: {
+          body: { capacityProvider: createProvider(ADDITIONAL_SETTINGS) },
+        },
+      }),
+    );
+    renderApp(DETAILS_PAGE);
+    expect(await screen.findByText('Detailed')).toBeVisible();
+    expect(screen.getByText('lc-key')).toBeVisible();
+    expect(screen.getByText(INSTANCE_PROFILE_ARN)).toBeVisible();
+    expect(screen.getByText('Capacity Reservations only')).toBeVisible();
+    expect(screen.getByText(RESERVATION_ID)).toBeVisible();
+    expect(screen.getByText('9,000')).toBeVisible();
+    expect(screen.getByText('Not encrypted')).toBeVisible();
+    expect(
+      screen.getByRole('row', {
+        name: `data 20 GiB gp3 5,000 300 MiB/s Encrypted ${KMS_KEY_ARN} ${SNAPSHOT_ID}`,
+      }),
+    ).toBeVisible();
+    expect(screen.getByText(/does not show: propagated tags, CPU options\./)).toBeVisible();
   });
 });
 
@@ -184,15 +247,78 @@ describe('CreateCapacityProviderPage', () => {
     ]);
   });
 
-  it('should duplicate a capacity provider with the settings that the form does not have', async () => {
+  it('should open the additional settings when a value in them is wrong', async () => {
     // Arrange
     const user = userEvent.setup();
+    mockApi(providerRoutes());
+    renderApp(`${PAGE}/create`);
+    const section = await screen.findByRole('button', { name: /^Additional settings/ });
+    const isOpen = () => section.getAttribute('aria-expanded');
+    expect(isOpen()).toBe('false');
+    await user.click(section);
+    const rootVolume = within(screen.getByRole('group', { name: 'Root volume' }));
+    await user.type(rootVolume.getByRole('textbox', { name: /^IOPS/ }), '99');
+    await user.click(section);
+    expect(isOpen()).toBe('false');
+
+    // Act
+    await user.click(button('Create capacity provider'));
+
+    // Assert
+    expect(isOpen()).toBe('true');
+    expect(rootVolume.getByText('Enter a whole number from 100 to 256,000.')).toBeVisible();
+  });
+
+  it('should send the additional settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(providerRoutes({ [`POST ${CAPACITY_API.providers}`]: CREATED }));
+    renderApp(DUPLICATE_PAGE);
+    await user.click(await screen.findByRole('button', { name: /^Additional settings/ }));
+    const launch = within(screen.getByRole('group', { name: 'Launch settings' }));
+    const reservation = within(screen.getByRole('group', { name: 'Capacity Reservation' }));
+    const rootVolume = within(screen.getByRole('group', { name: 'Root volume' }));
+    const volume = within(screen.getByRole('group', { name: 'Volume data' }));
+
+    // Act
+    await user.click(launch.getByRole('button', { name: /^Monitoring/ }));
+    await user.click(await screen.findByRole('option', { name: 'Detailed' }));
+    await user.click(launch.getByRole('combobox', { name: /^SSH key pair/ }));
+    await user.click(await screen.findByRole('option', { name: 'lc-key' }));
+    await user.click(launch.getByRole('combobox', { name: /^IAM instance profile/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-profile/ }));
+    await user.click(reservation.getByRole('combobox', { name: /^Capacity Reservation ID/ }));
+    expect(screen.queryByRole('option', { name: /lc-over/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: /lc-reserved/ }));
+    await user.click(rootVolume.getByRole('button', { name: /^Encryption/ }));
+    await user.click(await screen.findByRole('option', { name: 'Not encrypted' }));
+    await user.type(volume.getByRole('textbox', { name: /^Throughput/ }), '300');
+    await user.type(volume.getByRole('textbox', { name: /^Snapshot ID/ }), SNAPSHOT_ID);
+    await user.click(button('Create capacity provider'));
+
+    // Assert
+    expect(await screen.findByText(/is being created\./)).toBeVisible();
+    const [sent] = getRequestBodies(fetchMock, 'POST', CAPACITY_API.providers);
+    expect(sent).toMatchObject({
+      monitoring: 'DETAILED',
+      keyPairName: 'lc-key',
+      instanceProfileArn: INSTANCE_PROFILE_ARN,
+      capacityReservation: { id: RESERVATION_ID },
+      rootVolume: { volumeType: 'gp3', encrypted: false, freeSpaceGiB: 30 },
+      volumes: [
+        { name: 'data', sizeGiB: 20, volumeType: 'gp3', throughput: 300, snapshotId: SNAPSHOT_ID },
+      ],
+    });
+  });
+
+  it('should duplicate every setting, also of a renamed volume and a deleted source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const provider = createProvider(ADDITIONAL_SETTINGS);
     const fetchMock = mockApi(
       providerRoutes({
-        [`POST ${CAPACITY_API.providers}`]: {
-          status: 201,
-          body: { capacityProvider: createProvider({ name: 'lc_gpu_copy' }) },
-        },
+        [CAPACITY_API.provider]: { body: { capacityProvider: provider } },
+        [`POST ${CAPACITY_API.providers}`]: CREATED,
       }),
     );
     renderApp(PAGE);
@@ -201,11 +327,17 @@ describe('CreateCapacityProviderPage', () => {
     // Act
     await user.click(button('Duplicate'));
     await waitFor(() => expect(textbox(/^Name/)).toHaveValue('lc_gpu_copy'));
-    expect(screen.getByText(/also gets the settings of lc_gpu .*: monitoring\./)).toBeVisible();
+    expect(
+      screen.getByText(/also gets the settings of lc_gpu .*: propagated tags, CPU options\./),
+    ).toBeVisible();
+    const volumeName = screen.getByPlaceholderText('data');
+    await user.clear(volumeName);
+    await user.type(volumeName, 'data2');
     await user.click(button('Create capacity provider'));
 
     // Assert
     expect(await screen.findByText(/lc_gpu_copy is being created\./)).toBeVisible();
+    // The whole copy is in the request, so the API needs nothing of the source
     expect(getRequestBodies(fetchMock, 'POST', CAPACITY_API.providers)).toEqual([
       {
         name: 'lc_gpu_copy',
@@ -215,10 +347,66 @@ describe('CreateCapacityProviderPage', () => {
         instanceTypes: ['m5.*'],
         subnetIds: ['subnet-0a'],
         securityGroupIds: ['sg-0a'],
-        rootVolumeFreeSpaceGiB: 30,
-        volumes: [{ name: 'data', sizeGiB: 20, volumeType: 'gp3' }],
+        monitoring: 'DETAILED',
+        keyPairName: 'lc-key',
+        instanceProfileArn: INSTANCE_PROFILE_ARN,
+        capacityReservation: { preference: 'capacity-reservations-only', id: RESERVATION_ID },
+        rootVolume: { volumeType: 'io2', iops: 9000, encrypted: false, freeSpaceGiB: 30 },
+        volumes: [
+          {
+            name: 'data2',
+            sizeGiB: 20,
+            volumeType: 'gp3',
+            iops: 5000,
+            throughput: 300,
+            encrypted: true,
+            kmsKeyArn: KMS_KEY_ARN,
+            snapshotId: SNAPSHOT_ID,
+          },
+        ],
         idleInstanceTimeoutSeconds: 600,
-        duplicateOf: PROVIDER_ID,
+        otherLaunchSettings: ADDITIONAL_SETTINGS.otherLaunchSettings,
+      },
+    ]);
+  });
+
+  it('should drop only IOPS and throughput with another volume type, and say so', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      providerRoutes({
+        [CAPACITY_API.provider]: {
+          body: { capacityProvider: createProvider(ADDITIONAL_SETTINGS) },
+        },
+        [`POST ${CAPACITY_API.providers}`]: CREATED,
+      }),
+    );
+    renderApp(DUPLICATE_PAGE);
+
+    // Act
+    // The other one belongs to the root volume
+    const [volumeType] = await screen.findAllByRole('button', { name: /Volume type/ });
+    await user.click(volumeType!);
+    await user.click(await screen.findByRole('option', { name: 'st1' }));
+    expect(
+      screen.getByText('Removed: 5000 IOPS and 300 MiB/s, which belonged to the type gp3.'),
+    ).toBeVisible();
+    await user.click(button('Create capacity provider'));
+
+    // Assert
+    expect(await screen.findByText(/is being created\./)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', CAPACITY_API.providers)).toMatchObject([
+      {
+        volumes: [
+          {
+            name: 'data',
+            sizeGiB: 20,
+            volumeType: 'st1',
+            encrypted: true,
+            kmsKeyArn: KMS_KEY_ARN,
+            snapshotId: SNAPSHOT_ID,
+          },
+        ],
       },
     ]);
   });

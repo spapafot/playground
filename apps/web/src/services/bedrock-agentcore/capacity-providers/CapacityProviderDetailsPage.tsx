@@ -28,9 +28,14 @@ import { StatusReasons } from '../tools/components/StatusReasons';
 import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import {
   CAPACITY_LIMITATION,
+  formatEncryption,
   formatGib,
+  formatIops,
   formatOperatingSystem,
   formatOtherSettings,
+  formatThroughput,
+  MONITORING_LABELS,
+  RESERVATION_PREFERENCE_LABELS,
 } from './capacity-format';
 import { capacityPaths } from './capacity-paths';
 import { useAttachedAgentVersions, useCapacityProvider } from './capacity-queries';
@@ -83,6 +88,9 @@ function ProviderDetails({ provider }: { provider: CapacityProvider }) {
 }
 
 function Infrastructure({ provider }: { provider: CapacityProvider }) {
+  const { monitoring, capacityReservation } = provider;
+  const preference = capacityReservation?.preference;
+  const otherSettings = formatOtherSettings(provider.otherLaunchSettings);
   return (
     <Container header={<Header variant="h2">Infrastructure</Header>}>
       <SpaceBetween size="l">
@@ -94,22 +102,51 @@ function Infrastructure({ provider }: { provider: CapacityProvider }) {
             { label: 'Subnets', value: formatList(provider.subnetIds) },
             { label: 'Security groups', value: formatList(provider.securityGroupIds) },
             {
-              label: 'Free space on the root volume',
-              value: formatGib(provider.rootVolumeFreeSpaceGiB),
-            },
-            {
               label: 'Idle instance timeout',
               value: formatSeconds(provider.idleInstanceTimeoutSeconds),
             },
             { label: 'Maximum lifetime', value: formatSeconds(provider.maxLifetimeSeconds) },
+            {
+              label: 'Monitoring',
+              value: monitoring ? MONITORING_LABELS[monitoring] : EMPTY_VALUE,
+            },
+            { label: 'SSH key pair', value: provider.keyPairName ?? EMPTY_VALUE },
+            { label: 'IAM instance profile', value: provider.instanceProfileArn ?? EMPTY_VALUE },
+            {
+              label: 'Capacity Reservation preference',
+              value: preference ? RESERVATION_PREFERENCE_LABELS[preference] : EMPTY_VALUE,
+            },
+            { label: 'Capacity Reservation ID', value: capacityReservation?.id ?? EMPTY_VALUE },
+            {
+              label: 'Capacity Reservation resource group',
+              value: capacityReservation?.resourceGroupArn ?? EMPTY_VALUE,
+            },
           ]}
         />
-        {provider.otherSettings.length > 0 && (
+        {otherSettings && (
           <Box color="text-body-secondary">
-            Settings that Playground does not show: {formatOtherSettings(provider.otherSettings)}.
+            Settings that Playground does not show: {otherSettings}.
           </Box>
         )}
       </SpaceBetween>
+    </Container>
+  );
+}
+
+function RootVolume({ rootVolume }: Pick<CapacityProvider, 'rootVolume'>) {
+  return (
+    <Container header={<Header variant="h2">Root volume</Header>}>
+      <KeyValuePairs
+        columns={3}
+        items={[
+          { label: 'Free space', value: formatGib(rootVolume?.freeSpaceGiB) },
+          { label: 'Volume type', value: rootVolume?.volumeType ?? EMPTY_VALUE },
+          { label: 'IOPS', value: formatIops(rootVolume?.iops) },
+          { label: 'Throughput', value: formatThroughput(rootVolume?.throughput) },
+          { label: 'Encryption', value: formatEncryption(rootVolume?.encrypted) },
+          { label: 'AWS KMS key', value: rootVolume?.kmsKeyArn ?? EMPTY_VALUE },
+        ]}
+      />
     </Container>
   );
 }
@@ -132,6 +169,23 @@ function Volumes({ volumes }: Pick<CapacityProvider, 'volumes'>) {
         { id: 'name', header: 'Name', cell: ({ name }) => name, isRowHeader: true },
         { id: 'size', header: 'Size', cell: ({ sizeGiB }) => formatGib(sizeGiB) },
         { id: 'type', header: 'Volume type', cell: ({ volumeType }) => volumeType ?? EMPTY_VALUE },
+        { id: 'iops', header: 'IOPS', cell: ({ iops }) => formatIops(iops) },
+        {
+          id: 'throughput',
+          header: 'Throughput',
+          cell: ({ throughput }) => formatThroughput(throughput),
+        },
+        {
+          id: 'encryption',
+          header: 'Encryption',
+          cell: ({ encrypted }) => formatEncryption(encrypted),
+        },
+        { id: 'kmsKey', header: 'AWS KMS key', cell: ({ kmsKeyArn }) => kmsKeyArn ?? EMPTY_VALUE },
+        {
+          id: 'snapshot',
+          header: 'Snapshot ID',
+          cell: ({ snapshotId }) => snapshotId ?? EMPTY_VALUE,
+        },
       ]}
     />
   );
@@ -172,6 +226,7 @@ export function CapacityProviderDetailsPage() {
         />
         <ProviderDetails provider={provider} />
         <Infrastructure provider={provider} />
+        <RootVolume rootVolume={provider.rootVolume} />
         <Volumes volumes={provider.volumes} />
         <ResourceTable
           title="Agent versions"

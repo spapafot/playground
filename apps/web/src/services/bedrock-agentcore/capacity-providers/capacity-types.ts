@@ -10,11 +10,32 @@ export interface CapacityProviderSummary {
   updatedAt: string | null;
 }
 
-export interface CapacityProviderVolume {
+export type Monitoring = 'BASIC' | 'DETAILED';
+export type ReservationPreference = 'open' | 'none' | 'capacity-reservations-only';
+
+/** What the root volume and the persistent volumes have in common. */
+export interface VolumeSettings {
+  volumeType: VolumeType | null;
+  iops: number | null;
+  /** In MiB/s. */
+  throughput: number | null;
+  /** Null when it was left to the service. */
+  encrypted: boolean | null;
+  kmsKeyArn: string | null;
+}
+
+export interface RootVolume extends VolumeSettings {
+  freeSpaceGiB: number | null;
+}
+
+export interface CapacityProviderVolume extends VolumeSettings {
   name: string;
   sizeGiB: number | null;
-  volumeType: VolumeType | null;
+  snapshotId: string | null;
 }
+
+/** The launch settings without a field, by their name in the API. A duplicate gets them as they are. */
+export type OtherLaunchSettings = Record<string, unknown>;
 
 export interface CapacityProvider extends CapacityProviderSummary {
   description: string | null;
@@ -25,12 +46,19 @@ export interface CapacityProvider extends CapacityProviderSummary {
   instanceTypes: string[];
   subnetIds: string[];
   securityGroupIds: string[];
-  rootVolumeFreeSpaceGiB: number | null;
+  monitoring: Monitoring | null;
+  keyPairName: string | null;
+  instanceProfileArn: string | null;
+  capacityReservation: {
+    preference: ReservationPreference | null;
+    id: string | null;
+    resourceGroupArn: string | null;
+  } | null;
+  rootVolume: RootVolume | null;
   volumes: CapacityProviderVolume[];
   idleInstanceTimeoutSeconds: number | null;
   maxLifetimeSeconds: number | null;
-  /** The names of stored settings that have no field in Playground, such as "monitoring". */
-  otherSettings: string[];
+  otherLaunchSettings: OtherLaunchSettings;
 }
 
 /** A version of an agent that runs on the capacity provider. */
@@ -38,6 +66,15 @@ export interface AttachedAgentVersion {
   agentId: string;
   version: string;
   status: string | null;
+}
+
+/** Everything that is left out gets the default of the service. */
+export interface VolumeSettingsInput {
+  volumeType: VolumeType;
+  iops?: number;
+  throughput?: number;
+  encrypted?: boolean;
+  kmsKeyArn?: string;
 }
 
 export interface CreateCapacityProviderInput {
@@ -48,13 +85,20 @@ export interface CreateCapacityProviderInput {
   instanceTypes: string[];
   subnetIds: string[];
   securityGroupIds: string[];
-  /** Left out: the service's defaults. */
-  rootVolumeFreeSpaceGiB?: number;
-  volumes: { name: string; sizeGiB: number; volumeType: VolumeType }[];
+  monitoring?: Monitoring;
+  keyPairName?: string;
+  instanceProfileArn?: string;
+  capacityReservation?: {
+    preference?: ReservationPreference;
+    id?: string;
+    resourceGroupArn?: string;
+  };
+  rootVolume?: VolumeSettingsInput & { freeSpaceGiB?: number };
+  volumes: (VolumeSettingsInput & { name: string; sizeGiB: number; snapshotId?: string })[];
   idleInstanceTimeoutSeconds?: number;
   maxLifetimeSeconds?: number;
-  /** The capacity provider that is duplicated, whose other settings are copied too. */
-  duplicateOf?: string;
+  /** From the capacity provider that is duplicated. */
+  otherLaunchSettings?: OtherLaunchSettings;
 }
 
 export interface UpdateCapacityProviderInput {

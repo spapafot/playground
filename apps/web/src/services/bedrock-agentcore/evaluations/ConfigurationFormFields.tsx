@@ -10,6 +10,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { OptionalLabel } from '../components/OptionalLabel';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
   type ConfigurationFormErrors,
@@ -41,14 +42,6 @@ const BOOLEAN_OPTIONS = [
   { value: 'true', label: 'true' },
   { value: 'false', label: 'false' },
 ];
-
-function optionalLabel(label: string) {
-  return (
-    <>
-      {label} - <i>optional</i>
-    </>
-  );
-}
 
 interface FieldsProps {
   values: ConfigurationFormValues;
@@ -124,7 +117,7 @@ function FiltersField({ values, errors, onChange }: FieldsProps) {
 
   return (
     <FormField
-      label={optionalLabel('Filters')}
+      label={<OptionalLabel>Filters</OptionalLabel>}
       description="Only traces that match every filter are evaluated."
       stretch
     >
@@ -225,7 +218,7 @@ function SamplingFields(props: FieldsProps) {
         />
       </FormField>
       <FormField
-        label={optionalLabel('Session timeout')}
+        label={<OptionalLabel>Session timeout</OptionalLabel>}
         description="A session without activity for this long counts as complete."
         constraintText="In minutes, from 1 to 1440. The default is 15."
         errorText={errors?.sessionTimeout}
@@ -268,7 +261,7 @@ export function ConfigurationFormFields({
             </FormField>
           )}
           <FormField
-            label={optionalLabel('Description')}
+            label={<OptionalLabel>Description</OptionalLabel>}
             constraintText="Up to 200 characters."
             errorText={errors?.description}
           >

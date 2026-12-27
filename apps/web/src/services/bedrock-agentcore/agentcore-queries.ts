@@ -44,6 +44,9 @@ export const agentCoreKeys = {
   containerImages: ['bedrock-agentcore', 'shared', 'container-images'] as const,
   network: ['bedrock-agentcore', 'shared', 'network'] as const,
   instanceTypes: ['bedrock-agentcore', 'shared', 'instance-types'] as const,
+  keyPairs: ['bedrock-agentcore', 'shared', 'key-pairs'] as const,
+  instanceProfiles: ['bedrock-agentcore', 'shared', 'instance-profiles'] as const,
+  capacityReservations: ['bedrock-agentcore', 'shared', 'capacity-reservations'] as const,
   models: ['bedrock-agentcore', 'shared', 'models'] as const,
   tags: (arn: string) => ['bedrock-agentcore', 'shared', 'tags', arn] as const,
 };

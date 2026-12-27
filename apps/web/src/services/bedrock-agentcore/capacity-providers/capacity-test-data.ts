@@ -1,5 +1,5 @@
 import { capacityApiPaths } from './capacity-api';
-import type { CapacityProvider } from './capacity-types';
+import type { CapacityProvider, VolumeSettings } from './capacity-types';
 
 const API_BASE = '/api';
 
@@ -12,13 +12,30 @@ export const CAPACITY_API = {
   provider: API_BASE + capacityApiPaths.provider(PROVIDER_ID),
   agentVersions: API_BASE + capacityApiPaths.agentVersions(PROVIDER_ID),
   instanceTypes: `${API_BASE}/ec2/instance-types`,
+  keyPairs: `${API_BASE}/ec2/key-pairs`,
+  instanceProfiles: `${API_BASE}/ec2/instances/instance-profiles`,
+  capacityReservations: `${API_BASE}/ec2/capacity-reservations`,
 };
+
+export const KMS_KEY_ARN =
+  'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+export const INSTANCE_PROFILE_ARN = 'arn:aws:iam::000000000000:instance-profile/lc-profile';
+export const RESERVATION_ID = 'cr-0123456789abcdef0';
+export const SNAPSHOT_ID = 'snap-0123456789abcdef0';
 
 export const INSTANCE_TYPES = {
   instanceTypes: [
     { instanceType: 'm5.large', architecture: 'x86_64', vcpus: 2, memoryGiB: 8 },
     { instanceType: 'm7g.large', architecture: 'arm64', vcpus: 2, memoryGiB: 8 },
   ],
+};
+
+const DEFAULT_VOLUME_SETTINGS: VolumeSettings = {
+  volumeType: 'gp3',
+  iops: null,
+  throughput: null,
+  encrypted: null,
+  kmsKeyArn: null,
 };
 
 export function createProvider(overrides: Partial<CapacityProvider> = {}): CapacityProvider {
@@ -36,11 +53,51 @@ export function createProvider(overrides: Partial<CapacityProvider> = {}): Capac
     instanceTypes: ['m5.*'],
     subnetIds: ['subnet-0a'],
     securityGroupIds: ['sg-0a'],
-    rootVolumeFreeSpaceGiB: 30,
-    volumes: [{ name: 'data', sizeGiB: 20, volumeType: 'gp3' }],
+    monitoring: null,
+    keyPairName: null,
+    instanceProfileArn: null,
+    capacityReservation: null,
+    rootVolume: { ...DEFAULT_VOLUME_SETTINGS, freeSpaceGiB: 30 },
+    volumes: [{ ...DEFAULT_VOLUME_SETTINGS, name: 'data', sizeGiB: 20, snapshotId: null }],
     idleInstanceTimeoutSeconds: 600,
     maxLifetimeSeconds: null,
-    otherSettings: ['monitoring'],
+    otherLaunchSettings: {},
     ...overrides,
   };
 }
+
+/** What "Additional settings" has a field for, and two settings that have none. */
+export const ADDITIONAL_SETTINGS: Partial<CapacityProvider> = {
+  monitoring: 'DETAILED',
+  keyPairName: 'lc-key',
+  instanceProfileArn: INSTANCE_PROFILE_ARN,
+  capacityReservation: {
+    preference: 'capacity-reservations-only',
+    id: RESERVATION_ID,
+    resourceGroupArn: null,
+  },
+  rootVolume: {
+    volumeType: 'io2',
+    iops: 9000,
+    throughput: null,
+    encrypted: false,
+    kmsKeyArn: null,
+    freeSpaceGiB: 30,
+  },
+  volumes: [
+    {
+      name: 'data',
+      sizeGiB: 20,
+      volumeType: 'gp3',
+      iops: 5000,
+      throughput: 300,
+      encrypted: true,
+      kmsKeyArn: KMS_KEY_ARN,
+      snapshotId: SNAPSHOT_ID,
+    },
+  ],
+  otherLaunchSettings: {
+    propagatedTags: { team: 'support' },
+    cpuOptions: { nestedVirtualization: 'ENABLED' },
+  },
+};

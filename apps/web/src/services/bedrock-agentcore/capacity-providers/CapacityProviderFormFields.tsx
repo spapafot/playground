@@ -10,8 +10,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useMemo } from 'react';
 
 import { NameAndDescriptionFields } from '../components/NameAndDescriptionFields';
+import { OptionalLabel } from '../components/OptionalLabel';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { VpcFields } from '../components/VpcFields';
+import { AdditionalSettings } from './AdditionalSettings';
 import {
   type CapacityFormErrors,
   type CapacityFormValues,
@@ -20,10 +22,12 @@ import {
   NAME_CONSTRAINT,
   NEW_VOLUME,
   type VolumeDraft,
+  withVolumeType,
 } from './capacity-form';
-import { OPERATING_SYSTEM_LABELS, VOLUME_TYPES } from './capacity-format';
+import { OPERATING_SYSTEM_LABELS, VOLUME_TYPE_OPTIONS } from './capacity-format';
 import type { OperatingSystem, VolumeType } from './capacity-types';
 import { instanceTypeOptions, useInstanceTypes } from './instance-type-options';
+import { NumberField } from './NumberField';
 
 interface CapacityProviderFormFieldsProps {
   values: CapacityFormValues;
@@ -33,14 +37,9 @@ interface CapacityProviderFormFieldsProps {
   defaultRoleName: string;
 }
 
-const VOLUME_TYPE_OPTIONS = VOLUME_TYPES.map((type) => ({ value: type, label: type }));
-
-function optionalLabel(label: string) {
-  return (
-    <>
-      {label} - <i>optional</i>
-    </>
-  );
+interface CapacityProviderFormSectionsProps extends CapacityProviderFormFieldsProps {
+  isAdditionalExpanded: boolean;
+  onAdditionalExpandedChange: (isExpanded: boolean) => void;
 }
 
 function InstanceTypesField({ values, onChange, errors }: CapacityProviderFormFieldsProps) {
@@ -81,37 +80,6 @@ function InstanceTypesField({ values, onChange, errors }: CapacityProviderFormFi
   );
 }
 
-function NumberField({
-  label,
-  description,
-  constraintText,
-  value,
-  errorText,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  constraintText: string;
-  value: string;
-  errorText: string | null | undefined;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <FormField
-      label={optionalLabel(label)}
-      description={description}
-      constraintText={constraintText}
-      errorText={errorText}
-    >
-      <Input
-        value={value}
-        inputMode="numeric"
-        onChange={({ detail }) => onChange(detail.value.trim())}
-      />
-    </FormField>
-  );
-}
-
 function VolumesEditor({ values, onChange, errors }: CapacityProviderFormFieldsProps) {
   const { volumes } = values;
 
@@ -125,7 +93,7 @@ function VolumesEditor({ values, onChange, errors }: CapacityProviderFormFieldsP
 
   return (
     <FormField
-      label={optionalLabel('Persistent volumes')}
+      label={<OptionalLabel>Persistent volumes</OptionalLabel>}
       description="Amazon EBS volumes that agents mount by their name."
       stretch
     >
@@ -167,10 +135,11 @@ function VolumesEditor({ values, onChange, errors }: CapacityProviderFormFieldsP
                 selectedOption={{ value: volume.type, label: volume.type }}
                 options={VOLUME_TYPE_OPTIONS}
                 onChange={({ detail }) =>
-                  update(index, { type: detail.selectedOption.value as VolumeType })
+                  update(index, withVolumeType(volume, detail.selectedOption.value as VolumeType))
                 }
               />
             ),
+            warningText: ({ droppedNote }) => droppedNote,
           },
         ]}
         onAddButtonClick={() => onChange({ volumes: [...volumes, NEW_VOLUME] })}
@@ -183,7 +152,7 @@ function VolumesEditor({ values, onChange, errors }: CapacityProviderFormFieldsP
 }
 
 /** Built without a capture: the containers of Create capacity provider. */
-export function CapacityProviderFormFields(props: CapacityProviderFormFieldsProps) {
+export function CapacityProviderFormFields(props: CapacityProviderFormSectionsProps) {
   const { values, onChange, errors, defaultRoleName } = props;
   return (
     <SpaceBetween size="l">
@@ -272,6 +241,13 @@ export function CapacityProviderFormFields(props: CapacityProviderFormFieldsProp
           <VolumesEditor {...props} />
         </SpaceBetween>
       </Container>
+      <AdditionalSettings
+        values={values}
+        onChange={onChange}
+        errors={errors}
+        isExpanded={props.isAdditionalExpanded}
+        onExpandedChange={props.onAdditionalExpandedChange}
+      />
     </SpaceBetween>
   );
 }

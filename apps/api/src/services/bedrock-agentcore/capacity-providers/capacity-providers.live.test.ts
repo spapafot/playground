@@ -23,6 +23,30 @@ async function deleteAndWait(path: string): Promise<void> {
   );
 }
 
+const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+const VOLUME_SETTINGS = {
+  iops: 4000,
+  throughput: 300,
+  encrypted: true,
+  kmsKeyArn: KEY_ARN,
+  snapshotId: 'snap-0123456789abcdef0',
+};
+/** The service checks only how these look, so nothing that they name has to exist. */
+const ADDITIONAL_SETTINGS = {
+  monitoring: 'DETAILED',
+  keyPairName: 'lc-ac-key',
+  instanceProfileArn: 'arn:aws:iam::000000000000:instance-profile/lc-ac-profile',
+  capacityReservation: { preference: 'capacity-reservations-only', id: 'cr-0123456789abcdef0' },
+  rootVolume: { volumeType: 'io2', iops: 9000, encrypted: false, freeSpaceGiB: 30 },
+  otherLaunchSettings: {
+    ephemeralVolumes: [
+      { deviceName: '/dev/sdh', virtualName: 'ephemeral0', ebs: { volumeSize: 10 } },
+    ],
+    propagatedTags: { team: 'support' },
+    cpuOptions: { nestedVirtualization: 'ENABLED' },
+  },
+};
+
 describeLive('capacity providers (live)', () => {
   it(
     'should be used by an agent, and be deleted only without one',
@@ -42,8 +66,9 @@ describeLive('capacity providers (live)', () => {
           instanceTypes: ['m7g.large'],
           subnetIds: ['subnet-0123456789abcdef0'],
           securityGroupIds: ['sg-0123456789abcdef0'],
-          volumes: [{ name: 'data', sizeGiB: 20 }],
+          volumes: [{ name: 'data', sizeGiB: 20, ...VOLUME_SETTINGS }],
           idleInstanceTimeoutSeconds: 600,
+          ...ADDITIONAL_SETTINGS,
         });
         expect(created.status, JSON.stringify(created.body)).toBe(201);
         const { id, arn } = created.body?.capacityProvider as CapacityProviderDto;
@@ -72,9 +97,9 @@ describeLive('capacity providers (live)', () => {
           description: 'First',
           operatingSystem: 'LINUX_ARM64',
           instanceTypes: ['m7g.large'],
-          volumes: [{ name: 'data', sizeGiB: 20, volumeType: 'gp3' }],
+          volumes: [{ name: 'data', sizeGiB: 20, volumeType: 'gp3', ...VOLUME_SETTINGS }],
           idleInstanceTimeoutSeconds: 600,
-          otherSettings: [],
+          ...ADDITIONAL_SETTINGS,
         });
         expect(saved.status, JSON.stringify(saved.body)).toBe(200);
         expect(refused.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });

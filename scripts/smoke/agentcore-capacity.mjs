@@ -49,6 +49,11 @@ async function creation({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('button', { name: 'Add volume' }).click();
   await page.getByPlaceholder('data', { exact: true }).fill('data');
   await page.getByPlaceholder('20', { exact: true }).fill('20');
+  await page.getByRole('button', { name: /^Additional settings/ }).click();
+  await choose(page, /^Monitoring/, 'Detailed');
+  const volume = page.getByRole('group', { name: 'Volume data' });
+  await volume.getByRole('textbox', { name: /^IOPS/ }).fill('4000');
+  await volume.getByRole('textbox', { name: /^Throughput/ }).fill('300');
   await screenshot('capacity-provider-create');
   await page.getByRole('button', { name: 'Create capacity provider' }).click();
   await expectText(`Capacity provider ${providerName} is being created.`);
@@ -62,11 +67,15 @@ async function creation({ page, log, openPage, screenshot, expectText }) {
   await screenshot('capacity-provider-details');
 
   log('Duplicate it');
+  await page.getByRole('row', { name: /^data 20 GiB gp3 4,000 300 MiB\/s/ }).waitFor();
   await page.getByRole('button', { name: 'Duplicate' }).click();
   await page.getByText('m5.large').waitFor();
+  await page.getByPlaceholder('data', { exact: true }).fill('data2');
   await screenshot('capacity-provider-duplicate');
   await page.getByRole('button', { name: 'Create capacity provider' }).click();
   await expectText(`Capacity provider ${copyName} is being created.`);
+  // The renamed volume keeps its performance
+  await page.getByRole('row', { name: /^data2 20 GiB gp3 4,000 300 MiB\/s/ }).waitFor();
 }
 
 async function agent({ page, log, openPage, screenshot, expectText }) {

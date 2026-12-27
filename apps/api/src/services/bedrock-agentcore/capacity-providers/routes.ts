@@ -8,7 +8,9 @@ import {
   getCapacityProvider,
   listAttachedAgentVersions,
   listCapacityProviders,
+  MONITORING_LEVELS,
   OPERATING_SYSTEMS,
+  RESERVATION_PREFERENCES,
   updateCapacityProvider,
   VOLUME_TYPES,
 } from './capacity-providers-service.js';
@@ -24,6 +26,18 @@ const MIN_LIFECYCLE_SECONDS = 60;
 const MAX_LIFECYCLE_SECONDS = 1_209_600;
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const VOLUME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/;
+const MIN_IOPS = 100;
+const MAX_IOPS = 256_000;
+const MIN_THROUGHPUT = 125;
+const MAX_THROUGHPUT = 2000;
+const MAX_KEY_PAIR_NAME_LENGTH = 255;
+const MAX_OTHER_LAUNCH_ENTRIES = 5;
+const KMS_KEY_ARN_PATTERN = /^arn:aws(-[^:]+)?:kms:[a-z0-9-]+:[0-9]{12}:key\/[a-f0-9-]{36}$/;
+const SNAPSHOT_ID_PATTERN = /^snap-[a-f0-9]{8,17}$/;
+const RESERVATION_ID_PATTERN = /^cr-[0-9a-z]+$/;
+const RESOURCE_GROUP_ARN_PATTERN =
+  /^arn:aws(-[^:]+)?:resource-groups:[a-z0-9-]+:[0-9]{12}:group\/[a-zA-Z0-9_-]+$/;
+const INSTANCE_PROFILE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::[0-9]{12}:instance-profile\/.+$/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 
 /** The service refuses an empty description, also to remove one. */
@@ -37,13 +51,55 @@ const lifecycleSecondsSchema = z
   .max(MAX_LIFECYCLE_SECONDS)
   .optional();
 
-const volumeSchema = z.object({
+const volumeSettingsSchema = z.object({
+  volumeType: z.enum(VOLUME_TYPES).optional(),
+  iops: z.number().int().min(MIN_IOPS).max(MAX_IOPS).optional(),
+  throughput: z.number().int().min(MIN_THROUGHPUT).max(MAX_THROUGHPUT).optional(),
+  encrypted: z.boolean().optional(),
+  kmsKeyArn: z.string().regex(KMS_KEY_ARN_PATTERN, 'Expected the ARN of a KMS key').optional(),
+});
+
+const volumeSchema = volumeSettingsSchema.extend({
   name: z
     .string()
     .regex(VOLUME_NAME_PATTERN, 'Start with a letter; use up to 48 letters, numbers, _ and -'),
   sizeGiB: gibSchema,
   volumeType: z.enum(VOLUME_TYPES).default('gp3'),
+  snapshotId: z.string().regex(SNAPSHOT_ID_PATTERN, 'Expected a snapshot ID').optional(),
 });
+
+/** As the GET route answers them. The service checks their values. */
+const otherLaunchSettingsSchema = z
+  .object({
+    ephemeralVolumes: z
+      .array(
+        z
+          .object({
+            deviceName: z.string(),
+            virtualName: z.string(),
+            ebs: volumeSettingsSchema
+              .pick({ volumeType: true, encrypted: true })
+              .extend({
+                iops: z.number(),
+                throughput: z.number(),
+                kmsKeyId: z.string(),
+                snapshotId: z.string(),
+                volumeSize: z.number(),
+                volumeInitializationRate: z.number(),
+                ebsCardIndex: z.number(),
+              })
+              .partial(),
+          })
+          .partial(),
+      )
+      .max(MAX_OTHER_LAUNCH_ENTRIES),
+    licenseSpecifications: z
+      .array(z.object({ licenseConfigurationArn: z.string() }))
+      .max(MAX_OTHER_LAUNCH_ENTRIES),
+    propagatedTags: z.record(z.string(), z.string()),
+    cpuOptions: z.object({ nestedVirtualization: z.enum(['ENABLED', 'DISABLED']).optional() }),
+  })
+  .partial();
 
 const createSchema = z.object({
   name: z.string().regex(NAME_PATTERN, 'Start with a letter; use up to 48 letters, numbers and _'),
@@ -53,7 +109,23 @@ const createSchema = z.object({
   instanceTypes: z.array(z.string().min(1)).min(1).max(MAX_INSTANCE_TYPES),
   subnetIds: networkIdsSchema,
   securityGroupIds: networkIdsSchema,
-  rootVolumeFreeSpaceGiB: gibSchema.optional(),
+  monitoring: z.enum(MONITORING_LEVELS).optional(),
+  keyPairName: z.string().min(1).max(MAX_KEY_PAIR_NAME_LENGTH).optional(),
+  instanceProfileArn: z
+    .string()
+    .regex(INSTANCE_PROFILE_ARN_PATTERN, 'Expected the ARN of an instance profile')
+    .optional(),
+  capacityReservation: z
+    .object({
+      preference: z.enum(RESERVATION_PREFERENCES),
+      id: z.string().regex(RESERVATION_ID_PATTERN, 'Expected a Capacity Reservation ID'),
+      resourceGroupArn: z
+        .string()
+        .regex(RESOURCE_GROUP_ARN_PATTERN, 'Expected the ARN of a resource group'),
+    })
+    .partial()
+    .optional(),
+  rootVolume: volumeSettingsSchema.extend({ freeSpaceGiB: gibSchema.optional() }).optional(),
   volumes: z
     .array(volumeSchema)
     .max(MAX_VOLUMES)
@@ -64,7 +136,7 @@ const createSchema = z.object({
     .default([]),
   idleInstanceTimeoutSeconds: lifecycleSecondsSchema,
   maxLifetimeSeconds: lifecycleSecondsSchema,
-  duplicateOf: z.string().min(1).optional(),
+  otherLaunchSettings: otherLaunchSettingsSchema.optional(),
 });
 
 const updateSchema = z.object({
