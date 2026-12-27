@@ -1,6 +1,6 @@
 # Aurora and RDS
 
-Playground covers databases, snapshots, automated backups, proxies, groups, events, zero-ETL integrations, Database Insights and the query editor. The emulator serves the PostgreSQL, MySQL, MariaDB and Aurora wire protocols on `127.0.0.1:9300-9349`, so `psql` and `mysql` can connect. Oracle, SQL Server and Db2 are records only and are left out of the create form.
+Playground covers databases, snapshots, automated backups, proxies, groups, events, zero-ETL integrations, Database Insights and the query editor. The emulator serves the PostgreSQL, MySQL, MariaDB and Aurora wire protocols on `127.0.0.1:9300-9396`, so `psql` and `mysql` can connect. Oracle, SQL Server and Db2 are records only and are left out of the create form.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 

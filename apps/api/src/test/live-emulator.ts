@@ -6,7 +6,7 @@ import { EmulatorConnection } from '../emulator/connection.js';
 const REQUIRE_EMULATOR_VARIABLE = 'PLAYGROUND_REQUIRE_EMULATOR';
 const RANDOM_SUFFIX_LENGTH = 6;
 // The range docker-compose.yml gives the emulator; scripts/test/lanes.mjs sets another per lane
-const DEFAULT_LISTENER_PORT_RANGE = '9300-9349';
+const DEFAULT_LISTENER_PORT_RANGE = '9300-9396';
 
 /** Returns why the emulator cannot be used, or null when it answers its health check. */
 async function probeEmulator(): Promise<string | null> {

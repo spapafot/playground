@@ -160,7 +160,7 @@ All under `/rds`; paths are in `apps/web/src/services/rds/rds-paths.ts`. Static 
 
 ## Endpoints and connecting
 
-- The emulator opens each served engine (and each proxy) on its own TCP listener. `docker-compose.yml` sets `EMULATOR_LISTENER_PORT_RANGE=9300-9349` and publishes that range on `127.0.0.1`, so the first 50 listeners are reachable from this machine.
+- The emulator opens each served engine (and each proxy) on its own TCP listener. `docker-compose.yml` sets `EMULATOR_LISTENER_PORT_RANGE=9300-9396` and publishes that range on `127.0.0.1`, so all listeners are reachable from this machine. Load balancers, HTTP and WebSocket APIs, custom domain names, function URLs and the ECR registry take their ports from the same 97.
 - The emulator publishes `Endpoint.Address` `0.0.0.0` (its bind address inside the container) and `Endpoint.Port` the listener's port (9300, 9301, ...), not the requested port. The API rewrites `0.0.0.0` (and `::`) to the emulator's host from `EMULATOR_ENDPOINT` (`127.0.0.1`) and keeps the port, so the console shows an endpoint a client can dial. `DbInstancePort` reads 0 on instances and the requested port on cluster members; snapshots record the requested port.
 - PostgreSQL refuses plaintext logins ("no pg_hba.conf entry ... no encryption") on every version probed (16.4, 17.9, 18.3): a client needs `sslmode=require`, and `sslmode=verify-full` works with the emulator CA (`<EMULATOR_DIR>/9297/ca.pem`, by default in `~/.aws/emulator`) and host `127.0.0.1`. MySQL, MariaDB and Aurora MySQL accept plaintext and TLS.
 - A cluster publishes `Endpoint` and `ReaderEndpoint` as the same host with one `Port` (the cluster volume's listener); each member instance also has its own listener and port. Both answer SQL.

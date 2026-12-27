@@ -118,7 +118,7 @@ AWS Emulator (Docker)
 | `API_PORT` / `API_HOST` | `8787` / `127.0.0.1`                              | Backend listen address                                      |
 | `WEB_PORT`              | `5173`                                            | Web dev server port; Vite sends `/api` to `API_PORT`        |
 
-Docker Compose also publishes `127.0.0.1:9300-9349`, the port range the emulator opens database engines on (RDS PostgreSQL and MySQL), so a client on this machine can connect to the endpoint the RDS console shows.
+Docker Compose also publishes `127.0.0.1:9300-9396`, the ports on which the emulator serves resources with an endpoint of their own (databases, load balancers, HTTP and WebSocket APIs, custom domain names, function URLs and the ECR registry), so a client on this machine can connect to them. An emulator container that was created with a smaller range has to be created again to get all of these ports: run `npm run emulator`, which deletes the resources in the old container.
 
 A second checkout (for example a git worktree) can run next to the main one with its own ports. It finds the same emulator files in `~/.aws/emulator`: `API_PORT=8788 WEB_PORT=5174 npm run dev`. The smoke and fidelity scripts then need `PLAYGROUND_WEB_URL=http://localhost:5174` (default `http://localhost:5173`), and the smoke scripts `PLAYGROUND_API_URL=http://127.0.0.1:8788/api` (default `http://127.0.0.1:8787/api`).
 

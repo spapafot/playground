@@ -22,11 +22,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const API_DIR = path.join(ROOT, 'apps/api');
 const IMAGE = 'playground/aws-emulator';
 const DEFAULT_LANES = 3;
-// Lane 1 uses 9397 and 9400-9449, lane 2 uses 9497 and 9500-9549, and so on
+// Lane 1 uses 9397 and 9400-9496, lane 2 uses 9497 and 9500-9596, and so on. The emulator started
+// with `npm run emulator` uses 9297 and 9300-9396.
 const BASE_EMULATOR_PORT = 9297;
 const PORTS_PER_LANE = 100;
 const FIRST_LISTENER_OFFSET = 3;
-const LISTENER_PORTS = 50;
+// As many as fit before the next lane's emulator port
+const LISTENER_PORTS = PORTS_PER_LANE - FIRST_LISTENER_OFFSET;
 const BASE_CONSOLE_PORT = 8790;
 const START_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 250;
