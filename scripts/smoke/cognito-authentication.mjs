@@ -26,6 +26,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -173,11 +174,6 @@ async function expectText(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 /** Opens a section page, then the edit page behind one of its Edit buttons. */
 async function openEditPage(page, section, sectionHeading, editLabel, editHeading) {
   await openPage(
@@ -187,7 +183,7 @@ async function openEditPage(page, section, sectionHeading, editLabel, editHeadin
   );
   await page.getByRole('button', { name: editLabel, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: editHeading, exact: true }).waitFor();
-  await expectTitle(page, `${editHeading} | ${poolId} | Cognito`);
+  await expectTitle(page, `${editHeading} | ${poolName} | Cognito`);
 }
 
 async function saveAndExpect(page, label, flash) {

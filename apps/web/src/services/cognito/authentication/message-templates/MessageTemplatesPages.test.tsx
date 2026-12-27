@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { TEST_POOL_ID } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
   editPagePath,
@@ -26,7 +25,7 @@ describe('MessageTemplatesPage', () => {
     mockApi(poolMocks());
     renderApp(TEMPLATES_PATH);
     const edit = await screen.findByRole('button', { name: 'Edit Message templates' });
-    expect(document.title).toBe(`Message templates | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Message templates | lc-cog-test-pool | Cognito | us-east-1');
     expect(screen.getAllByText('SMS; Email')).toHaveLength(2);
     expect(screen.getByText('MFA message')).toBeVisible();
     expect(edit).toBeDisabled();

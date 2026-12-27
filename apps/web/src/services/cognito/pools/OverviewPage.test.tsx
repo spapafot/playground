@@ -51,7 +51,7 @@ describe('OverviewPage', () => {
     );
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('Current Region')).toBeInTheDocument();
-    expect(document.title).toBe(`Overview | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Overview | lc-cog-test-pool | Cognito | us-east-1');
   });
 
   it('should link each recommendation to the page that configures it', async () => {

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -124,11 +125,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function createBucket() {
   await api('/s3/buckets', jsonInit('POST', { name: bucketName }));
   for (const key of ['docs/leave.txt', 'docs/travel.txt', 'other/ignored.txt']) {
@@ -188,7 +184,7 @@ async function createKnowledgeBase(page) {
   await page.getByRole('heading', { level: 1, name: knowledgeBaseName }).waitFor();
   await page.getByText('Active', { exact: true }).first().waitFor();
   await dataSourceRow(page, dataSourceName).waitFor();
-  await expectTitle(page, `${knowledgeBaseId} | Knowledge Base | Amazon Bedrock`);
+  await expectTitle(page, `${knowledgeBaseName} | Knowledge Base | Amazon Bedrock`);
   const { knowledgeBase } = await api(`/bedrock/knowledge-bases/${knowledgeBaseId}`);
   if (!knowledgeBase.roleArn.endsWith(`:role/${roleName}`)) {
     throw new Error(`Unexpected role: ${knowledgeBase.roleArn}`);

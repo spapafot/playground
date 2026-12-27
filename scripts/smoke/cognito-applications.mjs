@@ -20,6 +20,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -171,11 +172,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, start) {
-  const title = await page.title();
-  if (!title.startsWith(start)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function confirmTyped(page, dialogName, text) {
   const dialog = page.getByRole('dialog', { name: dialogName });
   await dialog.getByRole('textbox').fill(text);
@@ -203,7 +199,7 @@ async function createWebClient(page) {
     poolPage('applications/app-clients'),
     page.getByRole('heading', { level: 1, name: /App clients and analytics/ }),
   );
-  await expectTitle(page, `App clients | ${poolId}`);
+  await expectTitle(page, `App clients | ${names.pool}`);
   await page.getByText('No app clients', { exact: true }).waitFor();
   await screenshot(page, 'app-clients-empty');
 

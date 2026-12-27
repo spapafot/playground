@@ -468,7 +468,7 @@ Only "Create REST API" is captured (a saved console page of 2026-11-14). Every o
 
 ### API settings (built without a capture)
 
-- Inside the REST API header, with "API settings" active in the side nav. Browser title `API settings | <api id> | ...`.
+- Inside the REST API header, with "API settings" active in the side nav. Browser title `API settings | <name> (<api id>) | ...`.
 - Container h2 "API details" with "Edit" (aria-label "Edit API settings"), 3 columns: "API name", "API ID", "Description", "API endpoint type", "IP address type", "Security policy", "API key source" ("Header" or "Authorizer"), "API status", "Created", "Default endpoint" (Active/Inactive), "Content encoding" ("Off" or "From `<n>` bytes"), "Binary media types" (comma-separated) ("-" for missing values).
 
 ### Edit API settings (built without a capture)
