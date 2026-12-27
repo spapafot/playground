@@ -165,6 +165,19 @@ export function toUserPoolSummary(pool: UserPoolDescriptionType): UserPoolSummar
   };
 }
 
+/** Where Cognito keeps the providers that a federated user is linked to. */
+const LINKED_IDENTITIES = 'identities';
+
+/**
+ * The attributes of the pool's users. Cognito also lists the one for linked identities, which
+ * nobody can edit, map or give an app client access to.
+ */
+export function toUserAttributes(
+  schemaAttributes: SchemaAttributeType[] | undefined,
+): SchemaAttributeType[] {
+  return (schemaAttributes ?? []).filter(({ Name }) => Name !== LINKED_IDENTITIES);
+}
+
 function toSchemaAttribute(attribute: SchemaAttributeType): SchemaAttribute {
   const isNumber = attribute.AttributeDataType === 'Number';
   const constraints = isNumber
@@ -340,7 +353,7 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
       emailSubject: invite?.EmailSubject ?? null,
       smsMessage: invite?.SMSMessage ?? null,
     },
-    schemaAttributes: (pool.SchemaAttributes ?? []).map(toSchemaAttribute),
+    schemaAttributes: toUserAttributes(pool.SchemaAttributes).map(toSchemaAttribute),
     lambdaTriggers: toLambdaTriggers(pool.LambdaConfig),
     lambdaKmsKeyId: pool.LambdaConfig?.KMSKeyID ?? null,
     issuerType: (pool.IssuerConfiguration?.Type ?? 'ORIGINAL') as 'ORIGINAL' | 'UPDATED',

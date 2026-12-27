@@ -13,7 +13,7 @@ export interface AttributePermissions {
 export type PermissionErrors = Partial<Record<keyof AttributePermissions, string>>;
 
 export function isWritable(attribute: SchemaAttribute): boolean {
-  return !NEVER_WRITABLE.has(attribute.name);
+  return attribute.mutable && !NEVER_WRITABLE.has(attribute.name);
 }
 
 /** The attributes that permissions apply to, custom ones last. Every client can read "sub". */
@@ -50,7 +50,10 @@ export function validatePermissions(
     errors.readAttributes = 'Choose at least one attribute that the app client can read.';
   }
   const missing = attributes
-    .filter((attribute) => attribute.required && !writeAttributes.includes(attribute.name))
+    .filter(
+      (attribute) =>
+        attribute.required && attribute.mutable && !writeAttributes.includes(attribute.name),
+    )
     .map(({ name }) => name);
   const notWritable = writeAttributes.filter((name) => NEVER_WRITABLE.has(name));
   if (missing.length > 0) {

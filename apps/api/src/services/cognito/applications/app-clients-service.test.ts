@@ -277,16 +277,19 @@ describe('updateAppClient', () => {
 
     it('should start from every attribute when the client has no list yet', async () => {
       cognitoMock.on(DescribeUserPoolClientCommand).resolves({
-        UserPoolClient: createSdkClient({ WriteAttributes: ['email', 'name'] }),
+        UserPoolClient: createSdkClient(),
       });
       cognitoMock.on(DescribeUserPoolCommand).resolves({
         UserPool: {
           SchemaAttributes: [
             { Name: 'sub' },
             { Name: 'email' },
+            { Name: 'email_verified' },
             { Name: 'name' },
             { Name: 'custom:added-elsewhere' },
+            { Name: 'custom:fixed', Mutable: false },
             { Name: 'dev:internal', DeveloperOnlyAttribute: true },
+            { Name: 'identities' },
           ],
         },
       });
@@ -300,8 +303,8 @@ describe('updateAppClient', () => {
       );
 
       expect(sentInput()).toMatchObject({
-        ReadAttributes: ['name', 'custom:added-elsewhere'],
-        WriteAttributes: ['name'],
+        ReadAttributes: ['email_verified', 'name', 'custom:added-elsewhere', 'custom:fixed'],
+        WriteAttributes: ['name', 'custom:added-elsewhere'],
       });
     });
 

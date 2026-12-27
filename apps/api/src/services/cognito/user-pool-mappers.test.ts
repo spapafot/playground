@@ -44,6 +44,8 @@ describe('toUserPoolDetail', () => {
             Mutable: false,
             NumberAttributeConstraints: { MinValue: '0', MaxValue: '10' },
           },
+          // Only Cognito writes the links of a federated user
+          { Name: 'identities', AttributeDataType: 'String', Mutable: true },
         ],
       },
       'https://127.0.0.1:9297',
