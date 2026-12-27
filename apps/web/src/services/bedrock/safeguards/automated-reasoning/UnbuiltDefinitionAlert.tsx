@@ -21,7 +21,7 @@ interface UnbuiltDefinitionAlertProps {
   policyId: string;
   /** From useUnbuiltDefinition. */
   unbuilt: UnbuiltDefinition;
-  /** A policy runs one build at a time. */
+  /** The button waits for the build that runs: two together can be more than a policy may have. */
   isBuildRunning: boolean;
 }
 

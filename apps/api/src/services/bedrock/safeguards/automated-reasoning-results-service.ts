@@ -114,7 +114,7 @@ async function assetReader(
   };
 }
 
-/** What a completed build made. Its manifest names the assets; reading another one is a 404. */
+/** What a completed build made. Its manifest names the assets; reading another one fails. */
 export async function getBuildResults(
   context: BedrockContext,
   build: BuildReference,

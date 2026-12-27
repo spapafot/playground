@@ -2,8 +2,7 @@ import Button from '@cloudscape-design/components/button';
 import { useState } from 'react';
 
 import { useReportError } from '../../../../../shell/notifications';
-import type { PolicyBuilds } from '../policy-builds';
-import { SCENARIO_BUILD } from '../policy-builds';
+import { type PolicyBuilds, SCENARIO_BUILD } from '../policy-builds';
 import { GenerateScenariosModal } from './GenerateScenariosModal';
 import { SCENARIOS_BLOCKED_REASON, useScenarioBuild } from './policy-tests-queries';
 import type { PolicyTest } from './policy-tests-types';
@@ -19,6 +18,7 @@ export function GenerateScenariosButton({ policyId, builds, tests }: GenerateSce
   const reportError = useReportError();
   const scenarioBuild = useScenarioBuild(policyId);
   const [openWorkflowId, setOpenWorkflowId] = useState<string>();
+  const isGenerating = builds.running.some(({ type }) => type === SCENARIO_BUILD);
 
   function generate(): void {
     scenarioBuild.mutate(undefined, {
@@ -30,7 +30,7 @@ export function GenerateScenariosButton({ policyId, builds, tests }: GenerateSce
   return (
     <>
       <Button
-        disabled={builds.running !== undefined && builds.running.type !== SCENARIO_BUILD}
+        disabled={builds.running.length > 0 && !isGenerating}
         disabledReason={SCENARIOS_BLOCKED_REASON}
         loading={scenarioBuild.isPending}
         onClick={generate}

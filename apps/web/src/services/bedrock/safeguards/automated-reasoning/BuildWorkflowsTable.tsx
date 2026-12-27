@@ -13,10 +13,11 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
-import { buildStatus, buildTypeLabel, canCancelBuild } from '../safeguards-format';
+import { buildStatus, buildTypeLabel, canCancelBuild, isBuildRunning } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
 import { useCancelBuildWorkflow } from '../safeguards-queries';
 import type { BuildWorkflow } from '../safeguards-types';
+import { DeleteBuildModal } from './DeleteBuildModal';
 import { StartBuildModal } from './StartBuildModal';
 
 function columnsOf(policyId: string): TableProps.ColumnDefinition<BuildWorkflow>[] {
@@ -66,6 +67,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
   const cancelBuild = useCancelBuildWorkflow(policyId);
   const [selected, setSelected] = useState<BuildWorkflow[]>([]);
   const [isStarting, setIsStarting] = useState(false);
+  const [deletingBuild, setDeletingBuild] = useState<BuildWorkflow>();
   const selectedId = selected[0]?.id;
   // The selection follows the refreshed rows, so its status is the current one
   const current = (builds.data ?? []).find((workflow) => workflow.id === selectedId);
@@ -107,7 +109,7 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
         header={
           <Header
             counter={`(${builds.data?.length ?? 0})`}
-            description="A build checks the definition and makes its quality report. Tests run on a completed build."
+            description="A build checks the definition and makes its quality report. Tests run on a completed build. A policy can have two builds, whatever their status, so delete one to start a third."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
@@ -116,6 +118,13 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
                   onClick={cancel}
                 >
                   Cancel
+                </Button>
+                <Button
+                  disabled={!current || isBuildRunning(current.status)}
+                  disabledReason={current && 'Wait until the build ends, or cancel it.'}
+                  onClick={() => setDeletingBuild(current)}
+                >
+                  Delete build
                 </Button>
                 <Button onClick={() => setIsStarting(true)}>Start build</Button>
               </SpaceBetween>
@@ -134,6 +143,13 @@ export function BuildWorkflowsTable({ policyId, builds }: BuildWorkflowsTablePro
         }
       />
       {isStarting && <StartBuildModal policyId={policyId} onDismiss={() => setIsStarting(false)} />}
+      {deletingBuild && (
+        <DeleteBuildModal
+          policyId={policyId}
+          build={deletingBuild}
+          onDismiss={() => setDeletingBuild(undefined)}
+        />
+      )}
     </>
   );
 }

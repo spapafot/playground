@@ -17,7 +17,7 @@ describe('policy builds', () => {
     const { running, latest } = policyBuildsOf(builds);
 
     // Assert
-    expect(running).toBeUndefined();
+    expect(running).toEqual([]);
     expect(latest?.id).toBe('latest');
   });
 
@@ -35,6 +35,21 @@ describe('policy builds', () => {
     expect(testRun).toEqual({
       blockedReason: 'A build is running. Run the tests when it has ended.',
     });
+  });
+
+  it('should run no test while a build makes a definition behind one that makes scenarios', () => {
+    // Arrange
+    const builds = policyBuildsOf([
+      buildWorkflow({ id: 'scenarios', type: 'GENERATE_POLICY_SCENARIOS', status: 'BUILDING' }),
+      buildWorkflow({ id: 'new', status: 'BUILDING' }),
+      buildWorkflow({ id: 'old' }),
+    ]);
+
+    // Act
+    const testRun = testRunBuildOf(builds);
+
+    // Assert
+    expect(testRun.blockedReason).toBe('A build is running. Run the tests when it has ended.');
   });
 
   it('should run tests while a build only generates scenarios', () => {

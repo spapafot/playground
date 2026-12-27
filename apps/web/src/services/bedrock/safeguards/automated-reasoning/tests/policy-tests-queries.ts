@@ -130,8 +130,11 @@ export function useScenarioBuild(policyId: string) {
         }),
       ]);
       const { running } = policyBuildsOf(builds);
-      if (running?.type === SCENARIO_BUILD && canCancelBuild(running.status)) return running.id;
-      if (running) throw buildConflict(SCENARIOS_BLOCKED_REASON);
+      const generating = running.find(
+        ({ type, status }) => type === SCENARIO_BUILD && canCancelBuild(status),
+      );
+      if (generating) return generating.id;
+      if (running.length > 0) throw buildConflict(SCENARIOS_BLOCKED_REASON);
       const last = builds.find(
         ({ type, status }) => type === SCENARIO_BUILD && status === 'COMPLETED',
       );

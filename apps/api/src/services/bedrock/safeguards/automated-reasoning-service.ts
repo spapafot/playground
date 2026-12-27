@@ -15,6 +15,7 @@ import {
   ListAutomatedReasoningPoliciesCommand,
   ListAutomatedReasoningPolicyBuildWorkflowsCommand,
   ResourceNotFoundException,
+  ServiceQuotaExceededException,
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
   UpdateAutomatedReasoningPolicyCommand,
 } from '@aws-sdk/client-bedrock';
@@ -29,10 +30,12 @@ import {
   toBedrockTags,
 } from '../shared/bedrock-tags.js';
 import { refuseOldState } from '../shared/refuse-old-state.js';
+import { assertNoGuardrailUses } from './policy-usage.js';
 import { textOrNull, toIsoString } from './safeguards-format.js';
 
 const DRAFT_VERSION = 'DRAFT';
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 
 export interface PolicySummaryDto {
   id: string;
@@ -299,13 +302,14 @@ export async function updatePolicy(
   return getPolicyByArn(context, policyArn);
 }
 
-/** With force, versions and build workflows go too; a policy a guardrail uses is refused. */
+/** With force, versions and build workflows go too. A policy that a guardrail uses stays. */
 export async function deletePolicy(
   context: BedrockContext,
   identifier: string,
   force: boolean,
 ): Promise<void> {
   const policyArn = await resolvePolicyArn(context, identifier);
+  await assertNoGuardrailUses(context, policyArn);
   await context.bedrock().send(new DeleteAutomatedReasoningPolicyCommand({ policyArn, force }));
 }
 
@@ -372,6 +376,18 @@ function toBuildDocuments(
   };
 }
 
+/** Bedrock's own message names an ARN and a quota increase, and not that finished builds count. */
+function toBuildStartError(error: unknown): unknown {
+  if (!(error instanceof ServiceQuotaExceededException)) return error;
+  return Object.assign(
+    new Error(
+      'The policy has as many builds as Bedrock allows. Completed, failed and cancelled ones count too. Delete a build of the policy, then try again.',
+      { cause: error },
+    ),
+    { name: 'TooManyBuilds', $metadata: { httpStatusCode: HTTP_CONFLICT } },
+  );
+}
+
 /**
  * Starts a build from the working draft. AWS replaces the rules of a policy by those of a document
  * unless the definition comes along, which it then extends.
@@ -383,17 +399,22 @@ export async function startBuildWorkflow(
 ): Promise<BuildWorkflowDto> {
   const policyArn = await resolvePolicyArn(context, identifier);
   const policyDefinition = await exportDefinition(context, policyArn);
-  const response = await context.bedrock().send(
-    new StartAutomatedReasoningPolicyBuildWorkflowCommand({
-      policyArn,
-      buildWorkflowType: input.type,
-      sourceContent: {
-        policyDefinition,
-        workflowContent:
-          input.type === 'INGEST_CONTENT' ? toBuildDocuments(input.document) : undefined,
-      },
-    }),
-  );
+  const response = await context
+    .bedrock()
+    .send(
+      new StartAutomatedReasoningPolicyBuildWorkflowCommand({
+        policyArn,
+        buildWorkflowType: input.type,
+        sourceContent: {
+          policyDefinition,
+          workflowContent:
+            input.type === 'INGEST_CONTENT' ? toBuildDocuments(input.document) : undefined,
+        },
+      }),
+    )
+    .catch((error: unknown) => {
+      throw toBuildStartError(error);
+    });
   return readBack('The build was started', () =>
     getBuildWorkflowOf(context, policyArn, response.buildWorkflowId ?? ''),
   );
