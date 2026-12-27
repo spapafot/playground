@@ -13,11 +13,11 @@ Built without a capture (from the current console's conventions):
 
 ## Playground routes and API
 
-| Route                          | Page                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `/rds/databases`               | Databases list                                                                                     |
-| `/rds/databases/instances/:id` | DB instance details; `?tab=connectivity` (default), `logs`, `configuration`, `maintenance`, `tags` |
-| `/rds/databases/clusters/:id`  | DB cluster details; the same tabs                                                                  |
+| Route                          | Page                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/rds/databases`               | Databases list                                                                                                                    |
+| `/rds/databases/instances/:id` | DB instance details; `?tab=connectivity` (default), `logs`, `configuration`, `maintenance`, `zero-etl`, `tags`, `recommendations` |
+| `/rds/databases/clusters/:id`  | DB cluster details; the same tabs                                                                                                 |
 
 Document titles: "Databases", and `<id> | Databases` on a detail page, each followed by `| Aurora and RDS | us-east-1`. Breadcrumbs: "Aurora and RDS" > "Databases" > `<id>`.
 
@@ -86,7 +86,9 @@ Left out:
 
 - **Header:** the DB identifier, then "Modify" and "Actions" (the list's instance or member items).
 - **"Summary" container:** "DB identifier", "Status", "Role", "Engine", "Recommendations", "Class", "Region & AZ" in four columns. The console's "CPU" and "Current activity" are left out (no metrics).
-- **Tabs, in the console's order:** "Connectivity & security", "Logs & events", "Configuration", "Maintenance & backups", "Tags". Left out: "Monitoring" (no AWS/RDS metrics), "Zero-ETL integrations" and "Data migrations" (not in this wave), "Recommendations" (the Recommendations page has them).
+- **Tabs, in the console's order:** "Connectivity & security", "Logs & events", "Configuration", "Maintenance & backups", "Zero-ETL integrations", "Tags", "Recommendations". Left out: "Monitoring" (no AWS/RDS metrics) and "Data migrations" (it needs AWS DMS, which the emulator does not have).
+  - **Zero-ETL integrations** (convention): the table and the actions of the Zero-ETL integrations page with only the integrations that have this database as the source. "Create zero-ETL integration" opens the form with the database as the source. The tab is missing on a database that cannot be a source: MariaDB, and an instance of an Aurora cluster (the cluster has the tab).
+  - **Recommendations** (convention): the table of the Recommendations page with only this database, without "Resource identifier".
 - A missing instance shows "DB instance not found" / "The DB instance `<id>` does not exist." with "View databases" (convention).
 
 ### Connectivity & security
@@ -96,7 +98,7 @@ Left out:
   - "Networking": "Availability Zone", "VPC", "Subnet group", "Subnets", "Network type".
   - "Security": "VPC security groups" (`<id>` (`<status>`)), "Publicly accessible" ("Yes" / "No"), "Certificate authority", "DB instance certificate expiration date" (the server certificate's `ValidTill`; the console's "Certificate authority date" is left out, the emulator has no CA validity).
 - **"Connect from this machine" (convention, Playground only):** an info box under the columns with the endpoint and a ready-to-copy client command:
-  - PostgreSQL and Aurora PostgreSQL: `psql "host=<host> port=<port> dbname=<db name or postgres> user=<master user> sslmode=require"`, with the note that the emulator refuses unencrypted PostgreSQL logins and that `sslmode=verify-full sslrootcert=.emulator/9297/ca.pem` also checks the server certificate.
+  - PostgreSQL and Aurora PostgreSQL: `psql "host=<host> port=<port> dbname=<db name or postgres> user=<master user> sslmode=require"`, with the note that the emulator refuses unencrypted PostgreSQL logins. A second command, "To also check the certificate of the server, connect with:", ends in `sslmode=verify-full sslrootcert='<CA file>'`. The file is `caFile` of `GET /api/health`, the certificate that the emulator wrote on this computer; its path is quoted, because it can contain spaces.
   - MySQL, MariaDB and Aurora MySQL: `mysql -h <host> -P <port> -u <master user> -p`.
   - Oracle, SQL Server and Db2 (records only): "The emulator does not serve `<engine>`. It keeps this database as a record, and its endpoint does not accept connections."
   - No endpoint yet: the box is left out.
@@ -126,13 +128,13 @@ Container "Instance" in four columns (convention):
 
 ### Tags
 
-"Tags (`<n>`)" (`TagsTable`) with "Manage tags", which opens a modal with the tag editor and "Save" (convention).
+"Tags (`<n>`)" (`TagsTable`) with "Manage tags", which opens a modal with the tag editor and "Save" (convention). Only the changed tags are saved, tags that start with `aws:` are shown but cannot be edited, and a refused save stays in the modal with the reason.
 
 ## DB cluster details (built without a capture)
 
 - **Header:** the cluster identifier, "Modify" and "Actions" (the list's cluster items).
 - **"Summary":** "DB identifier", "Status", "Role" ("Regional cluster"), "Engine", "Recommendations", "Size" (`<n>` instances), "Region & AZ" (`us-east-1`).
-- **Tabs:** the instance page's five, with these contents:
+- **Tabs:** the instance page's tabs, with these contents:
   - **Connectivity & security:** a "Connectivity & security" container with "Networking" ("VPC" from the first member, "Subnet group", "Availability Zones") and "Security" ("VPC security groups", "IAM DB authentication", "Data API") and the "Connect from this machine" box for the writer endpoint; then "Endpoints (`<n>`)" ("Endpoint name" with a copy button, "Status", "Type" ("Writer", "Reader", "Custom"), "Port"); then "DB instances (`<n>`)", writer first ("DB identifier" link, "Role", "Status", "Size", "Region & AZ", "Endpoint").
   - **Logs & events:** "Recent events" only: log files belong to each instance.
   - **Configuration** (container "Configuration" with the groups "Configuration", "Capacity" and "Security and storage"): "DB cluster ID", "Engine version", "DB name", "Amazon Resource Name (ARN)", "Resource ID", "Created time", "DB cluster parameter group", "Deletion protection", "Capacity type" ("Provisioned" / "Serverless v2"), "Capacity range" (`<min>` - `<max>` ACUs), "Master username", "Master password", "IAM DB authentication", "Encryption", "Storage type".
@@ -146,7 +148,7 @@ Container "Instance" in four columns (convention):
 - **Stop temporarily (cluster):** "Stop DB cluster temporarily?" with the same text and acknowledgement, without the snapshot (StopDBCluster has none).
 - **Reboot:** "Reboot DB instance?", "Are you sure you want to reboot `<id>`?"; a Multi-AZ instance adds "Reboot with failover?" (the emulator refuses `ForceFailover` on a Single-AZ instance); "Cancel", "Confirm".
 - **Delete (instance):** title "Delete `<id>` instance?"; "Create final snapshot" (checked) with "Final snapshot name" (default `<id>-final-snapshot`); "Retain automated backups" ("Retains automated backups for `<n>` days after deletion."); when retain is off, the acknowledgement "I acknowledge that upon instance deletion, automated backups, including system snapshots and point-in-time recovery, will no longer be available."; "To confirm deletion, type _delete me_ into the field."; "Cancel", "Delete". A cluster member has neither snapshot nor backup options (its cluster keeps them); a read replica has no final snapshot option (RDS takes none of a replica). With deletion protection on, the modal says so and the button stays disabled.
-- **Delete (cluster):** "Delete `<id>` cluster?"; the cluster's DB instances are listed as deleted with it; "Create final snapshot", the acknowledgement and "delete me" as for an instance. "Retain automated backups" is not offered: the emulator never leaves a retained cluster backup (changed by the lead after the verifier's check).
+- **Delete (cluster):** "Delete `<id>` cluster?"; the cluster's DB instances are listed as deleted with it; "Create final snapshot", "Retain automated backups", the acknowledgement and "delete me" as for an instance.
 - **Promote:** "Promote read replica?", "Promoting `<id>` makes it a standalone DB instance that no longer replicates from `<source>`. You can't undo this action."; "Cancel", "Promote read replica".
 - **Failover:** "Failover DB cluster?", "Are you sure you want to fail over `<id>`? A reader instance becomes the writer."; "Cancel", "Failover".
 - **Start:** no modal; the action runs and a flash confirms it.
@@ -161,7 +163,7 @@ Beyond `rds.md`:
 - **ForceFailover:** refused on a Single-AZ instance (`InvalidParameterValue` "ForceFailover cannot be specified since the instance is not configured for either MultiAZ or High Availability"); on a Multi-AZ instance the reboot swaps `AvailabilityZone` and `SecondaryAvailabilityZone`.
 - **Read replicas:** the emulator lets StopDBInstance stop a read replica (AWS refuses replicas and instances with replicas), so Playground disables "Stop temporarily" for both, as the console. PromoteReadReplica with a retention period settles in about 340 ms; the source loses the id from `ReadReplicaDBInstanceIdentifiers`.
 - **Aurora members:** StopDBInstance on a member answers `InvalidDBInstanceState` "... runs engine aurora-postgresql, which can't be stopped with StopDBInstance". RebootDBInstance on a member works. DeleteDBInstance on a member needs no snapshot flag. StopDBCluster stops every member (`stopped`), StartDBCluster starts them. FailoverDBCluster with `TargetDBInstanceIdentifier` makes that reader the writer.
-- **Cluster delete:** DeleteDBCluster with members answers `InvalidDBClusterStateFault` "Cluster cannot be deleted, it still contains DB instances in non-deleting state."; members in `deleting` do not block it, so the API deletes the members first and the cluster right after. With `FinalDBSnapshotIdentifier` the cluster goes `backing-up` → `deleting` → gone in about 0.7 s and leaves a manual cluster snapshot. `DeleteAutomatedBackups: false` leaves no retained cluster backup (DescribeDBClusterAutomatedBackups answers `DBClusterAutomatedBackupNotFoundFault`).
+- **Cluster delete:** DeleteDBCluster with members answers `InvalidDBClusterStateFault` "Cluster cannot be deleted, it still contains DB instances in non-deleting state."; members in `deleting` do not block it, so the API deletes the members first and the cluster right after. With `FinalDBSnapshotIdentifier` the cluster goes `backing-up` → `deleting` → gone in about 0.7 s and leaves a manual cluster snapshot. `DeleteAutomatedBackups: false` leaves a `retained` cluster backup with an empty restore window.
 - **Instance delete:** both `SkipFinalSnapshot` and `FinalDBSnapshotIdentifier`, or neither, answer `InvalidParameterCombination`; deletion protection answers `InvalidParameterCombination` "Cannot delete protected DB Instance, please disable deletion protection and try again." (400, not 409).
 - **Events:** DescribeEvents needs `SourceType` with `SourceIdentifier` (`InvalidParameterCombination` otherwise) and accepts any `Duration`. Instances record "DB instance created", "stopped", "started", "restarted"; clusters record only "DB cluster created" (no stop, start or failover events).
 - **Logs:** each instance has one log file, `error/postgresql.log` (PostgreSQL and Aurora PostgreSQL) or `error/mysql-error.log` (MySQL), holding the emulator's lifecycle lines. DownloadDBLogFilePortion answers the whole file with `Marker` "`<line count>`" and `AdditionalDataPending` false.

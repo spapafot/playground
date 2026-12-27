@@ -1,3 +1,5 @@
+import type { CustomRule } from '../amplify-types';
+
 /** The API's Hosting DTOs (apps/api/src/services/amplify/hosting). */
 
 export interface BranchAccess {
@@ -25,9 +27,17 @@ export interface BranchAccessInput extends AccessSettingInput {
   branchName: string;
 }
 
-export type AccessControlInput =
+export type AccessControlInput = (
   | { allBranches: true; setting: AccessSettingInput }
-  | { allBranches: false; branches: BranchAccessInput[] };
+  | {
+      allBranches: false;
+      /** Only the rows that the user changed. */
+      branches: BranchAccessInput[];
+    }
+) & {
+  /** What the form was opened with. The API refuses to replace a newer state. */
+  loaded: AccessControl;
+};
 
 /** The notification scope and branch option for every branch of the app. */
 export const ALL_BRANCHES_LABEL = 'All branches';
@@ -44,6 +54,12 @@ export interface BuildNotification {
 export interface NotificationInput {
   branch: string | null;
   email: string;
+}
+
+export interface NotificationsChange {
+  notifications: NotificationInput[];
+  /** The rows that the form was opened with: the API saves only the difference. */
+  loaded: { notifications: NotificationInput[] };
 }
 
 export interface SubDomain {
@@ -74,6 +90,12 @@ export interface SubDomainInput {
   branchName: string;
 }
 
+export interface SubDomainsChange {
+  subDomains: SubDomainInput[];
+  /** The subdomains that the dialog was opened with. The API applies the difference. */
+  loaded: { subDomains: SubDomainInput[] };
+}
+
 export interface CreateDomainInput {
   domainName: string;
   subDomains: SubDomainInput[];
@@ -94,6 +116,12 @@ export interface FirewallRule {
   priority: number;
   action: string | null;
   managedRuleGroup: string | null;
+  /** The switch whose rule has this name; null for a rule that somebody else added. */
+  protection: keyof FirewallSettings | null;
+  /** A switch's rule that somebody changed in AWS WAF, so it no longer stands for the switch. */
+  isChanged: boolean;
+  /** Changes with the statement and the action of the rule. */
+  fingerprint: string;
 }
 
 export interface Firewall {
@@ -112,14 +140,48 @@ export interface WebAclSummary {
   description: string | null;
 }
 
-export type FirewallInput =
-  ({ source: 'NEW' } & FirewallSettings) | { source: 'EXISTING'; webAclArn: string };
+export type FirewallInput = (
+  | ({
+      source: 'NEW';
+      /** Only the switches that the user changed, once the app has its own web ACL. */
+    } & Partial<FirewallSettings>)
+  | { source: 'EXISTING'; webAclArn: string }
+) & {
+  /** What the form was opened with. The API refuses to replace a newer state. */
+  loaded: {
+    webAclArn: string | null;
+    settings: FirewallSettings;
+    /** The fingerprints of the switches' rules by rule name. */
+    ownRules: Record<string, string>;
+  };
+};
 
 export interface CustomRuleInput {
   source: string;
   target: string;
-  status: string;
+  /** Null only for a stored rule that has none. */
+  status: string | null;
   condition?: string | null;
+}
+
+/** The whole list, as the rules are evaluated in order. The API refuses to replace newer ones. */
+export interface CustomRulesChange {
+  customRules: CustomRuleInput[];
+  /** The rules that the editor was opened with. */
+  loaded: { customRules: CustomRule[] };
+}
+
+export interface CustomHeaders {
+  /** The text of customHttp.yml. */
+  customHeaders: string;
+  /** False for text that is no list of rules: Amplify stores it, and the site ignores it. */
+  isReadable: boolean;
+}
+
+export interface CustomHeadersChange {
+  customHeaders: string;
+  /** The headers that the editor was opened with. */
+  loaded: { customHeaders: string };
 }
 
 export type CacheConfigType = 'AMPLIFY_MANAGED' | 'AMPLIFY_MANAGED_NO_COOKIES';

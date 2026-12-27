@@ -131,8 +131,10 @@ From the AWS documentation's walk-through of the console ("Subscribing to Amazon
 
 ### Edit event subscription (built without a capture)
 
-- h1 "Edit event subscription"; the create form with the subscription's values and the name read-only. A subscription without a source type (created through the API) asks for one.
+- h1 "Edit event subscription"; the create form with the subscription's values and the name read-only. A subscription without a source type (created through the API) asks for one only when its sources or categories are changed.
 - The AWS documentation names the save button "Edit"; Playground uses it as the primary button ("Cancel", "Edit").
+- It sends only the changed settings; without a change it sends nothing. Another source type replaces the sources and the categories. The save is refused with a warning ("The event subscription changed since you opened this page.") when the source type changed elsewhere, or when one change chose all sources (or categories) and the other a list. The choice stays, the settings that were left alone show their new values, and the warning names what a second save replaces.
+- When one of the calls fails, the subscription is put back as it was.
 - It sends ModifyEventSubscription with the topic, the source type (always: see "Emulator behaviour"), the categories (an empty list for all) and Enabled, then removes the source identifiers that are gone and adds the new ones.
 - Success returns to the list with "Successfully modified event subscription `<name>`."; a missing subscription shows "Event subscription not found", "The event subscription `<name>` does not exist.", "Go to Event subscriptions".
 

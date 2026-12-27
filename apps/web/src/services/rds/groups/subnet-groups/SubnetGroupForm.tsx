@@ -23,9 +23,12 @@ interface SubnetGroupFormProps {
   group?: SubnetGroup;
   submitLabel: string;
   isSubmitting: boolean;
-  onSubmit: (input: SubnetGroupInput) => void;
+  /** `opened` holds the values of the group when the form opened. */
+  onSubmit: (input: SubnetGroupInput, opened: FormValues) => void;
   onCancel: () => void;
 }
+
+type SubnetRow = Pick<SubnetSummary, 'subnetId' | 'availabilityZone' | 'name' | 'cidrBlock'>;
 
 interface FormValues {
   name: string;
@@ -48,13 +51,13 @@ function initialValues(group: SubnetGroup | undefined): FormValues {
   };
 }
 
-function coveredZones(subnets: readonly SubnetSummary[]): Set<string> {
+function coveredZones(subnets: readonly SubnetRow[]): Set<string> {
   return new Set(
     subnets.flatMap((subnet) => (subnet.availabilityZone ? [subnet.availabilityZone] : [])),
   );
 }
 
-function subnetsError(selected: readonly SubnetSummary[]): string | null {
+function subnetsError(selected: readonly SubnetRow[]): string | null {
   if (selected.length === 0) return 'Select subnets.';
   if (coveredZones(selected).size < MIN_SUBNET_GROUP_ZONES) {
     return 'Select subnets in at least two Availability Zones.';
@@ -62,7 +65,7 @@ function subnetsError(selected: readonly SubnetSummary[]): string | null {
   return null;
 }
 
-function toSubnetOption(subnet: SubnetSummary): MultiselectProps.Option {
+function toSubnetOption(subnet: SubnetRow): MultiselectProps.Option {
   return {
     value: subnet.subnetId,
     label: subnet.subnetId,
@@ -80,7 +83,8 @@ export function SubnetGroupForm({
   onCancel,
 }: SubnetGroupFormProps) {
   const isEdit = group !== undefined;
-  const [values, setValues] = useState<FormValues>(() => initialValues(group));
+  const [opened] = useState(() => initialValues(group));
+  const [values, setValues] = useState(opened);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const subnets = useSubnets(values.vpcId ?? undefined);
@@ -91,7 +95,19 @@ export function SubnetGroupForm({
   const zoneSubnets = vpcSubnets.filter(
     (subnet) => subnet.availabilityZone !== null && values.zones.includes(subnet.availabilityZone),
   );
-  const selectedSubnets = vpcSubnets.filter((subnet) => values.subnetIds.includes(subnet.subnetId));
+  // A subnet of the group can be gone from the VPC. It stays selected until the user removes it
+  const vpcSubnetIds = new Set(vpcSubnets.map((subnet) => subnet.subnetId));
+  const goneSubnets = (group?.subnets ?? [])
+    .filter((subnet) => !vpcSubnetIds.has(subnet.id))
+    .map(({ id, availabilityZone }) => ({
+      subnetId: id,
+      availabilityZone,
+      name: null,
+      cidrBlock: null,
+    }));
+  const selectedSubnets: SubnetRow[] = [...vpcSubnets, ...goneSubnets].filter((subnet) =>
+    values.subnetIds.includes(subnet.subnetId),
+  );
   const subnetOptions = zoneSubnets.map(toSubnetOption);
 
   const errors = {
@@ -107,7 +123,7 @@ export function SubnetGroupForm({
   }
 
   function changeZones(zones: string[]): void {
-    const kept = vpcSubnets
+    const kept = [...vpcSubnets, ...goneSubnets]
       .filter(
         (subnet) => subnet.availabilityZone !== null && zones.includes(subnet.availabilityZone),
       )
@@ -119,11 +135,14 @@ export function SubnetGroupForm({
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== null)) return;
-    onSubmit({
-      name: values.name,
-      description: values.description.trim(),
-      subnetIds: selectedSubnets.map((subnet) => subnet.subnetId),
-    });
+    onSubmit(
+      {
+        name: values.name,
+        description: values.description.trim(),
+        subnetIds: values.subnetIds,
+      },
+      opened,
+    );
   }
 
   return (
@@ -201,6 +220,7 @@ export function SubnetGroupForm({
                 <Multiselect
                   controlId="subnet-group-zones"
                   placeholder="Choose an availability zone"
+                  deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
                   disabled={values.vpcId === null}
                   options={zoneNames.map((zone) => ({ value: zone, label: zone }))}
                   selectedOptions={values.zones.map((zone) => ({ value: zone, label: zone }))}
@@ -220,13 +240,12 @@ export function SubnetGroupForm({
                 <Multiselect
                   controlId="subnet-group-subnets"
                   placeholder="Select subnets"
+                  deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
                   disabled={values.zones.length === 0}
                   invalid={Boolean(shownErrors?.subnets)}
                   filteringType="auto"
                   options={subnetOptions}
-                  selectedOptions={subnetOptions.filter((option) =>
-                    values.subnetIds.includes(option.value ?? ''),
-                  )}
+                  selectedOptions={selectedSubnets.map(toSubnetOption)}
                   onChange={({ detail }) =>
                     change({
                       subnetIds: detail.selectedOptions.map((option) => option.value ?? ''),

@@ -26,7 +26,7 @@ describe('PoolTagsPage', () => {
     expect(await screen.findByRole('rowheader', { name: 'team' })).toBeInTheDocument();
     expect(screen.getByText('orders')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /Tags/ })).toHaveTextContent('(2)');
-    expect(document.title).toBe(`Tags | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Tags | lc-cog-test-pool | Cognito | us-east-1');
   });
 
   it('should show the empty state when the pool has no tags', async () => {

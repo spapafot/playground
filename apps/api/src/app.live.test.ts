@@ -18,6 +18,7 @@ describeLive('API against the live emulator', () => {
     expect(await response.json()).toMatchObject({
       status: 'connected',
       accountId: EMULATOR_ACCOUNT_ID,
+      userArn: expect.stringContaining(`::${EMULATOR_ACCOUNT_ID}:`) as string,
       error: null,
     });
   });

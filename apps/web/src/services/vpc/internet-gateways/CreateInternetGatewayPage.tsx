@@ -12,7 +12,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { validateTags, type TagDraft } from '../../../utils/tags';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { useCreateInternetGateway } from './internet-gateways-queries';
 
@@ -43,12 +43,14 @@ export function CreateInternetGatewayPage() {
       {
         onSuccess: ({ internetGatewayId }) => {
           const label = trimmedName ? `${internetGatewayId} - ${trimmedName}` : internetGatewayId;
-          flash.reportSuccess(
-            `The following internet gateway was created: ${label}. You can now attach to a VPC to enable the VPC to communicate with the internet.`,
-            <Button onClick={() => navigate(vpcPaths.attachInternetGateway(internetGatewayId))}>
-              Attach to a VPC
-            </Button>,
-          );
+          flash.reportSuccess({
+            content: `The following internet gateway was created: ${label}. You can now attach to a VPC to enable the VPC to communicate with the internet.`,
+            action: (
+              <Button onClick={() => navigate(vpcPaths.attachInternetGateway(internetGatewayId))}>
+                Attach to a VPC
+              </Button>
+            ),
+          });
           navigate(vpcPaths.internetGateway(internetGatewayId));
         },
         onError: (error) => flash.reportFailure(error, 'Failed to create internet gateway'),

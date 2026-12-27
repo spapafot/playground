@@ -4,7 +4,8 @@
 // other cluster has the Data API enabled), then seeds an Aurora PostgreSQL cluster with the
 // Data API and a writer, a PostgreSQL instance and a secret through the SDK. Through the UI it
 // connects the query editor with new credentials and runs statements, creates a proxy with a new
-// role, waits for its target, dials the proxy endpoint, modifies and deletes the proxy, opens
+// role, waits for its target, dials the proxy endpoint, creates, renames and
+// deletes another endpoint, modifies and deletes the proxy, opens
 // Database Insights and creates and deletes a zero-ETL integration. Everything it made is
 // deleted at the end.
 // Usage: node scripts/smoke/rds-connections.mjs [screenshot directory]
@@ -84,6 +85,7 @@ const names = {
   instance: `${prefix}-pg`,
   secret: `${prefix}-secret`,
   proxy: `${prefix}-px`,
+  endpoint: `${prefix}-ep`,
   role: `${prefix}-role`,
   integration: `${prefix}-int`,
 };
@@ -359,6 +361,46 @@ async function checkProxy(page) {
   if (answer !== 'S') problems.push(`the proxy answered the SSLRequest with "${answer}"`);
 }
 
+async function checkProxyEndpoint(page) {
+  log('Proxies: create, rename and delete a proxy endpoint');
+  await openPage(
+    page,
+    `${BASE_URL}/rds/proxies/${names.proxy}/endpoints/create`,
+    page.getByRole('heading', { name: 'Create proxy endpoint' }),
+  );
+  await page.getByRole('textbox', { name: 'Proxy endpoint name' }).fill(names.endpoint);
+  if (await page.getByRole('radio', { name: /^Read only/ }).isEnabled()) {
+    problems.push('a read-only endpoint is offered for a DB instance');
+  }
+  await screenshot(page, 'proxy-endpoint-create');
+  await page.getByRole('button', { name: 'Create proxy endpoint', exact: true }).click();
+  await page.getByText(`Successfully created proxy endpoint ${names.endpoint}.`).waitFor();
+  await page.getByRole('link', { name: names.endpoint }).click();
+  await page.getByRole('heading', { name: names.endpoint, level: 1 }).waitFor();
+  await page.getByText('Available', { exact: true }).waitFor();
+  await screenshot(page, 'proxy-endpoint-details');
+  const path = `/rds/proxies/${names.proxy}/endpoints/${names.endpoint}`;
+  const { endpoint } = await api(path);
+  const answer = await firstByte(endpoint.endpoint?.port ?? 0);
+  if (answer !== 'S') problems.push(`the proxy endpoint answered the SSLRequest with "${answer}"`);
+
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Proxy endpoint name' }).fill(`${names.endpoint}-b`);
+  await screenshot(page, 'proxy-endpoint-edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('heading', { name: `${names.endpoint}-b`, level: 1 }).waitFor();
+  await page.getByText('Available', { exact: true }).waitFor();
+
+  expectedApiErrors.push(new RegExp(`/endpoints/${names.endpoint}.* -> 404`));
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('delete me');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByText(`Successfully deleted proxy endpoint ${names.endpoint}-b.`).waitFor();
+  await screenshot(page, 'proxy-endpoints-list');
+}
+
 async function modifyProxy(page) {
   log('Proxies: modify the idle timeout and the pool');
   await openPage(
@@ -489,6 +531,7 @@ async function main() {
     await runQueries(page);
     await createProxy(page);
     await checkProxy(page);
+    await checkProxyEndpoint(page);
     await modifyProxy(page);
     await checkProxy(page);
     await deleteProxy(page);

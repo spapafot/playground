@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -143,11 +144,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function chooseOption(page, trigger, option) {
   await page.getByRole('button', { name: trigger }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
@@ -240,7 +236,7 @@ async function createGuardrail(page) {
   await expectFlash(page, `Guardrail ${guardrailName} created.`);
   await page.getByRole('heading', { level: 1, name: guardrailName }).waitFor();
   await page.getByText('Ready', { exact: true }).first().waitFor();
-  await expectTitle(page, `${guardrailId} | Guardrails | Amazon Bedrock`);
+  await expectTitle(page, `${guardrailName} | Guardrails | Amazon Bedrock`);
   const { guardrail } = await api(`/bedrock/guardrails/${guardrailId}`);
   if (guardrail.contentFilters.length !== 6 || guardrail.words[0] !== 'flibbertigibbet') {
     throw new Error(`Unexpected guardrail policies: ${JSON.stringify(guardrail)}`);
@@ -372,7 +368,7 @@ async function createPolicy(page) {
     `Policy ${policyName} created. The build of source-content.txt has started.`,
   );
   await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
-  await expectTitle(page, `${policyId} | Automated Reasoning | Amazon Bedrock`);
+  await expectTitle(page, `${policyName} | Automated Reasoning | Amazon Bedrock`);
   log(`Created ${policyId}; waiting for its build`);
   await page
     .getByRole('table', { name: 'Build workflows' })

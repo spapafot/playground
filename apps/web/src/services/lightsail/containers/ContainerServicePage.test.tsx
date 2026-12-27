@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   CONTAINER_SERVICES_API,
@@ -116,8 +117,87 @@ describe('ContainerServicePage', () => {
             intervalSeconds: 5,
           },
         },
+        loadedVersion: 1,
       },
     ]);
+  });
+
+  it('should keep the typed deployment when another version was deployed meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const deploymentsApi = containerServiceApi(SERVICE_NAME, '/deployments');
+    const deployedElsewhere = testDeployment({ version: 2 });
+    if (deployedElsewhere.publicEndpoint?.healthCheck) {
+      deployedElsewhere.publicEndpoint.healthCheck = {
+        ...deployedElsewhere.publicEndpoint.healthCheck,
+        intervalSeconds: 60,
+      };
+    }
+    const changedService = testContainerService({ currentDeployment: deployedElsewhere });
+    const fetchMock = mockApi(
+      pageRoutes(
+        testContainerService(),
+        changedElsewhere({
+          read: containerServiceApi(),
+          save: `POST ${deploymentsApi}`,
+          before: { containerService: testContainerService() },
+          after: { containerService: changedService },
+          saved: { status: 201, body: { containerService: changedService } },
+        }),
+      ),
+    );
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Modify your deployment' }));
+    const image = screen.getByRole('textbox', { name: 'Image' });
+    await user.clear(image);
+    await user.type(image, 'nginx:1.27');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save and deploy' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The deployment changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByText(/without what version 2 changed/)).toBeVisible();
+    expect(image).toHaveValue('nginx:1.27');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save and deploy' }));
+
+    // Assert
+    expect(await screen.findByText(`Deploying ${SERVICE_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', deploymentsApi)).toMatchObject([
+      { loadedVersion: 1 },
+      {
+        loadedVersion: 2,
+        containers: { web: { image: 'nginx:1.27' } },
+        publicEndpoint: { healthCheck: { intervalSeconds: 60 } },
+      },
+    ]);
+  });
+
+  it('should start from the deployment that a disabled service holds back', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      pageRoutes(
+        testContainerService({
+          state: 'DISABLED',
+          isDisabled: true,
+          currentDeployment: null,
+          currentDeploymentVersion: null,
+          nextDeployment: testDeployment({ version: 1, state: 'ACTIVATING' }),
+        }),
+      ),
+    );
+    renderApp(PAGE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Modify your deployment' }));
+
+    // Assert
+    expect(screen.getByRole('textbox', { name: 'Image' })).toHaveValue('nginx:latest');
   });
 
   it('should offer the first deployment to a service without one', async () => {
@@ -157,11 +237,39 @@ describe('ContainerServicePage', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
-    expect(
-      await screen.findByText(`Changing the capacity of ${SERVICE_NAME} to Small × 2 nodes.`),
-    ).toBeVisible();
+    expect(await screen.findByText(`Changing the capacity of ${SERVICE_NAME}.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', containerServiceApi())).toEqual([
-      { power: 'small', scale: 2 },
+      { power: 'small', scale: 2, loaded: { power: 'micro', scale: 1 } },
+    ]);
+  });
+
+  it('should save the power with the scale that the form shows after a change elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      pageRoutes(
+        testContainerService(),
+        changedElsewhere({
+          read: containerServiceApi(),
+          save: `PATCH ${containerServiceApi()}`,
+          before: { containerService: testContainerService({ scale: 1 }) },
+          after: { containerService: testContainerService({ scale: 3 }) },
+        }),
+      ),
+    );
+    renderApp(`${PAGE_PATH}?tab=capacity`);
+    await user.click(await screen.findByRole('radio', { name: /Small/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/replaces the power micro with a scale of 3\./);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(`Changing the capacity of ${SERVICE_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', containerServiceApi())).toEqual([
+      { power: 'small', loaded: { power: 'micro', scale: 1 } },
+      { power: 'small', scale: 1, loaded: { power: 'micro', scale: 3 } },
     ]);
   });
 

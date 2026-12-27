@@ -13,7 +13,7 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
 import { useTestInvokeMethod } from '../apigateway-queries';
 import type { TestInvokeResult } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   buildTestPath,
   formatResponseBody,

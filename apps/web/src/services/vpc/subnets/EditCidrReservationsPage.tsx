@@ -12,7 +12,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { AddBlockForm, BlocksTable } from '../components/BlocksTable';
 import { DescriptionField, isDescriptionValid } from '../components/DescriptionField';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { type IpVersion, RESERVATION_TYPES, reservationCidrError } from './cidr-reservations';
 import { RESERVATION_COLUMNS, RESERVATION_TABLES } from './CidrReservationsTab';

@@ -7,6 +7,7 @@ import {
   DescribeDBClustersCommand,
   DescribeDBInstancesCommand,
   RDSClient,
+  waitUntilDBClusterAvailable,
   waitUntilDBInstanceAvailable,
   waitUntilDBSnapshotAvailable,
 } from '@aws-sdk/client-rds';
@@ -186,6 +187,26 @@ describeLive('RDS create routes (live)', () => {
       `${clusterId}-instance-1`,
       expect.stringMatching(new RegExp(`^${clusterId}-instance-1-us-east-1[b-c]$`)),
     ]);
+
+    // Another maximum leaves the minimum alone
+    await waitUntilDBClusterAvailable(
+      { client: rds(), maxWaitTime: WAIT_SECONDS, minDelay: 1 },
+      { DBClusterIdentifier: clusterId },
+    );
+    await send('PATCH', `/db-clusters/${clusterId}`, {
+      applyImmediately: true,
+      serverlessV2Scaling: { maxCapacity: 4 },
+    });
+    const { body } = await send<{ cluster: DbClusterDto }>('GET', `/db-clusters/${clusterId}`);
+    expect(body.cluster.serverlessV2Scaling).toMatchObject({ minCapacity: 0.5, maxCapacity: 4 });
+
+    // A form that still shows the old range is refused
+    const refused = await send('PATCH', `/db-clusters/${clusterId}`, {
+      applyImmediately: true,
+      serverlessV2Scaling: { minCapacity: 3 },
+      loaded: { capacity: { minCapacity: 0.5, maxCapacity: 2 } },
+    });
+    expect(refused.status).toBe(409);
   });
 
   it('should keep a change pending until it is applied immediately', async () => {
@@ -209,6 +230,65 @@ describeLive('RDS create routes (live)', () => {
     const { body } = await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`);
     expect(body.instance.instanceClass).toBe('db.t4g.small');
     expect(body.instance.pendingModifiedValues).toEqual({});
+  });
+
+  it('should refuse other IOPS when somebody left a new size for the maintenance window', async () => {
+    // Arrange
+    const read = async () =>
+      (await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`)).body.instance;
+    const { storageType, allocatedStorage, iops, storageThroughput, maxAllocatedStorage } =
+      await read();
+    const storage = { storageType, allocatedStorage, iops, storageThroughput, maxAllocatedStorage };
+    const save = (loadedStorage: object) =>
+      send('PATCH', `/db-instances/${postgresId}`, {
+        applyImmediately: false,
+        maxAllocatedStorage: 200,
+        loaded: { storage: loadedStorage },
+      });
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: false,
+      allocatedStorage: 50,
+    });
+    await waitForInstance(postgresId);
+
+    // Act
+    const refused = await save(storage);
+    const saved = await save({ ...storage, allocatedStorage: 50 });
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(saved.status).toBe(200);
+    await waitForInstance(postgresId);
+    expect(await read()).toMatchObject({
+      maxAllocatedStorage: 200,
+      pendingModifiedValues: { AllocatedStorage: 50 },
+    });
+  });
+
+  it('should keep a security group that was added since the form was opened', async () => {
+    // Arrange: the default group stays in place, the other two are only names to the emulator
+    const read = async () =>
+      (await send<{ instance: DbInstanceDto }>('GET', `/db-instances/${postgresId}`)).body.instance;
+    const opened = (await read()).securityGroups.map((group) => group.id);
+    const elsewhere = 'sg-00000000000000abc';
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: true,
+      vpcSecurityGroupIds: [...opened, elsewhere],
+    });
+    await waitForInstance(postgresId);
+
+    // Act
+    await send('PATCH', `/db-instances/${postgresId}`, {
+      applyImmediately: true,
+      vpcSecurityGroupIds: [...opened, 'sg-00000000000000def'],
+      loaded: { vpcSecurityGroupIds: opened },
+    });
+    await waitForInstance(postgresId);
+
+    // Assert
+    expect((await read()).securityGroups.map((group) => group.id).sort()).toEqual(
+      [...opened, elsewhere, 'sg-00000000000000def'].sort(),
+    );
   });
 
   it('should answer the valid storage modifications', async () => {

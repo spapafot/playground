@@ -3,6 +3,7 @@ import { CacheConfigType } from '@aws-sdk/client-amplify';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { AmplifyAreaRoutes } from '../amplify-context.js';
 import { getAccessControl, updateAccessControl } from './access-control-service.js';
 import {
@@ -26,6 +27,7 @@ import {
   branchNameSchema,
   domainNameSchema,
   domainParamsSchema,
+  emailSchema,
 } from './route-params.js';
 
 // AWS's limits where it has them: 50 branches and sub-domains per app, 25,000 characters of
@@ -33,7 +35,6 @@ import {
 const MAX_BRANCHES = 50;
 const MAX_CREDENTIAL_LENGTH = 255;
 const MAX_NOTIFICATIONS = 100;
-const MAX_EMAIL_LENGTH = 254;
 const MAX_SUB_DOMAINS = 50;
 const MAX_PREFIX_LENGTH = 255;
 const MAX_CUSTOM_HEADERS_LENGTH = 25_000;
@@ -83,10 +84,25 @@ const branchAccessSchema = z
   .object({ branchName: branchNameSchema, ...credentialFields })
   .refine(hasBothOrNeither, { message: CREDENTIALS_MESSAGE, path: ['password'] });
 
+const loadedAccessSchema = z
+  .object({
+    allBranches: z.boolean(),
+    appHasCredentials: z.boolean(),
+    branches: z.array(
+      z.object({ branchName: z.string(), restricted: z.boolean(), hasCredentials: z.boolean() }),
+    ),
+  })
+  .optional();
+
 export const accessControlSchema = z.discriminatedUnion('allBranches', [
-  z.object({ allBranches: z.literal(true), setting: accessSettingSchema }),
+  z.object({
+    allBranches: z.literal(true),
+    setting: accessSettingSchema,
+    loaded: loadedAccessSchema,
+  }),
   z.object({
     allBranches: z.literal(false),
+    loaded: loadedAccessSchema,
     branches: z
       .array(branchAccessSchema)
       .max(MAX_BRANCHES)
@@ -94,17 +110,24 @@ export const accessControlSchema = z.discriminatedUnion('allBranches', [
   }),
 ]);
 
-export const notificationsSchema = z.object({
-  notifications: z
-    .array(
-      z.object({
-        /** Null for "All branches". */
-        branch: branchNameSchema.nullable(),
-        email: z.email('Enter a valid email address.').max(MAX_EMAIL_LENGTH),
-      }),
-    )
-    .max(MAX_NOTIFICATIONS),
-});
+/** Null for "All branches". */
+const notificationScope = branchNameSchema.nullable();
+
+export const notificationsSchema = editBody(
+  {
+    notifications: z
+      .array(
+        z.object({
+          branch: notificationScope,
+          email: emailSchema,
+        }),
+      )
+      .max(MAX_NOTIFICATIONS),
+  },
+  z.object({
+    notifications: z.array(z.object({ branch: notificationScope, email: z.string() })),
+  }),
+);
 
 const subDomainsSchema = z
   .array(
@@ -130,28 +153,46 @@ export const createDomainSchema = z.object({
   redirectRootToWww: z.boolean().optional(),
 });
 
-export const updateDomainSchema = z.object({ subDomains: subDomainsSchema });
+export const updateDomainSchema = editBody(
+  { subDomains: subDomainsSchema },
+  z.object({
+    subDomains: z.array(z.object({ prefix: z.string(), branchName: z.string() })),
+  }),
+);
 
 export const customHeadersSchema = z.object({
   customHeaders: z.string().max(MAX_CUSTOM_HEADERS_LENGTH),
+  loaded: z.object({ customHeaders: z.string() }).optional(),
 });
 
 export const cacheSchema = z.object({ cacheConfigType: z.enum(CacheConfigType) });
 
 const ruleField = z.string().trim().min(1).max(MAX_RULE_FIELD_LENGTH);
 
-export const customRulesSchema = z.object({
-  customRules: z
-    .array(
+export const customRulesSchema = editBody(
+  {
+    customRules: z
+      .array(
+        z.object({
+          source: ruleField,
+          target: ruleField,
+          status: z.enum(CUSTOM_RULE_STATUSES),
+          condition: z.string().trim().max(MAX_RULE_FIELD_LENGTH).nullish(),
+        }),
+      )
+      .max(MAX_CUSTOM_RULES),
+  },
+  z.object({
+    customRules: z.array(
       z.object({
-        source: ruleField,
-        target: ruleField,
-        status: z.enum(CUSTOM_RULE_STATUSES),
-        condition: z.string().trim().max(MAX_RULE_FIELD_LENGTH).nullish(),
+        source: z.string(),
+        target: z.string(),
+        status: z.string().nullable(),
+        condition: z.string().nullable(),
       }),
-    )
-    .max(MAX_CUSTOM_RULES),
-});
+    ),
+  }),
+);
 
 function isCidr(text: string): boolean {
   const [address = '', prefixLength = '', ...rest] = text.split('/');
@@ -168,11 +209,30 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+const loadedFirewallSchema = z
+  .object({
+    webAclArn: z.string().nullable(),
+    settings: z.object({
+      amplifyRecommended: z.boolean(),
+      restrictDefaultDomain: z.boolean(),
+      ipProtection: z
+        .object({ action: listActionSchema, addresses: z.array(z.string()) })
+        .nullable(),
+      countryProtection: z
+        .object({ action: listActionSchema, countryCodes: z.array(z.string()) })
+        .nullable(),
+    }),
+    ownRules: z.record(z.string(), z.string()).optional(),
+  })
+  .optional();
+
+/** A switch that is left out keeps its rules. */
 export const firewallSchema = z.discriminatedUnion('source', [
   z.object({
     source: z.literal('NEW'),
-    amplifyRecommended: z.boolean(),
-    restrictDefaultDomain: z.boolean(),
+    loaded: loadedFirewallSchema,
+    amplifyRecommended: z.boolean().optional(),
+    restrictDefaultDomain: z.boolean().optional(),
     ipProtection: z
       .object({
         action: listActionSchema,
@@ -184,7 +244,8 @@ export const firewallSchema = z.discriminatedUnion('source', [
           .max(MAX_IP_ADDRESSES)
           .transform(unique),
       })
-      .nullable(),
+      .nullable()
+      .optional(),
     countryProtection: z
       .object({
         action: listActionSchema,
@@ -194,10 +255,12 @@ export const firewallSchema = z.discriminatedUnion('source', [
           .max(MAX_COUNTRY_CODES)
           .transform(unique),
       })
-      .nullable(),
+      .nullable()
+      .optional(),
   }),
   z.object({
     source: z.literal('EXISTING'),
+    loaded: loadedFirewallSchema,
     webAclArn: z.string().regex(GLOBAL_WEB_ACL_ARN_PATTERN, 'Choose a global (CloudFront) web ACL'),
   }),
 ]);
@@ -236,7 +299,7 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
           notifications: await updateNotifications(
             context,
             c.req.valid('param').appId,
-            c.req.valid('json').notifications,
+            c.req.valid('json'),
           ),
         }),
     )
@@ -263,8 +326,8 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       validate('json', updateDomainSchema),
       async (c) => {
         const { appId, domainName } = c.req.valid('param');
-        const { subDomains } = c.req.valid('json');
-        return c.json({ domain: await updateDomain(context, appId, domainName, subDomains) });
+        const domain = await updateDomain(context, appId, domainName, c.req.valid('json'));
+        return c.json({ domain });
       },
     )
     .delete(
@@ -277,20 +340,14 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       },
     )
     .get('/apps/:appId/custom-headers', validate('param', appParamsSchema), async (c) =>
-      c.json({ customHeaders: await getCustomHeaders(context, c.req.valid('param').appId) }),
+      c.json(await getCustomHeaders(context, c.req.valid('param').appId)),
     )
     .put(
       '/apps/:appId/custom-headers',
       validate('param', appParamsSchema),
       validate('json', customHeadersSchema),
       async (c) =>
-        c.json({
-          customHeaders: await updateCustomHeaders(
-            context,
-            c.req.valid('param').appId,
-            c.req.valid('json').customHeaders,
-          ),
-        }),
+        c.json(await updateCustomHeaders(context, c.req.valid('param').appId, c.req.valid('json'))),
     )
     .put(
       '/apps/:appId/cache',
@@ -311,11 +368,7 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       validate('json', customRulesSchema),
       async (c) =>
         c.json({
-          app: await updateCustomRules(
-            context,
-            c.req.valid('param').appId,
-            c.req.valid('json').customRules,
-          ),
+          app: await updateCustomRules(context, c.req.valid('param').appId, c.req.valid('json')),
         }),
     )
     .get('/apps/:appId/firewall', validate('param', appParamsSchema), async (c) =>

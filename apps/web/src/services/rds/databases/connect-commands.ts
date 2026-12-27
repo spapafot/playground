@@ -5,13 +5,14 @@ const MYSQL_ENGINES = new Set(['mysql', 'mariadb', 'aurora-mysql']);
 const DEFAULT_POSTGRES_DATABASE = 'postgres';
 const DEFAULT_POSTGRES_USER = 'postgres';
 const DEFAULT_MYSQL_USER = 'admin';
-const DEFAULT_EMULATOR_PORT = '9297';
 
 export interface ConnectTarget {
   engine: string;
   endpoint: Endpoint | null;
   databaseName: string | null;
   masterUsername: string | null;
+  /** The emulator's CA certificate on this computer; unknown until the health check answered. */
+  caFile: string | undefined;
 }
 
 /**
@@ -20,7 +21,19 @@ export interface ConnectTarget {
  * null while the emulator has published no endpoint yet.
  */
 export type ConnectInfo =
-  { kind: 'postgres'; command: string } | { kind: 'mysql'; command: string } | { kind: 'unserved' };
+  | {
+      kind: 'postgres';
+      command: string;
+      /** The same command with a check of the server certificate. */
+      verifyingCommand: string | null;
+    }
+  | { kind: 'mysql'; command: string }
+  | { kind: 'unserved' };
+
+/** Quotes a value inside a libpq connection string: the path of a file can contain spaces. */
+function quoteConnectionValue(value: string): string {
+  return `'${value.replace(/['\\]/g, '\\$&')}'`;
+}
 
 export function buildConnectInfo(target: ConnectTarget): ConnectInfo | null {
   const isPostgres = POSTGRES_ENGINES.has(target.engine);
@@ -32,25 +45,16 @@ export function buildConnectInfo(target: ConnectTarget): ConnectInfo | null {
   if (isPostgres) {
     const database = target.databaseName ?? DEFAULT_POSTGRES_DATABASE;
     const user = target.masterUsername ?? DEFAULT_POSTGRES_USER;
-    // The emulator refuses unencrypted PostgreSQL logins (docs/screens/rds.md)
+    const connection = `host=${host} port=${port} dbname=${database} user=${user}`;
     return {
       kind: 'postgres',
-      command: `psql "host=${host} port=${port} dbname=${database} user=${user} sslmode=require"`,
+      // The emulator refuses unencrypted PostgreSQL logins (docs/screens/rds.md)
+      command: `psql "${connection} sslmode=require"`,
+      verifyingCommand: target.caFile
+        ? `psql "${connection} sslmode=verify-full sslrootcert=${quoteConnectionValue(target.caFile)}"`
+        : null,
     };
   }
   const user = target.masterUsername ?? DEFAULT_MYSQL_USER;
   return { kind: 'mysql', command: `mysql -h ${host} -P ${port} -u ${user} -p` };
-}
-
-/** The emulator writes its CA certificate next to its credentials, in .emulator/<port>/. */
-export function emulatorCaPath(emulatorEndpoint: string | undefined): string {
-  let port = DEFAULT_EMULATOR_PORT;
-  if (emulatorEndpoint) {
-    try {
-      port = new URL(emulatorEndpoint).port || DEFAULT_EMULATOR_PORT;
-    } catch {
-      // A malformed endpoint keeps the default folder
-    }
-  }
-  return `.emulator/${port}/ca.pem`;
 }

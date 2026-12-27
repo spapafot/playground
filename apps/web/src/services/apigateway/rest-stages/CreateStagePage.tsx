@@ -16,7 +16,7 @@ import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestStages } from '../apigateway-queries';
 import type { RestStage } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useCreateRestStage, useRestDeployments } from './rest-stages-queries';
 import type { RestDeployment } from './rest-stages-types';
 import { type CreateStageValues, validateCreateStage } from './stage-form-model';

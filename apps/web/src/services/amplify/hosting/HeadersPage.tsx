@@ -10,10 +10,13 @@ import {
 } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 
+import { isChangedSinceOpened } from '../../../api/client';
+import { useEditForm } from '../../../api/use-edit-form';
 import type { AmplifyApp } from '../amplify-types';
 import {
   AmplifyDialog,
   CardField,
+  ChangedElsewhereWarning,
   CodeEditorCard,
   ErrorState,
   ExternalLink,
@@ -21,12 +24,19 @@ import {
   Icon,
   LoadingState,
   PageHeading,
+  StoredText,
   useAmplifyToast,
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { useCustomHeaders, useUpdateCache, useUpdateCustomHeaders } from './hosting-queries';
+import {
+  hostingQueryKeys,
+  useCustomHeaders,
+  useUpdateCache,
+  useUpdateCustomHeaders,
+} from './hosting-queries';
+import type { CustomHeaders } from './hosting-types';
 
 const FILE_NAME = 'customHttp.yml';
 /** Keeping cookies in the cache key is the AMPLIFY_MANAGED cache type. */
@@ -47,7 +57,7 @@ export function HeadersPage() {
 function HeadersContent({ app }: AppPageContentProps) {
   const headers = useCustomHeaders(app.appId);
   const [isEditing, setIsEditing] = useState(false);
-  const yaml = headers.data ?? '';
+  const yaml = headers.data?.customHeaders ?? '';
 
   return (
     <div className="pg-amh-stack">
@@ -97,11 +107,17 @@ function HeadersContent({ app }: AppPageContentProps) {
       {headers.isSuccess && (
         <CodeEditorCard fileName={FILE_NAME} value={yaml} language="yaml" ariaLabel={FILE_NAME} />
       )}
+      {headers.data?.isReadable === false && (
+        <Alert variation="warning" heading="The site sends none of these headers">
+          The text is not a YAML list of patterns with their headers. Choose &apos;Edit&apos; to
+          correct it.
+        </Alert>
+      )}
       <CacheCard app={app} />
-      {isEditing && (
+      {isEditing && headers.data && (
         <EditHeadersDialog
           appId={app.appId}
-          initialValue={yaml}
+          openedWith={headers.data}
           onClose={() => setIsEditing(false)}
         />
       )}
@@ -111,22 +127,38 @@ function HeadersContent({ app }: AppPageContentProps) {
 
 interface EditHeadersDialogProps {
   appId: string;
-  initialValue: string;
+  openedWith: CustomHeaders;
   onClose: () => void;
 }
 
-function EditHeadersDialog({ appId, initialValue, onClose }: EditHeadersDialogProps) {
+function EditHeadersDialog({ appId, openedWith, onClose }: EditHeadersDialogProps) {
   const toast = useAmplifyToast();
   const update = useUpdateCustomHeaders(appId);
-  const [value, setValue] = useState(initialValue);
+  const {
+    state: { customHeaders: stored },
+    values: { yaml },
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(hostingQueryKeys.customHeaders(appId), openedWith, ({ customHeaders }) => ({
+    yaml: customHeaders,
+  }));
 
   function save(): void {
-    update.mutate(value, {
-      onSuccess: () => {
-        toast.show({ type: 'success', message: 'Successfully updated custom headers.' });
-        onClose();
+    if (yaml === stored) {
+      onClose();
+      return;
+    }
+    update.mutate(
+      { customHeaders: yaml, loaded: { customHeaders: stored } },
+      {
+        onSuccess: () => {
+          toast.show({ type: 'success', message: 'Successfully updated custom headers.' });
+          onClose();
+        },
+        onError: (error) => reloadAfter(error),
       },
-    });
+    );
   }
 
   return (
@@ -152,12 +184,20 @@ function EditHeadersDialog({ appId, initialValue, onClose }: EditHeadersDialogPr
         </Text>
         <CodeEditorCard
           fileName={FILE_NAME}
-          value={value}
-          onChange={setValue}
+          value={yaml}
+          onChange={(text) => change({ yaml: text })}
           language="yaml"
           ariaLabel="Edit customHttp.yml"
         />
-        {update.isError && (
+        {hasChanged && (
+          <ChangedElsewhereWarning setting="The custom headers">
+            {stored === ''
+              ? 'They were deleted. Saving again stores yours.'
+              : 'Saving again replaces the headers that are stored now.'}
+            {stored !== '' && <StoredText label="Stored headers" text={stored} />}
+          </ChangedElsewhereWarning>
+        )}
+        {update.isError && !isChangedSinceOpened(update.error) && (
           <Alert variation="error" heading="Failed to update custom headers">
             {update.error.message}
           </Alert>

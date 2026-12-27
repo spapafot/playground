@@ -8,7 +8,7 @@ import { CertificateSelect } from '../../../components/CertificateSelect';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { changedFields } from '../../../utils/changed-fields';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { formatSecurityPolicy } from './domain-name-format';
 import { domainNameKeys, useUpdateDomainName } from './domain-names-queries';
 import type { DomainNameDetail, UpdateDomainNameInput } from './domain-names-types';

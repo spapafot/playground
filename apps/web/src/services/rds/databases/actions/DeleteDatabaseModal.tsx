@@ -33,8 +33,6 @@ interface DeleteOptions {
   offersSnapshot: boolean;
   /** Days of automated backups the delete removes; 0 hides the retain option and acknowledgement. */
   retentionDays: number;
-  /** Whether "Retain automated backups" is offered. */
-  offersRetainBackups: boolean;
   deletionProtection: boolean;
 }
 
@@ -43,8 +41,6 @@ function deleteOptions(target: DatabaseTarget): DeleteOptions {
     return {
       offersSnapshot: true,
       retentionDays: target.cluster.backupRetentionPeriod,
-      // The emulator never leaves a retained cluster backup, whatever DeleteAutomatedBackups says
-      offersRetainBackups: false,
       deletionProtection: target.cluster.deletionProtection,
     };
   }
@@ -53,7 +49,6 @@ function deleteOptions(target: DatabaseTarget): DeleteOptions {
   return {
     offersSnapshot: isStandalone,
     retentionDays: isClusterMember(instance) ? 0 : instance.backupRetentionPeriod,
-    offersRetainBackups: true,
     deletionProtection: instance.deletionProtection,
   };
 }
@@ -169,7 +164,7 @@ export function DeleteDatabaseModal({ target, onDismiss, onDeleted }: DeleteData
               />
             </FormField>
           )}
-          {options.offersRetainBackups && options.retentionDays > 0 && (
+          {options.retentionDays > 0 && (
             <Checkbox
               checked={retainBackups}
               description={`Retains automated backups for ${options.retentionDays} day${options.retentionDays === 1 ? '' : 's'} after deletion.`}

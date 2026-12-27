@@ -5,7 +5,11 @@ import type {
   CachingInput,
   DistributionSummary,
   ForwardOption,
+  StoredCaching,
+  UpdateDistributionInput,
 } from './networking-types';
+import { changedFields } from '../../../utils/changed-fields';
+import { reapplyEntries, reapplyFields } from '../../../utils/edited-form';
 import { splitNames } from './networking-format';
 
 /** The method sets UpdateDistribution accepts, in the console's order. */
@@ -72,6 +76,11 @@ export interface CachingDraft {
   behavior: CacheBehavior;
   settings: CacheSettingsDraft;
   perPath: CacheBehaviorPerPath[];
+}
+
+/** The caching form of a distribution, with the stored settings that it was filled from. */
+export interface CachingValues extends CachingDraft {
+  stored: StoredCaching;
 }
 
 export type CachingPresetId = 'cache-everything' | 'cache-nothing' | 'dynamic-content';
@@ -183,6 +192,40 @@ export function toCachingDraft(distribution: DistributionSummary): CachingDraft 
   };
 }
 
+export function toCachingValues(distribution: DistributionSummary): CachingValues {
+  const { defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors } = distribution;
+  return {
+    ...toCachingDraft(distribution),
+    stored: { defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors },
+  };
+}
+
+/** The fields that must fit each other or show the parts of one setting. */
+const SETTING_GROUPS = [
+  ['minimumTtl', 'defaultTtl', 'maximumTtl'],
+  ['cookies', 'cookieNames'],
+  ['headers', 'headerNames'],
+  ['forwardQueryStrings', 'queryStringNames'],
+  // Only a method that is allowed can be cached
+  ['allowedMethods', 'cachedMethods'],
+] as const satisfies readonly (readonly (keyof CacheSettingsDraft)[])[];
+
+/** The new stored caching with what the user changed between `opened` and `current`. */
+export function reapplyCaching(
+  opened: CachingValues,
+  current: CachingValues,
+  reopened: CachingValues,
+): CachingValues {
+  return {
+    // The overrides say what differs from the default behavior
+    ...reapplyFields(opened, current, reopened, [['behavior', 'perPath']]),
+    settings: reapplyFields(opened.settings, current.settings, reopened.settings, SETTING_GROUPS),
+    perPath: reapplyEntries(opened.perPath, current.perPath, reopened.perPath, ({ path }) =>
+      path.trim(),
+    ),
+  };
+}
+
 function ttlError(text: string): string | null {
   const trimmed = text.trim();
   if (!DIGITS_PATTERN.test(trimmed) || Number(trimmed) > MAX_TTL_SECONDS) {
@@ -235,6 +278,25 @@ export function cachingDraftErrors(draft: CachingDraft): CachingDraftErrors {
   return errors;
 }
 
+/** The errors of what the user changed: the distribution works with the settings that it has. */
+export function cachingChangeErrors(
+  opened: CachingValues,
+  current: CachingValues,
+): CachingDraftErrors {
+  const errors = cachingDraftErrors(current);
+  const changes = changedFields(opened.settings, current.settings);
+  const [ttls, cookies, headers] = SETTING_GROUPS;
+  const isTtlChange = ttls.some((field) => field in changes);
+  return {
+    defaultTtl: isTtlChange ? errors.defaultTtl : null,
+    minimumTtl: isTtlChange ? errors.minimumTtl : null,
+    maximumTtl: isTtlChange ? errors.maximumTtl : null,
+    cookieNames: cookies.some((field) => field in changes) ? errors.cookieNames : null,
+    headerNames: headers.some((field) => field in changes) ? errors.headerNames : null,
+    perPath: 'perPath' in changedFields(opened, current) ? errors.perPath : [],
+  };
+}
+
 export function hasCachingErrors(errors: CachingDraftErrors): boolean {
   return (
     Boolean(
@@ -272,8 +334,8 @@ function toSettingsInput(settings: CacheSettingsDraft): CacheSettingsInput {
 }
 
 /**
- * What the API takes. The settings are always sent in full: UpdateDistribution replaces them,
- * and per-path "cache" overrides use them even when the default behavior caches nothing.
+ * What a create takes. The settings are always sent in full, as per-path "cache" overrides use
+ * them even when the default behavior caches nothing.
  */
 export function toCachingInput(draft: CachingDraft): CachingInput {
   return {
@@ -281,6 +343,76 @@ export function toCachingInput(draft: CachingDraft): CachingInput {
     cacheBehaviorSettings: toSettingsInput(draft.settings),
     cacheBehaviors: draft.perPath.map((row) => ({ path: row.path.trim(), behavior: row.behavior })),
   };
+}
+
+/** What an update sends: the parts that the user changed, with the stored ones they replace. */
+export function toCachingUpdate(
+  opened: CachingValues,
+  current: CachingValues,
+): UpdateDistributionInput {
+  const openedInput = toCachingInput(opened);
+  const input = toCachingInput(current);
+  const { cacheBehaviorSettings: settings, ...changes } = changedFields(openedInput, input);
+  const { stored } = opened;
+  const update: UpdateDistributionInput = { ...changes };
+  if (settings) {
+    // A distribution without settings stores all that the form shows, not only the changed one
+    update.cacheBehaviorSettings = stored.cacheBehaviorSettings
+      ? changedFields(toSettingsInput(opened.settings), settings)
+      : settings;
+  }
+  return Object.keys(update).length > 0 ? { ...update, loaded: stored } : {};
+}
+
+function forwardingText(option: ForwardOption, names: readonly string[]): string {
+  const label = FORWARD_OPTIONS.find(({ value }) => value === option)?.label ?? option;
+  return option === 'allow-list' ? `${label} (${names.join(', ')})` : label;
+}
+
+/** The stored caching that `update` replaces, such as "Maximum TTL (seconds): 600". */
+export function replacedCaching(
+  { settings, stored }: CachingValues,
+  update: UpdateDistributionInput,
+): string[] {
+  const changes = stored.cacheBehaviorSettings ? (update.cacheBehaviorSettings ?? {}) : {};
+  const queryStrings = splitNames(settings.queryStringNames).join(', ') || 'all';
+  const replaced: [change: unknown, label: string, value: string][] = [
+    [
+      update.defaultCacheBehavior,
+      'Default behavior',
+      formatCacheBehavior(stored.defaultCacheBehavior?.behavior),
+    ],
+    [
+      update.cacheBehaviors,
+      'Directory and file overrides',
+      stored.cacheBehaviors
+        .map(({ path, behavior }) => `${path} (${formatPathBehavior(behavior)})`)
+        .join(', ') || 'none',
+    ],
+    [changes.defaultTTL, 'Default TTL (seconds)', settings.defaultTtl],
+    [changes.minimumTTL, 'Minimum TTL (seconds)', settings.minimumTtl],
+    [changes.maximumTTL, 'Maximum TTL (seconds)', settings.maximumTtl],
+    [changes.allowedHTTPMethods, 'Allowed HTTP methods', settings.allowedMethods],
+    [changes.cachedHTTPMethods, 'Cached HTTP methods', settings.cachedMethods],
+    [
+      changes.forwardedCookies,
+      'Forward cookies',
+      forwardingText(settings.cookies, splitNames(settings.cookieNames)),
+    ],
+    [
+      changes.forwardedHeaders,
+      'Forward headers',
+      forwardingText(settings.headers, settings.headerNames),
+    ],
+    [
+      changes.forwardedQueryStrings,
+      'Query strings',
+      settings.forwardQueryStrings ? `forwarded (${queryStrings})` : 'not forwarded',
+    ],
+  ];
+  return replaced
+    .filter(([change]) => change !== undefined)
+    .map(([, label, value]) => `${label}: ${value}`);
 }
 
 /** "Cache everything" / "Cache nothing", as the tabs show the default behavior. */

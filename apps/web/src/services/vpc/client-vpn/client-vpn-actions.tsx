@@ -6,7 +6,7 @@ import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { downloadTextFile } from '../../../utils/download-text-file';
 import { getGoneReason } from '../components/gone-resource';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { clientVpnEndpointPaths } from '../vpc-paths';
 import { clientVpnApi, type ClientVpnEndpointSummary } from './client-vpn-api';
 import { AVAILABLE, MODIFY_SEGMENT, MODIFY_TITLE } from './client-vpn-pages';

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { openSelect } from '../groups/groups-test-data';
 import { API, createSubscription, SOURCE_TYPES, TOPIC } from './operations-test-data';
@@ -165,7 +166,7 @@ describe('Event subscriptions', () => {
   });
 
   describe('edit', () => {
-    it('should keep the name and always send the source type', async () => {
+    it('should keep the name and send only what changed', async () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockApi({
@@ -198,17 +199,133 @@ describe('Event subscriptions', () => {
           getRequestBodies(fetchMock, 'PATCH', `${API.subscriptions}/${SUBSCRIPTION}`),
         ).toEqual([
           {
-            snsTopicArn: TOPIC.arn,
-            sourceType: 'db-instance',
-            sourceIds: ['lc-db-one'],
             eventCategories: [],
-            enabled: true,
+            loaded: {
+              sourceType: 'db-instance',
+              sourceIds: ['lc-db-one'],
+              eventCategories: ['backup'],
+            },
           },
         ]),
       );
       expect(
         await screen.findByText(`Successfully modified event subscription ${SUBSCRIPTION}.`),
       ).toBeInTheDocument();
+    });
+
+    it('should show what changed elsewhere and save the choice again after a 409', async () => {
+      // Arrange: the topic and the categories change while the page is open
+      const user = userEvent.setup();
+      const path = `${API.subscriptions}/${SUBSCRIPTION}`;
+      const newTopic = `${TOPIC.arn}-new`;
+      const fetchMock = mockApi({
+        ...formRoutes,
+        [API.subscriptions]: { body: { subscriptions: [] } },
+        ...changedElsewhere({
+          read: `GET ${path}`,
+          save: `PATCH ${path}`,
+          before: {
+            subscription: createSubscription(SUBSCRIPTION, { eventCategories: ['backup'] }),
+          },
+          after: {
+            subscription: createSubscription(SUBSCRIPTION, {
+              snsTopicArn: newTopic,
+              eventCategories: ['backup', 'failover'],
+            }),
+          },
+          saved: { body: { subscription: createSubscription(SUBSCRIPTION) } },
+        }),
+      });
+      renderApp(`/rds/event-subscriptions/${SUBSCRIPTION}/edit`);
+      await user.click(await screen.findByRole('radio', { name: 'All event categories' }));
+
+      // Act: the first save is refused
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      expect(await screen.findByText('Event categories: backup, failover')).toBeInTheDocument();
+      expect(screen.queryByText(/^SNS topic: /)).not.toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'All event categories' })).toBeChecked();
+      expect(screen.getByRole('button', { name: new RegExp(newTopic) })).toBeInTheDocument();
+
+      // Act: the second save goes through
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PATCH', path)[1]).toEqual({
+          eventCategories: [],
+          loaded: {
+            sourceType: 'db-instance',
+            sourceIds: [],
+            eventCategories: ['backup', 'failover'],
+          },
+        }),
+      );
+      expect(
+        await screen.findByText(`Successfully modified event subscription ${SUBSCRIPTION}.`),
+      ).toBeInTheDocument();
+    });
+
+    it('should save the source type of a subscription that had none', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const path = `${API.subscriptions}/${SUBSCRIPTION}`;
+      const fetchMock = mockApi({
+        ...formRoutes,
+        [API.subscriptions]: { body: { subscriptions: [] } },
+        [path]: { body: { subscription: createSubscription(SUBSCRIPTION, { sourceType: null }) } },
+        [`PATCH ${path}`]: { body: { subscription: createSubscription(SUBSCRIPTION) } },
+      });
+      renderApp(`/rds/event-subscriptions/${SUBSCRIPTION}/edit`);
+      await screen.findByRole('textbox', { name: 'Name' });
+
+      // Act
+      await user.click(
+        (await openSelect(user, /^Source type/)).getByRole('option', { name: 'Instances' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PATCH', path)).toEqual([
+          {
+            sourceType: 'db-instance',
+            sourceIds: [],
+            eventCategories: [],
+            loaded: { sourceType: null, sourceIds: [], eventCategories: [] },
+          },
+        ]),
+      );
+    });
+
+    it('should say that the choice is gone when the source type changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const path = `${API.subscriptions}/${SUBSCRIPTION}`;
+      mockApi({
+        ...formRoutes,
+        ...changedElsewhere({
+          read: `GET ${path}`,
+          save: `PATCH ${path}`,
+          before: {
+            subscription: createSubscription(SUBSCRIPTION, { eventCategories: ['backup'] }),
+          },
+          after: { subscription: createSubscription(SUBSCRIPTION, { sourceType: 'db-cluster' }) },
+          saved: { body: { subscription: createSubscription(SUBSCRIPTION) } },
+        }),
+      });
+      renderApp(`/rds/event-subscriptions/${SUBSCRIPTION}/edit`);
+      await user.click(await screen.findByRole('radio', { name: 'All event categories' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      // Assert
+      expect(
+        await screen.findByText(/Only the sources and event categories that you chose are gone/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Source type/ })).toHaveTextContent('Clusters');
     });
 
     it('should say when the subscription does not exist', async () => {

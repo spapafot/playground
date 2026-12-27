@@ -20,7 +20,7 @@ import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { NO_PREFERENCE_LABEL } from '../../ec2/components/SubnetSelect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
 import { useAvailabilityZones } from '../../ec2/shared/network-queries';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { CidrBlockField } from '../components/CidrBlockField';
 import { firstFreeIpv6Subnet } from '../components/ipv6-cidr';
 import { Ipv6SubnetField } from '../components/Ipv6SubnetField';

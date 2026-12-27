@@ -19,6 +19,7 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/Tabl
 import { EMPTY_VALUE } from '../../../../config';
 import { type ParameterGroupKind, rdsPaths } from '../../rds-paths';
 import { DeleteGroupsModal } from '../components/DeleteGroupsModal';
+import { GroupTabs } from '../components/GroupTabs';
 import {
   formatCounter,
   matchesCountText,
@@ -187,12 +188,20 @@ function ParameterGroupDetailsPage({ kind }: { kind: ParameterGroupKind }) {
           ]}
         />
       </Container>
-      <ParametersTable
+      <GroupTabs
         group={details}
-        onReset={(parameterNames) => {
-          setResetNames(parameterNames);
-          setOpenModal('reset');
-        }}
+        isDefault={details.isDefault}
+        contentLabel="Parameters"
+        content={
+          <ParametersTable
+            group={details}
+            onReset={(parameterNames) => {
+              setResetNames(parameterNames);
+              setOpenModal('reset');
+            }}
+          />
+        }
+        noTagsText="This parameter group has no tags."
       />
       {openModal === 'copy' && (
         <CopyParameterGroupModal

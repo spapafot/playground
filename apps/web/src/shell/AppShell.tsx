@@ -19,11 +19,13 @@ import { HelpPanelContext, useHelpPanelController } from './help-panel';
 import { HomeNavigation } from './HomeNavigation';
 import { NotificationList } from './NotificationList';
 import { useDismissStaleNotifications, useNotificationItems } from './notifications';
+import { GLOBAL_REGION_LABEL, isGlobalService } from './regions';
 import { RoutePage } from './RoutePage';
 import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
 import { ServicesMenuContext, useServicesMenuState } from './services-menu-state';
 import { SplitPanelContext, useSplitPanelController } from './split-panel';
+import { TopicHelpPanel } from './TopicHelpPanel';
 import { TopNav, TOP_NAV_ELEMENT_ID } from './TopNav';
 
 const HOME_PATH = '/';
@@ -36,13 +38,15 @@ function buildDocumentTitle(
   activeRoute: ActiveRoute | null,
   searchParams: URLSearchParams,
   region: string,
+  loadedPageTitle: string | null,
 ): string {
   if (!activeRoute) {
     return `${CONSOLE_HOME_TITLE} | ${PRODUCT_NAME} | ${region}`;
   }
   const { service, route, params } = activeRoute;
-  const pageTitle = route.pageTitle(params, searchParams);
-  return `${pageTitle} | ${service.documentTitleName} | ${region}`;
+  const pageTitle = loadedPageTitle ?? route.pageTitle(params, searchParams);
+  const titleRegion = isGlobalService(service.id) ? GLOBAL_REGION_LABEL : region;
+  return `${pageTitle} | ${service.documentTitleName} | ${titleRegion}`;
 }
 
 function buildDisconnectedNotification(
@@ -71,6 +75,7 @@ export function AppShell() {
   const servicesMenu = useServicesMenuState();
   const splitPanel = useSplitPanelController();
   const [isNavigationOpen, setIsNavigationOpen] = useState(true);
+  const [loadedPageTitle, setLoadedPageTitle] = useState<string | null>(null);
 
   const activeRoute = findActiveRoute(pathname);
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
@@ -80,7 +85,7 @@ export function AppShell() {
   // The not found page has neither a side navigation nor help to show.
   const hidesPanels = !activeService && !isHome;
   const region = connection.health?.region ?? DEFAULT_REGION;
-  const documentTitle = buildDocumentTitle(activeRoute, searchParams, region);
+  const documentTitle = buildDocumentTitle(activeRoute, searchParams, region, loadedPageTitle);
   // Form pages and Console Home open with the side navigation closed, as in the console.
   const opensWithNavigationClosed = isHome || (activeRoute?.route.closesNavigation ?? false);
   const { resetTopic: resetHelpTopic } = helpPanel;
@@ -155,7 +160,14 @@ export function AppShell() {
     if (helpPanel.topicContent) {
       return helpPanel.topicContent;
     }
-    return activeService ? <ServiceHelpPanel service={activeService} /> : <ConsoleHomeHelp />;
+    if (!activeService) {
+      return <ConsoleHomeHelp />;
+    }
+    return helpPanel.topic ? (
+      <TopicHelpPanel service={activeService} topic={helpPanel.topic} />
+    ) : (
+      <ServiceHelpPanel service={activeService} />
+    );
   }
 
   if (isStandalone) {
@@ -163,7 +175,7 @@ export function AppShell() {
     return (
       <HelpPanelContext.Provider value={helpPanel.contextValue}>
         <ServicesMenuContext.Provider value={servicesMenu}>
-          <TopNav />
+          <TopNav activeService={activeService} />
           <div className="playground-standalone-page">
             {connection.state === 'disconnected' && (
               <Flashbar items={[buildDisconnectedNotification(connection)]} />
@@ -181,7 +193,7 @@ export function AppShell() {
   return (
     <HelpPanelContext.Provider value={helpPanel.contextValue}>
       <ServicesMenuContext.Provider value={servicesMenu}>
-        <TopNav />
+        <TopNav activeService={activeService} />
         <AppLayoutToolbar
           {...splitPanel.layoutProps}
           headerSelector={`#${TOP_NAV_ELEMENT_ID}`}
@@ -212,6 +224,7 @@ export function AppShell() {
                 activeRoute={activeRoute}
                 searchParams={searchParams}
                 onFollow={followLink}
+                onPageTitleChange={setLoadedPageTitle}
               />
             )
           }

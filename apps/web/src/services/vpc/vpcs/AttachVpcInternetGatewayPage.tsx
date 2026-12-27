@@ -13,7 +13,7 @@ import { FormActions } from '../../../components/FormActions';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { formatIdWithName } from '../vpc-format';
 import { useAttachVpcInternetGateway, useInternetGatewayOptions, useVpc } from './vpcs-queries';

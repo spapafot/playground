@@ -1,3 +1,4 @@
+import { reapplyEntries } from '../../../utils/edited-form';
 import type { CustomDomain, SubDomainInput } from './hosting-types';
 
 /** The API's domain name rule (apps/api/src/services/amplify/hosting/route-params.ts). */
@@ -67,6 +68,56 @@ export function subDomainErrors(rows: readonly SubDomainDraft[]): Map<number, st
     seen.add(prefix);
   }
   return errors;
+}
+
+/** The rows of a domain's subdomains; none when the domain is gone. */
+export function subDomainDrafts(domain: CustomDomain | undefined): SubDomainDraft[] {
+  return (domain?.subDomains ?? []).map(({ prefix, branchName }, key) => ({
+    key,
+    prefix,
+    branchName,
+  }));
+}
+
+/** The rows after a refused save: those that the user changed stay, the others are the new ones. */
+export function reapplySubDomains(
+  opened: readonly SubDomainDraft[],
+  current: readonly SubDomainDraft[],
+  reopened: readonly SubDomainDraft[],
+): SubDomainDraft[] {
+  const [before, now, after] = [opened, current, reopened].map(subDomainInputs) as [
+    SubDomainInput[],
+    SubDomainInput[],
+    SubDomainInput[],
+  ];
+  return reapplyEntries(before, now, after, (row) => row.prefix).map((row, key) => ({
+    key,
+    ...row,
+  }));
+}
+
+function subDomainText({ prefix, branchName }: SubDomainInput): string {
+  return `${prefix || 'the root domain'} (${branchName})`;
+}
+
+/** What the next save does to the stored subdomains, such as "replaces www (main)". */
+export function describeSubDomainSave(
+  rows: readonly SubDomainDraft[],
+  stored: readonly SubDomainInput[],
+): string {
+  const wanted = subDomainInputs(rows);
+  const isIn = (list: readonly SubDomainInput[], entry: SubDomainInput) =>
+    list.some((other) => subDomainText(other) === subDomainText(entry));
+  const replaced = stored.filter((entry) => !isIn(wanted, entry)).map(subDomainText);
+  const added = wanted
+    .filter((entry) => !stored.some(({ prefix }) => prefix === entry.prefix))
+    .map(subDomainText);
+  return [
+    replaced.length > 0 && `replaces ${replaced.join(', ')}`,
+    added.length > 0 && `adds ${added.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 export function subDomainInputs(rows: readonly SubDomainDraft[]): SubDomainInput[] {

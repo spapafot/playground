@@ -148,7 +148,7 @@ The console's form was not opened. Playground builds it from the API and console
 
 ### Prompt router details (built without a capture)
 
-- Title: the router name (the document title keeps the id from the URL; the breadcrumbs show the name once it loads). Actions: "Delete" (configured routers only; typed confirmation "delete").
+- Title: the router name (the document title and the breadcrumbs show the id from the URL until the name has loaded). Actions: "Delete" (configured routers only; typed confirmation "delete").
 - Container "Prompt router details": "Name", "Prompt router ARN" (copy), "Description", "Status", "Type" ("Configured" or "Default"), "Created at", "Last updated".
 - Container "Routing configuration": "Models" (model name and inference profile, one per line), "Fallback model", "Response quality difference" ("25%").
 

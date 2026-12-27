@@ -2,6 +2,7 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import { useState } from 'react';
 
+import { isSameValue } from '../../../utils/changed-fields';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
 import { useNotifications } from '../../../shell/notifications';
@@ -40,21 +41,30 @@ interface EditTagsModalProps {
 
 function EditTagsModal({ secret, onDismiss }: EditTagsModalProps) {
   const { notify } = useNotifications();
-  const reservedCount = Object.keys(secret.tags).filter(isReservedKey).length;
+  // A refetch must not change what the save compares with
+  const [loaded] = useState(secret.tags);
+  const reservedCount = Object.keys(loaded).filter(isReservedKey).length;
   const [tags, setTags] = useState<TagDraft[]>(() =>
-    fromTagMap(secret.tags).filter((tag) => !isReservedKey(tag.key)),
+    fromTagMap(loaded).filter((tag) => !isReservedKey(tag.key)),
   );
+  const [openedTags] = useState(() => toTagMap(tags));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const keyErrors = hasSubmitted ? validateSecretTags(tags) : [];
   const saveTags = useSecretsManagerMutation(
-    (userTags: Record<string, string>) => secretsManagerApi.setTags(secret.name, userTags),
+    (userTags: Record<string, string>) =>
+      secretsManagerApi.setTags(secret.name, { tags: userTags, loaded }),
     () => [secret.name],
   );
 
   function save(): void {
     setHasSubmitted(true);
     if (validateSecretTags(tags).some((error) => error !== null)) return;
-    saveTags.mutate(toTagMap(tags), {
+    const userTags = toTagMap(tags);
+    if (isSameValue(userTags, openedTags)) {
+      onDismiss();
+      return;
+    }
+    saveTags.mutate(userTags, {
       onSuccess: () => {
         notify({ type: 'success', content: `Tags of secret ${secret.name} updated.` });
         onDismiss();

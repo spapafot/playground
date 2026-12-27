@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { getGoneReason } from '../components/gone-resource';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpnConnectionPaths } from '../vpc-paths';
 import { RenewTunnelCertificateDialog } from './RenewTunnelCertificateDialog';
 import {

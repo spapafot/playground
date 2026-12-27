@@ -6,13 +6,17 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { rdsPaths } from '../rds-paths';
-import { useIntegration, useModifyIntegration } from './connections-queries';
+import { connectionsKeys, useIntegration, useModifyIntegration } from './connections-queries';
 import type { Integration, ModifyIntegrationInput } from './connections-types';
 import {
   DataFilterField,
@@ -20,18 +24,42 @@ import {
   IntegrationIdentitySection,
 } from './zero-etl/IntegrationFields';
 
-function ModifyIntegrationForm({ integration }: { integration: Integration }) {
+const NO_ERRORS = { name: null, description: null };
+
+function toValues({ name, description, dataFilter }: Integration) {
+  return { name, description: description ?? '', dataFilter: dataFilter ?? '' };
+}
+
+function describeIntegration(values: ReturnType<typeof toValues>) {
+  return {
+    'Integration name': values.name,
+    Description: values.description,
+    'Data filtering options': values.dataFilter,
+  };
+}
+
+function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const modifyIntegration = useModifyIntegration();
-  const [identity, setIdentity] = useState({
-    name: integration.name,
-    description: integration.description ?? '',
+  const {
+    state: integration,
+    opened,
+    values,
+    change,
+    hasChanged,
+    replaced,
+    reloadAfter,
+  } = useEditForm(connectionsKeys.integration(openedWith.name), openedWith, toValues, {
+    describe: describeIntegration,
   });
-  const [dataFilter, setDataFilter] = useState(integration.dataFilter ?? '');
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = integrationIdentityErrors(identity);
+  // A stored name or description that the form would refuse must not block another change
+  const errors = {
+    ...NO_ERRORS,
+    ...errorsOfChanges(integrationIdentityErrors(values), values, opened),
+  };
   const back = () => navigate(rdsPaths.integration(integration.name));
 
   function submit(event: FormEvent): void {
@@ -39,11 +67,14 @@ function ModifyIntegrationForm({ integration }: { integration: Integration }) {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== null)) return;
     const input: ModifyIntegrationInput = {};
-    if (identity.name !== integration.name) input.newName = identity.name;
-    if (identity.description.trim() !== (integration.description ?? '')) {
-      input.description = identity.description.trim();
+    if (values.name !== opened.name) input.newName = values.name;
+    if (values.description.trim() !== opened.description) {
+      input.description = values.description.trim();
     }
-    if (dataFilter.trim() !== (integration.dataFilter ?? '')) input.dataFilter = dataFilter.trim();
+    if (values.dataFilter.trim() !== opened.dataFilter) {
+      input.dataFilter = values.dataFilter.trim();
+      input.loaded = { dataFilter: integration.dataFilter };
+    }
     if (Object.keys(input).length === 0) {
       back();
       return;
@@ -58,8 +89,10 @@ function ModifyIntegrationForm({ integration }: { integration: Integration }) {
           });
           navigate(rdsPaths.integration(modified.name));
         },
-        onError: (error) =>
-          reportError(error, `Failed to modify zero-ETL integration ${integration.name}`),
+        onError: (error) => {
+          if (reloadAfter(error)) return;
+          reportError(error, `Failed to modify zero-ETL integration ${integration.name}`);
+        },
       },
     );
   }
@@ -78,13 +111,17 @@ function ModifyIntegrationForm({ integration }: { integration: Integration }) {
       >
         <SpaceBetween size="l">
           <IntegrationIdentitySection
-            values={identity}
-            onChange={(changes) => setIdentity((current) => ({ ...current, ...changes }))}
+            values={values}
+            onChange={change}
             errors={hasSubmitted ? errors : null}
           />
           <Container header={<Header variant="h2">Source</Header>}>
-            <DataFilterField value={dataFilter} onChange={setDataFilter} />
+            <DataFilterField
+              value={values.dataFilter}
+              onChange={(dataFilter) => change({ dataFilter })}
+            />
           </Container>
+          {hasChanged && <ChangedFieldsAlert setting="The integration" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>
@@ -96,7 +133,6 @@ export function EditIntegrationPage() {
   const { id: name = '' } = useParams();
   const integration = useIntegration(name);
 
-  if (integration.isPending) return <LoadingState text="Loading integration" />;
   if (isNotFound(integration.error)) {
     return (
       <NotFoundState
@@ -107,7 +143,8 @@ export function EditIntegrationPage() {
       />
     );
   }
-  if (integration.error) {
+  const openedWith = freshData(integration);
+  if (integration.error && !openedWith) {
     return (
       <ResourceErrorAlert
         error={integration.error}
@@ -116,5 +153,6 @@ export function EditIntegrationPage() {
       />
     );
   }
-  return <ModifyIntegrationForm integration={integration.data} />;
+  if (!openedWith) return <LoadingState text="Loading integration" />;
+  return <ModifyIntegrationForm openedWith={openedWith} />;
 }

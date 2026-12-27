@@ -10,7 +10,7 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useDeployHttpStage, useHttpStages } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 /** The select shows the failure too, with a retry, when its list is opened. */
 function selectStatus(stages: {

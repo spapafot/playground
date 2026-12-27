@@ -9,6 +9,8 @@ import {
   paginateDescribeOrderableDBInstanceOptions,
   RemoveTagsFromResourceCommand,
 } from '@aws-sdk/client-rds';
+import { applyListEdit } from '../../shared/loaded-state.js';
+import { saveTags, type TagMap } from '../../shared/save-tags.js';
 import type { RdsContext } from '../rds-context.js';
 import {
   type DbClusterDto,
@@ -193,7 +195,7 @@ function sizeRank(size: string): number {
   const named = NAMED_SIZES.indexOf(size);
   if (named !== -1) return named;
   if (size === 'xlarge') return XLARGE_RANK;
-  const multiple = /^(d+)xlarge$/.exec(size);
+  const multiple = /^(\d+)xlarge$/.exec(size);
   if (multiple) return XLARGE_RANK + Number(multiple[1]);
   return METAL_RANK;
 }
@@ -217,28 +219,49 @@ export async function listTags(context: RdsContext, resourceArn: string): Promis
   return toTagDtos(result.TagList);
 }
 
-/** Makes the resource's tags exactly `tags`: removes the keys that are gone, then adds the rest. */
-export async function replaceTags(
+export interface TagsInput {
+  tags: TagDto[];
+  /** The tags that the form was opened with: only the difference is saved. */
+  loaded?: TagDto[];
+}
+
+function toTagMap(tags: TagDto[]): TagMap {
+  return Object.fromEntries(tags.map((tag) => [tag.key, tag.value]));
+}
+
+/** Saves what the user changed in a resource's tags. Without `loaded` it replaces all of them. */
+export async function updateTags(
   context: RdsContext,
   resourceArn: string,
-  tags: TagDto[],
+  { tags, loaded }: TagsInput,
 ): Promise<void> {
-  const current = await listTags(context, resourceArn);
-  const wanted = new Set(tags.map((tag) => tag.key));
-  const removed = current.filter((tag) => !wanted.has(tag.key)).map((tag) => tag.key);
-  if (removed.length > 0) {
-    await context
-      .rds()
-      .send(new RemoveTagsFromResourceCommand({ ResourceName: resourceArn, TagKeys: removed }));
-  }
-  if (tags.length > 0) {
-    await context.rds().send(
-      new AddTagsToResourceCommand({
-        ResourceName: resourceArn,
-        Tags: tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
-      }),
-    );
-  }
+  const current = toTagMap(await listTags(context, resourceArn));
+  const change = { tags: toTagMap(tags), loaded: loaded && toTagMap(loaded) };
+  await saveTags(current, change, {
+    remove: (TagKeys) =>
+      context.rds().send(new RemoveTagsFromResourceCommand({ ResourceName: resourceArn, TagKeys })),
+    set: (changed) =>
+      context.rds().send(
+        new AddTagsToResourceCommand({
+          ResourceName: resourceArn,
+          Tags: Object.entries(changed).map(([Key, Value]) => ({ Key, Value })),
+        }),
+      ),
+  });
+}
+
+/**
+ * A list that RDS replaces as a whole: what the user changed in it, on top of the current one.
+ * RDS needs at least one entry, so when the edit would leave none, the user's own list is saved.
+ */
+export function editIdList(
+  current: readonly string[],
+  loaded: readonly string[] | undefined,
+  desired: string[],
+): string[] {
+  if (!loaded) return desired;
+  const edited = applyListEdit(current, loaded, desired);
+  return edited.length > 0 ? edited : desired;
 }
 
 /** An error the global handler maps to 404, for a describe call that answers no item. */

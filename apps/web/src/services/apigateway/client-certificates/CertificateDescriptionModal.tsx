@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import type { ApiError } from '../../../api/client';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import type { ClientCertificateDetail } from './client-certificates-types';
 
 const MAX_DESCRIPTION_LENGTH = 1024;

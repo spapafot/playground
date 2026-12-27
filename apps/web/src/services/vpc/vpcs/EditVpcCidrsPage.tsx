@@ -9,7 +9,7 @@ import { AddBlockForm, BlocksTable } from '../components/BlocksTable';
 import { CIDR_SIZE_ERROR, cidrsOverlap, parseIpv4Cidr, validateCidr } from '../components/cidr';
 import { CidrBlockField } from '../components/CidrBlockField';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import {
   IPV4_CIDR_COLUMNS,

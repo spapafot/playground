@@ -44,10 +44,13 @@ export const domainsApi = {
 
   updateEntry: async (
     domainName: string,
-    entryId: string,
     entry: DomainEntryInput,
+    loaded: DomainEntrySummary,
   ): Promise<void> => {
-    await request<void>(entryPath(domainName, entryId), { method: 'PUT', body: entry });
+    await request<void>(entryPath(domainName, loaded.id), {
+      method: 'PUT',
+      body: { ...entry, loaded },
+    });
   },
 
   deleteEntry: async (domainName: string, entryId: string): Promise<void> => {

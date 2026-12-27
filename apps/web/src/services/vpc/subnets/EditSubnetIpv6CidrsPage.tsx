@@ -16,7 +16,7 @@ import {
 } from '../components/ipv6-cidr';
 import { Ipv6SubnetField } from '../components/Ipv6SubnetField';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { useVpc } from '../vpcs/vpcs-queries';
 import {

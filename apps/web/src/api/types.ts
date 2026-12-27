@@ -7,6 +7,8 @@ export interface Health {
   /** The emulator's CA certificate on this computer, for the commands that a page shows. */
   caFile: string;
   accountId: string | null;
+  /** ARN of the identity whose keys the API uses: a user, an assumed role or the root user. */
+  userArn: string | null;
   error: string | null;
 }
 

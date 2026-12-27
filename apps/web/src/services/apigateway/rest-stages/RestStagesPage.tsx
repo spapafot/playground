@@ -18,7 +18,7 @@ import type { RestStage } from '../apigateway-types';
 import { useStageSelection } from '../http-api/stage-search-params';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
 import { RestApiLayout } from '../rest-api/RestApiLayout';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { StageDetail } from './StageDetail';
 
 const LIST_COLUMNS = { colspan: { default: 12, m: 3 } };

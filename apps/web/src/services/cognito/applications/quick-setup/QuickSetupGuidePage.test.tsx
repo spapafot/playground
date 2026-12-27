@@ -41,7 +41,7 @@ describe('QuickSetupGuidePage', () => {
     );
     expect(screen.getByRole('button', { name: 'Copy Login page URL' })).toBeVisible();
     expect(screen.queryByText('The example code is not complete')).not.toBeInTheDocument();
-    expect(document.title).toBe(`Quick setup guide | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Quick setup guide | lc-cog-test-pool | Cognito | us-east-1');
   });
 
   it('should name the certificate file of the emulator that Playground uses', async () => {

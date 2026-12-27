@@ -24,7 +24,7 @@ import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { errorsOfEdits } from '../edit-errors';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   authorizerChanges,
   type AuthorizerFormErrors,

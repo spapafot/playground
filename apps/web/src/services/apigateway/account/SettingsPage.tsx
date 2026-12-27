@@ -14,7 +14,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import type { AccountSettings } from '../apigateway-types';
 import { ConfirmActionModal } from '../rest-stages/ConfirmActionModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useUpdateCloudWatchRole } from './account-queries';
 
 const THROTTLING_COLUMNS = 2;

@@ -6,7 +6,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { RouterLink } from '../../../components/RouterLink';
@@ -16,6 +16,7 @@ import { type TagDraft, validateTags } from '../../../utils/tags';
 import { formatEngine } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
 import { useDbClusters, useDbInstances } from '../rds-queries';
+import { isIntegrationSource } from './connections-format';
 import { useCreateIntegration } from './connections-queries';
 import {
   DataFilterField,
@@ -23,9 +24,6 @@ import {
   IntegrationIdentitySection,
   TARGET_ARN_MIN,
 } from './zero-etl/IntegrationFields';
-
-/** The engines a zero-ETL integration can replicate from; MariaDB is not one. */
-const SOURCE_ENGINES = new Set(['aurora-mysql', 'aurora-postgresql', 'mysql', 'postgres']);
 
 interface SourceOption {
   arn: string;
@@ -37,34 +35,32 @@ interface SourceOption {
 /** Create zero-ETL integration (built without a capture; one page instead of the wizard). */
 export function CreateIntegrationPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createIntegration = useCreateIntegration();
   const instances = useDbInstances();
   const clusters = useDbClusters();
   const [identity, setIdentity] = useState({ name: '', description: '' });
-  const [sourceArn, setSourceArn] = useState<string | null>(null);
+  // A database's own page opens the form with the database as the source
+  const [sourceArn, setSourceArn] = useState<string | null>(searchParams.get('source'));
   const [dataFilter, setDataFilter] = useState('');
   const [targetArn, setTargetArn] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const sources: SourceOption[] = [
-    ...(clusters.data ?? [])
-      .filter((cluster) => SOURCE_ENGINES.has(cluster.engine))
-      .map((cluster) => ({
-        arn: cluster.arn,
-        id: cluster.id,
-        engine: cluster.engine,
-        kind: 'cluster' as const,
-      })),
-    ...(instances.data ?? [])
-      .filter((instance) => instance.clusterId === null && SOURCE_ENGINES.has(instance.engine))
-      .map((instance) => ({
-        arn: instance.arn,
-        id: instance.id,
-        engine: instance.engine,
-        kind: 'instance' as const,
-      })),
+    ...(clusters.data ?? []).filter(isIntegrationSource).map((cluster) => ({
+      arn: cluster.arn,
+      id: cluster.id,
+      engine: cluster.engine,
+      kind: 'cluster' as const,
+    })),
+    ...(instances.data ?? []).filter(isIntegrationSource).map((instance) => ({
+      arn: instance.arn,
+      id: instance.id,
+      engine: instance.engine,
+      kind: 'instance' as const,
+    })),
   ];
   const source = sources.find((option) => option.arn === sourceArn) ?? null;
   const tagErrors = validateTags(tags);

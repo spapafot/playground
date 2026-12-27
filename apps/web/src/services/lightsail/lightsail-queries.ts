@@ -144,8 +144,9 @@ export function useDisks(): UseQueryResult<DiskSummary[], ApiError> {
 }
 
 /**
- * A mutation that invalidates the given keys (with their children) when it succeeds, plus the
- * dashboard counts when it creates or deletes something. Every area builds its mutations on it.
+ * A mutation that invalidates the given keys (with their children), plus the dashboard counts
+ * when it creates or deletes something. Also after a failure, as a form that was refused because
+ * of a change made elsewhere then shows that change. Every area builds its mutations on it.
  */
 export function useLightsailMutation<Variables, Result = void>(
   mutationFn: (variables: Variables) => Promise<Result>,
@@ -155,7 +156,7 @@ export function useLightsailMutation<Variables, Result = void>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: async () => {
+    onSettled: async () => {
       const keys = changesCount ? [...invalidates, queryKeys.services] : invalidates;
       await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
@@ -165,7 +166,8 @@ export function useLightsailMutation<Variables, Result = void>(
 export interface ReplaceTagsInput {
   resourceName: string;
   tags: LightsailTagInput[];
-  removedKeys: string[];
+  /** The tags that the form was opened with. */
+  loaded: LightsailTagInput[];
 }
 
 /** Saves a resource's tags; pass the keys of the queries that show them. */
@@ -173,8 +175,8 @@ export function useReplaceTags(
   invalidates: readonly QueryKey[],
 ): UseMutationResult<void, ApiError, ReplaceTagsInput> {
   return useLightsailMutation(
-    ({ resourceName, tags, removedKeys }: ReplaceTagsInput) =>
-      lightsailApi.replaceTags(resourceName, tags, removedKeys),
+    ({ resourceName, tags, loaded }: ReplaceTagsInput) =>
+      lightsailApi.replaceTags(resourceName, tags, loaded),
     invalidates,
   );
 }

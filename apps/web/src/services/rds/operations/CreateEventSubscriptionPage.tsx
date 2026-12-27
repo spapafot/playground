@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
-import { EMPTY_SUBSCRIPTION_FORM, toSubscriptionInput } from './event-subscription-form';
+import {
+  EMPTY_SUBSCRIPTION_FORM,
+  toSubscriptionInput,
+  validateSubscriptionForm,
+} from './event-subscription-form';
 import { EventSubscriptionFormPage } from './EventSubscriptionFormPage';
 import { useCreateEventSubscription } from './operations-queries';
 
@@ -12,18 +17,23 @@ export function CreateEventSubscriptionPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createSubscription = useCreateEventSubscription();
+  const [state, setState] = useState(EMPTY_SUBSCRIPTION_FORM);
 
   return (
     <EventSubscriptionFormPage
       title="Create event subscription"
-      initialState={EMPTY_SUBSCRIPTION_FORM}
+      state={state}
+      onChange={setState}
+      errors={validateSubscriptionForm(state, true)}
       submitLabel="Create"
       isSubmitting={createSubscription.isPending}
       isEdit={false}
       onCancel={() => navigate(rdsPaths.eventSubscriptions)}
-      onSubmit={(state) =>
+      onSubmit={() => {
+        const input = toSubscriptionInput(state);
+        if (!input) return;
         createSubscription.mutate(
-          { name: state.name, ...toSubscriptionInput(state) },
+          { name: state.name.trim(), ...input },
           {
             onSuccess: (subscription) => {
               notify({
@@ -34,8 +44,8 @@ export function CreateEventSubscriptionPage() {
             },
             onError: (error) => reportError(error, 'Failed to create event subscription'),
           },
-        )
-      }
+        );
+      }}
     />
   );
 }

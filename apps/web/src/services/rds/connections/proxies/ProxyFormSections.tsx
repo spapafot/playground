@@ -9,6 +9,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import {
@@ -19,7 +20,6 @@ import {
 import { ServiceRoleField } from '../../../../components/ServiceRoleField';
 import { lookupStatusProps } from '../../../ec2/components/network-select-status';
 import { SecurityGroupMultiselect } from '../../../ec2/components/SecurityGroupMultiselect';
-import type { SubnetSummary } from '../../../ec2/shared/ec2-shared-types';
 import { formatEngine } from '../../rds-format';
 import { PROXY_OPTIONS_SERVICE_ID } from '../connections-api';
 import {
@@ -31,6 +31,7 @@ import {
 import { useProxySecrets } from '../connections-queries';
 import type { ClientPasswordAuthType, IamAuthMode, ProxyEngineFamily } from '../connections-types';
 import type { ProxyFormValues, ProxyTargetOption } from './proxy-form';
+import { type SubnetChoice, SubnetMultiselect } from './SubnetMultiselect';
 
 const RDS_SERVICE_PRINCIPAL = 'rds.amazonaws.com';
 
@@ -309,9 +310,11 @@ export function AuthenticationSection({
             placeholder="Choose secrets"
             filteringType="auto"
             empty="No secrets"
+            deselectAriaLabel={(option) => `Remove ${option.label ?? option.value ?? ''}`}
             options={secretOptions}
-            selectedOptions={secretOptions.filter((option) =>
-              values.secretArns.includes(option.value ?? ''),
+            // A secret that is gone stays visible: hidden, it would get lost with the next choice
+            selectedOptions={values.secretArns.map(
+              (arn) => secretOptions.find((option) => option.value === arn) ?? { value: arn },
             )}
             onChange={({ detail }) =>
               change({
@@ -363,16 +366,11 @@ export function AuthenticationSection({
 interface ConnectivityProps extends SectionProps {
   vpcId: string | null;
   /** Left out on Modify: ModifyDBProxy cannot change the subnets. */
-  subnets?: { all: readonly SubnetSummary[]; selectedIds: readonly string[]; isLoading: boolean };
+  subnets?: SubnetChoice;
 }
 
 export function ConnectivitySection({ values, change, errors, vpcId, subnets }: ConnectivityProps) {
-  const subnetOptions: MultiselectProps.Option[] = (subnets?.all ?? []).map((subnet) => ({
-    value: subnet.subnetId,
-    label: subnet.subnetId,
-    description: [subnet.name, subnet.availabilityZone].filter(Boolean).join(' - ') || undefined,
-    labelTag: subnet.cidrBlock ?? undefined,
-  }));
+  const [isExpanded, setExpanded] = useState(false);
   return (
     <Container header={<Header variant="h2">Connectivity</Header>}>
       <SpaceBetween size="l">
@@ -391,25 +389,19 @@ export function ConnectivitySection({ values, change, errors, vpcId, subnets }: 
             description="Choose the subnets in the database's VPC that the proxy can use."
             errorText={errors?.subnets}
           >
-            <Multiselect
-              placeholder="Choose subnets"
-              empty="No subnets"
-              statusType={subnets.isLoading ? 'loading' : 'finished'}
-              loadingText="Loading subnets"
-              options={subnetOptions}
-              selectedOptions={subnetOptions.filter((option) =>
-                subnets.selectedIds.includes(option.value ?? ''),
-              )}
-              onChange={({ detail }) =>
-                change({ subnetIds: detail.selectedOptions.map((option) => option.value ?? '') })
-              }
-            />
+            <SubnetMultiselect subnets={subnets} onChange={(subnetIds) => change({ subnetIds })} />
           </FormField>
         )}
-        <ExpandableSection headerText="Additional connectivity configuration">
+        <ExpandableSection
+          headerText="Additional connectivity configuration"
+          // An error must not stay hidden in a closed section
+          expanded={isExpanded || Boolean(errors?.securityGroups)}
+          onChange={({ detail }) => setExpanded(detail.expanded)}
+        >
           <FormField
             label="VPC security group"
             description="Choose the security groups that allow connections to the proxy."
+            errorText={errors?.securityGroups}
           >
             <SecurityGroupMultiselect
               ariaLabel="VPC security group"

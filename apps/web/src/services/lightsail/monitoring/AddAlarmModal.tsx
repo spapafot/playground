@@ -10,7 +10,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
+import { useNotifications } from '../../../shell/notifications';
 import { formatState } from '../lightsail-format';
 import {
   ALARM_PERIOD_MINUTES,
@@ -64,7 +66,7 @@ export function AddAlarmModal({
   const [isSubmitted, setSubmitted] = useState(false);
   const putAlarm = usePutAlarm();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const failure = dialogFailure(putAlarm.error, 'Failed to create the alarm');
   const errors = isSubmitted ? alarmDraftErrors(draft, existingAlarmNames) : {};
 
   function change(changes: Partial<AlarmDraft>): void {
@@ -95,7 +97,6 @@ export function AddAlarmModal({
           notify({ type: 'success', content: `Created the alarm ${alarmName}.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to create the alarm ${alarmName}`),
       },
     );
   }
@@ -276,6 +277,7 @@ export function AddAlarmModal({
             </SpaceBetween>
           </SpaceBetween>
         </FormField>
+        {failure && <DialogError error={failure} />}
       </SpaceBetween>
     </Modal>
   );

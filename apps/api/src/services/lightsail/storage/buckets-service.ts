@@ -16,6 +16,7 @@ import {
   UpdateBucketCommand,
 } from '@aws-sdk/client-lightsail';
 import type { MetricPoint, MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -99,10 +100,14 @@ export interface CreateBucketInput {
 }
 
 export interface UpdateBucketInput {
-  accessRules?: BucketAccessRules;
+  accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
-  /** Replaces the whole list; an empty list removes every account. */
   readonlyAccessAccounts?: string[];
+  /** What the edit started from. Without the accounts the list replaces the current one. */
+  loaded?: {
+    accessRules?: { getObject: string; allowPublicOverrides: boolean };
+    readonlyAccessAccounts?: string[];
+  };
 }
 
 export interface MetricWindow {
@@ -243,17 +248,34 @@ export async function deleteBucket(
     .send(new DeleteBucketCommand({ bucketName, forceDelete: forceDelete || undefined }));
 }
 
+/**
+ * UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list.
+ * The switch for public objects means something only in a private bucket, so the two access rules
+ * are one setting: `loaded` has to match both.
+ */
 export async function updateBucket(
   context: LightsailContext,
   bucketName: string,
-  changes: UpdateBucketInput,
+  { loaded, ...changes }: UpdateBucketInput,
 ): Promise<void> {
+  const current = loaded && (await getBucket(context, bucketName));
+  if (current && changes.accessRules) {
+    assertLoadedState(`The access of ${bucketName}`, loaded.accessRules, current.accessRules);
+  }
+  const readonlyAccessAccounts =
+    current && changes.readonlyAccessAccounts && loaded.readonlyAccessAccounts
+      ? applyListEdit(
+          current.readonlyAccessAccounts,
+          loaded.readonlyAccessAccounts,
+          changes.readonlyAccessAccounts,
+        )
+      : changes.readonlyAccessAccounts;
   await context.lightsail().send(
     new UpdateBucketCommand({
       bucketName,
       accessRules: changes.accessRules,
       versioning: changes.versioning,
-      readonlyAccessAccounts: changes.readonlyAccessAccounts,
+      readonlyAccessAccounts,
     }),
   );
 }

@@ -18,12 +18,24 @@ import {
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
-import { countryName, FIREWALL_DESCRIPTION } from './firewall-model';
+import {
+  describeCountryProtection,
+  describeIpProtection,
+  FIREWALL_DESCRIPTION,
+} from './firewall-model';
+import {
+  describeOtherRules,
+  describeRemoval,
+  hasProtections,
+  withoutProtections,
+} from './firewall-warnings';
+import { FirewallWarnings } from './FirewallWarnings';
 import { useFirewall, useRemoveFirewall } from './hosting-queries';
-import type { Firewall, FirewallListAction } from './hosting-types';
+import type { Firewall } from './hosting-types';
 
 const ENABLED = 'Enabled';
 const NOT_ENABLED = 'Not enabled';
+const NO_RULES = 'None';
 
 const WAF_STATUSES: Readonly<Record<string, { status: StatusLabelStatus; label: string }>> = {
   ASSOCIATION_SUCCESS: { status: 'success', label: ENABLED },
@@ -34,10 +46,6 @@ const WAF_STATUSES: Readonly<Record<string, { status: StatusLabelStatus; label: 
 
 function wafStatus(firewall: Firewall): { status: StatusLabelStatus; label: string } {
   return WAF_STATUSES[firewall.wafStatus ?? ''] ?? { status: 'success', label: ENABLED };
-}
-
-function actionLabel(action: FirewallListAction): string {
-  return action === 'ALLOW' ? 'Allow' : 'Block';
 }
 
 function onOff(enabled: boolean): string {
@@ -80,6 +88,9 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
   const [isRemoving, setIsRemoving] = useState(false);
   const { webAcl, settings } = firewall;
   const status = webAcl ? wafStatus(firewall) : null;
+  const showsProtections = hasProtections(firewall);
+  const rules = showsProtections ? firewall.rules : withoutProtections(firewall.rules);
+  const otherRules = describeOtherRules(rules);
 
   return (
     <Card variation="elevated" as="section" aria-label="Firewall protections">
@@ -119,39 +130,49 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
               {webAcl.name}
               {!webAcl.managedByPlayground && ' (existing WAF configuration)'}
             </CardField>
-            <CardField label="Amplify-recommended Firewall protection">
-              {onOff(settings.amplifyRecommended)}
-            </CardField>
-            <CardField label="Restrict access to amplifyapp.com">
-              {onOff(settings.restrictDefaultDomain)}
-            </CardField>
-            <CardField label="IP address protection">
-              {settings.ipProtection
-                ? `${ENABLED} - ${actionLabel(settings.ipProtection.action)} ` +
-                  settings.ipProtection.addresses.join(', ')
-                : NOT_ENABLED}
-            </CardField>
-            <CardField label="Country protection">
-              {settings.countryProtection
-                ? `${ENABLED} - ${actionLabel(settings.countryProtection.action)} ` +
-                  settings.countryProtection.countryCodes.map(countryName).join(', ')
-                : NOT_ENABLED}
-            </CardField>
+            {showsProtections ? (
+              <>
+                <CardField label="Amplify-recommended Firewall protection">
+                  {onOff(settings.amplifyRecommended)}
+                </CardField>
+                <CardField label="Restrict access to amplifyapp.com">
+                  {onOff(settings.restrictDefaultDomain)}
+                </CardField>
+                <CardField label="IP address protection">
+                  {describeIpProtection(settings)}
+                </CardField>
+                <CardField label="Country protection">
+                  {describeCountryProtection(settings)}
+                </CardField>
+                {otherRules && (
+                  <CardField label="Other rules of the web ACL">{otherRules}</CardField>
+                )}
+              </>
+            ) : (
+              <CardField label="Rules of the web ACL">{otherRules ?? NO_RULES}</CardField>
+            )}
           </div>
         )}
+        <FirewallWarnings rules={rules} />
       </div>
-      <RemoveFirewallDialog appId={appId} open={isRemoving} onClose={() => setIsRemoving(false)} />
+      <RemoveFirewallDialog
+        appId={appId}
+        description={describeRemoval(firewall)}
+        open={isRemoving}
+        onClose={() => setIsRemoving(false)}
+      />
     </Card>
   );
 }
 
 interface RemoveFirewallDialogProps {
   appId: string;
+  description: string;
   open: boolean;
   onClose: () => void;
 }
 
-function RemoveFirewallDialog({ appId, open, onClose }: RemoveFirewallDialogProps) {
+function RemoveFirewallDialog({ appId, description, open, onClose }: RemoveFirewallDialogProps) {
   const toast = useAmplifyToast();
   const remove = useRemoveFirewall(appId);
 
@@ -186,10 +207,7 @@ function RemoveFirewallDialog({ appId, open, onClose }: RemoveFirewallDialogProp
       }
     >
       <div className="pg-amh-stack pg-amh-stack--medium">
-        <Text>
-          The app stops using its web ACL. A web ACL that Playground created for the app is deleted
-          with its IP sets.
-        </Text>
+        <Text>{description}</Text>
         {remove.isError && (
           <Alert variation="error" heading="Failed to remove the firewall">
             {remove.error.message}

@@ -7,12 +7,15 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../../components/EmptyState';
 import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { reapplyFields } from '../../../../utils/edited-form';
 import { InstanceSelect } from '../../components/InstanceSelect';
+import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useSetResourceAccess, useUpdateBucket } from '../storage-queries';
 import type { BucketAccessRules, BucketResourceAccess, BucketSummary } from '../storage-types';
@@ -23,27 +26,45 @@ const MAX_READONLY_ACCOUNTS = 10;
 // The emulator grants bucket access only to an instance that is running or stopped
 const ACCESS_STATES = new Set(['running', 'stopped']);
 
+/** The switch for single objects belongs to a private bucket, so both rules go together. */
+function reapplyAccessRules(
+  opened: BucketAccessRules,
+  current: BucketAccessRules,
+  reopened: BucketAccessRules,
+): BucketAccessRules {
+  return reapplyFields(opened, current, reopened, [['getObject', 'allowPublicOverrides']]);
+}
+
+function accessRulesText({ getObject, allowPublicOverrides }: BucketAccessRules): string {
+  if (getObject === 'public') return 'all objects are public (read-only)';
+  return allowPublicOverrides
+    ? 'all objects are private, and individual objects can be made public'
+    : 'all objects are private';
+}
+
 function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
-  const [draft, setDraft] = useState<BucketAccessRules>(bucket.accessRules);
+  const form = useStoredForm(bucket.accessRules, reapplyAccessRules);
+  const { values: draft, change, isChanged } = form;
   const updateBucket = useUpdateBucket();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const isChanged =
-    draft.getObject !== bucket.accessRules.getObject ||
-    draft.allowPublicOverrides !== bucket.accessRules.allowPublicOverrides;
-
-  // A refetch after the save shows the stored rules again
-  useEffect(() => {
-    setDraft(bucket.accessRules);
-  }, [bucket.accessRules]);
 
   function save(): void {
     updateBucket.mutate(
-      { name: bucket.name, changes: { accessRules: draft } },
       {
-        onSuccess: () =>
-          notify({ type: 'success', content: `Saved the access permissions of ${bucket.name}.` }),
-        onError: (error) => reportError(error, `Failed to save the access of ${bucket.name}`),
+        name: bucket.name,
+        changes: { accessRules: form.changes, loaded: { accessRules: form.opened } },
+      },
+      {
+        onSuccess: () => {
+          form.markSaved(draft);
+          notify({ type: 'success', content: `Saved the access permissions of ${bucket.name}.` });
+        },
+        onError: (error) => {
+          if (!form.reloadAfter(error)) {
+            reportError(error, `Failed to save the access of ${bucket.name}`);
+          }
+        },
       },
     );
   }
@@ -74,11 +95,12 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
           ariaLabel="Bucket access"
           value={draft.getObject}
           onChange={({ detail }) =>
-            setDraft({
-              getObject: detail.value === 'public' ? 'public' : 'private',
-              // Overrides only apply to a private bucket
-              allowPublicOverrides: detail.value === 'public' ? false : draft.allowPublicOverrides,
-            })
+            change(
+              detail.value === 'public'
+                ? // Overrides only apply to a private bucket
+                  { getObject: 'public', allowPublicOverrides: false }
+                : { getObject: 'private' },
+            )
           }
           items={[
             {
@@ -98,14 +120,17 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
           <FormField label="Individual object access">
             <Checkbox
               checked={draft.allowPublicOverrides}
-              onChange={({ detail }) =>
-                setDraft({ ...draft, allowPublicOverrides: detail.checked })
-              }
+              onChange={({ detail }) => change({ allowPublicOverrides: detail.checked })}
               description="Lets you make individual objects public (read-only) while the bucket stays private."
             >
               Allow individual objects to be made public
             </Checkbox>
           </FormField>
+        )}
+        {form.hasConflict && (
+          <ChangedElsewhereAlert setting="The bucket access">
+            {`Saving again replaces what is stored now: ${accessRulesText(bucket.accessRules)}.`}
+          </ChangedElsewhereAlert>
         )}
       </SpaceBetween>
     </Container>
@@ -246,7 +271,10 @@ function CrossAccountSection({ bucket }: { bucket: BucketSummary }) {
 
   function save(readonlyAccessAccounts: string[], message: string, onDone: () => void): void {
     updateBucket.mutate(
-      { name: bucket.name, changes: { readonlyAccessAccounts } },
+      {
+        name: bucket.name,
+        changes: { readonlyAccessAccounts, loaded: { readonlyAccessAccounts: accounts } },
+      },
       {
         onSuccess: () => {
           notify({ type: 'success', content: message });

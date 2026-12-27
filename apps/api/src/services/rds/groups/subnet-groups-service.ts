@@ -6,6 +6,7 @@ import {
   ModifyDBSubnetGroupCommand,
   paginateDescribeDBSubnetGroups,
 } from '@aws-sdk/client-rds';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import type { RdsContext } from '../rds-context.js';
 import type { SubnetDto } from '../shared/rds-dtos.js';
 import { GROUPS_MAX_RECORDS, notFound } from './groups-common.js';
@@ -92,16 +93,40 @@ export async function createSubnetGroup(
   return toSubnetGroupDto(result.DBSubnetGroup ?? {});
 }
 
-/** Replaces the description and the whole subnet list; the name and VPC cannot change. */
+async function mergeSubnetGroupEdit(
+  context: RdsContext,
+  name: string,
+  edited: Omit<SubnetGroupInput, 'name'>,
+  loaded: Omit<SubnetGroupInput, 'name'>,
+): Promise<Omit<SubnetGroupInput, 'name'>> {
+  const { description, subnets } = await getSubnetGroup(context, name);
+  const current = { description, subnetIds: subnets.map((subnet) => subnet.id) };
+  return mergeEdit(
+    'The subnet group',
+    { current, edited, loaded },
+    { lists: { subnetIds: { fewest: 1 } } },
+  );
+}
+
+export interface ModifySubnetGroupInput extends SubnetGroupInput {
+  /** What the form was opened with: only the difference is saved. */
+  loaded?: Omit<SubnetGroupInput, 'name'>;
+}
+
+/**
+ * RDS replaces the description and the whole subnet list, so the user's change goes on top of the
+ * current ones; the name and VPC cannot change.
+ */
 export async function modifySubnetGroup(
   context: RdsContext,
-  input: SubnetGroupInput,
+  { name, loaded, ...edited }: ModifySubnetGroupInput,
 ): Promise<SubnetGroupDto> {
+  const settings = loaded ? await mergeSubnetGroupEdit(context, name, edited, loaded) : edited;
   const result = await context.rds().send(
     new ModifyDBSubnetGroupCommand({
-      DBSubnetGroupName: input.name,
-      DBSubnetGroupDescription: input.description,
-      SubnetIds: input.subnetIds,
+      DBSubnetGroupName: name,
+      DBSubnetGroupDescription: settings.description,
+      SubnetIds: settings.subnetIds,
     }),
   );
   return toSubnetGroupDto(result.DBSubnetGroup ?? {});

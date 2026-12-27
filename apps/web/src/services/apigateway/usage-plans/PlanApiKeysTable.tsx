@@ -12,7 +12,7 @@ import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { useApiKeys } from '../api-keys/api-keys-queries';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useAddUsagePlanKey, useRemoveUsagePlanKey, useUsagePlanKeys } from './usage-plans-queries';
 import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
 

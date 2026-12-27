@@ -17,7 +17,7 @@ import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { changedFields } from '../../../utils/changed-fields';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   DEFAULT_MODEL_SCHEMA,
   formatSchema,

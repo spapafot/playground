@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -116,11 +117,6 @@ async function warmUp(page) {
   }
 }
 
-async function expectTitle(page, prefix) {
-  const title = await page.title();
-  if (!title.startsWith(prefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 function mainArea(page) {
   return page.getByRole('main');
 }
@@ -176,7 +172,7 @@ async function modelCatalog(page) {
 async function modelDetails(page) {
   log('Model details');
   await page.getByRole('heading', { level: 1, name: MODEL_NAME }).waitFor();
-  await expectTitle(page, `${MODEL_ID} | Model Catalog`);
+  await expectTitle(page, `${MODEL_NAME} | Model Catalog`);
   await page.getByText('Lifecycle status').waitFor();
   await page.getByRole('heading', { name: /Cross-region inference/ }).waitFor();
   await screenshot(page, 'model-details');

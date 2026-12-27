@@ -2,10 +2,13 @@ import {
   CreateSecretCommand,
   DeleteSecretCommand,
   DescribeSecretCommand,
+  GetResourcePolicyCommand,
   GetSecretValueCommand,
   ListSecretVersionIdsCommand,
   ListSecretsCommand,
   MalformedPolicyDocumentException,
+  PutResourcePolicyCommand,
+  PutSecretValueCommand,
   RotateSecretCommand,
   SecretsManagerClient,
   TagResourceCommand,
@@ -17,7 +20,6 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   createSecretsManagerService,
-  diffTags,
   toSecretDetail,
   toSecretSummary,
 } from './secretsmanager-service.js';
@@ -98,19 +100,6 @@ describe('toSecretDetail', () => {
       },
     ]);
     expect(detail.versionStages).toEqual({ v1: ['AWSCURRENT'] });
-  });
-});
-
-describe('diffTags', () => {
-  it('should keep reserved aws: tags and diff only the user tags', () => {
-    // Act
-    const diff = diffTags(
-      { 'aws:secretsmanager:owningService': 'rds', team: 'a', old: 'x' },
-      { team: 'b', added: 'y' },
-    );
-
-    // Assert
-    expect(diff).toEqual({ removedKeys: ['old'], changedTags: { team: 'b', added: 'y' } });
   });
 });
 
@@ -320,7 +309,7 @@ describe('createSecretsManagerService', () => {
     smMock.on(TagResourceCommand).resolves({});
 
     // Act
-    await service.setTags('app/db', { same: 's', added: '2' });
+    await service.setTags('app/db', { tags: { same: 's', added: '2' } });
 
     // Assert
     expect(smMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
@@ -338,10 +327,161 @@ describe('createSecretsManagerService', () => {
     smMock.on(DescribeSecretCommand).resolves({ Tags: [{ Key: 'same', Value: 's' }] });
 
     // Act
-    await service.setTags('app/db', { same: 's' });
+    await service.setTags('app/db', { tags: { same: 's' } });
 
     // Assert
     expect(smMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
     expect(smMock.commandCalls(TagResourceCommand)).toHaveLength(0);
+  });
+
+  it('should give removed tags back when the changed ones are refused', async () => {
+    // Arrange
+    smMock.on(DescribeSecretCommand).resolves({ Tags: [{ Key: 'old', Value: '1' }] });
+    smMock.on(UntagResourceCommand).resolves({});
+    smMock.on(TagResourceCommand).rejectsOnce(new Error('Refused.')).resolves({});
+
+    // Act
+    const save = service.setTags('app/db', { tags: { added: '2' }, loaded: { old: '1' } });
+
+    // Assert
+    await expect(save).rejects.toThrow('Refused.');
+    expect(smMock.commandCalls(TagResourceCommand)[1]?.args[0].input.Tags).toEqual([
+      { Key: 'old', Value: '1' },
+    ]);
+  });
+
+  describe('with the state that the form was opened with', () => {
+    const CHANGED = { name: 'ChangedSinceOpened' };
+
+    it('should store a value only while the version it was made from is current', async () => {
+      // Arrange
+      smMock.on(PutSecretValueCommand).resolves({});
+      smMock.on(DescribeSecretCommand).resolves({
+        VersionIdsToStages: { v1: ['AWSPREVIOUS'], v2: ['AWSCURRENT'], v3: ['AWSPENDING'] },
+      });
+
+      // Act
+      const outdated = service.putSecretValue('app/db', {
+        secretString: 'typed',
+        loaded: { versionId: 'v1' },
+      });
+
+      // Assert
+      await expect(outdated).rejects.toMatchObject(CHANGED);
+      expect(smMock.commandCalls(PutSecretValueCommand)).toHaveLength(0);
+
+      // Act
+      await service.putSecretValue('app/db', {
+        secretString: 'typed',
+        loaded: { versionId: 'v2' },
+      });
+
+      // Assert
+      expect(smMock.commandCalls(PutSecretValueCommand)).toHaveLength(1);
+    });
+
+    it('should replace only the policy that the editor was opened with', async () => {
+      // Arrange
+      smMock.on(PutResourcePolicyCommand).resolves({});
+      smMock.on(GetResourcePolicyCommand).resolves({ ResourcePolicy: '{"Statement": [1]}' });
+
+      // Act
+      const outdated = service.putPolicy('app/db', { policy: '{"Statement":[2]}', loaded: null });
+
+      // Assert
+      await expect(outdated).rejects.toMatchObject(CHANGED);
+      expect(smMock.commandCalls(PutResourcePolicyCommand)).toHaveLength(0);
+
+      // Act
+      await service.putPolicy('app/db', {
+        policy: '{"Statement":[2]}',
+        loaded: '{"Statement":[1]}',
+      });
+
+      // Assert
+      expect(smMock.commandCalls(PutResourcePolicyCommand)).toHaveLength(1);
+    });
+
+    it('should set a new function without comparing or sending the rules', async () => {
+      // Arrange
+      const lambdaArn = 'arn:aws:lambda:us-east-1:000000000000:function:other';
+      smMock.on(RotateSecretCommand).resolves({});
+      smMock.on(DescribeSecretCommand).resolves({
+        RotationEnabled: true,
+        RotationRules: { ScheduleExpression: 'rate(5 days)' },
+      });
+
+      // Act
+      await service.configureRotation('app/db', {
+        lambdaArn,
+        rotateImmediately: false,
+        loaded: {
+          enabled: true,
+          automaticallyAfterDays: 30,
+          scheduleExpression: null,
+          duration: null,
+        },
+      });
+
+      // Assert
+      expect(smMock.commandCalls(RotateSecretCommand)[0]?.args[0].input).toEqual({
+        SecretId: 'app/db',
+        RotationLambdaARN: lambdaArn,
+        RotateImmediately: false,
+      });
+    });
+
+    it('should refuse a new function when somebody set another one', async () => {
+      // Arrange
+      smMock.on(DescribeSecretCommand).resolves({
+        RotationEnabled: true,
+        RotationLambdaARN: 'arn:aws:lambda:us-east-1:000000000000:function:elsewhere',
+      });
+
+      // Act
+      const save = service.configureRotation('app/db', {
+        lambdaArn: 'arn:aws:lambda:us-east-1:000000000000:function:mine',
+        rotateImmediately: false,
+        loaded: {
+          enabled: true,
+          lambdaArn: 'arn:aws:lambda:us-east-1:000000000000:function:first',
+          automaticallyAfterDays: null,
+          scheduleExpression: null,
+          duration: null,
+        },
+      });
+
+      // Assert
+      await expect(save).rejects.toMatchObject(CHANGED);
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      [
+        'the window',
+        { RotationEnabled: true, RotationRules: { AutomaticallyAfterDays: 30, Duration: '5h' } },
+      ],
+      ['the schedule', { RotationEnabled: true, RotationRules: { AutomaticallyAfterDays: 7 } }],
+      ['the switch', { RotationEnabled: false, RotationRules: { AutomaticallyAfterDays: 30 } }],
+    ])('should refuse new rotation rules when %s changed elsewhere', async (_part, secret) => {
+      // Arrange
+      smMock.on(DescribeSecretCommand).resolves(secret);
+
+      // Act
+      const save = service.configureRotation('app/db', {
+        rules: { automaticallyAfterDays: 60 },
+        rotateImmediately: false,
+        loaded: {
+          enabled: true,
+          automaticallyAfterDays: 30,
+          scheduleExpression: null,
+          duration: null,
+        },
+      });
+
+      // Assert
+      await expect(save).rejects.toMatchObject(CHANGED);
+      expect(smMock.commandCalls(RotateSecretCommand)).toHaveLength(0);
+    });
   });
 });

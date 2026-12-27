@@ -48,9 +48,11 @@ export interface CreateBucketInput {
 }
 
 export interface UpdateBucketInput {
-  accessRules?: BucketAccessRules;
+  accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
   readonlyAccessAccounts?: string[];
+  /** What the page showed. */
+  loaded?: Partial<Pick<BucketSummary, 'accessRules' | 'readonlyAccessAccounts'>>;
 }
 
 export interface BucketAccessKey {

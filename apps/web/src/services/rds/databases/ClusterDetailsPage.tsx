@@ -8,6 +8,10 @@ import { isNotFound } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { RdsTags } from '../components/RdsTags';
+import { isIntegrationSource } from '../connections/connections-format';
+import { IntegrationsTable } from '../connections/zero-etl/IntegrationsTable';
+import { RecommendationsTable } from '../operations/RecommendationsTable';
 import { rdsPaths } from '../rds-paths';
 import { useDbCluster, useDbInstances } from '../rds-queries';
 import type { DbCluster, DbInstance } from '../rds-types';
@@ -15,7 +19,6 @@ import { ClusterConnectivityTab } from './details/ClusterConnectivityTab';
 import { ClusterConfigurationTab } from './details/ConfigurationTab';
 import { DatabasePageHeader } from './details/DatabasePageHeader';
 import { ClusterSummary } from './details/DatabaseSummary';
-import { DatabaseTagsTab } from './details/DatabaseTagsTab';
 import {
   type DatabaseTabId,
   databaseTab,
@@ -38,7 +41,8 @@ function ClusterDetails({ cluster }: { cluster: DbCluster }) {
   const [searchParams] = useSearchParams();
   const { data: instances } = useDbInstances();
   const members = clusterMembers(cluster, instances ?? []);
-  const activeTab = readDatabaseTab(searchParams);
+  const hasZeroEtl = isIntegrationSource(cluster);
+  const activeTab = readDatabaseTab(searchParams, { hasZeroEtl });
 
   return (
     <ContentLayout header={<DatabasePageHeader target={{ kind: 'cluster', cluster }} />}>
@@ -60,9 +64,20 @@ function ClusterDetails({ cluster }: { cluster: DbCluster }) {
             databaseTab('logs', <EventsTable kind="cluster" id={cluster.id} />),
             databaseTab('configuration', <ClusterConfigurationTab cluster={cluster} />),
             databaseTab('maintenance', <ClusterMaintenanceBackupsTab cluster={cluster} />),
+            ...(hasZeroEtl
+              ? [databaseTab('zero-etl', <IntegrationsTable sourceArn={cluster.arn} />)]
+              : []),
             databaseTab(
               'tags',
-              <DatabaseTagsTab resourceArn={cluster.arn} databaseId={cluster.id} />,
+              <RdsTags
+                resourceArn={cluster.arn}
+                resourceName={cluster.id}
+                emptyDescription="This database has no tags."
+              />,
+            ),
+            databaseTab(
+              'recommendations',
+              <RecommendationsTable resource={{ kind: 'cluster', id: cluster.id }} />,
             ),
           ]}
         />

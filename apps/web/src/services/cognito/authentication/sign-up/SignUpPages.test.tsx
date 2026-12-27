@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
+import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
 import type { SchemaAttribute } from '../../cognito-types';
 import {
   authenticationApiUrls,
@@ -45,7 +45,7 @@ describe('SignUpPage', () => {
     renderApp(SIGN_UP_PATH);
 
     expect(await screen.findByText('Send email message, verify email address')).toBeVisible();
-    expect(document.title).toBe(`Sign-up | ${TEST_POOL_ID} | Cognito | us-east-1`);
+    expect(document.title).toBe('Sign-up | lc-cog-test-pool | Cognito | us-east-1');
     const verification = within(container('Attribute verification and user account confirmation'));
     expect(verification.getByText('Yes')).toBeVisible();
     expect(verification.getByText('Disabled')).toBeVisible();

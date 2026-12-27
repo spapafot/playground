@@ -163,6 +163,142 @@ describe('Amplify custom domain routes', () => {
     });
   });
 
+  it('should delete the new domain when its root redirect cannot be saved', async () => {
+    // Arrange
+    givenRules([]);
+    amplifyMock.on(CreateDomainAssociationCommand).resolves({
+      domainAssociation: failedDomain as never,
+    });
+    amplifyMock.on(UpdateAppCommand).rejects(new Error('Too many custom rules'));
+    amplifyMock.on(DeleteDomainAssociationCommand).resolves({});
+
+    // Act
+    const { status } = await call('/domains', 'POST', {
+      domainName: DOMAIN,
+      subDomains: [{ prefix: 'www', branchName: 'main' }],
+      redirectRootToWww: true,
+    });
+
+    // Assert
+    expect(status).toBe(500);
+    expect(amplifyMock.commandCalls(DeleteDomainAssociationCommand)[0]?.args[0].input).toEqual({
+      appId: APP_ID,
+      domainName: DOMAIN,
+    });
+  });
+
+  it('should apply only the changed sub-domains to the current ones', async () => {
+    // Arrange: "api" was added elsewhere, on a branch that is gone by now
+    const setting = (prefix: string, branchName: string) => ({
+      subDomainSetting: { prefix, branchName },
+    });
+    givenRules([]);
+    amplifyMock.on(GetDomainAssociationCommand).resolves({
+      domainAssociation: {
+        ...failedDomain,
+        subDomains: [setting('www', 'main'), setting('old', 'main'), setting('api', 'gone')],
+      } as never,
+    });
+    amplifyMock.on(UpdateDomainAssociationCommand).resolves({});
+
+    // Act
+    const { status } = await call(`/domains/${DOMAIN}`, 'PUT', {
+      subDomains: [
+        { prefix: 'www', branchName: 'main' },
+        { prefix: 'new', branchName: 'main' },
+      ],
+      loaded: {
+        subDomains: [
+          { prefix: 'www', branchName: 'main' },
+          { prefix: 'old', branchName: 'main' },
+        ],
+      },
+    });
+
+    // Assert
+    expect(status).toBe(200);
+    expect(amplifyMock.commandCalls(UpdateDomainAssociationCommand)[0]?.args[0].input).toEqual({
+      appId: APP_ID,
+      domainName: DOMAIN,
+      subDomainSettings: [
+        { prefix: 'www', branchName: 'main' },
+        { prefix: 'api', branchName: 'gone' },
+        { prefix: 'new', branchName: 'main' },
+      ],
+    });
+  });
+
+  it.each([
+    {
+      name: 'another branch for a sub-domain that was removed elsewhere',
+      stored: [{ prefix: 'blog', branchName: 'main' }],
+      subDomains: [
+        { prefix: 'www', branchName: 'dev' },
+        { prefix: 'blog', branchName: 'main' },
+      ],
+    },
+    {
+      name: 'the removal of a sub-domain that got another branch elsewhere',
+      stored: [
+        { prefix: 'www', branchName: 'dev' },
+        { prefix: 'blog', branchName: 'main' },
+      ],
+      subDomains: [{ prefix: 'blog', branchName: 'main' }],
+    },
+  ])('should refuse $name', async ({ stored, subDomains }) => {
+    // Arrange
+    givenRules([]);
+    amplifyMock.on(ListBranchesCommand).resolves({
+      branches: [{ branchName: 'main' }, { branchName: 'dev' }] as never,
+    });
+    amplifyMock.on(GetDomainAssociationCommand).resolves({
+      domainAssociation: {
+        ...failedDomain,
+        subDomains: stored.map((subDomainSetting) => ({ subDomainSetting })),
+      } as never,
+    });
+
+    // Act
+    const { status } = await call(`/domains/${DOMAIN}`, 'PUT', {
+      subDomains,
+      loaded: {
+        subDomains: [
+          { prefix: 'www', branchName: 'main' },
+          { prefix: 'blog', branchName: 'main' },
+        ],
+      },
+    });
+
+    // Assert
+    expect(status).toBe(409);
+    expect(amplifyMock.commandCalls(UpdateDomainAssociationCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a sub-domain that got another branch here and elsewhere', async () => {
+    // Arrange
+    givenRules([]);
+    amplifyMock.on(ListBranchesCommand).resolves({
+      branches: [{ branchName: 'main' }, { branchName: 'dev' }] as never,
+    });
+    amplifyMock.on(GetDomainAssociationCommand).resolves({
+      domainAssociation: {
+        ...failedDomain,
+        subDomains: [{ subDomainSetting: { prefix: 'www', branchName: 'main' } }],
+      } as never,
+    });
+
+    // Act
+    const { status, body } = await call(`/domains/${DOMAIN}`, 'PUT', {
+      subDomains: [{ prefix: 'www', branchName: 'dev' }],
+      loaded: { subDomains: [{ prefix: 'www', branchName: 'before' }] },
+    });
+
+    // Assert
+    expect(status).toBe(409);
+    expect(body?.error?.code).toBe('ChangedSinceOpened');
+    expect(amplifyMock.commandCalls(UpdateDomainAssociationCommand)).toHaveLength(0);
+  });
+
   it('should refuse a sub-domain for a branch that does not exist', async () => {
     const { status, body } = await call('/domains', 'POST', {
       domainName: DOMAIN,

@@ -36,6 +36,7 @@ export function createApp(config: AppConfig) {
           ...base,
           status: 'connected' as const,
           accountId: identity.Account ?? null,
+          userArn: identity.Arn ?? null,
           error: null,
         });
       } catch (error) {
@@ -43,6 +44,7 @@ export function createApp(config: AppConfig) {
           ...base,
           status: 'disconnected' as const,
           accountId: null,
+          userArn: null,
           error: toApiError(error).message,
         });
       }

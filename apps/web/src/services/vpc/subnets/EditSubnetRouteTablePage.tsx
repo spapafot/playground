@@ -15,7 +15,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { RouteTarget } from '../route-tables/route-display';
 import { useRouteTables } from '../route-tables/route-tables-queries';

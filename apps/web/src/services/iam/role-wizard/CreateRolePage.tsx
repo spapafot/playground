@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { iamPaths, SERVICE_SEARCH_PARAM } from '../iam-paths';
 import { useCreateRole } from '../iam-queries';
 import {

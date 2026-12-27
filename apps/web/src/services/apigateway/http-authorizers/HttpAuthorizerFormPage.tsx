@@ -26,7 +26,7 @@ import { DEFAULT_REGION } from '../../../config';
 import { apigatewayPaths } from '../apigateway-paths';
 import { errorsOfEdits } from '../edit-errors';
 import { useUserPoolOptions } from '../rest-authorizers/user-pool-options';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   buildHttpAuthorizerInput,
   createDefaultHttpAuthorizerValues,

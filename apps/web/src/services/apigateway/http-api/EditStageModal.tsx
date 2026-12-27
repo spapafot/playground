@@ -6,7 +6,7 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useUpdateHttpStage } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 interface EditStageModalProps {
   apiId: string;

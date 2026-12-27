@@ -1,8 +1,15 @@
-import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { catalogRoutes, testDisk } from '../../lightsail-test-data';
 import {
   defaultFirewall,
@@ -68,6 +75,16 @@ function pageRoutes(
     '/api/lightsail/instance-snapshots': { body: { instanceSnapshots: [] } },
     ...extra,
   };
+}
+
+/** Opens "Edit rule" for a row of the IPv4 firewall, which comes before the IPv6 one. */
+async function openIpv4Rule(user: UserEvent, label: string): Promise<HTMLElement> {
+  const table = await screen.findByRole('table', { name: 'IPv4 firewall' });
+  await user.click(await within(table).findByRole('radio', { name: `Select ${label}` }));
+  const [editButton] = screen.getAllByRole('button', { name: 'Edit' });
+  if (!editButton) throw new Error('No Edit button');
+  await user.click(editButton);
+  return screen.findByRole('dialog', { name: 'Edit rule' });
 }
 
 describe('InstancePage', () => {
@@ -214,8 +231,159 @@ describe('InstancePage', () => {
               cidrListAliases: [],
             },
           ],
+          loaded: defaultFirewall,
         },
       ]);
+    });
+
+    it('should save from the rules that the dialog was opened with', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+      const [sshRule, httpRule] = defaultFirewall;
+      let ports = defaultFirewall;
+      const fetchMock = mockApi(
+        pageRoutes(undefined, {
+          [portsPath]: () => ({ body: { ports } }),
+          [`PUT ${portsPath}`]: () => {
+            // Somebody closes port 80 meanwhile, and the first save fails
+            const isFirst = ports.length === 2;
+            ports = sshRule ? [sshRule] : [];
+            return isFirst
+              ? { status: 400, body: errorBody('InvalidInputException', 'Not now') }
+              : { status: 204 };
+          },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      const dialog = await openIpv4Rule(user, 'SSH 22');
+      await user.click(within(dialog).getByRole('checkbox', { name: /Restrict to IP address/ }));
+      await user.type(
+        within(dialog).getByRole('textbox', { name: 'Source IP addresses' }),
+        '10.0.0.0/8',
+      );
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await expectErrorInDialog('Edit rule', {
+        header: 'Failed to update the IPv4 firewall',
+        message: 'Not now',
+      });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(await screen.findByText(`Saved the IPv4 firewall of ${INSTANCE_NAME}.`)).toBeVisible();
+      const save = {
+        ports: [{ ...sshRule, cidrs: ['10.0.0.0/8'] }, httpRule],
+        loaded: defaultFirewall,
+      };
+      expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([save, save]);
+    });
+
+    it.each([
+      {
+        change: 'closed the port',
+        stored: [],
+        alert: /The rule was deleted\. Saving again adds it as you see it here\./,
+      },
+      {
+        change: 'opened the port to another address',
+        stored: ['192.0.2.7/32'],
+        alert: /replaces the stored rule: SSH 22, open to 192\.0\.2\.7\/32\./,
+      },
+    ])(
+      'should save the rule as the dialog shows it when somebody $change',
+      async ({ stored, alert }) => {
+        // Arrange
+        const user = userEvent.setup();
+        const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+        const sshRule = {
+          protocol: 'tcp',
+          fromPort: 22,
+          toPort: 22,
+          cidrs: ['10.0.0.0/8'],
+          ipv6Cidrs: [],
+          cidrListAliases: [],
+        };
+        const changedRules = stored.length > 0 ? [{ ...sshRule, cidrs: stored }] : [];
+        const fetchMock = mockApi(
+          pageRoutes(
+            undefined,
+            changedElsewhere({
+              read: portsPath,
+              save: `PUT ${portsPath}`,
+              before: { ports: [sshRule] },
+              after: { ports: changedRules },
+            }),
+          ),
+        );
+        renderApp(`${PAGE_PATH}?tab=networking`);
+        const dialog = await openIpv4Rule(user, 'SSH 22');
+        const sources = within(dialog).getByRole('textbox', { name: 'Source IP addresses' });
+        await user.type(sources, ' 172.16.0.0/12');
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await within(dialog).findByText(alert);
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText(`Saved the IPv4 firewall of ${INSTANCE_NAME}.`);
+        const edited = { ...sshRule, cidrs: ['10.0.0.0/8', '172.16.0.0/12'] };
+        expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([
+          { ports: [edited], loaded: [sshRule] },
+          { ports: [edited], loaded: changedRules },
+        ]);
+      },
+    );
+
+    it('should keep an ICMP rule that has no preset when only its sources change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+      const icmpRule = {
+        protocol: 'icmp',
+        fromPort: 3,
+        toPort: 4,
+        cidrs: ['10.0.0.0/8'],
+        ipv6Cidrs: [],
+        cidrListAliases: [],
+      };
+      const fetchMock = mockApi(
+        pageRoutes(undefined, {
+          [portsPath]: { body: { ports: [icmpRule] } },
+          [`PUT ${portsPath}`]: { status: 204 },
+        }),
+      );
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      const dialog = await openIpv4Rule(user, 'Custom Type 3, code 4');
+      expect(within(dialog).getByText('ICMP: Type 3, code 4')).toBeVisible();
+
+      // Act
+      await user.click(within(dialog).getByRole('checkbox', { name: /Restrict to IP address/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(await screen.findByText(`Saved the IPv4 firewall of ${INSTANCE_NAME}.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([
+        { ports: [{ ...icmpRule, cidrs: ['0.0.0.0/0'] }], loaded: [icmpRule] },
+      ]);
+    });
+
+    it('should close the rule without a request when nothing changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+      const fetchMock = mockApi(pageRoutes());
+      renderApp(`${PAGE_PATH}?tab=networking`);
+      const dialog = await openIpv4Rule(user, 'HTTP 80');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit rule' })).toBeNull());
+      expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([]);
     });
   });
 

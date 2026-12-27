@@ -31,6 +31,7 @@ export const connectedHealth: Health = {
   region: 'us-east-1',
   caFile: 'C:/My Files/emulator/9297/ca.pem',
   accountId: '000000000000',
+  userArn: 'arn:aws:iam::000000000000:user/emulator',
   error: null,
 };
 
@@ -40,6 +41,7 @@ export const disconnectedHealth: Health = {
   region: 'us-east-1',
   caFile: 'C:/My Files/emulator/9297/ca.pem',
   accountId: null,
+  userArn: null,
   error: 'connect ECONNREFUSED 127.0.0.1:9297',
 };
 

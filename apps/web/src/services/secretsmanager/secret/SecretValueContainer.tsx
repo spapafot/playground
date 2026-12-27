@@ -13,7 +13,7 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../config';
 import { formatJsonForDisplay, parseKeyValueRows } from '../secret-value';
 import { useRetrieveSecretValue } from '../secretsmanager-queries';
-import type { SecretValue } from '../secretsmanager-types';
+import type { SecretDetail, SecretValue } from '../secretsmanager-types';
 import { EditSecretValueModal } from './EditSecretValueModal';
 import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
 
@@ -63,7 +63,7 @@ function SecretValueView({ value }: { value: SecretValue }) {
 }
 
 interface SecretValueContainerProps {
-  secretName: string;
+  secret: SecretDetail;
   restrictions: SecretRestrictions;
 }
 
@@ -71,8 +71,8 @@ interface SecretValueContainerProps {
  * "Secret value": nothing is read until "Retrieve secret value". The value lives only in this
  * component's mutation state, so it is never cached, and "Hide secret value" drops it.
  */
-export function SecretValueContainer({ secretName, restrictions }: SecretValueContainerProps) {
-  const retrieve = useRetrieveSecretValue(secretName);
+export function SecretValueContainer({ secret, restrictions }: SecretValueContainerProps) {
+  const retrieve = useRetrieveSecretValue(secret.name);
   const [isEditing, setIsEditing] = useState(false);
   const value = retrieve.data;
   const retrieveReason = restrictions.deletionReason;
@@ -129,10 +129,10 @@ export function SecretValueContainer({ secretName, restrictions }: SecretValueCo
       </Container>
       {isEditing && value && (
         <EditSecretValueModal
-          secretName={secretName}
-          secretString={value.secretString}
+          secret={secret}
+          value={value}
           onDismiss={() => setIsEditing(false)}
-          onSaved={() => {
+          onValueChanged={() => {
             setIsEditing(false);
             retrieve.mutate();
           }}

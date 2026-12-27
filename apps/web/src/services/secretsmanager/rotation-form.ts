@@ -1,4 +1,6 @@
 import { EMPTY_VALUE } from '../../config';
+import { changedFields } from '../../utils/changed-fields';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../utils/edited-form';
 import type { RotationInput, SecretRotation } from './secretsmanager-types';
 
 export type ScheduleMode = 'builder' | 'expression';
@@ -138,11 +140,91 @@ export function toRotationInput(draft: RotationDraft): RotationInput {
   };
 }
 
-/** The review's "Rotation schedule" value: "rate(4 hours), window 2 hours", or "-". */
-export function formatRotationDraftSchedule(draft: RotationDraft): string {
-  if (!draft.enabled) return EMPTY_VALUE;
+/** The fields that describe one schedule. */
+const SCHEDULE_FIELDS = ['mode', 'timeUnit', 'every', 'expression'] as const;
+
+/** The errors of what the user changed: the secret works with the rotation that it has. */
+export function validateRotationEdit(opened: RotationDraft, draft: RotationDraft): RotationErrors {
+  // Rotation needs a function, also when the user only turns it on
+  if (draft.enabled && !draft.lambdaArn) return validateRotationDraft(draft);
+  return errorsOfChanges(validateRotationDraft(draft), draft, opened, {
+    every: SCHEDULE_FIELDS,
+    expression: SCHEDULE_FIELDS,
+  });
+}
+
+/** The schedule and its window, which belong together: 5 hours do not fit "every 4 hours". */
+const RULES_FIELDS = [...SCHEDULE_FIELDS, 'windowHours'] as const;
+
+/** The new stored rotation with what the user changed between `opened` and `current`. */
+export function reapplyRotation(
+  opened: RotationDraft,
+  current: RotationDraft,
+  reopened: RotationDraft,
+): RotationDraft {
+  const hasEdits = Object.keys(changedFields(opened, current)).length > 0;
+  return {
+    ...reapplyFields(opened, current, reopened, [RULES_FIELDS]),
+    // Every other field takes effect only while rotation is on
+    ...(hasEdits && { enabled: current.enabled }),
+  };
+}
+
+/** What the fields say, for the alert that names the stored values which a save replaces. */
+export function describeRotation(draft: RotationDraft): FieldTexts {
+  return {
+    'Automatic rotation': draft.enabled ? 'on' : 'off',
+    'Rotation schedule': formatSchedule(draft),
+    'Lambda rotation function': draft.lambdaArn,
+  };
+}
+
+function storedSchedule(rotation: SecretRotation): RotationInput['rules'] | null {
+  if (rotation.scheduleExpression) return { scheduleExpression: rotation.scheduleExpression };
+  if (rotation.automaticallyAfterDays === null) return null;
+  return { automaticallyAfterDays: rotation.automaticallyAfterDays };
+}
+
+/**
+ * The RotateSecret input for an edited rotation that is on, or null when nothing was changed. The
+ * function and the rules are left out when they stay, unless the save turns rotation on: that is a
+ * decision on all that the form shows. An untouched schedule goes back as it is stored when only
+ * its window changed, as the rules are replaced together.
+ */
+export function toRotationChanges(
+  rotation: SecretRotation,
+  opened: RotationDraft,
+  draft: RotationDraft,
+): RotationInput | null {
+  if (Object.keys(changedFields(opened, draft)).length === 0) return null;
+  const input = toRotationInput(draft);
+  const isScheduleChanged = scheduleExpressionOf(opened) !== scheduleExpressionOf(draft);
+  const isWindowChanged = opened.windowHours !== draft.windowHours;
+  const isTurnedOn = !opened.enabled;
+  const stored = storedSchedule(rotation);
+  const { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration } = rotation;
+  return {
+    ...((draft.lambdaArn !== opened.lambdaArn || isTurnedOn) && { lambdaArn: draft.lambdaArn }),
+    ...((isScheduleChanged || isWindowChanged || isTurnedOn || !stored) && {
+      rules:
+        isScheduleChanged || !stored
+          ? input.rules
+          : { ...stored, ...(input.rules?.duration && { duration: input.rules.duration }) },
+    }),
+    rotateImmediately: draft.rotateImmediately,
+    loaded: { enabled, lambdaArn, automaticallyAfterDays, scheduleExpression, duration },
+  };
+}
+
+/** "rate(4 hours), window 2 hours" */
+function formatSchedule(draft: RotationDraft): string {
   const expression = scheduleExpressionOf(draft);
   if (draft.windowHours === '') return expression;
   const hours = Number(draft.windowHours);
   return `${expression}, window ${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** The review's "Rotation schedule" value: the schedule, or "-" while rotation is off. */
+export function formatRotationDraftSchedule(draft: RotationDraft): string {
+  return draft.enabled ? formatSchedule(draft) : EMPTY_VALUE;
 }

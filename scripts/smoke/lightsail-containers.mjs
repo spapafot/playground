@@ -192,7 +192,7 @@ async function changeCapacity(page) {
   await page.getByRole('radio', { name: /Small/ }).click();
   await setScale(page, 3);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expectFlash(page, `Changing the capacity of ${serviceName} to Small × 3 nodes.`);
+  await expectFlash(page, `Changing the capacity of ${serviceName}.`);
   await page.getByText('Small (1 GB RAM, 0.5 vCPUs) × 3 nodes').first().waitFor();
   await waitForState(page, 'Running');
   await screenshot(page, 'capacity-tab');

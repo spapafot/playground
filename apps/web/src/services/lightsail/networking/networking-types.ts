@@ -97,6 +97,8 @@ export interface LoadBalancerAttributesInput {
   cookieDurationSeconds?: number;
   httpsRedirectionEnabled?: boolean;
   tlsPolicyName?: string;
+  /** Session persistence as the form was opened with it. */
+  loaded?: LoadBalancerSummary['configurationOptions'];
 }
 
 export type CacheBehavior = 'cache' | 'dont-cache';
@@ -163,7 +165,7 @@ export interface OriginInput {
   protocolPolicy?: OriginProtocolPolicy;
 }
 
-/** The settings as the API takes them; every field is sent, because an update replaces them. */
+/** The settings as the API takes them. A create sends every field. */
 export interface CacheSettingsInput {
   defaultTTL: number;
   minimumTTL: number;
@@ -189,10 +191,19 @@ export interface CreateDistributionInput extends CachingInput {
   tags: LightsailTagInput[];
 }
 
+/** The stored caching settings that a save replaces as a whole. */
+export type StoredCaching = Pick<
+  DistributionSummary,
+  'defaultCacheBehavior' | 'cacheBehaviorSettings' | 'cacheBehaviors'
+>;
+
 export interface UpdateDistributionInput {
   origin?: OriginInput;
   defaultCacheBehavior?: { behavior: CacheBehavior };
-  cacheBehaviorSettings?: CacheSettingsInput;
+  /** Only the settings to change. */
+  cacheBehaviorSettings?: Partial<CacheSettingsInput>;
   cacheBehaviors?: CacheBehaviorPerPath[];
   isEnabled?: boolean;
+  /** What the form was opened with, for the parts that a save replaces as a whole. */
+  loaded?: Partial<StoredCaching & Pick<DistributionSummary, 'origin'>>;
 }

@@ -12,7 +12,7 @@ import {
 } from './container-services-service.js';
 import {
   createContainerServiceSchema,
-  deploymentInputSchema,
+  createDeploymentSchema,
   updateContainerServiceSchema,
 } from './containers-schemas.js';
 
@@ -48,7 +48,7 @@ export function createContainersRoutes(context: LightsailContext): Hono {
     )
     .post(
       '/container-services/:name/deployments',
-      validate('json', deploymentInputSchema),
+      validate('json', createDeploymentSchema),
       async (c) => {
         const containerService = await createDeployment(
           context,

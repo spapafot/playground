@@ -13,6 +13,7 @@ import type {
   ParameterGroup,
   ParameterGroupInput,
   SubnetGroup,
+  ModifySubnetGroupInput,
   SubnetGroupInput,
 } from './groups-types';
 
@@ -51,7 +52,11 @@ export function useCreateSubnetGroup(): UseMutationResult<SubnetGroup, ApiError,
   return useRdsMutation(groupsApi.createSubnetGroup, () => [groupsKeys.subnetGroups]);
 }
 
-export function useModifySubnetGroup(): UseMutationResult<SubnetGroup, ApiError, SubnetGroupInput> {
+export function useModifySubnetGroup(): UseMutationResult<
+  SubnetGroup,
+  ApiError,
+  ModifySubnetGroupInput
+> {
   return useRdsMutation(groupsApi.modifySubnetGroup, ({ name }) => [
     groupsKeys.subnetGroups,
     groupsKeys.subnetGroup(name),

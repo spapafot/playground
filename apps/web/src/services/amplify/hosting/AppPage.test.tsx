@@ -24,7 +24,9 @@ const PAGE_ROUTES: ApiRoutes = {
     body: { notifications: [{ branch: null, email: 'team@example.com', status: 'Confirmed' }] },
   },
   [appPath('/domains')]: { body: { domains: [] } },
-  [appPath('/custom-headers')]: { body: { customHeaders: 'customHeaders: []\n' } },
+  [appPath('/custom-headers')]: {
+    body: { customHeaders: 'customHeaders: []\n', isReadable: true },
+  },
   [appPath('/firewall')]: {
     body: {
       firewall: {

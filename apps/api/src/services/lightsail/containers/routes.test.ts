@@ -1,5 +1,6 @@
 import {
   CreateContainerServiceCommand,
+  CreateContainerServiceDeploymentCommand,
   DeleteContainerServiceCommand,
   GetContainerServicesCommand,
   LightsailClient,
@@ -214,6 +215,34 @@ describe('Lightsail container service routes', () => {
     expect(lightsailMock.commandCalls(DeleteContainerServiceCommand)[0]?.args[0].input).toEqual({
       serviceName: 'lc-x',
     });
+  });
+
+  it('should refuse a deployment that was built from an older version', async () => {
+    // Arrange
+    const path = '/container-services/lc-x/deployments';
+    lightsailMock.on(GetContainerServicesCommand).resolves({
+      containerServices: [
+        {
+          containerServiceName: 'lc-x',
+          currentDeployment: { version: 1 },
+          nextDeployment: { version: 2 },
+        },
+      ],
+    });
+    lightsailMock.on(CreateContainerServiceDeploymentCommand).resolves({});
+    const deployment = { containers: { web: NGINX } };
+
+    // Act
+    const stale = await callRoute(routes(), path, 'POST', { ...deployment, loadedVersion: 1 });
+    const first = await callRoute(routes(), path, 'POST', { ...deployment, loadedVersion: null });
+    const newest = await callRoute(routes(), path, 'POST', { ...deployment, loadedVersion: 2 });
+
+    // Assert
+    expect([stale.status, first.status, newest.status]).toEqual([409, 409, 201]);
+    expect(stale.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    const calls = lightsailMock.commandCalls(CreateContainerServiceDeploymentCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args[0].input).not.toHaveProperty('loadedVersion');
   });
 
   it('should refuse a deployment whose endpoint port is not open', async () => {

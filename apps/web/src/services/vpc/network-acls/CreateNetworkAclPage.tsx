@@ -10,7 +10,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
 import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { networkAclPaths, VPC_SEARCH_PARAMS } from '../vpc-paths';
 import { useCreateNetworkAcl } from './network-acls-queries';

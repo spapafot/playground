@@ -8,7 +8,7 @@ import type {
   CertificateAuthority,
   DashboardSummary,
   EventSubscription,
-  EventSubscriptionInput,
+  ModifyEventSubscriptionInput,
   NewEventSubscriptionInput,
   OperationsEvent,
   SnsTopic,
@@ -108,7 +108,7 @@ export function useCreateEventSubscription(): UseMutationResult<
 export function useModifyEventSubscription(): UseMutationResult<
   EventSubscription,
   ApiError,
-  { name: string; input: EventSubscriptionInput }
+  { name: string; input: ModifyEventSubscriptionInput }
 > {
   return useRdsMutation(
     ({ name, input }) => operationsApi.modifyEventSubscription(name, input),

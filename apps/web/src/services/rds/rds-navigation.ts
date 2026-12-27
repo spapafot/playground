@@ -8,8 +8,7 @@ function link(text: string, href: string): SideNavigationProps.Link {
 
 /**
  * The console's side navigation (docs/screens/rds.md "Side navigation") with only the items
- * Playground builds, in console order. Left out: Reserved instances and Capacity reservations
- * (every operation behind them is a stub) and Custom engine versions (the emulator cannot
+ * Playground builds, in console order. Left out: Custom engine versions (the emulator cannot
  * create one).
  */
 export function buildRdsNavItems(): SideNavigationProps.Item[] {
@@ -21,6 +20,8 @@ export function buildRdsNavItems(): SideNavigationProps.Item[] {
     link('Snapshots', rdsPaths.snapshots),
     link('Exports in Amazon S3', rdsPaths.exports),
     link('Automated backups', rdsPaths.automatedBackups),
+    link('Reserved instances', rdsPaths.reservedInstances),
+    link('Capacity reservations', rdsPaths.capacityReservations),
     link('Proxies', rdsPaths.proxies),
     link('Subnet groups', rdsPaths.subnetGroups),
     link('Parameter groups', rdsPaths.parameterGroups),

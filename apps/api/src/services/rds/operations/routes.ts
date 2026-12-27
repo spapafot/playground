@@ -56,6 +56,16 @@ const subscriptionSchema = z.object({
   enabled: z.boolean(),
 });
 
+const modifySubscriptionSchema = subscriptionSchema.partial().extend({
+  loaded: z
+    .object({
+      sourceType: z.string().nullable(),
+      sourceIds: z.array(z.string()),
+      eventCategories: z.array(z.string()),
+    })
+    .optional(),
+});
+
 const createSubscriptionSchema = subscriptionSchema.extend({
   name: z
     .string()
@@ -114,14 +124,17 @@ export const createOperationsRoutes: RdsAreaRoutes = (context) => {
     c.json({ subscription: await getEventSubscription(context, c.req.param('name')) }),
   );
 
-  routes.patch('/event-subscriptions/:name', validate('json', subscriptionSchema), async (c) =>
-    c.json({
-      subscription: await modifyEventSubscription(
-        context,
-        c.req.param('name'),
-        c.req.valid('json'),
-      ),
-    }),
+  routes.patch(
+    '/event-subscriptions/:name',
+    validate('json', modifySubscriptionSchema),
+    async (c) =>
+      c.json({
+        subscription: await modifyEventSubscription(
+          context,
+          c.req.param('name'),
+          c.req.valid('json'),
+        ),
+      }),
   );
 
   routes.delete('/event-subscriptions/:name', async (c) => {

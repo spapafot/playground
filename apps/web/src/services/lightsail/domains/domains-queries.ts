@@ -64,16 +64,17 @@ export function useCreateDomainEntry(
 }
 
 export interface UpdateDomainEntryVariables {
-  entryId: string;
   entry: DomainEntryInput;
+  /** The record that the form was opened with. */
+  loaded: DomainEntrySummary;
 }
 
 export function useUpdateDomainEntry(
   domainName: string,
 ): UseMutationResult<void, ApiError, UpdateDomainEntryVariables> {
   return useLightsailMutation(
-    ({ entryId, entry }: UpdateDomainEntryVariables) =>
-      domainsApi.updateEntry(domainName, entryId, entry),
+    ({ entry, loaded }: UpdateDomainEntryVariables) =>
+      domainsApi.updateEntry(domainName, entry, loaded),
     [lightsailQueryKeys.domains],
   );
 }

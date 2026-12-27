@@ -31,7 +31,7 @@ Built without a capture (from console conventions and the AWS documentation):
 | `/rds/proxies`                        | Proxies                      | `GET /proxies`, `DELETE /proxies/:name`                                                                                     |
 | `/rds/proxies/create`                 | Create proxy                 | `POST /proxies`, `GET /proxies/options/secrets`, `GET /proxies/options/service-roles`                                       |
 | `/rds/proxies/:name`                  | Proxy details                | `GET /proxies/:name`, `GET /proxies/:name/target-groups`, `GET /proxies/:name/targets`                                      |
-| `/rds/proxies/:name/edit`             | Modify proxy                 | `PATCH /proxies/:name`, `PATCH /proxies/:name/target-groups/default`                                                        |
+| `/rds/proxies/:name/edit`             | Modify proxy                 | `PATCH /proxies/:name`                                                                                                      |
 | `/rds/zero-etl`                       | Zero-ETL integrations        | `GET /integrations`, `DELETE /integrations/:name`                                                                           |
 | `/rds/zero-etl/create`                | Create zero-ETL integration  | `POST /integrations`                                                                                                        |
 | `/rds/zero-etl/:id`                   | Integration details          | `GET /integrations/:name`                                                                                                   |
@@ -110,7 +110,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
   - "Additional connectivity configuration" (expandable): "VPC security group", the EC2 `SecurityGroupMultiselect` of the VPC (optional; the emulator does not check the ids).
 - **Advanced configuration**: "Activate enhanced logging" checkbox, "Enhanced logging records the proxy's activity to help you debug connection issues." (`DebugLogging`).
 - **Tags** (shared `TagsEditor`).
-- Create sends CreateDBProxy (with the role, the secrets as `Auth` entries, subnets, groups, TLS, timeout, logging, tags), then ModifyDBProxyTargetGroup when the pool settings differ from the defaults, then RegisterDBProxyTargets with the database. A target that cannot be registered leaves the proxy in place; the error is shown.
+- Create sends CreateDBProxy (with the role, the secrets as `Auth` entries, subnets, groups, TLS, timeout, logging, tags), then ModifyDBProxyTargetGroup when the pool settings differ from the defaults, then RegisterDBProxyTargets with the database. When a step fails, the new proxy and the new role are deleted again and the error is shown; it also says what stays when a delete fails.
 
 ### Proxy details (built without a capture)
 
@@ -119,8 +119,16 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Target groups (1)": "Target group", "Status", "Connection pool maximum connections", "Maximum idle connections", "Connection borrow timeout", "Initialization query".
 - "Targets (`<n>`)": "Target", "Type" ("RDS instance", "Aurora cluster"), "Role" ("Read/write", "Read only"), "Endpoint", "Port", "State" ("Available", "Unavailable", "Registering"), "Reason", "Description". The page refreshes the targets while one is not available.
 - "Authentication (`<n>`)": "Secrets Manager secret", "Client authentication type", "IAM authentication".
-- "Tags": the shared `TagsTable`.
-- The "Endpoints" section (proxy endpoints) is left out: CreateDBProxyEndpoint and DescribeDBProxyEndpoints are stubs.
+- "Tags": the shared `RdsTags` with "Manage tags".
+- "Proxy endpoints (`<n>`)", above the target groups: single selection, "Proxy endpoint name" (link to the endpoint), "Status", "Target role" ("Read/write", "Read only"), "Default" ("Yes", "No"), "Endpoint" (copyable), "VPC"; actions refresh, "Edit", "Delete", "Create proxy endpoint". "Edit" and "Delete" are off for the default endpoint, which RDS makes with the proxy and which can be neither changed nor deleted.
+
+### Create proxy endpoint, proxy endpoint details (built without a capture, from the console's documentation)
+
+- **Create proxy endpoint**: "Proxy endpoint name" (1 to 63 characters, the rule of the proxy identifier), "Target role" ("Read/write", "Read only"), "Virtual Private Cloud (VPC)", "Subnets" and "VPC security group", which start with the network of the proxy. Another VPC preselects all its subnets and no group. "Read only" is off while every target is a DB instance: it has no reader. Footer "Cancel", "Create proxy endpoint".
+- The console's "Endpoint network type" is left out: the listener has an IPv4 address of the local machine only. Tags are left out too: the emulator takes them at creation and cannot list or change them.
+- **Details**: "Proxy endpoint configuration" with the name, status, proxy, endpoint, port, target role, default endpoint, VPC, subnets, security groups, ARN and creation time; "Actions" with "Edit" and "Delete".
+- **Edit proxy endpoint** (dialog): the name and the security groups, the two settings that ModifyDBProxyEndpoint takes. Only what changed is sent. RDS replaces the groups as a whole list, so the API adds and removes only what the user added and removed. The last group can be replaced but not taken away: "Choose at least one security group." RDS names the default group of the VPC only for a new endpoint.
+- **Delete** asks for "delete me", as for a proxy.
 
 ### Modify proxy (built without a capture)
 
@@ -128,7 +136,10 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Proxy configuration": "Proxy identifier" (ModifyDBProxy `NewDBProxyName`), "Idle client connection timeout".
 - "Target group configuration": the pool fields of Create (ModifyDBProxyTargetGroup).
 - "Authentication": "IAM role" (an existing role), "Secrets Manager secrets", "Client authentication type", "IAM authentication". The role must allow every chosen secret, or the targets turn `AUTH_FAILURE`: Playground does not change role policies on modify.
-- "Connectivity": "Require Transport Layer Security", "VPC security group".
+- It sends only the changed settings. RDS replaces the secrets and the security groups as whole lists, so the API adds and removes only what the user added and removed; a secret that stays keeps its description and its own authentication settings. The pool is saved first, under the current name, and is put back when the proxy cannot be modified.
+- The maximum connections and the maximum idle connections are one unit, as the idle ones are a part of all. When either changed since the form was opened, a save of one of them is refused (409). The form then shows "The proxy changed since you opened this page" with the stored settings that saving again replaces.
+- A secret, role or group that is not in the lists stays visible. A proxy without a role or a secret can still be modified.
+- "Connectivity": "Require Transport Layer Security", "VPC security group". The last group cannot be taken away, as on an endpoint; the closed section opens to show the error.
 - "Advanced configuration": "Activate enhanced logging".
 - Only changed values are sent.
 
@@ -182,7 +193,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 
 ### Modify zero-ETL integration (built without a capture)
 
-ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page.
+ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page. Only the changed settings are sent. The data filter is one text with all filters: when it changed since the form was opened, a save of another one is refused (409), and the form shows "The data filter changed since you opened this page" with the stored filter.
 
 ### Delete (convention)
 
@@ -190,15 +201,15 @@ ModifyIntegration works from 1.0.553: "Integration name", "Integration descripti
 
 ## Left out
 
-| Item                                                                                                                  | Why                                                                                                         |
-| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Proxy endpoints (the Endpoints section, "Create endpoint")                                                            | CreateDBProxyEndpoint, ModifyDBProxyEndpoint, DeleteDBProxyEndpoint and DescribeDBProxyEndpoints are stubs. |
-| SQL Server engine family                                                                                              | The emulator has no SQL Server wire (records only), although CreateDBProxy accepts `SQLSERVER`.             |
-| "Create a new secret" link on Create proxy                                                                            | Secrets Manager has no Playground console page.                                                             |
-| Database Insights: Fleet Health, alarm filter and states, sort by alarms, cross-account mode, time zone, refresh rate | Not captured (Fleet Health) or no backing: no CloudWatch alarms or AWS/RDS metrics, one account.            |
-| DB load sliced by waits, SQL, hosts or users                                                                          | GetResourceMetrics `GroupBy` and `Filter` answer 501.                                                       |
-| "Go to Redshift console"                                                                                              | Playground has no Redshift.                                                                                 |
-| Zero-ETL target picker, encryption step                                                                               | No Redshift; the KMS key choice was left out for this wave (the default AWS owned key is used).             |
+| Item                                                                                                                  | Why                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| SQL Server engine family                                                                                              | The emulator has no SQL Server wire (records only), although CreateDBProxy accepts `SQLSERVER`.  |
+| "Create a new secret" link on Create proxy                                                                            | Secrets Manager has no Playground console page.                                                  |
+| Database Insights: Fleet Health, alarm filter and states, sort by alarms, cross-account mode, time zone, refresh rate | Not captured (Fleet Health) or no backing: no CloudWatch alarms or AWS/RDS metrics, one account. |
+| DB load sliced by waits, SQL, hosts or users                                                                          | GetResourceMetrics `GroupBy` and `Filter` answer 501.                                            |
+| "Go to Redshift console"                                                                                              | Playground has no Redshift.                                                                      |
+| Zero-ETL target picker                                                                                                | Playground has no Redshift console, so the ARN of the target is typed.                           |
+| Zero-ETL encryption step                                                                                              | Not built yet: CreateIntegration takes `KMSKeyId` and refuses a key that does not exist.         |
 
 ## Emulator behaviour
 
@@ -210,6 +221,7 @@ Probed on release 1.0.553 (2026-11-21, `lc-rds-connections-probe-*`, deleted aft
 - **Data API statements:** one statement per call; a trailing `;` is accepted, comments before or after the statement too, but a call with only a comment (`-- x`, `# x`) answers "Multistatements aren't supported.", so Playground drops comment-only statements. The SQL is SQLite underneath: `select version()` and `current_database()` answer "no such function", `show databases` is a syntax error, `pg_catalog.pg_tables` does not exist; `information_schema.tables` answers its four columns with no rows. Errors are `DatabaseErrorException` with the database's message ("ERROR: syntax error at or near "selec"; Position: 1; SQLState: 42601"). DDL and DML answer `numberOfRecordsUpdated` (0 for DDL); values come as `longValue`, `doubleValue`, `stringValue` (numeric, timestamps), `booleanValue` or `isNull`.
 - **Missing cluster:** ExecuteStatement on an unknown cluster ARN answers `HttpEndpointNotEnabledException`, not a not-found error.
 - **Proxy validation:** CreateDBProxy accepts no secrets, one subnet, unknown security group ids and the `SQLSERVER` family; it refuses other families with the enum message. RegisterDBProxyTargets registers a MySQL instance on a PostgreSQL proxy. A cluster target is `TRACKED_CLUSTER`; an instance `RDS_INSTANCE`, both `READ_WRITE`, with `Endpoint` "0.0.0.0" and the listener port.
+- **Proxy endpoints:** each one gets a listener with its own port and turns `available` within seconds. The endpoint that a proxy starts with is `IsDefault` and has the proxy's name, also after a rename of the proxy; changing or deleting it answers `InvalidDBProxyEndpointStateFault`. One subnet is enough, unknown security group ids and an empty group list are accepted, and a read-only endpoint is accepted for a DB instance too. The tag operations refuse the ARN of an endpoint ("Invalid resource name").
 - **Proxy target health** is computed on each describe: a target is `AVAILABLE` only when the role may read every secret in the proxy's `Auth`; one secret the role cannot read keeps all targets `UNAVAILABLE` / `AUTH_FAILURE` with "The proxy's IAM role is not authorized to retrieve the secret `<arn>` from Secrets Manager." `secretsmanager:GetSecretValue` on the secret ARNs is enough.
 - **Proxy states:** CreateDBProxy answers `creating` and is `available` on the next describe; ModifyDBProxy answers `modifying`. ModifyDBProxy takes `NewDBProxyName` (rename), `Auth`, `RequireTLS`, `IdleClientTimeout`, `DebugLogging`; a renamed proxy keeps its listener port. The proxy listener answers the PostgreSQL SSLRequest with `S`. DeleteDBProxy answers `deleting` and the proxy is listed as `deleting` for a moment, then gone. Missing proxies answer 404 `DBProxyNotFoundFault`; a duplicate name `DBProxyAlreadyExistsFault`.
 - **Target group:** one `default` group (`MaxConnectionsPercent` 100, `MaxIdleConnectionsPercent` 50, `ConnectionBorrowTimeout` 120). ModifyDBProxyTargetGroup checks that idle is not above the maximum ("Invalid value 40 for MaxIdleConnectionsPercent. Must be between 0 and 10.") and stores `SessionPinningFilters` and `InitQuery`.

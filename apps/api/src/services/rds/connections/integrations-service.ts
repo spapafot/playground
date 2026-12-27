@@ -6,6 +6,7 @@ import {
   ModifyIntegrationCommand,
   paginateDescribeIntegrations,
 } from '@aws-sdk/client-rds';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { RdsContext } from '../rds-context.js';
 import { type TagDto, toIsoString, toTagDtos } from '../shared/rds-dtos.js';
 
@@ -100,14 +101,21 @@ export async function createIntegration(
 export interface ModifyIntegrationInput {
   newName?: string;
   description?: string;
+  /** All filters in one text, which RDS replaces as a whole. */
   dataFilter?: string;
+  /** What the form was opened with. */
+  loaded?: { dataFilter: string | null };
 }
 
 export async function modifyIntegration(
   context: RdsContext,
   name: string,
-  input: ModifyIntegrationInput,
+  { loaded, ...input }: ModifyIntegrationInput,
 ): Promise<IntegrationDto> {
+  if (loaded && input.dataFilter !== undefined) {
+    const { dataFilter } = await getIntegration(context, name);
+    assertLoadedState(`The data filter of ${name}`, loaded.dataFilter, dataFilter);
+  }
   const result = await context.rds().send(
     new ModifyIntegrationCommand({
       IntegrationIdentifier: name,

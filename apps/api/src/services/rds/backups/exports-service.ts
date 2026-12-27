@@ -19,6 +19,7 @@ import {
   StartExportTaskCommand,
 } from '@aws-sdk/client-rds';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
+import { deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import type { RdsContext } from '../rds-context.js';
 import { toIsoString } from '../shared/rds-dtos.js';
 
@@ -28,6 +29,8 @@ const MAX_RECORDS = 100;
 /** The principal RDS exports assume a role as. */
 export const EXPORT_SERVICE_PRINCIPAL = 'export.rds.amazonaws.com';
 export const EXPORT_POLICY_NAME = 'ExportPolicy';
+/** Marks the roles that Playground made: only these can be deleted again. */
+export const EXPORT_ROLE_DESCRIPTION = 'Created by Playground for Amazon RDS exports to Amazon S3';
 /** The actions the console's "Create a new role" grants on the export bucket. */
 export const EXPORT_POLICY_ACTIONS = [
   's3:PutObject*',
@@ -220,7 +223,7 @@ export async function createExportRole(
     new CreateRoleCommand({
       RoleName: input.roleName,
       AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: 'Created by Playground for Amazon RDS exports to Amazon S3',
+      Description: EXPORT_ROLE_DESCRIPTION,
     }),
   );
   await context.iam().send(
@@ -236,6 +239,11 @@ export async function createExportRole(
     servicePrincipals: [EXPORT_SERVICE_PRINCIPAL],
     createdAt: toIsoString(response.Role?.CreateDate),
   };
+}
+
+/** Deletes a role that createExportRole made, for a form whose export was refused afterwards. */
+export function deleteExportRole(context: RdsContext, roleName: string): Promise<void> {
+  return deletePlaygroundServiceRole(context.iam(), roleName, EXPORT_ROLE_DESCRIPTION);
 }
 
 export interface KmsKeyDto {

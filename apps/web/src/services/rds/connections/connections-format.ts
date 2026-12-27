@@ -1,6 +1,8 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../../config';
+import { formatPort } from '../rds-format';
+import type { Endpoint } from '../rds-types';
 import type { ClientPasswordAuthType, IamAuthMode, ProxyEngineFamily } from './connections-types';
 
 const SECONDS_PER_MINUTE = 60;
@@ -73,6 +75,11 @@ export function formatTargetType(type: string | null): string {
   return labelOf(TARGET_TYPE_LABELS, type);
 }
 
+/** The address that a client dials, such as "127.0.0.1:9318". */
+export function formatEndpoint({ address, port }: Endpoint): string {
+  return `${address}:${formatPort(port)}`;
+}
+
 export function formatTargetRole(role: string | null): string {
   return labelOf(TARGET_ROLE_LABELS, role);
 }
@@ -136,4 +143,20 @@ export function identifierError(value: string, maxLength: number, label: string)
     return `The ${label} must start with a letter and contain only letters, digits and single hyphens, and can't end with a hyphen.`;
   }
   return null;
+}
+
+/** The engines a zero-ETL integration can replicate from; MariaDB is not one. */
+const INTEGRATION_SOURCE_ENGINES = new Set([
+  'aurora-mysql',
+  'aurora-postgresql',
+  'mysql',
+  'postgres',
+]);
+
+/** Whether a DB cluster or instance can be a source; an Aurora member replicates with its cluster. */
+export function isIntegrationSource(database: {
+  engine: string;
+  clusterId?: string | null;
+}): boolean {
+  return !database.clusterId && INTEGRATION_SOURCE_ENGINES.has(database.engine);
 }

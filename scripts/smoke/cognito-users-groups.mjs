@@ -24,6 +24,7 @@ import { DeleteRoleCommand, DeleteRolePolicyCommand, IAMClient } from '@aws-sdk/
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -232,11 +233,6 @@ async function expectFlash(page, text) {
   await page.getByText(text).first().waitFor({ timeout: STEP_TIMEOUT_MS });
 }
 
-async function expectTitle(page, titlePrefix) {
-  const title = await page.title();
-  if (!title.startsWith(titlePrefix)) throw new Error(`Unexpected document title: ${title}`);
-}
-
 async function chooseAction(page, item) {
   await page.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
@@ -251,7 +247,7 @@ async function confirmDialog(page, dialogName, buttonName) {
 async function createUser(page) {
   log('Users list');
   await openPage(page, poolPath('users'), page.getByRole('heading', { level: 1, name: 'Users' }));
-  await expectTitle(page, `Users | ${created.poolId}`);
+  await expectTitle(page, `Users | ${names.pool}`);
   await page.getByText('This user pool has no users.').waitFor();
   await screenshot(page, 'users-empty');
 

@@ -16,6 +16,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { RdsStatusIndicator } from '../components/RdsStatusIndicator';
+import { RdsTags } from '../components/RdsTags';
 import { formatEngine, formatPort, formatStorage } from '../rds-format';
 import { type DatabaseKind, rdsPaths } from '../rds-paths';
 import { useDbClusters, useDbInstances } from '../rds-queries';
@@ -29,7 +30,6 @@ import {
 import { useSnapshot } from './backups-queries';
 import type { Snapshot } from './backups-types';
 import { SnapshotActionsMenu } from './components/SnapshotActionsMenu';
-import { SnapshotTags } from './components/SnapshotTags';
 
 const DETAIL_COLUMNS = 3;
 const THROUGHPUT_UNIT = 'MiBps';
@@ -182,7 +182,11 @@ export function SnapshotDetailsPage({ kind }: { kind: DatabaseKind }) {
     >
       <SpaceBetween size="l">
         <SnapshotDetails snapshot={snapshot} />
-        <SnapshotTags resourceArn={snapshot.arn} snapshotId={snapshot.id} />
+        <RdsTags
+          resourceArn={snapshot.arn}
+          resourceName={snapshot.id}
+          emptyDescription="This snapshot has no tags."
+        />
       </SpaceBetween>
     </ContentLayout>
   );

@@ -49,6 +49,10 @@ export function EditEncryptionKeyModal({ secret, onDismiss }: EditEncryptionKeyM
   );
 
   function save(): void {
+    if (chosenKeyId === undefined) {
+      onDismiss();
+      return;
+    }
     update.mutate(kmsKeyId ?? DEFAULT_KEY_ALIAS_NAME, {
       onSuccess: () => {
         notify({ type: 'success', content: `Encryption key of secret ${secret.name} updated.` });

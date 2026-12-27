@@ -32,7 +32,7 @@ import {
   useUpdateRoute,
 } from '../apigateway-queries';
 import type { HttpRoute } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 const METHOD_OPTIONS = ROUTE_METHODS.map((method) => ({ value: method, label: method }));
 const NO_INTEGRATION_VALUE = '';

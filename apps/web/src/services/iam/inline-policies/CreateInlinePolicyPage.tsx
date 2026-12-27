@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { iamPaths } from '../iam-paths';
 import { useCreateInlinePolicy, usePrincipalPolicies } from '../iam-queries';
 import type { PrincipalKind } from '../iam-types';

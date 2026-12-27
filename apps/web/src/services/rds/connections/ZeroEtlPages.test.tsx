@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   API,
@@ -44,6 +45,27 @@ describe('Zero-ETL integrations', () => {
         expect(screen.getByRole('columnheader', { name: new RegExp(header) })).toBeInTheDocument();
       }
       expect(screen.getByPlaceholderText('Filter integrations')).toBeInTheDocument();
+    });
+
+    it('should turn Delete on when the selected integration becomes active', async () => {
+      // Arrange: the row is selected while the integration is being created
+      const user = userEvent.setup();
+      let status = 'creating';
+      mockApi({
+        [API.integrations]: () => ({
+          body: { integrations: [createIntegration('lc-new', { status })] },
+        }),
+      });
+      renderApp('/rds/zero-etl');
+      await user.click(await screen.findByRole('radio', { name: /lc-new/ }));
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+
+      // Act
+      status = 'active';
+      await user.click(screen.getByRole('button', { name: /^Refresh/ }));
+
+      // Assert
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
     });
 
     it('should count the integrations and keep Delete off while one is creating', async () => {
@@ -172,6 +194,40 @@ describe('Zero-ETL integrations', () => {
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', INTEGRATION_API)).toEqual([
         { description: 'Orders' },
+      ]);
+    });
+
+    it('should show the stored filter before a second save replaces it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        changedElsewhere({
+          read: INTEGRATION_API,
+          save: `PATCH ${INTEGRATION_API}`,
+          before: { integration: createIntegration('lc-int', { dataFilter: null }) },
+          after: { integration: createIntegration('lc-int', { dataFilter: 'include: other.*.*' }) },
+          saved: { body: { integration: createIntegration('lc-int') } },
+        }),
+      );
+      renderApp('/rds/zero-etl/lc-int/edit');
+      await user.type(
+        await screen.findByRole('textbox', { name: /Data filtering options/ }),
+        'include: mine.*.*',
+      );
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alert = await screen.findByText('Data filtering options: include: other.*.*');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alert).toBeInTheDocument();
+      expect(
+        await screen.findByText('Successfully modified zero-ETL integration lc-int.'),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', INTEGRATION_API)).toEqual([
+        { dataFilter: 'include: mine.*.*', loaded: { dataFilter: null } },
+        { dataFilter: 'include: mine.*.*', loaded: { dataFilter: 'include: other.*.*' } },
       ]);
     });
 

@@ -83,7 +83,9 @@ export function OptionGroupsPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  // The selection keeps the rows it had when they were clicked; act on the groups as they are now
+  const selectedNames = new Set(collectionProps.selectedItems?.map((group) => group.name));
+  const selected = (groups ?? []).filter((group) => selectedNames.has(group.name));
   const [single] = selected.length === 1 ? selected : [];
   // Default groups cannot be deleted, as in AWS
   const canDeleteGroups = selected.length > 0 && selected.every((group) => !group.isDefault);

@@ -18,7 +18,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteMethod, useDeleteResource, useRestResources } from '../apigateway-queries';
 import type { RestMethodSummary, RestResource } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ResourceTree } from './ResourceTree';
 import {

@@ -2,13 +2,22 @@ import { Alert, Button, Heading, Link, Text } from '@aws-amplify/ui-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
 import { amplifyPaths } from '../amplify-paths';
+import { amplifyQueryKeys, useAmplifyApp } from '../amplify-queries';
+import type { AmplifyApp } from '../amplify-types';
 import {
+  ChangedElsewhereWarning,
   CodeEditorCard,
+  ErrorState,
   ExternalLink,
   HEADING_FONT_SIZE,
+  LoadingState,
   PageHeading,
   SidePanel,
+  StoredText,
   useAmplifyToast,
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
@@ -25,32 +34,66 @@ export function EditRedirectsPage() {
         { text: 'Hosting: Rewrites and redirects', href: amplifyPaths.redirects(appId) },
         { text: 'Manage rewrites and redirects' },
       ]}
-      content={RedirectsEditor}
+      content={EditRedirects}
     />
   );
 }
 
-function RedirectsEditor({ app }: AppPageContentProps) {
+function EditRedirects({ app }: AppPageContentProps) {
+  const freshApp = useAmplifyApp(app.appId);
+  const openedWith = freshData(freshApp);
+  if (openedWith) {
+    return <RedirectsEditor openedWith={openedWith} />;
+  }
+  return freshApp.isError ? (
+    <ErrorState
+      heading="Failed to load rewrites and redirects"
+      error={freshApp.error}
+      onRetry={() => void freshApp.refetch()}
+    />
+  ) : (
+    <LoadingState text="Loading rewrites and redirects" />
+  );
+}
+
+function RedirectsEditor({ openedWith }: { openedWith: AmplifyApp }) {
+  const { appId } = openedWith;
   const navigate = useNavigate();
   const toast = useAmplifyToast();
-  const update = useUpdateCustomRules(app.appId);
-  const [value, setValue] = useState(() => rulesJson(app.customRules));
+  const update = useUpdateCustomRules(appId);
+  const {
+    state: stored,
+    values: { json },
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(amplifyQueryKeys.app(appId), openedWith, (app) => ({
+    json: rulesJson(app.customRules),
+  }));
   const [error, setError] = useState<string | null>(null);
   const [isExamplesOpen, setIsExamplesOpen] = useState(false);
 
   function save(): void {
-    const result = parseRules(value);
+    const result = parseRules(json, stored.customRules);
     if ('error' in result) {
       setError(result.error);
       return;
     }
     setError(null);
-    update.mutate(result.rules, {
-      onSuccess: () => {
-        toast.show({ type: 'success', message: 'Successfully updated rewrites and redirects.' });
-        void navigate(amplifyPaths.redirects(app.appId));
+    if (rulesJson(result.rules) === rulesJson(stored.customRules)) {
+      void navigate(amplifyPaths.redirects(appId));
+      return;
+    }
+    update.mutate(
+      { customRules: result.rules, loaded: { customRules: stored.customRules } },
+      {
+        onSuccess: () => {
+          toast.show({ type: 'success', message: 'Successfully updated rewrites and redirects.' });
+          void navigate(amplifyPaths.redirects(appId));
+        },
+        onError: (error) => reloadAfter(error),
       },
-    });
+    );
   }
 
   return (
@@ -79,9 +122,9 @@ function RedirectsEditor({ app }: AppPageContentProps) {
       <div className="pg-amh-stack pg-amh-stack--small">
         <CodeEditorCard
           fileName="redirects"
-          value={value}
+          value={json}
           onChange={(text) => {
-            setValue(text);
+            change({ json: text });
             setError(null);
           }}
           language="json"
@@ -93,13 +136,19 @@ function RedirectsEditor({ app }: AppPageContentProps) {
           </Text>
         )}
       </div>
-      {update.isError && (
+      {hasChanged && (
+        <ChangedElsewhereWarning setting="The rewrites and redirects">
+          Saving again replaces the rules that are stored now.
+          <StoredText label="Stored rules" text={rulesJson(stored.customRules)} />
+        </ChangedElsewhereWarning>
+      )}
+      {update.isError && !isChangedSinceOpened(update.error) && (
         <Alert variation="error" heading="Failed to update rewrites and redirects">
           {update.error.message}
         </Alert>
       )}
       <div className="pg-amh-actions">
-        <Button onClick={() => void navigate(amplifyPaths.redirects(app.appId))}>Cancel</Button>
+        <Button onClick={() => void navigate(amplifyPaths.redirects(appId))}>Cancel</Button>
         <Button variation="primary" isLoading={update.isPending} onClick={save}>
           Save
         </Button>

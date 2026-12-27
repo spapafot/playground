@@ -22,7 +22,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateRestApi } from '../apigateway-queries';
 import type { IpAddressType, RestApiDetail, RestEndpointType } from '../apigateway-types';
 import { RestApiSelect } from '../usage-plans/ApiStageSelects';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   buildCreateRestApiInput,
   changeEndpointType,

@@ -14,18 +14,18 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { TagsTable } from '../../../components/TagsTable';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { RdsStatusIndicator } from '../components/RdsStatusIndicator';
+import { RdsTags } from '../components/RdsTags';
 import { formatPort } from '../rds-format';
 import { rdsPaths } from '../rds-paths';
-import { useRdsTags } from '../rds-queries';
 import {
   arnResourceName,
   formatClientAuthType,
   formatConstant,
   formatEnabled,
+  formatEndpoint,
   formatEngineFamily,
   formatIamAuth,
   formatTargetRole,
@@ -36,15 +36,14 @@ import {
 import { useProxy, useTargetGroups, useTargets } from './connections-queries';
 import type { Proxy } from './connections-types';
 import { DeleteProxyModal } from './proxies/DeleteProxyModal';
+import { ProxyEndpointsTable } from './proxy-endpoints/ProxyEndpointsTable';
 
 function valueOrDash(value: string | null | undefined): string {
   return value || EMPTY_VALUE;
 }
 
 function ProxyConfiguration({ proxy }: { proxy: Proxy }) {
-  const endpoint = proxy.endpoint
-    ? `${proxy.endpoint.address}:${formatPort(proxy.endpoint.port)}`
-    : null;
+  const endpoint = proxy.endpoint && formatEndpoint(proxy.endpoint);
   return (
     <Container header={<Header variant="h2">Proxy configurations</Header>}>
       <KeyValuePairs
@@ -248,21 +247,6 @@ function AuthenticationTable({ proxy }: { proxy: Proxy }) {
   );
 }
 
-function ProxyTags({ arn }: { arn: string }) {
-  const tags = useRdsTags(arn);
-  if (tags.error) {
-    return (
-      <ResourceErrorAlert
-        error={tags.error}
-        resourceLabel="tags"
-        onRetry={() => void tags.refetch()}
-      />
-    );
-  }
-  if (tags.isPending) return <LoadingState text="Loading tags" />;
-  return <TagsTable tags={Object.fromEntries(tags.data.map((tag) => [tag.key, tag.value]))} />;
-}
-
 /** Proxy details (built without a capture). */
 export function ProxyDetailsPage() {
   const { name = '' } = useParams();
@@ -308,10 +292,15 @@ export function ProxyDetailsPage() {
         {details.name}
       </Header>
       <ProxyConfiguration proxy={details} />
+      <ProxyEndpointsTable proxyName={details.name} />
       <TargetGroupsTable name={details.name} />
       <TargetsTable name={details.name} />
       <AuthenticationTable proxy={details} />
-      <ProxyTags arn={details.arn} />
+      <RdsTags
+        resourceArn={details.arn}
+        resourceName={details.name}
+        emptyDescription="This proxy has no tags."
+      />
       {isDeleteOpen && (
         <DeleteProxyModal
           name={details.name}

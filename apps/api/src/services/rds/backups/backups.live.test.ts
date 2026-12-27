@@ -6,9 +6,11 @@ import {
   DeleteDBInstanceAutomatedBackupCommand,
   DeleteDBInstanceCommand,
   DeleteDBSnapshotCommand,
+  DescribeDBEngineVersionsCommand,
   RDSClient,
   waitUntilDBClusterAvailable,
   waitUntilDBInstanceAvailable,
+  DescribeDBClustersCommand,
 } from '@aws-sdk/client-rds';
 import { DeleteRoleCommand, DeleteRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { DeleteAliasCommand, KMSClient, ScheduleKeyDeletionCommand } from '@aws-sdk/client-kms';
@@ -25,7 +27,7 @@ import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { AutomatedBackupDto } from './automated-backups-service.js';
 import type { ExportTaskDto, KmsKeyDto, ServiceRoleDto } from './exports-service.js';
-import type { SnapshotDto } from './snapshots-service.js';
+import type { SnapshotDto, UpgradeTargetDto } from './snapshots-service.js';
 
 const NAME_PREFIX = 'lc-rds-backups';
 const PASSWORD = 'LcTest-Pass1';
@@ -97,12 +99,23 @@ async function emptyAndDeleteBucket(bucket: string): Promise<void> {
   await s3().send(new DeleteBucketCommand({ Bucket: bucket }));
 }
 
+/** The newest PostgreSQL version that still has a newer minor version to upgrade to. */
+async function upgradableVersion(): Promise<string | undefined> {
+  const { DBEngineVersions = [] } = await rds().send(
+    new DescribeDBEngineVersionsCommand({ Engine: 'postgres' }),
+  );
+  return DBEngineVersions.findLast(({ ValidUpgradeTarget }) =>
+    ValidUpgradeTarget?.some((target) => !target.IsMajorVersionUpgrade),
+  )?.EngineVersion;
+}
+
 describeLive('RDS backups routes (live)', () => {
   beforeAll(async () => {
     await rds().send(
       new CreateDBInstanceCommand({
         DBInstanceIdentifier: names.instance,
         Engine: 'postgres',
+        EngineVersion: await upgradableVersion(),
         DBInstanceClass: 'db.t3.micro',
         AllocatedStorage: 20,
         MasterUsername: 'postgres',
@@ -242,6 +255,26 @@ describeLive('RDS backups routes (live)', () => {
     expect(copy?.encrypted).toBe(true);
   });
 
+  it('should upgrade a copy to a newer version and refuse the way back', async () => {
+    const path = `/db-snapshots/${names.copy}`;
+    const before = await snapshotOf('db-snapshots', names.copy);
+    const { body } = await json<{ upgradeTargets: UpgradeTargetDto[] }>(`${path}/upgrade-targets`);
+    const target = body?.upgradeTargets.find(({ isMajorUpgrade }) => !isMajorUpgrade);
+    expect(target).toBeDefined();
+    const engineVersion = target?.version;
+
+    const upgraded = await json(path, { method: 'PATCH', body: { engineVersion } });
+
+    expect(upgraded.status).toBe(200);
+    const after = await untilAvailable('db-snapshots', names.copy);
+    expect(after?.engineVersion).toBe(engineVersion);
+    const back = await json(path, {
+      method: 'PATCH',
+      body: { engineVersion: before?.engineVersion },
+    });
+    expect(back.status).toBe(400);
+  });
+
   it('should take a cluster snapshot without a port or storage', async () => {
     const created = await json('/db-cluster-snapshots', {
       method: 'POST',
@@ -252,6 +285,20 @@ describeLive('RDS backups routes (live)', () => {
     const snapshot = await untilAvailable('db-cluster-snapshots', names.clusterSnapshot);
 
     expect(snapshot).toMatchObject({ kind: 'cluster', port: null, allocatedStorage: null });
+  });
+
+  it('should delete a new export role again with its policy', async () => {
+    const path = '/export/service-roles';
+    const roleName = `${names.role}-unused`;
+    const body = { roleName, bucketName: names.bucket };
+    expect((await json(path, { method: 'POST', body })).status).toBe(201);
+
+    const deleted = await json(`${path}/${roleName}`, { method: 'DELETE' });
+
+    expect(deleted.status).toBe(204);
+    const { body: left } = await json<{ roles: ServiceRoleDto[] }>(path);
+    expect(left?.roles.map((role) => role.name)).not.toContain(roleName);
+    expect((await json(`${path}/${roleName}`, { method: 'DELETE' })).status).toBe(404);
   });
 
   it('should export a snapshot with a role created for the bucket and write the files', async () => {
@@ -352,6 +399,45 @@ describeLive('RDS backups routes (live)', () => {
       method: 'DELETE',
     });
     expect(again.status).toBe(404);
+  });
+
+  it('should delete the backup that a cluster delete retained', async () => {
+    const id = uniqueName('lc-rds-backups-ret');
+    await rds().send(
+      new CreateDBClusterCommand({
+        DBClusterIdentifier: id,
+        Engine: 'aurora-postgresql',
+        MasterUsername: 'playground',
+        ManageMasterUserPassword: true,
+      }),
+    );
+    await until(
+      async () =>
+        (await rds().send(new DescribeDBClustersCommand({ DBClusterIdentifier: id })))
+          .DBClusters?.[0]?.Status,
+      (status) => status === 'available',
+    );
+    await rds().send(
+      new DeleteDBClusterCommand({
+        DBClusterIdentifier: id,
+        SkipFinalSnapshot: true,
+        DeleteAutomatedBackups: false,
+      }),
+    );
+    const find = async () =>
+      (
+        await json<{ automatedBackups: AutomatedBackupDto[] }>('/automated-backups')
+      ).body?.automatedBackups.find(
+        (backup) => backup.databaseId === id && backup.status === 'retained',
+      );
+    const retained = await until(find, (backup) => backup !== undefined);
+
+    const deleted = await json(`/automated-backups/clusters/${retained?.resourceId}`, {
+      method: 'DELETE',
+    });
+
+    expect(deleted.status).toBe(204);
+    expect(await find()).toBeUndefined();
   });
 
   it('should delete the snapshots', async () => {

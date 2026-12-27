@@ -1,3 +1,4 @@
+import { indentJson } from '../../../../utils/json';
 import type { BlueprintType } from '../build-assess-types';
 import { validateName } from './project-form';
 
@@ -56,9 +57,5 @@ export function validateBlueprintForm(values: BlueprintFormValues): BlueprintFor
 
 /** The stored schema, indented for the editor when it is JSON. */
 export function formatSchema(schema: string): string {
-  try {
-    return JSON.stringify(JSON.parse(schema), null, JSON_INDENT);
-  } catch {
-    return schema;
-  }
+  return indentJson(schema);
 }

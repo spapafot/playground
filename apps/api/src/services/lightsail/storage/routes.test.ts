@@ -244,8 +244,47 @@ describe('Lightsail storage routes', () => {
       });
     });
 
+    it('should refuse the switch for public objects when somebody made the bucket public', async () => {
+      // Arrange
+      lightsailMock.on(GetBucketsCommand).resolves({
+        buckets: [{ name: BUCKET, accessRules: { getObject: 'public' } }],
+      });
+
+      // Act
+      const response = await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', {
+        accessRules: { allowPublicOverrides: true },
+        loaded: { accessRules: { getObject: 'private', allowPublicOverrides: false } },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(lightsailMock.commandCalls(UpdateBucketCommand)).toHaveLength(0);
+    });
+
+    it('should add an account and keep those that were added and removed elsewhere', async () => {
+      // Arrange
+      lightsailMock.on(GetBucketsCommand).resolves({
+        buckets: [{ name: BUCKET, readonlyAccessAccounts: ['222222222222', '333333333333'] }],
+      });
+      lightsailMock.on(UpdateBucketCommand).resolves({});
+
+      // Act: 111111111111 was removed and 333333333333 added since the page was opened
+      const response = await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', {
+        readonlyAccessAccounts: ['111111111111', '222222222222', '444444444444'],
+        loaded: { readonlyAccessAccounts: ['111111111111', '222222222222'] },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(lightsailMock.commandCalls(UpdateBucketCommand)[0]?.args[0].input).toEqual({
+        bucketName: BUCKET,
+        readonlyAccessAccounts: ['222222222222', '333333333333', '444444444444'],
+      });
+    });
+
     it.each([
       ['no change', {}],
+      ['only the accounts that the page showed', { loaded: { readonlyAccessAccounts: [] } }],
       ['an account ID that is not 12 digits', { readonlyAccessAccounts: ['1234'] }],
       ['an account listed twice', { readonlyAccessAccounts: ['111122223333', '111122223333'] }],
       ['NeverEnabled versioning', { versioning: 'NeverEnabled' }],

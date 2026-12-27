@@ -4,7 +4,9 @@ import {
   defaultRotationDraft,
   draftFromRotation,
   formatRotationDraftSchedule,
+  toRotationChanges,
   toRotationInput,
+  validateRotationEdit,
   validateRotationDraft,
 } from './rotation-form';
 import type { SecretRotation } from './secretsmanager-types';
@@ -121,5 +123,49 @@ describe('rotation form', () => {
     expect(
       draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON *)' })),
     ).toMatchObject({ mode: 'expression', expression: 'cron(0 8 ? * MON *)' });
+  });
+
+  it('should send the stored schedule back as it is when only the window changed', () => {
+    // Arrange: longer than the form allows, so checking it again would block the save
+    const stored = rotation({ scheduleExpression: 'rate(36 hours)' });
+    const opened = draftFromRotation(stored);
+    const draft = { ...opened, windowHours: '2' };
+
+    // Act
+    const errors = validateRotationEdit(opened, draft);
+    const changes = toRotationChanges(stored, opened, draft);
+
+    // Assert
+    expect(errors).toEqual({});
+    expect(changes?.lambdaArn).toBeUndefined();
+    expect(changes?.rules).toEqual({ scheduleExpression: 'rate(36 hours)', duration: '2h' });
+  });
+
+  it('should send all that the form shows when the user turns rotation on', () => {
+    // Arrange
+    const lambdaArn = 'arn:aws:lambda:us-east-1:000000000000:function:rotate';
+    const stored = rotation({ enabled: false, lambdaArn, automaticallyAfterDays: 30 });
+    const opened = draftFromRotation(stored);
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, enabled: true });
+
+    // Assert
+    expect(changes).toMatchObject({ lambdaArn, rules: { automaticallyAfterDays: 30 } });
+  });
+
+  it('should send only the function when nothing else changed, and nothing without a change', () => {
+    // Arrange
+    const stored = rotation({ automaticallyAfterDays: 30 });
+    const opened = draftFromRotation(stored);
+    const lambdaArn = 'arn:aws:lambda:us-east-1:000000000000:function:other';
+
+    // Act
+    const changes = toRotationChanges(stored, opened, { ...opened, lambdaArn });
+
+    // Assert
+    expect(changes).toMatchObject({ lambdaArn, rotateImmediately: false });
+    expect(changes?.rules).toBeUndefined();
+    expect(toRotationChanges(stored, opened, { ...opened })).toBeNull();
   });
 });
