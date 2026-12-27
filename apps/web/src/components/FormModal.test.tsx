@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FormModal } from './FormModal';
@@ -34,5 +35,26 @@ describe('FormModal', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(2);
     unmount();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('should save once for a double click, and again for a later click', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <FormModal {...DIALOG} onSave={onSave}>
+        Form
+      </FormModal>,
+    );
+    const saveButton = screen.getByRole('button', { name: 'Save changes' });
+
+    // Act
+    await user.dblClick(saveButton);
+    const savesOfDoubleClick = onSave.mock.calls.length;
+    await user.click(saveButton);
+
+    // Assert
+    expect(savesOfDoubleClick).toBe(1);
+    expect(onSave).toHaveBeenCalledTimes(2);
   });
 });

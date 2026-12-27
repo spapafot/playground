@@ -6,6 +6,7 @@ import type { ReactNode, Ref } from 'react';
 
 import type { FailureMessage } from '../shell/notifications';
 import { DialogError } from './DialogError';
+import { DoubleClickGuard } from './DoubleClickGuard';
 
 interface FormModalProps {
   header: string;
@@ -48,9 +49,11 @@ export function FormModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={saveDisabled} loading={saving} onClick={onSave}>
-              {saveLabel}
-            </Button>
+            <DoubleClickGuard>
+              <Button variant="primary" disabled={saveDisabled} loading={saving} onClick={onSave}>
+                {saveLabel}
+              </Button>
+            </DoubleClickGuard>
           </SpaceBetween>
         </Box>
       }
