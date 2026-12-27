@@ -13,12 +13,8 @@ import { InfoLink } from '../../../components/InfoLink';
 import { lambdaPaths } from '../../lambda/lambda-paths';
 import { lambdaFunctionName } from '../secretsmanager-format';
 import { useLambdaFunctions } from '../secretsmanager-queries';
-import type { RotationDraft, RotationErrors, ScheduleMode, TimeUnit } from '../rotation-form';
-
-const TIME_UNIT_OPTIONS: SelectProps.Option[] = [
-  { value: 'hours', label: 'Hours' },
-  { value: 'days', label: 'Days' },
-];
+import type { RotationDraft, RotationErrors, ScheduleMode } from '../rotation-form';
+import { ScheduleBuilderFields } from './ScheduleBuilderFields';
 
 interface RotationFieldsProps {
   draft: RotationDraft;
@@ -74,33 +70,12 @@ export function RotationFields({ draft, onChange, errors }: RotationFieldsProps)
                 ]}
               />
               {draft.mode === 'builder' ? (
-                <SpaceBetween direction="horizontal" size="m">
-                  <FormField label="Time unit">
-                    <Select
-                      selectedOption={
-                        TIME_UNIT_OPTIONS.find((option) => option.value === draft.timeUnit) ?? null
-                      }
-                      options={TIME_UNIT_OPTIONS}
-                      disabled={disabled}
-                      onChange={({ detail }) =>
-                        update({ timeUnit: (detail.selectedOption.value ?? 'hours') as TimeUnit })
-                      }
-                    />
-                  </FormField>
-                  <FormField
-                    label={draft.timeUnit === 'hours' ? 'Hours' : 'Days'}
-                    errorText={errors.every}
-                  >
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      value={draft.every}
-                      disabled={disabled}
-                      ariaLabel={draft.timeUnit === 'hours' ? 'Every N hours' : 'Every N days'}
-                      onChange={({ detail }) => update({ every: detail.value })}
-                    />
-                  </FormField>
-                </SpaceBetween>
+                <ScheduleBuilderFields
+                  builder={draft}
+                  errors={errors}
+                  disabled={disabled}
+                  onChange={update}
+                />
               ) : (
                 <FormField
                   label="Schedule expression"

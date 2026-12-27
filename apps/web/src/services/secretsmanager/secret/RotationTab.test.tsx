@@ -84,6 +84,43 @@ describe('Secret page Rotation tab', () => {
     ]);
   });
 
+  it('should save days of the week and a start time as a cron() schedule', async () => {
+    // Arrange: Secrets Manager answers a day count next to a cron() schedule
+    const user = userEvent.setup();
+    const saturdays: SecretDetail = {
+      ...rotatingSecret,
+      rotation: {
+        ...rotatingSecret.rotation,
+        automaticallyAfterDays: 7,
+        scheduleExpression: 'cron(0 18 ? * SAT *)',
+      },
+    };
+    const fetchMock = mockApi(
+      secretPageRoutes(saturdays, { [`PUT ${ROTATION_URL}`]: { status: 204 } }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit rotation' });
+    expect(within(dialog).getByRole('button', { name: / Time unit / })).toHaveTextContent('Weeks');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: / Days of the week/ }));
+    await user.click(await screen.findByRole('option', { name: 'Monday' }));
+    await user.click(within(dialog).getByRole('button', { name: / Start time / }));
+    await user.click(await screen.findByRole('option', { name: '20:00' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+    expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
+      {
+        rules: { scheduleExpression: 'cron(0 20 ? * MON,SAT *)', duration: '3h' },
+        rotateImmediately: false,
+        loaded: loadedRotation(saturdays),
+      },
+    ]);
+  });
+
   it('should turn rotation on again with the typed schedule when it was turned off meanwhile', async () => {
     // Arrange
     const user = userEvent.setup();

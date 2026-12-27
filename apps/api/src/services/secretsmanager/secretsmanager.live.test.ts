@@ -455,9 +455,24 @@ describeLive('Secrets Manager against the emulator', () => {
         rotateImmediately: false,
         loaded,
       });
+      // As the time unit "Weeks" of the form writes it
+      const weekly = { scheduleExpression: 'cron(0 18 ? * MON,SAT *)', duration: '6h' };
+      const weeklySaved = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: weekly,
+        rotateImmediately: false,
+        loaded: windowed.rotation,
+      });
+      const onWeekdays = await getSecret(name);
+      const pastMidnight = await sendJson('PUT', secretPath(name, '/rotation'), {
+        rules: { ...weekly, duration: '7h' },
+        rotateImmediately: false,
+      });
       const cancelled = await app.request(secretPath(name, '/rotation'), { method: 'DELETE' });
 
       // Assert
+      expect(weeklySaved.status).toBe(204);
+      expect(onWeekdays.rotation).toMatchObject(weekly);
+      expect(pastMidnight.status).toBe(400);
       expect(newWindow.status).toBe(204);
       expect(windowed.rotation).toMatchObject({
         lambdaArn: functionArn,
