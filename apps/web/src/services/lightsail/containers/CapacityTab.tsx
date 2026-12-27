@@ -94,7 +94,7 @@ export function CapacityTab({ service }: { service: ContainerServiceDetail }) {
           description="The power specifies the memory, vCPUs, and base cost of each node in your container service. The scale specifies the number of compute nodes in your container service."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!isChanged} onClick={() => change(form.opened)}>
+              <Button disabled={!isChanged} onClick={form.reset}>
                 Reset
               </Button>
               <DoubleClickGuard>

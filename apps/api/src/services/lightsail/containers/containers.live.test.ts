@@ -190,6 +190,36 @@ describeLive('Lightsail container services against the emulator', () => {
     expect(detached).toEqual([]);
   });
 
+  it('should keep domains that are added together, and give no domain to two services', async () => {
+    // Arrange
+    const serviceName = uniqueName(NAME_PREFIX);
+    const zone = `${serviceName}.dev`;
+    const domainNames = [zone, `a.${zone}`, `b.${zone}`, `c.${zone}`];
+    await send('/domains', 'POST', { domainName: zone });
+    createdZones.push(zone);
+    const certificateName = await createIssuedCertificate(serviceName, zone, domainNames.slice(1));
+    const paths: string[] = [];
+    for (const name of [serviceName, `${serviceName}-b`]) {
+      await createService({ serviceName: name, power: 'nano', scale: 1 });
+      await waitForState(name, 'READY');
+      await send(`/container-services/${name}/certificates`, 'POST', { certificateName });
+      paths.push(`/container-services/${name}/domains`);
+    }
+    const add = async (path: string, domainName: string) =>
+      (await send(path, 'POST', { certificateName, domainName })).status;
+    const [path = '', otherPath = ''] = paths;
+
+    // Act
+    const together = await Promise.all(domainNames.map((domainName) => add(path, domainName)));
+    const refused = [await add(path, `d.${zone}`), await add(otherPath, zone)];
+    const [assigned] = (await getService(serviceName)).publicDomainNames;
+
+    // Assert
+    expect(together).toEqual([204, 204, 204, 204]);
+    expect(refused).toEqual([409, 409]);
+    expect([...(assigned?.domainNames ?? [])].sort()).toEqual([...domainNames].sort());
+  });
+
   it('should deploy, redeploy, change capacity, disable, enable and delete a service', async () => {
     // Arrange
     const serviceName = uniqueName(NAME_PREFIX);

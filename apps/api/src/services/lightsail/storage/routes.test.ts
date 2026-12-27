@@ -315,6 +315,21 @@ describe('Lightsail storage routes', () => {
       ]);
     });
 
+    it('should say in plain words that the bucket for the logs is gone', async () => {
+      // Arrange
+      lightsailMock.on(GetBucketsCommand).resolves({ buckets: [{ name: BUCKET }] });
+
+      // Act
+      const response = await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', {
+        accessLogConfig: { enabled: true, destination: 'logs' },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(JSON.stringify(response.body)).toContain('The bucket logs no longer exists.');
+      expect(lightsailMock.commandCalls(UpdateBucketCommand)).toHaveLength(0);
+    });
+
     it.each([
       ['no change', {}],
       ['only the accounts that the page showed', { loaded: { readonlyAccessAccounts: [] } }],

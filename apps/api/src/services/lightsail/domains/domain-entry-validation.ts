@@ -98,7 +98,7 @@ const ZONE_LABEL_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 /**
  * A DNS zone or certificate domain: at least two labels of letters, digits and hyphens. The
- * emulator refuses "*" labels, so wildcard certificates are not offered either.
+ * emulator issues certificates for "*.example.com" too, but AWS does not.
  */
 export function isZoneName(value: string): boolean {
   if (value.length === 0 || value.length > MAX_DOMAIN_NAME_LENGTH) return false;

@@ -27,6 +27,7 @@ describe('parseCorsRules', () => {
     ['21 rules', documentOf(...Array.from({ length: 21 }, () => rule)), /at most 20 rules/],
     ['a rule that is no object', documentOf('GET'), 'Rule 1 must be a JSON object.'],
     ["S3's field names", documentOf(rule, { AllowedMethods: ['GET'] }), /^Rule 2 has the field "A/],
+    ['a long id', documentOf({ ...rule, id: 'a'.repeat(256) }), /an "id" of 256 characters/],
     ['no methods', documentOf({ ...rule, allowedMethods: [] }), /^Rule 1 needs "allowedMethods"/],
     ['another method', documentOf({ ...rule, allowedMethods: ['get'] }), /has the method "get"/],
     ['no origins', documentOf({ allowedMethods: ['GET'] }), /^Rule 1 needs "allowedOrigins"/],

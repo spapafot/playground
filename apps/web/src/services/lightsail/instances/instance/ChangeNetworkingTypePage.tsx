@@ -1,5 +1,6 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
+import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import FormField from '@cloudscape-design/components/form-field';
@@ -24,7 +25,8 @@ import { formatPrice } from '../../lightsail-format';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useBlueprints, useBundles } from '../../lightsail-queries';
 import type { BlueprintSummary, InstanceBundle } from '../../lightsail-types';
-import { useLoadBalancers } from '../../networking/networking-queries';
+import { useDomains } from '../../domains/domains-queries';
+import { useDistributions, useLoadBalancers } from '../../networking/networking-queries';
 import { bundlesFor } from '../create/create-instance-model';
 import {
   ipv6OnlyProblem,
@@ -37,6 +39,8 @@ import {
 import { formatIpAddressType, orDash } from '../instances-format';
 import { useInstance, useSetInstanceIpAddressType, useStaticIps } from '../instances-queries';
 import type { InstanceDetail } from '../instances-types';
+import { ipv4AddressUses, type Ipv4AddressUses } from './ipv4-address-uses';
+import { Ipv4AddressUsesAlert } from './Ipv4AddressUsesAlert';
 
 const PAGE_TITLE = 'Change networking type';
 const RESOURCES_STEP = 1;
@@ -79,6 +83,10 @@ interface NetworkingTypeWizardProps {
   blueprint: BlueprintSummary | null;
   staticIpName: string | null;
   loadBalancerNames: readonly string[];
+  addressUses: Ipv4AddressUses;
+  /** Reads again what "Review resources" shows, for a change made in another tab. */
+  onRefresh: () => void;
+  isRefreshing: boolean;
 }
 
 function NetworkingTypeWizard({
@@ -87,6 +95,9 @@ function NetworkingTypeWizard({
   blueprint,
   staticIpName,
   loadBalancerNames,
+  addressUses,
+  onRefresh,
+  isRefreshing,
 }: NetworkingTypeWizardProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -126,6 +137,8 @@ function NetworkingTypeWizard({
     const isForward = requestedStepIndex > activeStepIndex;
     if (isForward && stepError(activeStepIndex)) {
       setTriedStep(true);
+      // The static IP may be detached in another tab by now
+      onRefresh();
       return;
     }
     setTriedStep(false);
@@ -210,6 +223,14 @@ function NetworkingTypeWizard({
                 <Header
                   variant="h2"
                   description="The resources that use the network of this instance."
+                  actions={
+                    <Button
+                      iconName="refresh"
+                      ariaLabel="Refresh the attached resources"
+                      loading={isRefreshing}
+                      onClick={onRefresh}
+                    />
+                  }
                 >
                   Attached resources
                 </Header>
@@ -225,6 +246,7 @@ function NetworkingTypeWizard({
                     before you change the networking type.
                   </Alert>
                 )}
+                {networkType === 'ipv6' && <Ipv4AddressUsesAlert {...addressUses} />}
                 <KeyValuePairs
                   columns={2}
                   items={[
@@ -246,7 +268,9 @@ function NetworkingTypeWizard({
                   ]}
                 />
                 {loadBalancerNames.length > 0 && (
-                  <Box color="text-body-secondary">The instance stays attached to it.</Box>
+                  <Box color="text-body-secondary">
+                    {`The instance stays attached to ${loadBalancerNames.join(', ')}.`}
+                  </Box>
                 )}
               </SpaceBetween>
             </Container>
@@ -306,7 +330,10 @@ export function ChangeNetworkingTypePage() {
   const blueprints = useBlueprints();
   const staticIps = useStaticIps();
   const loadBalancers = useLoadBalancers();
-  const queries = [instance, bundles, blueprints, staticIps, loadBalancers];
+  const distributions = useDistributions();
+  const zones = useDomains();
+  const resourceQueries = [instance, staticIps, loadBalancers, distributions, zones];
+  const queries = [...resourceQueries, bundles, blueprints];
   const opened = freshData(instance);
   const openedStaticIps = freshData(staticIps);
 
@@ -333,7 +360,15 @@ export function ChangeNetworkingTypePage() {
         />
       );
     }
-    if (!opened || !openedStaticIps || !bundles.data || !blueprints.data || !loadBalancers.data) {
+    if (
+      !opened ||
+      !openedStaticIps ||
+      !bundles.data ||
+      !blueprints.data ||
+      !loadBalancers.data ||
+      !distributions.data ||
+      !zones.data
+    ) {
       return <LoadingState text="Loading the networking of the instance" />;
     }
     const blueprint =
@@ -357,6 +392,9 @@ export function ChangeNetworkingTypePage() {
             ),
           )
           .map((loadBalancer) => loadBalancer.name)}
+        addressUses={ipv4AddressUses(opened, distributions.data, zones.data)}
+        onRefresh={() => resourceQueries.forEach((query) => void query.refetch())}
+        isRefreshing={resourceQueries.some((query) => query.isRefetching)}
       />
     );
   }

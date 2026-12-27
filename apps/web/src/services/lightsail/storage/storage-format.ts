@@ -48,6 +48,12 @@ export function bucketNameError(name: string, existingNames: readonly string[]):
   return null;
 }
 
+/** A name for a snapshot of one day, with the resource name cut where both are too long. */
+export function datedSnapshotName(resourceName: string, date: string): string {
+  const suffix = `-${date}`;
+  return `${resourceName.slice(0, MAX_RESOURCE_NAME_LENGTH - suffix.length)}${suffix}`;
+}
+
 /** A Lightsail resource name (disks, snapshots): letters, digits, "_" and "-". */
 export function resourceNameError(name: string, resource: string): string | null {
   if (!name) return `Enter a ${resource} name.`;

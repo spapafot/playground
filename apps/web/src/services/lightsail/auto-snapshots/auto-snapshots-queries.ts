@@ -75,6 +75,7 @@ export function useKeepAutoSnapshot(
         method: 'POST',
         body: { snapshotName },
       }),
-    [lightsailQueryKeys.snapshots],
+    // The automatic ones too: a refused copy can mean that this one is gone
+    [lightsailQueryKeys.snapshots, autoSnapshotsKey(source)],
   );
 }

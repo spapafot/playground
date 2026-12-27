@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bucketNameError,
+  datedSnapshotName,
   diskSizeError,
   formatBytes,
   formatDiskPrice,
@@ -109,6 +110,15 @@ describe('storage-format', () => {
       [1_572_864, '1.5 MB'],
     ])('should format %i bytes as "%s"', (bytes, text) => {
       expect(formatBytes(bytes)).toBe(text);
+    });
+  });
+
+  describe('datedSnapshotName', () => {
+    it.each([
+      ['Disk-1', 'Disk-1-2026-12-27'],
+      ['d'.repeat(255), `${'d'.repeat(244)}-2026-12-27`],
+    ])('should add the date to %s within 255 characters', (resourceName, name) => {
+      expect(datedSnapshotName(resourceName, '2026-12-27')).toBe(name);
     });
   });
 

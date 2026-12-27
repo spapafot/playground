@@ -17,6 +17,8 @@ interface Ipv6NetworkingContainerProps {
   /** ipv4, dualstack or ipv6. */
   ipAddressType: string | null;
   setIpAddressType: UseMutationResult<void, ApiError, IpAddressTypeChange>;
+  /** What turning IPv6 off breaks, shown at the switch while it is on. */
+  turnOffEffect?: string;
   /** Shown under the switch, for example the IPv6 address. */
   children?: ReactNode;
 }
@@ -27,12 +29,18 @@ export function Ipv6NetworkingContainer({
   resourceName,
   ipAddressType,
   setIpAddressType,
+  turnOffEffect,
   children,
 }: Ipv6NetworkingContainerProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const isIpv6Only = ipAddressType === 'ipv6';
   const isOn = isIpv6Only || ipAddressType === 'dualstack';
+
+  const effectWhileOn = isOn ? turnOffEffect : undefined;
+  const switchDescription = isIpv6Only
+    ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.`
+    : effectWhileOn;
 
   function change(isNowOn: boolean): void {
     const onOrOff = isNowOn ? 'on' : 'off';
@@ -65,9 +73,7 @@ export function Ipv6NetworkingContainer({
           <Toggle
             checked={isOn}
             disabled={isIpv6Only || setIpAddressType.isPending}
-            description={
-              isIpv6Only ? `This ${resourceType} has no IPv4 address, so IPv6 stays on.` : undefined
-            }
+            description={switchDescription}
             onChange={({ detail }) => change(detail.checked)}
           >
             IPv6 networking

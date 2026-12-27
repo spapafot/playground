@@ -18,9 +18,9 @@ export const MAX_ALTERNATIVE_NAMES = 9;
 export const MIN_COOKIE_DURATION_SECONDS = 1;
 export const MAX_COOKIE_DURATION_SECONDS = 604_800;
 
-// The same rule as the API's DOMAIN_NAME_PATTERN: two or more labels, an optional "*." first
+// The same rule as the API's DOMAIN_NAME_PATTERN: two or more labels, no wildcard
 const DOMAIN_NAME_PATTERN =
-  /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
+  /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
 const DIGITS_PATTERN = /^\d+$/;
 
 const ORIGIN_TYPE_LABELS: Record<string, string> = {

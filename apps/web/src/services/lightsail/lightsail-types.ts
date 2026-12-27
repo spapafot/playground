@@ -120,6 +120,8 @@ export interface InstanceSummary {
   bundleId: string | null;
   /** pending, running, stopping, stopped, shutting-down, terminated. */
   state: string;
+  /** dualstack, ipv4 or ipv6. */
+  ipAddressType: string | null;
   publicIpAddress: string | null;
   privateIpAddress: string | null;
   ipv6Addresses: string[];

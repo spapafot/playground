@@ -101,6 +101,16 @@ describe('Lightsail networking routes', () => {
           },
         },
       ],
+      [
+        'a certificate with a wildcard',
+        {
+          certificate: {
+            certificateName: 'lc-ls-net-cert',
+            domainName: 'example.com',
+            alternativeNames: ['*.example.com'],
+          },
+        },
+      ],
     ])('should refuse %s', async (_label, overrides) => {
       // Act
       const response = await callRoute(routes(), '/load-balancers', 'POST', {
@@ -458,6 +468,9 @@ describe('Lightsail networking routes', () => {
   describe('PUT /distributions/:name/bundle', () => {
     it('should answer 409 when the plan was already changed this cycle', async () => {
       // Arrange
+      lightsailMock
+        .on(GetDistributionsCommand)
+        .resolves({ distributions: [{ name: 'lc-ls-net-cdn' }] });
       lightsailMock
         .on(UpdateDistributionBundleCommand)
         .rejects(

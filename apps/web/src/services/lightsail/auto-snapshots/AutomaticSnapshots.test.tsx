@@ -180,6 +180,35 @@ describe.each(cases)('AutomaticSnapshots, $kind page', ({ name, page, api, body 
     ]);
   });
 
+  it('should take a snapshot that is gone out of the list when it was to be kept', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let snapshots = [snapshot];
+    mockPage(
+      () => [addOn('Enabled', '06:00')],
+      {
+        [`POST ${api(`/auto-snapshots/${DATE}/keep`)}`]: () => {
+          snapshots = [];
+          return { status: 409, body: errorBody('OperationFailureException', 'It is gone') };
+        },
+      },
+      () => snapshots,
+    );
+    renderApp(page);
+    await user.click(await screen.findByRole('radio', { name: `Select ${DATE}` }));
+    await user.click(screen.getByRole('button', { name: 'Keep snapshot' }));
+
+    // Act
+    const dialog = await screen.findByRole('dialog', { name: 'Keep snapshot' });
+    await user.click(within(dialog).getByRole('button', { name: 'Keep snapshot' }));
+
+    // Assert
+    expect(await within(dialog).findByText('It is gone')).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole('radio', { name: `Select ${DATE}` })).not.toBeInTheDocument(),
+    );
+  });
+
   it('should delete an automatic snapshot after confirming', async () => {
     // Arrange
     const user = userEvent.setup();

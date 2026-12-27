@@ -25,9 +25,9 @@ const MAX_ERROR_TTL_SECONDS = 31_536_000;
 
 const MAX_WAF_TEXT_LENGTH = 1024;
 
-/** A DNS name with at least two labels, optionally a wildcard first label (*.example.com). */
+/** A DNS name with at least two labels. Lightsail does not support wildcards in a certificate. */
 export const DOMAIN_NAME_PATTERN =
-  /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
+  /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
 export const DOMAIN_NAME_MESSAGE = 'Use a domain name such as example.com or www.example.com';
 
 /** The HTTP method sets UpdateDistribution accepts (the emulator lists them in its error). */

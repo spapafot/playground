@@ -64,6 +64,19 @@ export function takesIpAddressType(resourceType: OriginResourceType): boolean {
   return resourceType === 'Instance';
 }
 
+/**
+ * False when an origin that is reached on one kind of address is an instance that has the other
+ * kind only. The emulator accepts that, but the distribution gets no answer from the instance.
+ */
+export function canReachInstance(
+  originIpAddressType: string | null,
+  instanceIpAddressType: string | null,
+): boolean {
+  const originType = originIpAddressType ?? DEFAULT_IP_ADDRESS_TYPE;
+  const types = new Set([originType, instanceIpAddressType]);
+  return !(types.has('ipv4') && types.has('ipv6'));
+}
+
 export function originIpAddressTypeOption(ipAddressType: string | null) {
   const value = ipAddressType ?? DEFAULT_IP_ADDRESS_TYPE;
   return ORIGIN_IP_ADDRESS_TYPE_OPTIONS.find((option) => option.value === value) ?? null;

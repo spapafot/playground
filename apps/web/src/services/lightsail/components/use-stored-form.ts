@@ -9,6 +9,8 @@ interface StoredForm<Values> {
   opened: Values;
   values: Values;
   change: (changes: Partial<Values>) => void;
+  /** Drops what the user changed, and with it the conflict that it had. */
+  reset: () => void;
   /** Only the fields that the user changed. */
   changes: Partial<Values>;
   isChanged: boolean;
@@ -47,6 +49,10 @@ export function useStoredForm<Values extends object>(
     opened,
     values,
     change: (changes) => setValues((current) => ({ ...current, ...changes })),
+    reset: () => {
+      setValues(opened);
+      setHasConflict(false);
+    },
     changes: changedFields(opened, values),
     isChanged,
     markSaved: (saved) => {

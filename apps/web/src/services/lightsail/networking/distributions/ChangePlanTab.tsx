@@ -87,7 +87,8 @@ export function ChangePlanTab({ distribution }: { distribution: DistributionSumm
         },
         onError: (error) => {
           if (isChangedSinceOpened(error)) setConflict(true);
-          else flash.reportFailure(error, 'Failed to change the plan');
+          // Also right when the plan was changed and only WAF is left to turn off
+          else flash.reportFailure(error, 'The change of the plan was not completed');
         },
       },
     );

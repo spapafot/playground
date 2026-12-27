@@ -47,7 +47,6 @@ export interface InstanceDisk {
 
 export interface InstanceDetail extends InstanceSummary {
   supportCode: string | null;
-  ipAddressType: string | null;
   ports: FirewallRule[];
   addOns: LightsailAddOn[];
   monthlyTransferInGb: number | null;
