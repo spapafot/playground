@@ -320,19 +320,22 @@ describe('guardrail form', () => {
       expect(validateTier('contentFilters', values, opened)).toBe(NEEDS_PROFILE);
     });
 
-    it('should take a definition of 300 characters in the Standard tier only', () => {
+    it('should name the topic whose definition is too long for the emulator', () => {
       // Arrange
       const opened = valuesFromGuardrail(guardrail({ deniedTopics: [topic], tiers: STANDARD }));
       const classic = { ...opened, tiers: { ...opened.tiers, deniedTopics: 'CLASSIC' as const } };
 
       // Assert
-      expect(validateTopic(topic, [], null, 'STANDARD').definition).toBeUndefined();
-      expect(validateTopic(topic, []).definition).toBe(
+      expect(validateTopic(topic, [], null, 'STANDARD').definition).toBe(
+        'The definition of Taxes can have up to 200 characters in the emulator. AWS takes up to 1,000 in the Standard tier.',
+      );
+      expect(validateTopic({ ...topic, name: '' }, []).definition).toBe(
         'The definition can have up to 200 characters.',
       );
+      expect(validateTopic(topic, [], topic, 'STANDARD').definition).toBeUndefined();
       expect(validateTier('deniedTopics', opened, opened)).toBeUndefined();
       expect(validateTier('deniedTopics', classic, opened)).toBe(
-        'Taxes: The definition can have up to 200 characters.',
+        'The definition of Taxes can have up to 200 characters.',
       );
     });
   });

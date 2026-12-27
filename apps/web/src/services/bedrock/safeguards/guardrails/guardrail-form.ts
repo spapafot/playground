@@ -599,10 +599,11 @@ export function validateDetails(
   };
 }
 
-function definitionLengthError(tier: GuardrailTier): string {
+function definitionLengthError(topicName: string, tier: GuardrailTier): string {
+  const subject = topicName ? `The definition of ${topicName}` : 'The definition';
   return tier === 'STANDARD'
-    ? 'The definition can have up to 1,000 characters.'
-    : 'The definition can have up to 200 characters.';
+    ? `${subject} can have up to 200 characters in the emulator. AWS takes up to 1,000 in the Standard tier.`
+    : `${subject} can have up to 200 characters.`;
 }
 
 /** Why the tier of a policy cannot be saved. */
@@ -621,10 +622,10 @@ export function validateTier(
   const openedTopics = openedTiers?.deniedTopics === tiers.deniedTopics ? opened?.deniedTopics : [];
   const tooLong = values.deniedTopics.find(
     ({ definition }) =>
-      definition.length > MAX_DEFINITION_LENGTH[tiers.deniedTopics] &&
+      definition.length > MAX_DEFINITION_LENGTH &&
       !openedTopics?.some((topic) => topic.definition === definition),
   );
-  return tooLong && `${tooLong.name}: ${definitionLengthError(tiers.deniedTopics)}`;
+  return tooLong && definitionLengthError(tooLong.name, tiers.deniedTopics);
 }
 
 /** `stored` is the topic before the edit: what the user does not change in it can stay. */
@@ -645,8 +646,8 @@ export function validateTopic(
   } else if (otherNames.includes(name)) nameError = 'Another denied topic has this name.';
   let definitionError: string | undefined;
   if (!topic.definition.trim()) definitionError = 'Enter a definition.';
-  else if (topic.definition.length > MAX_DEFINITION_LENGTH[tier]) {
-    definitionError = definitionLengthError(tier);
+  else if (topic.definition.length > MAX_DEFINITION_LENGTH) {
+    definitionError = definitionLengthError(name, tier);
   }
   const examplesError =
     topic.examples.length > MAX_TOPIC_EXAMPLES ||

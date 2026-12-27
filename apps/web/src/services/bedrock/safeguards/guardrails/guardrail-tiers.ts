@@ -43,11 +43,8 @@ export const CLASSIC_TIERS: Record<TieredPolicy, GuardrailTier> = {
   contextualGrounding: 'CLASSIC',
 };
 
-/** AWS takes longer topic definitions in the Standard tier. */
-export const MAX_DEFINITION_LENGTH: Record<GuardrailTier, number> = {
-  CLASSIC: 200,
-  STANDARD: 1000,
-};
+/** AWS takes 1,000 characters in the Standard tier, but the emulator 200 in both tiers. */
+export const MAX_DEFINITION_LENGTH = 200;
 
 export function tierLabel(tier: GuardrailTier): string {
   return tier === 'STANDARD' ? 'Standard' : 'Classic';
