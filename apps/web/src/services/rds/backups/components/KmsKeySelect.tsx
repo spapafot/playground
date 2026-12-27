@@ -9,7 +9,7 @@ import { type FormEvent, useRef, useState } from 'react';
 
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { isAwsManagedKey, kmsKeyLabel, withDefaultRdsKey } from '../backups-format';
+import { isAwsManagedKey, kmsKeyLabel } from '../backups-format';
 import { useCreateKmsKey, useKmsKeys } from '../backups-queries';
 import type { KmsKey } from '../backups-types';
 
@@ -22,7 +22,7 @@ function toOption(key: KmsKey): SelectProps.Option {
     value: key.arn,
     label: kmsKeyLabel(key),
     description: key.description ?? undefined,
-    tags: key.id ? [key.id] : undefined,
+    tags: [key.id],
   };
 }
 
@@ -136,9 +136,7 @@ export function KmsKeySelect({
 }: KmsKeySelectProps) {
   const { data, isPending, error } = useKmsKeys();
   const [isCreating, setIsCreating] = useState(false);
-  const stored = data ?? [];
-  const usable =
-    keys === 'all' ? withDefaultRdsKey(stored) : stored.filter((key) => !isAwsManagedKey(key));
+  const usable = (data ?? []).filter((key) => keys === 'all' || !isAwsManagedKey(key));
   // AWS managed keys first, as the console lists "(default) aws/rds" at the top
   const sorted = [...usable].sort(
     (first, second) => Number(isAwsManagedKey(second)) - Number(isAwsManagedKey(first)),

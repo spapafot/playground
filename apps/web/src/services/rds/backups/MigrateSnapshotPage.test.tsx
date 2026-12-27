@@ -89,29 +89,6 @@ describe('MigrateSnapshotPage', () => {
     );
   });
 
-  it('should offer the default key before anything has used it', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const fetchMock = mockMigration({}, { [API.kmsKeys]: { body: { keys: [] } } });
-    renderApp(PAGE);
-    await typeIdentifier(user);
-    await user.click(screen.getByRole('checkbox', { name: /^Enable encryption/ }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^AWS KMS key/ })).toHaveTextContent(
-        '(default) aws/rds',
-      ),
-    );
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Migrate' }));
-
-    // Assert
-    await screen.findByText('Successfully started migrating lc-snap to DB cluster lc-migrated.');
-    expect(getRequestBodies(fetchMock, 'POST', MIGRATE_API)).toEqual([
-      expect.objectContaining({ kmsKeyId: 'alias/aws/rds' }),
-    ]);
-  });
-
   it('should keep the key of an encrypted snapshot', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -133,13 +110,10 @@ describe('MigrateSnapshotPage', () => {
     );
   });
 
-  it('should ask for a key when the keys could not be loaded', async () => {
+  it('should ask for a key when there is none to encrypt with', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockMigration(
-      {},
-      { [API.kmsKeys]: { status: 500, body: errorBody('KMSInternalException', 'No answer') } },
-    );
+    const fetchMock = mockMigration({}, { [API.kmsKeys]: { body: { keys: [] } } });
     renderApp(PAGE);
     await typeIdentifier(user);
     await user.click(screen.getByRole('checkbox', { name: /^Enable encryption/ }));

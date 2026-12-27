@@ -679,6 +679,10 @@ describe('RDS backups routes', () => {
       const response = await callRoute(routes(), '/export/kms-keys');
 
       // Assert
+      // On a new emulator the lists have aws/rds only after its alias was described
+      const [first] = kmsMock.calls().map((call) => call.args[0]);
+      expect(first).toBeInstanceOf(DescribeKeyCommand);
+      expect(first?.input).toEqual({ KeyId: 'alias/aws/rds' });
       expect(response.body?.keys).toEqual([
         expect.objectContaining({
           id: 'key-1',

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { findDefaultRdsKey, isSameKey, withDefaultRdsKey } from './backups-format';
+import { findDefaultRdsKey, isSameKey } from './backups-format';
 import { useKmsKeys } from './backups-queries';
 import type { Snapshot } from './backups-types';
 
@@ -18,13 +18,11 @@ export interface SnapshotEncryption {
 
 /** The encryption of a copy or a cluster that is made from a snapshot. */
 export function useSnapshotEncryption(snapshot: Snapshot): SnapshotEncryption {
-  const { data } = useKmsKeys();
+  const { data: keys = [] } = useKmsKeys();
   const [isEncrypted, setIsEncrypted] = useState(snapshot.encrypted);
   const [chosenKeyArn, setKeyArn] = useState<string | null>(null);
 
-  // Until a key is chosen, the source's key (or aws/rds) is preselected. Not before the list is
-  // there, or a snapshot with its own key would get aws/rds.
-  const keys = data ? withDefaultRdsKey(data) : [];
+  // Until a key is chosen, the source's key (or aws/rds) is preselected
   const defaultKey =
     keys.find((key) => isSameKey(key, snapshot.kmsKeyId)) ?? findDefaultRdsKey(keys);
   const keyArn = chosenKeyArn ?? defaultKey?.arn ?? null;
