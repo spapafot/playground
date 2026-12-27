@@ -103,6 +103,26 @@ export interface LoadBalancerAttributesInput {
 
 /** With IPv6 or without it. */
 export type IpAddressType = 'dualstack' | 'ipv4';
+export interface PrivateOriginAccessChange {
+  name: string;
+  isEnabled: boolean;
+  loaded: { originName: string | null };
+}
+
+export interface SaveErrorResponseInput {
+  name: string;
+  /** The code of the entry to replace, or of the new one. */
+  errorCode: number;
+  errorResponse: {
+    errorCode: number;
+    minimumTtl: number;
+    responsePagePath?: string;
+    responseCode?: string;
+  };
+  /** The stored entry that the form was opened with; null for none. */
+  loaded: DistributionErrorResponse | null;
+}
+
 export interface IpAddressTypeChange {
   name: string;
   ipAddressType: IpAddressType;
@@ -110,6 +130,7 @@ export interface IpAddressTypeChange {
 
 export type CacheBehavior = 'cache' | 'dont-cache';
 export type ForwardOption = 'none' | 'allow-list' | 'all';
+export type OriginIpAddressType = 'ipv4' | 'dualstack' | 'ipv6';
 export type OriginProtocolPolicy = 'http-only' | 'https-only';
 export type OriginResourceType = 'Instance' | 'Bucket' | 'LoadBalancer' | 'ContainerService';
 
@@ -119,6 +140,10 @@ export interface DistributionOrigin {
   regionName: string | null;
   protocolPolicy: string | null;
   responseTimeout: number | null;
+  /** ipv4, dualstack or ipv6; null when it was never chosen. */
+  ipAddressType: string | null;
+  /** The distribution can serve the private objects of a bucket origin. */
+  isPrivateAccessEnabled: boolean;
 }
 
 export interface CacheBehaviorPerPath {
@@ -146,6 +171,16 @@ export interface DistributionWebAddress {
   errorDetails: string | null;
 }
 
+/** What the distribution answers when the origin answers with an HTTP error code. */
+export interface DistributionErrorResponse {
+  errorCode: number;
+  /** How many seconds the error stays in the cache. */
+  minimumTtl: number;
+  /** The page and the code that the viewer gets; null for the default error page. */
+  responsePagePath: string | null;
+  responseCode: string | null;
+}
+
 export interface DistributionSummary {
   name: string;
   arn: string | null;
@@ -166,6 +201,7 @@ export interface DistributionSummary {
   alternativeDomainNames: string[];
   ipAddressType: string | null;
   webAddress: DistributionWebAddress | null;
+  errorResponses: DistributionErrorResponse[];
   tags: LightsailTag[];
 }
 
@@ -179,6 +215,7 @@ export interface OriginInput {
   name: string;
   regionName?: string;
   protocolPolicy?: OriginProtocolPolicy;
+  ipAddressType?: OriginIpAddressType;
 }
 
 /** The settings as the API takes them. A create sends every field. */

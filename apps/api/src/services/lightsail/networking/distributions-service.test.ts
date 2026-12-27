@@ -56,6 +56,7 @@ const deployedDistribution: LightsailDistribution = {
   ableToUpdateBundle: true,
   ipAddressType: 'dualstack',
   subdomain: { name: 'mysite', state: 'Attached' },
+  customErrorResponses: [{ errorCode: 404 }],
   tags: [{ key: 'team', value: 'net' }],
 };
 
@@ -86,6 +87,8 @@ describe('distributions service', () => {
           regionName: 'us-east-1',
           protocolPolicy: 'http-only',
           responseTimeout: 30,
+          ipAddressType: null,
+          isPrivateAccessEnabled: false,
         },
         originPublicDns: null,
         defaultCacheBehavior: { behavior: 'cache' },
@@ -104,6 +107,9 @@ describe('distributions service', () => {
         alternativeDomainNames: ['cdn.example.com'],
         ipAddressType: 'dualstack',
         webAddress: { name: 'mysite', state: 'Attached', errorDetails: null },
+        errorResponses: [
+          { errorCode: 404, minimumTtl: 10, responsePagePath: null, responseCode: null },
+        ],
         tags: [{ key: 'team', value: 'net' }],
       });
     });
@@ -276,7 +282,7 @@ describe('distributions service', () => {
         await updateDistribution(context, 'lc-ls-net-cdn', {
           origin: { name: 'lc-ls-net-web', protocolPolicy: 'https-only' },
           // The timeout changed elsewhere; the form does not show it
-          loaded: { origin: { ...loaded.origin, responseTimeout: 30 } },
+          loaded: { origin: { ...loaded.origin, responseTimeout: 30, ipAddressType: 'ipv4' } },
         });
 
         // Assert

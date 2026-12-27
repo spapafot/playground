@@ -2,6 +2,7 @@ import { reapplyFields } from '../../../utils/edited-form';
 import type {
   DistributionOrigin,
   OriginInput,
+  OriginIpAddressType,
   OriginProtocolPolicy,
   OriginResourceType,
 } from './networking-types';
@@ -10,6 +11,8 @@ export interface OriginDraft {
   resourceType: OriginResourceType;
   name: string | null;
   protocolPolicy: OriginProtocolPolicy;
+  /** For an instance; null when it was never chosen, which is IPv4. */
+  ipAddressType: OriginIpAddressType | null;
 }
 
 /** The origin form of a distribution, with the stored origin that it was filled from. */
@@ -29,15 +32,41 @@ export const PROTOCOL_POLICY_OPTIONS: readonly { value: OriginProtocolPolicy; la
   { value: 'https-only', label: 'HTTPS only' },
 ];
 
+export const ORIGIN_IP_ADDRESS_TYPE_OPTIONS: readonly {
+  value: OriginIpAddressType;
+  label: string;
+}[] = [
+  { value: 'ipv4', label: 'IPv4-only' },
+  { value: 'dualstack', label: 'Dual-stack' },
+  { value: 'ipv6', label: 'IPv6-only' },
+];
+
+const DEFAULT_IP_ADDRESS_TYPE: OriginIpAddressType = 'ipv4';
+
 const ORIGIN_TYPES = new Set<string>(ORIGIN_TYPE_OPTIONS.map((option) => option.value));
 
 export function emptyOriginDraft(): OriginDraft {
-  return { resourceType: 'Instance', name: null, protocolPolicy: 'http-only' };
+  return {
+    resourceType: 'Instance',
+    name: null,
+    protocolPolicy: 'http-only',
+    ipAddressType: null,
+  };
 }
 
 /** Buckets and container services are always reached over HTTPS. */
 export function takesProtocolPolicy(resourceType: OriginResourceType): boolean {
   return resourceType === 'Instance' || resourceType === 'LoadBalancer';
+}
+
+/** A bucket, load balancer or container service decides itself how it is reached. */
+export function takesIpAddressType(resourceType: OriginResourceType): boolean {
+  return resourceType === 'Instance';
+}
+
+export function originIpAddressTypeOption(ipAddressType: string | null) {
+  const value = ipAddressType ?? DEFAULT_IP_ADDRESS_TYPE;
+  return ORIGIN_IP_ADDRESS_TYPE_OPTIONS.find((option) => option.value === value) ?? null;
 }
 
 export function toOriginDraft(origin: DistributionOrigin | null): OriginDraft {
@@ -49,6 +78,7 @@ export function toOriginDraft(origin: DistributionOrigin | null): OriginDraft {
     resourceType,
     name: origin.name,
     protocolPolicy: origin.protocolPolicy === 'https-only' ? 'https-only' : 'http-only',
+    ipAddressType: origin.ipAddressType as OriginIpAddressType | null,
   };
 }
 
@@ -62,7 +92,9 @@ export function reapplyOrigin(
   current: OriginValues,
   reopened: OriginValues,
 ): OriginValues {
-  return reapplyFields(opened, current, reopened, [['resourceType', 'name', 'protocolPolicy']]);
+  return reapplyFields(opened, current, reopened, [
+    ['resourceType', 'name', 'protocolPolicy', 'ipAddressType'],
+  ]);
 }
 
 export function originDraftError(draft: OriginDraft): string | null {
@@ -78,15 +110,22 @@ export function toOriginInput(draft: OriginDraft, regionName: string): OriginInp
     name: draft.name ?? '',
     regionName,
     protocolPolicy: takesProtocolPolicy(draft.resourceType) ? draft.protocolPolicy : undefined,
+    ipAddressType:
+      takesIpAddressType(draft.resourceType) && draft.ipAddressType
+        ? draft.ipAddressType
+        : undefined,
   };
 }
 
-/** True when the draft points at another resource or protocol than the saved origin. */
+/** True when the draft reaches another resource, or the same one in another way. */
 export function isOriginChanged(draft: OriginDraft, origin: DistributionOrigin | null): boolean {
   const saved = toOriginDraft(origin);
   return (
     draft.name !== saved.name ||
     draft.resourceType !== saved.resourceType ||
-    (takesProtocolPolicy(draft.resourceType) && draft.protocolPolicy !== saved.protocolPolicy)
+    (takesProtocolPolicy(draft.resourceType) && draft.protocolPolicy !== saved.protocolPolicy) ||
+    (takesIpAddressType(draft.resourceType) &&
+      originIpAddressTypeOption(draft.ipAddressType) !==
+        originIpAddressTypeOption(saved.ipAddressType))
   );
 }

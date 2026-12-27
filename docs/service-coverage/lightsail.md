@@ -86,8 +86,9 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Load balancer - Inbound traffic                                             | Tab     | Built         | Works    | TLS certificates (max 2), HTTPS redirection, TLS policy. The DNS name (`*.lb.lightsail.local`) does not resolve |
 | Load balancer - Health checks, Session persistence, Tags, Delete            | Tab     | Built         | Works    | -                                                                                                               |
 | Create a distribution                                                       | Page    | Built         | Works    | Instance, bucket, load balancer or container service origins; caching presets are Playground's mapping          |
+| Distribution - Hosting settings of a bucket origin                          | Setting | Built         | Works    | Private origin access and custom error responses. The distribution serves no pages in the emulator              |
 | Load balancer and distribution - Networking (IPv6)                          | Tab     | Built         | Works    | -                                                                                                               |
-| Distribution - General, Origin, Caching, Domains, Change plan, Tags, Delete | Tab     | Built         | Works    | Cache reset; a web address or a certificate. Custom error responses and the response timeout are not built      |
+| Distribution - General, Origin, Caching, Domains, Change plan, Tags, Delete | Tab     | Built         | Works    | Cache reset; a web address or a certificate. The response timeout is not offered, and a save keeps it           |
 | Load balancer and distribution metrics                                      | Tab     | Not supported | Partial  | The emulator answers no data                                                                                    |
 | Container service as a distribution origin                                  | Setting | Built         | Works    | The service cannot be deleted while a distribution uses it                                                      |
 

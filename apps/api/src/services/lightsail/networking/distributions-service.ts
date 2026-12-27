@@ -4,6 +4,7 @@ import {
   CreateDistributionCommand,
   DeleteDistributionCommand,
   DetachCertificateFromDistributionCommand,
+  type DistributionCustomErrorResponse,
   GetDistributionLatestCacheResetCommand,
   GetDistributionsCommand,
   type InputOrigin,
@@ -43,6 +44,10 @@ export interface DistributionOrigin {
   /** http-only or https-only; a load balancer origin created without one has none. */
   protocolPolicy: string | null;
   responseTimeout: number | null;
+  /** ipv4, dualstack or ipv6; null when it was never chosen. */
+  ipAddressType: string | null;
+  /** The distribution can serve the private objects of a bucket origin. */
+  isPrivateAccessEnabled: boolean;
 }
 
 export interface CacheBehaviorPerPath {
@@ -88,6 +93,16 @@ export interface DistributionWebAddress {
   errorDetails: string | null;
 }
 
+/** What the distribution answers when the origin answers with an HTTP error code. */
+export interface DistributionErrorResponse {
+  errorCode: number;
+  /** How many seconds the error stays in the cache. */
+  minimumTtl: number;
+  /** The page and the code that the viewer gets; null for the default error page. */
+  responsePagePath: string | null;
+  responseCode: string | null;
+}
+
 /** A distribution as the Networking page and the distribution page show it. */
 export interface DistributionSummary {
   name: string;
@@ -113,6 +128,7 @@ export interface DistributionSummary {
   /** dualstack or ipv4. */
   ipAddressType: string | null;
   webAddress: DistributionWebAddress | null;
+  errorResponses: DistributionErrorResponse[];
   tags: LightsailTag[];
 }
 
@@ -153,6 +169,20 @@ export function toCacheSettings(
   };
 }
 
+// The API's default when an entry is stored without one
+const DEFAULT_ERROR_TTL_SECONDS = 10;
+
+export function toErrorResponse(
+  response: DistributionCustomErrorResponse,
+): DistributionErrorResponse {
+  return {
+    errorCode: response.errorCode ?? 0,
+    minimumTtl: response.errorCachingMinTTL ?? DEFAULT_ERROR_TTL_SECONDS,
+    responsePagePath: response.responsePagePath || null,
+    responseCode: response.responseCode || null,
+  };
+}
+
 export function toDistributionSummary(
   distribution: LightsailDistribution,
   region: string,
@@ -175,6 +205,8 @@ export function toDistributionSummary(
           regionName: origin.regionName ?? null,
           protocolPolicy: origin.protocolPolicy ?? null,
           responseTimeout: origin.responseTimeout ?? null,
+          ipAddressType: origin.ipAddressType ?? null,
+          isPrivateAccessEnabled: origin.isPrivateOriginAccessEnabled ?? false,
         }
       : null,
     originPublicDns: distribution.originPublicDNS ?? null,
@@ -195,6 +227,7 @@ export function toDistributionSummary(
           errorDetails: subdomain.errorDetails ?? null,
         }
       : null,
+    errorResponses: (distribution.customErrorResponses ?? []).map(toErrorResponse),
     tags: toTags(distribution.tags),
   };
 }
@@ -240,6 +273,7 @@ export function toSdkOrigin(origin: OriginInput, region: string): InputOrigin {
     // The schema takes any text; the emulator refuses a Region it does not serve
     regionName: (origin.regionName ?? region) as RegionName,
     protocolPolicy: origin.protocolPolicy,
+    ipAddressType: origin.ipAddressType,
   };
 }
 
@@ -261,7 +295,7 @@ export async function listDistributions(context: LightsailContext): Promise<Dist
 }
 
 /** The emulator answers NotFoundException for a missing name; an empty list is treated the same. */
-async function readDistribution(
+export async function readDistribution(
   context: LightsailContext,
   distributionName: string,
 ): Promise<LightsailDistribution> {
@@ -367,10 +401,13 @@ export async function updateDistribution(
     new UpdateDistributionCommand({
       distributionName,
       origin: update.origin && {
-        // The form has no fields for these, which a request without them sets back
-        responseTimeout: isSameOrigin ? current?.origin?.responseTimeout : undefined,
-        ipAddressType: isSameOrigin ? current?.origin?.ipAddressType : undefined,
         ...toSdkOrigin(update.origin, context.region),
+        // A request without these sets them back. The form has no field for the timeout, and it
+        // sends the address type only for an instance.
+        responseTimeout: isSameOrigin ? current?.origin?.responseTimeout : undefined,
+        ipAddressType:
+          update.origin.ipAddressType ??
+          (isSameOrigin ? current?.origin?.ipAddressType : undefined),
       },
       defaultCacheBehavior: update.defaultCacheBehavior,
       cacheBehaviorSettings: update.cacheBehaviorSettings && {

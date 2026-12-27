@@ -323,7 +323,7 @@ describe('DistributionPage', () => {
       await screen.findByText('The origin changed since you opened this page'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only\)\./),
+      screen.getByText(/Saving again replaces lc-ls-other \(Instance, HTTP only, IPv4-only\)\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Origin protocol policy/ })).toHaveTextContent(
       'HTTPS only',

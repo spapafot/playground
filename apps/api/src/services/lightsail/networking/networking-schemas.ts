@@ -20,6 +20,9 @@ const MAX_DOMAIN_NAME_LENGTH = 253;
 // CloudFront's largest TTL is 100 years; the console's default maximum is one year
 const MAX_TTL_SECONDS = 3_153_600_000;
 
+// One year, the longest that Lightsail keeps an error in the cache
+const MAX_ERROR_TTL_SECONDS = 31_536_000;
+
 /** A DNS name with at least two labels, optionally a wildcard first label (*.example.com). */
 export const DOMAIN_NAME_PATTERN =
   /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
@@ -52,6 +55,7 @@ export const FORWARDABLE_HEADERS = [
   'Origin',
   'Referer',
 ] as const;
+export const ORIGIN_IP_ADDRESS_TYPES = ['ipv4', 'dualstack', 'ipv6'] as const;
 export const ORIGIN_PROTOCOL_POLICIES = ['http-only', 'https-only'] as const;
 /** With IPv6 or without it, for a distribution or a load balancer. */
 export const IP_ADDRESS_TYPES = ['dualstack', 'ipv4'] as const;
@@ -210,6 +214,8 @@ export const originSchema = z.object({
   /** The emulator's one Region when left out. */
   regionName: z.string().min(1).optional(),
   protocolPolicy: z.enum(ORIGIN_PROTOCOL_POLICIES).optional(),
+  /** How the distribution connects to the origin. */
+  ipAddressType: z.enum(ORIGIN_IP_ADDRESS_TYPES).optional(),
 });
 
 export const createDistributionSchema = z.object({
@@ -251,6 +257,44 @@ export const updateDistributionSchema = z
     { message: 'Change the origin, the cache behavior, the cache settings or isEnabled' },
   );
 
+export const privateOriginAccessSchema = z.object({
+  isEnabled: z.boolean(),
+  /** The bucket that the page named. */
+  loaded: z.object({ originName: z.string().nullable() }).optional(),
+});
+
+// The form offers those that Lightsail takes. A stored one stays as it is, whatever it says.
+const MIN_ERROR_CODE = 400;
+const MAX_ERROR_CODE = 599;
+
+export const errorCodeParamSchema = z.object({ errorCode: z.coerce.number().int().min(0) });
+
+const errorResponseSchema = z
+  .object({
+    errorCode: z.number().int().min(MIN_ERROR_CODE).max(MAX_ERROR_CODE),
+    minimumTtl: z.number().int().min(0).max(MAX_ERROR_TTL_SECONDS),
+    responsePagePath: z
+      .string()
+      .max(MAX_CACHE_PATH_LENGTH)
+      .regex(/^\/\S*$/, 'Start the path with / and leave out spaces')
+      .optional(),
+    responseCode: z
+      .string()
+      .regex(/^[2-5]\d{2}$/, 'Use an HTTP status code')
+      .optional(),
+  })
+  .refine(
+    ({ responsePagePath, responseCode }) =>
+      (responsePagePath === undefined) === (responseCode === undefined),
+    { message: 'Send the response path and the response code together', path: ['responseCode'] },
+  );
+
+export const saveErrorResponseSchema = z.object({
+  errorResponse: errorResponseSchema,
+  /** The stored entry as the form was opened with it; null when there was none. */
+  loaded: z.looseObject({}).nullable().optional(),
+});
+
 export const ipAddressTypeSchema = z.object({ ipAddressType: z.enum(IP_ADDRESS_TYPES) });
 
 export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
@@ -259,6 +303,9 @@ export const attachDistributionCertificateSchema = z.object({
   certificateName: resourceNameSchema,
 });
 
+export type PrivateOriginAccessInput = z.infer<typeof privateOriginAccessSchema>;
+export type ErrorResponseInput = z.infer<typeof errorResponseSchema>;
+export type SaveErrorResponseInput = z.infer<typeof saveErrorResponseSchema>;
 export type IpAddressTypeInput = z.infer<typeof ipAddressTypeSchema>;
 export type CreateTlsCertificateInput = z.infer<typeof createTlsCertificateSchema>;
 export type CreateLoadBalancerInput = z.infer<typeof createLoadBalancerSchema>;

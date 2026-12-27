@@ -15,6 +15,8 @@ import type {
   LoadBalancerSummary,
   LoadBalancerTlsCertificate,
   LoadBalancerTlsPolicy,
+  PrivateOriginAccessChange,
+  SaveErrorResponseInput,
   UpdateDistributionInput,
 } from './networking-types';
 
@@ -260,6 +262,30 @@ export function useUpdateDistribution(): UseMutationResult<
   { name: string; update: UpdateDistributionInput }
 > {
   return useLightsailMutation(networkingApi.updateDistribution, [lightsailQueryKeys.distributions]);
+}
+
+export function useSetPrivateOriginAccess(): UseMutationResult<
+  void,
+  ApiError,
+  PrivateOriginAccessChange
+> {
+  return useLightsailMutation(networkingApi.setPrivateOriginAccess, [
+    lightsailQueryKeys.distributions,
+  ]);
+}
+
+export function useSaveErrorResponse(): UseMutationResult<void, ApiError, SaveErrorResponseInput> {
+  return useLightsailMutation(networkingApi.saveErrorResponse, [lightsailQueryKeys.distributions]);
+}
+
+export function useDeleteErrorResponse(): UseMutationResult<
+  void,
+  ApiError,
+  { name: string; errorCode: number }
+> {
+  return useLightsailMutation(networkingApi.deleteErrorResponse, [
+    lightsailQueryKeys.distributions,
+  ]);
 }
 
 export function useSetDistributionIpAddressType(): UseMutationResult<

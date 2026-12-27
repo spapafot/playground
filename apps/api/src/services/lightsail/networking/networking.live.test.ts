@@ -461,6 +461,62 @@ describeLive('Lightsail networking against the emulator', () => {
     expect(afterDelete.status).toBe(404);
   });
 
+  it('should change the hosting settings of a bucket origin and keep them with other saves', async () => {
+    // Arrange
+    const bucketName = uniqueName(NAME_PREFIX);
+    const distributionName = uniqueName(NAME_PREFIX);
+    const path = `/distributions/${distributionName}`;
+    await send('/buckets', 'POST', { bucketName, bundleId: 'small_1_0' });
+    await send('/distributions', 'POST', {
+      distributionName,
+      origin: { name: bucketName },
+      defaultCacheBehavior: { behavior: 'cache' },
+      bundleId: 'small_1_0',
+    });
+    const page = {
+      errorCode: 404,
+      minimumTtl: 60,
+      responsePagePath: '/404.html',
+      responseCode: '404',
+    };
+
+    // Act
+    const statuses = [
+      await send(`${path}/private-origin-access`, 'PUT', {
+        isEnabled: true,
+        loaded: { originName: bucketName },
+      }),
+      await send(`${path}/error-responses/404`, 'PUT', { errorResponse: page, loaded: null }),
+      await send(`${path}/error-responses/403`, 'PUT', {
+        errorResponse: { errorCode: 403, minimumTtl: 0 },
+        loaded: null,
+      }),
+      await send(path, 'PATCH', { isEnabled: false }),
+    ].map((response) => response.status);
+    const stale = await send(`${path}/error-responses/404`, 'PUT', {
+      errorResponse: page,
+      loaded: null,
+    });
+    const changed = await getDistribution(distributionName);
+    await send(`${path}/error-responses/404`, 'DELETE');
+    const afterDelete = await getDistribution(distributionName);
+    await send(path, 'DELETE');
+    await send(`/buckets/${bucketName}?force=true`, 'DELETE');
+
+    // Assert
+    const defaultPage = {
+      errorCode: 403,
+      minimumTtl: 0,
+      responsePagePath: null,
+      responseCode: null,
+    };
+    expect(statuses).toEqual([204, 204, 204, 204]);
+    expect(stale.status).toBe(409);
+    expect(changed.origin?.isPrivateAccessEnabled).toBe(true);
+    expect(changed.errorResponses).toEqual([page, defaultPage]);
+    expect(afterDelete.errorResponses).toEqual([defaultPage]);
+  });
+
   it('should use a container service as an origin, and keep the service until then', async () => {
     // Arrange
     const serviceName = uniqueName(NAME_PREFIX);

@@ -2,6 +2,11 @@ import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
+  deleteErrorResponse,
+  saveErrorResponse,
+  setPrivateOriginAccess,
+} from './distribution-hosting-service.js';
+import {
   attachDistributionCertificate,
   createDistribution,
   deleteDistribution,
@@ -35,9 +40,12 @@ import {
   createTlsCertificateSchema,
   deleteCertificateQuerySchema,
   distributionBundleSchema,
+  errorCodeParamSchema,
   instanceNamesSchema,
   ipAddressTypeSchema,
   loadBalancerAttributesSchema,
+  privateOriginAccessSchema,
+  saveErrorResponseSchema,
   updateDistributionSchema,
 } from './networking-schemas.js';
 
@@ -143,6 +151,32 @@ function distributionRoutes(context: LightsailContext): Hono {
       validate('json', ipAddressTypeSchema),
       async (c) => {
         await setIpAddressType(context, 'Distribution', c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .put(
+      '/distributions/:name/private-origin-access',
+      validate('json', privateOriginAccessSchema),
+      async (c) => {
+        await setPrivateOriginAccess(context, c.req.param('name'), c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .put(
+      '/distributions/:name/error-responses/:errorCode',
+      validate('param', errorCodeParamSchema),
+      validate('json', saveErrorResponseSchema),
+      async (c) => {
+        const { errorCode } = c.req.valid('param');
+        await saveErrorResponse(context, c.req.param('name'), errorCode, c.req.valid('json'));
+        return c.body(null, 204);
+      },
+    )
+    .delete(
+      '/distributions/:name/error-responses/:errorCode',
+      validate('param', errorCodeParamSchema),
+      async (c) => {
+        await deleteErrorResponse(context, c.req.param('name'), c.req.valid('param').errorCode);
         return c.body(null, 204);
       },
     )
