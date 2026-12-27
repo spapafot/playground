@@ -1,6 +1,6 @@
 import { EMPTY_VALUE } from '../../../config';
 import { isS3Uri } from '../components/s3-location';
-import type { DataSource, IngestionJob } from './knowledge-bases-types';
+import type { DataSource, IngestionJob, KnowledgeBaseDocument } from './knowledge-bases-types';
 import type { StatusDisplay } from '../bedrock-format';
 
 export type { StatusDisplay };
@@ -54,6 +54,27 @@ const SYNC_STATUSES: Record<string, StatusDisplay> = {
   STOPPED: { label: 'Stopped', type: 'stopped' },
 };
 
+const DOCUMENT_STATUSES: Record<string, StatusDisplay> = {
+  INDEXED: { label: 'Indexed', type: 'success' },
+  PARTIALLY_INDEXED: { label: 'Partially indexed', type: 'warning' },
+  METADATA_PARTIALLY_INDEXED: { label: 'Metadata partially indexed', type: 'warning' },
+  METADATA_UPDATE_FAILED: { label: 'Metadata update failed', type: 'error' },
+  FAILED: { label: 'Failed', type: 'error' },
+  IGNORED: { label: 'Ignored', type: 'stopped' },
+  PENDING: { label: 'Pending', type: 'pending' },
+  STARTING: { label: 'Starting', type: 'in-progress' },
+  IN_PROGRESS: { label: 'In progress', type: 'in-progress' },
+  DELETING: { label: 'Deleting', type: 'in-progress' },
+  DELETE_IN_PROGRESS: { label: 'Deleting', type: 'in-progress' },
+};
+const DELETING_DOCUMENT_STATUSES = new Set(['DELETING', 'DELETE_IN_PROGRESS']);
+const TRANSITIONAL_DOCUMENT_STATUSES = new Set([
+  'PENDING',
+  'STARTING',
+  'IN_PROGRESS',
+  ...DELETING_DOCUMENT_STATUSES,
+]);
+
 const KNOWLEDGE_BASE_TYPES: Record<string, string> = {
   MANAGED: 'Managed',
   VECTOR: 'Vector store',
@@ -77,6 +98,9 @@ const DATA_SOURCE_TYPES: Record<string, string> = {
   REDSHIFT_METADATA: 'Amazon Redshift',
 };
 
+/** The data source type of a managed Knowledge Base. */
+export const MANAGED_CONNECTOR_TYPE = 'MANAGED_KNOWLEDGE_BASE_CONNECTOR';
+
 const DATA_DELETION_POLICIES: Record<string, string> = { DELETE: 'Delete', RETAIN: 'Retain' };
 
 /** "SOME_VALUE" as "Some value", for values the console's labels do not cover. */
@@ -99,6 +123,10 @@ export function dataSourceStatus(status: string): StatusDisplay {
 
 export function syncStatus(status: string): StatusDisplay {
   return lookUpStatus(SYNC_STATUSES, status);
+}
+
+export function documentStatus(status: string): StatusDisplay {
+  return lookUpStatus(DOCUMENT_STATUSES, status);
 }
 
 export function formatKnowledgeBaseType(type: string | null): string {
@@ -134,12 +162,25 @@ export function isSyncRunning(job: Pick<IngestionJob, 'status'> | null): boolean
   return job !== null && RUNNING_SYNC_STATUSES.has(job.status);
 }
 
+/** The documents of a custom data source are added one by one, so it has nothing to sync. */
+export function hasSyncs({ type }: Pick<DataSource, 'type'>): boolean {
+  return type !== 'CUSTOM';
+}
+
 /** A sync needs an available data source with no sync running (the emulator answers 409). */
 export function canSync(
-  dataSourceStatusValue: string,
+  dataSource: Pick<DataSource, 'type' | 'status'>,
   latestJob: Pick<IngestionJob, 'status'> | null,
 ): boolean {
-  return dataSourceStatusValue === 'AVAILABLE' && !isSyncRunning(latestJob);
+  return hasSyncs(dataSource) && dataSource.status === 'AVAILABLE' && !isSyncRunning(latestJob);
+}
+
+export function isDocumentDeleting({ status }: Pick<KnowledgeBaseDocument, 'status'>): boolean {
+  return DELETING_DOCUMENT_STATUSES.has(status);
+}
+
+export function isDocumentTransitional({ status }: Pick<KnowledgeBaseDocument, 'status'>): boolean {
+  return TRANSITIONAL_DOCUMENT_STATUSES.has(status);
 }
 
 export function canStopSync(job: Pick<IngestionJob, 'status'>): boolean {

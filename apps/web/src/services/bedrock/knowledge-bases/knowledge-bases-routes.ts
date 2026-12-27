@@ -30,6 +30,13 @@ const DataSourceDetailsPage = lazy(async () => ({
   default: (await import('./DataSourceDetailsPage')).DataSourceDetailsPage,
 }));
 
+const AddDocumentsPage = lazy(async () => ({
+  default: (await import('./documents/AddDocumentsPage')).AddDocumentsPage,
+}));
+const AddS3DocumentsPage = lazy(async () => ({
+  default: (await import('./documents/AddDocumentsPage')).AddS3DocumentsPage,
+}));
+
 // The console titles every Knowledge Base page "Knowledge Base"
 const DOCUMENT_TITLE = 'Knowledge Base';
 const LIST_TITLE = 'Knowledge Bases (KB)';
@@ -47,6 +54,17 @@ function knowledgeBaseCrumbs(params: RouteParams): Breadcrumb[] {
   return [
     LIST_CRUMB,
     { text: knowledgeBaseId, href: knowledgeBasesPaths.knowledgeBase(knowledgeBaseId) },
+  ];
+}
+
+function dataSourceCrumbs(params: RouteParams): Breadcrumb[] {
+  const dataSourceId = params.dataSourceId ?? '';
+  return [
+    ...knowledgeBaseCrumbs(params),
+    {
+      text: dataSourceId,
+      href: knowledgeBasesPaths.dataSource(knowledgeBaseIdOf(params), dataSourceId),
+    },
   ];
 }
 
@@ -123,13 +141,42 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     path: knowledgeBasesPaths.dataSourcePattern,
     component: DataSourceDetailsPage,
     pageTitle: (params) => `${params.dataSourceId ?? ''} | ${DOCUMENT_TITLE}`,
+    breadcrumbs: dataSourceCrumbs,
+    breadcrumbGroup: KnowledgeBaseBreadcrumbs,
+  },
+  {
+    path: knowledgeBasesPaths.addDocumentsPattern,
+    component: AddDocumentsPage,
+    pageTitle: (params) =>
+      `Add documents directly | ${params.dataSourceId ?? ''} | ${DOCUMENT_TITLE}`,
     breadcrumbs: (params) => [
-      ...knowledgeBaseCrumbs(params),
+      ...dataSourceCrumbs(params),
       {
-        text: params.dataSourceId ?? '',
-        href: knowledgeBasesPaths.dataSource(knowledgeBaseIdOf(params), params.dataSourceId ?? ''),
+        text: 'Add documents directly',
+        href: knowledgeBasesPaths.addDocuments(
+          knowledgeBaseIdOf(params),
+          params.dataSourceId ?? '',
+        ),
       },
     ],
     breadcrumbGroup: KnowledgeBaseBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: knowledgeBasesPaths.addS3DocumentsPattern,
+    component: AddS3DocumentsPage,
+    pageTitle: (params) => `Add S3 documents | ${params.dataSourceId ?? ''} | ${DOCUMENT_TITLE}`,
+    breadcrumbs: (params) => [
+      ...dataSourceCrumbs(params),
+      {
+        text: 'Add S3 documents',
+        href: knowledgeBasesPaths.addS3Documents(
+          knowledgeBaseIdOf(params),
+          params.dataSourceId ?? '',
+        ),
+      },
+    ],
+    breadcrumbGroup: KnowledgeBaseBreadcrumbs,
+    closesNavigation: true,
   },
 ];

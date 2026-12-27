@@ -50,7 +50,8 @@ function RetrievedChunks({ chunks }: { chunks: readonly RetrievedChunk[] }) {
   if (chunks.length === 0) {
     return (
       <Box color="text-body-secondary">
-        No source chunks found. Sync the data sources first, or change the configurations.
+        No source chunks found. Sync the data sources or add documents first, or change the
+        configurations.
       </Box>
     );
   }

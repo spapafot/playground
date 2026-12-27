@@ -2,11 +2,13 @@
 // Create Managed KB form (a new service role, the KB and its S3 data source), a sync and the data
 // source page with its sync history, adding and deleting a data source, editing the KB, its tags,
 // and deleting the KB from the list. Then the wizard for a KB with a vector store on Amazon S3
-// Vectors, its sync, the new index in Amazon S3 and the Test page. Needs the API, the web dev server and the emulator running.
+// Vectors, its sync, the new index in Amazon S3 and the Test page, then a custom data source with
+// single documents. Needs the API, the web dev server and the emulator running.
 // Everything it creates (KBs, roles, bucket, vector bucket) is deleted at the end.
 // Usage: node scripts/smoke/bedrock-knowledge-bases.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
+import { Buffer } from 'node:buffer';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +41,7 @@ const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const bucketName = `${NAME_PREFIX}-smoke-${suffix}`;
 const vectorKnowledgeBaseName = `${knowledgeBaseName}-vector`;
 const vectorRoleName = `${roleName}-vector`;
+const customDataSourceName = `${NAME_PREFIX}-smoke-faq`;
 const EMBEDDING_MODEL = /Titan Text Embeddings V2/;
 
 const problems = [];
@@ -400,6 +403,75 @@ async function testKnowledgeBase(page) {
   await screenshot(page, 'test-response');
 }
 
+async function addDocuments(page) {
+  log('Custom data source');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}/data-sources/create`,
+    page.getByRole('heading', { level: 1, name: 'Add data source' }),
+  );
+  await page.getByRole('radio', { name: 'Custom', exact: true }).check();
+  await page.getByRole('textbox', { name: 'Data source name' }).fill(customDataSourceName);
+  await screenshot(page, 'custom-data-source');
+  await page.getByRole('button', { name: 'Add data source' }).click();
+  await expectFlash(page, `Data source ${customDataSourceName} added.`);
+  await page.getByRole('link', { name: customDataSourceName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: customDataSourceName }).waitFor();
+  await page.getByText('No documents', { exact: true }).waitFor();
+
+  log('Add documents directly');
+  await page.getByRole('button', { name: 'Add documents' }).click();
+  await page.getByRole('menuitem', { name: 'Add documents directly' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add documents directly' }).waitFor();
+  await page.getByRole('textbox', { name: 'Document identifier' }).fill('whales');
+  await page.getByRole('radio', { name: 'Add document inline' }).check();
+  await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Whales sing songs.');
+  await page.getByRole('button', { name: 'Add another document' }).click();
+  await page.getByRole('textbox', { name: 'Document identifier' }).last().fill('dogs');
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'dogs.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from('<p>Dogs</p>'),
+  });
+  await screenshot(page, 'add-documents');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, '2 documents are being added.');
+  const table = page.getByRole('table', { name: 'Documents' });
+  const rowOf = (id) => table.getByRole('row').filter({ hasText: id });
+  await rowOf('whales').getByText('Indexed').waitFor();
+  await rowOf('dogs').getByText('Indexed').waitFor();
+
+  log('Add S3 documents');
+  await page.getByRole('button', { name: 'Add documents' }).click();
+  await page.getByRole('menuitem', { name: 'Add S3 documents' }).click();
+  await page.getByRole('textbox', { name: 'Document identifier' }).fill('leave');
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/leave.txt`);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expectFlash(page, '1 document is being added.');
+  await rowOf('leave').getByText('Indexed').waitFor();
+  await screenshot(page, 'documents');
+
+  log('Find and delete a document');
+  const dataSourceUrl = page.url();
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}/test`,
+    page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }),
+  );
+  await page.getByRole('textbox', { name: 'Enter your message here' }).fill('whales sing songs');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Whales sing songs.' }).first().waitFor();
+  await openPage(page, dataSourceUrl, page.getByRole('checkbox', { name: 'Select whales' }));
+  await page.getByRole('checkbox', { name: 'Select whales' }).check();
+  await page.getByRole('button', { name: 'Delete document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete document' });
+  await dialog.getByRole('textbox').fill('delete');
+  await screenshot(page, 'delete-document');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, 'Deleting document whales.');
+  await rowOf('whales').waitFor({ state: 'detached' });
+}
+
 async function deleteVectorKnowledgeBase() {
   if (vectorKnowledgeBaseId) {
     const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`;
@@ -453,6 +525,7 @@ async function run() {
     await createVectorKnowledgeBase(page);
     await syncVectorKnowledgeBase(page);
     await testKnowledgeBase(page);
+    await addDocuments(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

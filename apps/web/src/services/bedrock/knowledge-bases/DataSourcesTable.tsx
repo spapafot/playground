@@ -162,7 +162,7 @@ export function DataSourcesTable({ knowledgeBaseId }: { knowledgeBaseId: string 
                   Delete
                 </Button>
                 <Button
-                  disabled={!selected || !canSync(selected.status, selected.latestIngestionJob)}
+                  disabled={!selected || !canSync(selected, selected.latestIngestionJob)}
                   loading={startSync.isPending}
                   onClick={() => selected && sync(selected)}
                 >

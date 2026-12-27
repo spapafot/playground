@@ -1,5 +1,6 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { DocumentDto } from './documents-service.js';
 import type {
   DataSourceDto,
   IngestionJobDto,
@@ -86,6 +87,7 @@ afterAll(async () => {
 async function syncDocuments(knowledgeBaseId: string, bucketName: string, settings = {}) {
   const sourcesPath = `/api/bedrock/knowledge-bases/${knowledgeBaseId}/data-sources`;
   const added = await send(sourcesPath, 'POST', {
+    type: 'S3',
     name: 'docs',
     s3Uri: `s3://${bucketName}/docs/`,
     ...settings,
@@ -101,6 +103,21 @@ async function syncDocuments(knowledgeBaseId: string, bucketName: string, settin
     (body) => body.ingestionJobs.every(({ status }) => /COMPLETE|FAILED/.test(status)),
   );
   return { dataSource, ingestionJobs };
+}
+
+/** A knowledge base with a new vector store, whose bucket and role have its name. */
+async function createVectorKnowledgeBase(name: string): Promise<KnowledgeBaseDto> {
+  await createBucket(name);
+  const created = await send('/api/bedrock/knowledge-bases', 'POST', {
+    type: 'VECTOR',
+    name,
+    roleArn: await createRole(`${name}-role`),
+    embeddingModelArn: MODEL_ARN,
+    vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+  });
+  const { knowledgeBase } = (await created.json()) as { knowledgeBase: KnowledgeBaseDto };
+  deleteWithStore(knowledgeBase);
+  return knowledgeBase;
 }
 
 describeLive('Bedrock knowledge bases with a vector store against the emulator', () => {
@@ -234,6 +251,99 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       expect((await second.json()) as unknown).toMatchObject({
         response: { sessionId: response.sessionId },
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should add documents to a custom data source, find them and delete them',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const knowledgeBase = await createVectorKnowledgeBase(name);
+      const path = `/api/bedrock/knowledge-bases/${knowledgeBase.id}`;
+      const added = await poll(
+        async () => send(`${path}/data-sources`, 'POST', { type: 'CUSTOM', name: 'faq' }),
+        ({ status }) => status === 201,
+      );
+      const { dataSource } = (await added.json()) as { dataSource: DataSourceDto };
+      const documentsPath = `${path}/data-sources/${dataSource.id}/documents`;
+      const readDocuments = () => readJson<{ documents: DocumentDto[] }>(documentsPath);
+
+      // Act
+      const refused = await send(documentsPath, 'POST', {
+        documents: [{ source: 'S3', id: 'gone', s3Uri: `s3://${name}/docs/none.txt` }],
+      });
+      const accepted = await send(documentsPath, 'POST', {
+        documents: [
+          { source: 'TEXT', id: 'whales', text: 'Whales sing songs under water.' },
+          {
+            source: 'FILE',
+            id: 'dogs',
+            mimeType: 'text/html',
+            contentBase64: Buffer.from('<p>Dogs bark.</p>').toString('base64'),
+          },
+          { source: 'S3', id: 'cats', s3Uri: `s3://${name}/docs/cats.txt` },
+        ],
+      });
+      const indexed = await poll(readDocuments, ({ documents }) =>
+        documents.every(({ status }) => status === 'INDEXED'),
+      );
+      const retrieved = await send(`${path}/retrieve`, 'POST', {
+        query: 'Which songs do whales sing?',
+        settings: {},
+      });
+      const deleted = await send(`${documentsPath}/delete`, 'POST', {
+        dataSourceType: 'CUSTOM',
+        ids: ['whales', 'dogs'],
+      });
+      const remaining = await poll(readDocuments, ({ documents }) => documents.length === 1);
+
+      // Assert
+      expect(dataSource).toMatchObject({ type: 'CUSTOM', s3Uri: null, status: 'AVAILABLE' });
+      expect(refused.status).toBe(400);
+      expect(accepted.status).toBe(201);
+      expect(indexed.documents.map(({ id }) => id)).toEqual(['cats', 'dogs', 'whales']);
+      const { chunks } = (await retrieved.json()) as { chunks: RetrievedChunkDto[] };
+      expect(chunks[0]).toMatchObject({
+        text: 'Whales sing songs under water.',
+        source: 'whales',
+      });
+      expect(deleted.status).toBe(204);
+      expect(remaining.documents).toMatchObject([{ id: 'cats', status: 'INDEXED' }]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should add and delete a single file of an Amazon S3 data source',
+    async () => {
+      // Arrange
+      const name = uniqueName(NAME_PREFIX);
+      const knowledgeBase = await createVectorKnowledgeBase(name);
+      const { dataSource } = await syncDocuments(knowledgeBase.id, name);
+      const documentsPath = `/api/bedrock/knowledge-bases/${knowledgeBase.id}/data-sources/${dataSource.id}/documents`;
+      const s3Uri = `s3://${name}/docs/cats.txt`;
+      const readDocuments = () => readJson<{ documents: DocumentDto[] }>(documentsPath);
+      const synced = await readDocuments();
+
+      // Act
+      const deleted = await send(`${documentsPath}/delete`, 'POST', {
+        dataSourceType: 'S3',
+        ids: [s3Uri],
+      });
+      const emptied = await poll(readDocuments, ({ documents }) => documents.length === 0);
+      const accepted = await send(documentsPath, 'POST', { documents: [{ source: 'S3', s3Uri }] });
+      const added = await poll(readDocuments, ({ documents }) =>
+        documents.every(({ status }) => status === 'INDEXED'),
+      );
+
+      // Assert
+      expect(synced.documents).toMatchObject([{ id: s3Uri, status: 'INDEXED' }]);
+      expect(deleted.status).toBe(204);
+      expect(emptied.documents).toEqual([]);
+      expect(accepted.status).toBe(201);
+      expect(added.documents).toMatchObject([{ id: s3Uri, status: 'INDEXED' }]);
     },
     TEST_TIMEOUT_MS,
   );

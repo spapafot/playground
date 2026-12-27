@@ -116,7 +116,40 @@ describe('CreateVectorKnowledgeBasePage', () => {
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
-      { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/', dataDeletionPolicy: 'DELETE' },
+      {
+        type: 'S3',
+        name: 'hr-docs-data-source',
+        s3Uri: 's3://lc-docs/',
+        dataDeletionPolicy: 'DELETE',
+      },
+    ]);
+  });
+
+  it('should create a custom data source without an S3 URI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    renderApp(CREATE_PATH);
+    await screen.findByRole('textbox', { name: 'KB name' });
+    fill('KB name', 'hr-docs');
+    await user.click(screen.getByRole('radio', { name: 'Custom' }));
+    await next(user);
+    await screen.findByRole('heading', { name: 'Data source: hr-docs-data-source' });
+    expect(screen.queryByRole('textbox', { name: 'S3 URI' })).not.toBeInTheDocument();
+    await next(user);
+    await screen.findByRole('button', { name: 'Select model' });
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+    expect(await screen.findByText('Custom')).toBeInTheDocument();
+    expect(screen.queryByText('S3 URI')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base hr-docs created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      { type: 'CUSTOM', name: 'hr-docs-data-source', dataDeletionPolicy: 'DELETE' },
     ]);
   });
 

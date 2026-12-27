@@ -125,7 +125,7 @@ describe('AddDataSourcePage', () => {
     // Assert
     expect(await screen.findByText('Data source lc-kb-data-source-2 added.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
-      { name: 'lc-kb-data-source-2', s3Uri: 's3://lc-docs/policies/' },
+      { type: 'S3', name: 'lc-kb-data-source-2', s3Uri: 's3://lc-docs/policies/' },
     ]);
   });
 
@@ -153,11 +153,38 @@ describe('AddDataSourcePage', () => {
     expect(await screen.findByText('Data source lc-kb-data-source-2 added.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
       {
+        type: 'S3',
         name: 'lc-kb-data-source-2',
         s3Uri: 's3://lc-docs/',
         dataDeletionPolicy: 'DELETE',
         chunking: { strategy: 'FIXED_SIZE', maxTokens: 300, overlapPercentage: 20 },
       },
+    ]);
+  });
+
+  it('should add a custom data source without an S3 URI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase({ type: 'VECTOR' }) } },
+        [`POST ${DATA_SOURCES_API}`]: {
+          status: 201,
+          body: { dataSource: dataSource({ name: 'lc-faq', type: 'CUSTOM', s3Uri: null }) },
+        },
+      }),
+    );
+    renderApp(`${KB_PATH}/data-sources/create`);
+    await user.click(await screen.findByRole('radio', { name: 'Custom' }));
+    expect(screen.queryByRole('textbox', { name: 'S3 URI' })).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add data source' }));
+
+    // Assert
+    expect(await screen.findByText('Data source lc-faq added.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      { type: 'CUSTOM', name: 'lc-kb-data-source-2', dataDeletionPolicy: 'DELETE' },
     ]);
   });
 

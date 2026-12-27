@@ -58,9 +58,10 @@ describe('knowledge-bases-format', () => {
   });
 
   it('should allow a sync only for an available data source without a running sync', () => {
-    expect(canSync('AVAILABLE', null)).toBe(true);
-    expect(canSync('AVAILABLE', { status: 'COMPLETE' })).toBe(true);
-    expect(canSync('AVAILABLE', { status: 'STARTING' })).toBe(false);
-    expect(canSync('FAILED', null)).toBe(false);
+    expect(canSync({ type: 'S3', status: 'AVAILABLE' }, null)).toBe(true);
+    expect(canSync({ type: 'S3', status: 'AVAILABLE' }, { status: 'COMPLETE' })).toBe(true);
+    expect(canSync({ type: 'S3', status: 'AVAILABLE' }, { status: 'STARTING' })).toBe(false);
+    expect(canSync({ type: 'S3', status: 'FAILED' }, null)).toBe(false);
+    expect(canSync({ type: 'CUSTOM', status: 'AVAILABLE' }, null)).toBe(false);
   });
 });

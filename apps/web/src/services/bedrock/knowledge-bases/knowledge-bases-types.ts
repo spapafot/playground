@@ -136,14 +136,36 @@ export type CreateKnowledgeBaseInput =
 /** Only what the user changed. An empty description removes it. */
 export type UpdateKnowledgeBaseInput = Partial<Record<'name' | 'description' | 'roleArn', string>>;
 
-export interface CreateDataSourceInput {
+interface NewDataSource {
   name: string;
   description?: string;
-  s3Uri: string;
   dataDeletionPolicy?: DataDeletionPolicy;
   chunking?: ChunkingSettings;
   parsing?: ParsingSettings;
   kmsKeyArn?: string;
+}
+
+export type CreateDataSourceInput =
+  ({ type: 'S3'; s3Uri: string } & NewDataSource) | ({ type: 'CUSTOM' } & NewDataSource);
+
+/** A document of a data source whose Knowledge Base has a vector store. */
+export interface KnowledgeBaseDocument {
+  /** The identifier of a custom document, or the S3 URI of a file. */
+  id: string;
+  status: string;
+  statusReason: string | null;
+  updatedAt: string | null;
+}
+
+/** Without an ID it is a document of an Amazon S3 data source, which its URI identifies. */
+export type NewDocument =
+  | { source: 'TEXT'; id: string; text: string }
+  | { source: 'FILE'; id: string; mimeType: string; contentBase64: string }
+  | { source: 'S3'; id?: string; s3Uri: string };
+
+export interface DeleteDocumentsInput {
+  dataSourceType: 'CUSTOM' | 'S3';
+  ids: string[];
 }
 
 /** A passage that a query found. */

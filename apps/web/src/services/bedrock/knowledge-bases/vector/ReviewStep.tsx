@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 
 import { EMPTY_VALUE } from '../../../../config';
 import { formatModelSelection } from '../../components/model-selection';
-import { formatDataDeletionPolicy } from '../knowledge-bases-format';
+import { formatDataDeletionPolicy, formatDataSourceType } from '../knowledge-bases-format';
 import { formatChunking, toChunkingSettings } from './chunking-form';
 import { type DataSourceDraft, formatParser } from './data-source-form';
 import { VECTOR_KB_STEP, type VectorKnowledgeBaseValues } from './vector-kb-form';
@@ -82,7 +82,10 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
               { label: 'Knowledge Base description', value: values.description || EMPTY_VALUE },
               { label: 'Service role', value: role.mode === 'new' ? role.roleName : role.roleArn },
               { label: 'Knowledge base type', value: 'Knowledge base use vector store' },
-              { label: 'Data source type', value: 'Amazon S3' },
+              {
+                label: 'Data source type',
+                value: formatDataSourceType({ type: dataSource.type, s3Uri: null }),
+              },
               {
                 label: 'Tags',
                 value: tags.map(({ key, value }) => `${key}=${value}`).join(', ') || EMPTY_VALUE,
@@ -100,7 +103,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
             columns={3}
             items={[
               { label: 'Data source name', value: dataSource.name },
-              { label: 'S3 URI', value: dataSource.s3Uri },
+              ...(dataSource.type === 'S3' ? [{ label: 'S3 URI', value: dataSource.s3Uri }] : []),
               {
                 label: 'KMS key for transient data storage',
                 value: dataSource.usesOwnKey ? dataSource.kmsKeyArn : EMPTY_VALUE,

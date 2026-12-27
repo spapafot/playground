@@ -15,22 +15,26 @@ Saved console pages of 2026-12-24: the "Create Managed KB" menu and the four ste
 
 ## Routes
 
-| Route                                                         | Page                                         | Capture    |
-| ------------------------------------------------------------- | -------------------------------------------- | ---------- |
-| `/bedrock/knowledge-bases`                                    | Knowledge Bases (KB)                         | 25         |
-| `/bedrock/knowledge-bases/create-knowledge-base-managed`      | Create Managed Knowledge Base (KB)           | 26         |
-| `/bedrock/knowledge-bases/create-knowledge-base-vector-store` | Create Knowledge Base (KB) with vector store | 2026-12-24 |
-| `/bedrock/knowledge-bases/:id`                                | Knowledge Base details                       | none       |
-| `/bedrock/knowledge-bases/:id/edit`                           | Edit Knowledge Base                          | none       |
-| `/bedrock/knowledge-bases/:id/test`                           | Test Knowledge Base                          | none       |
-| `/bedrock/knowledge-bases/:id/data-sources/create`            | Add data source                              | none       |
-| `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId`     | Data source details and sync history         | none       |
+| Route                                                                              | Page                                         | Capture    |
+| ---------------------------------------------------------------------------------- | -------------------------------------------- | ---------- |
+| `/bedrock/knowledge-bases`                                                         | Knowledge Bases (KB)                         | 25         |
+| `/bedrock/knowledge-bases/create-knowledge-base-managed`                           | Create Managed Knowledge Base (KB)           | 26         |
+| `/bedrock/knowledge-bases/create-knowledge-base-vector-store`                      | Create Knowledge Base (KB) with vector store | 2026-12-24 |
+| `/bedrock/knowledge-bases/:id`                                                     | Knowledge Base details                       | none       |
+| `/bedrock/knowledge-bases/:id/edit`                                                | Edit Knowledge Base                          | none       |
+| `/bedrock/knowledge-bases/:id/test`                                                | Test Knowledge Base                          | none       |
+| `/bedrock/knowledge-bases/:id/data-sources/create`                                 | Add data source                              | none       |
+| `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId`                          | Data source details, documents, sync history | none       |
+| `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId/documents/create`         | Add documents directly                       | none       |
+| `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId/documents/create-from-s3` | Add S3 documents                             | none       |
 
 The create path copies the console's hash route (`#/knowledge-bases/create-knowledge-base-managed`). The path of the vector store wizard is ours.
 
 `POST /knowledge-bases` takes `type` `MANAGED` or `VECTOR`. A `VECTOR` request names the embeddings model and `vectorStore`: `{ method: "QUICK_CREATE", dimension, kmsKeyArn? }` or `{ method: "EXISTING", indexArn }`.
 
-API (`/api/bedrock`): `GET`/`POST /knowledge-bases`, `GET`/`PATCH`/`DELETE /knowledge-bases/:id`, `GET`/`PUT /knowledge-bases/:id/tags`, `POST /knowledge-bases/:id/retrieve`, `POST /knowledge-bases/:id/retrieve-and-generate`, `GET`/`POST /knowledge-bases/:id/data-sources`, `GET`/`DELETE /knowledge-bases/:id/data-sources/:dataSourceId`, `GET`/`POST .../data-sources/:dataSourceId/ingestion-jobs`, `POST .../ingestion-jobs/:jobId/stop`. `GET /knowledge-bases` answers `{ knowledgeBases: [{ id, name, description, status, type, updatedAt, createdAt, arn, dataSourceCount, lastSyncedAt, lastSyncWarningCount }] }`; the AgentCore console reads it too, so keep those fields.
+`POST .../data-sources` takes `type` `S3` (with `s3Uri`) or `CUSTOM`. `POST .../documents` takes up to 10 documents: `{ source: "TEXT", id, text }`, `{ source: "FILE", id, mimeType, contentBase64 }` or `{ source: "S3", id?, s3Uri }` (without `id` for an Amazon S3 data source). `POST .../documents/delete` takes `{ dataSourceType, ids }`.
+
+API (`/api/bedrock`): `GET`/`POST /knowledge-bases`, `GET`/`PATCH`/`DELETE /knowledge-bases/:id`, `GET`/`PUT /knowledge-bases/:id/tags`, `POST /knowledge-bases/:id/retrieve`, `POST /knowledge-bases/:id/retrieve-and-generate`, `GET`/`POST /knowledge-bases/:id/data-sources`, `GET`/`DELETE /knowledge-bases/:id/data-sources/:dataSourceId`, `GET`/`POST .../data-sources/:dataSourceId/ingestion-jobs`, `POST .../ingestion-jobs/:jobId/stop`, `GET`/`POST .../data-sources/:dataSourceId/documents`, `POST .../documents/delete`. `GET /knowledge-bases` answers `{ knowledgeBases: [{ id, name, description, status, type, updatedAt, createdAt, arn, dataSourceCount, lastSyncedAt, lastSyncWarningCount }] }`; the AgentCore console reads it too, so keep those fields.
 
 ## Knowledge Bases (KB) list
 
@@ -131,11 +135,24 @@ Playground's own rules:
   - "Tags (<n>)" with "Manage tags" (the shared tags editor in a modal, "Save changes").
   - The page refreshes every 2 seconds while the KB, a data source or a sync is in a transitional status.
 - **Edit Knowledge Base** (`:id/edit`): "KB details" with "KB name", "KB description - optional" and "IAM permissions" (the current role chosen); footer "Cancel", "Save changes". Only a changed field is sent; a failure shows above the buttons. Success: "Knowledge Base <name> updated." and back to the KB page, which shows "Updating" until the emulator answers "Active".
-- **Add data source** (`:id/data-sources/create`): the create form's "Data source" container alone, or step 2 of the wizard for a KB with a vector store; footer "Cancel", "Add data source". Success: "Data source <name> added." and back to the KB page.
+- **Add data source** (`:id/data-sources/create`): the create form's "Data source" container alone, or, for a KB with a vector store, "Choose data source type" ("Amazon S3" or "Custom") and step 2 of the wizard; footer "Cancel", "Add data source". Success: "Data source <name> added." and back to the KB page.
 - **Data source details** (`:id/data-sources/:dataSourceId`): h1 the data source name; actions "Delete", "Sync" (primary).
   - "Data source overview": Data source name, Data source ID (copy), Status, Knowledge Base (link), Data source type ("Amazon S3"), Source link (copy), Data deletion policy ("Delete" / "Retain"), for a KB with a vector store also Chunking strategy, Parsing strategy, Instructions for the parser and KMS key for transient data storage, Description, Creation time, Last updated time.
   - "Sync history (<n>)" table, newest first, single selection; actions refresh and "Stop" (enabled for a "Starting" or "In progress" sync; it stops at once: "Stopping sync <id>."). Columns: Sync ID, Status, Start time, Last updated time, Source files, Metadata files, Added, Modified, Deleted, Failed, Warnings ("<n> warnings" opens their texts, for example the file that could not be written to the vector store). Empty state "No sync history" / "Sync the data source to ingest its content.".
   - Sync: "Sync started for <name>." The table refreshes every 2 seconds until the sync ends.
+  - A custom data source has no "Sync" and no "Sync history".
+  - Delete names what goes with the data source: its sync history or, for a custom one, its list of documents, and its content. A data source without a deletion policy keeps its content like one with "Retain".
+- **Custom data source** (KB with a vector store, words of the AWS guide where it names them): the tile "Custom" ("Add and delete single documents directly, without a sync.") in step 1 of the wizard and in "Add data source". The fields of step 2 without "S3 URI"; description "Provide details to connect Amazon Bedrock to your custom data source.".
+- **Documents** (on the page of a custom or an Amazon S3 data source of a KB with a vector store): table "Documents (<n>)", multi selection, filter "Find documents", 10 on a page. Columns: Document identifier (an S3 object links to its page), Status, Status reason, Last updated time. It refreshes every 2 seconds while a document changes, and after a sync.
+  - Statuses: "Indexed", "Partially indexed", "Pending", "Starting", "In progress", "Failed", "Ignored", "Deleting", "Metadata partially indexed", "Metadata update failed".
+  - "Delete document": "Delete document" or "Delete documents" with the typed "delete"; "Deleting document <id>." For an Amazon S3 data source the dialog says that the files stay in the bucket and that the next sync adds them again.
+  - "Add documents" (custom: "Add documents directly", "Add S3 documents") or the button "Add S3 documents" (Amazon S3).
+  - Empty state "No documents" / "Add documents to make them available to the Knowledge Base." (custom) or "Sync the data source or add single documents." (Amazon S3).
+- **Add documents directly**, **Add S3 documents**: one container "Document <n>" for each document, up to 10 (the console's limit), "Add another document", "Remove"; footer "Cancel", "Add". Success: "<n> documents are being added." and back to the data source.
+  - "Document identifier" (1 to 2,048 characters, once in the form; custom data sources only). A known one shows "The data source has this document already. It will be replaced."
+  - Directly: "Upload" (.txt, .md, .html, .csv, .pdf, .doc, .docx, .xls, .xlsx, up to 5 MB; .md is sent as plain text, because Bedrock has no type for it) or "Add document inline" with "Format" ("Plain text", "HTML", "CSV") and "Text".
+  - From S3: "S3 URI" of one file. The API checks that the file exists, because the emulator reports a missing one as indexed; the field shows "There is no file at this S3 URI."
+  - An info box says that the emulator reads every document as plain text and that a query returns only its beginning.
 - **Test Knowledge Base** (`:id/test`): the console's test window as a page of its own, with the words of the AWS guide. "Test" opens it from the list (one KB selected) and from the KB page. For managed KBs and KBs with a vector store.
   - Header action "Configurations": the dialog of the RAG evaluations (see `bedrock-evaluations.md`). A managed KB has no "Search Type" and no "startsWith" and "stringContains".
   - Toggle "Generate responses", off at first. On, "Select model" chooses a text model. Changing the toggle or the model clears the chat and keeps the typed question.
@@ -155,7 +172,9 @@ Playground's own rules:
 | "Use with Amazon Quick"                                                                         | Amazon Quick is not in the emulator (the button is disabled in the console too).                                                                                                        |
 | "Structured Data Store KB" in the Create menu                                                   | Not built.                                                                                                                                                                              |
 | Vector stores other than Amazon S3 Vectors                                                      | Not built.                                                                                                                                                                              |
-| Data source types of a vector store KB other than Amazon S3                                     | Not built.                                                                                                                                                                              |
+| Web Crawler, Confluence, Salesforce and SharePoint as data sources of a vector store KB         | The emulator accepts them, but a sync reads no document.                                                                                                                                |
+| "Add metadata" and "Metadata source" of a document                                              | The emulator accepts metadata, but does not return it and does not filter by it.                                                                                                        |
+| "S3 location" ("Other AWS account") of an S3 document                                           | The emulator has one account.                                                                                                                                                           |
 | "Data source location", "Customer-managed KMS key for your S3 data"                             | The emulator has one account and reads the bucket without a key.                                                                                                                        |
 | "Transformation function"                                                                       | The emulator stores the Lambda function and never calls it.                                                                                                                             |
 | "Binary vector embeddings"                                                                      | S3 Vectors stores floating point vectors only.                                                                                                                                          |
@@ -188,8 +207,14 @@ Probed 2026-11-20 on release 1.0.533 (see also `bedrock.md` "Write probe" and th
 Knowledge Bases with a vector store on Amazon S3 Vectors:
 
 - `CreateKnowledgeBase` type `VECTOR` with `storageConfiguration` `S3_VECTORS` checks that the index exists (400 otherwise). It becomes `ACTIVE` in about a second. `DeleteKnowledgeBase` leaves the index and its bucket.
-- They take `S3`, `CUSTOM` and `WEB` data sources and refuse a managed connector (400). A sync of a `WEB` source reads no document, and a `CUSTOM` source refuses `StartIngestionJob`.
+- They take `S3`, `CUSTOM`, `WEB`, `CONFLUENCE`, `SALESFORCE` and `SHAREPOINT` data sources and refuse a managed connector (400). A sync of the last four ends as `COMPLETE` with 0 documents, and a `CUSTOM` source refuses `StartIngestionJob`.
 - A sync writes one vector for each file, whatever the chunking strategy is. The parser, its prompt, the KMS key and a transformation function are stored and returned, not applied.
+- Documents: `IngestKnowledgeBaseDocuments` takes up to 25 documents of a `CUSTOM` or `S3` data source and indexes them in under a second. The same identifier replaces the document. Text and bytes can have up to 5,242,880 characters or bytes, an identifier up to 2,048 characters. Managed KBs refuse it.
+  - A document from S3 that does not exist becomes `INDEXED` too, and `Retrieve` never finds it. An `S3` data source refuses inline content, and takes files outside its inclusion prefix.
+  - Every document is one chunk and is read as plain text: a PDF or Word file is indexed as its raw bytes, HTML keeps its tags. `Retrieve` returns only the beginning (1,499 and 2,287 characters seen), but the whole text counts for the score.
+  - Metadata is accepted, not returned, and a filter on it finds nothing.
+  - `ListKnowledgeBaseDocuments` sorts by identifier and keeps deleted documents as `NOT_FOUND`. `DeleteKnowledgeBaseDocuments` takes up to 10 identifiers. A deleted file of an `S3` data source comes back with the next sync.
+  - A data source without a deletion policy keeps its vectors when it is deleted, like `RETAIN`.
 - `.metadata.json` files are counted, but their attributes are not stored with the vectors.
 - `UpdateDataSource` refuses another chunking configuration. At most one inclusion prefix is accepted.
 - `Retrieve` and `RetrieveAndGenerate` work after a sync, on managed KBs too. The score follows the words that the question and a passage share. Passages without a shared word have score 0 and come back too, up to the number of results. A response is a fixed notice and then the passages, one citation each. A session goes on, also with another model; an unknown session answers 400. The only useful filter key is `x-amz-bedrock-kb-data-source-id`. When the index is gone, `Retrieve` answers 424 and a sync fails for each document.

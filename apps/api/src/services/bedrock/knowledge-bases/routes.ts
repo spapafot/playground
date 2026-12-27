@@ -5,6 +5,7 @@ import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
+import { createDocumentRoutes } from './document-routes.js';
 import { bedrockModelArnSchema, chunkingSchema, parsingSchema } from './ingestion-settings.js';
 import {
   createDataSource,
@@ -79,15 +80,23 @@ const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
 /** A field that is left out stays as it is; an empty description removes it. */
 const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
-const createDataSourceSchema = z.object({
+const newDataSource = {
   name: resourceName,
   description,
-  s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
   dataDeletionPolicy: z.enum(['DELETE', 'RETAIN']).optional(),
   chunking: chunkingSchema.optional(),
   parsing: parsingSchema.optional(),
   kmsKeyArn: kmsKeyArnSchema.optional(),
-});
+};
+
+const createDataSourceSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('S3'),
+    s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
+    ...newDataSource,
+  }),
+  z.object({ type: z.literal('CUSTOM'), ...newDataSource }),
+]);
 
 const startIngestionJobSchema = z.object({ description });
 
@@ -101,7 +110,7 @@ const generateResponseSchema = retrieveSchema.extend({
   sessionId: z.string().min(1).max(MAX_SESSION_ID_LENGTH).optional(),
 });
 
-/** Knowledge bases, their data sources and ingestion jobs (syncs). */
+/** Knowledge bases, their data sources, documents and ingestion jobs (syncs). */
 export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
   const dataSourcePath = '/knowledge-bases/:id/data-sources/:dataSourceId';
@@ -221,6 +230,8 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
       ),
     }),
   );
+
+  routes.route('/', createDocumentRoutes(context));
 
   return routes;
 };

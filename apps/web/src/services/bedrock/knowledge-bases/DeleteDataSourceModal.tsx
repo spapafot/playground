@@ -1,10 +1,10 @@
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { hasSyncs, MANAGED_CONNECTOR_TYPE } from './knowledge-bases-format';
 import { useDeleteDataSource } from './knowledge-bases-queries';
 import type { DataSource } from './knowledge-bases-types';
 
 const CONFIRMATION_TEXT = 'delete';
-const MANAGED_CONNECTOR_TYPE = 'MANAGED_KNOWLEDGE_BASE_CONNECTOR';
 
 interface DeleteDataSourceModalProps {
   knowledgeBaseId: string;
@@ -13,12 +13,21 @@ interface DeleteDataSourceModalProps {
   onDeleted: () => void;
 }
 
-/** Only a vector store keeps content: the emulator deletes that of a managed connector anyway. */
-function keepsContent({
-  type,
-  dataDeletionPolicy,
-}: DeleteDataSourceModalProps['dataSource']): boolean {
-  return dataDeletionPolicy === 'RETAIN' && type !== MANAGED_CONNECTOR_TYPE;
+/**
+ * What happens to the content that the data source added. Only a vector store keeps it, also
+ * without a policy: the emulator deletes that of a managed connector anyway.
+ */
+function deletionText(dataSource: DeleteDataSourceModalProps['dataSource']): string {
+  const { type, dataDeletionPolicy } = dataSource;
+  const list = hasSyncs(dataSource) ? 'sync history' : 'list of documents';
+  if (type === MANAGED_CONNECTOR_TYPE || dataDeletionPolicy === 'DELETE') {
+    return `Deleting the data source also deletes its ${list} and the content that it added to the Knowledge Base.`;
+  }
+  const reason =
+    dataDeletionPolicy === null
+      ? 'It has no data deletion policy'
+      : 'Its data deletion policy is Retain';
+  return `Deleting the data source also deletes its ${list}. ${reason}: the content that it added stays in the vector store, and the Knowledge Base still finds it.`;
 }
 
 /** Built without a capture. Mount it only while it is open. */
@@ -57,10 +66,7 @@ export function DeleteDataSourceModal({
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
-      {keepsContent(dataSource)
-        ? 'Deleting the data source also deletes its sync history. Its data deletion policy is Retain: the content that it added stays in the vector store, and the Knowledge Base still finds it.'
-        : 'Deleting the data source also deletes its sync history and the content that it added to the Knowledge Base.'}{' '}
-      You can&apos;t undo this action.
+      {deletionText(dataSource)} You can&apos;t undo this action.
     </TypedConfirmationModal>
   );
 }

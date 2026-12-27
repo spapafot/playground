@@ -3,6 +3,7 @@ import type {
   DataSourceWithSync,
   IngestionJob,
   KnowledgeBase,
+  KnowledgeBaseDocument,
   KnowledgeBaseSummary,
 } from './knowledge-bases-types';
 
@@ -15,6 +16,7 @@ export const KB_DETAIL_API = `${KB_API}/${KB_ID}`;
 export const DATA_SOURCES_API = `${KB_DETAIL_API}/data-sources`;
 export const DATA_SOURCE_API = `${DATA_SOURCES_API}/${DS_ID}`;
 export const INGESTION_JOBS_API = `${DATA_SOURCE_API}/ingestion-jobs`;
+export const DOCUMENTS_API = `${DATA_SOURCE_API}/documents`;
 
 export function knowledgeBaseSummary(
   overrides: Partial<KnowledgeBaseSummary> = {},
@@ -75,6 +77,18 @@ export function ingestionJob(overrides: Partial<IngestionJob> = {}): IngestionJo
       documentsFailed: 1,
       documentsSkipped: 0,
     },
+    ...overrides,
+  };
+}
+
+export function knowledgeBaseDocument(
+  overrides: Partial<KnowledgeBaseDocument> = {},
+): KnowledgeBaseDocument {
+  return {
+    id: 'faq',
+    status: 'INDEXED',
+    statusReason: null,
+    updatedAt: '2026-12-27T10:00:00.000Z',
     ...overrides,
   };
 }

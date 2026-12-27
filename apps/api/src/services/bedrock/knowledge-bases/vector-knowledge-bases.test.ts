@@ -200,6 +200,7 @@ describe('knowledge bases with a vector store', () => {
 
     // Act
     const response = await callRoute(routes, `/knowledge-bases/${KB_ID}/data-sources`, 'POST', {
+      type: 'S3',
       name: 'docs',
       s3Uri: 's3://lc-docs/docs/',
       dataDeletionPolicy: 'RETAIN',

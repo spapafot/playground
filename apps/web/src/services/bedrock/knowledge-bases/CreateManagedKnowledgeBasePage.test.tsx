@@ -132,7 +132,7 @@ describe('CreateManagedKnowledgeBasePage', () => {
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
-      { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/docs/' },
+      { type: 'S3', name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/docs/' },
     ]);
   });
 

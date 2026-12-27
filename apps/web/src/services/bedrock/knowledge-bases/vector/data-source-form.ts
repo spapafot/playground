@@ -25,9 +25,11 @@ const PARSER_LABELS: Record<ParserChoice, string> = {
   BEDROCK_FOUNDATION_MODEL: 'Foundation models as a parser',
 };
 
-/** An Amazon S3 data source of a Knowledge Base with a vector store. */
+/** A data source of a Knowledge Base with a vector store. */
 export interface DataSourceDraft {
+  type: CreateDataSourceInput['type'];
   name: string;
+  /** Only for Amazon S3. */
   s3Uri: string;
   parser: ParserChoice;
   parserModel: ModelSelection | null;
@@ -50,6 +52,7 @@ export interface DataSourceErrors {
 
 export function initialDataSource(name: string): DataSourceDraft {
   return {
+    type: 'S3',
     name,
     s3Uri: '',
     parser: 'DEFAULT',
@@ -79,7 +82,7 @@ export function validateDataSource(draft: DataSourceDraft): DataSourceErrors {
   const usesModel = draft.parser === 'BEDROCK_FOUNDATION_MODEL';
   return {
     name: validateResourceName(draft.name) ?? undefined,
-    s3Uri: validateS3Uri(draft.s3Uri) ?? undefined,
+    s3Uri: draft.type === 'S3' ? (validateS3Uri(draft.s3Uri) ?? undefined) : undefined,
     parserModel: usesModel && !draft.parserModel ? 'Select a model for parsing.' : undefined,
     parserPrompt:
       usesModel && draft.parserPrompt.trim().length > MAX_PARSER_PROMPT_LENGTH
@@ -101,12 +104,14 @@ function toParsingSettings(draft: DataSourceDraft): ParsingSettings | undefined 
 }
 
 export function toVectorDataSourceInput(draft: DataSourceDraft): CreateDataSourceInput {
-  return {
+  const settings = {
     name: draft.name,
-    s3Uri: draft.s3Uri,
     dataDeletionPolicy: draft.dataDeletionPolicy,
     chunking: toChunkingSettings(draft.chunking),
     parsing: toParsingSettings(draft),
     kmsKeyArn: draft.usesOwnKey ? draft.kmsKeyArn.trim() : undefined,
   };
+  return draft.type === 'S3'
+    ? { type: draft.type, s3Uri: draft.s3Uri, ...settings }
+    : { type: draft.type, ...settings };
 }

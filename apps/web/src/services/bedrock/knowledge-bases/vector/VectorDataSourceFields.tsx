@@ -33,14 +33,15 @@ interface VectorDataSourceFieldsProps {
   onChange: (changes: Partial<DataSourceDraft>) => void;
 }
 
-/** The Amazon S3 data source of a Knowledge Base with a vector store. */
+/** The data source of a Knowledge Base with a vector store. */
 export function VectorDataSourceFields({ value, errors, onChange }: VectorDataSourceFieldsProps) {
+  const isS3 = value.type === 'S3';
   return (
     <Container
       header={
         <Header
           variant="h2"
-          description="Provide details to connect Amazon Bedrock to your S3 data source."
+          description={`Provide details to connect Amazon Bedrock to your ${isS3 ? 'S3' : 'custom'} data source.`}
         >
           Data source: {value.name}
         </Header>
@@ -58,20 +59,22 @@ export function VectorDataSourceFields({ value, errors, onChange }: VectorDataSo
             onChange={({ detail }) => onChange({ name: detail.value })}
           />
         </FormField>
-        <FormField
-          label="S3 URI"
-          info={<InfoLink topic="S3 URI" />}
-          description="Enter the S3 bucket location containing your source files. To enhance search relevance and filtering capabilities, you can include metadata by adding a .metadata.json file for each source file."
-          errorText={errors?.s3Uri}
-        >
-          <S3LocationField
-            value={value.s3Uri}
-            ariaLabel="S3 URI"
-            placeholder="s3://bucket-name/prefix/object"
-            invalid={Boolean(errors?.s3Uri)}
-            onChange={(s3Uri) => onChange({ s3Uri })}
-          />
-        </FormField>
+        {isS3 && (
+          <FormField
+            label="S3 URI"
+            info={<InfoLink topic="S3 URI" />}
+            description="Enter the S3 bucket location containing your source files. To enhance search relevance and filtering capabilities, you can include metadata by adding a .metadata.json file for each source file."
+            errorText={errors?.s3Uri}
+          >
+            <S3LocationField
+              value={value.s3Uri}
+              ariaLabel="S3 URI"
+              placeholder="s3://bucket-name/prefix/object"
+              invalid={Boolean(errors?.s3Uri)}
+              onChange={(s3Uri) => onChange({ s3Uri })}
+            />
+          </FormField>
+        )}
         <ParserFields value={value} errors={errors} onChange={onChange} />
         <ChunkingFields
           value={value.chunking}
