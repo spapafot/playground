@@ -15,6 +15,7 @@ import { formatDateTime } from '../../../../utils/format';
 import { toolsPaths } from '../tools-paths';
 import { useConfigurationBundleVersion } from '../tools-queries';
 import type { ConfigurationBundleVersion } from '../tools-types';
+import { branchLabel } from './bundle-branches';
 import { BundleComponents } from './BundleComponents';
 
 function VersionDetails({ version }: { version: ConfigurationBundleVersion }) {
@@ -26,7 +27,10 @@ function VersionDetails({ version }: { version: ConfigurationBundleVersion }) {
         columns={3}
         items={[
           { label: 'Version ID', value: version.versionId },
-          { label: 'Branch', value: lineage.branchName ?? EMPTY_VALUE },
+          {
+            label: 'Branch',
+            value: lineage.branchName ? branchLabel(lineage.branchName) : EMPTY_VALUE,
+          },
           { label: 'Commit message', value: lineage.commitMessage ?? EMPTY_VALUE },
           {
             label: 'Previous version',

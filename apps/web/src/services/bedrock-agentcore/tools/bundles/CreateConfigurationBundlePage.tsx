@@ -19,7 +19,7 @@ import {
 } from './bundle-form';
 import { BundleFormFields } from './BundleFormFields';
 
-/** Built without a capture. */
+/** Built without a capture, with the component fields of the console's "Create branch" page. */
 export function CreateConfigurationBundlePage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -69,12 +69,6 @@ export function CreateConfigurationBundlePage() {
             values={values}
             onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
             errors={hasSubmitted ? errors : null}
-            commitMessageLabel={
-              <>
-                Commit message - <i>optional</i>
-              </>
-            }
-            commitMessageDescription="Describes the first version of the bundle."
           />
           <TagsContainer tags={tags} onChange={setTags} hasSubmitted={hasSubmitted} />
         </SpaceBetween>

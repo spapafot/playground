@@ -1,7 +1,7 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -27,9 +27,11 @@ export function CreateConsentPortalPage() {
   const reportError = useReportError();
   const createPortal = useCreateConsentPortal();
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [values, setValues] = useState<ConsentPortalFormValues>(() =>
-    newConsentPortalValues(defaultRoleName),
-  );
+  const [searchParams] = useSearchParams();
+  const [values, setValues] = useState<ConsentPortalFormValues>(() => ({
+    ...newConsentPortalValues(defaultRoleName),
+    gatewayId: searchParams.get('gateway') ?? '',
+  }));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateConsentPortal(values);
 

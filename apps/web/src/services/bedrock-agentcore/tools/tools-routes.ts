@@ -80,27 +80,27 @@ const CODE_INTERPRETER_CRUMB: Breadcrumb = {
   href: agentCorePaths.codeInterpreter,
 };
 const GATEWAYS_CRUMB: Breadcrumb = { text: 'Gateways', href: agentCorePaths.gateways };
-const BUNDLES_CRUMB: Breadcrumb = {
-  text: 'Configuration bundles',
-  href: toolsPaths.gateways('configuration-bundles'),
-};
+const BUNDLES_CRUMBS: readonly Breadcrumb[] = [
+  GATEWAYS_CRUMB,
+  { text: 'Configuration bundles', href: toolsPaths.gateways('configuration-bundles') },
+];
 
 function param(params: RouteParams, name: string): string {
   return params[name] ?? '';
 }
 
-/** Form pages: the list crumb, then the action; the side navigation starts closed. */
+/** Form pages: the crumbs of the list, then the action; the side navigation starts closed. */
 function formRoute(options: {
   path: string;
   component: ServiceRoute['component'];
   title: string;
-  listCrumb: Breadcrumb;
+  listCrumbs: readonly Breadcrumb[];
 }): ServiceRoute {
   return {
     path: options.path,
     component: options.component,
     pageTitle: () => options.title,
-    breadcrumbs: () => [options.listCrumb, { text: options.title, href: options.path }],
+    breadcrumbs: () => [...options.listCrumbs, { text: options.title, href: options.path }],
     closesNavigation: true,
   };
 }
@@ -125,13 +125,13 @@ export const toolsRoutes: ServiceRoute[] = [
     path: toolsPaths.createBrowser,
     component: CreateBrowserPage,
     title: 'Create browser',
-    listCrumb: BROWSER_CRUMB,
+    listCrumbs: [BROWSER_CRUMB],
   }),
   formRoute({
     path: toolsPaths.createProfile,
     component: CreateProfilePage,
     title: 'Create profile',
-    listCrumb: PROFILES_CRUMB,
+    listCrumbs: [PROFILES_CRUMB],
   }),
   {
     path: toolsPaths.profilePattern,
@@ -197,19 +197,19 @@ export const toolsRoutes: ServiceRoute[] = [
     path: toolsPaths.createGateway,
     component: CreateGatewayPage,
     title: 'Create gateway',
-    listCrumb: GATEWAYS_CRUMB,
+    listCrumbs: [GATEWAYS_CRUMB],
   }),
   formRoute({
     path: toolsPaths.createBundle,
     component: CreateConfigurationBundlePage,
     title: 'Create configuration bundle',
-    listCrumb: BUNDLES_CRUMB,
+    listCrumbs: BUNDLES_CRUMBS,
   }),
   {
     path: toolsPaths.bundlePattern,
     component: ConfigurationBundleDetailsPage,
     pageTitle: (params) => param(params, 'bundleId'),
-    breadcrumbs: (params) => [BUNDLES_CRUMB, bundleCrumb(params)],
+    breadcrumbs: (params) => [...BUNDLES_CRUMBS, bundleCrumb(params)],
     breadcrumbGroup: BundleBreadcrumbs,
   },
   {
@@ -217,7 +217,7 @@ export const toolsRoutes: ServiceRoute[] = [
     component: EditConfigurationBundlePage,
     pageTitle: () => 'Edit configuration bundle',
     breadcrumbs: (params) => [
-      BUNDLES_CRUMB,
+      ...BUNDLES_CRUMBS,
       bundleCrumb(params),
       { text: 'Edit', href: toolsPaths.editBundle(param(params, 'bundleId')) },
     ],
@@ -231,7 +231,7 @@ export const toolsRoutes: ServiceRoute[] = [
     breadcrumbs: (params) => {
       const versionId = param(params, 'versionId');
       const href = toolsPaths.bundleVersion(param(params, 'bundleId'), versionId);
-      return [BUNDLES_CRUMB, bundleCrumb(params), { text: versionId, href }];
+      return [...BUNDLES_CRUMBS, bundleCrumb(params), { text: versionId, href }];
     },
     breadcrumbGroup: BundleBreadcrumbs,
   },

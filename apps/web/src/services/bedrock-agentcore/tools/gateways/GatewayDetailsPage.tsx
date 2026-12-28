@@ -2,11 +2,9 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs, {
-  type KeyValuePairsProps,
-} from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
@@ -18,7 +16,11 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
 import { ResourceTags } from '../../components/ResourceTags';
-import { GatewayPolicyEngineSection } from '../../policy/GatewayPolicyEngineSection';
+import { RoleLink } from '../../components/RoleLink';
+import { consentPortalPaths } from '../../consent-portals/consent-portals-paths';
+import { GatewayPolicyEngineAlert } from '../../policy/GatewayPolicyEngineAlert';
+import { formatPolicyEngineMode } from '../../policy/policy-format';
+import { PolicyEngineLink } from '../../policy/PolicyEngineLink';
 import { StatusCell } from '../components/StatusCell';
 import { StatusReasons } from '../components/StatusReasons';
 import { isSettling } from '../tools-format';
@@ -28,30 +30,76 @@ import type { Gateway } from '../tools-types';
 import { DeleteGatewayModal } from './DeleteGatewayModal';
 import { TargetsTable } from './TargetsTable';
 
-function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
-  const items: KeyValuePairsProps.Item[] = [
-    { label: 'Name', value: gateway.name },
-    { label: 'Gateway ID', value: gateway.id },
-    { label: 'Gateway ARN', value: <CopyableValue label="Gateway ARN" value={gateway.arn} /> },
-    { label: 'Status', value: <StatusCell status={gateway.status} /> },
-    {
-      label: 'Gateway URL',
-      value: gateway.url ? <CopyableValue label="Gateway URL" value={gateway.url} /> : EMPTY_VALUE,
-    },
-    { label: 'Description', value: gateway.description ?? EMPTY_VALUE },
-    { label: 'Protocol type', value: gateway.protocolType ?? EMPTY_VALUE },
-    { label: 'Inbound Auth', value: formatAuthorizer(gateway.authorizerType) },
-    { label: 'Service role', value: gateway.roleArn ?? EMPTY_VALUE },
-  ];
-  if (gateway.jwt) items.push(...jwtAuthorizerItems(gateway.jwt));
-  items.push(
-    { label: 'Created', value: formatDateTime(gateway.createdAt) },
-    { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },
-  );
-  return items;
+interface SectionProps {
+  gateway: Gateway;
+  editButton: ReactNode;
 }
 
-/** Built without a capture: the gateway's settings and its targets. */
+/** The items go row by row, so that each of the console's settings stands in its column. */
+function GatewayDetails({ gateway, editButton }: SectionProps) {
+  const { policyEngine, url } = gateway;
+  return (
+    <Container
+      header={
+        <Header variant="h2" actions={editButton}>
+          Gateway details
+        </Header>
+      }
+    >
+      <KeyValuePairs
+        columns={4}
+        items={[
+          { label: 'Name', value: gateway.name },
+          {
+            label: 'Gateway resource ARN',
+            value: <CopyableValue label="Gateway resource ARN" value={gateway.arn} />,
+          },
+          {
+            label: 'Policy engine enforcement mode',
+            value: formatPolicyEngineMode(policyEngine?.mode ?? null),
+          },
+          { label: 'IAM role', value: <RoleLink roleArn={gateway.roleArn} showsArn /> },
+          { label: 'Gateway ID', value: <CopyableValue label="Gateway ID" value={gateway.id} /> },
+          {
+            label: 'Gateway resource URL',
+            value: url ? <CopyableValue label="Gateway resource URL" value={url} /> : EMPTY_VALUE,
+          },
+          {
+            label: 'Associated policy engine',
+            value: policyEngine ? <PolicyEngineLink arn={policyEngine.arn} /> : EMPTY_VALUE,
+          },
+          { label: 'Protocol type', value: gateway.protocolType ?? EMPTY_VALUE },
+          { label: 'Description', value: gateway.description ?? EMPTY_VALUE },
+          { label: 'Created', value: formatDateTime(gateway.createdAt) },
+          { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },
+          { label: 'Status', value: <StatusCell status={gateway.status} /> },
+        ]}
+      />
+    </Container>
+  );
+}
+
+function InboundAuth({ gateway, editButton }: SectionProps) {
+  return (
+    <Container
+      header={
+        <Header variant="h2" actions={editButton}>
+          Inbound Auth
+        </Header>
+      }
+    >
+      <KeyValuePairs
+        columns={4}
+        items={[
+          { label: 'Inbound Auth type', value: formatAuthorizer(gateway.authorizerType) },
+          ...(gateway.jwt ? jwtAuthorizerItems(gateway.jwt) : []),
+        ]}
+      />
+    </Container>
+  );
+}
+
+/** The settings of a gateway and its targets. The console has these on the tab "Configuration". */
 export function GatewayDetailsPage() {
   const { gatewayId = '' } = useParams();
   const navigate = useNavigate();
@@ -70,6 +118,19 @@ export function GatewayDetailsPage() {
     );
   }
 
+  // One form changes both parts
+  function renderEditButton(ariaLabel: string) {
+    return (
+      <Button
+        ariaLabel={ariaLabel}
+        disabled={busy}
+        onClick={() => navigate(toolsPaths.editGateway(gatewayId))}
+      >
+        Edit
+      </Button>
+    );
+  }
+
   function renderContent() {
     if (error) {
       return (
@@ -80,12 +141,11 @@ export function GatewayDetailsPage() {
     return (
       <SpaceBetween size="l">
         <StatusReasons status={gateway.status} reasons={gateway.statusReasons} />
-        <Container header={<Header variant="h2">Gateway details</Header>}>
-          <KeyValuePairs columns={3} items={gatewayItems(gateway)} />
-        </Container>
         {gateway.policyEngine && (
-          <GatewayPolicyEngineSection gateway={gateway} policyEngine={gateway.policyEngine} />
+          <GatewayPolicyEngineAlert gateway={gateway} policyEngine={gateway.policyEngine} />
         )}
+        <GatewayDetails gateway={gateway} editButton={renderEditButton('Edit gateway details')} />
+        <InboundAuth gateway={gateway} editButton={renderEditButton('Edit inbound auth')} />
         <TargetsTable gatewayId={gateway.id} disabled={busy} />
         <ResourceTags arn={gateway.arn} resourceType="gateway" />
       </SpaceBetween>
@@ -99,15 +159,19 @@ export function GatewayDetailsPage() {
           variant="h1"
           actions={
             <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={gateway?.authorizerType !== 'CUSTOM_JWT'}
+                disabledReason={
+                  gateway
+                    ? 'A consent portal needs a gateway with JSON Web Tokens (JWT) as inbound auth.'
+                    : undefined
+                }
+                onClick={() => navigate(consentPortalPaths.createPortalFor(gatewayId))}
+              >
+                Create consent portal
+              </Button>
               <Button disabled={busy} onClick={() => setIsDeleting(true)}>
                 Delete
-              </Button>
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => navigate(toolsPaths.editGateway(gatewayId))}
-              >
-                Edit
               </Button>
             </SpaceBetween>
           }

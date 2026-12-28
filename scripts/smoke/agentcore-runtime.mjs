@@ -349,6 +349,7 @@ async function tagsAndTest(page) {
   await screenshot(page, 'tags');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, 'Tags updated.');
+  await page.getByRole('button', { name: /^Tags/ }).click();
   await page.getByRole('row', { name: /team support/ }).waitFor();
 
   log('Test agent');

@@ -15,11 +15,27 @@ export const BUNDLE_NAME_CONSTRAINT =
 const BUNDLE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,99}$/;
 const MAX_TEXT_LENGTH = 500;
 export const MAX_COMPONENTS = 10;
-const EMPTY_CONFIGURATION = '{\n  \n}';
+export const EMPTY_CONFIGURATION = '{\n  \n}';
+
+export const CUSTOM_NAME_CONSTRAINT =
+  'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name must be between 1 and 2048 characters.';
+
+const CUSTOM_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,2048}$/;
+const COMPONENT_ARN_PATTERN = /^arn:[^:]+:bedrock-agentcore:[^:]*:[^:]*:(runtime|gateway)\/.+/;
+
+export type ComponentType = 'runtime' | 'gateway' | 'custom';
+
+const MISSING_ID_ERRORS: Record<ComponentType, string> = {
+  runtime: 'Choose an agent or enter its ARN.',
+  gateway: 'Choose a gateway or enter its ARN.',
+  custom: 'Enter a name.',
+};
 
 export interface ComponentRow {
   /** Stable React key; rows can be removed from the middle. */
   key: number;
+  type: ComponentType;
+  /** The ARN of a runtime or a gateway, or the name of a custom component. */
   id: string;
   configuration: string;
 }
@@ -39,10 +55,21 @@ export interface BundleFormErrors {
   configurations: (string | null)[];
 }
 
+/** The service keeps only the identifier of a component, so its type is read from it. */
+function componentTypeOf(id: string): ComponentType {
+  const resourceType = COMPONENT_ARN_PATTERN.exec(id)?.[1];
+  return resourceType === 'runtime' || resourceType === 'gateway' ? resourceType : 'custom';
+}
+
+/** The last part of an ARN, or the name of a custom component. */
+export function componentName({ id }: ComponentRow): string {
+  return id.trim().split('/').at(-1) ?? '';
+}
+
 /** An empty row to add to `rows`. */
 export function newRow(rows: readonly ComponentRow[]): ComponentRow {
   const key = Math.max(-1, ...rows.map((row) => row.key)) + 1;
-  return { key, id: '', configuration: EMPTY_CONFIGURATION };
+  return { key, type: 'runtime', id: '', configuration: EMPTY_CONFIGURATION };
 }
 
 function toComponent({ id, configuration }: ComponentRow) {
@@ -50,10 +77,13 @@ function toComponent({ id, configuration }: ComponentRow) {
 }
 
 function componentIdError(rows: readonly ComponentRow[], index: number): string | null {
-  const id = rows[index]?.id.trim() ?? '';
-  if (!id) return 'Enter a component identifier.';
-  const firstIndex = rows.findIndex((row) => row.id.trim() === id);
-  return firstIndex < index ? 'Each component identifier can be used once.' : null;
+  const row = rows[index];
+  if (!row) return null;
+  const id = row.id.trim();
+  if (!id || componentTypeOf(id) !== row.type) return MISSING_ID_ERRORS[row.type];
+  if (row.type === 'custom' && !CUSTOM_NAME_PATTERN.test(id)) return CUSTOM_NAME_CONSTRAINT;
+  const firstIndex = rows.findIndex((other) => other.id.trim() === id);
+  return firstIndex < index ? 'This component is in the bundle already.' : null;
 }
 
 function textError(text: string): string | null {
@@ -106,6 +136,7 @@ export function bundleFormValues(bundle: ConfigurationBundle): BundleFormValues 
     commitMessage: '',
     components: bundle.components.map(({ id, configuration }, key) => ({
       key,
+      type: componentTypeOf(id),
       id,
       configuration: indentJson(configuration),
     })),
@@ -156,6 +187,7 @@ export function validateBundleChanges(
   const errors = validateBundleForm(values);
   const changes = bundleChanges(opened, values);
   const isChanged = values.components.map((row) => isChangedRow(opened, row));
+  const storedIds = opened.components.map(({ id }) => id);
   return {
     name: changes?.name === undefined ? null : errors.name,
     description:
@@ -166,7 +198,12 @@ export function validateBundleChanges(
           : errors.description,
     commitMessage:
       changes && !values.commitMessage ? 'Enter a commit message.' : errors.commitMessage,
-    componentIds: errors.componentIds,
+    // Another client can store an identifier that this form would refuse
+    componentIds: errors.componentIds.map((error, index) =>
+      storedIds.includes(values.components[index]?.id ?? '') && error === CUSTOM_NAME_CONSTRAINT
+        ? null
+        : error,
+    ),
     configurations: errors.configurations.map((error, index) => (isChanged[index] ? error : null)),
   };
 }

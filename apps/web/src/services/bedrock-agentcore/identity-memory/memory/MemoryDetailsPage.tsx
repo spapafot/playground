@@ -132,7 +132,7 @@ function MemoryContents({ memory }: { memory: Memory }) {
         {
           id: 'tags',
           label: 'Tags',
-          content: <ResourceTags arn={memory.arn} resourceType="memory" />,
+          content: <ResourceTags arn={memory.arn} resourceType="memory" startsOpen />,
         },
       ]}
     />
