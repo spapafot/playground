@@ -165,6 +165,8 @@ async function openCreatePage(page, engineLabel) {
   );
   await page.getByRole('radio', { name: engineLabel, exact: true }).check();
   await page.getByRole('radio', { name: /^Dev\/Test/ }).check();
+  // Chosen when the list of classes has loaded
+  await page.getByRole('button', { name: /^Instance type db\./ }).waitFor();
 }
 
 async function submitCreate(page, id) {
