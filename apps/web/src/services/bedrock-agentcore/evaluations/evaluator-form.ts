@@ -20,10 +20,16 @@ const DECIMAL_PATTERN = /^[0-9]+(\.[0-9]+)?$/;
 export const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_LABEL_LENGTH = 100;
 const MAX_TIMEOUT_SECONDS = 300;
+/** What the service waits when nothing is set. */
+export const DEFAULT_TIMEOUT = '60';
+// The console's limits
+export const MAX_INSTRUCTIONS_LENGTH = 5000;
+export const MAX_RATING_LEVELS = 10;
+export const EVALUATOR_NAME_PREFIX = 'evaluator_quick_start_';
 const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 
 export const NAME_CONSTRAINT =
-  'Start with a letter. Up to 48 letters, numbers and underscores (_).';
+  'Must start with a letter (a-z, A-Z) and contain only letters, numbers, and underscores. Maximum 48 characters.';
 
 const SESSION_PLACEHOLDERS = [
   '{context}',
@@ -44,8 +50,8 @@ export function placeholdersOf(level: EvaluatorLevel): readonly string[] {
 export type EvaluatorKind = 'JUDGE' | 'LAMBDA';
 
 export const KIND_LABELS: Record<EvaluatorKind, string> = {
-  JUDGE: 'LLM as a judge',
-  LAMBDA: 'Code-based',
+  JUDGE: 'Custom prompt',
+  LAMBDA: 'Custom code',
 };
 
 export interface RatingLevelRow {
@@ -120,7 +126,10 @@ function fractionError(text: string): string | undefined {
 }
 
 function instructionsError({ instructions, level }: EvaluatorFormValues): string | undefined {
-  if (!instructions.trim()) return 'Enter the instructions.';
+  if (!instructions.trim()) return 'Enter the instruction.';
+  if (instructions.length > MAX_INSTRUCTIONS_LENGTH) {
+    return `Use up to ${MAX_INSTRUCTIONS_LENGTH} characters.`;
+  }
   return placeholdersOf(level).some((placeholder) => instructions.includes(placeholder))
     ? undefined
     : 'Use at least one of the placeholders of this level.';
@@ -357,14 +366,14 @@ export function describeEvaluator(values: EvaluatorFormValues): FieldTexts {
   return {
     Description: values.description,
     'Evaluation level': formatLevel(values.level),
-    'Evaluator type': KIND_LABELS[values.kind],
-    Instructions: ofJudge(values.instructions),
+    'Custom evaluator definition': KIND_LABELS[values.kind],
+    Instruction: ofJudge(values.instructions),
     Model: ofJudge(values.modelId),
-    'Maximum tokens': ofJudge(values.maxTokens),
+    'Max. output tokens': ofJudge(values.maxTokens),
     Temperature: ofJudge(values.temperature),
     'Top P': ofJudge(values.topP),
-    'Rating levels': ofJudge(values.ratingLevels.map(ratingLevelText).join(', ')),
-    'Lambda function': ofLambda(values.functionArn),
-    Timeout: ofLambda(values.timeout),
+    'Scale definitions': ofJudge(values.ratingLevels.map(ratingLevelText).join(', ')),
+    'Lambda ARN': ofLambda(values.functionArn),
+    'Lambda runtime timeout': ofLambda(values.timeout),
   };
 }

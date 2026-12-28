@@ -57,6 +57,6 @@ describe('validateEvaluatorChanges', () => {
     const opened = evaluatorFormValues(createEvaluator({ judge: null, lambda }));
     const values = { ...firstOpened, instructions: '' };
     const errors = validateEvaluatorChanges(values, firstOpened, opened);
-    expect(errors.instructions).toBe('Enter the instructions.');
+    expect(errors.instructions).toBe('Enter the instruction.');
   });
 });

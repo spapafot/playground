@@ -2,3 +2,7 @@
 .agentcore-section {
   padding-inline-start: 18px;
 }
+
+.agentcore-subsection {
+  padding-inline-start: 4px;
+}

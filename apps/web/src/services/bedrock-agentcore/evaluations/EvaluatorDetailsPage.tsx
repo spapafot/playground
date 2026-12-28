@@ -44,7 +44,7 @@ function formatNumber(value: number | null): string {
 
 function Details({ evaluator }: { evaluator: Evaluator }) {
   return (
-    <Container header={<Header variant="h2">Evaluator details</Header>}>
+    <Container header={<Header variant="h2">Custom evaluator details</Header>}>
       <KeyValuePairs
         columns={3}
         items={[
@@ -71,14 +71,14 @@ function RatingScaleTable({ scale }: { scale: RatingScale }) {
   return (
     <Table
       items={scale.levels}
-      ariaLabels={{ tableLabel: 'Rating scale' }}
+      ariaLabels={{ tableLabel: 'Scale definitions' }}
       header={
         <Header
           variant="h2"
           counter={`(${scale.levels.length})`}
-          description={isNumerical ? 'A numerical scale.' : 'A categorical scale.'}
+          description={isNumerical ? 'A scale of numeric values.' : 'A scale of string values.'}
         >
-          Rating scale
+          Scale definitions
         </Header>
       }
       columnDefinitions={[
@@ -106,13 +106,13 @@ function RatingScaleTable({ scale }: { scale: RatingScale }) {
 function JudgeDetails({ judge }: { judge: Judge }) {
   return (
     <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Judge</Header>}>
+      <Container header={<Header variant="h2">Custom evaluator definition</Header>}>
         <SpaceBetween size="l">
           <KeyValuePairs
             columns={4}
             items={[
               { label: 'Model', value: formatOptional(judge.modelId) },
-              { label: 'Maximum tokens', value: formatNumber(judge.maxTokens) },
+              { label: 'Max. output tokens', value: formatNumber(judge.maxTokens) },
               { label: 'Temperature', value: formatNumber(judge.temperature) },
               { label: 'Top P', value: formatNumber(judge.topP) },
             ]}
@@ -123,8 +123,8 @@ function JudgeDetails({ judge }: { judge: Judge }) {
             </Box>
           )}
           <div>
-            <Box variant="awsui-key-label">Instructions</Box>
-            <JsonBlock text={judge.instructions} label="Instructions" showCopyButton />
+            <Box variant="awsui-key-label">Instruction</Box>
+            <JsonBlock text={judge.instructions} label="Instruction" showCopyButton />
           </div>
         </SpaceBetween>
       </Container>
@@ -135,16 +135,16 @@ function JudgeDetails({ judge }: { judge: Judge }) {
 
 function LambdaDetails({ lambda }: { lambda: EvaluatorLambda }) {
   return (
-    <Container header={<Header variant="h2">Lambda function</Header>}>
+    <Container header={<Header variant="h2">Custom evaluator definition</Header>}>
       <KeyValuePairs
         columns={3}
         items={[
           {
-            label: 'Function ARN',
-            value: <CopyableValue label="Function ARN" value={lambda.functionArn} />,
+            label: 'Lambda ARN',
+            value: <CopyableValue label="Lambda ARN" value={lambda.functionArn} />,
           },
           {
-            label: 'Timeout',
+            label: 'Lambda runtime timeout',
             value:
               lambda.timeoutSeconds === null ? EMPTY_VALUE : `${lambda.timeoutSeconds} seconds`,
           },

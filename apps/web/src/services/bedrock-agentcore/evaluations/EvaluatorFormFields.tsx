@@ -1,45 +1,42 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
-import ColumnLayout from '@cloudscape-design/components/column-layout';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
-import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import Tiles from '@cloudscape-design/components/tiles';
+import { useState } from 'react';
 
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
-import { ModelField } from '../components/ModelField';
-import type { Evaluator, EvaluatorLevel, RatingScaleType } from './evaluations-types';
+import { CollapsibleSection } from '../components/CollapsibleSection';
+import { SubSection } from '../components/SubSection';
+import './evaluations.css';
 import { formatOtherSettings, LEVEL_LABELS } from './evaluations-format';
+import type { Evaluator, EvaluatorLevel } from './evaluations-types';
 import {
-  EMPTY_RATING_LEVEL,
+  DEFAULT_TIMEOUT,
   type EvaluatorFormErrors,
   type EvaluatorFormValues,
   type EvaluatorKind,
+  hasEvaluatorErrors,
   KIND_LABELS,
+  MAX_INSTRUCTIONS_LENGTH,
   NAME_CONSTRAINT,
   placeholdersOf,
-  type RatingLevelRow,
 } from './evaluator-form';
+import { JudgeConfigurations } from './JudgeConfigurations';
+import { ScaleFields } from './ScaleFields';
 
-const INSTRUCTION_ROWS = 10;
+const INSTRUCTION_ROWS = 20;
+const DESCRIPTION_ROWS = 6;
 
 const LEVEL_DESCRIPTIONS: Record<EvaluatorLevel, string> = {
-  SESSION: 'Judges a whole conversation.',
-  TRACE: 'Judges one request and its response.',
-  TOOL_CALL: 'Judges one call of a tool.',
+  SESSION: 'Evaluates the entire conversation session',
+  TRACE: 'Evaluates each individual trace',
+  TOOL_CALL: 'Evaluates every tool call',
 };
-
-function optionalLabel(label: string) {
-  return (
-    <>
-      {label} - <i>optional</i>
-    </>
-  );
-}
 
 interface FieldsProps {
   values: EvaluatorFormValues;
@@ -48,129 +45,9 @@ interface FieldsProps {
   onChange: (changes: Partial<EvaluatorFormValues>) => void;
 }
 
-function RatingScaleFields({ values, errors, onChange }: FieldsProps) {
-  const { ratingLevels, scaleType } = values;
-  const isNumerical = scaleType === 'NUMERICAL';
-
-  function changeLevel(index: number, changes: Partial<RatingLevelRow>): void {
-    onChange({
-      ratingLevels: ratingLevels.map((level, levelIndex) =>
-        levelIndex === index ? { ...level, ...changes } : level,
-      ),
-    });
-  }
-
-  const valueColumn = {
-    label: 'Value',
-    control: (level: RatingLevelRow, index: number) => (
-      <Input
-        value={level.value}
-        inputMode="decimal"
-        placeholder="0"
-        onChange={({ detail }) => changeLevel(index, { value: detail.value })}
-      />
-    ),
-    errorText: (_level: RatingLevelRow, index: number) => errors?.ratingLevels?.[index]?.value,
-  };
-
-  return (
-    <SpaceBetween size="l">
-      <FormField label="Rating scale">
-        <RadioGroup
-          ariaLabel="Rating scale"
-          value={scaleType}
-          onChange={({ detail }) => onChange({ scaleType: detail.value as RatingScaleType })}
-          items={[
-            { value: 'NUMERICAL', label: 'Numerical', description: 'Each level has a value.' },
-            { value: 'CATEGORICAL', label: 'Categorical', description: 'Each level is a label.' },
-          ]}
-        />
-      </FormField>
-      <FormField label="Rating levels" errorText={errors?.scale} stretch>
-        <AttributeEditor
-          items={ratingLevels}
-          addButtonText="Add level"
-          removeButtonText="Remove"
-          removeButtonAriaLabel={(level) => `Remove level ${level.label}`.trim()}
-          empty="No levels."
-          definition={[
-            ...(isNumerical ? [valueColumn] : []),
-            {
-              label: 'Label',
-              control: (level, index) => (
-                <Input
-                  value={level.label}
-                  placeholder="Good"
-                  onChange={({ detail }) => changeLevel(index, { label: detail.value })}
-                />
-              ),
-              errorText: (_level, index) => errors?.ratingLevels?.[index]?.label,
-            },
-            {
-              label: optionalLabel('Definition'),
-              control: (level, index) => (
-                <Input
-                  value={level.definition}
-                  placeholder="When the judge gives this rating"
-                  onChange={({ detail }) => changeLevel(index, { definition: detail.value })}
-                />
-              ),
-            },
-          ]}
-          onAddButtonClick={() => onChange({ ratingLevels: [...ratingLevels, EMPTY_RATING_LEVEL] })}
-          onRemoveButtonClick={({ detail }) =>
-            onChange({
-              ratingLevels: ratingLevels.filter((_level, index) => index !== detail.itemIndex),
-            })
-          }
-        />
-      </FormField>
-    </SpaceBetween>
-  );
-}
-
-function ModelSettings({ values, errors, onChange }: FieldsProps) {
-  return (
-    <SpaceBetween size="l">
-      <ModelField
-        value={values.modelId}
-        onChange={(modelId) => onChange({ modelId })}
-        errorText={errors?.modelId}
-        description="The model of Amazon Bedrock that gives the ratings."
-      />
-      <ColumnLayout columns={3}>
-        <FormField label={optionalLabel('Maximum tokens')} errorText={errors?.maxTokens}>
-          <Input
-            value={values.maxTokens}
-            inputMode="numeric"
-            onChange={({ detail }) => onChange({ maxTokens: detail.value })}
-          />
-        </FormField>
-        <FormField
-          label={optionalLabel('Temperature')}
-          constraintText="From 0 to 1."
-          errorText={errors?.temperature}
-        >
-          <Input
-            value={values.temperature}
-            inputMode="decimal"
-            onChange={({ detail }) => onChange({ temperature: detail.value })}
-          />
-        </FormField>
-        <FormField
-          label={optionalLabel('Top P')}
-          constraintText="From 0 to 1."
-          errorText={errors?.topP}
-        >
-          <Input
-            value={values.topP}
-            inputMode="decimal"
-            onChange={({ detail }) => onChange({ topP: detail.value })}
-          />
-        </FormField>
-      </ColumnLayout>
-    </SpaceBetween>
-  );
+interface EvaluatorFormFieldsProps extends FieldsProps {
+  /** Set to edit: the name and the type of an evaluator are fixed. */
+  stored?: Evaluator;
 }
 
 function StaysAsItIs({ children }: { children: string }) {
@@ -181,24 +58,36 @@ function StaysAsItIs({ children }: { children: string }) {
   );
 }
 
-function JudgeFields({ stored, ...props }: FieldsProps & { stored?: Evaluator }) {
+function LevelField({ values, onChange }: FieldsProps) {
+  return (
+    <FormField label="Evaluation level">
+      <RadioGroup
+        ariaLabel="Evaluation level"
+        value={values.level}
+        onChange={({ detail }) => onChange({ level: detail.value as EvaluatorLevel })}
+        items={(Object.keys(LEVEL_LABELS) as EvaluatorLevel[]).map((level) => ({
+          value: level,
+          label: LEVEL_LABELS[level],
+          description: LEVEL_DESCRIPTIONS[level],
+        }))}
+      />
+    </FormField>
+  );
+}
+
+function JudgeFields({ stored, ...props }: EvaluatorFormFieldsProps) {
   const { values, errors, onChange } = props;
   const judge = stored?.judge;
   const otherSettings = judge?.otherSettings ?? [];
+  const { length } = values.instructions;
   return (
     <SpaceBetween size="l">
-      <Container
-        header={
-          <Header variant="h2" description="What the model reads before it gives a rating.">
-            Judge
-          </Header>
-        }
-      >
-        <SpaceBetween size="l">
+      <Container>
+        <div className="evaluator-judge">
           <FormField
-            label="Instructions"
-            description="Tell the model what to assess and when to give which rating."
-            constraintText={`Use at least one of ${placeholdersOf(values.level).join(', ')}.`}
+            label="Instruction"
+            description="Write a tailored prompt to provide instructions to the model judge for this evaluator."
+            constraintText={`${length}/${MAX_INSTRUCTIONS_LENGTH} characters. Use at least one of ${placeholdersOf(values.level).join(', ')}.`}
             errorText={errors?.instructions}
             stretch
           >
@@ -208,86 +97,106 @@ function JudgeFields({ stored, ...props }: FieldsProps & { stored?: Evaluator })
               onChange={({ detail }) => onChange({ instructions: detail.value })}
             />
           </FormField>
-          {judge?.modelId === null ? (
-            <StaysAsItIs>the model of this evaluator</StaysAsItIs>
-          ) : (
-            <ModelSettings {...props} />
-          )}
-          {otherSettings.length > 0 && (
-            <Box color="text-body-secondary">
-              The model also has settings that this form does not show:{' '}
-              {formatOtherSettings(otherSettings)}. They stay as they are.
-            </Box>
-          )}
-        </SpaceBetween>
+          <div className="evaluator-judge__configurations">
+            <SpaceBetween size="m">
+              {judge?.modelId === null ? (
+                <StaysAsItIs>the model of this evaluator</StaysAsItIs>
+              ) : (
+                <JudgeConfigurations {...props} />
+              )}
+              {otherSettings.length > 0 && (
+                <Box color="text-body-secondary">
+                  The model also has settings that this form does not show:{' '}
+                  {formatOtherSettings(otherSettings)}. They stay as they are.
+                </Box>
+              )}
+            </SpaceBetween>
+          </div>
+        </div>
       </Container>
-      <Container
-        header={
-          <Header variant="h2" description="The ratings that the model can choose from.">
-            Scale
-          </Header>
-        }
-      >
-        {judge?.ratingScale === null ? (
-          <StaysAsItIs>the rating scale of this evaluator</StaysAsItIs>
-        ) : (
-          <RatingScaleFields {...props} />
-        )}
-      </Container>
+      <LevelField {...props} />
+      {judge?.ratingScale === null ? (
+        <StaysAsItIs>the rating scale of this evaluator</StaysAsItIs>
+      ) : (
+        <ScaleFields {...props} />
+      )}
     </SpaceBetween>
   );
 }
 
-function LambdaFields({ values, errors, onChange }: FieldsProps) {
+function TimeoutField({ values, errors, onChange }: FieldsProps) {
+  // An emptied field stays until the box is cleared
+  const [isChosen, setIsChosen] = useState(false);
+  const hasTimeout = isChosen || values.timeout !== '';
   return (
-    <Container
-      header={
-        <Header variant="h2" description="Your own code gives the ratings.">
-          Lambda function
-        </Header>
-      }
+    <FormField
+      label="Lambda runtime timeout"
+      description="Maximum time to wait for your Lambda function to complete."
     >
-      <SpaceBetween size="l">
-        <LambdaFunctionField
-          value={values.functionArn}
-          onChange={(functionArn) => onChange({ functionArn })}
-          description="Choose a function or enter its ARN."
-          placeholder="Enter function ARN"
-          errorText={errors?.functionArn}
-        />
-        <FormField
-          label={optionalLabel('Timeout')}
-          constraintText="In seconds, from 1 to 300. The default is 60."
-          errorText={errors?.timeout}
+      <SpaceBetween size="xs">
+        <Checkbox
+          checked={hasTimeout}
+          description="Maximum time to wait for your Lambda function to complete. If the function doesn't respond within this time, the evaluation will fail."
+          onChange={({ detail }) => {
+            setIsChosen(detail.checked);
+            onChange({ timeout: detail.checked ? DEFAULT_TIMEOUT : '' });
+          }}
         >
-          <Input
-            value={values.timeout}
-            inputMode="numeric"
-            onChange={({ detail }) => onChange({ timeout: detail.value })}
-          />
-        </FormField>
+          Enable Lambda runtime timeout
+        </Checkbox>
+        {hasTimeout && (
+          <FormField constraintText="In seconds, from 1 to 300." errorText={errors?.timeout}>
+            <Input
+              value={values.timeout}
+              ariaLabel="Lambda runtime timeout in seconds"
+              inputMode="numeric"
+              onChange={({ detail }) => onChange({ timeout: detail.value })}
+            />
+          </FormField>
+        )}
       </SpaceBetween>
-    </Container>
+    </FormField>
+  );
+}
+
+function LambdaFields(props: FieldsProps) {
+  const { values, errors, onChange } = props;
+  return (
+    <SpaceBetween size="l">
+      <LambdaFunctionField
+        label="Lambda ARN"
+        value={values.functionArn}
+        onChange={(functionArn) => onChange({ functionArn })}
+        description="Select the location of the Lambda function defining the schema for this evaluator"
+        placeholder="arn:aws:lambda:region:account:function:function-name"
+        errorText={errors?.functionArn}
+      />
+      <TimeoutField {...props} />
+      <LevelField {...props} />
+    </SpaceBetween>
   );
 }
 
 function KindField({ kind, onChange }: { kind: EvaluatorKind; onChange: FieldsProps['onChange'] }) {
   return (
-    <FormField label="Evaluator type">
+    <FormField
+      label="Custom evaluator definition"
+      description="Select how to define this custom evaluator"
+    >
       <Tiles
-        ariaLabel="Evaluator type"
+        columns={2}
         value={kind}
         onChange={({ detail }) => onChange({ kind: detail.value as EvaluatorKind })}
         items={[
           {
             value: 'JUDGE',
             label: KIND_LABELS.JUDGE,
-            description: 'A model rates the agent by your instructions.',
+            description: 'Specify the custom prompt.',
           },
           {
             value: 'LAMBDA',
             label: KIND_LABELS.LAMBDA,
-            description: 'A Lambda function rates the agent.',
+            description: 'Define this custom evaluator using a Lambda resource.',
           },
         ]}
       />
@@ -295,57 +204,70 @@ function KindField({ kind, onChange }: { kind: EvaluatorKind; onChange: FieldsPr
   );
 }
 
-interface EvaluatorFormFieldsProps extends FieldsProps {
-  /** Set to edit: the name and the type of an evaluator are fixed. */
-  stored?: Evaluator;
-}
-
-export function EvaluatorFormFields({ stored, ...props }: EvaluatorFormFieldsProps) {
-  const { values, errors, onChange } = props;
-  const hasOwnForm = !stored || stored.judge !== null || stored.lambda !== null;
+function DetailsSection({ values, errors, onChange, stored }: EvaluatorFormFieldsProps) {
   return (
-    <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Evaluator details</Header>}>
-        <SpaceBetween size="l">
-          {!stored && (
-            <FormField label="Name" constraintText={NAME_CONSTRAINT} errorText={errors?.name}>
-              <Input
-                value={values.name}
-                placeholder="Enter a name"
-                onChange={({ detail }) => onChange({ name: detail.value })}
-              />
-            </FormField>
-          )}
+    <CollapsibleSection
+      header="Custom evaluator details"
+      hasError={Boolean(errors?.name ?? errors?.description)}
+    >
+      <SpaceBetween size="l">
+        {!stored && (
           <FormField
-            label={optionalLabel('Description')}
-            constraintText="Up to 200 characters."
+            label="Evaluator name"
+            constraintText={NAME_CONSTRAINT}
+            errorText={errors?.name}
+          >
+            <Input
+              value={values.name}
+              placeholder="Enter evaluator name"
+              onChange={({ detail }) => onChange({ name: detail.value })}
+            />
+          </FormField>
+        )}
+        {!stored && <KindField kind={values.kind} onChange={onChange} />}
+        <SubSection
+          header="Additional configurations"
+          isOptional
+          hasError={Boolean(errors?.description)}
+        >
+          <FormField
+            label="Description"
+            constraintText="Maximum 200 characters."
             errorText={errors?.description}
           >
             <Textarea
               value={values.description}
-              rows={2}
-              placeholder="Enter a description"
+              rows={DESCRIPTION_ROWS}
+              placeholder="Enter description"
               onChange={({ detail }) => onChange({ description: detail.value })}
             />
           </FormField>
-          <FormField label="Evaluation level">
-            <RadioGroup
-              ariaLabel="Evaluation level"
-              value={values.level}
-              onChange={({ detail }) => onChange({ level: detail.value as EvaluatorLevel })}
-              items={(Object.keys(LEVEL_LABELS) as EvaluatorLevel[]).map((level) => ({
-                value: level,
-                label: LEVEL_LABELS[level],
-                description: LEVEL_DESCRIPTIONS[level],
-              }))}
-            />
-          </FormField>
-          {!stored && <KindField kind={values.kind} onChange={onChange} />}
-          {!hasOwnForm && <StaysAsItIs>the configuration of this evaluator</StaysAsItIs>}
-        </SpaceBetween>
-      </Container>
-      {hasOwnForm && values.kind === 'JUDGE' && <JudgeFields {...props} stored={stored} />}
-      {hasOwnForm && values.kind === 'LAMBDA' && <LambdaFields {...props} />}
+        </SubSection>
+      </SpaceBetween>
+    </CollapsibleSection>
+  );
+}
+
+export function EvaluatorFormFields(props: EvaluatorFormFieldsProps) {
+  const { values, errors, stored } = props;
+  const hasOwnForm = !stored || stored.judge !== null || stored.lambda !== null;
+  const definitionErrors = { ...errors, name: undefined, description: undefined };
+  return (
+    <SpaceBetween size="l">
+      <DetailsSection {...props} />
+      <CollapsibleSection
+        header="Custom evaluator definition"
+        hasError={hasEvaluatorErrors(definitionErrors)}
+      >
+        {!hasOwnForm && (
+          <SpaceBetween size="l">
+            <LevelField {...props} />
+            <StaysAsItIs>the configuration of this evaluator</StaysAsItIs>
+          </SpaceBetween>
+        )}
+        {hasOwnForm && values.kind === 'JUDGE' && <JudgeFields {...props} />}
+        {hasOwnForm && values.kind === 'LAMBDA' && <LambdaFields {...props} />}
+      </CollapsibleSection>
     </SpaceBetween>
   );
 }

@@ -26,7 +26,7 @@ const EditConfigurationPage = lazy(async () => ({
 
 const EVALUATIONS_CRUMB: Breadcrumb = { text: 'Evaluations', href: agentCorePaths.evaluations };
 const EVALUATORS_CRUMB: Breadcrumb = {
-  text: 'Custom evaluators',
+  text: 'Evaluators',
   href: evaluationPaths.tab('evaluators'),
 };
 const CONFIGURATIONS_CRUMB: Breadcrumb = {

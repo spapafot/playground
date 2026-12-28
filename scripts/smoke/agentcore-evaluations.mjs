@@ -23,16 +23,22 @@ async function evaluator({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('row', { name: /Builtin\.Correctness/ }).waitFor();
   await screenshot('evaluators');
   await page.getByRole('button', { name: 'Create custom evaluator' }).click();
-  await page.getByPlaceholder('Enter a name').fill(evaluatorName);
-  await page.getByRole('textbox', { name: 'Instructions' }).fill('Judge {assistant_turn}');
-  await page.getByPlaceholder('Choose or enter a model ID').fill(MODEL_ID);
+  await page.getByRole('textbox', { name: 'Evaluator name' }).fill(evaluatorName);
+  await page.getByRole('textbox', { name: 'Instruction' }).fill('Judge {assistant_turn}');
+  await page.getByPlaceholder('Select model').fill(MODEL_ID);
   await page.keyboard.press('Escape');
   for (const [index, [value, label]] of [
     ['0', 'Bad'],
     ['1', 'Good'],
   ].entries()) {
-    await page.getByPlaceholder('0', { exact: true }).nth(index).fill(value);
-    await page.getByPlaceholder('Good', { exact: true }).nth(index).fill(label);
+    await page
+      .getByRole('textbox', { name: /^Scale definitions.* Value/ })
+      .nth(index)
+      .fill(value);
+    await page
+      .getByRole('textbox', { name: /^Scale definitions.* Label/ })
+      .nth(index)
+      .fill(label);
   }
   await screenshot('evaluator-create');
   await page.getByRole('button', { name: 'Create custom evaluator' }).click();
@@ -42,39 +48,42 @@ async function evaluator({ page, log, openPage, screenshot, expectText }) {
 
   log('Change it');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByRole('textbox', { name: /^Maximum tokens/ }).fill('200');
+  // The visible part of a toggle is not its input
+  await page.getByText('Set max. output tokens', { exact: true }).click();
+  await page.getByRole('textbox', { name: /^Max\. output tokens/ }).fill('200');
   await screenshot('evaluator-edit');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectText(`Evaluator ${evaluatorName} updated.`);
   await page.getByText('200', { exact: true }).waitFor();
 }
 
-async function configuration({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
+async function configuration({ page, log, openPage, screenshot, expectText }) {
   await api('POST', LOG_GROUPS_PATH, { name: logGroupName });
   log('Create an evaluation configuration with the evaluator');
   await openPage(CONFIGURATIONS_PATH);
   await page.getByRole('button', { name: 'Create evaluation configuration' }).last().click();
-  await page.getByPlaceholder('Enter a name').fill(configurationName);
-  await page.getByPlaceholder('<agent name>.DEFAULT').fill('lc_agent.DEFAULT');
-  await page.getByRole('textbox', { name: 'Log group names' }).fill(logGroupName);
-  await page.getByRole('button', { name: /Choose evaluators/ }).click();
-  await page.getByRole('option', { name: evaluatorName }).click();
-  await page.getByRole('option', { name: /Builtin\.Correctness/ }).click();
-  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Evaluation name' }).fill(configurationName);
+  await page.getByRole('checkbox', { name: 'Correctness' }).check();
+  await page.getByRole('searchbox', { name: 'Find evaluators' }).fill(evaluatorName);
+  await page.getByRole('checkbox', { name: `Select ${evaluatorName}` }).check();
+  await expectText('Select evaluators (2 selected)');
+  await page.getByRole('textbox', { name: 'Cloudwatch log group' }).fill(logGroupName);
+  await page.getByPlaceholder('Enter service name').fill('lc_agent.DEFAULT');
   await page.getByRole('button', { name: 'Add filter' }).click();
   await page.getByPlaceholder('Enter key').fill('tier');
   await page.getByPlaceholder('Enter value').fill('gold');
-  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  await page.getByRole('textbox', { name: 'Role name' }).fill(roleName);
   await screenshot('configuration-create');
   await page.getByRole('button', { name: 'Create evaluation configuration' }).click();
-  await expectText(`Evaluation configuration ${configurationName} created.`);
+  await expectText(/^Evaluation .+ created successfully$/);
   // The page refreshes itself until the service is ready
-  await page.getByText('Active', { exact: true }).waitFor();
+  await page.getByText('Enabled', { exact: true }).waitFor();
+  await page.getByRole('row', { name: /^Correctness .*Builtin$/ }).waitFor();
   await screenshot('configuration-details');
 
   log('Change it');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Sampling percentage' }).fill('25');
+  await page.getByRole('textbox', { name: 'Sampling rate', exact: true }).fill('25');
   await screenshot('configuration-edit');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectText(`Evaluation configuration ${configurationName} updated.`);
@@ -93,7 +102,9 @@ async function configuration({ page, log, openPage, screenshot, expectText, conf
   log('Delete it');
   await page.getByRole('button', { name: 'Enable', exact: true, disabled: false }).waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmDeletion();
+  const dialog = page.getByRole('dialog', { name: 'Delete evaluation configuration' });
+  await dialog.getByRole('textbox').fill('confirm');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectText(`Evaluation configuration ${configurationName} was deleted.`);
 }
 

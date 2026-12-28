@@ -43,7 +43,7 @@ const FORM_ROUTES = {
 };
 
 const save = () => screen.getByRole('button', { name: 'Save changes' });
-const sampling = () => screen.getByRole('textbox', { name: 'Sampling percentage' });
+const sampling = () => screen.getByRole('textbox', { name: 'Sampling rate' });
 
 function mockConfiguration(evaluationConfiguration: EvaluationConfiguration) {
   return mockApi({
@@ -144,22 +144,35 @@ describe('Create evaluation configuration', () => {
     renderApp(`${PAGE}/evaluation-configurations/create`);
     await screen.findByRole('heading', { level: 1, name: 'Create evaluation configuration' });
     const submit = screen.getByRole('button', { name: 'Create evaluation configuration' });
+    const evaluationName = screen.getByRole('textbox', { name: 'Evaluation name' });
+    expect(evaluationName).toHaveDisplayValue(/^evaluation_quick_start_/);
+    await user.clear(evaluationName);
     await user.click(submit);
     expect(screen.getByText('Enter a name.')).toBeVisible();
     expect(screen.getByText('Enter the service name of the agent.')).toBeVisible();
     expect(screen.getByText('Enter at least one.')).toBeVisible();
 
     // Act
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), CONFIGURATION_NAME);
-    await user.click(screen.getByRole('checkbox', { name: /^Enable the configuration/ }));
+    await user.type(evaluationName, CONFIGURATION_NAME);
+    await user.click(screen.getByRole('checkbox', { name: /^Enable this evaluation/ }));
     await user.type(screen.getByRole('textbox', { name: 'Service name' }), 'shop.DEFAULT');
-    await user.click(screen.getByRole('radio', { name: 'Name prefixes' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Log group name prefixes' }), {
-      target: { value: '/aws/shop\n/aws/other' },
-    });
-    await user.click(screen.getByRole('button', { name: /Choose evaluators/ }));
-    await user.click(await screen.findByRole('option', { name: new RegExp(EVALUATOR_NAME) }));
-    await user.keyboard('{Escape}');
+    await user.click(
+      screen.getByRole('radio', { name: 'Define with a Cloudwatch log group prefix' }),
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: 'Cloudwatch log group prefix' }),
+      '/aws/shop',
+    );
+    await user.click(screen.getByRole('button', { name: 'Add Cloudwatch log group prefix' }));
+    expect(screen.getByText('You can add 3 more Cloudwatch log group prefixes')).toBeVisible();
+    await user.type(
+      screen.getByRole('textbox', { name: 'Cloudwatch log group prefix 2' }),
+      '/aws/other',
+    );
+    await user.click(await screen.findByRole('checkbox', { name: `Select ${EVALUATOR_NAME}` }));
+    await user.click(screen.getByRole('checkbox', { name: 'Correctness' }));
+    expect(screen.getByText('Select evaluators (2 selected)')).toBeVisible();
+    expect(screen.getByText('Response quality evaluators (1 selected)')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Add filter' }));
     const filterKey = screen.getByPlaceholderText('Enter key');
     await user.type(filterKey, 'the tier');
@@ -173,16 +186,16 @@ describe('Create evaluation configuration', () => {
     await user.click(submit);
 
     // Assert
-    await screen.findByText(`Evaluation configuration ${CONFIGURATION_NAME} created.`);
+    await screen.findByText(`Evaluation ${CONFIGURATION_ID} created successfully`);
     expect(getRequestBodies(fetchMock, 'POST', EVALUATIONS_API.configurations)).toEqual([
       {
         name: CONFIGURATION_NAME,
         serviceNames: ['shop.DEFAULT'],
         logGroupNames: [],
         logGroupNamePrefixes: ['/aws/shop', '/aws/other'],
-        evaluatorIds: [EVALUATOR_ID],
+        evaluatorIds: [EVALUATOR_ID, 'Builtin.Correctness'],
         samplingPercentage: 10,
-        sessionTimeoutMinutes: null,
+        sessionTimeoutMinutes: 5,
         filters: [{ key: 'tier', operator: 'Equals', value: 'gold' }],
         roleArn: ROLE_ARN,
         isEnabled: false,
@@ -206,7 +219,9 @@ describe('Edit evaluation configuration', () => {
 
     // Act
     fireEvent.change(sampling(), { target: { value: '20' } });
-    await user.click(screen.getByRole('radio', { name: 'Name prefixes' }));
+    await user.click(
+      screen.getByRole('radio', { name: 'Define with a Cloudwatch log group prefix' }),
+    );
     await user.click(save());
 
     // Assert
@@ -238,8 +253,12 @@ describe('Edit evaluation configuration', () => {
 
     // Act and assert
     await openForm();
-    expect(await screen.findByText(`${EVALUATOR_ID} (deleted)`)).toBeVisible();
+    const deleted = await screen.findByRole('checkbox', { name: `${EVALUATOR_ID} (deleted)` });
+    expect(deleted).toBeChecked();
     expect(screen.queryByText('Builtin.Correctness (deleted)')).toBeNull();
+    // It can come back after it was taken away
+    await user.click(deleted);
+    expect(deleted).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await screen.findByRole('heading', { level: 1, name: CONFIGURATION_NAME });
     expect(await screen.findByText(`${EVALUATOR_ID} (deleted)`)).toBeVisible();
@@ -287,7 +306,7 @@ describe('Edit evaluation configuration', () => {
     await screen.findByText('The evaluation configuration changed since you opened this page');
     expect(screen.getByText(/Saving again stores the form as you see it/)).toBeVisible();
     expect(sampling()).toHaveValue('20');
-    expect(screen.getByRole('textbox', { name: 'Log group name prefixes' })).toHaveValue(
+    expect(screen.getByRole('textbox', { name: 'Cloudwatch log group prefix' })).toHaveValue(
       '/aws/newer',
     );
     await user.click(save());
@@ -348,7 +367,13 @@ describe('Evaluation configuration details', () => {
     const filters = within(await screen.findByRole('table', { name: 'Filters' }));
     expect(filters.getByRole('row', { name: 'tokens Greater than 100' })).toBeVisible();
     expect(screen.getByText('30 minutes')).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Builtin.Correctness' })).toBeNull();
+    expect(await screen.findByText('Correctness')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Correctness' })).toBeNull();
+    expect(screen.getByRole('link', { name: '/aws/shop' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/log-groups/%2Faws%2Fshop',
+    );
+    expect(screen.getByRole('button', { name: 'Disable evaluation' })).toBeEnabled();
     expect(screen.getByRole('link', { name: EVALUATOR_ID })).toHaveAttribute(
       'href',
       `${PAGE}/evaluators/${EVALUATOR_ID}`,
@@ -359,7 +384,7 @@ describe('Evaluation configuration details', () => {
     const dialog = within(
       await screen.findByRole('dialog', { name: 'Delete evaluation configuration' }),
     );
-    await user.type(dialog.getByRole('textbox'), 'delete');
+    await user.type(dialog.getByRole('textbox'), 'confirm');
     await user.click(dialog.getByRole('button', { name: 'Delete' }));
 
     // Assert

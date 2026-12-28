@@ -1,15 +1,13 @@
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type ReactNode, useState } from 'react';
 
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { DurationField } from '../components/DurationField';
 import type { NetworkMode } from '../components/network-values';
+import { SubSection } from '../components/SubSection';
 import { VpcFields } from '../components/VpcFields';
-import './harness-form.css';
 import {
   type HarnessFormErrors,
   type HarnessFormValues,
@@ -20,28 +18,6 @@ interface AdvancedSectionProps {
   values: HarnessFormValues;
   errors: HarnessFormErrors | null;
   onChange: (changes: Partial<HarnessFormValues>) => void;
-}
-
-/** A part of the section, which stays open over a wrong field. */
-function Part({
-  header,
-  hasError,
-  children,
-}: {
-  header: string;
-  hasError: boolean;
-  children: ReactNode;
-}) {
-  const [isOpen, setIsOpen] = useState(true);
-  return (
-    <ExpandableSection
-      headerText={header}
-      expanded={isOpen || hasError}
-      onChange={({ detail }) => setIsOpen(detail.expanded)}
-    >
-      <div className="harness-advanced-part">{children}</div>
-    </ExpandableSection>
-  );
 }
 
 function NetworkFields({ values: { network }, errors, onChange }: AdvancedSectionProps) {
@@ -136,12 +112,12 @@ export function AdvancedSection(props: AdvancedSectionProps) {
       hasError={Boolean(errors?.network) || hasLimitError}
     >
       <SpaceBetween size="m">
-        <Part header="Network" hasError={Boolean(errors?.network)}>
+        <SubSection header="Network" hasError={Boolean(errors?.network)}>
           <NetworkFields {...props} />
-        </Part>
-        <Part header="Invocation limits" hasError={hasLimitError}>
+        </SubSection>
+        <SubSection header="Invocation limits" hasError={hasLimitError}>
           <LimitFields {...props} />
-        </Part>
+        </SubSection>
       </SpaceBetween>
     </CollapsibleSection>
   );

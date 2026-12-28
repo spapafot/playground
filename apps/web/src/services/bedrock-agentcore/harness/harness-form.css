@@ -16,10 +16,6 @@
   padding-inline-start: 24px;
 }
 
-.harness-advanced-part {
-  padding-inline-start: 4px;
-}
-
 .harness-summary {
   display: flex;
   flex-wrap: wrap;
