@@ -22,6 +22,14 @@ export interface SwitchesField {
   switches: readonly { label: string; path: string }[];
 }
 
+/** Checkboxes for the entries of a setting that is a list. */
+export interface ListField {
+  kind: 'list';
+  label: string;
+  path: string;
+  options: readonly { label: string; value: string }[];
+}
+
 export interface ChoiceOption {
   label: string;
   /** What the style has when this option is chosen, by path. */
@@ -43,7 +51,8 @@ export interface ImageField {
   shownWhen?: string;
 }
 
-export type StyleField = ColorField | NumberField | SwitchesField | ChoiceField | ImageField;
+export type StyleField =
+  ColorField | NumberField | SwitchesField | ListField | ChoiceField | ImageField;
 
 /** Fields with a title of their own, such as one state of a button. */
 export interface FieldSet {
@@ -53,6 +62,10 @@ export interface FieldSet {
 
 export interface FieldGroup {
   title: string;
+  /** For a group with one field that has the title as its label. */
+  hidesTitle?: boolean;
+  /** The switch without which the style has no use for the fields. */
+  shownWhen?: string;
   /** Groups with a variant stand behind one row of buttons, which shows one at a time. */
   variant?: string;
   sets: readonly FieldSet[];
@@ -64,17 +77,21 @@ export type PreviewElement =
   | 'divider'
   | 'favicon'
   | 'focus'
-  | 'alerts'
+  | 'form'
   | 'statuses'
   | 'options'
   | 'input'
-  | 'dropdown'
   | 'links'
-  | 'fieldText';
+  | 'pageText'
+  | 'fieldText'
+  | 'header'
+  | 'footer';
 
 export interface StyleSection {
   id: string;
   title: string;
+  /** Above the fields, where the console names some sections in another way than on the card. */
+  settingsTitle?: string;
   /** Under the title in the settings menu. */
   description: string;
   groups: readonly FieldGroup[];
@@ -83,6 +100,8 @@ export interface StyleSection {
 }
 
 const MAX_BORDER_RADIUS = 16;
+/** The console lets larger boxes have rounder corners than buttons. */
+const MAX_BOX_BORDER_RADIUS = 40;
 
 export function color(label: string, ...paths: string[]): ColorField {
   return { kind: 'color', label, paths };
@@ -94,6 +113,10 @@ export function toggle(label: string, path: string): SwitchesField {
 
 export function borderRadius(...paths: string[]): NumberField {
   return { kind: 'number', label: 'Border radius', paths, max: MAX_BORDER_RADIUS };
+}
+
+export function boxBorderRadius(...paths: string[]): NumberField {
+  return { ...borderRadius(...paths), max: MAX_BOX_BORDER_RADIUS };
 }
 
 export function choice(
@@ -124,6 +147,8 @@ export function pathsOf(field: StyleField): readonly string[] {
       return field.paths;
     case 'switches':
       return field.switches.map(({ path }) => path);
+    case 'list':
+      return [field.path];
     case 'choice':
       return [...new Set(field.options.flatMap(({ settings }) => Object.keys(settings)))];
     case 'image':

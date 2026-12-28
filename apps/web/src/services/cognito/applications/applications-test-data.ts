@@ -112,8 +112,10 @@ export function createPoolDomain(overrides: Partial<PoolDomain> = {}): PoolDomai
 export function createStyle(overrides: Partial<ManagedLoginStyle> = {}): ManagedLoginStyle {
   return {
     managedLoginBrandingId: TEST_STYLE_ID,
-    clientId: TEST_CLIENT_ID,
-    clientName: 'lc-cog-apps-web',
+    name: null,
+    appClients: [
+      { clientId: TEST_CLIENT_ID, clientName: 'lc-cog-apps-web', assignedDate: CREATED_AT },
+    ],
     useCognitoProvidedValues: true,
     creationDate: CREATED_AT,
     lastModifiedDate: CREATED_AT,
@@ -151,10 +153,7 @@ export function createStyleAsset(overrides: Partial<StyleAsset> = {}): StyleAsse
 export function createStyleDetail(overrides: Partial<StyleDetail> = {}): StyleDetail {
   const buttonColors = { backgroundColor: '0972d3ff', textColor: 'ffffffff' };
   return {
-    managedLoginBrandingId: TEST_STYLE_ID,
-    useCognitoProvidedValues: true,
-    creationDate: CREATED_AT,
-    lastModifiedDate: CREATED_AT,
+    ...createStyle(),
     settings: {
       categories: {
         global: {

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
 import type { StyleAsset } from '../../applications-types';
-import { assetUrl, isShownIn } from './style-assets';
+import { assetUrl, findImage } from './style-assets';
 import { type StyleMode, toCssColor } from './style-settings';
 import type { StyleDraft } from './use-style-draft';
 
@@ -28,13 +28,7 @@ export function previewValues(
     },
     isOn: (path) => draft.valueOf(path, mode) === true,
     choice: (path) => String(draft.valueOf(path, mode) ?? ''),
-    image: (category) =>
-      assetUrl(
-        assets.find(
-          (asset) =>
-            asset.category === category && asset.resourceId === null && isShownIn(asset, mode),
-        ),
-      ),
+    image: (category) => assetUrl(findImage(assets, category, mode)),
   };
 }
 
@@ -46,6 +40,16 @@ const FLEX_ALIGNMENT: Readonly<Record<string, CSSProperties['justifyContent']>> 
 
 export function alignment(value: string): CSSProperties['justifyContent'] {
   return FLEX_ALIGNMENT[value] ?? 'center';
+}
+
+const VERTICAL_ALIGNMENT: Readonly<Record<string, CSSProperties['alignItems']>> = {
+  TOP: 'flex-start',
+  CENTER: 'center',
+  BOTTOM: 'flex-end',
+};
+
+export function verticalAlignment(value: string): CSSProperties['alignItems'] {
+  return VERTICAL_ALIGNMENT[value] ?? 'center';
 }
 
 /** A color with an image above it, when the style has an image of its own and shows it. */

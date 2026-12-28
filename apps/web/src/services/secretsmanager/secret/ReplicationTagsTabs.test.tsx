@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { secretsManagerPaths } from '../secretsmanager-paths';
-import { createSecretDetail, secretApiUrl } from '../secretsmanager-test-data';
+import { createSecretDetail, secretApiUrl, secretArn } from '../secretsmanager-test-data';
 import type { SecretReplica } from '../secretsmanager-types';
 import { SECRET_NAME, secretPageRoutes } from './secret-page-test-data';
 
@@ -48,15 +48,18 @@ describe('Secret page Replication tab', () => {
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'replication'));
     expect(await screen.findByText(/Playground runs one Region, us-east-1\./)).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Add Region' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Replicate secret to other Regions' });
+    expect(screen.getByText('Disabled')).toBeVisible();
+    await user.click(
+      await screen.findByRole('button', { name: 'Replicate secret to other Regions' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Replicate secret' });
 
     // Act
     await user.click(
       within(dialog).getByRole('button', { name: /AWS Region for replication 1 of 1/ }),
     );
     await user.click(within(dialog).getByRole('option', { name: /Europe \(Ireland\)/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Replicate' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Replicate secret' }));
 
     // Assert
     expect(
@@ -68,24 +71,51 @@ describe('Secret page Replication tab', () => {
     const row = (await screen.findByText('Europe (Ireland)')).closest('tr');
     if (!row) throw new Error('No replica row');
     expect(await within(row).findByText('In sync')).toBeInTheDocument();
-    expect(within(row).getByText('Replication succeeded')).toBeInTheDocument();
+    expect(
+      within(row).getByText(secretArn(SECRET_NAME).replace('us-east-1', 'eu-west-1')),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enabled')).toBeVisible();
     expect(within(row).getByText('aws/secretsmanager')).toBeInTheDocument();
   });
 
-  it('should ask for a Region before replicating', async () => {
+  it('should replicate only once a Region is chosen', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+    mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'replication'));
-    await user.click(await screen.findByRole('button', { name: 'Add Region' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Replicate secret to other Regions' });
+    await user.click(
+      await screen.findByRole('button', { name: 'Replicate secret to other Regions' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Replicate secret' });
+    const replicate = within(dialog).getByRole('button', { name: 'Replicate secret' });
+    expect(replicate).toBeDisabled();
+    expect(
+      within(dialog).getByRole('button', { name: /Encryption key for replication 1/ }),
+    ).toBeDisabled();
 
     // Act
-    await user.click(within(dialog).getByRole('button', { name: 'Replicate' }));
+    await user.click(
+      within(dialog).getByRole('button', { name: /AWS Region for replication 1 of 1/ }),
+    );
+    await user.click(within(dialog).getByRole('option', { name: /Europe \(Ireland\)/ }));
 
     // Assert
-    expect(within(dialog).getByText('Region needs to be selected')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'POST', REPLICAS_URL)).toEqual([]);
+    expect(replicate).toBeEnabled();
+  });
+
+  it('should say why a replica failed', async () => {
+    // Arrange
+    const failed = createReplica('eu-west-1', {
+      status: 'Failed',
+      statusMessage: 'The key is disabled.',
+    });
+    mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME, { replicas: [failed] })));
+
+    // Act
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'replication'));
+
+    // Assert
+    expect(await screen.findByText('The key is disabled.')).toBeVisible();
   });
 
   it('should remove the selected replicas after a confirmation', async () => {
@@ -132,6 +162,23 @@ describe('Secret page Tags tab', () => {
     // Assert
     expect(await screen.findByText('aws:cloudformation:stack-name')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Tags/ })).toHaveTextContent('(3)');
+  });
+
+  it('should find a tag by its value', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME, { tags })));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'tags'));
+
+    // Act
+    await user.type(
+      await screen.findByRole('searchbox', { name: 'Find by key or value...' }),
+      'web',
+    );
+
+    // Assert
+    await waitFor(() => expect(screen.queryByText('env')).toBeNull());
+    expect(screen.getByText('team')).toBeVisible();
   });
 
   it('should edit only the user tags and keep the reserved aws: tags out of the request', async () => {

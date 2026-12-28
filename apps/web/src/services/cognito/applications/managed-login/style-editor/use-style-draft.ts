@@ -1,7 +1,13 @@
 import { useState } from 'react';
 
 import type { StyleSettings } from '../../applications-types';
-import { fieldError, pathsOf, type StyleField } from './style-fields';
+import {
+  type ChoiceField,
+  type ChoiceOption,
+  fieldError,
+  pathsOf,
+  type StyleField,
+} from './style-fields';
 import {
   pathForMode,
   readSetting,
@@ -20,6 +26,22 @@ export interface StyleDraft {
   errorOf: (field: StyleField, mode: StyleMode) => string | undefined;
 }
 
+/** The option that the style has, and its values as text, also those that no option has. */
+export function readChoice(
+  draft: StyleDraft,
+  field: ChoiceField,
+  mode: StyleMode,
+): { selected: ChoiceOption | undefined; stored: string } {
+  const isStored = ([path, value]: [string, SettingValue]) => draft.valueOf(path, mode) === value;
+  return {
+    selected: field.options.find(({ settings }) => Object.entries(settings).every(isStored)),
+    stored: pathsOf(field)
+      .map((path) => draft.valueOf(path, mode))
+      .filter((value) => value !== undefined)
+      .join(', '),
+  };
+}
+
 /** The settings of a style with what the user changed in the editor. */
 export function useStyleDraft(settings: StyleSettings): StyleDraft {
   const [edits, setEdits] = useState<StyleEdits>({});
@@ -35,11 +57,11 @@ export function useStyleDraft(settings: StyleSettings): StyleDraft {
   }
 
   function errorOf(field: StyleField, mode: StyleMode): string | undefined {
-    const errors = pathsOf(field).map((path) => {
-      const edited = edits[pathForMode(path, mode)];
-      return edited === undefined ? undefined : fieldError(field, edited);
-    });
-    return errors.find((error) => error !== undefined);
+    // The first one is what the field shows. A field with its own limits can have changed the others.
+    const [path] = pathsOf(field);
+    if (path === undefined) return undefined;
+    const edited = edits[pathForMode(path, mode)];
+    return edited === undefined ? undefined : fieldError(field, edited);
   }
 
   return { edits, valueOf, change, errorOf };

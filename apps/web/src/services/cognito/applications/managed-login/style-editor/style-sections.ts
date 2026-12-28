@@ -1,20 +1,19 @@
 import {
   borderRadius,
+  boxBorderRadius,
   choice,
   color,
   type ChoiceField,
-  type FieldGroup,
   type FieldSet,
   fieldsOf,
   group,
-  type NumberField,
   pathsOf,
+  type ImageField,
   type StyleSection,
+  type SwitchesField,
   toggle,
 } from './style-fields';
 import { hasModes } from './style-settings';
-
-const MAX_BORDER_WIDTH = 20;
 
 export const DISPLAY_MODE_PATH = 'categories.global.colorSchemeMode';
 const FORM_LOGO_ENABLED = 'components.form.logo.enabled';
@@ -31,10 +30,21 @@ const SPACING = choice('Spacing', 'categories.global.spacingDensity', [
   { label: 'Regular', value: 'REGULAR' },
   { label: 'Compact', value: 'COMPACT' },
 ]);
-const HORIZONTAL_ALIGNMENT = choice('Horizontal alignment', 'categories.form.location.horizontal', [
+const ALIGNMENTS = [
   { label: 'Start', value: 'START' },
   { label: 'Center', value: 'CENTER' },
   { label: 'End', value: 'END' },
+];
+const HORIZONTAL_ALIGNMENT = choice(
+  'Horizontal alignment',
+  'categories.form.location.horizontal',
+  ALIGNMENTS,
+);
+/** AWS documents only CENTER; the other two are named as those of the logo's position. */
+const VERTICAL_ALIGNMENT = choice('Vertical alignment', 'categories.form.location.vertical', [
+  { label: 'Top', value: 'TOP' },
+  { label: 'Center', value: 'CENTER' },
+  { label: 'Bottom', value: 'BOTTOM' },
 ]);
 const FORM_LOGO: ChoiceField = {
   kind: 'choice',
@@ -52,25 +62,19 @@ const FORM_LOGO: ChoiceField = {
   ],
 };
 const PAGE_BACKGROUND_IMAGE = 'components.pageBackground.image.enabled';
+const FORM_BACKGROUND_IMAGE = 'components.form.backgroundImage.enabled';
+const GRAPHICS_ENABLED = 'categories.form.displayGraphics';
 
-const PAGE_BACKGROUND = group(
-  'Page background',
-  {
+function backgroundType(imagePath: string): SwitchesField {
+  return {
     kind: 'switches',
     label: 'Background type',
-    switches: [{ label: 'Show image', path: PAGE_BACKGROUND_IMAGE }],
-  },
-  {
-    kind: 'image',
-    label: 'Page background image',
-    category: 'PAGE_BACKGROUND',
-    shownWhen: PAGE_BACKGROUND_IMAGE,
-  },
-  color('Page background color', 'components.pageBackground.$mode.color'),
-);
+    switches: [{ label: 'Show image', path: imagePath }],
+  };
+}
 
-function borderWidth(path: string): NumberField {
-  return { kind: 'number', label: 'Border width', paths: [path], max: MAX_BORDER_WIDTH };
+function image(label: string, category: string, shownWhen?: string): ImageField {
+  return { kind: 'image', label, category, shownWhen };
 }
 
 const STATE_TITLES = {
@@ -80,7 +84,7 @@ const STATE_TITLES = {
 } as const;
 type StateKey = keyof typeof STATE_TITLES;
 
-/** Background, text and border of an element in some of its states. */
+/** Background, border and text of an element in some of its states. */
 function stateColors(
   path: string,
   states: readonly StateKey[],
@@ -90,69 +94,71 @@ function stateColors(
     title: STATE_TITLES[state],
     fields: [
       color('Background', `${path}.$mode.${state}.backgroundColor`),
-      color('Text', `${path}.$mode.${state}.textColor`),
       ...(hasBorder ? [color('Border', `${path}.$mode.${state}.borderColor`)] : []),
+      color('Text', `${path}.$mode.${state}.textColor`),
     ],
   }));
 }
 
 const BUTTON_STATES: readonly StateKey[] = ['defaults', 'hover', 'active'];
 
-function alertColors(title: string, key: string): FieldSet {
-  const path = `components.alert.$mode.${key}`;
+/** The console has one color for the box of a message and for the status beside a field. */
+function statusColors(title: string, status: 'success' | 'error'): FieldSet {
+  const statusPath = `componentClasses.statusIndicator.$mode.${status}`;
+  const alertPath = `components.alert.$mode.${status}`;
   return {
     title,
     fields: [
-      color('Background', `${path}.backgroundColor`),
-      color('Border', `${path}.borderColor`),
-    ],
-  };
-}
-
-function statusColors(title: string, key: string): FieldSet {
-  const path = `componentClasses.statusIndicator.$mode.${key}`;
-  return {
-    title,
-    fields: [
-      color('Indicator', `${path}.indicatorColor`),
-      color('Background', `${path}.backgroundColor`),
-      color('Border', `${path}.borderColor`),
+      color('Icon and status text', `${statusPath}.indicatorColor`),
+      color('Border', `${statusPath}.borderColor`, `${alertPath}.borderColor`),
+      color('Background', `${statusPath}.backgroundColor`, `${alertPath}.backgroundColor`),
     ],
   };
 }
 
 /** The bar above or below the form. */
-function pageBar(name: 'header' | 'footer'): FieldGroup {
+function pageBar(name: 'header' | 'footer'): StyleSection {
   const isHeader = name === 'header';
   const path = isHeader ? 'components.pageHeader' : 'components.pageFooter';
-  const categoryPrefix = isHeader ? 'PAGE_HEADER' : 'PAGE_FOOTER';
-  const title = isHeader ? 'Header' : 'Footer';
-  return group(
-    title,
-    toggle(`Include ${name}`, isHeader ? HEADER_ENABLED : FOOTER_ENABLED),
-    toggle('Show logo', `${path}.logo.enabled`),
-    {
-      kind: 'image',
-      label: `${title} logo`,
-      category: `${categoryPrefix}_LOGO`,
-      shownWhen: `${path}.logo.enabled`,
-    },
-    toggle('Show background image', `${path}.backgroundImage.enabled`),
-    {
-      kind: 'image',
-      label: `${title} background image`,
-      category: `${categoryPrefix}_BACKGROUND`,
-      shownWhen: `${path}.backgroundImage.enabled`,
-    },
-    color('Background color', `${path}.$mode.background.color`),
-    color('Border color', `${path}.$mode.borderColor`),
-  );
+  const category = isHeader ? 'PAGE_HEADER' : 'PAGE_FOOTER';
+  const logoEnabled = `${path}.logo.enabled`;
+  const imageEnabled = `${path}.backgroundImage.enabled`;
+  return {
+    id: `global-${name}`,
+    title: `Global ${name}`,
+    description: `Customize the bar ${isHeader ? 'above' : 'below'} the form.`,
+    elements: [name],
+    groups: [
+      group(
+        'Style',
+        {
+          kind: 'choice',
+          label: 'Logo',
+          options: [
+            ...ALIGNMENTS.map(({ label, value }) => ({
+              label,
+              settings: { [logoEnabled]: true, [`${path}.logo.location`]: value },
+            })),
+            { label: 'No logo', settings: { [logoEnabled]: false } },
+          ],
+        },
+        backgroundType(imageEnabled),
+      ),
+      group(
+        'Asset and color',
+        image('Logo image', `${category}_LOGO`, logoEnabled),
+        image('Image', `${category}_BACKGROUND`, imageEnabled),
+        color('Background color', `${path}.$mode.background.color`),
+        color('Border color', `${path}.$mode.borderColor`),
+      ),
+    ],
+  };
 }
 
 /*
- * A setting has a field only when its values are known and Cognito uses it. The vertical alignment
- * and the authentication behavior have undocumented values, and Cognito does not use the
- * instructions and the language selector yet. The section "JSON" shows them all.
+ * A setting has a field when the console has one for it. The section "JSON" also shows the
+ * others, such as the colors of a warning, the width of a border or the order of the sign-in
+ * methods.
  */
 
 /** Its fields also stand in one of the other sections. */
@@ -172,7 +178,12 @@ export const QUICK_SETUP: StyleSection = {
         'components.form.borderRadius',
       ),
     ),
-    PAGE_BACKGROUND,
+    group(
+      'Page background',
+      backgroundType(PAGE_BACKGROUND_IMAGE),
+      image('Page background image', 'PAGE_BACKGROUND', PAGE_BACKGROUND_IMAGE),
+      color('Page background color', 'components.pageBackground.$mode.color'),
+    ),
     group(
       'Forms',
       HORIZONTAL_ALIGNMENT,
@@ -215,11 +226,25 @@ export const FOUNDATION: readonly StyleSection[] = [
     title: 'Form behavior',
     description: 'Branding settings for form alignment, display style, and timeouts.',
     groups: [
+      group('Alignment', HORIZONTAL_ALIGNMENT, VERTICAL_ALIGNMENT),
       group(
-        'Form layout',
-        HORIZONTAL_ALIGNMENT,
-        toggle('Show graphics', 'categories.form.displayGraphics'),
+        'Additional functions',
+        choice('Visual display', GRAPHICS_ENABLED, [
+          { label: 'Graphical', value: true },
+          { label: 'Basic', value: false },
+        ]),
       ),
+      {
+        ...group(
+          'Asset',
+          image('Email graphic', 'EMAIL_GRAPHIC'),
+          image('SMS graphic', 'SMS_GRAPHIC'),
+          image('Authenticator app graphic', 'AUTH_APP_GRAPHIC'),
+          image('Passkey graphic', 'PASSKEY_GRAPHIC'),
+          image('Password graphic', 'PASSWORD_GRAPHIC'),
+        ),
+        shownWhen: GRAPHICS_ENABLED,
+      },
     ],
   },
 ];
@@ -266,7 +291,13 @@ export const COMPONENTS: readonly StyleSection[] = [
     title: 'Divider',
     description: 'Customize the dividers that separate groups of items in several components.',
     elements: ['divider'],
-    groups: [group('Color', color('Border', 'componentClasses.divider.$mode.borderColor'))],
+    settingsTitle: 'Dividers',
+    groups: [
+      {
+        ...group('Color', color('Color', 'componentClasses.divider.$mode.borderColor')),
+        hidesTitle: true,
+      },
+    ],
   },
   {
     id: 'favicon',
@@ -274,16 +305,16 @@ export const COMPONENTS: readonly StyleSection[] = [
     description: "Customize the icon that displays in users' browser tabs.",
     elements: ['favicon'],
     groups: [
-      group(
-        'Icon',
-        choice('File types', 'components.favicon.enabledTypes', [
-          { label: 'ICO and SVG', value: ['ICO', 'SVG'] },
-          { label: 'ICO only', value: ['ICO'] },
-          { label: 'SVG only', value: ['SVG'] },
-        ]),
-        { kind: 'image', label: 'ICO file', category: 'FAVICON_ICO' },
-        { kind: 'image', label: 'SVG file', category: 'FAVICON_SVG' },
-      ),
+      group('Non browser default favicon', {
+        kind: 'list',
+        label: 'Enabled file types',
+        path: 'components.favicon.enabledTypes',
+        options: [
+          { label: 'SVG', value: 'SVG' },
+          { label: 'ICO', value: 'ICO' },
+        ],
+      }),
+      group('Asset', image('SVG favicon', 'FAVICON_SVG'), image('ICO favicon', 'FAVICON_ICO')),
     ],
   },
   {
@@ -292,33 +323,34 @@ export const COMPONENTS: readonly StyleSection[] = [
     description:
       'Customize the focus rings that display around interactive elements in a focus state.',
     elements: ['focus'],
-    groups: [group('Color', color('Border', 'componentClasses.focusState.$mode.borderColor'))],
+    groups: [
+      {
+        ...group('Color', color('Color', 'componentClasses.focusState.$mode.borderColor')),
+        hidesTitle: true,
+      },
+    ],
   },
   {
     id: 'form-container',
     title: 'Form container',
     description: 'Customize the form containers that group input items together.',
+    elements: ['form'],
     groups: [
       group(
         'Style',
-        borderRadius('components.form.borderRadius'),
-        borderWidth('components.form.borderWidth'),
+        boxBorderRadius('components.form.borderRadius'),
+        { ...FORM_LOGO, label: 'Logo inclusion' },
+        choice('Logo location', 'components.form.logo.position', [
+          { label: 'Top of the form', value: 'TOP' },
+          { label: 'Bottom of the form', value: 'BOTTOM' },
+        ]),
+        choice('Logo alignment', 'components.form.logo.location', ALIGNMENTS),
+        backgroundType(FORM_BACKGROUND_IMAGE),
       ),
-      group('Logo', FORM_LOGO, {
-        kind: 'image',
-        label: 'Form logo image',
-        category: 'FORM_LOGO',
-        shownWhen: FORM_LOGO_ENABLED,
-      }),
       group(
-        'Background',
-        toggle('Show background image', 'components.form.backgroundImage.enabled'),
-        {
-          kind: 'image',
-          label: 'Form background image',
-          category: 'FORM_BACKGROUND',
-          shownWhen: 'components.form.backgroundImage.enabled',
-        },
+        'Asset and color',
+        image('Logo image', 'FORM_LOGO', FORM_LOGO_ENABLED),
+        image('Image', 'FORM_BACKGROUND', FORM_BACKGROUND_IMAGE),
         color('Background color', 'components.form.$mode.backgroundColor'),
         color('Border color', 'components.form.$mode.borderColor'),
       ),
@@ -327,31 +359,23 @@ export const COMPONENTS: readonly StyleSection[] = [
   {
     id: 'indications',
     title: 'Indications',
+    settingsTitle: 'Status indicator',
     description: 'Customize indicators, instructional text that accompanies user input.',
-    elements: ['alerts', 'statuses'],
+    elements: ['statuses'],
     groups: [
-      group('Style', borderRadius('components.alert.borderRadius')),
+      group('Style', boxBorderRadius('components.alert.borderRadius')),
       {
-        title: 'Alert color',
-        variant: 'Alerts',
+        title: 'Color',
         sets: [
-          alertColors('Error', 'error'),
-          alertColors('Info', 'info'),
-          alertColors('Success', 'success'),
-          alertColors('Warning', 'warning'),
-        ],
-      },
-      {
-        title: 'Status indicator color',
-        variant: 'Status indicators',
-        sets: [
-          statusColors('Error', 'error'),
           statusColors('Success', 'success'),
-          statusColors('Warning', 'warning'),
+          statusColors('Error', 'error'),
           {
             title: 'Pending',
             fields: [
-              color('Indicator', 'componentClasses.statusIndicator.$mode.pending.indicatorColor'),
+              color(
+                'Icon and status text',
+                'componentClasses.statusIndicator.$mode.pending.indicatorColor',
+              ),
             ],
           },
         ],
@@ -365,10 +389,10 @@ export const COMPONENTS: readonly StyleSection[] = [
     elements: ['options'],
     groups: [
       {
-        title: 'Option control color',
+        title: 'Color',
         sets: [
           {
-            title: STATE_TITLES.defaults,
+            title: 'Unselected state',
             fields: [
               color('Background', 'componentClasses.optionControls.$mode.defaults.backgroundColor'),
               color('Border', 'componentClasses.optionControls.$mode.defaults.borderColor'),
@@ -378,7 +402,10 @@ export const COMPONENTS: readonly StyleSection[] = [
             title: 'Selected state',
             fields: [
               color('Background', 'componentClasses.optionControls.$mode.selected.backgroundColor'),
-              color('Foreground', 'componentClasses.optionControls.$mode.selected.foregroundColor'),
+              color(
+                'Foreground (Check / Dot)',
+                'componentClasses.optionControls.$mode.selected.foregroundColor',
+              ),
             ],
           },
         ],
@@ -390,56 +417,35 @@ export const COMPONENTS: readonly StyleSection[] = [
     title: 'Page background',
     description:
       'Set the image or color background that your managed login page displays on all pages.',
-    groups: [PAGE_BACKGROUND],
+    groups: [
+      group('Style', backgroundType(PAGE_BACKGROUND_IMAGE)),
+      group(
+        'Asset and color',
+        image('Image', 'PAGE_BACKGROUND', PAGE_BACKGROUND_IMAGE),
+        color('Background color', 'components.pageBackground.$mode.color'),
+      ),
+    ],
   },
   {
     id: 'input',
     title: 'Input',
     description: 'Customize the input fields that users can fill or select a value from.',
-    elements: ['input', 'dropdown'],
+    settingsTitle: 'Inputs',
+    elements: ['input'],
     groups: [
-      {
-        title: 'Input fields',
-        variant: 'Input',
-        sets: [
-          {
-            fields: [
-              borderRadius('componentClasses.input.borderRadius'),
-              color('Background', 'componentClasses.input.$mode.defaults.backgroundColor'),
-              color('Border', 'componentClasses.input.$mode.defaults.borderColor'),
-              color('Placeholder', 'componentClasses.input.$mode.placeholderColor'),
-            ],
-          },
-        ],
-      },
-      {
-        title: 'Dropdown items',
-        variant: 'Dropdown',
-        sets: [
-          { fields: [borderRadius('componentClasses.dropDown.borderRadius')] },
-          {
-            title: STATE_TITLES.defaults,
-            fields: [
-              color('Background', 'componentClasses.dropDown.$mode.defaults.itemBackgroundColor'),
-            ],
-          },
-          {
-            title: STATE_TITLES.hover,
-            fields: [
-              color('Background', 'componentClasses.dropDown.$mode.hover.itemBackgroundColor'),
-              color('Text', 'componentClasses.dropDown.$mode.hover.itemTextColor'),
-              color('Border', 'componentClasses.dropDown.$mode.hover.itemBorderColor'),
-            ],
-          },
-          {
-            title: 'Match state',
-            fields: [
-              color('Background', 'componentClasses.dropDown.$mode.match.itemBackgroundColor'),
-              color('Text', 'componentClasses.dropDown.$mode.match.itemTextColor'),
-            ],
-          },
-        ],
-      },
+      group(
+        'Style',
+        boxBorderRadius(
+          'componentClasses.input.borderRadius',
+          'componentClasses.dropDown.borderRadius',
+        ),
+      ),
+      group(
+        'Color',
+        color('Placeholder text', 'componentClasses.input.$mode.placeholderColor'),
+        color('Border', 'componentClasses.input.$mode.defaults.borderColor'),
+        color('Background', 'componentClasses.input.$mode.defaults.backgroundColor'),
+      ),
     ],
   },
   {
@@ -448,28 +454,21 @@ export const COMPONENTS: readonly StyleSection[] = [
     description: 'Apply styles to the text that displays near input fields.',
     elements: ['links'],
     groups: [
-      {
-        title: 'Link color',
-        sets: [
-          {
-            title: STATE_TITLES.defaults,
-            fields: [color('Text', 'componentClasses.link.$mode.defaults.textColor')],
-          },
-          {
-            title: STATE_TITLES.hover,
-            fields: [color('Text', 'componentClasses.link.$mode.hover.textColor')],
-          },
-        ],
-      },
+      group(
+        'Color',
+        color(STATE_TITLES.defaults, 'componentClasses.link.$mode.defaults.textColor'),
+        color(STATE_TITLES.hover, 'componentClasses.link.$mode.hover.textColor'),
+      ),
     ],
   },
   {
     id: 'page-text',
     title: 'Text for pages',
     description: 'Apply styles to managed login page text.',
+    elements: ['pageText'],
     groups: [
       group(
-        'Text color',
+        'Color',
         color('Heading', 'components.pageText.$mode.headingColor'),
         color('Description', 'components.pageText.$mode.descriptionColor'),
         color('Body text', 'components.pageText.$mode.bodyColor'),
@@ -483,8 +482,8 @@ export const COMPONENTS: readonly StyleSection[] = [
     elements: ['fieldText'],
     groups: [
       group(
-        'Text color',
-        color('Label', 'componentClasses.inputLabel.$mode.textColor'),
+        'Color',
+        color('Label and value text', 'componentClasses.inputLabel.$mode.textColor'),
         color('Description', 'componentClasses.inputDescription.$mode.textColor'),
       ),
     ],
@@ -493,24 +492,8 @@ export const COMPONENTS: readonly StyleSection[] = [
 
 /** In the settings menu only while the style has the bar. */
 export const PAGE_BARS: readonly { section: StyleSection; shownWhen: string }[] = [
-  {
-    shownWhen: HEADER_ENABLED,
-    section: {
-      id: 'global-header',
-      title: 'Global header',
-      description: 'Customize the bar above the form.',
-      groups: [pageBar('header')],
-    },
-  },
-  {
-    shownWhen: FOOTER_ENABLED,
-    section: {
-      id: 'global-footer',
-      title: 'Global footer',
-      description: 'Customize the bar below the form.',
-      groups: [pageBar('footer')],
-    },
-  },
+  { shownWhen: HEADER_ENABLED, section: pageBar('header') },
+  { shownWhen: FOOTER_ENABLED, section: pageBar('footer') },
 ];
 
 export const ALL_SECTIONS: readonly StyleSection[] = [

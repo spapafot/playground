@@ -106,8 +106,9 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   const prompt = page.getByRole('textbox', { name: 'Write a prompt' });
   await prompt.waitFor();
   await screenshot('playground-first-view');
-  for (const name of ['Tools', 'Skills', 'Parameters', 'Invocation limits']) {
-    await page.getByRole('main').getByRole('button', { name, exact: true }).click();
+  for (const section of ['Tools', 'Skills', 'Parameters', 'Invocation limits']) {
+    // The side menu has a section "Tools" too
+    await page.getByRole('main').getByRole('button', { name: section, exact: true }).click();
   }
   await screenshot('playground-configs');
   await page.getByRole('textbox', { name: 'Timeout duration' }).fill('600');

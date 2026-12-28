@@ -135,10 +135,10 @@ export const help: ServiceHelp = {
       group can also block a request that you want. The emulator stores the rule groups and blocks
       nothing.
     `,
-    'Choose your caching preset': `
-      Best for static content caches everything except what you exclude. Best for dynamic content
-      caches nothing except what you name. Best for WordPress leaves out the admin pages. You can
-      change each setting later.
+    'Caching behavior': `
+      Cache everything suits a site whose files rarely change. Cache nothing sends each request to
+      the origin. Best for dynamic content lets the headers of the origin decide what is kept. You
+      can change each setting later.
     `,
     'Choose your distribution plan': `
       A plan has a fixed price per month and includes an amount of data transfer. You can change it

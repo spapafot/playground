@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useFormFlash } from '../../../../shell/use-form-flash';
+import { firstFreeName } from '../../../../utils/first-free-name';
 import { InstanceSelect } from '../../components/InstanceSelect';
 import { canTakeStaticIp } from '../../instances/instances-format';
 import { LocationSection } from '../../components/LocationSection';
@@ -23,7 +24,7 @@ import {
   useStaticIps,
 } from '../../instances/instances-queries';
 import { lightsailPaths } from '../../lightsail-paths';
-import { DEFAULT_STATIC_IP_PREFIX, firstFreeName } from '../networking-format';
+import { DEFAULT_STATIC_IP_PREFIX } from '../networking-format';
 import { useSubmitOnce } from '../../components/use-submit-once';
 
 const TITLE = 'Create a static IP';

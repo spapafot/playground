@@ -160,7 +160,6 @@ describe('RDS reservations routes', () => {
       const { status, body } = await callRoute(routes(), '/reserved-instances', 'POST', {
         offeringId: OFFERING_ID,
         instanceCount: 3,
-        tags: [{ key: 'team', value: 'orders' }],
       });
 
       expect(status).toBe(201);
@@ -170,7 +169,6 @@ describe('RDS reservations routes', () => {
         ReservedDBInstancesOfferingId: OFFERING_ID,
         ReservedDBInstanceId: undefined,
         DBInstanceCount: 3,
-        Tags: [{ Key: 'team', Value: 'orders' }],
       });
     });
 

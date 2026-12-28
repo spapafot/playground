@@ -7,8 +7,8 @@ const PART_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 /** Internationalized names begin like this, and Lightsail doesn't take them. */
 const RESERVED_PREFIX = 'xn--';
 
-export const WEB_ADDRESS_NAME_RULES =
-  "Up to 39 characters with the period: lower-case letters, numbers and hyphens. You can't change the name later.";
+export const WEB_ADDRESS_NAME_RULES = `One or two labels. Maximum of ${MAX_NAME_LENGTH} characters. Each label can use lowercase letters, numbers, and hyphens. Use a dot (.) to separate labels (e.g. api.example).`;
+export const CHILD_NAME_RULES = `One label with lowercase letters, numbers, and hyphens. Maximum of ${MAX_NAME_LENGTH} characters together with the parent.`;
 
 export function toWebAddress(name: string): string {
   return `${name}.${WEB_ADDRESS_DOMAIN}`;

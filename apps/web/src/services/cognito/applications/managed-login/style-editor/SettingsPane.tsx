@@ -21,8 +21,8 @@ function SavedSettings({ settings }: { settings: StyleSettings }) {
     <SpaceBetween size="s">
       <Box variant="p" color="text-body-secondary">
         Every setting of the saved style, with Cognito&apos;s defaults for the ones it does not set.
-        Some have no field here, because AWS does not document their values or does not use them
-        yet. A save keeps them.
+        Some have no field here, because the console has none for them or AWS does not use them yet.
+        A save keeps them.
       </Box>
       <JsonBlock
         text={JSON.stringify(settings, null, JSON_INDENT)}
@@ -66,7 +66,7 @@ export function SettingsPane({
 
   return (
     <Pane
-      title={`Settings: ${view.section.title}`}
+      title={`Settings: ${section?.settingsTitle ?? view.section.title}`}
       isDivided
       isPlain
       actions={

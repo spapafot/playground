@@ -10,7 +10,6 @@ import { secretsManagerApi } from '../secretsmanager-api';
 import { useSecretsManagerMutation } from '../secretsmanager-queries';
 import type { PolicyInput, SecretDetail } from '../secretsmanager-types';
 import { useSecretPolicyWhile } from './secret-policy-query';
-import type { SecretRestrictions } from './secret-restrictions';
 import { SecretModal } from './SecretModal';
 
 function DeletePolicyModal({
@@ -54,7 +53,6 @@ function DeletePolicyModal({
 
 interface SecretPermissionsContainerProps {
   secret: SecretDetail;
-  restrictions: SecretRestrictions;
   /** False while a deletion is being scheduled: the emulator refuses the policy of a marked secret. */
   canReadPolicy: boolean;
   /** The open editor, or null. The page holds it, so that another tab does not drop what is typed. */
@@ -64,14 +62,12 @@ interface SecretPermissionsContainerProps {
 
 export function SecretPermissionsContainer({
   secret,
-  restrictions,
   canReadPolicy,
   edit,
   onEditChange,
 }: SecretPermissionsContainerProps) {
   const { notify } = useNotifications();
-  const isMarked = restrictions.deletionReason !== undefined;
-  const policy = useSecretPolicyWhile(secret.name, canReadPolicy && !isMarked);
+  const policy = useSecretPolicyWhile(secret.name, canReadPolicy);
   const [isDeleting, setIsDeleting] = useState(false);
   const putPolicy = useSecretsManagerMutation(
     (input: PolicyInput) => secretsManagerApi.putPolicy(secret.name, input),
@@ -85,13 +81,7 @@ export function SecretPermissionsContainer({
   }
 
   let placeholder: ReactNode;
-  if (isMarked) {
-    placeholder = (
-      <Box color="text-body-secondary">
-        The resource policy can&apos;t be read while the secret is scheduled for deletion.
-      </Box>
-    );
-  } else if (policy.error) {
+  if (policy.error) {
     placeholder = (
       <ResourceErrorAlert
         error={policy.error}
@@ -113,7 +103,6 @@ export function SecretPermissionsContainer({
         onSave={savePolicy}
         onRemove={() => setIsDeleting(true)}
         removeLabel="Delete"
-        disabled={isMarked}
       >
         {placeholder}
       </ResourcePermissionsContainer>

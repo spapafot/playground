@@ -13,6 +13,7 @@ import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useFormFlash } from '../../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../../utils/tags';
+import { firstFreeName } from '../../../../utils/first-free-name';
 import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { LocationSection } from '../../components/LocationSection';
 import { toTagInputs } from '../../components/lightsail-tags';
@@ -20,7 +21,6 @@ import { resourceNameError } from '../../instances/create/create-instance-model'
 import { lightsailPaths } from '../../lightsail-paths';
 import {
   DEFAULT_LOAD_BALANCER_PREFIX,
-  firstFreeName,
   healthCheckPathError,
   parsePort,
   portError,

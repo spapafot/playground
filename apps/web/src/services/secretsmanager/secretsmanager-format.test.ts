@@ -14,7 +14,7 @@ import { CUSTOMER_KEY_ARN, encryptionKeys } from './secretsmanager-test-data';
 describe('Secrets Manager formats', () => {
   it('should show UTC days and times as the console does', () => {
     expect(formatUtcDate('2026-11-21T00:00:00.000Z')).toBe('November 21, 2026');
-    expect(formatUtcDateTime('2026-11-21T08:47:08.427Z')).toBe('November 21, 2026, 08:47:08');
+    expect(formatUtcDateTime('2026-11-21T08:47:08.427Z')).toBe('November 21, 2026 at 08:47:08');
     expect(formatUtcDateTime(null)).toBe('-');
   });
 

@@ -11,6 +11,11 @@ import {
   type UpdateManagedLoginBrandingCommandInput,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { withRollback } from '../../shared/with-rollback.js';
+import {
+  listAssignedAppClients,
+  type ManagedLoginStyle,
+  toStyleSummary,
+} from './style-assignments-service.js';
 
 export interface StyleAsset {
   category: string;
@@ -25,12 +30,7 @@ export interface StyleAsset {
 /** The settings document of a style: nested objects with colors, sizes, switches and choices. */
 export type StyleSettings = NonNullable<UpdateManagedLoginBrandingCommandInput['Settings']>;
 
-export interface StyleDetail {
-  managedLoginBrandingId: string;
-  /** True while nothing of the style was changed from what Cognito provides. */
-  useCognitoProvidedValues: boolean;
-  creationDate: string | null;
-  lastModifiedDate: string | null;
+export interface StyleDetail extends ManagedLoginStyle {
   /** Complete: Cognito's defaults with the changes of this style. */
   settings: StyleSettings;
   assets: StyleAsset[];
@@ -49,10 +49,6 @@ export interface NewStyleAsset extends StyleAssetKey {
 
 /** What a missing resource answers in Cognito, so the API maps it to 404. */
 const NOT_FOUND_STATUS = 400;
-
-function isoDate(date: Date | undefined): string | null {
-  return date ? date.toISOString() : null;
-}
 
 function toAssetDto(asset: AssetType): StyleAsset {
   return {
@@ -91,15 +87,34 @@ export async function getStyle(
   userPoolId: string,
   styleId: string,
 ): Promise<StyleDetail> {
-  const style = await describeStyle(client, userPoolId, styleId, { withDefaults: true });
+  const [style, appClients] = await Promise.all([
+    describeStyle(client, userPoolId, styleId, { withDefaults: true }),
+    listAssignedAppClients(client, userPoolId, styleId),
+  ]);
   return {
-    managedLoginBrandingId: style.ManagedLoginBrandingId ?? styleId,
-    useCognitoProvidedValues: style.UseCognitoProvidedValues ?? false,
-    creationDate: isoDate(style.CreationDate),
-    lastModifiedDate: isoDate(style.LastModifiedDate),
+    ...toStyleSummary(style),
+    appClients,
     settings: style.Settings ?? {},
     assets: (style.Assets ?? []).map(toAssetDto),
   };
+}
+
+/** An update that says nothing about Cognito's values would count as a change of the style. */
+export async function renameStyle(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  styleId: string,
+  name: string,
+): Promise<void> {
+  const style = await describeStyle(client, userPoolId, styleId, { withDefaults: false });
+  await client.send(
+    new UpdateManagedLoginBrandingCommand({
+      UserPoolId: userPoolId,
+      ManagedLoginBrandingId: styleId,
+      ManagedLoginBrandingName: name,
+      UseCognitoProvidedValues: style.UseCognitoProvidedValues ?? false,
+    }),
+  );
 }
 
 /** `settings` holds only what changes: Cognito keeps every setting that the request leaves out. */

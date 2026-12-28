@@ -90,12 +90,12 @@ export function ModifyCapacityReservationModal({ reservation, onDismiss }: Reser
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
-        <FormField label="Name">
+        <FormField label="DB capacity reservation name">
           <Box>{reservation.name}</Box>
         </FormField>
         <FormField
-          label="Capacity per Availability Zone"
-          description="The number of DB instances to reserve in each Availability Zone."
+          label="Reserved capacity per AZ"
+          description="Enter the number of capacity reservations you need per availability zone."
           controlId="modify-capacity"
           errorText={hasSubmitted ? errors.capacity : null}
         >

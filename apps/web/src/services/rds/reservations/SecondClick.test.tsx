@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -45,12 +45,16 @@ describe('a second click after the answer, while the next page loads', () => {
           instanceClasses: [{ instanceClass: 'db.m5.large', availabilityZones: ['us-east-1b'] }],
         },
       },
+      '/api/rds/orderable-instance-classes?engine=aurora-postgresql': {
+        body: { instanceClasses: [] },
+      },
+      [CAPACITY_API]: { body: { capacityReservations: [] } },
       [`${CAPACITY_API}/${CAPACITY_ID}`]: { body: { capacityReservation: reservation } },
       [`POST ${CAPACITY_API}`]: { status: 201, body: { capacityReservation: reservation } },
     });
     renderApp('/rds/capacity-reservations/create');
-    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'orders-capacity');
-    await user.click(await (await openSelect(user, /DB instance class/)).findByText('db.m5.large'));
+    await user.click(await screen.findByRole('radio', { name: 'PostgreSQL' }));
+    expect(await screen.findByText('db.m5.large')).toBeInTheDocument();
     await user.click(
       (await openSelect(user, /Availability Zones/)).getByRole('option', { name: 'us-east-1b' }),
     );
@@ -75,28 +79,35 @@ describe('a second click after the answer, while the next page loads', () => {
       [`POST ${LIST_API}`]: { status: 201, body: { reservedInstance: createReservedInstance() } },
     });
     renderApp('/rds/reserved-instances/purchase');
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /Product description/ })).toBeEnabled(),
-    );
-    await user.click(
-      await (await openSelect(user, /Product description/)).findByText('postgresql'),
-    );
-    await user.click(await (await openSelect(user, /DB instance class/)).findByText('db.t3.micro'));
-    await user.click(screen.getByRole('button', { name: 'Review purchase' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Review purchase' }));
-    await user.click(dialog.getByRole('checkbox', { name: /I acknowledge/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Reserve DB instance' });
+    await user.click(screen.getByRole('radio', { name: 'Single-AZ DB instance' }));
+    for (const [field, option] of [
+      [/Engine Type/, 'postgresql'],
+      [/DB instance class/, 'db.t3.micro'],
+      [/^Term/, '1 year'],
+      [/Offering type/, 'No Upfront'],
+    ] as const) {
+      await waitFor(() => expect(screen.getByRole('button', { name: field })).toBeEnabled());
+      await user.click(
+        await (await openSelect(user, field)).findByRole('option', { name: option }),
+      );
+    }
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('checkbox', { name: /I acknowledge/ }));
 
     // Act
-    await user.click(dialog.getByRole('button', { name: 'Purchase' }));
+    await user.click(screen.getByRole('button', { name: 'Purchase' }));
     await screen.findByText('Successfully purchased orders-reserved.');
-    await user.click(dialog.getByRole('button', { name: 'Purchase' }));
+    await user.click(screen.getByRole('button', { name: 'Purchase' }));
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', LIST_API)).toEqual([
-      { offeringId: OFFERING_ID, instanceCount: 1, tags: [] },
+      { offeringId: OFFERING_ID, instanceCount: 1 },
     ]);
-    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('dialog', { name: 'Review purchase' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Review and purchase' }),
+    ).toBeInTheDocument();
     nextPage.load();
     expect(await screen.findByRole('link', { name: 'orders-reserved' })).toBeInTheDocument();
   });

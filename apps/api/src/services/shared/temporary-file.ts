@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
 export interface SpoolOptions {
-  /** Start of the temporary directory's name, for example "playground-ecr-". */
+  /** Start of the temporary directory's name, for example "playground-amplify-". */
   directoryPrefix: string;
   fileName: string;
   /** Refuses a body larger than this many bytes with an UploadTooLargeError. */

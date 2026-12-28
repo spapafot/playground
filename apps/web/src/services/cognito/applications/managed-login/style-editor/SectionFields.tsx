@@ -35,9 +35,11 @@ function Group({ group, ...props }: FieldSetsProps & { group: FieldGroup }) {
   return (
     <section className="style-group" aria-label={group.title}>
       <SpaceBetween size="m">
-        <Box variant="h3" fontSize="heading-xs" padding="n">
-          {group.title}
-        </Box>
+        {!group.hidesTitle && (
+          <Box variant="h3" fontSize="heading-xs" padding="n">
+            {group.title}
+          </Box>
+        )}
         {group.sets.map((fieldSet) =>
           fieldSet.title ? (
             <div key={fieldSet.title} role="group" aria-label={fieldSet.title}>
@@ -72,9 +74,13 @@ export function SectionFields({
 }) {
   const shown = shownVariant(section, variant);
   const variants = section.groups.flatMap((group) => group.variant ?? []);
+  const { draft, mode } = props;
+  const groups = section.groups.filter(
+    ({ shownWhen }) => !shownWhen || draft.valueOf(shownWhen, mode) === true,
+  );
   return (
     <SpaceBetween size="m">
-      {section.groups
+      {groups
         .filter((group) => !group.variant)
         .map((group) => (
           <Group key={group.title} {...props} group={group} />
@@ -89,7 +95,7 @@ export function SectionFields({
           />
         </Box>
       )}
-      {section.groups
+      {groups
         .filter((group) => shown && group.variant === shown)
         .map((group) => (
           <Group key={group.title} {...props} group={group} />

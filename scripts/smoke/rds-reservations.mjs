@@ -9,6 +9,7 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const CAPACITY_PATH = '/rds/capacity-reservations';
 const RESERVED_PATH = '/rds/reserved-instances';
+const ONE_YEAR_SECONDS = 31_536_000;
 const name = `lc-rds-smoke-${uniqueSuffix()}`;
 
 async function findReservation() {
@@ -19,8 +20,10 @@ async function findReservation() {
 async function walkCapacity({ page, log, openPage, screenshot, expectText, chooseOption }) {
   log('Create a capacity reservation');
   await openPage(`${CAPACITY_PATH}/create`);
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await chooseOption(/^DB instance class/, 'db.t3.micro');
+  await page.getByRole('radio', { name: 'PostgreSQL', exact: true }).check();
+  await page.getByRole('radio', { name: /^Burstable classes/ }).check();
+  await chooseOption(/^DB instance class db\./, /^db\.t3\.micro/);
+  await page.getByLabel('DB capacity reservation name').fill(name);
   await page.getByRole('button', { name: /^Availability Zones/ }).click();
   await page.getByRole('option', { name: 'us-east-1a' }).click();
   await page.getByRole('option', { name: 'us-east-1b' }).click();
@@ -39,8 +42,8 @@ async function walkCapacity({ page, log, openPage, screenshot, expectText, choos
 
   log('Modify it');
   const modify = await act('Modify');
-  await modify.getByLabel('Capacity per Availability Zone').fill('3');
-  await modify.getByRole('radio', { name: /Specific time/ }).check();
+  await modify.getByLabel('Reserved capacity per AZ').fill('3');
+  await modify.getByRole('radio', { name: /At a specific time/ }).check();
   await modify.getByLabel('End date and time: date').fill('2099/01/31');
   await modify.getByLabel('End date and time: time').fill('10:00:00');
   await screenshot('modify');
@@ -66,9 +69,11 @@ async function walkCapacity({ page, log, openPage, screenshot, expectText, choos
 async function walkPurchase({ page, log, openPage, screenshot, expectText, chooseOption }) {
   log('Show the prices of a reserved DB instance');
   await openPage(`${RESERVED_PATH}/purchase`);
-  await chooseOption(/^Product description/, /^postgresql$/);
+  await chooseOption(/^Engine Type/, /^postgresql$/);
   await chooseOption(/^DB instance class/, 'db.t3.micro');
-  await page.getByRole('radio', { name: 'All Upfront' }).check();
+  await page.getByRole('radio', { name: 'Single-AZ DB instance' }).check();
+  await chooseOption(/^Term/, '1 year');
+  await chooseOption(/^Offering type/, 'All Upfront');
   await page.getByLabel('Number of DB instances').fill('2');
   const { offerings } = await (
     await api('GET', '/rds/reserved-offerings?product=postgresql')
@@ -78,19 +83,16 @@ async function walkPurchase({ page, log, openPage, screenshot, expectText, choos
       item.instanceClass === 'db.t3.micro' &&
       item.offeringType === 'All Upfront' &&
       !item.multiAZ &&
-      item.durationSeconds === Math.min(...offerings.map((other) => other.durationSeconds)),
+      item.durationSeconds === ONE_YEAR_SECONDS,
   );
-  await expectText(`$${(offering.fixedPrice * 2).toFixed(2)}`);
   await screenshot('purchase');
-  await page.getByRole('button', { name: 'Review purchase' }).click();
-  const review = page.getByRole('dialog', { name: 'Review purchase' });
-  await review.getByText('A purchase cannot be canceled').waitFor();
-  if (await review.getByRole('button', { name: 'Purchase' }).isEnabled()) {
-    throw new Error('The purchase does not wait for the acknowledgement.');
-  }
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Review and purchase' }).waitFor();
+  await expectText(`$${(offering.fixedPrice * 2).toFixed(2)}`);
+  // Nobody ticked the acknowledgement, so this buys nothing
+  await page.getByRole('button', { name: 'Purchase', exact: true }).click();
+  await expectText('Acknowledge the cost to continue.');
   await screenshot('review-purchase');
-  await review.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await review.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: /Reserved instances/ }).waitFor();
   await screenshot('reserved-instances');

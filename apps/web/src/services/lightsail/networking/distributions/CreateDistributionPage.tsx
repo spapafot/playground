@@ -19,6 +19,7 @@ import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useFormFlash } from '../../../../shell/use-form-flash';
 import { type TagDraft, validateTags } from '../../../../utils/tags';
+import { firstFreeName } from '../../../../utils/first-free-name';
 import { LightsailTagsField } from '../../components/LightsailTagsField';
 import { toTagInputs } from '../../components/lightsail-tags';
 import { resourceNameError } from '../../instances/create/create-instance-model';
@@ -44,7 +45,6 @@ import {
 } from '../distribution-origin';
 import {
   DEFAULT_DISTRIBUTION_PREFIX,
-  firstFreeName,
   formatDistributionPrice,
   formatDistributionTransfer,
 } from '../networking-format';
@@ -57,7 +57,7 @@ import { useSubmitOnce } from '../../components/use-submit-once';
 
 const TITLE = 'Create a distribution';
 const ORIGIN_TITLE = 'Choose your origin';
-const CACHING_TITLE = 'Choose your caching preset';
+const CACHING_TITLE = 'Caching behavior';
 const PLAN_TITLE = 'Choose your distribution plan';
 const DEFAULT_PRESET: CachingPresetId = 'cache-everything';
 
@@ -66,8 +66,8 @@ function sortedPlans(plans: readonly DistributionPlan[]): DistributionPlan[] {
 }
 
 /**
- * "Create a distribution" (built without a capture): the origin, a caching preset with optional
- * settings and overrides, the plan, the IP address type, the name and tags.
+ * "Create a distribution": the origin, the caching, the plan, the security, the IP address type, the
+ * name, the add-ons and tags.
  */
 export function CreateDistributionPage() {
   const navigate = useNavigate();
@@ -161,7 +161,7 @@ export function CreateDistributionPage() {
         actions={
           <DoubleClickGuard>
             <Button variant="primary" loading={createDistribution.isPending} onClick={submit}>
-              Create distribution
+              Create
             </Button>
           </DoubleClickGuard>
         }
@@ -172,7 +172,7 @@ export function CreateDistributionPage() {
               <Header
                 variant="h2"
                 info={<InfoLink topic={ORIGIN_TITLE} />}
-                description="The origin holds the content the distribution caches and serves: an instance, a bucket, a load balancer or a container service."
+                description="An origin is the definitive source of content for your distribution. Select the resource that hosts your website or application content."
               >
                 {ORIGIN_TITLE}
               </Header>
@@ -270,24 +270,6 @@ export function CreateDistributionPage() {
               ]}
             />
           </Container>
-          <Container header={<Header variant="h2">Add-ons</Header>}>
-            <SpaceBetween size="m">
-              <Checkbox
-                checked={hasWebAddress}
-                onChange={({ detail }) => setHasWebAddress(detail.checked)}
-                description="A new name under amazonlightsail.com that leads to the distribution over HTTPS. You can also attach one later."
-              >
-                Add a web address
-              </Checkbox>
-              {hasWebAddress && (
-                <WebAddressNameField
-                  value={typedWebAddress}
-                  onChange={setTypedWebAddress}
-                  showError={isSubmitted}
-                />
-              )}
-            </SpaceBetween>
-          </Container>
           <Container
             header={
               <Header variant="h2" description="Your Lightsail resources must have unique names.">
@@ -313,6 +295,24 @@ export function CreateDistributionPage() {
               </Box>
             </SpaceBetween>
           </Container>
+          <Container header={<Header variant="h2">Add-ons</Header>}>
+            <SpaceBetween size="m">
+              <Checkbox
+                checked={hasWebAddress}
+                onChange={({ detail }) => setHasWebAddress(detail.checked)}
+                description="A new name under amazonlightsail.com that leads to the distribution over HTTPS. You can also attach one later."
+              >
+                Add a web address
+              </Checkbox>
+              {hasWebAddress && (
+                <WebAddressNameField
+                  value={typedWebAddress}
+                  onChange={setTypedWebAddress}
+                  showError={isSubmitted}
+                />
+              )}
+            </SpaceBetween>
+          </Container>
           <LightsailTagsField
             tags={tags}
             onChange={setTags}
@@ -328,7 +328,7 @@ export function CreateDistributionPage() {
       header={
         <Header
           variant="h1"
-          description="A content delivery network (CDN) distribution speeds up the delivery of your content to your users around the world."
+          description="A content delivery network (CDN) distribution is a globally distributed network of caching servers that improve the performance of your site or app hosted on Lightsail by speeding up the delivery of your content to your users."
         >
           {TITLE}
         </Header>

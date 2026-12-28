@@ -74,8 +74,8 @@ export function CreationTemplatesPage() {
   return (
     <SpaceBetween size="l">
       <Alert type="info">
-        Templates apply only to repositories that ECR creates itself. A repository that you create,
-        or that you import an image into, does not use them.
+        Templates apply only to repositories that ECR creates itself. A repository that you create
+        does not use them.
       </Alert>
       <ResourceTable<CreationTemplate>
         title="Repository creation templates"
