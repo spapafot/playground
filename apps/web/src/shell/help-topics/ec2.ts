@@ -409,7 +409,8 @@ export const help: ServiceHelp = {
     `,
     'CPU options': `
       Choose fewer cores, or one thread per core. That can lower the cost of software with a license
-      per core, or speed up some computations. The price of the instance stays the same.
+      per core, or speed up some computations. The price of the instance stays the same. A stopped
+      instance can get other values later.
     `,
     'Interruption behavior': `
       What EC2 does with a Spot Instance when it needs the capacity back: terminate, stop or

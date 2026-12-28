@@ -429,6 +429,16 @@ async function stopResizeStart(page) {
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expectFlash(page, `to ${RESIZED_INSTANCE_TYPE}`);
 
+  log('Change CPU options');
+  await chooseAction(page, 'Change CPU options');
+  const cpuDialog = page.getByRole('dialog', { name: 'Change CPU options' });
+  await cpuDialog.getByRole('radio', { name: 'Specify CPU options' }).check();
+  await cpuDialog.getByRole('button', { name: /Threads per core/ }).click();
+  await page.getByRole('option', { name: '1', exact: true }).click();
+  await screenshot(page, 'change-cpu-options');
+  await cpuDialog.getByRole('button', { name: 'Change', exact: true }).click();
+  await expectFlash(page, `Successfully updated CPU options for ${instanceId}`);
+
   log('Start');
   await chooseState(page, 'Start instance');
   await page

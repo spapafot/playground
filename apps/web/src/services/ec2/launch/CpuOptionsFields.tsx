@@ -44,10 +44,17 @@ interface CpuOptionsFieldsProps {
   instanceType: InstanceTypeSummary | undefined;
   counts: CpuCountDraft | null;
   onChange: (counts: CpuCountDraft | null) => void;
+  /** Why "Specify CPU options" is off. */
+  unsupportedText?: string;
 }
 
 /** "CPU options": the default vCPUs, or fewer cores or threads than the type has. */
-export function CpuOptionsFields({ instanceType, counts, onChange }: CpuOptionsFieldsProps) {
+export function CpuOptionsFields({
+  instanceType,
+  counts,
+  onChange,
+  unsupportedText = 'Select an instance type that supports configuring CPUs.',
+}: CpuOptionsFieldsProps) {
   const total = instanceType?.vcpus ?? null;
   const canSpecify = Boolean(instanceType?.launchSupport.validCores.length);
   return (
@@ -56,11 +63,7 @@ export function CpuOptionsFields({ instanceType, counts, onChange }: CpuOptionsF
         label="CPU options"
         info={<InfoLink topic="CPU options" />}
         description="Configure CPUs for your instance to optimize performance and save on licensing costs."
-        constraintText={
-          canSpecify || counts
-            ? undefined
-            : 'Select an instance type that supports configuring CPUs.'
-        }
+        constraintText={canSpecify || counts ? undefined : unsupportedText}
         stretch
       >
         <RadioGroup

@@ -103,7 +103,9 @@ export const formatAutoRecovery = (value: string | null) => labelOf(AUTO_RECOVER
 export const formatBandwidth = (value: string | null) => labelOf(BANDWIDTH_LABELS, value);
 
 /** "1 core, 2 threads per core". */
-export function formatCpuCounts(options: LaunchTemplateData['cpuOptions']): string {
+export function formatCpuCounts(
+  options: { coreCount: number | null; threadsPerCore: number | null } | null | undefined,
+): string {
   if (!options?.coreCount || !options.threadsPerCore) return MISSING_VALUE;
   const { coreCount, threadsPerCore } = options;
   return [

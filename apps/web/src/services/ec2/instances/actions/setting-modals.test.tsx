@@ -583,6 +583,70 @@ describe('Instance setting modals', () => {
     });
   });
 
+  describe('Change CPU options', () => {
+    const type = createInstanceType('t3.micro');
+    const largeType = createInstanceType('t3.micro', {
+      vcpus: 8,
+      details: { ...type.details, cores: 4, threadsPerCore: 2 },
+      launchSupport: { ...type.launchSupport, validCores: [2, 4] },
+    });
+    const url = instancesApiUrls.setting(INSTANCE_ID, 'cpu-options');
+
+    it('should give a stopped instance fewer vCPUs than its type has', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null, cpuOptions: { coreCount: 4, threadsPerCore: 2 } },
+        {
+          ...settingRoute('cpu-options'),
+          [instancesApiUrls.instanceTypes]: { body: instanceTypesBody([largeType]) },
+        },
+      );
+      const dialog = await openAction(user, 'Change CPU options');
+      expect(await dialog.findByText('4 cores, 2 threads per core')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Change' })).toBeDisabled();
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: 'Specify CPU options' }));
+      await user.click(dialog.getByRole('button', { name: /Core count/ }));
+      await user.click(await screen.findByRole('option', { name: '2' }));
+      expect(dialog.getByText('Active vCPUs').closest('dt')?.nextElementSibling).toHaveTextContent(
+        '4',
+      );
+      await user.click(dialog.getByRole('button', { name: 'Change' }));
+
+      // Assert
+      await screen.findByText(`Successfully updated CPU options for ${INSTANCE_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+        { coreCount: 2, threadsPerCore: 2 },
+      ]);
+    });
+
+    it('should go back to the default of the instance type', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        { state: 'stopped', statusChecks: null, cpuOptions: { coreCount: 2, threadsPerCore: 1 } },
+        {
+          ...settingRoute('cpu-options'),
+          [instancesApiUrls.instanceTypes]: { body: instanceTypesBody([largeType]) },
+        },
+      );
+      const dialog = await openAction(user, 'Change CPU options');
+      expect(await dialog.findByRole('radio', { name: 'Specify CPU options' })).toBeChecked();
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: 'Use default CPU options' }));
+      await user.click(dialog.getByRole('button', { name: 'Change' }));
+
+      // Assert
+      await screen.findByText(`Successfully updated CPU options for ${INSTANCE_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+        { coreCount: 4, threadsPerCore: 2 },
+      ]);
+    });
+  });
+
   describe('Associate Elastic IP address', () => {
     it('should offer only free addresses and associate the chosen one', async () => {
       // Arrange

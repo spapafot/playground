@@ -170,6 +170,11 @@ export interface InstanceMetadataOptions {
   instanceMetadataTags: string | null;
 }
 
+export interface InstanceCpuCounts {
+  coreCount: number;
+  threadsPerCore: number;
+}
+
 export interface InstanceDetail extends InstanceSummary {
   instanceArn: string | null;
   ownerId: string | null;
@@ -193,6 +198,7 @@ export interface InstanceDetail extends InstanceSummary {
   hostResourceGroupName: string | null;
   /** CoreCount x ThreadsPerCore. */
   vcpus: number | null;
+  cpuOptions: InstanceCpuCounts | null;
   bootMode: string | null;
   currentInstanceBootMode: string | null;
   usageOperation: string | null;
@@ -434,10 +440,9 @@ export function instanceArn(
   return `arn:aws:ec2:${region}:${ownerId}:instance/${instanceId}`;
 }
 
-function vcpusOf(instance: Instance): number | null {
-  const cores = instance.CpuOptions?.CoreCount;
-  const threads = instance.CpuOptions?.ThreadsPerCore;
-  return cores !== undefined && threads !== undefined ? cores * threads : null;
+function cpuCountsOf({ CpuOptions }: Instance): InstanceCpuCounts | null {
+  if (CpuOptions?.CoreCount === undefined || CpuOptions.ThreadsPerCore === undefined) return null;
+  return { coreCount: CpuOptions.CoreCount, threadsPerCore: CpuOptions.ThreadsPerCore };
 }
 
 export interface InstanceDetailExtras {
@@ -460,6 +465,7 @@ export function toInstanceDetail(
   extras: InstanceDetailExtras,
 ): InstanceDetail {
   const elasticIps = extras.addresses.map(toInstanceElasticIp);
+  const cpuCounts = cpuCountsOf(instance);
   const instanceId = instance.InstanceId ?? '';
   return {
     ...toInstanceSummary(instance, {
@@ -486,7 +492,8 @@ export function toInstanceDetail(
     hostId: emptyToNull(instance.Placement?.HostId),
     affinity: emptyToNull(instance.Placement?.Affinity),
     hostResourceGroupName: emptyToNull(instance.Placement?.HostResourceGroupArn),
-    vcpus: vcpusOf(instance),
+    vcpus: cpuCounts && cpuCounts.coreCount * cpuCounts.threadsPerCore,
+    cpuOptions: cpuCounts,
     bootMode: instance.BootMode ?? null,
     currentInstanceBootMode: instance.CurrentInstanceBootMode ?? null,
     usageOperation: emptyToNull(instance.UsageOperation),
