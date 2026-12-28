@@ -1,9 +1,9 @@
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
-import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -37,15 +37,34 @@ const PAGINATION_LABELS = {
   previousPageLabel: 'Previous page',
   pageLabel: (pageNumber: number) => `Page ${pageNumber}`,
 };
-// The capture's card width: two cards side by side from the xs breakpoint
-const CARD_WIDTH = { colspan: { default: 12, xs: 6 } };
+const FIRST_AGENT_CARDS = [
+  {
+    title: 'Use a managed harness',
+    description: 'Pick a model, write a prompt, and add tools. The harness runs the agent loop.',
+    action: 'Quick create agent',
+    href: harnessPaths.createHarness,
+  },
+  {
+    title: 'Bring your own code',
+    description: 'Deploy an agent built with any framework on a serverless runtime.',
+    action: 'Create runtime agent',
+    href: runtimePaths.deployAgent,
+  },
+  {
+    title: 'Customize a harness',
+    description:
+      'Configure the model, tools, memory, skills, and permissions before you create, including your own IAM role.',
+    action: 'Create harness agent',
+    href: harnessPaths.createHarness,
+  },
+];
 
 function matchesAgent(agent: AgentRuntimeSummary, filteringText: string): boolean {
   const text = filteringText.trim().toLowerCase();
   return [agent.name, agent.id].some((value) => value.toLowerCase().includes(text));
 }
 
-/** The capture's empty state. */
+/** The capture's empty state. In the console, too, both harness cards open the same form. */
 function NoAgents() {
   return (
     <Container
@@ -56,26 +75,19 @@ function NoAgents() {
       }
     >
       <SpaceBetween size="l">
-        <Grid gridDefinition={[CARD_WIDTH, CARD_WIDTH]}>
-          <Container fitHeight>
-            <SpaceBetween size="s">
-              <Box variant="h3">Use a managed harness</Box>
-              <Box variant="p" color="text-body-secondary">
-                Pick a model, write a prompt, and add tools. The harness runs the agent loop.
-              </Box>
-              <RouterLink href={harnessPaths.createHarness}>Start with harness</RouterLink>
-            </SpaceBetween>
-          </Container>
-          <Container fitHeight>
-            <SpaceBetween size="s">
-              <Box variant="h3">Bring your own code</Box>
-              <Box variant="p" color="text-body-secondary">
-                Deploy an agent built with any framework on a serverless runtime.
-              </Box>
-              <RouterLink href={runtimePaths.deployAgent}>Deploy your code</RouterLink>
-            </SpaceBetween>
-          </Container>
-        </Grid>
+        <ColumnLayout columns={FIRST_AGENT_CARDS.length}>
+          {FIRST_AGENT_CARDS.map((card) => (
+            <Container key={card.title} fitHeight>
+              <SpaceBetween size="s">
+                <Box variant="h3">{card.title}</Box>
+                <Box variant="p" color="text-body-secondary">
+                  {card.description}
+                </Box>
+                <RouterLink href={card.href}>{card.action}</RouterLink>
+              </SpaceBetween>
+            </Container>
+          ))}
+        </ColumnLayout>
         <SpaceBetween direction="horizontal" size="xs">
           <Box variant="span">Setting up tools first?</Box>
           <RouterLink href={agentCorePaths.gateways}>Create a gateway</RouterLink>
@@ -178,7 +190,7 @@ function AgentRuntimesTable({
                   Delete
                 </Button>
                 <Button variant="primary" onClick={() => navigate(runtimePaths.deployAgent)}>
-                  Deploy your code
+                  Create runtime agent
                 </Button>
               </SpaceBetween>
             }

@@ -8,8 +8,8 @@ function link(text: string, href: string): SideNavigationProps.Link {
 
 /**
  * The console's side navigation with only the items Playground builds, in console order. Left
- * out (see docs/screens/agentcore.md "Scope"): Observability, Payments, Registry and the external
- * links.
+ * out (see docs/screens/agentcore.md "Scope"): Observability, Web Search, Payments, Connections,
+ * AWS Agent Registry and the external links.
  */
 export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
   return [
@@ -19,12 +19,12 @@ export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
     {
       // The console's sections expand and collapse, with their items indented
       type: 'section',
-      text: 'Connections',
+      text: 'Tools',
       defaultExpanded: true,
       items: [
         link('Browser', agentCorePaths.browser),
         link('Code Interpreter', agentCorePaths.codeInterpreter),
-        link('Knowledge Bases (KB)', agentCorePaths.knowledgeBases),
+        link('Knowledge Bases', agentCorePaths.knowledgeBases),
         link('Outbound Auth', agentCorePaths.outboundAuth),
       ],
     },

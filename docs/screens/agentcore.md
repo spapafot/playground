@@ -56,9 +56,9 @@ Feature states, not permission gaps: Observability is not enabled and Insights s
 
 ## Side navigation
 
-Captured verbatim: title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Connections**: Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth, Payments; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
+Captured verbatim (saved again on 2026-12-28): title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Tools**: Browser, Code Interpreter, Knowledge Bases, Outbound Auth, Payments, Connections ("Preview"), and in us-east-1 also Web Search; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, AWS Agent Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
+Playground keeps Overview, Agents, Playground; **Tools** Browser, Code Interpreter, Knowledge Bases, Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
 
 ## Scope
 

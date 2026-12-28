@@ -17,7 +17,7 @@ const PAGE = '/bedrock-agentcore/agents';
 const NO_HARNESSES = { [API.harnesses]: { body: { harnesses: [] } } };
 
 describe('AgentsPage', () => {
-  it('should show both ways to build a first agent', async () => {
+  it('should show the three ways to build a first agent', async () => {
     // Arrange
     mockApi({ ...NO_HARNESSES, [API.runtimes]: { body: { agentRuntimes: [] } } });
 
@@ -27,17 +27,22 @@ describe('AgentsPage', () => {
     // Assert
     expect(await screen.findByText("You don't have any agents yet")).toBeVisible();
     expect(screen.getByText('Choose how you want to build your first agent.')).toBeVisible();
-    expect(screen.getByText('Bring your own code')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Deploy your code' })).toHaveAttribute(
+    expect(screen.getByRole('heading', { name: 'Bring your own code' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Create runtime agent' })).toHaveAttribute(
       'href',
       '/bedrock-agentcore/agents/create',
+    );
+    expect(screen.getByRole('heading', { name: 'Customize a harness' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Create harness agent' })).toHaveAttribute(
+      'href',
+      '/bedrock-agentcore/harnesses/create',
     );
     expect(screen.getByRole('link', { name: 'Create a gateway' })).toHaveAttribute(
       'href',
       '/bedrock-agentcore/gateways',
     );
-    expect(screen.getByText('Use a managed harness')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Start with harness' })).toHaveAttribute(
+    expect(screen.getByRole('heading', { name: 'Use a managed harness' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Quick create agent' })).toHaveAttribute(
       'href',
       '/bedrock-agentcore/harnesses/create',
     );
@@ -76,7 +81,7 @@ describe('AgentsPage', () => {
     expect(within(table).getByText('Ready')).toBeInTheDocument();
     expect(within(table).getByText('Creating')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete agent' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Deploy your code' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create runtime agent' })).toBeEnabled();
   });
 
   it('should delete the selected agent after the typed confirmation', async () => {

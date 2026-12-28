@@ -11,6 +11,8 @@ Saved console pages of 2026-11-20:
 | `01-overview.html` | Overview (`/bedrock-agentcore/home`)        |
 | `02-agents.html`   | Agents, empty (`/bedrock-agentcore/agents`) |
 
+The empty Agents page was saved again on 2026-12-28, after AWS had changed it.
+
 The account had no agents, so the agent list with agents, the agent details and the endpoints were not captured: they are built from console conventions (see "Built without a capture"). "Create runtime" was saved on 2026-12-28.
 
 ## Overview
@@ -43,18 +45,19 @@ Route `/bedrock-agentcore/agents`. Breadcrumbs "Amazon Bedrock AgentCore" > "Age
 
 - Page title (h1) "Agents", no actions.
 - One container: h2 "You don't have any agents yet", description "Choose how you want to build your first agent."
-- Inside it, a 2-column grid of containers, each with an h3 title, a paragraph and a secondary link:
-  - "Use a managed harness" / "Pick a model, write a prompt, and add tools. The harness runs the agent loop." / "Start with harness"
-  - "Bring your own code" / "Deploy an agent built with any framework on a serverless runtime." / "Deploy your code"
+- Inside it, a 3-column grid of containers, each with an h3 title, a paragraph and a secondary link:
+  - "Use a managed harness" / "Pick a model, write a prompt, and add tools. The harness runs the agent loop." / "Quick create agent"
+  - "Bring your own code" / "Deploy an agent built with any framework on a serverless runtime." / "Create runtime agent"
+  - "Customize a harness" / "Configure the model, tools, memory, skills, and permissions before you create, including your own IAM role." / "Create harness agent"
 - Under the grid, on one line: "Setting up tools first?" and the link "Create a gateway".
 
-Playground shows the same container. "Start with harness" opens "Create harness" (`agentcore-harness.md`), "Deploy your code" opens the create form; "Create a gateway" opens Gateways (`/bedrock-agentcore/gateways`).
+Playground shows the same container. "Quick create agent" and "Create harness agent" both open "Create harness" (`agentcore-harness.md`), as the links of the saved page do. "Create runtime agent" opens the create form; "Create a gateway" opens Gateways (`/bedrock-agentcore/gateways`).
 
 ### With agents (built without a capture)
 
 - Page title (h1) "Agents".
 - Table "Harnesses" (`agentcore-harness.md`), then table "Agent runtimes" with the count in parentheses: the agents deployed from an image or code. Both show once there is one of either kind.
-- Actions in order: refresh (icon), "Delete", "Deploy your code" (primary).
+- Actions in order: refresh (icon), "Delete", "Create runtime agent" (primary).
 - Single selection (radio, "Select <name>").
 - Columns: "Name" (link to the agent), "ID", "Status", "Version", "Last updated".
 - Text filter "Find agents"; "No matches" / "No agents match the filter." / "Clear filter". Pagination and the preferences cog ("Page size", "10 agents").
