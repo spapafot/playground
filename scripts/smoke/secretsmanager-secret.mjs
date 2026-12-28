@@ -549,7 +549,7 @@ async function checkRotation(page) {
 }
 
 async function checkRotationStrategy(page) {
-  log('Rotate on days of the week with alternating users');
+  log('Rotate on a day of the week with alternating users');
   await page.getByRole('button', { name: 'Edit rotation' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit rotation configuration' });
   await dialog.getByRole('radio', { name: 'Single user' }).waitFor();
@@ -557,18 +557,16 @@ async function checkRotationStrategy(page) {
     problems.push('"Rotate immediately" is checked for a secret that rotates already');
   }
   await chooseOption(page, dialog, /^Time unit /, 'Weeks');
-  await dialog.getByRole('button', { name: /^Days of the week/ }).click();
-  await page.getByRole('option', { name: 'Monday' }).click();
-  await page.getByRole('option', { name: 'Saturday' }).click();
-  await page.keyboard.press('Escape');
-  await chooseOption(page, dialog, /^Start time /, '18:00');
+  await dialog.getByRole('spinbutton', { name: 'Every N weeks' }).fill('1');
+  await chooseOption(page, dialog, /^Day of week/, 'Saturday');
+  await dialog.getByRole('textbox', { name: /^Start time/ }).fill('18');
   await dialog.getByRole('radio', { name: 'Alternating users' }).check();
   await chooseOption(page, dialog, /^Secret that performs rotation/, adminSecretName);
   await dialog.getByText(/^Saving adds the key masterarn/).waitFor();
   await screenshot(page, 'edit-rotation-strategy');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expectFlash(page, `Rotation configuration of secret ${secretName} updated.`);
-  await page.getByText('cron(0 18 ? * MON,SAT *)').waitFor();
+  await page.getByText('cron(0 18 ? * SAT *)').waitFor();
   const { value } = await api('GET', `${secretApiPath}/value`);
   const { masterarn, engine } = JSON.parse(value.secretString);
   if (!masterarn?.includes(adminSecretName) || engine !== 'mysql') {
@@ -579,6 +577,8 @@ async function checkRotationStrategy(page) {
   await dialog.getByRole('radio', { name: 'Alternating users' }).waitFor();
   await dialog.getByRole('button', { name: /^Time unit Weeks/ }).waitFor();
   await screenshot(page, 'edit-rotation-weeks');
+  await chooseOption(page, dialog, /^Time unit /, 'Months');
+  await screenshot(page, 'edit-rotation-months');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
 
@@ -586,10 +586,10 @@ async function checkReplication(page) {
   log(`Replicate to ${REPLICA_REGION} and remove the replica`);
   await openTab(page, 'Replication');
   await page.getByText('Playground runs one Region, us-east-1.', { exact: false }).waitFor();
-  await page.getByRole('button', { name: 'Add Region' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'Replicate secret to other Regions' });
+  await page.getByRole('button', { name: 'Replicate secret to other Regions' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Replicate secret' });
   await chooseOption(page, dialog, /AWS Region for replication 1 of 1/, REPLICA_REGION_NAME);
-  await dialog.getByRole('button', { name: 'Replicate' }).click();
+  await dialog.getByRole('button', { name: 'Replicate secret' }).click();
   await expectFlash(page, `Secret ${secretName} is being replicated to ${REPLICA_REGION_NAME}.`);
   const row = page.getByRole('row').filter({ hasText: REPLICA_REGION_NAME });
   await row.getByText('In sync').waitFor();
@@ -611,8 +611,8 @@ async function checkDeletion(page) {
   await openTab(page, 'Overview');
   await page.getByRole('button', { name: 'Secret details actions' }).click();
   await page.getByRole('menuitem', { name: 'Delete secret' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Schedule secret deletion' });
-  await dialog.getByRole('spinbutton', { name: 'Waiting period (in days)' }).fill('7');
+  const dialog = page.getByRole('dialog', { name: 'Disable secret and schedule deletion' });
+  await dialog.getByRole('spinbutton', { name: 'Waiting period' }).fill('7');
   await screenshot(page, 'schedule-deletion');
   await dialog.getByRole('button', { name: 'Schedule deletion' }).click();
   await page.waitForURL(`${BASE_URL}/secretsmanager/listsecrets`);
@@ -622,24 +622,15 @@ async function checkDeletion(page) {
   await openPage(
     page,
     `${BASE_URL}${secretPath}`,
-    page.getByText('It was marked for deletion on', { exact: false }),
+    page.getByText('This secret has been scheduled for deletion.'),
   );
-  const retrieve = page.getByRole('button', { name: 'Retrieve secret value' });
-  if ((await retrieve.getAttribute('aria-disabled')) !== 'true') {
-    problems.push('"Retrieve secret value" stayed enabled on a secret scheduled for deletion');
+  if (await page.getByRole('tab').count()) {
+    problems.push('A secret that is scheduled for deletion shows its tabs');
   }
   await screenshot(page, 'scheduled-for-deletion');
   await page.getByRole('button', { name: 'Cancel deletion' }).click();
   await expectFlash(page, `Deletion of secret ${secretName} canceled.`);
-  await page.getByText('It was marked for deletion on', { exact: false }).waitFor({
-    state: 'detached',
-  });
-  await page
-    .getByText("The resource policy can't be read while the secret is scheduled for deletion.")
-    .waitFor({ state: 'detached' });
-  if ((await retrieve.getAttribute('aria-disabled')) === 'true') {
-    problems.push('"Retrieve secret value" stayed disabled after the deletion was canceled');
-  }
+  await page.getByRole('button', { name: 'Retrieve secret value' }).waitFor();
 }
 
 async function cleanUp() {

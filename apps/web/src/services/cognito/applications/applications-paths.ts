@@ -22,6 +22,7 @@ const EDIT_DOMAIN_SEGMENT = 'cognito/edit/branding';
 const CREATE_CUSTOM_DOMAIN_SEGMENT = 'custom/create';
 const EDIT_CUSTOM_DOMAIN_SEGMENT = 'custom/edit';
 const EDIT_ISSUER_SEGMENT = 'issuer/edit';
+const EDIT_STYLE_SEGMENT = 'edit';
 const CREATE_STYLE_SEGMENT = 'styles/create';
 const CREATE_TERMS_SEGMENT = 'terms/create';
 const EDIT_HOSTED_UI_SEGMENT = 'hosted-ui/edit';
@@ -87,6 +88,9 @@ export const applicationsPaths = {
   stylePattern: `${MANAGED_LOGIN_PATTERN}/styles/:styleId`,
   style: (poolId: string, styleId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/styles/${encodeURIComponent(styleId)}`,
+  editStylePattern: `${MANAGED_LOGIN_PATTERN}/styles/:styleId/${EDIT_STYLE_SEGMENT}`,
+  editStyle: (poolId: string, styleId: string) =>
+    `${applicationsPaths.style(poolId, styleId)}/${EDIT_STYLE_SEGMENT}`,
   createTermsPattern: `${MANAGED_LOGIN_PATTERN}/${CREATE_TERMS_SEGMENT}`,
   createTerms: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'managedLogin')}/${CREATE_TERMS_SEGMENT}`,

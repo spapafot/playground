@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -189,7 +189,9 @@ describe('SecretPage', () => {
       expect(screen.getByRole('button', { name: 'Rotate secret immediately' })).toBeEnabled();
       expect(screen.getByText('Every 7 days')).toBeInTheDocument();
       await user.click(screen.getByRole('tab', { name: 'Replication' }));
-      expect(await screen.findByRole('button', { name: 'Add Region' })).toBeEnabled();
+      expect(
+        await screen.findByRole('button', { name: 'Replicate secret to other Regions' }),
+      ).toBeEnabled();
       await user.click(screen.getByRole('tab', { name: 'Tags' }));
       expect(await screen.findByRole('button', { name: 'Edit tags' })).toBeEnabled();
       expect(screen.getByText('aws:rds:primaryDBInstanceArn')).toBeInTheDocument();
@@ -197,7 +199,7 @@ describe('SecretPage', () => {
   });
 
   describe('when the secret is scheduled for deletion', () => {
-    it('should cancel the deletion from the alert', async () => {
+    it('should cancel the deletion from the details', async () => {
       // Arrange
       const user = userEvent.setup();
       const restoreUrl = secretApiUrl(SECRET_NAME, '/restore');
@@ -205,68 +207,31 @@ describe('SecretPage', () => {
         secretPageRoutes(MARKED_SECRET, { [`POST ${restoreUrl}`]: { status: 204 } }),
       );
       renderApp(secretsManagerPaths.secret(SECRET_NAME));
-      const alertText = await screen.findByText(
-        /This secret is scheduled for deletion\. It was marked for deletion on November 21, 2026, 09:10:37\./,
-      );
+      await screen.findByText('This secret has been scheduled for deletion.');
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Cancel deletion' }));
 
       // Assert
-      expect(alertText).toBeInTheDocument();
       expect(
         await screen.findByText(`Deletion of secret ${SECRET_NAME} canceled.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', restoreUrl)).toHaveLength(1);
     });
 
-    it('should disable every change and not read the resource policy', async () => {
+    it('should show only the details, and not read the resource policy', async () => {
       // Arrange
-      const user = userEvent.setup();
       const fetchMock = mockApi(secretPageRoutes(MARKED_SECRET));
-      renderApp(secretsManagerPaths.secret(SECRET_NAME));
 
       // Act
-      await openActions(user);
-
-      // Assert
-      for (const action of ['Edit description', 'Edit encryption key', 'Delete secret']) {
-        expect(screen.getByRole('menuitem', { name: new RegExp(action) })).toHaveAttribute(
-          'aria-disabled',
-          'true',
-        );
-      }
-      expect(screen.getByRole('button', { name: 'Retrieve secret value' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
-      expect(screen.getByRole('button', { name: 'Edit permissions' })).toBeDisabled();
-      expect(
-        screen.getByText(
-          "The resource policy can't be read while the secret is scheduled for deletion.",
-        ),
-      ).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'GET', secretApiUrl(SECRET_NAME, '/policy'))).toEqual([]);
-    });
-
-    it('should disable rotation, replication and tags changes', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      mockApi(secretPageRoutes(MARKED_SECRET));
       renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
 
-      // Act
-      const editRotation = await screen.findByRole('button', { name: 'Edit rotation' });
-
       // Assert
-      expect(editRotation).toHaveAttribute('aria-disabled', 'true');
-      await user.click(screen.getByRole('tab', { name: 'Replication' }));
-      const replication = await screen.findByRole('button', { name: 'Add Region' });
-      expect(replication).toHaveAttribute('aria-disabled', 'true');
-      await user.click(screen.getByRole('tab', { name: 'Tags' }));
-      const tagsTab = await screen.findByRole('button', { name: 'Edit tags' });
-      expect(tagsTab).toHaveAttribute('aria-disabled', 'true');
-      expect(within(document.body).getByRole('tab', { name: 'Versions' })).toBeEnabled();
+      expect(await screen.findByRole('button', { name: 'Cancel deletion' })).toBeEnabled();
+      expect(valueOf('Deleted on')).toBe('11/21/2026');
+      expect(screen.queryByRole('button', { name: 'Secret details actions' })).toBeNull();
+      expect(screen.queryByRole('tab')).toBeNull();
+      expect(getRequestBodies(fetchMock, 'GET', secretApiUrl(SECRET_NAME, '/policy'))).toEqual([]);
     });
   });
 });

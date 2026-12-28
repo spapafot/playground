@@ -1,5 +1,3 @@
-import type { RadioGroupProps } from '@cloudscape-design/components/radio-group';
-
 import { EMPTY_VALUE } from '../../../config';
 import { parseWholeNumber } from '../../../utils/duration';
 import type { CapacityReservation, ReservedInstance, ReservedOffering } from './reservations-types';
@@ -9,7 +7,8 @@ const SECONDS_PER_YEAR = 365 * SECONDS_PER_DAY;
 const MS_PER_SECOND = 1000;
 const DEFAULT_CURRENCY = 'USD';
 const MAX_PRICE_DIGITS = 5;
-const MAX_IDENTIFIER_LENGTH = 63;
+const MAX_CAPACITY_NAME_LENGTH = 63;
+const MAX_RESERVED_ID_LENGTH = 255;
 
 const RESERVED_INSTANCE_ID = /^[A-Za-z](?:-?[A-Za-z0-9])*$/;
 const CAPACITY_NAME = /^[a-z](?:-?[a-z0-9])*$/;
@@ -20,13 +19,27 @@ const SETTLING_STATES = new Set(['payment-pending', 'pending', 'assessing']);
 /** A capacity reservation in one of these stays listed. */
 const ENDED_STATES = new Set(['cancelled', 'expired', 'failed']);
 
-export const NO_BILLING_TEXT = 'The emulator bills nothing.';
+export const DEPLOYMENT_LABELS = {
+  multi: 'Multi-AZ DB instance',
+  single: 'Single-AZ DB instance',
+} as const;
+
+/** From no payment at the start to the whole price at the start. */
+export const OFFERING_TYPES = ['No Upfront', 'Partial Upfront', 'All Upfront'] as const;
 
 export type EndChoice = 'unlimited' | 'limited';
 
-export const END_ITEMS: RadioGroupProps.RadioButtonDefinition[] = [
-  { value: 'unlimited', label: 'Manually', description: 'Until you cancel it.' },
-  { value: 'limited', label: 'Specific time' },
+export const END_ITEMS: { value: EndChoice; label: string; description: string }[] = [
+  {
+    value: 'unlimited',
+    label: 'No end time',
+    description: 'The reservation remains active until you cancel it.',
+  },
+  {
+    value: 'limited',
+    label: 'At a specific time',
+    description: 'The reservation expires at the date and time you choose.',
+  },
 ];
 
 export function isSettlingReservation(state: string): boolean {
@@ -102,27 +115,28 @@ export function countError(text: string): string | null {
 }
 
 export const RESERVED_ID_CONSTRAINT =
-  'Up to 63 letters, digits or hyphens. Starts with a letter, does not end with a hyphen and has no two hyphens in a row.';
+  'Must contain 1 to 255 alphanumeric characters or hyphens. First character must be a letter. Cannot end with a hyphen or contain two consecutive hyphens.';
 
 /** An empty ID is fine: RDS generates one. */
 export function reservedInstanceIdError(id: string): string | null {
   if (id === '') return null;
-  return id.length <= MAX_IDENTIFIER_LENGTH && RESERVED_INSTANCE_ID.test(id)
+  return id.length <= MAX_RESERVED_ID_LENGTH && RESERVED_INSTANCE_ID.test(id)
     ? null
     : RESERVED_ID_CONSTRAINT;
 }
 
 export const CAPACITY_NAME_CONSTRAINT =
-  'Up to 63 lowercase letters, digits or hyphens. Starts with a letter, does not end with a hyphen and has no two hyphens in a row.';
+  "Must start with a lowercase letter. Use only lowercase letters (a-z), numbers, and hyphens. Can't end with a hyphen or contain two consecutive hyphens. Must be unique per account per region.";
 
 export function capacityNameError(name: string): string | null {
   if (name === '') return 'Enter a name.';
   if (name.startsWith(CAPACITY_ID_PREFIX)) {
     return `The name cannot start with "${CAPACITY_ID_PREFIX}".`;
   }
-  return name.length <= MAX_IDENTIFIER_LENGTH && CAPACITY_NAME.test(name)
-    ? null
-    : CAPACITY_NAME_CONSTRAINT;
+  if (name.length > MAX_CAPACITY_NAME_LENGTH) {
+    return `The name can have at most ${MAX_CAPACITY_NAME_LENGTH} characters.`;
+  }
+  return CAPACITY_NAME.test(name) ? null : CAPACITY_NAME_CONSTRAINT;
 }
 
 /** The end of a capacity reservation; null for a date in the future. */

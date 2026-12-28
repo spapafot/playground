@@ -1,6 +1,6 @@
 # Amazon Lightsail web addresses (area spec)
 
-A web address is a name under `amazonlightsail.com` that leads to a distribution over HTTPS. `lightsail.md` holds the shared chrome. The header and the empty table are from a saved console page of 2026-11-20; the rows, the row menu and every dialog were **built without a capture**, with the labels that the Lightsail user guide names. Labels marked "(convention)" are Playground's.
+A web address is a name under `amazonlightsail.com` that leads to a distribution over HTTPS. `lightsail.md` holds the shared chrome. The header and the empty table are from a saved console page of 2026-11-20, and "Create web address" is from a picture of 2026-12-28; the rows, the row menu and every other dialog were **built without a capture**, with the labels that the Lightsail user guide names. Labels marked "(convention)" are Playground's.
 
 ## Route
 
@@ -32,7 +32,8 @@ Name rules, checked in the form and in the API: 1 to 39 characters with the peri
 
 ## Dialogs
 
-- **Create web address**, **Create child web address:** "Web address name" with "Check availability" ("... is available." / "... isn't available. Choose another name."), and the full web address under it (convention). The check is optional and reserves nothing. Flash "Created the web address <web address>."
+- **Create web address:** "Web addresses are subdomains of **amazonlightsail.com** that are automatically configured for HTTPS traffic." Field "Web address name" ("Choose a unique name. You can check the availability of your web address name before you create it.") with ".amazonlightsail.com" and the link "Check availability" next to it, "One or two labels. Maximum of 39 characters. Each label can use lowercase letters, numbers, and hyphens. Use a dot (.) to separate labels (e.g. api.example)." The check answers "... is available." / "... isn't available. Choose another name." (convention); it is optional and reserves nothing. Box "Next steps" with the cost of a web address that is not attached. The two external links and "HTTPS setup can take up to 15 minutes" are left out. Flash "Created the web address <web address>."
+- **Create child web address:** the same dialog with the name of the parent behind the field.
 - **Claim this web address:** says why Lightsail holds the name; "Claim web address". The same call as a create.
 - **Attach to a resource** ("Attach web address"), **Transfer to another resource** ("Transfer web address"): "Select distribution". A distribution that can't take the web address is off, with the reason: it has one, it uses a certificate's custom domains, or it isn't deployed. A transfer says which distribution loses the web address, and that it works once in 24 hours.
 - **Detach web address** ("Detach"): names the distribution that stops answering.

@@ -2,6 +2,7 @@ import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -17,7 +18,7 @@ import { useNotifications, useReportError } from '../../../../../shell/notificat
 import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationModal';
 import { EditFormLoader } from '../../../EditFormLoader';
 import { applicationsPaths } from '../../applications-paths';
-import { useResetStyle, useStyle, useStyles, useUpdateStyle } from '../../applications-queries';
+import { useResetStyle, useStyle, useUpdateStyle } from '../../applications-queries';
 import type { StyleAssetKey, StyleDetail } from '../../applications-types';
 import {
   findErrorView,
@@ -26,22 +27,31 @@ import {
   openSection,
   type SettingsView,
   shownMode,
+  shownPageBars,
 } from './settings-view';
 import { SettingsMenu } from './SettingsMenu';
 import { SettingsPane } from './SettingsPane';
 import { imagesOf } from './style-assets';
-import { PAGE_BARS } from './style-sections';
 import { changedSettings } from './style-settings';
 import { StyleImages } from './StyleImages';
 import { StylePreview } from './StylePreview';
 import { UploadImageModal } from './UploadImageModal';
 import { useStyleDraft } from './use-style-draft';
+import { ViewBar } from './ViewBar';
 
 /** Both panes need this width. In a narrower window the arrows switch between them. */
 const MIN_WIDTH_PX = 760;
 const SETTINGS_WIDTH_PX = 400;
 
-type OpenDialog = 'menu' | 'reset';
+type OpenDialog = 'menu' | 'reset' | 'leave';
+
+/** "Applied to: web and 2 more". Undefined for a style that no app client has. */
+function appliedToText({ appClients }: StyleDetail): string | undefined {
+  const [first, ...others] = appClients;
+  if (!first) return undefined;
+  const more = others.length > 0 ? ` and ${others.length} more` : '';
+  return `Applied to: ${first.clientName ?? first.clientId}${more}`;
+}
 
 function ResetStyleModal({
   poolId,
@@ -61,7 +71,7 @@ function ResetStyleModal({
     resetStyle.mutate(undefined, {
       onSuccess: () => {
         notify({ type: 'success', content: `Style ${styleId} reset to the Cognito defaults.` });
-        navigate(applicationsPaths.managedLogin(poolId));
+        navigate(applicationsPaths.style(poolId, styleId));
       },
       onError: (error) => {
         reportError(error, 'Failed to reset the style');
@@ -89,7 +99,6 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateStyle = useUpdateStyle(poolId, styleId);
-  const { data: styles } = useStyles(poolId);
   // An upload is saved at once, so the images are the current ones and not those at the start
   const assets = useStyle(poolId, styleId).data?.assets ?? opened.assets;
   const draft = useStyleDraft(opened.settings);
@@ -99,8 +108,10 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [replacedImage, setReplacedImage] = useState<StyleAssetKey | null>(null);
   const mode = shownMode(view, draft);
-  const managedLoginPath = applicationsPaths.managedLogin(poolId);
-  const style = styles?.find((candidate) => candidate.managedLoginBrandingId === styleId);
+  const stylePath = applicationsPaths.style(poolId, styleId);
+  const appliedTo = appliedToText(opened);
+  const elements = findSection(view.section)?.elements;
+  const settingsToSave = changedSettings(opened.settings, draft.edits);
   const failure = dialogFailure(updateStyle.error, 'Failed to update the style');
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -113,15 +124,14 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
       focusInvalidField(event.currentTarget);
       return;
     }
-    const settings = changedSettings(opened.settings, draft.edits);
-    if (!settings) {
-      navigate(managedLoginPath);
+    if (!settingsToSave) {
+      navigate(stylePath);
       return;
     }
-    updateStyle.mutate(settings, {
+    updateStyle.mutate(settingsToSave, {
       onSuccess: () => {
         notify({ type: 'success', content: `Style ${styleId} updated.` });
-        navigate(managedLoginPath);
+        navigate(stylePath);
       },
     });
   }
@@ -138,15 +148,16 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
               {`Edit style: ${styleId}`}
             </Box>
           </div>
-          {style && (
+          {appliedTo && (
             <div className="style-title__badge">
-              <Badge>{`Applied to: ${style.clientName}`}</Badge>
+              <Badge>{appliedTo}</Badge>
             </div>
           )}
         </div>
       }
       actions={
-        <SpaceBetween direction="horizontal" size="xs">
+        <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+          {settingsToSave && <StatusIndicator type="pending">Unsaved changes</StatusIndicator>}
           {panes.display === 'main-only' && (
             <Button formAction="none" iconName="angle-left" onClick={() => panes.toggle('main')}>
               Show settings
@@ -155,7 +166,7 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
           <FormActions
             submitLabel="Save changes"
             isSubmitting={updateStyle.isPending}
-            onCancel={() => navigate(managedLoginPath)}
+            onCancel={() => (settingsToSave ? setDialog('leave') : navigate(stylePath))}
           />
         </SpaceBetween>
       }
@@ -166,15 +177,22 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
             <DialogError error={failure} />
           </div>
         )}
-        <StylePreview
-          draft={draft}
-          mode={mode}
-          page={view.page}
-          elements={findSection(view.section)?.elements}
-          assets={assets}
-          onModeChange={(chosen) => setView({ ...view, mode: chosen })}
-          onPageChange={(page) => setView({ ...view, page })}
-        />
+        <div className="style-preview">
+          <StylePreview
+            draft={draft}
+            mode={mode}
+            page={view.page}
+            elements={elements}
+            assets={assets}
+          />
+          <ViewBar
+            mode={mode}
+            page={view.page}
+            hasElements={elements !== undefined}
+            onModeChange={(chosen) => setView({ ...view, mode: chosen })}
+            onPageChange={(page) => setView({ ...view, page })}
+          />
+        </div>
       </div>
     </Pane>
   );
@@ -217,9 +235,7 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
       {dialog === 'menu' && (
         <SettingsMenu
           current={view.section}
-          pageBars={PAGE_BARS.filter(
-            ({ shownWhen }) => draft.valueOf(shownWhen, mode) === true,
-          ).map(({ section }) => section)}
+          pageBars={shownPageBars(draft)}
           onChoose={(section) => {
             setView(openSection(view, section));
             setDialog(null);
@@ -229,6 +245,18 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
       )}
       {dialog === 'reset' && (
         <ResetStyleModal poolId={poolId} styleId={styleId} onDismiss={() => setDialog(null)} />
+      )}
+      {dialog === 'leave' && (
+        <DeleteConfirmationModal
+          title="Leave page"
+          confirmLabel="Leave"
+          loading={false}
+          onConfirm={() => navigate(stylePath)}
+          onDismiss={() => setDialog(null)}
+        >
+          Are you sure that you want to leave the current page? The changes that you made won&apos;t
+          be saved.
+        </DeleteConfirmationModal>
       )}
       {replacedImage && (
         <UploadImageModal

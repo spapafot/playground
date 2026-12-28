@@ -1,5 +1,6 @@
 /* The short fields of the rotation schedule, side by side as in the AWS console */
-.rotation-schedule-fields {
+.rotation-schedule-fields,
+.rotation-day-fields {
   display: flex;
   flex-wrap: wrap;
   gap: 20px;
@@ -9,6 +10,10 @@
   flex: 0 1 190px;
 }
 
-.rotation-window-input {
+.rotation-day-fields > * {
+  flex: 0 1 390px;
+}
+
+.rotation-short-input {
   max-width: 190px;
 }

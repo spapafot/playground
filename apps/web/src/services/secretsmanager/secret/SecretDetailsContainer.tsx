@@ -11,35 +11,66 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { EMPTY_VALUE } from '../../../config';
-import { formatEncryptionKey, formatOwningService } from '../secretsmanager-format';
-import { useEncryptionKeys } from '../secretsmanager-queries';
+import { useNotifications, useReportError } from '../../../shell/notifications';
+import { secretsManagerApi } from '../secretsmanager-api';
+import {
+  formatDeletedOn,
+  formatEncryptionKey,
+  formatOwningService,
+} from '../secretsmanager-format';
+import { useEncryptionKeys, useSecretsManagerMutation } from '../secretsmanager-queries';
 import type { SecretDetail } from '../secretsmanager-types';
 import { EditDescriptionModal } from './EditDescriptionModal';
 import { EditEncryptionKeyModal } from './EditEncryptionKeyModal';
 import { ScheduleDeletionModal } from './ScheduleDeletionModal';
-import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
+import { managedReason } from './secret-restrictions';
 
 const DETAIL_COLUMNS = 2;
 
 type DetailsAction = 'edit-description' | 'edit-encryption-key' | 'delete-secret';
 
+/** The only action on a secret that is scheduled for deletion. */
+function CancelDeletionButton({ secretName }: { secretName: string }) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const restore = useSecretsManagerMutation(
+    () => secretsManagerApi.restoreSecret(secretName),
+    () => [secretName],
+  );
+
+  function cancelDeletion(): void {
+    restore.mutate(undefined, {
+      onSuccess: () =>
+        notify({ type: 'success', content: `Deletion of secret ${secretName} canceled.` }),
+      onError: (error) => reportError(error, 'Failed to cancel deletion'),
+    });
+  }
+
+  return (
+    <DoubleClickGuard>
+      <Button loading={restore.isPending} onClick={cancelDeletion}>
+        Cancel deletion
+      </Button>
+    </DoubleClickGuard>
+  );
+}
+
 interface SecretDetailsContainerProps {
   secret: SecretDetail;
-  restrictions: SecretRestrictions;
   onRefresh: () => void;
   onSchedulingDeletionChange: (isScheduling: boolean) => void;
 }
 
 export function SecretDetailsContainer({
   secret,
-  restrictions,
   onRefresh,
   onSchedulingDeletionChange,
 }: SecretDetailsContainerProps) {
   const keys = useEncryptionKeys();
   const [openAction, setOpenAction] = useState<DetailsAction | null>(null);
-  const reason = ownedActionReason(restrictions);
+  const reason = managedReason(secret);
   const actionItems: ButtonDropdownProps.Item[] = [
     { id: 'edit-description', text: 'Edit description' },
     { id: 'edit-encryption-key', text: 'Edit encryption key' },
@@ -69,6 +100,9 @@ export function SecretDetailsContainer({
           : []),
         // Secrets Manager names the primary Region only once the secret has replicas
         ...(secret.primaryRegion ? [{ label: 'Primary Region', value: secret.primaryRegion }] : []),
+        ...(secret.deletedDate
+          ? [{ label: 'Deleted on', value: formatDeletedOn(secret.deletedDate) }]
+          : []),
       ],
     },
   ];
@@ -83,13 +117,17 @@ export function SecretDetailsContainer({
           actions={
             <SpaceBetween direction="horizontal" size="xs">
               <Button iconName="refresh" ariaLabel="Refresh secret details" onClick={onRefresh} />
-              <ButtonDropdown
-                ariaLabel="Secret details actions"
-                items={actionItems}
-                onItemClick={({ detail }) => setOpenAction(detail.id as DetailsAction)}
-              >
-                Actions
-              </ButtonDropdown>
+              {secret.deletedDate ? (
+                <CancelDeletionButton secretName={secret.name} />
+              ) : (
+                <ButtonDropdown
+                  ariaLabel="Secret details actions"
+                  items={actionItems}
+                  onItemClick={({ detail }) => setOpenAction(detail.id as DetailsAction)}
+                >
+                  Actions
+                </ButtonDropdown>
+              )}
             </SpaceBetween>
           }
         >
@@ -106,7 +144,7 @@ export function SecretDetailsContainer({
       )}
       {openAction === 'delete-secret' && (
         <ScheduleDeletionModal
-          secretName={secret.name}
+          secret={secret}
           onDismiss={close}
           onSchedulingChange={onSchedulingDeletionChange}
         />

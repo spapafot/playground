@@ -2,10 +2,12 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { CognitoContext } from '../cognito-context.js';
-import { poolParamSchema } from '../cognito-params.js';
+import { appClientIdSchema, poolParamSchema } from '../cognito-params.js';
+import { assignAppClients, unassignAppClients } from './style-assignments-service.js';
 import {
   deleteStyleAsset,
   getStyle,
+  renameStyle,
   resetStyle,
   setStyleAsset,
   type StyleSettings,
@@ -17,6 +19,10 @@ const UUID_PATTERN = /^[0-9a-fA-F-]{36}$/;
 const MAX_IMAGE_BASE64_LENGTH = 1_333_336;
 
 const MAX_RESOURCE_ID_LENGTH = 40;
+
+const MAX_STYLE_NAME_LENGTH = 128;
+/** Also refuses a name of blanks only. */
+const STYLE_NAME_PATTERN = /^(?=.*\S)[\w\s+=,.@-]+$/;
 
 const ASSET_CATEGORIES = [
   'FAVICON_ICO',
@@ -55,16 +61,26 @@ const settingsSchema = z.object({
     .refine((settings) => Object.keys(settings).length > 0, { message: 'Send a setting' }),
 });
 
+const nameSchema = z.object({
+  name: z
+    .string()
+    .max(MAX_STYLE_NAME_LENGTH)
+    .regex(STYLE_NAME_PATTERN, 'Use letters, numbers, spaces and + = , . @ - _'),
+});
+
+const clientIdsSchema = z.object({ clientIds: z.array(appClientIdSchema).min(1) });
+
 const assetSchema = z.object({
   extension: z.enum(['ICO', 'JPEG', 'PNG', 'SVG', 'WEBP']),
   image: z.base64().min(1).max(MAX_IMAGE_BASE64_LENGTH, 'The image must be 1 MB or smaller'),
 });
 
-/** The settings and images of one managed login style. */
+/** The name, app clients, settings and images of one managed login style. */
 export function createStyleEditorRoutes(context: CognitoContext): Hono {
   const stylePath = '/user-pools/:poolId/managed-login/styles/:styleId';
   const assetPath = `${stylePath}/assets/:category/:colorMode`;
   const styleParams = validate('param', styleParamSchema);
+  const clientIdsBody = validate('json', clientIdsSchema);
   const assetParams = validate('param', assetParamSchema);
   const assetQuery = validate('query', assetQuerySchema);
   return new Hono()
@@ -81,6 +97,21 @@ export function createStyleEditorRoutes(context: CognitoContext): Hono {
     .post(`${stylePath}/reset`, styleParams, async (c) => {
       const { poolId, styleId } = c.req.valid('param');
       await resetStyle(context.cognito(), poolId, styleId);
+      return c.body(null, 204);
+    })
+    .put(`${stylePath}/name`, styleParams, validate('json', nameSchema), async (c) => {
+      const { poolId, styleId } = c.req.valid('param');
+      await renameStyle(context.cognito(), poolId, styleId, c.req.valid('json').name);
+      return c.body(null, 204);
+    })
+    .post(`${stylePath}/app-clients`, styleParams, clientIdsBody, async (c) => {
+      const { poolId, styleId } = c.req.valid('param');
+      await assignAppClients(context.cognito(), poolId, styleId, c.req.valid('json').clientIds);
+      return c.body(null, 204);
+    })
+    .post(`${stylePath}/app-clients/remove`, styleParams, clientIdsBody, async (c) => {
+      const { poolId, styleId } = c.req.valid('param');
+      await unassignAppClients(context.cognito(), poolId, styleId, c.req.valid('json').clientIds);
       return c.body(null, 204);
     })
     .put(assetPath, assetParams, assetQuery, validate('json', assetSchema), async (c) => {

@@ -1,5 +1,8 @@
+import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
+import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator, {
   type StatusIndicatorProps,
@@ -11,11 +14,15 @@ import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
 import { SingleRegionAlert } from '../components/ReplicaRegionsEditor';
 import { regionName } from '../replica-regions';
-import { formatEncryptionKey, formatReplicaStatus } from '../secretsmanager-format';
+import {
+  formatEncryptionKey,
+  formatReplicaStatus,
+  formatUtcDate,
+  replicaArn,
+} from '../secretsmanager-format';
 import { useEncryptionKeys } from '../secretsmanager-queries';
 import type { ReplicaStatus, SecretDetail, SecretReplica } from '../secretsmanager-types';
 import { AddReplicasModal, RemoveReplicasModal } from './ReplicaModals';
-import type { SecretRestrictions } from './secret-restrictions';
 
 // The emulator moves a new replica from InProgress to InSync after about a second
 const REPLICATION_POLL_MS = 1500;
@@ -43,60 +50,57 @@ function useRefreshWhileReplicating(replicas: readonly SecretReplica[], refresh:
   }, [isReplicating, refresh]);
 }
 
+function ReplicaStatusCell({ status, statusMessage }: SecretReplica) {
+  if (!status) return <>{EMPTY_VALUE}</>;
+  return (
+    <>
+      <StatusIndicator type={STATUS_TYPES[status]}>{formatReplicaStatus(status)}</StatusIndicator>
+      {status === 'Failed' && statusMessage && (
+        <Box variant="small" color="text-body-secondary" display="block">
+          {statusMessage}
+        </Box>
+      )}
+    </>
+  );
+}
+
 interface ReplicationTabProps {
   secret: SecretDetail;
-  restrictions: SecretRestrictions;
   /** Must keep its identity between renders: the replication poll restarts when it changes. */
   onRefresh: () => void;
 }
 
-export function ReplicationTab({ secret, restrictions, onRefresh }: ReplicationTabProps) {
+export function ReplicationTab({ secret, onRefresh }: ReplicationTabProps) {
   const keys = useEncryptionKeys();
   const [selectedRegions, setSelectedRegions] = useState<string[]>([]);
   const [openModal, setOpenModal] = useState<'add' | 'remove' | null>(null);
   const { replicas } = secret;
-  // The emulator replicates a managed secret too (probed), so only a pending deletion blocks it
-  const reason = restrictions.deletionReason;
   useRefreshWhileReplicating(replicas, onRefresh);
   // Replicas removed elsewhere drop out of the selection
   const selectedItems = replicas.filter((replica) => selectedRegions.includes(replica.region));
-  const removeReason = reason ?? (selectedItems.length === 0 ? 'Select a replica.' : undefined);
+  const removeReason = selectedItems.length === 0 ? 'Select a replica.' : undefined;
 
   return (
     <SpaceBetween size="l">
       <SingleRegionAlert />
-      <Table
-        items={replicas}
-        trackBy="region"
-        selectionType="multi"
-        selectedItems={selectedItems}
-        onSelectionChange={({ detail }) =>
-          setSelectedRegions(detail.selectedItems.map((replica) => replica.region))
-        }
-        ariaLabels={{
-          selectionGroupLabel: 'Replica selection',
-          allItemsSelectionLabel: () => 'Select all replicas',
-          itemSelectionLabel: (_selection, replica) => `Select ${regionName(replica.region)}`,
-        }}
+      <Container
         header={
           <Header
-            counter={`(${replicas.length})`}
+            variant="h2"
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button iconName="refresh" ariaLabel="Refresh replicas" onClick={onRefresh} />
-                <Button
-                  disabled={removeReason !== undefined}
-                  disabledReason={removeReason}
-                  onClick={() => setOpenModal('remove')}
-                >
-                  Remove replicas
-                </Button>
-                <Button
-                  disabled={reason !== undefined}
-                  disabledReason={reason}
-                  onClick={() => setOpenModal('add')}
-                >
-                  Add Region
+                {replicas.length > 0 && (
+                  <Button
+                    disabled={removeReason !== undefined}
+                    disabledReason={removeReason}
+                    onClick={() => setOpenModal('remove')}
+                  >
+                    Remove replicas
+                  </Button>
+                )}
+                <Button onClick={() => setOpenModal('add')}>
+                  Replicate secret to other Regions
                 </Button>
               </SpaceBetween>
             }
@@ -104,43 +108,73 @@ export function ReplicationTab({ secret, restrictions, onRefresh }: ReplicationT
             Replicate secret
           </Header>
         }
-        columnDefinitions={[
-          {
-            id: 'region',
-            header: 'Region',
-            cell: (replica) => regionName(replica.region),
-            isRowHeader: true,
-          },
-          {
-            id: 'status',
-            header: 'Replication status',
-            cell: (replica) =>
-              replica.status ? (
-                <StatusIndicator type={STATUS_TYPES[replica.status]}>
-                  {formatReplicaStatus(replica.status)}
-                </StatusIndicator>
-              ) : (
-                EMPTY_VALUE
-              ),
-          },
-          {
-            id: 'statusMessage',
-            header: 'Status message',
-            cell: (replica) => replica.statusMessage || EMPTY_VALUE,
-          },
-          {
-            id: 'kmsKeyId',
-            header: 'Encryption key',
-            cell: (replica) => formatEncryptionKey(replica.kmsKeyId, keys.data),
-          },
-        ]}
-        empty={
-          <EmptyState
-            title="No replicas"
-            description="This secret is not replicated to other Regions."
+      >
+        <SpaceBetween size="l">
+          <KeyValuePairs
+            items={[
+              {
+                label: 'Replication status',
+                value:
+                  replicas.length > 0 ? (
+                    <StatusIndicator type="success">Enabled</StatusIndicator>
+                  ) : (
+                    <StatusIndicator type="stopped">Disabled</StatusIndicator>
+                  ),
+              },
+            ]}
           />
-        }
-      />
+          <Table
+            variant="embedded"
+            items={replicas}
+            trackBy="region"
+            selectionType="multi"
+            selectedItems={selectedItems}
+            onSelectionChange={({ detail }) =>
+              setSelectedRegions(detail.selectedItems.map((replica) => replica.region))
+            }
+            ariaLabels={{
+              tableLabel: 'Replicated Secrets Table',
+              selectionGroupLabel: 'Replica selection',
+              allItemsSelectionLabel: () => 'Select all replicas',
+              itemSelectionLabel: (_selection, replica) => `Select ${regionName(replica.region)}`,
+            }}
+            columnDefinitions={[
+              {
+                id: 'region',
+                header: 'Region',
+                cell: (replica) => regionName(replica.region),
+                isRowHeader: true,
+              },
+              {
+                id: 'status',
+                header: 'Replication status',
+                cell: (replica) => <ReplicaStatusCell {...replica} />,
+              },
+              {
+                id: 'arn',
+                header: 'Secret ARN',
+                cell: (replica) => replicaArn(secret.arn, replica.region),
+              },
+              {
+                id: 'kmsKeyId',
+                header: 'Encryption key',
+                cell: (replica) => formatEncryptionKey(replica.kmsKeyId, keys.data),
+              },
+              {
+                id: 'lastAccessedDate',
+                header: 'Last accessed date (UTC)',
+                cell: (replica) => formatUtcDate(replica.lastAccessedDate),
+              },
+            ]}
+            empty={
+              <EmptyState
+                title="No replicas"
+                description="This secret is not replicated to other Regions."
+              />
+            }
+          />
+        </SpaceBetween>
+      </Container>
       {openModal === 'add' && (
         <AddReplicasModal
           secretName={secret.name}

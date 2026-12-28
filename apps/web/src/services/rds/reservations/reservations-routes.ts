@@ -37,10 +37,10 @@ export const reservationsRoutes: ServiceRoute[] = [
   {
     path: rdsPaths.purchaseReservedInstance,
     component: PurchaseReservedInstancePage,
-    pageTitle: () => 'Purchase Reserved DB Instance',
+    pageTitle: () => 'Purchase reserved DB instance',
     breadcrumbs: () => [
       RESERVED_INSTANCES,
-      crumb('Purchase Reserved DB Instance', rdsPaths.purchaseReservedInstance),
+      crumb('Purchase reserved DB instance', rdsPaths.purchaseReservedInstance),
     ],
     closesNavigation: true,
   },

@@ -218,7 +218,7 @@ describe('CreateStylePage', () => {
     const fetchMock = mockPool({
       [`POST ${applicationsApiUrls.styles}`]: {
         status: 201,
-        body: { style: createStyle({ clientId: 'spaclient' }) },
+        body: { style: createStyle() },
       },
     });
     renderApp(`${PAGE}/styles/create`);
@@ -240,7 +240,16 @@ describe('CreateStylePage', () => {
     // Arrange
     mockPool({
       [applicationsApiUrls.styles]: {
-        body: { styles: [createStyle(), createStyle({ clientId: 'spaclient' })] },
+        body: {
+          styles: [
+            createStyle({
+              appClients: [
+                ...createStyle().appClients,
+                { clientId: 'spaclient', clientName: 'spa', assignedDate: null },
+              ],
+            }),
+          ],
+        },
       },
     });
 

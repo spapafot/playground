@@ -69,6 +69,8 @@ describe('reservations format', () => {
     expect(reservedInstanceIdError('')).toBeNull();
     expect(reservedInstanceIdError('Orders-1')).toBeNull();
     expect(reservedInstanceIdError('orders_1')).not.toBeNull();
+    expect(reservedInstanceIdError('a'.repeat(255))).toBeNull();
+    expect(reservedInstanceIdError('a'.repeat(256))).not.toBeNull();
   });
 
   it('should take whole numbers from 1', () => {

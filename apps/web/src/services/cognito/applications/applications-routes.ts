@@ -61,6 +61,9 @@ const ManagedLoginPage = lazy(async () => ({
 const CreateStylePage = lazy(async () => ({
   default: (await import('./managed-login/ManagedLoginFormPages')).CreateStylePage,
 }));
+const StylePage = lazy(async () => ({
+  default: (await import('./managed-login/style-page/StylePage')).StylePage,
+}));
 const StyleEditorPage = lazy(async () => ({
   default: (await import('./managed-login/style-editor/StyleEditorPage')).StyleEditorPage,
 }));
@@ -75,6 +78,17 @@ const APP_CLIENTS_TEXT = 'App clients';
 const RESOURCE_SERVERS_TEXT = 'Resource servers';
 const DOMAIN_TEXT = 'Domain';
 const MANAGED_LOGIN_TEXT = 'Managed login';
+
+function styleTitle(params: RouteParams): string {
+  return `Style: ${params.styleId ?? ''}`;
+}
+
+function styleCrumb(params: RouteParams): Breadcrumb {
+  return {
+    text: styleTitle(params),
+    href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
+  };
+}
 
 function clientIdOf(params: RouteParams): string {
   return params.clientId ?? '';
@@ -265,16 +279,21 @@ export const applicationsRoutes: ServiceRoute[] = [
     path: applicationsPaths.stylePattern,
     section: 'managedLogin',
     sectionText: MANAGED_LOGIN_TEXT,
+    component: StylePage,
+    pageTitle: styleTitle,
+    crumbs: (params) => [styleCrumb(params)],
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editStylePattern,
+    section: 'managedLogin',
+    sectionText: MANAGED_LOGIN_TEXT,
     component: StyleEditorPage,
     pageTitle: () => 'Branding editor',
     crumbs: (params) => [
-      {
-        text: `Style: ${params.styleId ?? ''}`,
-        href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
-      },
+      styleCrumb(params),
       {
         text: 'Branding editor',
-        href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
+        href: applicationsPaths.editStyle(routePoolId(params), params.styleId ?? ''),
       },
     ],
     closesNavigation: true,

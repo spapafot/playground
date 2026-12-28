@@ -49,6 +49,11 @@ export const help: ServiceHelp = {
       types of secrets, a Lambda function changes the value both in the secret and in the database
       or service.
     `,
+    'Secret versions': `
+      Every change of the value makes a new version. A staging label says which one is in use:
+      AWSCURRENT is the version that applications get, AWSPREVIOUS the one before it, and
+      AWSPENDING the one that a rotation is making.
+    `,
     'Rotation configuration': `
       Whether Secrets Manager rotates the secret by itself, when it does so and with which Lambda
       function. Choose Edit rotation to turn it on or to change the schedule.

@@ -41,11 +41,24 @@ export function formatUtcDate(isoTime: string | null | undefined): string {
   return date ? date.toLocaleDateString('en-US', DAY_FORMAT) : EMPTY_VALUE;
 }
 
-/** "November 21, 2026, 08:47:08", in UTC, for the "(UTC)" columns. */
+/** "November 21, 2026 at 08:47:08", in UTC, for the "(UTC)" columns. */
 export function formatUtcDateTime(isoTime: string | null | undefined): string {
   const date = parseDate(isoTime);
   if (!date) return EMPTY_VALUE;
-  return `${date.toLocaleDateString('en-US', DAY_FORMAT)}, ${date.toLocaleTimeString('en-US', TIME_FORMAT)}`;
+  return `${date.toLocaleDateString('en-US', DAY_FORMAT)} at ${date.toLocaleTimeString('en-US', TIME_FORMAT)}`;
+}
+
+/** "Tue, December 29, 2026 at 15:59:59 UTC", the console's next rotation date. */
+export function formatNextRotation(isoTime: string | null): string {
+  const date = parseDate(isoTime);
+  if (!date) return EMPTY_VALUE;
+  const weekday = date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+  return `${weekday}, ${formatUtcDateTime(isoTime)} UTC`;
+}
+
+/** "12/28/2026", the console's day on which a secret was scheduled for deletion, in UTC. */
+export function formatDeletedOn(isoTime: string): string {
+  return parseDate(isoTime)?.toLocaleDateString('en-US', { timeZone: 'UTC' }) ?? EMPTY_VALUE;
 }
 
 function formatUtcOffset(date: Date): string {
@@ -111,6 +124,11 @@ export function formatWindowDuration(duration: string | null): string {
   if (!duration) return EMPTY_VALUE;
   const hours = Number.parseInt(duration, 10);
   return Number.isNaN(hours) ? duration : `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/** The ARN of a replica: the one of the primary secret with the Region of the replica. */
+export function replicaArn(primaryArn: string, region: string): string {
+  return primaryArn.replace(/^(arn:[^:]+:secretsmanager:)[^:]+/, `$1${region}`);
 }
 
 /** The name inside a secret's ARN, without the six characters Secrets Manager adds to it. */
