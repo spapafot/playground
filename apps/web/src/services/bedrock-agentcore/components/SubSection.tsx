@@ -8,20 +8,22 @@ interface SubSectionProps {
   header: string;
   isOptional?: boolean;
   description?: string;
+  startsOpen?: boolean;
   /** Keeps the part open over a wrong field. */
   hasError?: boolean;
   children: ReactNode;
 }
 
-/** A part of a section that can be collapsed on its own. It starts open. */
+/** A part of a section that can be collapsed on its own. */
 export function SubSection({
   header,
   isOptional = false,
   description,
+  startsOpen = true,
   hasError = false,
   children,
 }: SubSectionProps) {
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(startsOpen);
   return (
     <ExpandableSection
       headerText={isOptional ? <OptionalLabel>{header}</OptionalLabel> : header}

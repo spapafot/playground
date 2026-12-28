@@ -1,253 +1,121 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Multiselect from '@cloudscape-design/components/multiselect';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useMemo } from 'react';
+import Textarea from '@cloudscape-design/components/textarea';
 
-import { NameAndDescriptionFields } from '../components/NameAndDescriptionFields';
 import { OptionalLabel } from '../components/OptionalLabel';
-import { ServiceRoleField } from '../components/ServiceRoleField';
+import { SubSection } from '../components/SubSection';
 import { VpcFields } from '../components/VpcFields';
-import { AdditionalSettings } from './AdditionalSettings';
+import { AdvancedSection } from './AdvancedSection';
 import {
-  type CapacityFormErrors,
-  type CapacityFormValues,
+  type CapacitySectionProps,
   DESCRIPTION_CONSTRAINT,
-  MAX_VOLUMES,
   NAME_CONSTRAINT,
-  NEW_VOLUME,
-  type VolumeDraft,
-  withVolumeType,
 } from './capacity-form';
-import { OPERATING_SYSTEM_LABELS, VOLUME_TYPE_OPTIONS } from './capacity-format';
-import type { OperatingSystem, VolumeType } from './capacity-types';
-import { instanceTypeOptions, useInstanceTypes } from './instance-type-options';
-import { NumberField } from './NumberField';
+import { OPERATING_SYSTEM_LABELS } from './capacity-format';
+import type { OperatingSystem } from './capacity-types';
+import { InstanceTypesField } from './InstanceTypesField';
+import { ServiceAccessSection } from './ServiceAccessSection';
+import { StorageSection } from './StorageSection';
 
-interface CapacityProviderFormFieldsProps {
-  values: CapacityFormValues;
-  onChange: (changes: Partial<CapacityFormValues>) => void;
-  /** Shown once the form was submitted. */
-  errors: CapacityFormErrors | null;
+interface CapacityProviderFormFieldsProps extends CapacitySectionProps {
   defaultRoleName: string;
 }
 
-interface CapacityProviderFormSectionsProps extends CapacityProviderFormFieldsProps {
-  isAdditionalExpanded: boolean;
-  onAdditionalExpandedChange: (isExpanded: boolean) => void;
-}
+const OPERATING_SYSTEM_OPTIONS = Object.entries(OPERATING_SYSTEM_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
 
-function InstanceTypesField({ values, onChange, errors }: CapacityProviderFormFieldsProps) {
-  const { data, isPending, error } = useInstanceTypes();
-  const { instanceTypes, operatingSystem } = values;
-  const options = useMemo(
-    () => instanceTypeOptions(data ?? [], operatingSystem),
-    [data, operatingSystem],
-  );
-
+function CapacityProviderDetail({ values, onChange, errors }: CapacitySectionProps) {
+  const { operatingSystem } = values;
   return (
-    <FormField
-      label="Allowed instance types"
-      description="AgentCore launches only these types."
-      constraintText="Choose 1 to 30 types."
-      errorText={errors?.instanceTypes}
-    >
-      <Multiselect
-        ariaLabel="Allowed instance types"
-        filteringType="auto"
-        virtualScroll
-        // A duplicated type stays shown when it is not in the list, such as "m5.*"
-        selectedOptions={instanceTypes.map(
-          (type) => options.find(({ value }) => value === type) ?? { value: type, label: type },
-        )}
-        options={options}
-        statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
-        loadingText="Loading instance types"
-        errorText="The instance types could not be loaded."
-        empty="No instance types found"
-        placeholder="Choose instance types"
-        deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
-        onChange={({ detail }) =>
-          onChange({ instanceTypes: detail.selectedOptions.map(({ value }) => value ?? '') })
-        }
-      />
-    </FormField>
-  );
-}
-
-function VolumesEditor({ values, onChange, errors }: CapacityProviderFormFieldsProps) {
-  const { volumes } = values;
-
-  function update(index: number, changes: Partial<VolumeDraft>): void {
-    onChange({
-      volumes: volumes.map((volume, volumeIndex) =>
-        volumeIndex === index ? { ...volume, ...changes } : volume,
-      ),
-    });
-  }
-
-  return (
-    <FormField
-      label={<OptionalLabel>Persistent volumes</OptionalLabel>}
-      description="Amazon EBS volumes that agents mount by their name."
-      stretch
-    >
-      <AttributeEditor
-        items={volumes}
-        addButtonText="Add volume"
-        removeButtonText="Remove"
-        disableAddButton={volumes.length >= MAX_VOLUMES}
-        additionalInfo={`You can add up to ${MAX_VOLUMES - volumes.length} more volumes.`}
-        empty="No volumes."
-        definition={[
-          {
-            label: 'Name',
-            control: (volume, index) => (
-              <Input
-                value={volume.name}
-                placeholder="data"
-                onChange={({ detail }) => update(index, { name: detail.value })}
-              />
-            ),
-            errorText: (_volume, index) => errors?.volumeNames[index],
-          },
-          {
-            label: 'Size (GiB)',
-            control: (volume, index) => (
-              <Input
-                value={volume.size}
-                inputMode="numeric"
-                placeholder="20"
-                onChange={({ detail }) => update(index, { size: detail.value.trim() })}
-              />
-            ),
-            errorText: (_volume, index) => errors?.volumeSizes[index],
-          },
-          {
-            label: 'Volume type',
-            control: (volume, index) => (
-              <Select
-                selectedOption={{ value: volume.type, label: volume.type }}
-                options={VOLUME_TYPE_OPTIONS}
-                onChange={({ detail }) =>
-                  update(index, withVolumeType(volume, detail.selectedOption.value as VolumeType))
-                }
-              />
-            ),
-            warningText: ({ droppedNote }) => droppedNote,
-          },
-        ]}
-        onAddButtonClick={() => onChange({ volumes: [...volumes, NEW_VOLUME] })}
-        onRemoveButtonClick={({ detail }) =>
-          onChange({ volumes: volumes.filter((_volume, index) => index !== detail.itemIndex) })
-        }
-      />
-    </FormField>
-  );
-}
-
-/** Built without a capture: the containers of Create capacity provider. */
-export function CapacityProviderFormFields(props: CapacityProviderFormSectionsProps) {
-  const { values, onChange, errors, defaultRoleName } = props;
-  return (
-    <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Capacity provider details</Header>}>
-        <NameAndDescriptionFields
-          values={values}
-          onChange={onChange}
-          errors={errors}
-          nameConstraint={NAME_CONSTRAINT}
-          descriptionConstraint={DESCRIPTION_CONSTRAINT}
-        />
-      </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="The role that AgentCore assumes to launch, tag and stop the instances. The emulator checks only that AgentCore can assume it."
-          >
-            Permissions
-          </Header>
-        }
-      >
-        <ServiceRoleField
-          value={values.role}
-          onChange={(role) => onChange({ role })}
-          defaultRoleName={defaultRoleName}
-          errorText={errors?.role}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Instances</Header>}>
-        <SpaceBetween size="l">
-          <FormField label="Operating system">
-            <RadioGroup
-              ariaLabel="Operating system"
-              value={values.operatingSystem}
-              items={Object.entries(OPERATING_SYSTEM_LABELS).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-              onChange={({ detail }) =>
-                // An instance type runs only one of the two
-                onChange({
-                  operatingSystem: detail.value as OperatingSystem,
-                  instanceTypes: [],
-                })
+    <Container header={<Header variant="h2">Capacity provider detail</Header>}>
+      <SpaceBetween size="l">
+        <FormField
+          label="Name"
+          description="Enter a unique name for this capacity provider."
+          constraintText={NAME_CONSTRAINT}
+          errorText={errors?.name}
+        >
+          <Input value={values.name} onChange={({ detail }) => onChange({ name: detail.value })} />
+        </FormField>
+        <FormField
+          label="Operating system"
+          description="Choose the operating system of your EC2 instance. This determines which software and applications are compatible with your environment."
+        >
+          <Select
+            selectedOption={{
+              value: operatingSystem,
+              label: OPERATING_SYSTEM_LABELS[operatingSystem],
+            }}
+            options={OPERATING_SYSTEM_OPTIONS}
+            onChange={({ detail }) => {
+              const chosen = detail.selectedOption.value as OperatingSystem;
+              // An instance type runs only one of the two
+              if (chosen !== operatingSystem) {
+                onChange({ operatingSystem: chosen, instanceTypes: [] });
               }
-            />
-          </FormField>
-          <InstanceTypesField {...props} />
-          <NumberField
-            label="Idle instance timeout"
-            description="An instance without a busy agent stops after this time."
-            constraintText="In seconds, from 60 to 1,209,600. The default is 900."
-            value={values.idleInstanceTimeout}
-            errorText={errors?.idleInstanceTimeout}
-            onChange={(idleInstanceTimeout) => onChange({ idleInstanceTimeout })}
+            }}
           />
-          <NumberField
-            label="Maximum lifetime"
-            description="An instance stops after this time, also when it is in use."
-            constraintText="In seconds, from 60 to 1,209,600. The default is 28,800."
-            value={values.maxLifetime}
-            errorText={errors?.maxLifetime}
-            onChange={(maxLifetime) => onChange({ maxLifetime })}
-          />
-        </SpaceBetween>
-      </Container>
-      <Container header={<Header variant="h2">Network</Header>}>
+        </FormField>
+        <InstanceTypesField
+          operatingSystem={operatingSystem}
+          value={values.instanceTypes}
+          errorText={errors?.instanceTypes}
+          onChange={(instanceTypes) => onChange({ instanceTypes })}
+        />
+        <Header
+          variant="h3"
+          description="Configure network access and security for your EC2 instances."
+        >
+          Security
+        </Header>
         <VpcFields
           values={values.vpc}
           onChange={(vpc) => onChange({ vpc })}
           errors={errors?.vpc ?? null}
-          description="The VPC that the instances run in."
+          description="Choose a VPC to control network access and security for EC2 instances."
+          placeholder="Select a VPC"
         />
-      </Container>
-      <Container header={<Header variant="h2">Storage</Header>}>
-        <SpaceBetween size="l">
-          <NumberField
-            label="Free space on the root volume"
-            description="AgentCore adds the space of the operating system to it."
-            constraintText="In GiB, from 1 to 65,536. The default is 8."
-            value={values.rootVolumeFreeSpace}
-            errorText={errors?.rootVolumeFreeSpace}
-            onChange={(rootVolumeFreeSpace) => onChange({ rootVolumeFreeSpace })}
-          />
-          <VolumesEditor {...props} />
-        </SpaceBetween>
-      </Container>
-      <AdditionalSettings
-        values={values}
-        onChange={onChange}
-        errors={errors}
-        isExpanded={props.isAdditionalExpanded}
-        onExpandedChange={props.onAdditionalExpandedChange}
+        <SubSection header="Additional details" hasError={Boolean(errors?.description)}>
+          <FormField
+            label={<OptionalLabel>Description</OptionalLabel>}
+            constraintText={DESCRIPTION_CONSTRAINT}
+            errorText={errors?.description}
+          >
+            <Textarea
+              value={values.description}
+              placeholder="Enter description"
+              onChange={({ detail }) => onChange({ description: detail.value })}
+            />
+          </FormField>
+        </SubSection>
+      </SpaceBetween>
+    </Container>
+  );
+}
+
+/** The sections of Create capacity provider, in the order of the console. */
+export function CapacityProviderFormFields(props: CapacityProviderFormFieldsProps) {
+  const { values, onChange, errors } = props;
+  return (
+    <SpaceBetween size="l">
+      <CapacityProviderDetail {...props} />
+      <StorageSection
+        volumes={values.volumes}
+        errors={errors?.volumes}
+        onChange={(volumes) => onChange({ volumes })}
       />
+      <ServiceAccessSection {...props} />
+      <AdvancedSection values={values} onChange={onChange} errors={errors} />
+      <Alert type="info">
+        Once created, only the description for this capacity provider can be edited.
+      </Alert>
     </SpaceBetween>
   );
 }

@@ -4,6 +4,9 @@ import {
   type WithRole,
 } from '../components/service-role';
 import { validateVpc, type VpcErrors, type VpcValues, vpcValues } from '../components/vpc-values';
+import { suggestName } from '../components/suggested-names';
+import { durationOf } from '../components/durations';
+import { type DurationValue, durationToSeconds } from '../../../utils/duration';
 import type {
   CapacityProvider,
   CreateCapacityProviderInput,
@@ -21,10 +24,18 @@ const VOLUME_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const MAX_NAME_LENGTH = 48;
 const COPY_SUFFIX = '_copy';
-const MAX_INSTANCE_TYPES = 30;
+export const MAX_INSTANCE_TYPES = 30;
 const MAX_VOLUME_GIB = 65_536;
+const FREE_SPACE_RANGE: NumberRange = { minimum: 2, maximum: 65_000 };
 const MIN_LIFECYCLE_SECONDS = 60;
-const MAX_LIFECYCLE_SECONDS = 1_209_600;
+export const MAX_LIFECYCLE_SECONDS = 1_209_600;
+// What the console fills in for a new capacity provider
+const DEFAULT_INSTANCE_TYPE = 'c6a.large';
+const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
+const DEFAULT_MAX_LIFETIME_SECONDS = 28_800;
+const DEFAULT_VOLUME_GIB = '14';
+/** The least that gp3 takes, and what it gets when nothing is set. */
+const GP3_DEFAULTS = { iops: '3000', throughput: '125' };
 /** The volume types that take IOPS. The emulator takes 100 to 256,000 for every type. */
 const IOPS_RANGES: Partial<Record<VolumeType, NumberRange>> = {
   gp3: { minimum: 3000, maximum: 80_000 },
@@ -45,14 +56,19 @@ const DEFAULT_VOLUME_TYPE: VolumeType = 'gp3';
 
 export const MAX_VOLUMES = 5;
 export const MAX_DESCRIPTION_LENGTH = 4096;
-export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreCapacityRole';
+export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreCapacityProviderDefaultRole_';
+const NAME_PREFIX = 'capacity_provider_';
+const VOLUME_NAME_PREFIX = 'volume_';
 export const NAME_CONSTRAINT =
-  'Start with a letter. Use up to 48 letters, numbers and underscores (_).';
-export const DESCRIPTION_CONSTRAINT = 'Up to 4,096 characters.';
+  'Valid characters are letters, digits, and underscores. Must start with a letter. Maximum 48 characters.';
+export const DESCRIPTION_CONSTRAINT = 'Maximum 4,096 characters.';
+export const VOLUME_NAME_CONSTRAINT =
+  'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 48 characters.';
 export const SIZE_ERROR = 'Enter a whole number from 1 to 65,536.';
-const LIFECYCLE_ERROR = 'Enter a whole number from 60 to 1,209,600.';
+export const KMS_KEY_ERROR = 'Enter the ARN of a KMS key. An alias or a key ID is not enough.';
+export const SNAPSHOT_ERROR = 'Enter an ID such as snap-0123456789abcdef0.';
 const PREFERENCE_WITH_TARGET_ERROR =
-  'Choose Capacity Reservations only or the service default, or empty the reservation and the group.';
+  'Choose "Use reserved only", or empty the reservation and the group.';
 
 interface NumberRange {
   minimum: number;
@@ -94,12 +110,11 @@ export interface CapacityFormValues {
   operatingSystem: OperatingSystem;
   instanceTypes: string[];
   vpc: VpcValues;
-  /** In GiB. Empty: the default of the service, as for the two times. */
+  /** In GiB. Empty: the default of the service, as for the amounts of the two times. */
   rootVolumeFreeSpace: string;
   volumes: VolumeDraft[];
-  /** In seconds. */
-  idleInstanceTimeout: string;
-  maxLifetime: string;
+  idleInstanceTimeout: DurationValue;
+  maxLifetime: DurationValue;
   launch: LaunchDraft;
   rootVolume: VolumeSettingsDraft;
   /** Not shown as fields, but named in the form. */
@@ -112,6 +127,12 @@ export interface VolumeSettingsErrors {
   kmsKeyArn: string | null;
 }
 
+export interface VolumeErrors extends VolumeSettingsErrors {
+  name: string | null;
+  size: string | null;
+  snapshotId: string | null;
+}
+
 export interface CapacityFormErrors {
   name: string | null;
   description: string | null;
@@ -119,9 +140,8 @@ export interface CapacityFormErrors {
   instanceTypes: string | null;
   vpc: VpcErrors;
   rootVolumeFreeSpace: string | null;
-  /** One entry per row. */
-  volumeNames: (string | null)[];
-  volumeSizes: (string | null)[];
+  /** One entry per volume. */
+  volumes: VolumeErrors[];
   idleInstanceTimeout: string | null;
   maxLifetime: string | null;
   launch: Record<
@@ -133,8 +153,14 @@ export interface CapacityFormErrors {
     string | null
   >;
   rootVolume: VolumeSettingsErrors;
-  /** One entry per row. */
-  volumeSettings: (VolumeSettingsErrors & { snapshotId: string | null })[];
+}
+
+/** What each section of the form gets. */
+export interface CapacitySectionProps {
+  values: CapacityFormValues;
+  onChange: (changes: Partial<CapacityFormValues>) => void;
+  /** Shown once the form was submitted. */
+  errors: CapacityFormErrors | null;
 }
 
 const DEFAULT_VOLUME_SETTINGS: VolumeSettingsDraft = {
@@ -146,12 +172,16 @@ const DEFAULT_VOLUME_SETTINGS: VolumeSettingsDraft = {
   droppedNote: null,
 };
 
-export const NEW_VOLUME: VolumeDraft = {
-  ...DEFAULT_VOLUME_SETTINGS,
-  name: '',
-  size: '',
-  snapshotId: '',
-};
+/** What "Add volume" starts with. */
+export function newVolume(): VolumeDraft {
+  return {
+    ...DEFAULT_VOLUME_SETTINGS,
+    ...GP3_DEFAULTS,
+    name: suggestName(VOLUME_NAME_PREFIX),
+    size: DEFAULT_VOLUME_GIB,
+    snapshotId: '',
+  };
+}
 
 function copyName(name: string): string {
   return `${name.slice(0, MAX_NAME_LENGTH - COPY_SUFFIX.length)}${COPY_SUFFIX}`;
@@ -176,12 +206,12 @@ function toVolumeSettingsDraft(settings: VolumeSettings | null | undefined): Vol
   };
 }
 
-function toLaunchDraft(duplicated: CapacityProvider | undefined): LaunchDraft {
-  const reservation = duplicated?.capacityReservation;
+function toLaunchDraft(duplicated: CapacityProvider): LaunchDraft {
+  const reservation = duplicated.capacityReservation;
   return {
-    monitoring: duplicated?.monitoring ?? '',
-    keyPairName: duplicated?.keyPairName ?? '',
-    instanceProfileArn: duplicated?.instanceProfileArn ?? '',
+    monitoring: duplicated.monitoring ?? '',
+    keyPairName: duplicated.keyPairName ?? '',
+    instanceProfileArn: duplicated.instanceProfileArn ?? '',
     reservationPreference: reservation?.preference ?? '',
     reservationId: reservation?.id ?? '',
     reservationGroupArn: reservation?.resourceGroupArn ?? '',
@@ -191,9 +221,12 @@ function toLaunchDraft(duplicated: CapacityProvider | undefined): LaunchDraft {
 /** Another type. IOPS and throughput belong to the old one, so they go, and a note says so. */
 export function withVolumeType<T extends VolumeSettingsDraft>(settings: T, type: VolumeType): T {
   if (type === settings.type) return settings;
+  const { iops, throughput } = settings;
+  // The defaults of the old type were no choice of the user
+  const defaults = settings.type === 'gp3' ? GP3_DEFAULTS : { iops: '', throughput: '' };
   const dropped = [
-    ...(settings.iops ? [`${settings.iops} IOPS`] : []),
-    ...(settings.throughput ? [`${settings.throughput} MiB/s`] : []),
+    ...(iops && iops !== defaults.iops ? [`${iops} IOPS`] : []),
+    ...(throughput && throughput !== defaults.throughput ? [`${throughput} MiB/s`] : []),
   ].join(' and ');
   return {
     ...settings,
@@ -206,32 +239,78 @@ export function withVolumeType<T extends VolumeSettingsDraft>(settings: T, type:
   };
 }
 
-/** Empty, or filled with the settings of the capacity provider that is duplicated. */
-export function capacityFormValues(
-  defaultRoleName: string,
-  duplicated?: CapacityProvider,
-): CapacityFormValues {
-  const roleArn = duplicated?.operatorRoleArn;
+/** What the console fills in for a new capacity provider. */
+export function newCapacityFormValues(defaultRoleName: string): CapacityFormValues {
   return {
-    name: duplicated ? copyName(duplicated.name) : '',
-    description: duplicated?.description ?? '',
+    name: suggestName(NAME_PREFIX),
+    description: '',
+    role: { mode: 'new', roleName: defaultRoleName },
+    operatingSystem: 'LINUX_X86_64',
+    instanceTypes: [DEFAULT_INSTANCE_TYPE],
+    vpc: vpcValues(null),
+    rootVolumeFreeSpace: '',
+    volumes: [newVolume()],
+    idleInstanceTimeout: durationOf(DEFAULT_IDLE_TIMEOUT_SECONDS),
+    maxLifetime: durationOf(DEFAULT_MAX_LIFETIME_SECONDS),
+    launch: {
+      monitoring: '',
+      keyPairName: '',
+      instanceProfileArn: '',
+      reservationPreference: 'none',
+      reservationId: '',
+      reservationGroupArn: '',
+    },
+    rootVolume: DEFAULT_VOLUME_SETTINGS,
+    otherLaunchSettings: {},
+  };
+}
+
+/** The settings of the capacity provider that is duplicated. */
+export function duplicateFormValues(
+  defaultRoleName: string,
+  duplicated: CapacityProvider,
+): CapacityFormValues {
+  const { operatorRoleArn: roleArn, rootVolume } = duplicated;
+  return {
+    name: copyName(duplicated.name),
+    description: duplicated.description ?? '',
     role: roleArn ? { mode: 'existing', roleArn } : { mode: 'new', roleName: defaultRoleName },
-    operatingSystem: duplicated?.operatingSystem ?? 'LINUX_ARM64',
-    instanceTypes: duplicated?.instanceTypes ?? [],
-    vpc: vpcValues(duplicated ?? null),
-    rootVolumeFreeSpace: numberText(duplicated?.rootVolume?.freeSpaceGiB ?? null),
-    volumes: (duplicated?.volumes ?? []).map((volume) => ({
+    operatingSystem: duplicated.operatingSystem ?? 'LINUX_X86_64',
+    instanceTypes: duplicated.instanceTypes,
+    vpc: vpcValues(duplicated),
+    rootVolumeFreeSpace: numberText(rootVolume?.freeSpaceGiB ?? null),
+    volumes: duplicated.volumes.map((volume) => ({
       ...toVolumeSettingsDraft(volume),
       name: volume.name,
       size: numberText(volume.sizeGiB),
       snapshotId: volume.snapshotId ?? '',
     })),
-    idleInstanceTimeout: numberText(duplicated?.idleInstanceTimeoutSeconds ?? null),
-    maxLifetime: numberText(duplicated?.maxLifetimeSeconds ?? null),
+    idleInstanceTimeout: durationOf(duplicated.idleInstanceTimeoutSeconds),
+    maxLifetime: durationOf(duplicated.maxLifetimeSeconds),
     launch: toLaunchDraft(duplicated),
-    rootVolume: toVolumeSettingsDraft(duplicated?.rootVolume),
-    otherLaunchSettings: duplicated?.otherLaunchSettings ?? {},
+    rootVolume: toVolumeSettingsDraft(rootVolume),
+    otherLaunchSettings: duplicated.otherLaunchSettings,
   };
+}
+
+/** The type of a persistent volume. gp3 starts with its defaults, as a new volume does. */
+export function withPersistentVolumeType(volume: VolumeDraft, type: VolumeType): VolumeDraft {
+  if (type === volume.type) return volume;
+  return { ...withVolumeType(volume, type), ...(type === 'gp3' ? GP3_DEFAULTS : {}) };
+}
+
+export function hasNestedVirtualization({ otherLaunchSettings }: CapacityFormValues): boolean {
+  return otherLaunchSettings.cpuOptions?.nestedVirtualization === 'ENABLED';
+}
+
+/** "Enable nested virtualization" is the only CPU option that there is. */
+export function withNestedVirtualization(
+  settings: OtherLaunchSettings,
+  isEnabled: boolean,
+): OtherLaunchSettings {
+  const others = { ...settings };
+  delete others.cpuOptions;
+  return isEnabled ? { ...others, cpuOptions: { nestedVirtualization: 'ENABLED' } } : others;
 }
 
 function isWholeNumber(text: string, minimum: number, maximum: number): boolean {
@@ -239,9 +318,12 @@ function isWholeNumber(text: string, minimum: number, maximum: number): boolean 
   return Number(text) >= minimum && Number(text) <= maximum;
 }
 
-function lifecycleError(text: string): string | null {
-  if (!text) return null;
-  return isWholeNumber(text, MIN_LIFECYCLE_SECONDS, MAX_LIFECYCLE_SECONDS) ? null : LIFECYCLE_ERROR;
+function lifecycleError(value: DurationValue): string | null {
+  if (!value.amount) return null;
+  const seconds = durationToSeconds(value);
+  if (seconds === null) return 'Enter a whole number.';
+  if (seconds < MIN_LIFECYCLE_SECONDS) return 'Enter at least 1 minute.';
+  return seconds > MAX_LIFECYCLE_SECONDS ? 'Enter at most 14 days (336 hours).' : null;
 }
 
 function nameError(name: string): string | null {
@@ -249,18 +331,17 @@ function nameError(name: string): string | null {
   return NAME_PATTERN.test(name) ? null : NAME_CONSTRAINT;
 }
 
-function instanceTypesError({ length }: readonly string[]): string | null {
+export function instanceTypesError({ length }: readonly string[]): string | null {
   if (length === 0) return 'Choose at least one instance type.';
   return length > MAX_INSTANCE_TYPES ? `Choose up to ${MAX_INSTANCE_TYPES} instance types.` : null;
 }
 
-function volumeNameError({ name }: VolumeDraft, index: number, volumes: readonly VolumeDraft[]) {
+function volumeNameError(name: string, otherNames: readonly string[]): string | null {
   if (!name) return 'Enter a name.';
   if (!VOLUME_NAME_PATTERN.test(name)) {
     return 'Start with a letter. Use up to 48 letters, numbers, underscores (_) and hyphens (-).';
   }
-  const isRepeated = volumes.findIndex((volume) => volume.name === name) < index;
-  return isRepeated ? 'Names must be unique.' : null;
+  return otherNames.includes(name) ? 'Names must be unique.' : null;
 }
 
 const sizeError = (size: string) => (isWholeNumber(size, 1, MAX_VOLUME_GIB) ? null : SIZE_ERROR);
@@ -289,6 +370,16 @@ function iopsError({ type, iops }: VolumeSettingsDraft): string | null {
   return range ? rangeError(iops, range) : `Empty this field. ${type} volumes take no IOPS.`;
 }
 
+/** What the console says about the IOPS of a persistent volume. */
+export function volumeIopsConstraint(type: VolumeType): string {
+  const range = IOPS_RANGES[type];
+  if (!range) return iopsConstraint(type);
+  const [minimum, maximum] = [range.minimum, range.maximum].map((limit) =>
+    limit.toLocaleString('en-US'),
+  );
+  return `Value must be between ${minimum} - ${maximum}.`;
+}
+
 export const THROUGHPUT_CONSTRAINT = `In MiB/s, ${rangeText(THROUGHPUT_RANGE)}. Only for gp3.`;
 
 function throughputError({ type, throughput }: VolumeSettingsDraft): string | null {
@@ -306,11 +397,16 @@ function volumeSettingsErrors(settings: VolumeSettingsDraft): VolumeSettingsErro
   return {
     iops: iopsError(settings),
     throughput: throughputError(settings),
-    kmsKeyArn: patternError(
-      settings.kmsKeyArn,
-      KMS_KEY_ARN_PATTERN,
-      'Enter the ARN of a KMS key. An alias or a key ID is not enough.',
-    ),
+    kmsKeyArn: patternError(settings.kmsKeyArn, KMS_KEY_ARN_PATTERN, KMS_KEY_ERROR),
+  };
+}
+
+export function volumeErrors(volume: VolumeDraft, otherNames: readonly string[]): VolumeErrors {
+  return {
+    ...volumeSettingsErrors(volume),
+    name: volumeNameError(volume.name, otherNames),
+    size: sizeError(volume.size),
+    snapshotId: patternError(volume.snapshotId, SNAPSHOT_ID_PATTERN, SNAPSHOT_ERROR),
   };
 }
 
@@ -363,53 +459,33 @@ export function validateCapacityForm(values: CapacityFormValues): CapacityFormEr
     role: serviceRoleError(values.role),
     instanceTypes: instanceTypesError(values.instanceTypes),
     vpc: validateVpc(values.vpc),
-    rootVolumeFreeSpace: rootVolumeFreeSpace ? sizeError(rootVolumeFreeSpace) : null,
-    volumeNames: volumes.map(volumeNameError),
-    volumeSizes: volumes.map(({ size }) => sizeError(size)),
+    rootVolumeFreeSpace: rangeError(rootVolumeFreeSpace, FREE_SPACE_RANGE),
+    volumes: volumes.map((volume, index) =>
+      volumeErrors(
+        volume,
+        volumes.slice(0, index).map(({ name }) => name),
+      ),
+    ),
     idleInstanceTimeout: lifecycleError(values.idleInstanceTimeout),
     maxLifetime: lifecycleError(values.maxLifetime),
     launch: launchErrors(values.launch),
     rootVolume: volumeSettingsErrors(values.rootVolume),
-    volumeSettings: volumes.map((volume) => ({
-      ...volumeSettingsErrors(volume),
-      snapshotId: patternError(
-        volume.snapshotId,
-        SNAPSHOT_ID_PATTERN,
-        'Enter an ID such as snap-0123456789abcdef0.',
-      ),
-    })),
   };
 }
 
-function hasError(error: unknown): boolean {
+/** Whether a message is anywhere in these errors. */
+export function hasError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return Boolean(error);
   return Object.values(error).some(hasError);
 }
 
-export function hasCapacityFormErrors(errors: CapacityFormErrors): boolean {
-  return hasError(errors);
-}
-
-/** Whether an error is inside of "Additional settings", which can be closed. */
-export function hasAdditionalErrors(errors: CapacityFormErrors): boolean {
-  return [errors.launch, errors.rootVolume, errors.volumeSettings].some(hasError);
-}
-
-/** Whether "Additional settings" has anything else than the defaults of the service. */
-export function hasAdditionalSettings({
-  launch,
-  rootVolume,
-  volumes,
-}: CapacityFormValues): boolean {
-  const hasVolumeSettings = [rootVolume, ...volumes].some(
-    ({ iops, throughput, kmsKeyArn, encryption }) =>
-      iops || throughput || kmsKeyArn || encryption !== 'default',
-  );
+/** Whether a setting that the console has no field for is not the default of the service. */
+export function hasAdditionalSettings({ launch, rootVolume }: CapacityFormValues): boolean {
+  const { type, iops, throughput, kmsKeyArn, encryption } = rootVolume;
   return (
-    hasVolumeSettings ||
-    rootVolume.type !== DEFAULT_VOLUME_TYPE ||
-    Object.values(launch).some(Boolean) ||
-    volumes.some(({ snapshotId }) => snapshotId)
+    Boolean(launch.monitoring || iops || throughput || kmsKeyArn) ||
+    encryption !== 'default' ||
+    type !== DEFAULT_VOLUME_TYPE
   );
 }
 
@@ -461,7 +537,9 @@ function toRootVolumeInput({
 export function toCreateCapacityProviderInput(
   values: CapacityFormValues,
 ): WithRole<CreateCapacityProviderInput, 'operatorRoleArn'> {
-  const { description, idleInstanceTimeout, maxLifetime, otherLaunchSettings } = values;
+  const { description, otherLaunchSettings } = values;
+  const idleInstanceTimeoutSeconds = durationToSeconds(values.idleInstanceTimeout);
+  const maxLifetimeSeconds = durationToSeconds(values.maxLifetime);
   return {
     name: values.name,
     ...(description ? { description } : {}),
@@ -478,8 +556,8 @@ export function toCreateCapacityProviderInput(
       ...toVolumeSettingsInput(volume),
       ...(volume.snapshotId ? { snapshotId: volume.snapshotId } : {}),
     })),
-    ...(idleInstanceTimeout ? { idleInstanceTimeoutSeconds: Number(idleInstanceTimeout) } : {}),
-    ...(maxLifetime ? { maxLifetimeSeconds: Number(maxLifetime) } : {}),
+    ...(idleInstanceTimeoutSeconds === null ? {} : { idleInstanceTimeoutSeconds }),
+    ...(maxLifetimeSeconds === null ? {} : { maxLifetimeSeconds }),
     ...(Object.keys(otherLaunchSettings).length > 0 ? { otherLaunchSettings } : {}),
   };
 }
