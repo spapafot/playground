@@ -13,7 +13,7 @@ export interface FeatureResult {
 export interface SearchResults {
   /** Every match, best first; every service while nothing is typed. */
   services: ServiceDefinition[];
-  /** Every match, best first. The search box shows only the first ones. */
+  /** Every match, best first. */
   features: FeatureResult[];
 }
 
@@ -29,8 +29,16 @@ function collectLinks(items: ReadonlyArray<SideNavigationProps.Item>): Navigatio
   ]);
 }
 
+/** A link to the home page of another service leads to that service, not to a feature. */
+function isLinkToOtherService({ href }: NavigationLink, service: ServiceDefinition): boolean {
+  return serviceRegistry.some((other) => other.id !== service.id && other.homePath === href);
+}
+
 const FEATURES: readonly FeatureResult[] = serviceRegistry.flatMap((service) => {
-  const linksByHref = new Map(collectLinks(service.navItems).map((link) => [link.href, link]));
+  const links = collectLinks(service.navItems).filter(
+    (link) => !isLinkToOtherService(link, service),
+  );
+  const linksByHref = new Map(links.map((link) => [link.href, link]));
   return [...linksByHref.values()].map((link) => ({ ...link, service }));
 });
 
@@ -91,4 +99,65 @@ function searchFeatures(words: readonly string[]): FeatureResult[] {
 export function searchConsole(searchText: string): SearchResults {
   const words = searchText.toLowerCase().split(/\s+/).filter(Boolean);
   return { services: searchServices(words), features: searchFeatures(words) };
+}
+
+const MAX_TOP_FEATURES = 5;
+
+/** The first pages of a service's side navigation, without the one that the service opens on. */
+export function topFeatures(service: ServiceDefinition): FeatureResult[] {
+  return FEATURES.filter(
+    (feature) => feature.service.id === service.id && feature.href !== service.homePath,
+  ).slice(0, MAX_TOP_FEATURES);
+}
+
+export type SearchGroupId = 'services' | 'features';
+
+/** A result as the search panel lists it. */
+export interface SearchOption {
+  /**
+   * Several results can lead to one path (a service and its first page, or a page that two services
+   * link to), so the key also names the group and the service.
+   */
+  key: string;
+  path: string;
+  name: string;
+  description: string;
+  service: ServiceDefinition;
+}
+
+export interface SearchGroup {
+  id: SearchGroupId;
+  label: string;
+  /** Every match, best first. */
+  options: SearchOption[];
+}
+
+function toServiceOption(service: ServiceDefinition): SearchOption {
+  return {
+    key: `service:${service.id}`,
+    path: service.homePath,
+    name: service.documentTitleName,
+    description: service.description,
+    service,
+  };
+}
+
+function toFeatureOption({ text, href, service }: FeatureResult): SearchOption {
+  return {
+    key: `feature:${service.id}:${href}`,
+    path: href,
+    name: text,
+    description: `${service.documentTitleName} feature`,
+    service,
+  };
+}
+
+/** The results in the groups of the console; a group without a match is left out. */
+export function searchGroups(searchText: string): SearchGroup[] {
+  const { services, features } = searchConsole(searchText);
+  const groups: SearchGroup[] = [
+    { id: 'services', label: 'Services', options: services.map(toServiceOption) },
+    { id: 'features', label: 'Features', options: features.map(toFeatureOption) },
+  ];
+  return groups.filter(({ options }) => options.length > 0);
 }
