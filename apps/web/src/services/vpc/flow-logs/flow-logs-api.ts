@@ -2,6 +2,8 @@ import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 
 export type FlowLogTrafficType = 'ACCEPT' | 'REJECT' | 'ALL';
+/** Of the log files in S3. */
+export type FlowLogFileFormat = 'plain-text' | 'parquet';
 /** Seconds. */
 export type FlowLogInterval = 60 | 600;
 
@@ -36,6 +38,7 @@ export type FlowLogDestination =
   | {
       type: 's3';
       bucketArn: string;
+      fileFormat: FlowLogFileFormat;
       hiveCompatiblePartitions: boolean;
       perHourPartition: boolean;
     };

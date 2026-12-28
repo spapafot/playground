@@ -2,6 +2,7 @@ import {
   CreateFlowLogsCommand,
   type CreateFlowLogsCommandInput,
   DeleteFlowLogsCommand,
+  type DestinationFileFormat,
   type EC2Client,
   type FlowLog,
   type FlowLogsResourceType,
@@ -19,8 +20,9 @@ export const TRAFFIC_TYPES = ['ACCEPT', 'REJECT', 'ALL'] as const satisfies Traf
 /** Seconds; EC2 takes no others. */
 export const AGGREGATION_INTERVALS = [60, 600] as const;
 
-/** The emulator writes no files for a flow log in the other format, Parquet. */
-const FILE_FORMAT = 'plain-text';
+/** Of the log files in S3; EC2 takes no others. */
+export const FILE_FORMATS = ['plain-text', 'parquet'] as const satisfies DestinationFileFormat[];
+
 const HTTP_BAD_REQUEST = 400;
 const RESOURCE_TYPES: ReadonlyArray<readonly [idPrefix: string, type: FlowLogsResourceType]> = [
   ['vpc-', 'VPC'],
@@ -58,6 +60,7 @@ export type FlowLogDestination =
       type: 's3';
       /** The bucket's ARN, with a folder when there is one. */
       bucketArn: string;
+      fileFormat: (typeof FILE_FORMATS)[number];
       hiveCompatiblePartitions: boolean;
       perHourPartition: boolean;
     };
@@ -125,7 +128,7 @@ function toDestinationInput(
     LogDestinationType: 's3',
     LogDestination: destination.bucketArn,
     DestinationOptions: {
-      FileFormat: FILE_FORMAT,
+      FileFormat: destination.fileFormat,
       HiveCompatiblePartitions: destination.hiveCompatiblePartitions,
       PerHourPartition: destination.perHourPartition,
     },

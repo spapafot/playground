@@ -67,16 +67,17 @@ describe('toCreateFlowLogInput', () => {
     });
   });
 
-  it('should send the fields of a custom format in the chosen order', () => {
+  it('should send the file format and the fields of a custom format in the chosen order', () => {
     const custom = draft({
       destinationType: 's3',
       bucketArn: ' arn:aws:s3:::logs ',
+      fileFormat: 'parquet',
       isCustomFormat: true,
       fields: ['action', 'vpc-id'],
     });
 
     expect(toCreateFlowLogInput(custom, ['subnet-0a'], NAME_AND_TAGS)).toMatchObject({
-      destination: { type: 's3', bucketArn: 'arn:aws:s3:::logs' },
+      destination: { type: 's3', bucketArn: 'arn:aws:s3:::logs', fileFormat: 'parquet' },
       logFormat: '${action} ${vpc-id}',
     });
   });

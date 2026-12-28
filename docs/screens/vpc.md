@@ -430,7 +430,7 @@ From "Create flow log" in the Actions menu of a VPC or of one or more subnets or
   - "Maximum aggregation interval": "10 minutes" (default), "1 minute".
   - "Destination": "Send to CloudWatch Logs" (default), "Send to an Amazon S3 bucket". The console's Amazon Data Firehose destinations are left out: the emulator writes no records to them.
   - CloudWatch Logs: "Destination log group" (choose one or enter a new name) and the shared service role field for `vpc-flow-logs.amazonaws.com`, which can create the role.
-  - S3: "S3 bucket ARN" with an optional folder, "Hive-compatible S3 prefix", "Partition logs by hour". The console's "Log file format" (Text, Parquet) is left out: the log files are text. The emulator writes Parquet files only since release 1.0.1407. The API refuses a file format.
+  - S3: "S3 bucket ARN" with an optional folder, "Log file format" ("Text", the default, or "Parquet"), "Hive-compatible S3 prefix", "Partition logs by hour".
 - **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
 - **Tags - optional.** Button "Create flow log".
 - Several subnets or network interfaces get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.

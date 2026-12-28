@@ -3,6 +3,7 @@ import { DEFAULT_LOG_FIELDS, toLogFormat } from './flow-log-fields';
 import type {
   CreateFlowLogInput,
   FlowLogDestination,
+  FlowLogFileFormat,
   FlowLogInterval,
   FlowLogTrafficType,
 } from './flow-logs-api';
@@ -16,6 +17,7 @@ export interface FlowLogDraft {
   logGroupName: string;
   role: ServiceRoleChoice;
   bucketArn: string;
+  fileFormat: FlowLogFileFormat;
   hiveCompatiblePartitions: boolean;
   perHourPartition: boolean;
   isCustomFormat: boolean;
@@ -41,6 +43,7 @@ export function createFlowLogDraft(roleName: string): FlowLogDraft {
     logGroupName: '',
     role: { mode: 'new', roleName },
     bucketArn: '',
+    fileFormat: 'plain-text',
     hiveCompatiblePartitions: false,
     perHourPartition: false,
     isCustomFormat: false,
@@ -78,6 +81,7 @@ function toDestination(draft: FlowLogDraft): FlowLogDestination {
     return {
       type: 's3',
       bucketArn: draft.bucketArn.trim(),
+      fileFormat: draft.fileFormat,
       hiveCompatiblePartitions: draft.hiveCompatiblePartitions,
       perHourPartition: draft.perHourPartition,
     };

@@ -154,17 +154,20 @@ describe('POST /api/vpc/flow-logs', () => {
     expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
   });
 
-  it('should refuse a file format: the emulator writes no Parquet files', async () => {
+  it('should ask for Parquet files and refuse an unknown file format', async () => {
+    // Arrange
+    const create = (fileFormat: string) =>
+      call('/', 'POST', createInput({ destination: { ...S3_DESTINATION, fileFormat } }));
+
     // Act
-    const { status } = await call(
-      '/',
-      'POST',
-      createInput({ destination: { ...S3_DESTINATION, fileFormat: 'parquet' } }),
-    );
+    const parquet = await create('parquet');
+    const unknown = await create('orc');
 
     // Assert
-    expect(status).toBe(400);
-    expect(ec2Mock.commandCalls(CreateFlowLogsCommand)).toHaveLength(0);
+    expect([parquet.status, unknown.status]).toEqual([201, 400]);
+    const calls = ec2Mock.commandCalls(CreateFlowLogsCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args[0].input.DestinationOptions?.FileFormat).toBe('parquet');
   });
 
   it('should send the bucket and its options for an S3 destination without a role', async () => {

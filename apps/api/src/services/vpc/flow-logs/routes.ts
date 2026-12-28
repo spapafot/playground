@@ -15,6 +15,7 @@ import {
   AGGREGATION_INTERVALS,
   createFlowLogs,
   deleteFlowLog,
+  FILE_FORMATS,
   listFlowLogs,
   resourceTypeOf,
   TRAFFIC_TYPES,
@@ -50,12 +51,12 @@ const destinationSchema = z.discriminatedUnion('type', [
       .regex(/^[\w./#-]+$/, 'Log group names use letters, numbers and . _ - / #'),
     role: roleSchema,
   }),
-  // Strict: a file format is refused, not ignored
-  z.strictObject({
+  z.object({
     type: z.literal('s3'),
     bucketArn: z.string().regex(/^arn:aws:s3:::[a-z0-9.-]{3,63}(\/\S*)?$/, {
       error: 'Expected the ARN of an S3 bucket, with a folder or without',
     }),
+    fileFormat: z.enum(FILE_FORMATS).default('plain-text'),
     hiveCompatiblePartitions: z.boolean(),
     perHourPartition: z.boolean(),
   }),

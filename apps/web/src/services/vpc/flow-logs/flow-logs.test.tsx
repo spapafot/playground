@@ -222,7 +222,7 @@ describe('Create flow log', () => {
     ]);
   });
 
-  it('should create one flow log per subnet in an S3 bucket', async () => {
+  it('should create one flow log per subnet with Parquet files in an S3 bucket', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -236,7 +236,8 @@ describe('Create flow log', () => {
     await user.click(await screen.findByRole('radio', { name: 'Send to an Amazon S3 bucket' }));
     await user.click(await screen.findByRole('combobox', { name: /^S3 bucket ARN/ }));
     await user.click(await screen.findByRole('option', { name: 'arn:aws:s3:::traffic' }));
-    expect(screen.queryByRole('radio', { name: 'Parquet' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Text' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Parquet' }));
     await user.click(screen.getByRole('button', { name: 'Create flow log' }));
 
     // Assert
@@ -244,7 +245,7 @@ describe('Create flow log', () => {
     expect(getRequestBodies(fetchMock, 'POST', FLOW_LOGS_API)).toMatchObject([
       {
         resourceIds: [SUBNET_ID, 'subnet-0two'],
-        destination: { type: 's3', bucketArn: 'arn:aws:s3:::traffic' },
+        destination: { type: 's3', bucketArn: 'arn:aws:s3:::traffic', fileFormat: 'parquet' },
       },
     ]);
   });
