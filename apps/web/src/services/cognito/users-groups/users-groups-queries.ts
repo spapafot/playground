@@ -25,6 +25,7 @@ import type {
   UserAttributeChanges,
   UserAuthEventPage,
   UserDevice,
+  UserSession,
   UserFilter,
   UserImportJob,
 } from './users-groups-types';
@@ -56,6 +57,8 @@ export const usersGroupsKeys = {
     cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'groups'),
   userDevices: (poolId: string, userName: string) =>
     cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'devices'),
+  userSessions: (poolId: string, userName: string) =>
+    cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'sessions'),
   userAuthEvents: (poolId: string, userName: string) =>
     cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'auth-events'),
   groups: (poolId: string) => cognitoKeys.poolPart(poolId, 'groups'),
@@ -135,6 +138,27 @@ export function useForgetDevice(
   return useCognitoMutation(
     (deviceKey: string) => usersGroupsApi.forgetDevice(poolId, userName, deviceKey),
     () => [usersGroupsKeys.userDevices(poolId, userName)],
+  );
+}
+
+/** AdminListUserSessions fails unless the pool tracks sessions; only call it for such pools. */
+export function useUserSessions(
+  poolId: string,
+  userName: string,
+): UseQueryResult<UserSession[], ApiError> {
+  return useQuery<UserSession[], ApiError>({
+    queryKey: usersGroupsKeys.userSessions(poolId, userName),
+    queryFn: () => usersGroupsApi.listUserSessions(poolId, userName),
+  });
+}
+
+export function useRevokeUserSession(
+  poolId: string,
+  userName: string,
+): UseMutationResult<void, ApiError, string> {
+  return useCognitoMutation(
+    (sessionId: string) => usersGroupsApi.revokeUserSession(poolId, userName, sessionId),
+    () => [usersGroupsKeys.userSessions(poolId, userName)],
   );
 }
 

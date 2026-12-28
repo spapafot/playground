@@ -3,6 +3,7 @@ import { VERIFICATION_TYPES } from './message-templates-service.js';
 import {
   DEVICE_TRACKING_MODES,
   FIRST_AUTH_FACTORS,
+  MAX_SESSIONS_PER_USER,
   MFA_ENFORCEMENTS,
   RECOVERY_DELIVERY_METHODS,
 } from './sign-in-service.js';
@@ -170,6 +171,11 @@ const deviceTrackingSchema = z.object({
   challengeRequiredOnNewDevice: z.boolean().optional(),
 });
 
+const sessionTrackingSchema = z.object({
+  isEnabled: z.boolean().optional(),
+  maxSessionsPerUser: z.number().int().min(1).max(MAX_SESSIONS_PER_USER).optional(),
+});
+
 const accountRecoverySchema = z.discriminatedUnion('enabled', [
   z.object({ enabled: z.literal(false) }),
   z.object({ enabled: z.literal(true), deliveryMethod: z.enum(RECOVERY_DELIVERY_METHODS) }),
@@ -319,6 +325,7 @@ export const authenticationSchemas = {
   signInFactors: signInFactorsSchema,
   mfa: mfaSchema,
   deviceTracking: deviceTrackingSchema,
+  sessionTracking: sessionTrackingSchema,
   accountRecovery: accountRecoverySchema,
   acr: acrSchema,
   attributeVerification: attributeVerificationSchema,

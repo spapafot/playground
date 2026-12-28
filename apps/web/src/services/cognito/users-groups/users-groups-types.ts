@@ -32,6 +32,17 @@ export interface CognitoUser {
   attributes: UserAttribute[];
 }
 
+/** One active sign-in. Cognito lists them only while the user pool tracks sessions. */
+export interface UserSession {
+  sessionId: string;
+  /** SSO: the browser session of managed login. TOKEN: the tokens that an app client got. */
+  type: 'SSO' | 'TOKEN';
+  /** The emulator names none for an SSO session. */
+  clientId: string | null;
+  createdDate: string | null;
+  lastActiveDate: string | null;
+}
+
 export interface UserDevice {
   deviceKey: string;
   deviceName: string | null;

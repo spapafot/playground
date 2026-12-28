@@ -9,6 +9,12 @@ import type {
 
 export type UserVerification = 'preferred' | 'required';
 
+export interface SessionTracking {
+  isEnabled: boolean;
+  /** Token sessions only. A sign-in above the limit ends the least recently used one. */
+  maxSessionsPerUser: number;
+}
+
 export interface MfaConfigDetail {
   mfaConfiguration: MfaConfiguration;
   authenticatorAppsEnabled: boolean;

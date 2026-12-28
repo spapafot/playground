@@ -55,7 +55,7 @@ describe('SignInPage', () => {
     expect(recovery.getByText('Enabled')).toBeVisible();
     expect(recovery.getByText('Email if available, otherwise SMS')).toBeVisible();
     expect(within(container('ACR configuration')).getByText('urn:cognito:loa:4')).toBeVisible();
-    expect(screen.queryByText('Session tracking')).not.toBeInTheDocument();
+    expect(await within(container('Session tracking')).findByText('Disabled')).toBeVisible();
   });
 
   it('should show configured sign-in settings', async () => {
@@ -343,6 +343,73 @@ describe('EditDeviceTrackingPage', () => {
       await screen.findByText('Device tracking for user pool lc-cog-test-pool updated.'),
     ).toBeVisible();
     expect(savedBodies(fetchMock, 'device-tracking')).toEqual([{ mode: 'opt-in' }]);
+  });
+});
+
+describe('EditSessionTrackingPage', () => {
+  const trackingRoute = authenticationApiUrls.setting('session-tracking');
+  const tracking = (isEnabled: boolean, maxSessionsPerUser = 20) => ({
+    [trackingRoute]: { body: { sessionTracking: { isEnabled, maxSessionsPerUser } } },
+  });
+
+  it('should turn tracking on with a limit after checking it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('session-tracking') });
+    renderApp(editPagePath('sessionTracking'));
+    await user.click(await screen.findByRole('checkbox', { name: /Track the sessions of users/ }));
+    const limit = screen.getByRole('spinbutton', {
+      name: 'Maximum active token sessions per user',
+    });
+    await user.clear(limit);
+    await user.type(limit, '101');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Enter a whole number from 1 to 100.')).toBeVisible();
+    expect(savedBodies(fetchMock, 'session-tracking')).toEqual([]);
+
+    // Act
+    await user.clear(limit);
+    await user.type(limit, '5');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Session tracking for user pool lc-cog-test-pool updated.'),
+    ).toBeVisible();
+    expect(savedBodies(fetchMock, 'session-tracking')).toEqual([
+      { isEnabled: true, maxSessionsPerUser: 5 },
+    ]);
+  });
+
+  it('should send only that tracking is off when it is turned off', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...tracking(true, 5),
+      ...saveMock('session-tracking'),
+    });
+    renderApp(editPagePath('sessionTracking'));
+
+    await user.click(await screen.findByRole('checkbox', { name: /Track the sessions of users/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Session tracking for user pool lc-cog-test-pool updated.');
+    expect(savedBodies(fetchMock, 'session-tracking')).toEqual([{ isEnabled: false }]);
+  });
+
+  it('should not offer tracking on the Lite plan', async () => {
+    mockApi(poolMocks({ tier: 'LITE' }));
+
+    renderApp(editPagePath('sessionTracking'));
+
+    expect(
+      await screen.findByRole('checkbox', { name: /Track the sessions of users/ }),
+    ).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Feature plan' })).toBeVisible();
   });
 });
 

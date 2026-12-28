@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +9,7 @@ import {
   mockApi,
   renderApp,
 } from '../../../../test/test-utils';
+import { authenticationApiUrls } from '../../authentication/authentication-test-data';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import type { UserPoolDetail } from '../../cognito-types';
 import type { CognitoUser } from '../users-groups-types';
@@ -16,6 +17,7 @@ import {
   createTestAuthEvent,
   createTestDevice,
   createTestGroup,
+  createTestSession,
   createTestUser,
   TEST_SUB,
   usersGroupsApiUrls,
@@ -25,6 +27,11 @@ const USERS_PATH = `/cognito/user-pools/${TEST_POOL_ID}/user-management/users`;
 const DETAIL_PATH = `${USERS_PATH}/details/${TEST_SUB}`;
 const admins = createTestGroup();
 const readers = createTestGroup({ groupName: 'readers', description: null, precedence: null });
+
+const SESSION_TRACKING_URL = authenticationApiUrls.setting('session-tracking');
+const sessionTracking = (isEnabled: boolean) => ({
+  body: { sessionTracking: { isEnabled, maxSessionsPerUser: 20 } },
+});
 
 interface DetailMockOptions {
   user?: CognitoUser;
@@ -40,6 +47,7 @@ function mockDetailApi({ user = createTestUser(), pool, routes = {} }: DetailMoc
     [usersGroupsApiUrls.groups()]: { body: { groups: [admins, readers] } },
     [usersGroupsApiUrls.users()]: { body: { users: [user] } },
     [usersGroupsApiUrls.importJobs()]: { body: { importJobs: [] } },
+    [SESSION_TRACKING_URL]: sessionTracking(false),
     ...routes,
   });
 }
@@ -70,6 +78,7 @@ describe('UserDetailPage', () => {
       `/cognito/user-pools/${TEST_POOL_ID}/user-management/groups/details/admins`,
     );
     expect(screen.queryByRole('heading', { name: /Devices/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Sessions/ })).not.toBeInTheDocument();
   });
 
   describe('devices', () => {
@@ -149,6 +158,72 @@ describe('UserDetailPage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Forget' }));
 
       expect(await within(dialog).findByText('Not now.')).toBeVisible();
+    });
+  });
+
+  describe('sessions', () => {
+    it('should list the sessions of a pool that tracks them and revoke one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const token = createTestSession();
+      const sso = createTestSession({
+        sessionId: 'sso0123456789abcdefghijklmno',
+        type: 'SSO',
+        clientId: null,
+      });
+      let sessions = [token, sso];
+      mockDetailApi({
+        routes: {
+          [SESSION_TRACKING_URL]: sessionTracking(true),
+          [usersGroupsApiUrls.userSessions(TEST_SUB)]: () => ({ body: { sessions } }),
+          [`DELETE ${usersGroupsApiUrls.userSession(TEST_SUB, token.sessionId)}`]: () => {
+            sessions = [sso];
+            return { status: 204 };
+          },
+        },
+      });
+      await openDetail();
+      expect(await screen.findByRole('link', { name: '1example23456789' })).toHaveAttribute(
+        'href',
+        `/cognito/user-pools/${TEST_POOL_ID}/applications/app-clients/1example23456789`,
+      );
+      expect(screen.getByRole('cell', { name: 'SSO session' })).toBeVisible();
+
+      // Act
+      await user.click(screen.getByRole('radio', { name: `Select ${token.sessionId}` }));
+      await user.click(screen.getByRole('button', { name: 'Revoke' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Revoke session?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+
+      // Assert
+      expect(await screen.findByText(`Session ${token.sessionId} revoked.`)).toBeVisible();
+      await waitFor(() =>
+        expect(screen.queryByRole('cell', { name: 'Token session' })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('button', { name: 'Revoke' })).toBeDisabled();
+    });
+
+    it('should keep the dialog open when the session is already gone', async () => {
+      const user = userEvent.setup();
+      const session = createTestSession();
+      mockDetailApi({
+        routes: {
+          [SESSION_TRACKING_URL]: sessionTracking(true),
+          [usersGroupsApiUrls.userSessions(TEST_SUB)]: { body: { sessions: [session] } },
+          [`DELETE ${usersGroupsApiUrls.userSession(TEST_SUB, session.sessionId)}`]: {
+            status: 404,
+            body: errorBody('ResourceNotFoundException', 'Session not found.'),
+          },
+        },
+      });
+      await openDetail();
+
+      await user.click(await screen.findByRole('radio', { name: `Select ${session.sessionId}` }));
+      await user.click(screen.getByRole('button', { name: 'Revoke' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Revoke session?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+
+      expect(await within(dialog).findByText('Session not found.')).toBeVisible();
     });
   });
 
