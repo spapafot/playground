@@ -1,4 +1,6 @@
 import Box from '@cloudscape-design/components/box';
+import Container from '@cloudscape-design/components/container';
+import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
@@ -6,7 +8,7 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { useSubmitOnce } from '../components/use-submit-once';
-import { newWebAddressName, toWebAddress } from './web-address-rules';
+import { newWebAddressName, toWebAddress, WEB_ADDRESS_DOMAIN } from './web-address-rules';
 import { WebAddressNameField } from './WebAddressNameField';
 import { useCreateWebAddress } from './web-addresses-queries';
 
@@ -17,7 +19,7 @@ interface CreateWebAddressModalProps {
   onDismiss: () => void;
 }
 
-/** "Create web address" and "Create child web address" (built without a capture). */
+/** "Create web address", and "Create child web address" (built without a capture). */
 export function CreateWebAddressModal({
   parentName,
   onCreated,
@@ -57,9 +59,14 @@ export function CreateWebAddressModal({
     >
       <SpaceBetween size="m">
         <Box variant="p">
-          {parentName
-            ? `A child web address works like any other: you attach it to a distribution by itself, also when ${toWebAddress(parentName)} is attached to another one.`
-            : 'A web address is configured for HTTPS and needs no domain of your own. Attach it to a distribution after it is created.'}
+          {parentName ? (
+            `A child web address works like any other: you attach it to a distribution by itself, also when ${toWebAddress(parentName)} is attached to another one.`
+          ) : (
+            <>
+              Web addresses are subdomains of <strong>{WEB_ADDRESS_DOMAIN}</strong> that are
+              automatically configured for HTTPS traffic.
+            </>
+          )}
         </Box>
         <WebAddressNameField
           value={typedName}
@@ -67,6 +74,16 @@ export function CreateWebAddressModal({
           parentName={parentName}
           showError={isSubmitted}
         />
+        <Container header={<Header variant="h3">Next steps</Header>}>
+          <Box variant="p">
+            You will need to attach your web address to a resource after you create it. On AWS, a
+            web address with an unattached status for more than 24 hours costs $1 USD/month. The
+            emulator bills nothing.
+          </Box>
+          <Box variant="p">
+            HTTPS is configured the first time you attach the web address to a resource.
+          </Box>
+        </Container>
       </SpaceBetween>
     </FormModal>
   );

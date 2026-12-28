@@ -7,6 +7,7 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
 import {
+  CHILD_NAME_RULES,
   newWebAddressName,
   toWebAddress,
   WEB_ADDRESS_DOMAIN,
@@ -34,7 +35,6 @@ export function WebAddressNameField({
   const [wasChecked, setChecked] = useState(false);
   const check = useCheckWebAddress();
   const { name, error } = newWebAddressName(value, parentName);
-  const example = parentName ? 'blog' : 'mysite';
   const suffix = parentName ? toWebAddress(parentName) : WEB_ADDRESS_DOMAIN;
 
   function checkAvailability(): void {
@@ -61,18 +61,21 @@ export function WebAddressNameField({
     <SpaceBetween size="m">
       <FormField
         label="Web address name"
-        constraintText={WEB_ADDRESS_NAME_RULES}
+        description="Choose a unique name. You can check the availability of your web address name before you create it."
+        constraintText={parentName ? CHILD_NAME_RULES : WEB_ADDRESS_NAME_RULES}
         errorText={showError || wasChecked ? error : null}
         secondaryControl={
-          <Button loading={check.isPending} onClick={checkAvailability}>
-            Check availability
-          </Button>
+          <SpaceBetween direction="horizontal" size="s" alignItems="center">
+            <Box>.{suffix}</Box>
+            <Button variant="inline-link" loading={check.isPending} onClick={checkAvailability}>
+              Check availability
+            </Button>
+          </SpaceBetween>
         }
       >
         <Input
           value={value}
           ariaLabel="Web address name"
-          placeholder={example}
           autoComplete={false}
           onChange={({ detail }) => {
             onChange(detail.value);
@@ -80,9 +83,6 @@ export function WebAddressNameField({
           }}
         />
       </FormField>
-      <Box>
-        Web address: <strong>{`${value.trim() || example}.${suffix}`}</strong>
-      </Box>
       <div role="status">{renderAvailability()}</div>
     </SpaceBetween>
   );
