@@ -231,6 +231,10 @@ describeLive('AgentCore harnesses (live)', () => {
       const [request] = first.parts;
       const toolUseId = request?.type === 'TOOL_USE' ? request.toolUseId : '';
       const second = await ask({ toolResults: [{ toolUseId, text: 'Sunny' }] });
+      const stored = await readReady();
+      const tools = { add: [], remove: stored.tools.map(({ key }) => key) };
+      const model = { modelId: 'amazon.nova-pro-v1:0', maxTokens: 5 };
+      const overridden = await ask({ text: 'Hello', overrides: { model, tools } });
       const ended = await sendLive(`/harnesses/${harness.id}/sessions/${sessionId}`, 'DELETE');
 
       // Assert
@@ -239,6 +243,11 @@ describeLive('AgentCore harnesses (live)', () => {
         { type: 'TEXT', text: expect.stringContaining('No language model runs in this emulator') },
       ]);
       expect(second.parts[0]).toMatchObject({ text: expect.stringContaining('Sunny') });
+      expect(overridden).toMatchObject({
+        parts: [{ type: 'TEXT', text: 'No language model runs in' }],
+        stopReason: 'max_tokens',
+        outputTokens: 5,
+      });
       expect(ended.status).toBe(204);
     },
     TEST_TIMEOUT_MS,

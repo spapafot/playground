@@ -22,3 +22,60 @@
 .agentcore-playground-welcome__select {
   width: 250px;
 }
+
+.agentcore-chat-toolbar-field {
+  width: min(210px, 100%);
+}
+
+/* The readings of the last answer in one pill */
+.agentcore-chat-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--playground-color-background-page);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+}
+
+.agentcore-chat-metrics > span {
+  padding: 0 8px;
+}
+
+.agentcore-chat-metrics > span + span {
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+/* The results of several tools must not push the chat out of the pane */
+.agentcore-chat-form {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.agentcore-chat-model {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 4px;
+}
+
+.agentcore-chat-model__name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agentcore-chat-parameter {
+  display: grid;
+  grid-template-columns: 1fr minmax(100px, 40%);
+  gap: 12px;
+  align-items: start;
+  padding: 8px 0;
+}
+
+.agentcore-chat-parameter + .agentcore-chat-parameter {
+  border-top: 1px solid var(--playground-color-border);
+}

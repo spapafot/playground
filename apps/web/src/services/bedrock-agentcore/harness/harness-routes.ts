@@ -2,7 +2,6 @@ import { lazy } from 'react';
 
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { agentCorePaths } from '../agentcore-paths';
-import { agentCorePageRoute } from '../agentcore-route-helpers';
 import { harnessPaths } from './harness-paths';
 import { HarnessBreadcrumbs } from './HarnessBreadcrumbs';
 
@@ -20,6 +19,7 @@ const PlaygroundPage = lazy(async () => ({
 }));
 
 const AGENTS_CRUMB: Breadcrumb = { text: 'Agents', href: agentCorePaths.agents };
+const PLAYGROUND_TITLE = 'Playground';
 const CREATE_TITLE = 'Create harness';
 const EDIT_TITLE = 'Edit';
 
@@ -34,11 +34,12 @@ function harnessCrumb(params: RouteParams): Breadcrumb {
 
 /** The harness pages and the Playground, which tests harnesses. Static segments come first. */
 export const harnessRoutes: ServiceRoute[] = [
-  agentCorePageRoute({
+  {
     path: harnessPaths.playground,
     component: PlaygroundPage,
-    title: 'Playground',
-  }),
+    pageTitle: () => PLAYGROUND_TITLE,
+    breadcrumbs: () => [AGENTS_CRUMB, { text: PLAYGROUND_TITLE, href: harnessPaths.playground }],
+  },
   {
     path: harnessPaths.createHarness,
     component: CreateHarnessPage,

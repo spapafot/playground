@@ -12,6 +12,31 @@
   background: var(--playground-color-background-surface);
 }
 
+/* A page without a heading, with a row of controls above the panes */
+.pane-frame--with-toolbar {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 49px - 42px - 35px - 52px);
+}
+
+.pane-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.pane-toolbar__end {
+  margin-inline-start: auto;
+}
+
+.pane-frame__panes {
+  flex: 1;
+  min-height: 0;
+}
+
 .pane {
   display: flex;
   flex-direction: column;

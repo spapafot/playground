@@ -11,8 +11,8 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { HARNESS_SEARCH_PARAM, harnessPaths } from './harness-paths';
 import { useHarness, useHarnesses } from './harness-queries';
-import { HarnessChat } from './HarnessChat';
 import { HarnessNotFound } from './HarnessNotFound';
+import { HarnessPlayground } from './playground/HarnessPlayground';
 import './harness-chat.css';
 
 function Welcome() {
@@ -61,14 +61,14 @@ function Welcome() {
 function TestedHarness({ id }: { id: string }) {
   const { data: harness, error, refetch } = useHarness(id);
   if (isNotFound(error)) return <HarnessNotFound id={id} />;
-  if (harness) return <HarnessChat harness={harness} />;
+  if (harness) return <HarnessPlayground harness={harness} />;
   if (!error) return <LoadingState text="Loading harness" />;
   return (
     <ResourceErrorAlert error={error} resourceLabel="harness" onRetry={() => void refetch()} />
   );
 }
 
-/** The console's welcome. The chat with a harness is built without a capture. */
+/** The console's welcome, or the chat with the harness that the address names. */
 export function PlaygroundPage() {
   const [searchParams] = useSearchParams();
   const harnessId = searchParams.get(HARNESS_SEARCH_PARAM);

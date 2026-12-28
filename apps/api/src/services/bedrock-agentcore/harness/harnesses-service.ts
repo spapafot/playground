@@ -50,6 +50,14 @@ export interface HarnessModelDto {
   modelId: string;
 }
 
+/** Of a model of Amazon Bedrock; null and empty when the harness leaves them to the model. */
+export interface HarnessInferenceDto {
+  temperature: number | null;
+  topP: number | null;
+  maxTokens: number | null;
+  additionalParams: Record<string, unknown>;
+}
+
 export interface HarnessToolDto {
   /** Names the tool in an update: its type with the ID or the name that sets it apart. */
   key: string;
@@ -68,6 +76,7 @@ export interface HarnessDto extends HarnessSummaryDto {
   roleArn: string | null;
   /** Null when the harness has no model of its own; each request must then name one. */
   model: HarnessModelDto | null;
+  inference: HarnessInferenceDto;
   systemPrompt: string;
   tools: HarnessToolDto[];
   /** The names of the tools the agent may use; "*" for every tool. */
@@ -84,6 +93,8 @@ export interface HarnessDto extends HarnessSummaryDto {
   truncationStrategy: string | null;
   failureReason: string | null;
 }
+
+const FLOAT_DIGITS = 6;
 
 /** The tools that a form can add. */
 export const ADDABLE_TOOL_TYPES = [
@@ -174,6 +185,21 @@ function toModelDto(model: HarnessModelConfiguration | undefined): HarnessModelD
   return chosen ? { provider: chosen[0], modelId: chosen[1] ?? '' } : null;
 }
 
+/** The service keeps 32-bit numbers, so it answers 0.4 as 0.4000000059604645. */
+function toShortNumber(value: number | undefined): number | null {
+  return value === undefined ? null : Number(value.toPrecision(FLOAT_DIGITS));
+}
+
+function toInferenceDto(model: HarnessModelConfiguration | undefined): HarnessInferenceDto {
+  const { temperature, topP, maxTokens, additionalParams } = model?.bedrockModelConfig ?? {};
+  return {
+    temperature: toShortNumber(temperature),
+    topP: toShortNumber(topP),
+    maxTokens: maxTokens ?? null,
+    additionalParams: (additionalParams ?? {}) as Record<string, unknown>,
+  };
+}
+
 function toolArn({ config }: HarnessTool): string | undefined {
   return (
     config?.agentCoreBrowser?.browserArn ??
@@ -216,6 +242,7 @@ export function toHarnessDto(harness: Harness): HarnessDto {
     ...toHarnessSummaryDto(harness),
     roleArn: harness.executionRoleArn ?? null,
     model: toModelDto(harness.model),
+    inference: toInferenceDto(harness.model),
     systemPrompt: (harness.systemPrompt ?? []).map((block) => block.text ?? '').join('\n\n'),
     tools: (harness.tools ?? []).map(toToolDto),
     allowedTools: harness.allowedTools ?? [],
@@ -273,7 +300,7 @@ function toTools(context: AgentCoreContext, tools: HarnessToolInput[]): Promise<
 }
 
 /** A tool that was also added elsewhere meanwhile is not added twice. */
-async function withToolChanges(
+export async function withToolChanges(
   context: AgentCoreContext,
   current: HarnessTool[],
   { add, remove }: HarnessToolChanges,
@@ -317,12 +344,12 @@ function toEnvironment(
   };
 }
 
-function toSystemPrompt(text: string | undefined) {
+export function toSystemPrompt(text: string | undefined) {
   if (text === undefined) return undefined;
   return text ? [{ text }] : [];
 }
 
-async function readHarness(context: AgentCoreContext, id: string): Promise<Harness> {
+export async function readHarness(context: AgentCoreContext, id: string): Promise<Harness> {
   const { harness } = await context.control().send(new GetHarnessCommand({ harnessId: id }));
   if (!harness) throw new Error(`The service answered no harness for ${id}.`);
   return harness;

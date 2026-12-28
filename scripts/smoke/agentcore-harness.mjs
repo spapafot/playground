@@ -78,16 +78,35 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('button', { name: /Select a Harness/ }).click();
   await page.getByRole('option', { name: harnessName }).click();
   await page.getByRole('button', { name: 'Test Harness' }).click();
-  await page.getByRole('textbox', { name: 'Message' }).fill('What is the weather?');
-  await page.getByRole('button', { name: 'Send message' }).click();
+  const prompt = page.getByRole('textbox', { name: 'Write a prompt' });
+  await prompt.waitFor();
+  await screenshot('playground-first-view');
+  for (const section of ['Tools', 'Skills', 'Parameters', 'Invocation limits']) {
+    await page.getByRole('button', { name: section, exact: true }).click();
+  }
+  await screenshot('playground-configs');
+  await page.getByRole('textbox', { name: 'Timeout duration' }).fill('600');
+  await screenshot('playground-configs-limits');
+  await prompt.fill('What is the weather?');
+  await page.getByRole('button', { name: 'Send prompt' }).click();
   await expectText(/^Hook guard \(Before an invocation\): allowed/);
   await page.getByRole('textbox', { name: /^Result of code_interpreter/ }).fill('Sunny');
   await screenshot('playground-tool');
   await page.getByRole('button', { name: 'Send result' }).click();
   await expectText(/No language model runs in this emulator.*Sunny/);
   await screenshot('playground-answer');
-  await page.getByRole('button', { name: 'End session' }).click();
-  await expectText(/^Session .* ended\.$/);
+
+  log('Cut the answer in this chat only, then stop the session');
+  await page.getByRole('button', { name: 'Remove Code interpreter' }).click();
+  await page.getByRole('textbox', { name: 'Max tokens' }).fill('5');
+  await prompt.fill('And tomorrow?');
+  await prompt.press('Enter');
+  await expectText('No language model runs in');
+  await page.getByRole('button', { name: 'New session' }).click();
+  await page.getByRole('menuitem', { name: /^Stop current session/ }).waitFor();
+  await screenshot('playground-new-session');
+  await page.getByRole('menuitem', { name: /^Stop current session/ }).click();
+  await expectText(/^Session .* stopped\.$/);
 
   log('Delete it with its memory');
   await openPage(AGENTS_PATH);

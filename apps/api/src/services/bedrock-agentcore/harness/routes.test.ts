@@ -105,6 +105,9 @@ const HOOKS: [HarnessHook, object][] = [
   ],
 ];
 
+/** How the service answers 0.4. */
+const STORED_TOP_P = 0.4000000059604645;
+
 const HARNESS: Harness = {
   harnessId: HARNESS_ID,
   harnessName: 'support',
@@ -114,7 +117,7 @@ const HARNESS: Harness = {
   executionRoleArn: ROLE_ARN,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
-  model: { bedrockModelConfig: { modelId: MODEL_ID, temperature: 0.5 } },
+  model: { bedrockModelConfig: { modelId: MODEL_ID, temperature: 0.5, topP: STORED_TOP_P } },
   systemPrompt: [{ text: 'You help.' }],
   tools: [{ type: 'agentcore_browser', name: 'web' }, WEATHER_TOOL],
   skills: [],
@@ -168,6 +171,7 @@ describe('AgentCore harness routes', () => {
     expect(body?.harness).toMatchObject({
       name: 'support',
       model: { provider: 'BEDROCK', modelId: MODEL_ID },
+      inference: { temperature: 0.5, topP: 0.4, maxTokens: null, additionalParams: {} },
       systemPrompt: 'You help.',
       tools: [
         { key: 'agentcore_browser:', name: 'web', arn: null },
@@ -285,7 +289,13 @@ describe('AgentCore harness routes', () => {
 
       // Assert
       expect(updateInput()).toMatchObject({
-        model: { bedrockModelConfig: { modelId: 'amazon.nova-pro-v1:0', temperature: 0.5 } },
+        model: {
+          bedrockModelConfig: {
+            modelId: 'amazon.nova-pro-v1:0',
+            temperature: 0.5,
+            topP: STORED_TOP_P,
+          },
+        },
         memory: {
           optionalValue: {
             agentCoreMemoryConfiguration: { arn: nextMemory, actorId: 'bob', messagesCount: 5 },
@@ -427,7 +437,12 @@ describe('AgentCore harness routes', () => {
       yield { contentBlockDelta: { contentBlockIndex: 1, delta: { toolUse: { input: '{"a"' } } } };
       yield { contentBlockDelta: { contentBlockIndex: 1, delta: { toolUse: { input: ':1}' } } } };
       yield { messageStop: { stopReason: 'tool_use' } };
-      yield { metadata: { usage: { inputTokens: 3, outputTokens: 7 } } };
+      yield {
+        metadata: {
+          usage: { inputTokens: 3, outputTokens: 7, totalTokens: 10 },
+          metrics: { latencyMs: 12 },
+        },
+      };
     }
 
     function answerWith(stream: AsyncIterable<unknown>): void {
@@ -480,8 +495,67 @@ describe('AgentCore harness routes', () => {
           stopReason: 'tool_use',
           inputTokens: 3,
           outputTokens: 7,
+          totalTokens: 10,
+          latencyMs: 12,
         },
       });
+    });
+
+    it('should send what this request does in another way than the harness', async () => {
+      // Arrange
+      answerWith(events());
+
+      // Act
+      const { status } = await callRoute(routes, `${PAGE}/invocations`, 'POST', {
+        sessionId: SESSION_ID,
+        text: 'Weather?',
+        overrides: {
+          model: { modelId: 'amazon.nova-pro-v1:0', topP: 0.4, additionalParams: { top_k: 5 } },
+          systemPrompt: '',
+          tools: {
+            add: [{ type: 'agentcore_gateway', id: GATEWAY_ID }],
+            remove: ['agentcore_browser:'],
+          },
+          skills: [{ type: 'S3', uri: 's3://lc-skills/sum/' }],
+          maxIterations: 5,
+          timeoutSeconds: 60,
+        },
+      });
+
+      // Assert: the custom tool of the harness stays, with its schema
+      expect(status).toBe(200);
+      expect(dataMock.commandCalls(InvokeHarnessCommand)[0]?.args[0].input).toMatchObject({
+        model: {
+          bedrockModelConfig: {
+            modelId: 'amazon.nova-pro-v1:0',
+            topP: 0.4,
+            additionalParams: { top_k: 5 },
+          },
+        },
+        systemPrompt: [],
+        tools: [
+          WEATHER_TOOL,
+          {
+            type: 'agentcore_gateway',
+            name: GATEWAY_ID,
+            config: { agentCoreGateway: { gatewayArn: GATEWAY_ARN } },
+          },
+        ],
+        skills: [{ s3: { uri: 's3://lc-skills/sum/' } }],
+        maxIterations: 5,
+        timeoutSeconds: 60,
+      });
+    });
+
+    it.each([
+      { model: { modelId: MODEL_ID, temperature: 2.1 } },
+      { model: { modelId: MODEL_ID, topP: 1.1 } },
+      { timeoutSeconds: 86_401 },
+      { maxIterations: 0 },
+    ])('should refuse the setting %j', async (overrides) => {
+      const body = { sessionId: SESSION_ID, text: 'Hello', overrides };
+      const { status } = await callRoute(routes, `${PAGE}/invocations`, 'POST', body);
+      expect(status).toBe(400);
     });
 
     it('should answer what the hooks decided and which tool request one denied', async () => {

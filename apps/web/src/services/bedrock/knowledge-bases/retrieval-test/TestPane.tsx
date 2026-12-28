@@ -73,6 +73,7 @@ export function TestPane({
     <Pane
       title="Preview"
       isPlain
+      entryCount={exchanges.length}
       actions={
         <>
           <Button

@@ -23,6 +23,7 @@ import type {
   Harness,
   HarnessMemoryInput,
   HarnessMemoryType,
+  HarnessToolChanges,
   HarnessToolInput,
   UpdateHarnessInput,
 } from './harness-types';
@@ -131,7 +132,7 @@ export function harnessValuesFrom(harness: Harness): HarnessFormValues {
   };
 }
 
-function limitError(text: string): string | undefined {
+export function limitError(text: string): string | undefined {
   return POSITIVE_NUMBER_PATTERN.test(text) ? undefined : 'Enter a whole number of 1 or more.';
 }
 
@@ -216,6 +217,15 @@ export function toCreateInput(values: HarnessFormValues): WithRole<CreateHarness
   };
 }
 
+export function toolChanges(
+  opened: readonly string[],
+  current: readonly string[],
+): HarnessToolChanges | undefined {
+  const add = current.filter((key) => !opened.includes(key)).map(toTool);
+  const remove = opened.filter((key) => !current.includes(key));
+  return add.length + remove.length > 0 ? { add, remove } : undefined;
+}
+
 /** What the user changed since the form was opened. */
 export function harnessChanges(
   opened: Harness,
@@ -223,8 +233,7 @@ export function harnessChanges(
 ): WithOptionalRole<UpdateHarnessInput> {
   const openedValues = harnessValuesFrom(opened);
   const changed = changedFields(openedValues, values);
-  const add = values.toolKeys.filter((key) => !openedValues.toolKeys.includes(key)).map(toTool);
-  const remove = openedValues.toolKeys.filter((key) => !values.toolKeys.includes(key));
+  const tools = toolChanges(openedValues.toolKeys, values.toolKeys);
   // The ARN counts only with an existing memory, so another type alone decides the rest
   const { memory, network } = changedFields(
     { memory: toMemory(openedValues), network: toNetwork(openedValues.network) },
@@ -244,7 +253,7 @@ export function harnessChanges(
   return {
     ...(changed.modelId !== undefined ? { modelId: values.modelId.trim() } : {}),
     ...(changed.systemPrompt !== undefined ? { systemPrompt: values.systemPrompt } : {}),
-    ...(add.length + remove.length > 0 ? { tools: { add, remove } } : {}),
+    ...(tools ? { tools } : {}),
     ...(changed.skills ? { skills: values.skills.map(toSkill) } : {}),
     ...(changed.hooks ? { hooks: values.hooks.map(toHook) } : {}),
     ...(memory ? { memory } : {}),

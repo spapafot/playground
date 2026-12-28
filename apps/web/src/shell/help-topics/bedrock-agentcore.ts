@@ -4,6 +4,10 @@ export const help: ServiceHelp = {
   documentationUrl:
     'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html',
   topics: {
+    Model: `
+      The model of Amazon Bedrock that answers in this chat. Another choice here does not change the
+      harness.
+    `,
     Memory: `
       Lets an agent remember. Short-term memory keeps the events of a session. Long-term memory
       keeps what strategies extract from them, such as facts and preferences of the user.

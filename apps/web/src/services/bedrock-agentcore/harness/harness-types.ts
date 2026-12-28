@@ -65,9 +65,18 @@ export interface HarnessHook {
   target: HarnessHookTarget;
 }
 
+/** Of a model of Amazon Bedrock; null and empty when the harness leaves them to the model. */
+export interface HarnessInference {
+  temperature: number | null;
+  topP: number | null;
+  maxTokens: number | null;
+  additionalParams: Record<string, unknown>;
+}
+
 export interface Harness extends HarnessSummary, NetworkSettings {
   roleArn: string | null;
   model: { provider: HarnessModelProvider; modelId: string } | null;
+  inference: HarnessInference;
   systemPrompt: string;
   tools: HarnessTool[];
   /** The names of the tools the agent may use; "*" for every tool. */
@@ -86,6 +95,12 @@ export interface Harness extends HarnessSummary, NetworkSettings {
 export interface HarnessToolInput {
   type: string;
   id?: string;
+}
+
+export interface HarnessToolChanges {
+  add: HarnessToolInput[];
+  /** Keys of tools. */
+  remove: string[];
 }
 
 export type HarnessMemoryInput =
@@ -112,17 +127,36 @@ export interface CreateHarnessInput extends Omit<HarnessSettingsInput, 'maxToken
 
 /** Only what the user changed. */
 export interface UpdateHarnessInput extends Partial<HarnessSettingsInput> {
-  tools?: { add: HarnessToolInput[]; remove: string[] };
+  tools?: HarnessToolChanges;
   /** What the form was opened with. A save is refused when it changed since. */
   loaded?: Partial<Pick<Harness, 'model' | 'systemPrompt' | 'skills' | 'hooks' | 'memory'>> & {
     network?: NetworkSettings;
   };
 }
 
+/** What one request does in another way than the harness, which keeps its own settings. */
+export interface HarnessOverrides {
+  /** The whole model: a parameter that is left out is left to the model. */
+  model?: {
+    modelId: string;
+    temperature?: number;
+    topP?: number;
+    maxTokens?: number;
+    additionalParams?: Record<string, unknown>;
+  };
+  systemPrompt?: string;
+  tools?: HarnessToolChanges;
+  skills?: HarnessSkill[];
+  maxIterations?: number;
+  maxTokens?: number;
+  timeoutSeconds?: number;
+}
+
 export interface HarnessMessageInput {
   sessionId: string;
   text?: string;
   toolResults?: { toolUseId: string; text: string }[];
+  overrides?: HarnessOverrides;
 }
 
 export type HarnessAnswerPart =
@@ -137,4 +171,6 @@ export interface HarnessAnswer {
   stopReason: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  totalTokens: number | null;
+  latencyMs: number | null;
 }
