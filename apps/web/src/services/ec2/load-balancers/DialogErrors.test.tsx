@@ -37,6 +37,14 @@ const PAGES = {
   targetGroup: ec2Paths.targetGroup('web-tg'),
 };
 
+async function chooseCertificate(
+  user: UserEvent,
+  dialog: ReturnType<typeof within>,
+): Promise<void> {
+  await user.click(await dialog.findByRole('button', { name: /Certificate \(from ACM\)/ }));
+  await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
+}
+
 function classicListener(port: number) {
   return {
     protocol: 'HTTP',
@@ -82,7 +90,11 @@ function mockLoadBalancing(extraRoutes: Parameters<typeof mockApi>[0]) {
     [classic('old')]: {
       body: {
         loadBalancer: createClassicLoadBalancer({
-          listeners: [classicListener(80), classicListener(8080)],
+          listeners: [
+            classicListener(80),
+            classicListener(8080),
+            { ...classicListener(443), protocol: 'HTTPS', certificateArn: CERTIFICATE_ARN },
+          ],
           instanceIds: [],
         }),
       },
@@ -210,10 +222,7 @@ const REFUSED_CHANGES: RefusedChange[] = [
     route: `POST ${LISTENER_URL}/certificates`,
     header: 'Failed to add the certificate',
     open: (user) => [press(user, 'button', 'Add certificate')],
-    fill: async (user, dialog) => {
-      await user.click(await dialog.findByRole('button', { name: /Certificate \(from ACM\)/ }));
-      await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
-    },
+    fill: chooseCertificate,
   },
   {
     page: 'application',
@@ -250,6 +259,17 @@ const REFUSED_CHANGES: RefusedChange[] = [
     fill: async (_user, dialog) => {
       fireEvent.change(dialog.getByLabelText('Listener port'), { target: { value: '9090' } });
     },
+  },
+  {
+    page: 'classic',
+    dialogName: 'Change certificate',
+    route: `PUT ${classic('old', '/listeners/443/certificate')}`,
+    header: 'Failed to change the certificate',
+    open: (user) => [
+      press(user, 'radio', 'Select HTTPS:443'),
+      press(user, 'button', 'Change certificate'),
+    ],
+    fill: chooseCertificate,
   },
   {
     page: 'classic',

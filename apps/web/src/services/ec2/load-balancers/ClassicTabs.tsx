@@ -23,10 +23,16 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatValue, MISSING_VALUE, plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
+  emptyCertificateDraft,
   isCertificateRefused,
   refusedCertificateErrors,
+  toCertificateInput,
+  validateCertificate,
   withCertificateErrors,
+  type CertificateDraft,
+  type CertificateErrors,
 } from './certificate-draft';
+import { CertificateFields } from './CertificateFields';
 import {
   ClassicHealthCheckFields,
   DEFAULT_CLASSIC_HEALTH_CHECK,
@@ -43,9 +49,10 @@ import {
 } from './classic-listener-draft';
 import { ClassicListenerFields } from './ClassicListenerFields';
 import { hasMessages } from './listener-draft';
-import { DEFAULT_LISTENER_PORT } from './listener-protocols';
+import { DEFAULT_LISTENER_PORT, isSecureProtocol } from './listener-protocols';
 import { formatSwitch } from './load-balancer-format';
 import type {
+  CertificateInput,
   ClassicListener,
   ClassicListenerInput,
   ClassicLoadBalancerDetail,
@@ -144,6 +151,84 @@ function AddClassicListenerModal({
   );
 }
 
+/** The current certificate is a mistake here, not a change. */
+function anotherCertificateErrors(
+  draft: CertificateDraft,
+  currentArn: string | null,
+): CertificateErrors {
+  if (draft.source === 'acm' && draft.certificateArn && draft.certificateArn === currentArn) {
+    return { certificateArn: 'The listener has this certificate already. Choose another one.' };
+  }
+  return validateCertificate(draft);
+}
+
+function ChangeClassicCertificateModal({
+  loadBalancer,
+  listener,
+  onDismiss,
+}: ClassicTabProps & { listener: ClassicListener; onDismiss: () => void }) {
+  const { notify } = useNotifications();
+  const fields = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState(() => emptyCertificateDraft());
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const change = useLoadBalancingMutation((certificate: CertificateInput) =>
+    loadBalancersApi.changeClassicCertificate(loadBalancer.name, listener.port, certificate),
+  );
+  const errors = anotherCertificateErrors(draft, listener.certificateArn);
+
+  function submit(): void {
+    setHasSubmitted(true);
+    if (Object.values(errors).some(Boolean)) return;
+    change.mutate(toCertificateInput(draft), {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `Successfully changed the certificate of listener ${classicListenerLabel(listener)}.`,
+        });
+        onDismiss();
+      },
+      onError: (error) => {
+        if (isCertificateRefused(error) && fields.current) focusInvalidField(fields.current);
+      },
+    });
+  }
+
+  return (
+    <FormModal
+      header="Change certificate"
+      saving={change.isPending}
+      fieldsRef={fields}
+      error={
+        isCertificateRefused(change.error)
+          ? undefined
+          : dialogFailure(change.error, 'Failed to change the certificate')
+      }
+      onSave={submit}
+      onDismiss={onDismiss}
+    >
+      <SpaceBetween size="l">
+        <KeyValuePairs
+          items={[
+            { label: 'Listener', value: classicListenerLabel(listener) },
+            { label: 'Current certificate', value: formatValue(listener.certificateArn) },
+          ]}
+        />
+        <CertificateFields
+          idPrefix="classic-certificate"
+          description="The certificate that the load balancer shows to clients."
+          draft={draft}
+          errors={
+            hasSubmitted
+              ? { ...errors, ...refusedCertificateErrors(change.error, change.variables, draft) }
+              : {}
+          }
+          onChange={setDraft}
+        />
+      </SpaceBetween>
+    </FormModal>
+  );
+}
+
 function DeleteClassicListenerModal({
   loadBalancer,
   listener,
@@ -180,9 +265,12 @@ function DeleteClassicListenerModal({
 }
 
 function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
-  const [selected, setSelected] = useState<ClassicListener | undefined>();
+  const [selectedPort, setSelectedPort] = useState<number | undefined>();
   const [isAdding, setIsAdding] = useState(false);
+  const [isChangingCertificate, setIsChangingCertificate] = useState(false);
   const [deletingListener, setDeletingListener] = useState<ClassicListener | undefined>();
+  // As loaded now: a changed certificate shows up in the next dialog
+  const selected = loadBalancer.listeners.find((listener) => listener.port === selectedPort);
 
   return (
     <>
@@ -191,7 +279,7 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
         trackBy="port"
         selectionType="single"
         selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0])}
+        onSelectionChange={({ detail }) => setSelectedPort(detail.selectedItems[0]?.port)}
         ariaLabels={{
           selectionGroupLabel: 'Listeners selection',
           itemSelectionLabel: (_selection, listener) => `Select ${classicListenerLabel(listener)}`,
@@ -207,6 +295,13 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
                   onClick={() => setDeletingListener(selected)}
                 >
                   Delete
+                </Button>
+                <Button
+                  disabled={!selected || !isSecureProtocol(selected.protocol)}
+                  disabledReason="Select an HTTPS or SSL listener. The other ones have no certificate."
+                  onClick={() => setIsChangingCertificate(true)}
+                >
+                  Change certificate
                 </Button>
                 <Button onClick={() => setIsAdding(true)}>Add listener</Button>
               </SpaceBetween>
@@ -251,12 +346,19 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
       {isAdding && (
         <AddClassicListenerModal loadBalancer={loadBalancer} onDismiss={() => setIsAdding(false)} />
       )}
+      {isChangingCertificate && selected && (
+        <ChangeClassicCertificateModal
+          loadBalancer={loadBalancer}
+          listener={selected}
+          onDismiss={() => setIsChangingCertificate(false)}
+        />
+      )}
       {deletingListener && (
         <DeleteClassicListenerModal
           loadBalancer={loadBalancer}
           listener={deletingListener}
           onDismiss={() => setDeletingListener(undefined)}
-          onDeleted={() => setSelected(undefined)}
+          onDeleted={() => setSelectedPort(undefined)}
         />
       )}
     </>
