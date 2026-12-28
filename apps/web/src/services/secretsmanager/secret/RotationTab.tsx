@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
+import { InfoLink } from '../../../components/InfoLink';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
@@ -24,10 +25,6 @@ import type { SecretDetail } from '../secretsmanager-types';
 import { EditRotationModal } from './EditRotationModal';
 import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
 import { SecretModal } from './SecretModal';
-
-const NO_FUNCTION_REASON = 'No Lambda rotation function is set. Edit rotation to choose one.';
-// RotateSecret turns rotation back on, so rotating now would undo the user's choice silently
-const ROTATION_OFF_REASON = 'Automatic rotation is off. Turn it on in Edit rotation first.';
 
 function RotateImmediatelyModal({
   secretName,
@@ -71,24 +68,29 @@ function RotateImmediatelyModal({
   );
 }
 
-function rotateImmediatelyReason(secret: SecretDetail): string | undefined {
-  if (secret.owningService) return undefined;
-  if (!secret.rotation.lambdaArn) return NO_FUNCTION_REASON;
-  return secret.rotation.enabled ? undefined : ROTATION_OFF_REASON;
+/** A label with the explanation that the console has under it. */
+function DescribedLabel({ label, description }: { label: string; description: string }) {
+  return (
+    // One element: the label and its description would stand in one row
+    <div>
+      {label}
+      <Box variant="small" color="text-body-secondary" display="block">
+        {description}
+      </Box>
+    </div>
+  );
 }
 
 interface RotationTabProps {
   secret: SecretDetail;
   restrictions: SecretRestrictions;
-  onRefresh: () => void;
 }
 
-export function RotationTab({ secret, restrictions, onRefresh }: RotationTabProps) {
+export function RotationTab({ secret, restrictions }: RotationTabProps) {
   const [openModal, setOpenModal] = useState<'edit' | 'rotate' | null>(null);
   const { rotation } = secret;
   const editReason = ownedActionReason(restrictions);
-  // A managed secret rotates through its owning service, without a function of its own
-  const rotateReason = restrictions.deletionReason ?? rotateImmediatelyReason(secret);
+  const rotateReason = restrictions.deletionReason;
   const functionName = rotation.lambdaArn ? lambdaFunctionName(rotation.lambdaArn) : null;
 
   return (
@@ -96,20 +98,19 @@ export function RotationTab({ secret, restrictions, onRefresh }: RotationTabProp
       header={
         <Header
           variant="h2"
+          info={<InfoLink topic="Rotation configuration" />}
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                iconName="refresh"
-                ariaLabel="Refresh rotation configuration"
-                onClick={onRefresh}
-              />
-              <Button
-                disabled={rotateReason !== undefined}
-                disabledReason={rotateReason}
-                onClick={() => setOpenModal('rotate')}
-              >
-                Rotate secret immediately
-              </Button>
+              {/* RotateSecret turns rotation back on, so rotating would undo that it is off */}
+              {rotation.enabled && (
+                <Button
+                  disabled={rotateReason !== undefined}
+                  disabledReason={rotateReason}
+                  onClick={() => setOpenModal('rotate')}
+                >
+                  Rotate secret immediately
+                </Button>
+              )}
               <Button
                 disabled={editReason !== undefined}
                 disabledReason={editReason}
@@ -125,25 +126,36 @@ export function RotationTab({ secret, restrictions, onRefresh }: RotationTabProp
       }
     >
       <KeyValuePairs
-        columns={3}
         items={[
           {
             label: 'Rotation status',
             value: rotation.enabled ? (
               <StatusIndicator type="success">Enabled</StatusIndicator>
             ) : (
-              'Disabled'
+              <StatusIndicator type="stopped">Disabled</StatusIndicator>
             ),
           },
           { label: 'Rotation schedule', value: formatRotationSchedule(rotation) },
-          { label: 'Window duration', value: formatWindowDuration(rotation.duration) },
+          ...(rotation.duration
+            ? [{ label: 'Window duration', value: formatWindowDuration(rotation.duration) }]
+            : []),
           { label: 'Last rotated date (UTC)', value: formatUtcDateTime(rotation.lastRotatedDate) },
           {
-            label: 'Next rotation date (UTC)',
+            label: (
+              <DescribedLabel
+                label="Next rotation date (UTC)"
+                description="The next rotation is scheduled to occur on or before this date."
+              />
+            ),
             value: formatUtcDateTime(rotation.nextRotationDate),
           },
           {
-            label: 'Lambda rotation function',
+            label: (
+              <DescribedLabel
+                label="Lambda rotation function"
+                description="The Lambda function that has permissions to rotate this secret."
+              />
+            ),
             value: functionName ? (
               <RouterLink href={lambdaPaths.function(functionName)}>{functionName}</RouterLink>
             ) : (

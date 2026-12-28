@@ -5,9 +5,11 @@
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
 //
 // It stores a secret through the API and a rotation function (role, function, permission) with
-// the SDK, then drives the page: retrieve, hide and edit the value, edit the description, tags
-// and resource policy, configure rotation and watch AWSCURRENT move, choose days of the week and
-// the alternating users strategy, replicate to a Region and remove the replica, schedule the deletion and cancel it again. Everything it made is deleted.
+// the SDK, then drives the page: the details and the sample code, retrieve, hide and edit the
+// value, edit the description, tags and resource policy (which stays typed while another tab is
+// open), configure rotation and watch AWSCURRENT move, choose days of the week and the alternating
+// users strategy, replicate to a Region and remove the replica, schedule the deletion and cancel it
+// again. Everything it made is deleted.
 import { CloudWatchLogsClient, DeleteLogGroupCommand } from '@aws-sdk/client-cloudwatch-logs';
 import {
   CreateRoleCommand,
@@ -347,14 +349,33 @@ async function storeSecret() {
   });
 }
 
-async function checkSecretValue(page) {
-  log('Retrieve, hide and edit the secret value');
+/** The value next to a label of the page's key-value pairs. */
+function detailValue(page, label) {
+  return page.locator('dt').filter({ hasText: label }).locator('xpath=following-sibling::dd[1]');
+}
+
+async function checkOverview(page) {
+  log('Show the details and the sample code');
   await openPage(
     page,
     `${BASE_URL}${secretPath}`,
     page.getByRole('heading', { level: 2, name: 'Secret details' }),
   );
   await page.getByText('Stored by the smoke test').waitFor();
+  const secretType = await detailValue(page, 'Secret type').textContent();
+  if (secretType !== '-') problems.push(`The secret type reads "${secretType}"`);
+  const sourceCode = page.getByLabel('Source code', { exact: true });
+  await sourceCode.getByText(`get_secret_string("${secretName}")`, { exact: false }).waitFor();
+  await screenshot(page, 'overview');
+  await openTab(page, 'SDK Clients');
+  await sourceCode.getByText(`SecretId: "${secretName}"`, { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'Python 3' }).click();
+  await sourceCode.getByText(`SecretId="${secretName}"`, { exact: false }).waitFor();
+  await screenshot(page, 'sample-code-sdk');
+}
+
+async function checkSecretValue(page) {
+  log('Retrieve, hide and edit the secret value');
   await page.getByRole('button', { name: 'Retrieve secret value' }).click();
   const valueTable = page.getByRole('table', { name: 'Secret key/value pairs' });
   await valueTable.getByText('first-password').waitFor();
@@ -386,7 +407,7 @@ async function checkSecretValue(page) {
 async function checkDescriptionAndTags(page) {
   log('Edit the description and the tags');
   await openTab(page, 'Overview');
-  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('button', { name: 'Secret details actions' }).click();
   await page.getByRole('menuitem', { name: 'Edit description' }).click();
   const descriptionDialog = page.getByRole('dialog', { name: 'Edit description' });
   await descriptionDialog.getByRole('textbox', { name: 'Description' }).fill('Edited by smoke');
@@ -413,9 +434,20 @@ async function checkDescriptionAndTags(page) {
 async function checkResourcePolicy(page) {
   log('Save and delete a resource policy');
   await openTab(page, 'Overview');
-  await page.getByText('No resource policy is attached to this secret.').waitFor();
   await page.getByRole('button', { name: 'Edit permissions' }).click();
+  await setEditorText(page, '');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByText('Enter a policy. To go on without a policy, choose Cancel.').waitFor();
   await setEditorText(page, POLICY);
+  await openTab(page, 'Tags');
+  await page.getByRole('button', { name: 'Edit tags' }).waitFor();
+  await openTab(page, 'Overview');
+  await page.locator('.ace_editor').first().waitFor();
+  const keptText = await page
+    .locator('.ace_editor')
+    .first()
+    .evaluate((element) => element.env.editor.getValue());
+  if (keptText !== POLICY) problems.push(`The typed policy after a tab change: ${keptText}`);
   await chooseOption(page, page, /^Select a statement/, 'Statement 1');
   await chooseOption(page, page, /^Actions .*Choose actions/, /^DescribeSecret$/);
   await page.keyboard.press('Escape');
@@ -458,19 +490,33 @@ async function checkResourcePolicy(page) {
   const dialog = page.getByRole('dialog', { name: 'Delete resource policy' });
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Resource policy of secret ${secretName} deleted.`);
-  await page.getByText('No resource policy is attached to this secret.').waitFor();
+  await page
+    .getByRole('button', { name: 'Delete', exact: true })
+    .first()
+    .waitFor({ state: 'detached' });
 }
 
 async function checkRotation(page) {
   log('Configure rotation and wait for AWSCURRENT to move');
   const versionBefore = await currentVersionId();
   await openTab(page, 'Rotation');
+  await page.getByText('Disabled', { exact: true }).waitFor();
+  if (await page.getByRole('button', { name: 'Rotate secret immediately' }).count()) {
+    problems.push('"Rotate secret immediately" shows while rotation is off');
+  }
+  await screenshot(page, 'rotation-off');
   await page.getByRole('button', { name: 'Edit rotation' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit rotation' });
+  const dialog = page.getByRole('dialog', { name: 'Edit rotation configuration' });
+  const hours = dialog.getByRole('spinbutton', { name: 'Every N hours' });
+  await hours.waitFor();
+  if (await hours.inputValue()) problems.push('The dialog suggests a number of hours');
+  await screenshot(page, 'edit-rotation-off');
   await dialog.getByRole('checkbox', { name: 'Automatic rotation' }).check();
-  await dialog.getByRole('spinbutton', { name: 'Every N hours' }).fill('12');
-  await dialog.getByRole('checkbox', { name: /Rotate immediately/ }).check();
-  await chooseOption(page, dialog, /Choose a Lambda function/, functionName);
+  if (!(await dialog.getByRole('checkbox', { name: /Rotate immediately/ }).isChecked())) {
+    problems.push('"Rotate immediately" is not checked when rotation is turned on');
+  }
+  await hours.fill('12');
+  await chooseOption(page, dialog, /^Lambda rotation function/, functionName);
   await screenshot(page, 'edit-rotation');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expectFlash(page, `Rotation configuration of secret ${secretName} updated.`);
@@ -494,27 +540,28 @@ async function checkRotation(page) {
   await screenshot(page, 'versions-after-rotation');
 
   await openTab(page, 'Rotation');
-  await page.getByRole('button', { name: 'Refresh rotation configuration' }).click();
-  const lastRotated = page
-    .getByText('Last rotated date (UTC)')
-    .locator('xpath=ancestor::dt/following-sibling::dd[1]');
+  await page.getByRole('button', { name: 'Refresh secret details' }).click();
   await waitUntil(
     'the rotation date is shown',
-    async () => (await lastRotated.textContent()) !== '-',
+    async () => (await detailValue(page, 'Last rotated date (UTC)').textContent()) !== '-',
   );
+  await screenshot(page, 'rotation-on');
 }
 
 async function checkRotationStrategy(page) {
   log('Rotate on days of the week with alternating users');
   await page.getByRole('button', { name: 'Edit rotation' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit rotation' });
+  const dialog = page.getByRole('dialog', { name: 'Edit rotation configuration' });
   await dialog.getByRole('radio', { name: 'Single user' }).waitFor();
-  await chooseOption(page, dialog, / Time unit /, 'Weeks');
-  await dialog.getByRole('button', { name: / Days of the week/ }).click();
+  if (await dialog.getByRole('checkbox', { name: /Rotate immediately/ }).isChecked()) {
+    problems.push('"Rotate immediately" is checked for a secret that rotates already');
+  }
+  await chooseOption(page, dialog, /^Time unit /, 'Weeks');
+  await dialog.getByRole('button', { name: /^Days of the week/ }).click();
   await page.getByRole('option', { name: 'Monday' }).click();
   await page.getByRole('option', { name: 'Saturday' }).click();
   await page.keyboard.press('Escape');
-  await chooseOption(page, dialog, / Start time /, '18:00');
+  await chooseOption(page, dialog, /^Start time /, '18:00');
   await dialog.getByRole('radio', { name: 'Alternating users' }).check();
   await chooseOption(page, dialog, /^Secret that performs rotation/, adminSecretName);
   await dialog.getByText(/^Saving adds the key masterarn/).waitFor();
@@ -530,7 +577,7 @@ async function checkRotationStrategy(page) {
 
   await page.getByRole('button', { name: 'Edit rotation' }).click();
   await dialog.getByRole('radio', { name: 'Alternating users' }).waitFor();
-  await dialog.getByRole('button', { name: / Time unit Weeks/ }).waitFor();
+  await dialog.getByRole('button', { name: /^Time unit Weeks/ }).waitFor();
   await screenshot(page, 'edit-rotation-weeks');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 }
@@ -562,7 +609,7 @@ async function checkReplication(page) {
 async function checkDeletion(page) {
   log('Schedule the deletion, then cancel it');
   await openTab(page, 'Overview');
-  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('button', { name: 'Secret details actions' }).click();
   await page.getByRole('menuitem', { name: 'Delete secret' }).click();
   const dialog = page.getByRole('dialog', { name: 'Schedule secret deletion' });
   await dialog.getByRole('spinbutton', { name: 'Waiting period (in days)' }).fill('7');
@@ -587,7 +634,9 @@ async function checkDeletion(page) {
   await page.getByText('It was marked for deletion on', { exact: false }).waitFor({
     state: 'detached',
   });
-  await page.getByText('No resource policy is attached to this secret.').waitFor();
+  await page
+    .getByText("The resource policy can't be read while the secret is scheduled for deletion.")
+    .waitFor({ state: 'detached' });
   if ((await retrieve.getAttribute('aria-disabled')) === 'true') {
     problems.push('"Retrieve secret value" stayed disabled after the deletion was canceled');
   }
@@ -623,6 +672,7 @@ async function main() {
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await warmUp(page);
+    await checkOverview(page);
     await checkSecretValue(page);
     await checkDescriptionAndTags(page);
     await checkResourcePolicy(page);

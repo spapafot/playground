@@ -1,15 +1,17 @@
 import ButtonDropdown, {
   type ButtonDropdownProps,
 } from '@cloudscape-design/components/button-dropdown';
+import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs, {
   type KeyValuePairsProps,
 } from '@cloudscape-design/components/key-value-pairs';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
-import { DEFAULT_REGION, EMPTY_VALUE } from '../../../config';
+import { EMPTY_VALUE } from '../../../config';
 import { formatEncryptionKey, formatOwningService } from '../secretsmanager-format';
 import { useEncryptionKeys } from '../secretsmanager-queries';
 import type { SecretDetail } from '../secretsmanager-types';
@@ -18,17 +20,21 @@ import { EditEncryptionKeyModal } from './EditEncryptionKeyModal';
 import { ScheduleDeletionModal } from './ScheduleDeletionModal';
 import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
 
+const DETAIL_COLUMNS = 2;
+
 type DetailsAction = 'edit-description' | 'edit-encryption-key' | 'delete-secret';
 
 interface SecretDetailsContainerProps {
   secret: SecretDetail;
   restrictions: SecretRestrictions;
+  onRefresh: () => void;
   onSchedulingDeletionChange: (isScheduling: boolean) => void;
 }
 
 export function SecretDetailsContainer({
   secret,
   restrictions,
+  onRefresh,
   onSchedulingDeletionChange,
 }: SecretDetailsContainerProps) {
   const keys = useEncryptionKeys();
@@ -40,16 +46,31 @@ export function SecretDetailsContainer({
     { id: 'delete-secret', text: 'Delete secret' },
   ].map((item) => ({ ...item, disabled: reason !== undefined, disabledReason: reason }));
 
+  const encryptionKey = formatEncryptionKey(secret.kmsKeyId, keys.data);
   const details: KeyValuePairsProps.Item[] = [
-    { label: 'Encryption key', value: formatEncryptionKey(secret.kmsKeyId, keys.data) },
-    { label: 'Secret name', value: secret.name },
-    { label: 'Secret ARN', value: <CopyableValue label="Secret ARN" value={secret.arn} /> },
-    { label: 'Secret description', value: secret.description || EMPTY_VALUE },
-    ...(secret.owningService
-      ? [{ label: 'Owning service', value: formatOwningService(secret.owningService) }]
-      : []),
-    // The emulator names a primary Region only once the secret has replicas; it is always its own
-    { label: 'Primary Region', value: secret.primaryRegion ?? DEFAULT_REGION },
+    {
+      type: 'group',
+      items: [
+        {
+          label: 'Encryption key',
+          value: <CopyableValue label="Encryption key" value={encryptionKey} />,
+        },
+        { label: 'Secret name', value: <CopyableValue label="Secret name" value={secret.name} /> },
+        { label: 'Secret ARN', value: <CopyableValue label="Secret ARN" value={secret.arn} /> },
+      ],
+    },
+    {
+      type: 'group',
+      items: [
+        { label: 'Secret description', value: secret.description || EMPTY_VALUE },
+        { label: 'Secret type', value: secret.type || EMPTY_VALUE },
+        ...(secret.owningService
+          ? [{ label: 'Owning service', value: formatOwningService(secret.owningService) }]
+          : []),
+        // Secrets Manager names the primary Region only once the secret has replicas
+        ...(secret.primaryRegion ? [{ label: 'Primary Region', value: secret.primaryRegion }] : []),
+      ],
+    },
   ];
 
   const close = () => setOpenAction(null);
@@ -60,19 +81,23 @@ export function SecretDetailsContainer({
         <Header
           variant="h2"
           actions={
-            <ButtonDropdown
-              items={actionItems}
-              onItemClick={({ detail }) => setOpenAction(detail.id as DetailsAction)}
-            >
-              Actions
-            </ButtonDropdown>
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button iconName="refresh" ariaLabel="Refresh secret details" onClick={onRefresh} />
+              <ButtonDropdown
+                ariaLabel="Secret details actions"
+                items={actionItems}
+                onItemClick={({ detail }) => setOpenAction(detail.id as DetailsAction)}
+              >
+                Actions
+              </ButtonDropdown>
+            </SpaceBetween>
           }
         >
           Secret details
         </Header>
       }
     >
-      <KeyValuePairs columns={3} items={details} />
+      <KeyValuePairs columns={DETAIL_COLUMNS} items={details} />
       {openAction === 'edit-description' && (
         <EditDescriptionModal secret={secret} onDismiss={close} />
       )}

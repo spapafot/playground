@@ -54,8 +54,6 @@ interface ResourcePermissionsContainerProps {
   /** Removes the policy; the secret page confirms first. Hidden without a policy. */
   onRemove: () => void;
   removeLabel?: string;
-  /** Shown in place of the policy when there is none. */
-  emptyText?: string;
   disabled?: boolean;
   /** Replaces the policy view, for example while the policy loads. */
   children?: React.ReactNode;
@@ -80,7 +78,6 @@ export function ResourcePermissionsContainer({
   onSave,
   onRemove,
   removeLabel = 'Remove',
-  emptyText,
   disabled = false,
   children,
 }: ResourcePermissionsContainerProps) {
@@ -115,6 +112,13 @@ export function ResourcePermissionsContainer({
     if (draft && selectedIndex !== null && isIncomplete(draft)) {
       const label = statementLabel(readStatements(text)?.[selectedIndex], selectedIndex);
       refuseStatements([`${label}: complete or remove the rows with an error.`]);
+      return;
+    }
+    if (text.trim() === '') {
+      const advice = policy
+        ? `To take the policy off the secret, choose Cancel and then ${removeLabel}.`
+        : 'To go on without a policy, choose Cancel.';
+      refuseStatements([`Enter a policy. ${advice}`]);
       return;
     }
     // The alert shows the policy that is stored now, so a second save may replace it
@@ -263,10 +267,8 @@ export function ResourcePermissionsContainer({
   return (
     <Container header={header}>
       {children ??
-        (policy ? (
+        (policy && (
           <JsonBlock text={formatJsonForDisplay(policy)} label="Resource policy" showCopyButton />
-        ) : (
-          emptyText && <Box color="text-body-secondary">{emptyText}</Box>
         ))}
     </Container>
   );

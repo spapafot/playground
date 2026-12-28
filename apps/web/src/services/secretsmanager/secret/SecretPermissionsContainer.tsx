@@ -1,6 +1,6 @@
 import Box from '@cloudscape-design/components/box';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import { type ReactNode, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useState } from 'react';
 
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
@@ -57,17 +57,21 @@ interface SecretPermissionsContainerProps {
   restrictions: SecretRestrictions;
   /** False while a deletion is being scheduled: the emulator refuses the policy of a marked secret. */
   canReadPolicy: boolean;
+  /** The open editor, or null. The page holds it, so that another tab does not drop what is typed. */
+  edit: PolicyEdit | null;
+  onEditChange: Dispatch<SetStateAction<PolicyEdit | null>>;
 }
 
 export function SecretPermissionsContainer({
   secret,
   restrictions,
   canReadPolicy,
+  edit,
+  onEditChange,
 }: SecretPermissionsContainerProps) {
   const { notify } = useNotifications();
   const isMarked = restrictions.deletionReason !== undefined;
   const policy = useSecretPolicyWhile(secret.name, canReadPolicy && !isMarked);
-  const [edit, setEdit] = useState<PolicyEdit | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const putPolicy = useSecretsManagerMutation(
     (input: PolicyInput) => secretsManagerApi.putPolicy(secret.name, input),
@@ -105,11 +109,10 @@ export function SecretPermissionsContainer({
         policy={policy.data ?? null}
         secretName={secret.name}
         edit={edit}
-        onEditChange={setEdit}
+        onEditChange={onEditChange}
         onSave={savePolicy}
         onRemove={() => setIsDeleting(true)}
         removeLabel="Delete"
-        emptyText="No resource policy is attached to this secret."
         disabled={isMarked}
       >
         {placeholder}

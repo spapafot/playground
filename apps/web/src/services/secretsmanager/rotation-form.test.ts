@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   defaultRotationDraft,
+  describeRotation,
   draftFromRotation,
   formatRotationDraftSchedule,
   toRotationChanges,
@@ -40,6 +41,29 @@ describe('rotation form', () => {
     // Assert
     expect(defaultRotationDraft()).toMatchObject({ timeUnit: 'hours', every: '23' });
     expect(errors).toEqual({ lambdaArn: 'Choose a Lambda rotation function.' });
+  });
+
+  it('should start without a schedule for a secret that has none, and ask for one', () => {
+    // Arrange
+    const opened = draftFromRotation(rotation({ enabled: false }));
+
+    // Act
+    const errors = validateRotationEdit(opened, { ...opened, enabled: true });
+
+    // Assert
+    expect(opened).toMatchObject({ timeUnit: 'hours', every: '', rotateImmediately: true });
+    expect(errors).toEqual({ every: 'Enter a whole number.' });
+    expect(describeRotation(opened)['Rotation schedule']).toBe('');
+  });
+
+  it.each(['3', '3h'])('should read the window duration "%s" as 3 hours', (windowHours) => {
+    // Arrange
+    const draft = { ...defaultRotationDraft(), enabled: true, windowHours };
+
+    // Assert
+    expect(validateRotationDraft(draft).windowHours).toBeUndefined();
+    expect(toRotationInput(draft).rules?.duration).toBe('3h');
+    expect(formatRotationDraftSchedule(draft)).toBe('rate(23 hours), window 3 hours');
   });
 
   it('should ask for a whole number of time units', () => {
@@ -121,7 +145,7 @@ describe('rotation form', () => {
     });
     expect(
       draftFromRotation(rotation({ scheduleExpression: 'rate(6 hours)', duration: '3h' })),
-    ).toMatchObject({ mode: 'builder', timeUnit: 'hours', every: '6', windowHours: '3' });
+    ).toMatchObject({ mode: 'builder', timeUnit: 'hours', every: '6', windowHours: '3h' });
     expect(
       draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON *)' })),
     ).toMatchObject({ mode: 'builder', timeUnit: 'weeks', weekdays: ['MON'], startHour: '8' });

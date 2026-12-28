@@ -3,8 +3,8 @@ import FormField from '@cloudscape-design/components/form-field';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import type { ReactNode } from 'react';
 
-import { InfoLink } from '../../../components/InfoLink';
 import type { RotationDraft, RotationStrategy } from '../rotation-form';
 import { secretNameFromArn } from '../secretsmanager-format';
 import { useSecrets } from '../secretsmanager-queries';
@@ -15,6 +15,7 @@ interface RotationStrategyFieldProps {
   secretArn?: string;
   /** What the save does to the value of the secret. */
   note?: string;
+  info: ReactNode;
   disabled: boolean;
   errorText?: string;
   onChange: (changes: Partial<RotationDraft>) => void;
@@ -24,6 +25,7 @@ export function RotationStrategyField({
   draft,
   secretArn,
   note,
+  info,
   disabled,
   errorText,
   onChange,
@@ -32,7 +34,7 @@ export function RotationStrategyField({
     <SpaceBetween size="m">
       <FormField
         label="Rotation strategy"
-        info={<InfoLink topic="Rotation strategy" />}
+        info={info}
         description="The rotation function has to support the strategy that you choose."
         constraintText={note}
         stretch

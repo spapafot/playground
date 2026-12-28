@@ -20,7 +20,7 @@ export interface RotationDraft extends ScheduleBuilder {
   enabled: boolean;
   mode: ScheduleMode;
   expression: string;
-  /** Window duration in hours, as typed; empty for none. */
+  /** Window duration as typed, "3" or "3h"; empty for none. */
   windowHours: string;
   rotateImmediately: boolean;
   lambdaArn: string;
@@ -38,9 +38,8 @@ export interface RotationErrors extends ScheduleBuilderErrors {
 
 const MIN_WINDOW_HOURS = 1;
 const MAX_WINDOW_HOURS = 24;
-const WHOLE_NUMBER = /^\d+$/;
 const SCHEDULE_EXPRESSION = /^(rate|cron)\(.+\)$/;
-const DURATION = /^(\d+)h$/;
+const DURATION = /^(\d+)h?$/;
 
 export function defaultRotationDraft(): RotationDraft {
   return {
@@ -56,6 +55,12 @@ export function defaultRotationDraft(): RotationDraft {
   };
 }
 
+/** The number of hours in a window duration such as "3h", or null when it is none. */
+function hoursIn(duration: string): number | null {
+  const hours = DURATION.exec(duration.trim())?.[1];
+  return hours === undefined ? null : Number(hours);
+}
+
 /** The fields for a secret's current rotation, with its schedule in the builder if it fits. */
 export function draftFromRotation(rotation: RotationSettings): RotationDraft {
   const adminSecretArn = rotation.strategy?.adminSecretArn ?? '';
@@ -65,9 +70,10 @@ export function draftFromRotation(rotation: RotationSettings): RotationDraft {
     adminSecretArn,
     enabled: rotation.enabled,
     lambdaArn: rotation.lambdaArn ?? '',
-    windowHours: DURATION.exec(rotation.duration ?? '')?.[1] ?? '',
-    // Turning rotation back on in the modal should not rotate at once unless asked
-    rotateImmediately: false,
+    windowHours: rotation.duration ?? '',
+    // As the console suggests it for rotation that starts. An edit of rotation that is on already
+    // should not rotate at once unless asked.
+    rotateImmediately: !rotation.enabled,
   };
   const { automaticallyAfterDays, scheduleExpression } = rotation;
   // First the expression: Secrets Manager answers a day count next to a cron() too
@@ -76,18 +82,14 @@ export function draftFromRotation(rotation: RotationSettings): RotationDraft {
     if (builder) return { ...draft, ...builder };
     return { ...draft, mode: 'expression', expression: scheduleExpression };
   }
-  if (automaticallyAfterDays === null) return draft;
+  if (automaticallyAfterDays === null) return { ...draft, every: '' };
   return { ...draft, timeUnit: 'days', every: String(automaticallyAfterDays) };
 }
 
 function validateWindow(draft: RotationDraft): string | undefined {
   if (draft.windowHours === '') return undefined;
-  const hours = Number(draft.windowHours);
-  if (
-    !WHOLE_NUMBER.test(draft.windowHours) ||
-    hours < MIN_WINDOW_HOURS ||
-    hours > MAX_WINDOW_HOURS
-  ) {
+  const hours = hoursIn(draft.windowHours);
+  if (hours === null || hours < MIN_WINDOW_HOURS || hours > MAX_WINDOW_HOURS) {
     return `Enter a number of hours from ${MIN_WINDOW_HOURS} to ${MAX_WINDOW_HOURS}.`;
   }
   return windowError(scheduleExpressionOf(draft), hours);
@@ -118,13 +120,19 @@ export function scheduleExpressionOf(draft: RotationDraft): string {
   return draft.mode === 'expression' ? draft.expression.trim() : builderExpression(draft);
 }
 
+/** False for a secret without a schedule, until the user enters one. */
+function hasSchedule(draft: RotationDraft): boolean {
+  const isCounted = draft.timeUnit === 'hours' || draft.timeUnit === 'days';
+  return draft.mode === 'expression' || !isCounted || draft.every !== '';
+}
+
 /** The RotateSecret input for a draft that is on and valid. */
 export function toRotationInput(draft: RotationDraft): RotationInput {
   return {
     lambdaArn: draft.lambdaArn,
     rules: {
       scheduleExpression: scheduleExpressionOf(draft),
-      ...(draft.windowHours !== '' && { duration: `${Number(draft.windowHours)}h` }),
+      ...(draft.windowHours !== '' && { duration: `${hoursIn(draft.windowHours)}h` }),
     },
     rotateImmediately: draft.rotateImmediately,
   };
@@ -149,8 +157,10 @@ const STRATEGY_FIELDS = ['strategy', 'adminSecretArn'] as const;
 
 /** The errors of what the user changed: the secret works with the rotation that it has. */
 export function validateRotationEdit(opened: RotationDraft, draft: RotationDraft): RotationErrors {
-  // Rotation needs a function, also when the user only turns it on
-  if (draft.enabled && !draft.lambdaArn) return validateRotationDraft(draft);
+  // Rotation needs a function and a schedule, also when the user only turns it on
+  if (draft.enabled && (!draft.lambdaArn || !hasSchedule(draft))) {
+    return validateRotationDraft(draft);
+  }
   return errorsOfChanges(validateRotationDraft(draft), draft, opened, {
     every: SCHEDULE_FIELDS,
     weekdays: SCHEDULE_FIELDS,
@@ -171,6 +181,8 @@ export function reapplyRotation(
     ...reapplyFields(opened, current, reopened, [RULES_FIELDS, STRATEGY_FIELDS]),
     // Every other field takes effect only while rotation is on
     ...(hasEdits && { enabled: current.enabled }),
+    // Not a stored setting: the save does what the checkbox says
+    rotateImmediately: current.rotateImmediately,
   };
 }
 
@@ -178,7 +190,7 @@ export function reapplyRotation(
 export function describeRotation(draft: RotationDraft): FieldTexts {
   return {
     'Automatic rotation': draft.enabled ? 'on' : 'off',
-    'Rotation schedule': formatSchedule(draft),
+    'Rotation schedule': hasSchedule(draft) ? formatSchedule(draft) : '',
     'Lambda rotation function': draft.lambdaArn,
     'Rotation strategy': draft.strategy === 'single' ? 'Single user' : 'Alternating users',
     'Secret that performs rotation': adminSecretOf(draft) ?? '',
@@ -223,7 +235,7 @@ export function toRotationChanges(
   if (Object.keys(changedFields(opened, draft)).length === 0) return null;
   const input = toRotationInput(draft);
   const isScheduleChanged = scheduleExpressionOf(opened) !== scheduleExpressionOf(draft);
-  const isWindowChanged = opened.windowHours !== draft.windowHours;
+  const isWindowChanged = hoursIn(opened.windowHours) !== hoursIn(draft.windowHours);
   const isTurnedOn = !opened.enabled;
   const isStrategyChanged = adminSecretOf(opened) !== adminSecretOf(draft);
   const stored = storedSchedule(rotation);
@@ -257,8 +269,9 @@ export function toRotationChanges(
 function formatSchedule(draft: RotationDraft): string {
   const expression = scheduleExpressionOf(draft);
   if (draft.windowHours === '') return expression;
-  const hours = Number(draft.windowHours);
-  return `${expression}, window ${hours} hour${hours === 1 ? '' : 's'}`;
+  const hours = hoursIn(draft.windowHours);
+  const window = hours === null ? draft.windowHours : `${hours} hour${hours === 1 ? '' : 's'}`;
+  return `${expression}, window ${window}`;
 }
 
 /** The review's "Rotation schedule" value: the schedule, or "-" while rotation is off. */
