@@ -1,0 +1,9 @@
+.form-panel__header {
+  margin: 0;
+  font: inherit;
+}
+
+/* Seven tenths of the window as in the console, and all of a narrow one. 52px is the padding. */
+.form-panel__content {
+  inline-size: calc(max(min(1085px, 70vw), min(600px, 100vw)) - 52px);
+}

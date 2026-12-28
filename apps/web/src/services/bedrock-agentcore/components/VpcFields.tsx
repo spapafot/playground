@@ -83,7 +83,7 @@ export function VpcFields({
           loadingText="Loading VPCs"
           errorText="The VPCs could not be loaded."
           empty="No VPCs"
-          placeholder="Choose a VPC"
+          placeholder="Enter VPC configuration"
           onChange={({ detail }) =>
             // Subnets and security groups belong to one VPC
             onChange({

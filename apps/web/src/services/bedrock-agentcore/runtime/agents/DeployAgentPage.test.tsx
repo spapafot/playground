@@ -170,10 +170,7 @@ describe('DeployAgentPage', () => {
     // Arrange
     const { user, submit } = await openForm();
     await user.click(screen.getByRole('radio', { name: 'ECR Container' }));
-    setText(
-      screen.getByPlaceholderText('Enter or choose an image URI'),
-      'docker.io/library/nginx:latest',
-    );
+    setText(screen.getByPlaceholderText('Enter image URI'), 'docker.io/library/nginx:latest');
 
     // Act
     await submit();
@@ -197,8 +194,8 @@ describe('DeployAgentPage', () => {
     await user.click(await screen.findByRole('option', { name: /^v2 \(latest\)/ }));
     await user.click(screen.getByRole('radio', { name: 'MCP' }));
     await user.click(screen.getByRole('button', { name: 'Add new variable' }));
-    setText(screen.getByPlaceholderText('Enter key'), 'MODEL');
-    setText(screen.getByPlaceholderText('Enter value'), 'haiku');
+    setText(screen.getByRole('textbox', { name: 'Key' }), 'MODEL');
+    setText(screen.getByRole('textbox', { name: 'Value - optional' }), 'haiku');
 
     // Act
     await submit();
@@ -227,8 +224,15 @@ describe('DeployAgentPage', () => {
     const { user, fetchMock, submit } = await openForm();
     await user.click(screen.getByRole('radio', { name: 'ECR Container' }));
     expect(screen.getByText(/The emulator starts no containers/)).toBeVisible();
-    await user.click(screen.getByPlaceholderText('Enter or choose an image URI'));
-    await user.click(await screen.findByRole('option', { name: new RegExp(IMAGE_URI_V2) }));
+    expect(screen.getByRole('button', { name: /^View the repository/ })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Browse images' }));
+    const browser = within(await screen.findByRole('dialog', { name: 'Browse images' }));
+    await user.click(await browser.findByRole('radio', { name: IMAGE_URI_V2 }));
+    await user.click(browser.getByRole('button', { name: 'Choose' }));
+    expect(screen.getByRole('link', { name: /^View the repository/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/ecr/'),
+    );
     await user.click(screen.getByRole('radio', { name: 'Use another role' }));
     await user.click(screen.getByRole('button', { name: /Service role/ }));
     await user.click(await screen.findByRole('option', { name: /lc-agentcore-runtime-role/ }));
@@ -250,14 +254,10 @@ describe('DeployAgentPage', () => {
     ]);
   });
 
-  it('should run an agent in a VPC, on instances, for callers with a token', async () => {
+  it('should run an agent in a VPC for callers with a token', async () => {
     // Arrange
     const { user, fetchMock, submit } = await openForm();
     fillInCode();
-    await user.click(screen.getByRole('radio', { name: 'Instances - new' }));
-    expect(screen.getByRole('radio', { name: 'V2 - recommended' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: /^Capacity provider/ }));
-    await user.click(await screen.findByRole('option', { name: /lc_gpu/ }));
     await user.click(screen.getByRole('radio', { name: 'VPC (Virtual Private Cloud)' }));
     await user.click(screen.getByRole('button', { name: /^VPC/ }));
     await user.click(await screen.findByRole('option', { name: /vpc-a/ }));
@@ -271,7 +271,7 @@ describe('DeployAgentPage', () => {
     setText(screen.getByRole('textbox', { name: 'Clients' }), 'app');
     await user.click(screen.getByRole('checkbox', { name: 'Allowed gateways' }));
     expect(screen.getByRole('checkbox', { name: 'Allowed clients' })).toBeEnabled();
-    await user.click(screen.getByRole('combobox', { name: 'Gateways' }));
+    await user.click(screen.getByRole('combobox', { name: 'Gateway 1' }));
     await user.click(await screen.findByRole('option', { name: /gateway\/lc-gw-abcdefghij/ }));
     setText(screen.getByRole('spinbutton', { name: 'Session idle timeout' }), '2');
 
@@ -287,7 +287,6 @@ describe('DeployAgentPage', () => {
         description: '',
         source: CODE_SOURCE,
         roleArn: NEW_ROLE_ARN,
-        capacityProviderArn: CAPACITY_PROVIDER_ARN,
         network: { mode: 'VPC', subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
         authorizer: {
           type: 'CUSTOM_JWT',
@@ -306,6 +305,36 @@ describe('DeployAgentPage', () => {
     ]);
   });
 
+  it('should hide the port, the network and the file systems of an agent on instances', async () => {
+    // Arrange
+    const { user, fetchMock, submit } = await openForm();
+    fillInCode();
+    await user.click(screen.getByRole('radio', { name: 'VPC (Virtual Private Cloud)' }));
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Instances - new' }));
+    expect(screen.getByRole('radio', { name: 'V2 - recommended' })).toBeDisabled();
+    expect(screen.queryByRole('radio', { name: 'VPC (Virtual Private Cloud)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Additional configurations' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add filesystem' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^Capacity provider/ }));
+    await user.click(await screen.findByRole('option', { name: /lc_gpu/ }));
+    await submit();
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', API.runtimes)).toEqual([
+      {
+        ...DEFAULT_SETTINGS,
+        name: RUNTIME_NAME,
+        description: '',
+        source: CODE_SOURCE,
+        roleArn: NEW_ROLE_ARN,
+        capacityProviderArn: CAPACITY_PROVIDER_ARN,
+      },
+    ]);
+  });
+
   it('should open the section of a wrong port and save remote access with file systems', async () => {
     // Arrange
     const { user, fetchMock, submit } = await openForm();
@@ -319,15 +348,22 @@ describe('DeployAgentPage', () => {
     expect(screen.getByText('Enter a value between 8000 and 12000, except 8443.')).toBeVisible();
     setText(screen.getByRole('textbox', { name: 'Port' }), '8090');
     await user.click(screen.getByRole('checkbox', { name: 'Enable remote access' }));
-    setText(screen.getByRole('textbox', { name: 'Allowed ports' }), '8090, 9000-9010');
+    expect(screen.getByRole('textbox', { name: 'Port value 1' })).toHaveValue('8090');
+    await user.click(screen.getByRole('button', { name: 'Add port' }));
+    expect(screen.getByText('You can add up to 3 more ports or port ranges.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Kind of port 2/ }));
+    await user.click(await screen.findByRole('option', { name: 'Port range' }));
+    setText(screen.getByRole('textbox', { name: 'Port value 2' }), '9000-9010');
+    await user.click(screen.getByRole('radio', { name: 'V2 - recommended' }));
     await user.click(screen.getByRole('button', { name: 'Add filesystem' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Add filesystem' }));
-    await user.click(dialog.getByRole('radio', { name: 'S3 bucket' }));
-    await user.click(dialog.getByRole('button', { name: /^S3 bucket/ }));
+    const panel = within(await screen.findByRole('region', { name: 'Add filesystem' }));
+    await user.click(panel.getByRole('radio', { name: 'S3 bucket - new' }));
+    await user.click(panel.getByRole('button', { name: /^S3 bucket/ }));
     await user.click(await screen.findByRole('option', { name: 'lc-data' }));
-    setText(dialog.getByRole('textbox', { name: 'Mount path' }), '/mnt/data');
-    await user.click(dialog.getByRole('button', { name: 'Add filesystem' }));
+    setText(panel.getByRole('textbox', { name: 'Mount path' }), 'data');
+    await user.click(panel.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('s3://lc-data/')).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Add filesystem' })).toBeNull();
     await submit();
 
     // Assert
@@ -347,10 +383,27 @@ describe('DeployAgentPage', () => {
     ]);
   });
 
+  it('should offer buckets as filesystems only for platform version V2', async () => {
+    // Arrange
+    const { user } = await openForm();
+    const opener = screen.getByRole('button', { name: 'Add filesystem' });
+
+    // Act
+    await user.click(opener);
+    const panel = within(await screen.findByRole('region', { name: 'Add filesystem' }));
+
+    // Assert
+    expect(panel.getByRole('radio', { name: 'S3 bucket - new' })).toBeDisabled();
+    expect(panel.getByText('Requires runtime platform version V2.')).toBeVisible();
+    await user.click(panel.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('region', { name: 'Add filesystem' })).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
   it('should upload the file once, also when the first save is refused', async () => {
     // Arrange
     vi.spyOn(crypto, 'randomUUID').mockReturnValue(FOLDER);
-    const upload = uploadRoute(RUNTIME_NAME, FOLDER, 'agent.zip');
+    const upload = uploadRoute(`agents/${RUNTIME_NAME}`, FOLDER, 'agent.zip');
     const { user, fetchMock, submit } = await openForm({
       [`PUT ${upload}`]: { body: { key: 'agent.zip' } },
       [`POST ${API.runtimes}`]: { status: 400, body: errorBody('ValidationException', 'No.') },
@@ -359,18 +412,17 @@ describe('DeployAgentPage', () => {
     setText(screen.getByRole('textbox', { name: 'Agent entry point' }), 'main.py');
     await submit();
     expect(screen.getByText('Choose a .zip file.')).toBeVisible();
-    expect(screen.getByText('Choose a bucket.')).toBeVisible();
+    expect(screen.getByText(/^Enter the S3 URI of a bucket or folder/)).toBeVisible();
 
     // Act
-    await user.upload(screen.getByLabelText(/Agent zip file/), new File(['zip'], 'agent.zip'));
-    await user.click(screen.getByRole('button', { name: /^S3 bucket/ }));
-    await user.click(await screen.findByRole('option', { name: 'lc-data' }));
+    await user.upload(screen.getByLabelText(/Upload agent file/), new File(['zip'], 'agent.zip'));
+    setText(screen.getByRole('searchbox', { name: 'Destination folder' }), 's3://lc-data/agents');
     await submit();
     expect(await screen.findByText('Failed to create agent')).toBeVisible();
     await submit();
 
     // Assert
-    const key = `${RUNTIME_NAME}/${FOLDER}/agent.zip`;
+    const key = `agents/${RUNTIME_NAME}/${FOLDER}/agent.zip`;
     const source = { ...CODE_SOURCE, bucket: 'lc-data', key };
     expect(getRequestBodies(fetchMock, 'POST', API.runtimes)).toMatchObject([
       { source },

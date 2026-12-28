@@ -1,7 +1,11 @@
+import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { RouterLink } from '../../../components/RouterLink';
 import { CAPACITY_LIMITATION, capacityProviderId } from './capacity-format';
+import { capacityPaths } from './capacity-paths';
 import { useCapacityProviders } from './capacity-queries';
 
 interface CapacityProviderFieldProps {
@@ -11,13 +15,44 @@ interface CapacityProviderFieldProps {
   errorText?: string | null;
 }
 
-/** Built without a capture: the capacity provider whose instances an agent runs on. */
+/** The capacity provider whose instances an agent runs on. */
 export function CapacityProviderField({ value, onChange, errorText }: CapacityProviderFieldProps) {
-  const { data = [], isPending, error } = useCapacityProviders();
+  const { data = [], isPending, isFetching, error, refetch } = useCapacityProviders();
   const options = data.map(({ id, arn, name }) => ({ value: arn, label: name, description: id }));
 
   return (
-    <FormField label="Capacity provider" description={CAPACITY_LIMITATION} errorText={errorText}>
+    <FormField
+      label="Capacity provider"
+      description={
+        <>
+          Select an existing capacity provider, or{' '}
+          <RouterLink href={capacityPaths.create}>create new</RouterLink>. {CAPACITY_LIMITATION}
+        </>
+      }
+      errorText={errorText}
+      secondaryControl={
+        <SpaceBetween direction="horizontal" size="xs">
+          <Button
+            formAction="none"
+            iconName="refresh"
+            ariaLabel="Refresh capacity providers"
+            loading={isFetching}
+            onClick={() => void refetch()}
+          />
+          <Button
+            formAction="none"
+            iconName="external"
+            iconAlign="right"
+            ariaLabel="View the capacity provider"
+            disabled={!value}
+            target="_blank"
+            href={value ? capacityPaths.provider(capacityProviderId(value)) : undefined}
+          >
+            View
+          </Button>
+        </SpaceBetween>
+      }
+    >
       <Select
         ariaLabel="Capacity provider"
         // A stored one stays shown when it is gone or not loaded yet
@@ -29,7 +64,7 @@ export function CapacityProviderField({ value, onChange, errorText }: CapacityPr
               })
             : null
         }
-        placeholder="Choose a capacity provider"
+        placeholder="Choose capacity provider"
         empty="No capacity providers"
         invalid={Boolean(errorText)}
         options={options}

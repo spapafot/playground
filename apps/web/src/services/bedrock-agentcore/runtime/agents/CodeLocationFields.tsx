@@ -1,4 +1,3 @@
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
@@ -15,6 +14,7 @@ import type { ObjectVersion } from '../../../s3/s3-types';
 import { AGENTCORE_SERVICE_ID } from '../../agentcore-api';
 import './agent-form.css';
 import { type AgentSourceErrors, type AgentSourceValues, parseObjectUri } from './agent-source';
+import { SourceActions } from './SourceActions';
 
 const ZIP_PATTERN = /\.zip$/i;
 /** An object from before its bucket was versioned. */
@@ -94,14 +94,9 @@ export function CodeLocationFields({ values, errors, onChange }: CodeLocationFie
         </FormField>
       </div>
       <div className="agent-code-location__actions">
-        <Button
-          formAction="none"
-          iconName="external"
-          iconAlign="right"
-          ariaLabel="View the object in S3"
-          disabled={!location}
-          target="_blank"
-          href={
+        <SourceActions
+          viewLabel="View the object in S3"
+          viewHref={
             location
               ? s3Paths.object(location.bucket, {
                   key: location.key,
@@ -109,12 +104,9 @@ export function CodeLocationFields({ values, errors, onChange }: CodeLocationFie
                 })
               : undefined
           }
-        >
-          View
-        </Button>
-        <Button formAction="none" onClick={() => setIsBrowsing(true)}>
-          Browse S3
-        </Button>
+          browseText="Browse S3"
+          onBrowse={() => setIsBrowsing(true)}
+        />
       </div>
       {isBrowsing && (
         <BucketBrowser

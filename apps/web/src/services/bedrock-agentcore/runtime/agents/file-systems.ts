@@ -2,6 +2,10 @@ import type { FieldTexts } from '../../../../utils/edited-form';
 import type { FileSystem, FileSystemType } from '../runtime-types';
 
 export const MAX_FILE_SYSTEMS = 5;
+export const FILE_SYSTEM_LIMITS =
+  'You can add up to 5 filesystem mounts in total, with at most 5 S3 bucket mounts, 2 S3 Files mounts, 2 EFS mounts, 1 managed session storage.';
+export const MOUNT_ROOT = '/mnt/';
+export const MAX_MOUNT_FOLDER_LENGTH = 195;
 const MAX_BY_TYPE: Partial<Record<FileSystemType, number>> = {
   SESSION_STORAGE: 1,
   S3_FILES: 2,
@@ -9,20 +13,12 @@ const MAX_BY_TYPE: Partial<Record<FileSystemType, number>> = {
 };
 
 const TYPE_LABELS: Record<FileSystemType, string> = {
-  SESSION_STORAGE: 'Session storage',
+  SESSION_STORAGE: 'Managed session storage',
   S3_BUCKET: 'S3 bucket',
-  S3_FILES: 'S3 Files',
-  EFS: 'Elastic File System',
+  S3_FILES: 'S3 files',
+  EFS: 'Elastic File System (EFS)',
   CAPACITY_PROVIDER_VOLUME: 'Capacity provider volume',
 };
-
-/** The types that the form can add. A volume of a capacity provider only stays as it is. */
-export const NEW_FILE_SYSTEM_TYPES = [
-  'SESSION_STORAGE',
-  'S3_BUCKET',
-  'S3_FILES',
-  'EFS',
-] as const satisfies readonly FileSystemType[];
 
 const MOUNT_PATH_PATTERN = /^\/mnt\/[a-zA-Z0-9._-]+\/?$/;
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
@@ -55,9 +51,8 @@ function withoutSlash(path: string): string {
 }
 
 function mountPathError(path: string, others: readonly FileSystem[]): string | null {
-  if (!MOUNT_PATH_PATTERN.test(path)) {
-    return 'Enter a path with one folder under /mnt, such as /mnt/data.';
-  }
+  if (path.length > MOUNT_ROOT.length + MAX_MOUNT_FOLDER_LENGTH) return 'Use up to 195 characters.';
+  if (!MOUNT_PATH_PATTERN.test(path)) return 'Enter the name of one folder, such as data.';
   const isTaken = others.some((other) => withoutSlash(other.mountPath) === withoutSlash(path));
   return isTaken ? 'Another file system has this mount path.' : null;
 }

@@ -6,6 +6,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { NetworkMode } from '../../components/network-values';
+import { OptionalLabel } from '../../components/OptionalLabel';
 import { VpcFields } from '../../components/VpcFields';
 import {
   type AgentFormErrors,
@@ -13,6 +14,7 @@ import {
   type EnvironmentVariableDraft,
   hasErrors,
   MAX_ENVIRONMENT_VARIABLES,
+  runsOnInstances,
 } from './agent-form';
 import { FormSection } from './FormSection';
 import { SessionTimeField } from './SessionTimeField';
@@ -101,7 +103,7 @@ function EnvironmentVariables({ values, errors, onChange }: AdvancedSectionProps
             control: (variable, index) => (
               <Input
                 value={variable.key}
-                placeholder="Enter key"
+                placeholder="Enter value"
                 invalid={Boolean(errors?.variableKeys[index])}
                 onChange={({ detail }) => update(index, { key: detail.value })}
               />
@@ -109,7 +111,7 @@ function EnvironmentVariables({ values, errors, onChange }: AdvancedSectionProps
             errorText: (_variable, index) => errors?.variableKeys[index],
           },
           {
-            label: 'Value',
+            label: <OptionalLabel>Value</OptionalLabel>,
             control: (variable, index) => (
               <Input
                 value={variable.value}
@@ -180,7 +182,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
       hasError={hasErrors(ownErrors)}
     >
       <SpaceBetween size="xl">
-        <NetworkSecurity {...props} />
+        {!runsOnInstances(props.values) && <NetworkSecurity {...props} />}
         <EnvironmentVariables {...props} />
         <SessionTimes {...props} />
       </SpaceBetween>

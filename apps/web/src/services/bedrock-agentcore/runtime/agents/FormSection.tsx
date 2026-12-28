@@ -1,6 +1,8 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import { type ReactNode, useState } from 'react';
 
+import './agent-form.css';
+
 interface FormSectionProps {
   header: string;
   isOptional?: boolean;
@@ -32,7 +34,7 @@ export function FormSection({
       expanded={isOpen || hasError}
       onChange={({ detail }) => setIsOpen(detail.expanded)}
     >
-      {children}
+      <div className="agent-form-section">{children}</div>
     </ExpandableSection>
   );
 }

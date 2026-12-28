@@ -1,5 +1,4 @@
 import Alert from '@cloudscape-design/components/alert';
-import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -7,17 +6,24 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
+import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import { type AuthorizerInput, formatAdvertisedScopes } from '../../components/jwt-authorizer';
+import { KindEntries } from '../../components/KindEntries';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
 import type { ServerProtocol } from '../runtime-types';
 import './agent-form.css';
-import { type AgentFormErrors, type AgentFormValues, hasErrors } from './agent-form';
+import {
+  type AgentFormErrors,
+  type AgentFormValues,
+  hasErrors,
+  runsOnInstances,
+} from './agent-form';
 import { FormSection } from './FormSection';
 import type { InboundAuthErrors, InboundAuthValues } from './inbound-auth';
-import { addressForProtocol } from './server-ports';
+import { addressForProtocol, MAX_ALLOWED_PORTS, NEW_PORT, type PortKind } from './server-ports';
 import { TokenLimitFields } from './TokenLimitFields';
 
 const AUTH_TYPES: RadioGroupProps.RadioButtonDefinition[] = [
@@ -113,13 +119,41 @@ function TokenFields({
       </FormField>
       <Alert type="info">Specify at least one of the JWT additional configurations below.</Alert>
       <TokenLimitFields values={values} errors={errors} onChange={onChange} />
-      {advertisedScopes && (
+      {advertisedScopes !== '' && (
         <Alert type="info">
           Clients see other names for these scopes: {advertisedScopes}. This form cannot change
           them, and saving keeps them.
         </Alert>
       )}
     </SpaceBetween>
+  );
+}
+
+const PORT_KIND_LABELS: Record<PortKind, string> = { PORT: 'Port', RANGE: 'Port range' };
+
+/** What callers can reach, as rows of a port or a range. */
+function AllowedPorts({ values, errors, onChange }: FieldsProps) {
+  return (
+    <KindEntries
+      entries={values.allowedPorts}
+      onChange={(allowedPorts) => onChange({ allowedPorts })}
+      kindLabels={PORT_KIND_LABELS}
+      newEntry={NEW_PORT}
+      noun="port"
+      maxEntries={MAX_ALLOWED_PORTS}
+      remainingText={(remaining) => `You can add up to ${remaining} more ports or port ranges.`}
+      canBeEmpty
+      errorText={errors?.allowedPorts}
+    >
+      {({ kind, text }, index, onText) => (
+        <Input
+          ariaLabel={`Port value ${index + 1}`}
+          value={text}
+          placeholder={kind === 'PORT' ? 'Enter port value' : 'E.g. 9000-9010'}
+          onChange={({ detail }) => onText(detail.value)}
+        />
+      )}
+    </KindEntries>
   );
 }
 
@@ -152,7 +186,7 @@ function PortFields({ values, errors, onChange }: FieldsProps) {
         errorText={errors?.serverPath}
       >
         <div className="agent-server-path">
-          <span>/</span>
+          <span className="agent-server-path__slash">/</span>
           <div className="agent-server-path__input">
             <Input
               ariaLabel="Path"
@@ -163,31 +197,24 @@ function PortFields({ values, errors, onChange }: FieldsProps) {
           </div>
         </div>
       </FormField>
-      <Checkbox
+      <Toggle
         checked={values.hasRemoteAccess}
         description="When enabled, AgentCore generates a URL that makes all paths on your port accessible to authenticated callers. You can also define additional ports for applications your agent runs. The emulator keeps the ports, but makes no URL."
         onChange={({ detail }) =>
           onChange({
             hasRemoteAccess: detail.checked,
-            allowedPorts: values.allowedPorts || values.serverPort,
+            ...(values.allowedPorts.length === 0
+              ? { allowedPorts: [{ kind: 'PORT', text: values.serverPort }] }
+              : {}),
           })
         }
       >
         Enable remote access
-      </Checkbox>
+      </Toggle>
       {values.hasRemoteAccess && (
-        <FormField
-          label="Allowed ports"
-          description="The ports that callers can reach, with the port of your agent."
-          constraintText="Up to 5 ports or ranges, separated by commas. For example 8080, 9000-9010."
-          errorText={errors?.allowedPorts}
-        >
-          <Input
-            value={values.allowedPorts}
-            invalid={Boolean(errors?.allowedPorts)}
-            onChange={({ detail }) => onChange({ allowedPorts: detail.value })}
-          />
-        </FormField>
+        <div className="agent-allowed-ports">
+          <AllowedPorts values={values} errors={errors} onChange={onChange} />
+        </div>
       )}
     </SpaceBetween>
   );
@@ -255,13 +282,15 @@ export function InboundAuthSection({
             onChange={changeAuthorizer}
           />
         )}
-        <ExpandableSection
-          headerText="Additional configurations"
-          expanded={showsPorts || hasPortError}
-          onChange={({ detail }) => setShowsPorts(detail.expanded)}
-        >
-          <PortFields values={values} errors={errors} onChange={onChange} />
-        </ExpandableSection>
+        {!runsOnInstances(values) && (
+          <ExpandableSection
+            headerText="Additional configurations"
+            expanded={showsPorts || hasPortError}
+            onChange={({ detail }) => setShowsPorts(detail.expanded)}
+          >
+            <PortFields values={values} errors={errors} onChange={onChange} />
+          </ExpandableSection>
+        )}
       </SpaceBetween>
     </FormSection>
   );

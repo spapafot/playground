@@ -54,12 +54,14 @@ import {
 } from './inbound-auth';
 import {
   allowedPortsError,
-  formatPorts,
-  parsePorts,
+  describePorts,
+  portEntries,
+  type PortEntry,
   type ServerAddressValues,
   serverAddressValues,
   serverPathError,
   serverPortError,
+  toPortRanges,
   toServerAddress,
 } from './server-ports';
 
@@ -117,8 +119,7 @@ export interface AgentFormValues extends ServerAddressValues {
   network: NetworkValues;
   serverProtocol: ServerProtocol;
   hasRemoteAccess: boolean;
-  /** Ports and ranges, separated by commas. */
-  allowedPorts: string;
+  allowedPorts: PortEntry[];
   fileSystems: FileSystem[];
   authorizer: InboundAuthValues;
   environmentVariables: EnvironmentVariableDraft[];
@@ -163,7 +164,7 @@ export function initialAgentValues(name: string, defaultRoleName: string): Agent
     serverProtocol: 'HTTP',
     ...serverAddressValues('HTTP'),
     hasRemoteAccess: false,
-    allowedPorts: '',
+    allowedPorts: [],
     fileSystems: [],
     authorizer: inboundAuthValues(null),
     environmentVariables: [],
@@ -191,7 +192,7 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     serverProtocol: protocol,
     ...serverAddressValues(protocol, runtime.serverPort, runtime.serverPath),
     hasRemoteAccess: runtime.allowedPorts.length > 0,
-    allowedPorts: formatPorts(runtime.allowedPorts),
+    allowedPorts: portEntries(runtime.allowedPorts),
     fileSystems: runtime.fileSystems,
     authorizer: inboundAuthValues(runtime.jwt),
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
@@ -269,14 +270,32 @@ function sessionTimeErrors(
   };
 }
 
-export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
+export function runsOnInstances({ computeType }: Pick<AgentFormValues, 'computeType'>): boolean {
+  return computeType === 'INSTANCES';
+}
+
+/**
+ * The form shows no port and no network for instances, as the capacity provider has its own
+ * network. What was entered before that choice must not be saved.
+ */
+function shownValues(values: AgentFormValues): AgentFormValues {
+  return runsOnInstances(values)
+    ? {
+        ...values,
+        ...serverAddressValues(values.serverProtocol),
+        hasRemoteAccess: false,
+        network: PUBLIC_NETWORK,
+      }
+    : values;
+}
+
+export function validateAgentForm(entered: AgentFormValues): AgentFormErrors {
+  const values = shownValues(entered);
   return {
     name: nameError(values.name, 'Enter an agent name.'),
     description: descriptionError(values.description),
     capacityProviderArn:
-      values.computeType === 'INSTANCES' && !values.capacityProviderArn
-        ? 'Choose a capacity provider.'
-        : null,
+      runsOnInstances(values) && !values.capacityProviderArn ? 'Choose a capacity provider.' : null,
     source: validateAgentSource(values.source),
     role: serviceRoleError(values.role),
     network: validateNetwork(values.network),
@@ -315,7 +334,7 @@ function toSettings(
     network: toNetwork(values.network),
     platformVersion: values.platformVersion,
     serverProtocol: values.serverProtocol,
-    allowedPorts: values.hasRemoteAccess ? parsePorts(values.allowedPorts) : [],
+    allowedPorts: values.hasRemoteAccess ? toPortRanges(values.allowedPorts) : [],
     fileSystems: values.fileSystems,
     authorizer: toAuthorizerInput(values.authorizer),
     idleSessionTimeoutSeconds: toSeconds(values.idleSessionTimeout),
@@ -324,13 +343,14 @@ function toSettings(
 }
 
 /** Empty for microVMs, also when a provider was chosen before. */
-function chosenProvider({ computeType, capacityProviderArn }: AgentFormValues): string {
-  return computeType === 'INSTANCES' ? capacityProviderArn : '';
+function chosenProvider(values: AgentFormValues): string {
+  return runsOnInstances(values) ? values.capacityProviderArn : '';
 }
 
 export function toConfigurationInput(
-  values: AgentFormValues,
+  entered: AgentFormValues,
 ): Omit<WithRole<CreateAgentRuntimeInput>, 'name'> {
+  const values = shownValues(entered);
   const capacityProviderArn = chosenProvider(values);
   return {
     ...toSettings(values),
@@ -372,8 +392,10 @@ export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 
   role?: ServiceRoleChoice;
 }
 
-export function agentChanges(opened: AgentRuntime, values: AgentFormValues): AgentChanges {
+export function agentChanges(opened: AgentRuntime, entered: AgentFormValues): AgentChanges {
   const openedValues = agentValuesFrom(opened);
+  // An agent that is on instances already keeps the port and the network that it has
+  const values = runsOnInstances(openedValues) ? entered : shownValues(entered);
   const { role } = changedFields({ role: openedValues.role }, { role: values.role });
   const provider = chosenProvider(values);
   const hasOtherProvider = provider !== chosenProvider(openedValues);
@@ -482,7 +504,7 @@ export function describeAgent(values: AgentFormValues): FieldTexts {
     Protocol: formatServerProtocol(values.serverProtocol),
     Port: values.serverPort,
     Path: `/${values.serverPath}`,
-    'Allowed ports': values.hasRemoteAccess ? values.allowedPorts : '',
+    'Allowed ports': values.hasRemoteAccess ? describePorts(values.allowedPorts) : '',
     ...describeFileSystems(values.fileSystems),
     ...describeInboundAuth(values.authorizer),
     'Session idle timeout': describeDuration(values.idleSessionTimeout),

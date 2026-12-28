@@ -4,6 +4,7 @@ import { JWT } from '../runtime-test-data';
 import {
   countTokenLimits,
   gatewayArn,
+  type GatewayKind,
   inboundAuthValues,
   NEW_CLAIM,
   NO_INBOUND_AUTH_ERRORS,
@@ -38,6 +39,7 @@ describe('inbound-auth', () => {
     const values = inboundAuthValues(stored);
 
     // Assert
+    expect(values.allowedGateways?.map(({ kind }) => kind)).toEqual(['ARN', 'WORKLOAD_IDENTITY']);
     expect(toAuthorizerInput(values)).toEqual({ type: 'CUSTOM_JWT', ...stored });
     expect(validateInboundAuth(values)).toEqual({
       ...NO_INBOUND_AUTH_ERRORS,
@@ -99,7 +101,11 @@ describe('inbound-auth', () => {
     });
   });
 
-  it.each(['arn:aws:s3:::bucket', 'my gateway'])('should refuse %s as a gateway', (entry) => {
+  it.each<{ kind: GatewayKind; text: string }>([
+    { kind: 'ARN', text: 'arn:aws:s3:::bucket' },
+    { kind: 'ARN', text: 'lc-identity' },
+    { kind: 'WORKLOAD_IDENTITY', text: 'my gateway' },
+  ])('should refuse $text as a gateway of kind $kind', (entry) => {
     const values = { ...NEW_TOKENS, allowedGateways: [entry] };
     expect(validateInboundAuth(values).lists.allowedGateways).toBe(
       'Enter the ARN of a gateway or the name of a workload identity.',

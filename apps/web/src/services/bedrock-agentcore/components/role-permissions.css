@@ -1,0 +1,23 @@
+.agentcore-role-tiles {
+  /* The narrowest width at which two tiles stand side by side */
+  max-inline-size: 480px;
+}
+
+.agentcore-existing-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.agentcore-existing-role__select {
+  flex: 0 1 380px;
+  min-inline-size: 0;
+}
+
+/* Beside the select, which stands under its label */
+.agentcore-existing-role__actions {
+  display: flex;
+  gap: 12px;
+  padding-block-start: 24px;
+}
