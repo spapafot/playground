@@ -6,7 +6,7 @@
 // server and the emulator running. Everything it creates is deleted at the end.
 // Usage: node scripts/smoke/agentcore-runtime.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api).
+// http://127.0.0.1:8787/api), EMULATOR_ENDPOINT and EMULATOR_DIR (default ~/.aws/emulator).
 import { Buffer } from 'node:buffer';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
