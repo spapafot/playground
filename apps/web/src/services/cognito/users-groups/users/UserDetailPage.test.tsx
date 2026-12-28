@@ -225,6 +225,43 @@ describe('UserDetailPage', () => {
 
       expect(await within(dialog).findByText('Session not found.')).toBeVisible();
     });
+
+    it('should keep the reason in the dialog when tracking was turned off elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const session = createTestSession();
+      let isEnabled = true;
+      const notEnabled = {
+        status: 400,
+        body: errorBody('OperationNotEnabledException', 'Session tracking is not enabled.'),
+      };
+      mockDetailApi({
+        routes: {
+          [SESSION_TRACKING_URL]: () => sessionTracking(isEnabled),
+          [usersGroupsApiUrls.userSessions(TEST_SUB)]: () =>
+            isEnabled ? { body: { sessions: [session] } } : notEnabled,
+          [`DELETE ${usersGroupsApiUrls.userSession(TEST_SUB, session.sessionId)}`]: () => {
+            isEnabled = false;
+            return notEnabled;
+          },
+        },
+      });
+      await openDetail();
+      await user.click(await screen.findByRole('radio', { name: `Select ${session.sessionId}` }));
+      await user.click(screen.getByRole('button', { name: 'Revoke' }));
+
+      // Act
+      const dialog = await screen.findByRole('dialog', { name: 'Revoke session?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+
+      // Assert
+      expect(await within(dialog).findByText('Session tracking is not enabled.')).toBeVisible();
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await user.click(await screen.findByRole('button', { name: 'Retry' }));
+      await waitFor(() =>
+        expect(screen.queryByText('Session tracking is not enabled.')).not.toBeInTheDocument(),
+      );
+    });
   });
 
   describe('user event history', () => {

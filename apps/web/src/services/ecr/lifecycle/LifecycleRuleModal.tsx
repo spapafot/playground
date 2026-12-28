@@ -89,7 +89,7 @@ export function LifecycleRuleModal({
   function save(): void {
     setHasSubmitted(true);
     if (Object.values(validation).some(Boolean)) return;
-    const newPolicy = toLifecyclePolicyText([...otherRules, toLifecycleRule(values)]);
+    const newPolicy = toLifecyclePolicyText([...otherRules, toLifecycleRule(values, openedRule)]);
     const input = { policy: newPolicy, loaded: policy };
     savePolicy.mutate(input, {
       onSuccess: () => {

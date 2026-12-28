@@ -97,9 +97,13 @@ describe('S3 objects routes', () => {
         { key: 'done.txt', restore: { isOngoing: false, expiresAt: NEWER.toISOString() } },
       ],
     });
-    expect(s3Mock.commandCalls(ListObjectsV2Command)[0]?.args[0].input).toMatchObject({
-      OptionalObjectAttributes: ['RestoreStatus'],
-    });
+    const inputs = [ListObjectsV2Command, ListObjectVersionsCommand].map(
+      (command) => s3Mock.commandCalls(command as typeof ListObjectsV2Command)[0]?.args[0].input,
+    );
+    expect(inputs).toEqual([
+      expect.objectContaining({ OptionalObjectAttributes: ['RestoreStatus'] }),
+      expect.objectContaining({ OptionalObjectAttributes: ['RestoreStatus'] }),
+    ]);
   });
 
   it('should not ask a directory bucket for restore states', async () => {

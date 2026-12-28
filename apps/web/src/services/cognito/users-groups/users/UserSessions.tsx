@@ -60,7 +60,12 @@ interface UserSessionsProps {
   userName: string;
 }
 
-function UserSessionsTable({ poolId, userName }: UserSessionsProps) {
+interface UserSessionsTableProps extends UserSessionsProps {
+  /** Reads the setting again too: the list fails once tracking was turned off elsewhere. */
+  onRefresh: () => void;
+}
+
+function UserSessionsTable({ poolId, userName, onRefresh }: UserSessionsTableProps) {
   const sessions = useUserSessions(poolId, userName);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [revokingSession, setRevokingSession] = useState<UserSession | null>(null);
@@ -73,65 +78,66 @@ function UserSessionsTable({ poolId, userName }: UserSessionsProps) {
     'sessionId',
   );
 
-  if (sessions.error) {
-    return (
-      <ResourceErrorAlert
-        error={sessions.error}
-        resourceLabel="sessions"
-        onRetry={() => void sessions.refetch()}
-      />
-    );
+  function refresh(): void {
+    void sessions.refetch();
+    onRefresh();
   }
+
+  // The dialog sits next to either of them, so a failed read of the list doesn't close it
   return (
     <>
-      <Table
-        {...collectionProps}
-        items={items}
-        columnDefinitions={columnDefinitions(poolId)}
-        variant="container"
-        selectionType="single"
-        trackBy="sessionId"
-        wrapLines
-        loading={sessions.isPending}
-        loadingText="Loading sessions"
-        ariaLabels={{
-          selectionGroupLabel: 'Items selection',
-          itemSelectionLabel: (_selection, session) => `Select ${session.sessionId}`,
-          tableLabel: 'Sessions',
-        }}
-        empty={
-          <EmptyState
-            title="No sessions"
-            description="The user has not signed in since session tracking was enabled."
-          />
-        }
-        header={
-          <Header
-            variant="h2"
-            counter={`(${sessions.data?.length ?? 0})`}
-            info={<InfoLink topic="Sessions" />}
-            description="The active sessions of the user, across all devices and app clients."
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  iconName="refresh"
-                  ariaLabel="Refresh sessions"
-                  loading={sessions.isFetching}
-                  onClick={() => void sessions.refetch()}
-                />
-                <Button
-                  disabled={!selectedSession}
-                  onClick={() => setRevokingSession(selectedSession ?? null)}
-                >
-                  Revoke
-                </Button>
-              </SpaceBetween>
-            }
-          >
-            Sessions
-          </Header>
-        }
-      />
+      {sessions.error ? (
+        <ResourceErrorAlert error={sessions.error} resourceLabel="sessions" onRetry={refresh} />
+      ) : (
+        <Table
+          {...collectionProps}
+          items={items}
+          columnDefinitions={columnDefinitions(poolId)}
+          variant="container"
+          selectionType="single"
+          trackBy="sessionId"
+          wrapLines
+          loading={sessions.isPending}
+          loadingText="Loading sessions"
+          ariaLabels={{
+            selectionGroupLabel: 'Items selection',
+            itemSelectionLabel: (_selection, session) => `Select ${session.sessionId}`,
+            tableLabel: 'Sessions',
+          }}
+          empty={
+            <EmptyState
+              title="No sessions"
+              description="The user has no active sessions. Only sign-ins since session tracking was enabled are listed."
+            />
+          }
+          header={
+            <Header
+              variant="h2"
+              counter={`(${sessions.data?.length ?? 0})`}
+              info={<InfoLink topic="Sessions" />}
+              description="The active sessions of the user, across all devices and app clients."
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    iconName="refresh"
+                    ariaLabel="Refresh sessions"
+                    loading={sessions.isFetching}
+                    onClick={refresh}
+                  />
+                  <Button
+                    disabled={!selectedSession}
+                    onClick={() => setRevokingSession(selectedSession ?? null)}
+                  >
+                    Revoke
+                  </Button>
+                </SpaceBetween>
+              }
+            >
+              Sessions
+            </Header>
+          }
+        />
+      )}
       {revokingSession && (
         <RevokeSessionModal
           poolId={poolId}
@@ -164,6 +170,6 @@ export function UserSessions({ poolId, userName }: UserSessionsProps) {
     );
   }
   return sessionTracking?.isEnabled ? (
-    <UserSessionsTable poolId={poolId} userName={userName} />
+    <UserSessionsTable poolId={poolId} userName={userName} onRefresh={() => void refetch()} />
   ) : null;
 }

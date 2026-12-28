@@ -5,8 +5,9 @@ import { useRevokeUserSession } from '../users-groups-queries';
 import type { UserSession } from '../users-groups-types';
 
 const CONSEQUENCES: Record<UserSession['type'], string> = {
-  TOKEN: 'Its refresh token stops working, and the user has to sign in to the app again.',
-  SSO: 'The user has to enter the password at the next sign-in through managed login. Apps that the user is signed in to keep their own sessions.',
+  TOKEN:
+    'Its refresh token stops working, and the user has to sign in to the app again. While the user has an SSO session, managed login does that without asking.',
+  SSO: 'The user has to sign in again the next time an app opens managed login. Apps that the user is signed in to keep their own sessions.',
 };
 
 interface RevokeSessionModalProps {

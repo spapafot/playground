@@ -75,7 +75,8 @@ function SessionTrackingForm({ pool, sessionTracking }: SessionTrackingFormProps
               label="Track the sessions of users"
               description="Cognito keeps a record of each sign-in, starting with the next one. If the user pool has a domain, it needs the managed login branding version."
               checked={isEnabled}
-              isAvailable={!isLite}
+              // Cognito refuses every change on Lite, turning tracking off included
+              isLocked={isLite}
               hint={isLite ? <EssentialsPlanNote poolId={pool.id} /> : undefined}
               onChange={setIsEnabled}
             />
@@ -91,6 +92,7 @@ function SessionTrackingForm({ pool, sessionTracking }: SessionTrackingFormProps
                 type="number"
                 inputMode="numeric"
                 value={limit}
+                disabled={isLite}
                 onChange={({ detail }) => setLimit(detail.value)}
               />
             </FormField>

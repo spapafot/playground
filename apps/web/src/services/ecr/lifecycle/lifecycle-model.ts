@@ -19,6 +19,8 @@ export interface LifecycleRule {
     countType: LifecycleCountType;
     countUnit?: 'days';
     countNumber: number;
+    /** Not on the form, which keeps what another client stored. */
+    storageClass?: string;
   };
   action: LifecycleAction;
 }
@@ -176,7 +178,12 @@ export function validateLifecycleRule(
   };
 }
 
-export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
+/** The rule that the form describes. An edited rule keeps what the form doesn't show. */
+export function toLifecycleRule(
+  values: LifecycleRuleValues,
+  openedRule?: LifecycleRule | null,
+): LifecycleRule {
+  const storageClass = openedRule?.selection.storageClass;
   const isTagged = values.imageStatus === 'prefix' || values.imageStatus === 'pattern';
   const description = values.description.trim();
   return {
@@ -189,6 +196,7 @@ export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
       countType: values.countType,
       ...(values.countType === 'sinceImagePushed' && { countUnit: 'days' as const }),
       countNumber: Number(values.count),
+      ...(storageClass && { storageClass }),
     },
     action:
       values.action === 'transition'

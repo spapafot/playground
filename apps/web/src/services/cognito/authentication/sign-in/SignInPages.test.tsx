@@ -401,8 +401,16 @@ describe('EditSessionTrackingPage', () => {
     expect(savedBodies(fetchMock, 'session-tracking')).toEqual([{ isEnabled: false }]);
   });
 
-  it('should not offer tracking on the Lite plan', async () => {
-    mockApi(poolMocks({ tier: 'LITE' }));
+  it.each([
+    { state: 'off', isEnabled: false },
+    { state: 'on', isEnabled: true },
+  ])('should lock the setting on the Lite plan while tracking is $state', async ({ isEnabled }) => {
+    mockApi({
+      ...poolMocks({ tier: 'LITE' }),
+      [trackingRoute]: {
+        body: { sessionTracking: { isEnabled, maxSessionsPerUser: 20 } },
+      },
+    });
 
     renderApp(editPagePath('sessionTracking'));
 
@@ -410,6 +418,7 @@ describe('EditSessionTrackingPage', () => {
       await screen.findByRole('checkbox', { name: /Track the sessions of users/ }),
     ).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Feature plan' })).toBeVisible();
+    for (const limit of screen.queryAllByRole('spinbutton')) expect(limit).toBeDisabled();
   });
 });
 

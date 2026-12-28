@@ -52,6 +52,17 @@ describe('lifecycle policy model', () => {
     expect(toLifecycleRule(toLifecycleRuleValues(archiveRule))).toEqual(archiveRule);
   });
 
+  it('should keep the storage class that another client stored in an edited rule', () => {
+    const stored: LifecycleRule = {
+      ...ANY_RULE,
+      selection: { ...ANY_RULE.selection, storageClass: 'standard' },
+    };
+
+    const edited = toLifecycleRule({ ...toLifecycleRuleValues(stored), count: '5' }, stored);
+
+    expect(edited.selection).toEqual({ ...stored.selection, countNumber: 5 });
+  });
+
   it('should write tag patterns for wildcard matching', () => {
     // Act
     const rule = toLifecycleRule({ ...VALUES, imageStatus: 'pattern', tags: ' dev-* ,*-test, ' });
