@@ -1,5 +1,5 @@
 import type { StyleSection } from './style-fields';
-import { ALL_SECTIONS, DISPLAY_MODE_PATH, QUICK_SETUP } from './style-sections';
+import { ALL_SECTIONS, DISPLAY_MODE_PATH, PAGE_BARS, QUICK_SETUP } from './style-sections';
 import type { StyleMode } from './style-settings';
 import type { StyleDraft } from './use-style-draft';
 
@@ -47,7 +47,15 @@ export function shownVariant(
 
 const MODES: readonly StyleMode[] = ['light', 'dark'];
 
-export function shownMode(view: SettingsView, draft: StyleDraft): StyleMode {
+/** The header and the footer, while the style has them. */
+export function shownPageBars(draft: StyleDraft): StyleSection[] {
+  // Whether the style has a bar does not depend on the mode
+  return PAGE_BARS.filter(({ shownWhen }) => draft.valueOf(shownWhen, 'light') === true).map(
+    ({ section }) => section,
+  );
+}
+
+export function shownMode(view: Pick<SettingsView, 'mode'>, draft: StyleDraft): StyleMode {
   if (view.mode) return view.mode;
   return draft.valueOf(DISPLAY_MODE_PATH, 'light') === 'DARK' ? 'dark' : 'light';
 }

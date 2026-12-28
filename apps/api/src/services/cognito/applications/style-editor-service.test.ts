@@ -1,6 +1,8 @@
 import {
   CognitoIdentityProviderClient,
   DescribeManagedLoginBrandingCommand,
+  ListManagedLoginBrandingAssociationsCommand,
+  ListUserPoolClientsCommand,
   UpdateManagedLoginBrandingCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -8,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   deleteStyleAsset,
   getStyle,
+  renameStyle,
   resetStyle,
   setStyleAsset,
   updateStyleSettings,
@@ -39,6 +42,8 @@ const styleKeys = { UserPoolId: POOL_ID, ManagedLoginBrandingId: STYLE_ID };
 beforeEach(() => {
   cognitoMock.reset();
   cognitoMock.on(UpdateManagedLoginBrandingCommand).resolves({});
+  cognitoMock.on(ListManagedLoginBrandingAssociationsCommand).resolves({});
+  cognitoMock.on(ListUserPoolClientsCommand).resolves({});
 });
 
 describe('getStyle', () => {
@@ -46,17 +51,28 @@ describe('getStyle', () => {
     cognitoMock.on(DescribeManagedLoginBrandingCommand).resolves({
       ManagedLoginBranding: {
         ManagedLoginBrandingId: STYLE_ID,
+        ManagedLoginBrandingName: 'Blue',
         UseCognitoProvidedValues: false,
         Settings: SETTINGS,
         Assets: [LIGHT_LOGO, { Category: 'FAVICON_ICO', ColorMode: 'DYNAMIC', Extension: 'ICO' }],
         LastModifiedDate: UPDATED,
       },
     });
+    cognitoMock.on(ListManagedLoginBrandingAssociationsCommand).resolves({
+      ManagedLoginBrandingAssociations: [{ ...styleKeys, ClientId: 'web', CreationDate: UPDATED }],
+    });
+    cognitoMock
+      .on(ListUserPoolClientsCommand)
+      .resolves({ UserPoolClients: [{ ClientId: 'web', ClientName: 'my web app' }] });
 
     const style = await getStyle(client, POOL_ID, STYLE_ID);
 
     expect(style).toEqual({
       managedLoginBrandingId: STYLE_ID,
+      name: 'Blue',
+      appClients: [
+        { clientId: 'web', clientName: 'my web app', assignedDate: UPDATED.toISOString() },
+      ],
       useCognitoProvidedValues: false,
       creationDate: null,
       lastModifiedDate: UPDATED.toISOString(),
@@ -90,6 +106,27 @@ describe('getStyle', () => {
       name: 'ResourceNotFoundException',
     });
   });
+});
+
+describe('renameStyle', () => {
+  it.each([true, false])(
+    'should keep whether the style has the values of Cognito (%s)',
+    async (useCognitoProvidedValues) => {
+      cognitoMock.on(DescribeManagedLoginBrandingCommand).resolves({
+        ManagedLoginBranding: { UseCognitoProvidedValues: useCognitoProvidedValues },
+      });
+
+      await renameStyle(client, POOL_ID, STYLE_ID, 'Blue');
+
+      expect(sentUpdates()).toEqual([
+        {
+          ...styleKeys,
+          ManagedLoginBrandingName: 'Blue',
+          UseCognitoProvidedValues: useCognitoProvidedValues,
+        },
+      ]);
+    },
+  );
 });
 
 describe('updateStyleSettings', () => {

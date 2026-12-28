@@ -1,7 +1,6 @@
 import {
   CognitoIdentityProviderClient,
   CreateTermsCommand,
-  DescribeManagedLoginBrandingByClientCommand,
   DescribeTermsCommand,
   DescribeUserPoolCommand,
   DescribeUserPoolDomainCommand,
@@ -18,7 +17,6 @@ import {
   createTerms,
   getPoolDomain,
   getUiCustomization,
-  listStyles,
   listTerms,
   setUiCustomization,
   updatePoolDomain,
@@ -31,10 +29,6 @@ const TERMS_ID = '1b9655a0-8617-4b13-9d5e-265548fc8835';
 
 const cognitoMock = mockClient(CognitoIdentityProviderClient);
 const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
-
-function notFound(message: string): ResourceNotFoundException {
-  return new ResourceNotFoundException({ message, $metadata: { httpStatusCode: 400 } });
-}
 
 beforeEach(() => {
   cognitoMock.reset();
@@ -108,51 +102,6 @@ describe('updatePoolDomain', () => {
       ResourceNotFoundException,
     );
     expect(cognitoMock.commandCalls(UpdateUserPoolDomainCommand)).toHaveLength(0);
-  });
-});
-
-describe('listStyles', () => {
-  it('should list the clients that have a style and skip the others', async () => {
-    cognitoMock.on(ListUserPoolClientsCommand).resolves({
-      UserPoolClients: [
-        { ClientId: 'styled', ClientName: 'web' },
-        { ClientId: 'plain', ClientName: 'spa' },
-      ],
-    });
-    cognitoMock
-      .on(DescribeManagedLoginBrandingByClientCommand, { ClientId: 'styled' })
-      .resolves({
-        ManagedLoginBranding: {
-          ManagedLoginBrandingId: 'style-1',
-          UseCognitoProvidedValues: true,
-          CreationDate: CREATED,
-          LastModifiedDate: CREATED,
-        },
-      })
-      .on(DescribeManagedLoginBrandingByClientCommand, { ClientId: 'plain' })
-      .rejects(notFound('ManagedLoginBranding for client plain does not exist.'));
-
-    const styles = await listStyles(client, POOL_ID);
-
-    expect(styles).toEqual([
-      {
-        managedLoginBrandingId: 'style-1',
-        clientId: 'styled',
-        clientName: 'web',
-        useCognitoProvidedValues: true,
-        creationDate: CREATED.toISOString(),
-        lastModifiedDate: CREATED.toISOString(),
-      },
-    ]);
-  });
-
-  it('should pass on other errors', async () => {
-    cognitoMock
-      .on(ListUserPoolClientsCommand)
-      .resolves({ UserPoolClients: [{ ClientId: 'a', ClientName: 'web' }] });
-    cognitoMock.on(DescribeManagedLoginBrandingByClientCommand).rejects(new Error('boom'));
-
-    await expect(listStyles(client, POOL_ID)).rejects.toThrow('boom');
   });
 });
 

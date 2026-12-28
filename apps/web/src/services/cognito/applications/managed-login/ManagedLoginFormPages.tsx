@@ -91,7 +91,9 @@ export function CreateStylePage() {
   const managedLoginPath = applicationsPaths.managedLogin(poolId);
   const failure = dialogFailure(createStyle.error, 'Failed to create style');
   const isLite = useUserPool(poolId).data?.tier === 'LITE';
-  const styledClientIds = new Set((styles.data ?? []).map((style) => style.clientId));
+  const styledClientIds = new Set(
+    (styles.data ?? []).flatMap(({ appClients }) => appClients.map(({ clientId }) => clientId)),
+  );
   const availableClients = (clients.data ?? []).filter(
     (appClient) => !styledClientIds.has(appClient.clientId),
   );

@@ -35,7 +35,6 @@ export interface PurchaseReservedInstanceInput {
   /** RDS generates one without it. */
   reservedInstanceId?: string;
   instanceCount: number;
-  tags: Tag[];
 }
 
 export interface ZoneCapacity {

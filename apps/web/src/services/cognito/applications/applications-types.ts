@@ -155,10 +155,17 @@ export interface CreateCustomDomainInput {
 
 export type CustomDomainChanges = Partial<Omit<CreateCustomDomainInput, 'domain'>>;
 
+export interface AssignedAppClient {
+  clientId: string;
+  /** Null when the app client no longer exists. */
+  clientName: string | null;
+  assignedDate: string | null;
+}
+
 export interface ManagedLoginStyle {
   managedLoginBrandingId: string;
-  clientId: string;
-  clientName: string;
+  name: string | null;
+  appClients: AssignedAppClient[];
   useCognitoProvidedValues: boolean;
   creationDate: string | null;
   lastModifiedDate: string | null;
@@ -180,11 +187,7 @@ export interface StyleAsset extends StyleAssetKey {
   image: string | null;
 }
 
-export interface StyleDetail {
-  managedLoginBrandingId: string;
-  useCognitoProvidedValues: boolean;
-  creationDate: string | null;
-  lastModifiedDate: string | null;
+export interface StyleDetail extends ManagedLoginStyle {
   /** Complete: Cognito's defaults with the changes of this style. */
   settings: StyleSettings;
   assets: StyleAsset[];

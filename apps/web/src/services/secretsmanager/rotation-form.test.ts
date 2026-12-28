@@ -148,10 +148,10 @@ describe('rotation form', () => {
     ).toMatchObject({ mode: 'builder', timeUnit: 'hours', every: '6', windowHours: '3h' });
     expect(
       draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON *)' })),
-    ).toMatchObject({ mode: 'builder', timeUnit: 'weeks', weekdays: ['MON'], startHour: '8' });
+    ).toMatchObject({ mode: 'builder', timeUnit: 'weeks', dayOfWeek: 'MON', startHour: '8' });
     expect(
-      draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON#1 *)' })),
-    ).toMatchObject({ mode: 'expression', expression: 'cron(0 8 ? * MON#1 *)' });
+      draftFromRotation(rotation({ scheduleExpression: 'cron(0 8 ? * MON,SAT *)' })),
+    ).toMatchObject({ mode: 'expression', expression: 'cron(0 8 ? * MON,SAT *)' });
   });
 
   it('should keep a cron() schedule that Secrets Manager answers together with a day count', () => {
@@ -164,7 +164,7 @@ describe('rotation form', () => {
     const changes = toRotationChanges(stored, opened, { ...opened, windowHours: '3' });
 
     // Assert
-    expect(opened).toMatchObject({ timeUnit: 'weeks', weekdays: ['SAT'], startHour: '18' });
+    expect(opened).toMatchObject({ timeUnit: 'weeks', dayOfWeek: 'SAT', startHour: '18' });
     expect(changes?.rules).toEqual({ scheduleExpression, duration: '3h' });
   });
 

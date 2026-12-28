@@ -231,7 +231,10 @@ export const applicationsApi = {
   listStyles: async (poolId: string): Promise<ManagedLoginStyle[]> =>
     (await request<{ styles: ManagedLoginStyle[] }>(managedLoginPath(poolId, 'styles'))).styles,
 
-  createStyle: async (poolId: string, clientId: string): Promise<ManagedLoginStyle> =>
+  createStyle: async (
+    poolId: string,
+    clientId: string,
+  ): Promise<Pick<ManagedLoginStyle, 'managedLoginBrandingId'>> =>
     (
       await request<{ style: ManagedLoginStyle }>(managedLoginPath(poolId, 'styles'), {
         method: 'POST',
@@ -248,6 +251,21 @@ export const applicationsApi = {
   /** `settings` holds only what changes. */
   updateStyle: (poolId: string, styleId: string, settings: StyleSettings): Promise<void> =>
     request<void>(stylePath(poolId, styleId), { method: 'PATCH', body: { settings } }),
+
+  renameStyle: (poolId: string, styleId: string, name: string): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/name`, { method: 'PUT', body: { name } }),
+
+  assignAppClients: (poolId: string, styleId: string, clientIds: string[]): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/app-clients`, {
+      method: 'POST',
+      body: { clientIds },
+    }),
+
+  unassignAppClients: (poolId: string, styleId: string, clientIds: string[]): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/app-clients/remove`, {
+      method: 'POST',
+      body: { clientIds },
+    }),
 
   resetStyle: (poolId: string, styleId: string): Promise<void> =>
     request<void>(`${stylePath(poolId, styleId)}/reset`, { method: 'POST' }),

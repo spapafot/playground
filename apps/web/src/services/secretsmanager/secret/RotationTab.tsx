@@ -14,61 +14,19 @@ import { useNotifications } from '../../../shell/notifications';
 import { lambdaPaths } from '../../lambda/lambda-paths';
 import { secretsManagerApi } from '../secretsmanager-api';
 import {
-  formatOwningService,
+  formatNextRotation,
   formatRotationSchedule,
   formatUtcDateTime,
   formatWindowDuration,
   lambdaFunctionName,
 } from '../secretsmanager-format';
 import { useSecretsManagerMutation } from '../secretsmanager-queries';
-import type { SecretDetail } from '../secretsmanager-types';
+import type { SecretDetail, SecretRotation } from '../secretsmanager-types';
 import { EditRotationModal } from './EditRotationModal';
-import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
+import { managedReason } from './secret-restrictions';
 import { SecretModal } from './SecretModal';
 
-function RotateImmediatelyModal({
-  secretName,
-  owningService,
-  onDismiss,
-}: {
-  secretName: string;
-  owningService: string | null;
-  onDismiss: () => void;
-}) {
-  const { notify } = useNotifications();
-  const rotate = useSecretsManagerMutation(
-    () => secretsManagerApi.rotateImmediately(secretName),
-    () => [secretName],
-  );
-
-  function confirmRotate(): void {
-    rotate.mutate(undefined, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Rotation of secret ${secretName} started.` });
-        onDismiss();
-      },
-    });
-  }
-
-  return (
-    <SecretModal
-      header="Rotate secret immediately"
-      primaryLabel="Rotate"
-      loading={rotate.isPending}
-      error={rotate.error}
-      onPrimary={confirmRotate}
-      onDismiss={onDismiss}
-    >
-      <Box variant="p">
-        {owningService
-          ? `${formatOwningService(owningService)} rotates the secret now.`
-          : 'Secrets Manager invokes the rotation function now.'}
-      </Box>
-    </SecretModal>
-  );
-}
-
-/** A label with the explanation that the console has under it. */
+/** A label with the text that the console has under it. */
 function DescribedLabel({ label, description }: { label: string; description: string }) {
   return (
     // One element: the label and its description would stand in one row
@@ -81,16 +39,57 @@ function DescribedLabel({ label, description }: { label: string; description: st
   );
 }
 
-interface RotationTabProps {
-  secret: SecretDetail;
-  restrictions: SecretRestrictions;
+function RotateImmediatelyModal({
+  secretName,
+  rotation,
+  onDismiss,
+}: {
+  secretName: string;
+  rotation: SecretRotation;
+  onDismiss: () => void;
+}) {
+  const { notify } = useNotifications();
+  const rotate = useSecretsManagerMutation(
+    () => secretsManagerApi.rotateImmediately(secretName),
+    () => [secretName],
+  );
+
+  function confirmRotate(): void {
+    rotate.mutate(undefined, {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Rotating your secret ${secretName}` });
+        onDismiss();
+      },
+    });
+  }
+
+  return (
+    <SecretModal
+      hasButtonsAtStart
+      header="Rotate secret"
+      primaryLabel="Rotate"
+      loading={rotate.isPending}
+      error={rotate.error}
+      onPrimary={confirmRotate}
+      onDismiss={onDismiss}
+    >
+      <Box variant="p">
+        This secret will be rotated immediately and the rotation schedule will be reset based on the
+        following information:
+      </Box>
+      <DescribedLabel label="Rotation Schedule" description={formatRotationSchedule(rotation)} />
+      <DescribedLabel
+        label="Next rotation dates"
+        description={formatNextRotation(rotation.nextRotationDate)}
+      />
+    </SecretModal>
+  );
 }
 
-export function RotationTab({ secret, restrictions }: RotationTabProps) {
+export function RotationTab({ secret }: { secret: SecretDetail }) {
   const [openModal, setOpenModal] = useState<'edit' | 'rotate' | null>(null);
   const { rotation } = secret;
-  const editReason = ownedActionReason(restrictions);
-  const rotateReason = restrictions.deletionReason;
+  const editReason = managedReason(secret);
   const functionName = rotation.lambdaArn ? lambdaFunctionName(rotation.lambdaArn) : null;
 
   return (
@@ -103,13 +102,7 @@ export function RotationTab({ secret, restrictions }: RotationTabProps) {
             <SpaceBetween direction="horizontal" size="xs">
               {/* RotateSecret turns rotation back on, so rotating would undo that it is off */}
               {rotation.enabled && (
-                <Button
-                  disabled={rotateReason !== undefined}
-                  disabledReason={rotateReason}
-                  onClick={() => setOpenModal('rotate')}
-                >
-                  Rotate secret immediately
-                </Button>
+                <Button onClick={() => setOpenModal('rotate')}>Rotate secret immediately</Button>
               )}
               <Button
                 disabled={editReason !== undefined}
@@ -147,7 +140,7 @@ export function RotationTab({ secret, restrictions }: RotationTabProps) {
                 description="The next rotation is scheduled to occur on or before this date."
               />
             ),
-            value: formatUtcDateTime(rotation.nextRotationDate),
+            value: formatNextRotation(rotation.nextRotationDate),
           },
           {
             label: (
@@ -174,7 +167,7 @@ export function RotationTab({ secret, restrictions }: RotationTabProps) {
       {openModal === 'rotate' && (
         <RotateImmediatelyModal
           secretName={secret.name}
-          owningService={secret.owningService}
+          rotation={rotation}
           onDismiss={() => setOpenModal(null)}
         />
       )}

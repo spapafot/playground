@@ -64,7 +64,7 @@ describe('SecretsListPage', () => {
       const ordersRow = within(getRowOf('prod/orders'));
       expect(ordersRow.getByText('Orders database')).toBeInTheDocument();
       expect(ordersRow.getByText('November 20, 2026')).toBeInTheDocument();
-      expect(ordersRow.getByText('November 19, 2026, 08:47:08')).toBeInTheDocument();
+      expect(ordersRow.getByText('November 19, 2026 at 08:47:08')).toBeInTheDocument();
       const apiKeyRow = within(getRowOf('lc-api-key'));
       expect(apiKeyRow.getAllByText('-')).toHaveLength(2);
       expect(screen.getByRole('heading', { level: 1, name: /Secrets/ })).toHaveTextContent('(2)');
@@ -180,7 +180,7 @@ describe('SecretsListPage', () => {
           .then((link) => link.closest('tr') as HTMLElement),
       );
       expect(deletedRow.getByText('Scheduled for deletion')).toBeInTheDocument();
-      expect(deletedRow.getByText('November 21, 2026, 09:30:00')).toBeInTheDocument();
+      expect(deletedRow.getByText('November 21, 2026 at 09:30:00')).toBeInTheDocument();
       expect(screen.getByRole('columnheader', { name: /Deleted on \(UTC\)/ })).toBeInTheDocument();
       const requestedUrls = fetchMock.mock.calls.map(([input]) => String(input));
       expect(requestedUrls).toContain(SECRETS_LIST_WITH_DELETED_URL);

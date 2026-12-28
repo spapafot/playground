@@ -9,13 +9,13 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useId, useState } from 'react';
 
 import type { StyleAsset, StyleAssetKey } from '../../applications-types';
-import { ASSET_COLOR_MODES, assetFileText, assetUrl, isShownIn } from './style-assets';
+import { ASSET_COLOR_MODES, assetFileText, assetUrl, findImage } from './style-assets';
 import {
   type ChoiceField,
   type ColorField,
   type ImageField,
+  type ListField,
   type NumberField,
-  pathsOf,
   type StyleField,
   type SwitchesField,
 } from './style-fields';
@@ -26,7 +26,7 @@ import {
   type StyleMode,
   toColorParts,
 } from './style-settings';
-import type { StyleDraft } from './use-style-draft';
+import { readChoice, type StyleDraft } from './use-style-draft';
 
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 const FALLBACK_COLOR = '#000000';
@@ -149,15 +149,37 @@ function SwitchesInput({ field, mode, draft }: FieldProps<SwitchesField>) {
   );
 }
 
+function ListInput({ field, mode, draft }: FieldProps<ListField>) {
+  const stored = draft.valueOf(field.path, mode);
+  const entries = Array.isArray(stored) ? stored : [];
+
+  function toggleEntry(value: string, isIncluded: boolean): void {
+    const others = entries.filter((entry) => entry !== value);
+    // The order of Cognito, so that a box ticked again counts as no change
+    draft.change({ [field.path]: (isIncluded ? [...others, value] : others).sort() }, mode);
+  }
+
+  return (
+    <div role="group" aria-label={field.label}>
+      <Box fontWeight="bold">{field.label}</Box>
+      <SpaceBetween size="m">
+        {field.options.map(({ label, value }) => (
+          <Checkbox
+            key={value}
+            checked={entries.includes(value)}
+            onChange={({ detail }) => toggleEntry(value, detail.checked)}
+          >
+            {label}
+          </Checkbox>
+        ))}
+      </SpaceBetween>
+    </div>
+  );
+}
+
 function ChoiceInput({ field, mode, draft }: FieldProps<ChoiceField>) {
-  const isStored = ([path, value]: [string, SettingValue]) =>
-    JSON.stringify(draft.valueOf(path, mode)) === JSON.stringify(value);
-  const selected = field.options.find(({ settings }) => Object.entries(settings).every(isStored));
   // A value that no option has stays in the style, and visible, until another is chosen
-  const stored = pathsOf(field)
-    .map((path) => draft.valueOf(path, mode))
-    .filter((value) => value !== undefined)
-    .join(', ');
+  const { selected, stored } = readChoice(draft, field, mode);
 
   return (
     <FormField
@@ -179,12 +201,7 @@ function ChoiceInput({ field, mode, draft }: FieldProps<ChoiceField>) {
 }
 
 function ImageInput({ field, mode, assets, onReplaceImage }: FieldProps<ImageField>) {
-  const asset = assets.find(
-    (candidate) =>
-      candidate.category === field.category &&
-      candidate.resourceId === null &&
-      isShownIn(candidate, mode),
-  );
+  const asset = findImage(assets, field.category, mode);
   const url = assetUrl(asset);
   return (
     <div role="group" aria-label={field.label}>
@@ -223,6 +240,8 @@ export function StyleFieldInput({ field, ...props }: FieldProps<StyleField>) {
       return <NumberInput {...props} field={field} />;
     case 'switches':
       return <SwitchesInput {...props} field={field} />;
+    case 'list':
+      return <ListInput {...props} field={field} />;
     case 'choice':
       return <ChoiceInput {...props} field={field} />;
     case 'image':

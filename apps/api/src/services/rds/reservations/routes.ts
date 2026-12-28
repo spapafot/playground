@@ -23,7 +23,8 @@ const HTTP_NO_CONTENT = 204;
 const MAX_TAGS = 50;
 const MAX_TAG_KEY_LENGTH = 128;
 const MAX_TAG_VALUE_LENGTH = 256;
-const MAX_IDENTIFIER_LENGTH = 63;
+const MAX_NAME_LENGTH = 63;
+const MAX_RESERVED_ID_LENGTH = 255;
 const MAX_PRODUCT_LENGTH = 100;
 const MAX_OFFERING_ID_LENGTH = 255;
 const MAX_ZONES = 10;
@@ -52,17 +53,16 @@ const purchaseSchema = z.object({
   offeringId: z.string().min(1).max(MAX_OFFERING_ID_LENGTH),
   reservedInstanceId: z
     .string()
-    .max(MAX_IDENTIFIER_LENGTH)
+    .max(MAX_RESERVED_ID_LENGTH)
     .regex(RESERVED_INSTANCE_ID, 'Not a valid reservation ID')
     .optional(),
   instanceCount: count,
-  tags,
 });
 
 const createCapacitySchema = z.object({
   name: z
     .string()
-    .max(MAX_IDENTIFIER_LENGTH)
+    .max(MAX_NAME_LENGTH)
     .regex(RESERVATION_NAME, 'Not a valid capacity reservation name'),
   engine: z.enum(SERVED_ENGINES),
   instanceClass: z.string().regex(INSTANCE_CLASS, 'Expected a DB instance class'),

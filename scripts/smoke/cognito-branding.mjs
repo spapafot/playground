@@ -32,6 +32,7 @@ async function createResources() {
       signInIdentifiers: ['email'],
       selfRegistration: true,
       requiredAttributes: [],
+      returnUrl: 'https://example.com/callback',
     })
   ).json();
   ids.pool = userPool.id;
@@ -39,6 +40,7 @@ async function createResources() {
     await api('GET', `/cognito/user-pools/${ids.pool}/app-clients`)
   ).json();
   ids.client = appClients[0].clientId;
+  ids.clientName = appClients[0].clientName;
   const styles = `/cognito/user-pools/${ids.pool}/managed-login/styles`;
   const existing = (await (await api('GET', styles)).json()).styles[0];
   const style =
@@ -46,6 +48,22 @@ async function createResources() {
   ids.style = style.managedLoginBrandingId;
   ids.certificate = await importCertificate(domain);
 }
+
+/** Menu, card and the title above its settings where that is another one. */
+const SECTIONS = [
+  ['Foundation', 'Form behavior'],
+  ['Components', 'Divider', 'Dividers'],
+  ['Components', 'Favicon'],
+  ['Components', 'Focus state'],
+  ['Components', 'Form container'],
+  ['Components', 'Indications', 'Status indicator'],
+  ['Components', 'Option controls'],
+  ['Components', 'Page background'],
+  ['Components', 'Input', 'Inputs'],
+  ['Components', 'Link'],
+  ['Components', 'Text for pages'],
+  ['Components', 'Text for fields'],
+];
 
 /** Everything in it can be seen at the width of the window. */
 async function expectNoSidewaysScroll(locator) {
@@ -55,7 +73,7 @@ async function expectNoSidewaysScroll(locator) {
 
 async function walk({ page, log, openPage, screenshot, expectText, chooseOption }) {
   const branding = `/cognito/user-pools/${ids.pool}/branding`;
-  const editor = `${branding}/managed-login/styles/${ids.style}`;
+  const stylePage = `${branding}/managed-login/styles/${ids.style}`;
   const heading = (title) => page.getByRole('heading', { level: 1, name: title }).waitFor();
   const save = () => page.getByRole('button', { name: 'Save changes' }).click();
   const dialog = page.getByRole('dialog');
@@ -110,17 +128,51 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
     await page.getByRole('button', { name: 'View all settings' }).click();
     await dialog.getByRole('link', { name: item, exact: true }).click();
   };
-  const openCard = async (menu, card) => {
+  const openCard = async (menu, card, title = card) => {
     await openMenu(menu);
     await dialog.getByText(card, { exact: true }).click();
-    await settings(card).waitFor();
+    await settings(title).waitFor();
   };
-  const changeView = async (item) => {
-    await page.getByRole('button', { name: 'Change view' }).click();
-    await page.getByRole('menuitemcheckbox', { name: item }).click();
-  };
+  const viewSwitch = (name) => page.getByRole('group', { name: 'Change view' }).getByText(name);
   await openPage(`${branding}/managed-login`);
   await page.getByRole('link', { name: ids.style }).click();
+  await heading(`Style: ${ids.style}`);
+  await expectText('Cognito default settings');
+  await screenshot('style');
+  await page.getByRole('tab', { name: 'Foundation' }).click();
+  await expectText('Light mode only');
+  await screenshot('style-foundation');
+  await page.getByRole('tab', { name: 'Components' }).click();
+  await expectText('Primary button color - Default state');
+  await screenshot('style-components');
+
+  log('Rename the style');
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await dialog.getByRole('textbox', { name: 'Style name' }).fill('Smoke style');
+  await screenshot('rename-style');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectText('Style renamed to Smoke style.');
+
+  log('Remove the app client and assign it again');
+  await page.getByRole('tab', { name: 'Assigned app clients' }).click();
+  const clients = page.getByRole('table', { name: 'Assigned app clients' });
+  await clients.getByText('Login page URL').waitFor();
+  await screenshot('style-app-clients');
+  await clients.getByRole('checkbox', { name: `Select ${ids.clientName}` }).check();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expectText(`Style removed from ${ids.clientName}.`);
+  await expectText('No app client uses this style.');
+  await page.getByRole('button', { name: 'Assign more app clients' }).click();
+  await dialog.getByRole('button', { name: /^App clients/ }).click();
+  await page.getByRole('option', { name: ids.clientName }).click();
+  await page.keyboard.press('Escape');
+  await screenshot('assign-app-clients');
+  await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expectText(`Style assigned to ${ids.clientName}.`);
+
+  log('Branding editor: sections');
+  await page.getByRole('button', { name: 'Edit in branding editor' }).click();
   await heading(`Edit style: ${ids.style}`);
   await expectText(`Applied to: `);
   await settings('Quick setup').waitFor();
@@ -136,6 +188,11 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await openCard('Components', 'Buttons');
   await expectNoSidewaysScroll(settings('Buttons').locator('.pane__body'));
   await screenshot('buttons');
+  for (const [menu, card, title] of SECTIONS) {
+    await openCard(menu, card, title);
+    await expectNoSidewaysScroll(settings(title ?? card).locator('.pane__body'));
+    await screenshot(card.toLowerCase().replaceAll(' ', '-'));
+  }
 
   log('Branding editor: images');
   await openMenu('Images');
@@ -170,12 +227,19 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
     .fill('7D2105');
   await quickSetup.getByRole('checkbox', { name: 'Include header' }).check();
   await screenshot('quick-setup');
-  await changeView('Page elements');
-  await screenshot('page-elements');
-  await changeView('Dark mode');
-  await changeView('Sign-in page');
+  await expectText('Unsaved changes');
   await openCard('Components', 'Global header');
-  await screenshot('global-header-dark');
+  await settings('Global header').getByRole('radio', { name: 'Center' }).check();
+  await screenshot('global-header');
+  await page.getByRole('button', { name: 'Change view' }).click();
+  await viewSwitch('Dark').click();
+  await viewSwitch('Page').click();
+  await page.getByRole('img', { name: 'Preview of the sign-in page' }).waitFor();
+  await screenshot('global-header-dark-page');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await dialog.getByText('Are you sure that you want to leave').waitFor();
+  await screenshot('leave-page');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await save();
   await expectText(`Style ${ids.style} updated.`);
   const { settings: stored, assets } = await readStyle();
@@ -183,6 +247,7 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   if (primary !== '7d2105ff') throw new Error(`The primary color is ${primary}.`);
   const { global, form } = stored.categories;
   if (!global.pageHeader.enabled) throw new Error('No header.');
+  if (stored.components.pageHeader.logo.location !== 'CENTER') throw new Error('No header logo.');
   if (global.spacingDensity !== 'COMPACT') throw new Error(`Spacing ${global.spacingDensity}.`);
   if (form.location.horizontal !== 'END') throw new Error('The form is not at the end.');
   if (stored.components.form.logo.formInclusion !== 'OUT') throw new Error('The logo is inside.');
@@ -191,7 +256,7 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   }
 
   log('Reset the style');
-  await openPage(editor);
+  await openPage(`${stylePage}/edit`);
   await page.getByRole('button', { name: 'Reset to Cognito defaults' }).click();
   await dialog.getByRole('button', { name: 'Reset', exact: true }).click();
   await expectText(`Style ${ids.style} reset to the Cognito defaults.`);
@@ -222,6 +287,7 @@ await runSmoke({
     'domain/custom/edit',
     'managed-login',
     `managed-login/styles/${ids.style}`,
+    `managed-login/styles/${ids.style}/edit`,
   ].map((section) => `/cognito/user-pools/${ids.pool}/branding/${section}`),
   walk,
   cleanUp,

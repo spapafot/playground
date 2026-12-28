@@ -122,8 +122,7 @@ export function scheduleExpressionOf(draft: RotationDraft): string {
 
 /** False for a secret without a schedule, until the user enters one. */
 function hasSchedule(draft: RotationDraft): boolean {
-  const isCounted = draft.timeUnit === 'hours' || draft.timeUnit === 'days';
-  return draft.mode === 'expression' || !isCounted || draft.every !== '';
+  return draft.mode === 'expression' || draft.every !== '';
 }
 
 /** The RotateSecret input for a draft that is on and valid. */
@@ -143,9 +142,8 @@ const SCHEDULE_FIELDS = [
   'mode',
   'timeUnit',
   'every',
-  'weekdays',
-  'everyMonths',
-  'monthDay',
+  'dayOfWeek',
+  'startDay',
   'startHour',
   'expression',
 ] as const;
@@ -163,7 +161,7 @@ export function validateRotationEdit(opened: RotationDraft, draft: RotationDraft
   }
   return errorsOfChanges(validateRotationDraft(draft), draft, opened, {
     every: SCHEDULE_FIELDS,
-    weekdays: SCHEDULE_FIELDS,
+    startHour: SCHEDULE_FIELDS,
     expression: SCHEDULE_FIELDS,
     windowHours: RULES_FIELDS,
     adminSecretArn: STRATEGY_FIELDS,

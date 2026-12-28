@@ -89,6 +89,38 @@ describe('CreateDatabasePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${RDS}/db-instances`)).toHaveLength(0);
   });
 
+  it('should drop the error of a missing class when the list of classes arrives', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const routes = pickerRoutes();
+    const classesPath = Object.keys(routes).find((path) =>
+      path.includes('orderable-instance-classes?engine=postgres&'),
+    );
+    let sendClasses: () => void = () => {};
+    const isSent = new Promise<void>((resolve) => {
+      sendClasses = resolve;
+    });
+    const fetchMock = mockApi({
+      ...routes,
+      [classesPath ?? '']: async () => {
+        await isSent;
+        return routes[classesPath ?? ''] ?? {};
+      },
+    });
+    renderApp(CREATE_PATH);
+    await waitForForm();
+    await user.click(screen.getByRole('button', { name: 'Create database' }));
+    expect(await screen.findByText('Choose a DB instance class.')).toBeVisible();
+
+    // Act
+    sendClasses();
+
+    // Assert
+    expect(await screen.findByRole('button', { name: /^Instance type db\./ })).toBeVisible();
+    expect(screen.queryByText('Choose a DB instance class.')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${RDS}/db-instances`)).toHaveLength(0);
+  });
+
   it('should create an instance with a generated password and show it in the connection details', async () => {
     // Arrange
     const user = userEvent.setup();
