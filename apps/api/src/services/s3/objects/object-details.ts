@@ -6,6 +6,7 @@ import {
 import { fromTagSet, type TagMap } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import { getObjectAcl } from './object-acl.js';
+import type { ObjectRestore } from './object-listing.js';
 import { type ObjectRef, toSdkRef } from './object-ref.js';
 
 export interface ObjectEncryption {
@@ -41,7 +42,7 @@ export interface ObjectDetails {
   /** Canonical user ID. */
   owner: string | null;
   /** The state of the temporary copy of an archived object. */
-  restore: { isOngoing: boolean; expiresAt: string | null } | null;
+  restore: ObjectRestore | null;
   replicationStatus: string | null;
   /** When a lifecycle rule would delete the object. */
   expiration: { date: string; ruleName: string } | null;

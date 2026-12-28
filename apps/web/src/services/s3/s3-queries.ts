@@ -19,6 +19,7 @@ import type {
   ObjectListing,
   ObjectListPage,
   ObjectRef,
+  ObjectRestore,
   ObjectVersion,
   TagsChange,
   VersionListing,
@@ -69,6 +70,15 @@ export function useBucketPermissions(
   });
 }
 
+/** A restore takes seconds, and Download and Open wait for it. */
+const RESTORE_POLL_MS = 2_000;
+
+function pollWhileRestoring(
+  objects: readonly { restore: ObjectRestore | null }[] | undefined,
+): number | false {
+  return objects?.some(({ restore }) => restore?.isOngoing) ? RESTORE_POLL_MS : false;
+}
+
 export function useObjectListing(
   bucketName: string,
   prefix: string,
@@ -78,6 +88,7 @@ export function useObjectListing(
     queryKey: s3QueryKeys.objectListing(bucketName, prefix),
     queryFn: () => s3Api.listAllObjects(bucketName, prefix),
     enabled: isEnabled,
+    refetchInterval: ({ state }) => pollWhileRestoring(state.data?.objects),
   });
 }
 
@@ -90,6 +101,7 @@ export function useVersionListing(
     queryKey: s3QueryKeys.versionListing(bucketName, prefix),
     queryFn: () => s3Api.listAllVersions(bucketName, prefix),
     enabled: isEnabled,
+    refetchInterval: ({ state }) => pollWhileRestoring(state.data?.versions),
   });
 }
 
@@ -108,6 +120,7 @@ export function useObject(
   return useQuery<ObjectDetail, ApiError>({
     queryKey: s3QueryKeys.object(bucketName, object),
     queryFn: () => s3Api.getObject(bucketName, object),
+    refetchInterval: ({ state }) => pollWhileRestoring(state.data && [state.data]),
   });
 }
 
@@ -118,6 +131,7 @@ export function useObjectVersions(
   return useQuery<ObjectVersion[], ApiError>({
     queryKey: s3QueryKeys.objectVersions(bucketName, key),
     queryFn: () => s3Api.getObjectVersions(bucketName, key),
+    refetchInterval: ({ state }) => pollWhileRestoring(state.data),
   });
 }
 

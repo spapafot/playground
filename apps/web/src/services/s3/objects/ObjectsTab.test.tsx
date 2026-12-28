@@ -182,6 +182,40 @@ describe('Objects tab', () => {
       expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
     });
 
+    it('should turn download on by itself once the restore of an archived object is done', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isOngoing = true;
+      mockBucket({
+        [ROOT_LISTING_ROUTE]: () => ({
+          body: {
+            ...rootListing,
+            objects: [
+              {
+                ...rootListing.objects[0],
+                key: 'old.txt',
+                storageClass: 'GLACIER',
+                restore: { isOngoing, expiresAt: isOngoing ? null : '2026-12-30T00:00:00.000Z' },
+              },
+            ],
+          },
+        }),
+      });
+      renderApp(BUCKET_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select old.txt' }));
+      expect(screen.getByRole('button', { name: 'Download' })).toHaveAccessibleDescription(
+        /The object is being restored/,
+      );
+
+      // Act
+      isOngoing = false;
+
+      // Assert
+      expect(
+        await screen.findByRole('link', { name: 'Download' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+    });
+
     it.each([
       { ownership: 'BucketOwnerEnforced', isOff: true },
       { ownership: 'BucketOwnerPreferred', isOff: false },
