@@ -8,6 +8,7 @@ import {
   createJob,
   createJobSummary,
   JOB_ARN,
+  JOB_ID,
   KNOWLEDGE_BASE_ID,
   KNOWLEDGE_BASES_BODY,
   MODEL_OPTIONS,
@@ -53,9 +54,12 @@ describe('EvaluationsPage', () => {
     const link = await screen.findByRole('link', { name: 'lc-eval' });
     expect(link).toHaveAttribute('href', PAGES.evaluation(JOB_ARN));
     const row = within(screen.getByRole('row', { name: /lc-eval/ }));
-    expect(row.getByText('November 20, 2026, 19:50:47 (GMT)')).toBeInTheDocument();
+    expect(row.getByText('Fri, 20 Nov 2026 19:50:47')).toBeInTheDocument();
     expect(row.getByText('Completed')).toBeInTheDocument();
-    expect(await row.findByText('Nova Pro')).toBeInTheDocument();
+    expect(await row.findByRole('link', { name: NOVA_PRO_ID })).toHaveAttribute(
+      'href',
+      `/bedrock/model-catalog/${encodeURIComponent(NOVA_PRO_ID)}`,
+    );
     expect(row.getByText('Automatic: Programmatic')).toBeInTheDocument();
   });
 
@@ -148,11 +152,13 @@ describe('EvaluationsPage', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Select lc-eval' }));
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    const deleteDialog = await screen.findByRole('dialog', {
-      name: 'Delete evaluation job lc-eval?',
+    const deleteDialog = await screen.findByRole('dialog', { name: 'Delete evaluations' });
+    const jobsToDelete = within(deleteDialog).getByRole('table', {
+      name: 'Evaluation jobs to delete',
     });
-    await user.type(within(deleteDialog).getByRole('textbox'), 'delete');
-    await user.click(within(deleteDialog).getByRole('button', { name: 'Delete' }));
+    expect(within(jobsToDelete).getAllByRole('row')).toHaveLength(2);
+    expect(within(jobsToDelete).getByRole('link', { name: 'lc-eval' })).toBeInTheDocument();
+    await user.click(within(deleteDialog).getByRole('button', { name: 'Delete evaluations' }));
 
     // Assert
     expect(await screen.findByText('Stopping evaluation job lc-running.')).toBeVisible();
@@ -163,7 +169,7 @@ describe('EvaluationsPage', () => {
 });
 
 describe('EvaluationJobDetailsPage', () => {
-  it('should show the configuration, the dataset and the results location', async () => {
+  it('should show the summary, the metrics and the configuration of the job', async () => {
     // Arrange
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
@@ -175,13 +181,48 @@ describe('EvaluationJobDetailsPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-eval' })).toBeVisible();
-    expect(screen.getByText('Question and answer')).toBeInTheDocument();
-    expect(screen.getByText('BoolQ')).toBeInTheDocument();
-    expect(screen.getByText('Accuracy, Robustness')).toBeInTheDocument();
-    expect(screen.getByText('s3://lc-bucket/results/')).toBeInTheDocument();
-    expect(await screen.findByText(`Nova Pro (${NOVA_PRO_ID})`)).toBeInTheDocument();
+    expect(
+      screen.getByText('View information and results about your model evaluation job.'),
+    ).toBeVisible();
+    expect(screen.getByText('Inference task metrics (2)')).toBeInTheDocument();
+    expect(screen.getByText('Builtin.Accuracy, Builtin.Robustness')).toBeInTheDocument();
+    expect(screen.getAllByText('QuestionAndAnswer')).toHaveLength(2);
+    expect(await screen.findByText('Nova Pro')).toBeInTheDocument();
+    expect(screen.getByText('Default')).toBeInTheDocument();
+    const folder = `results/lc-eval/${JOB_ID}/models/${NOVA_PRO_ID}/taskTypes/QuestionAndAnswer/datasets/`;
+    expect(screen.getByRole('link', { name: `s3://lc-bucket/${folder}` })).toHaveAttribute(
+      'href',
+      `/s3/buckets/lc-bucket?prefix=${encodeURIComponent(folder)}`,
+    );
     expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('should show the inference parameters the job was created with', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const inferenceParams = '{"inferenceConfig":{"maxTokens":512,"temperature":0}}';
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: {
+        body: {
+          evaluationJob: createJob({
+            models: [{ modelIdentifier: NOVA_PRO_ID, inferenceParams }],
+          }),
+        },
+      },
+    });
+    renderApp(PAGES.evaluation(JOB_ARN));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'See inference configuration' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Inference configuration' });
+    expect(dialog).toHaveTextContent(/Maximum output tokens\s*512/);
+    expect(dialog).toHaveTextContent(/Stop sequences\s*-/);
+    expect(dialog).toHaveTextContent(/Temperature\s*0/);
+    expect(dialog).toHaveTextContent(/Top P\s*-/);
   });
 
   it('should show the knowledge base, the judge, the custom metrics, the key and the tags', async () => {

@@ -4,20 +4,20 @@ Evaluation jobs: the metrics of a model or of a knowledge base over a set of pro
 
 ## Captures
 
-Saved console pages of 2026-11-20 (the Models tab, empty) and 2026-12-24 (the tabs with their Create menus, and the create forms in several states). Values seen in them are written here as `<account id>`, `<name>` and `<id>`.
+Saved console pages of 2026-11-20 (the Models tab, empty), 2026-12-24 (the tabs with their Create menus, and the create forms in several states) and 2026-12-28 (the Models tab with a completed job, the programmatic form with an own dataset, the page of that job with its inference configuration, and the delete dialog). Values seen in them are written here as `<account id>`, `<name>` and `<id>`.
 
-Not captured: a list with jobs, a job's details page, its report and Compare.
+Not captured: the page of a job with an evaluator model, of a RAG job and of a job that has not completed, the stop dialog and Compare.
 
 ## Playground routes
 
-| Route                                               | Page                                             | Document title                                   |
-| --------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `/bedrock/evaluations` (`?tab=models`, `rag`)       | Evaluations                                      | Evaluation Jobs List                             |
-| `/bedrock/evaluations/create`                       | Create automatic evaluation                      | Create automatic evaluation                      |
-| `/bedrock/evaluations/create-judge`                 | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
-| `/bedrock/evaluations/create-rag`                   | Create automatic evaluation: RAG                 | Create automatic RAG evaluation                  |
-| `/bedrock/evaluations/compare` (`?job=<arn>` twice) | Compare evaluations                              | Compare evaluations                              |
-| `/bedrock/evaluations/:jobArn`                      | Evaluation job details (built without a capture) | `<job id>`                                       |
+| Route                                               | Page                                            | Document title                                   |
+| --------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------ |
+| `/bedrock/evaluations` (`?tab=models`, `rag`)       | Evaluations                                     | Evaluation Jobs List                             |
+| `/bedrock/evaluations/create`                       | Create automatic evaluation                     | Create automatic evaluation                      |
+| `/bedrock/evaluations/create-judge`                 | Create automatic evaluation with LLM as a judge | Create automatic evaluation using LLM as a judge |
+| `/bedrock/evaluations/create-rag`                   | Create automatic evaluation: RAG                | Create automatic RAG evaluation                  |
+| `/bedrock/evaluations/compare` (`?job=<arn>` twice) | Compare evaluations                             | Compare evaluations                              |
+| `/bedrock/evaluations/:jobArn`                      | Evaluation job details                          | `<job id>`                                       |
 
 ## API
 
@@ -47,9 +47,19 @@ Under `/api/bedrock`.
   - h3 "Automatic": "The automatic approach offers 2 options for evaluation:" with the bullets "**Programmatic**: Evaluate performances using just the model and metrics you select." and "**LLM as a judge**: A pre-trained model evaluates your model's responses using metrics you've selected." Button dropdown "Create" with "Automatic: Programmatic" and "Automatic: LLM as a judge".
   - h3 "Human": "The human approach offers 2 options for evaluation:" with "**AWS Managed work team**: ..." and "**Bring your own work team**: ...". Button "Create". **Left out.**
   - Playground keeps the Automatic card only.
-- Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown: "Automatic: Programmatic", "Automatic: LLM as a judge", "Human: AWS Managed work team", "Human: Bring your own work team"). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
+- Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown: "Automatic: Programmatic", "Automatic: LLM as a judge", "Human: AWS Managed work team", "Human: Bring your own work team"). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name" (link), "Creation time (GMT)" (`Fri, 20 Nov 2026 19:50:47`), "Status", "Inference source" (link), "Evaluation type", all sortable, newest first. Empty state "No model evaluations" / "No model evaluations to display" (no button).
 - Playground: refresh first, "Create" without the human evaluations. "Compare" is enabled for exactly two completed jobs (convention), "Stop" when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
-- "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
+- "Evaluation type": "Automatic: Programmatic", and by convention "Automatic: LLM as a judge" (a job with evaluator models) or "Human". "Inference source" is the model id, with a link to the model in the catalog; an inference profile and the name of your own responses have no link.
+
+### Delete dialog
+
+- Large dialog "Delete evaluations": "Are you sure you want to delete the following **1** jobs?" (sic, the same text for one job), without a word to type.
+- Table "Delete request for the following evaluation jobs:", "Delete action once performed cannot be undone.", with the columns of the list.
+- "Deleted resources", a warning: "The evaluation job and all of its settings and its place on the Console evaluation jobs table."
+- "Retained resources", a green box with the bullets "Data in your Amazon S3 buckets", "Any logs and events that were created under your AWS account" and "Your IAM roles".
+- "Cancel", "Delete evaluations". Success (convention): "Evaluation job <name> deleted." or "<n> evaluation jobs deleted."; a job that Bedrock refuses to delete gets its own error.
+
+The stop dialog is built without a capture: "Stop evaluation job <name>?".
 
 ### RAG tab
 
@@ -66,8 +76,8 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 1. Container "Model evaluation details":
    - "Evaluation name", description "Name must be unique within your account's AWS region.", constraint "Valid characters are a-z (lowercase), 0-9, and - (hyphen). The name can have up to 50 characters.", prefilled `evaluation-job-quick-start-<YYYYMMDDHHMMSS in UTC>`.
    - "Description - _optional_", placeholder "Provide a description", constraint "The description can have up to 200 characters."
-   - Expandable footer "Tags - optional" (expanded): "Key" (placeholder "Enter key"), "Value - _optional_" ("Enter value"), "Remove", "Add tag". Playground uses its shared tags editor, which starts without a row.
-2. Container "Model selector" with "Info", description "Choose the model you want to evaluate. To change the hyperparameters of the model, choose model access" (Playground stops after the first sentence: it has no model access page). Button "Select model".
+   - Expandable footer "Tags - optional" (closed at first): "Key" (placeholder "Enter key"), "Value - _optional_" ("Enter value"), "Remove", "Add tag". Playground uses its shared tags editor, which starts without a row.
+2. Container "Model selector" with "Info", description "Choose the model you want to evaluate. To change the hyperparameters of the model, choose model access" (Playground stops after the first sentence: it has no model access page). Button "Select model". A chosen model shows "Inference configuration: Default" with "Update inference configurations" (left out).
 3. Container "Task type" with "Info", description "Choose a Model Evaluation task type to define the model evaluation criteria." Field "Task type", tiles in two columns:
 
    | Tile                    | Description                                                                    |
@@ -77,7 +87,7 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
    | Question and answer     | The answers that models provide are based on your prompts.                     |
    | Text classification     | The model categorizes text into predefined classes based on the input dataset. |
 
-4. Container "Metrics and datasets" with "Info", description "Choose the metrics and datasets for evaluating the model's performance." One block per metric, every metric of the task from the start: select "Metric" (label and description) with "Remove", then "Choose a prompt dataset" with the radio buttons "Available built-in datasets" and "Use your own prompt dataset" ("This is the S3 bucket where your prompt dataset is stored."), then the built-in datasets of the metric as checkboxes, all checked, each with its description. Another task replaces the blocks. "Add metric" shows while a metric of the task has no block.
+4. Container "Metrics and datasets" with "Info", description "Choose the metrics and datasets for evaluating the model's performance." One block per metric, every metric of the task from the start: select "Metric" (label and description) with "Remove", then "Choose a prompt dataset" with the radio buttons "Available built-in datasets" and "Use your own prompt dataset" ("This is the S3 bucket where your prompt dataset is stored."; field "S3 URI" with "View", left out, and "Browse S3"), or the built-in datasets of the metric as checkboxes, all checked, each with its description. Another task replaces the blocks. "Add metric" shows while a metric of the task has no block.
 
    | Task                    | Metric     | Built-in datasets                   |
    | ----------------------- | ---------- | ----------------------------------- |
@@ -95,7 +105,7 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 
 5. Container "Evaluation results" with "Info": "Specify the S3 location", description "This is the folder in the S3 bucket where the results of the model evaluation job are stored.", "S3 URI" (placeholder `s3://output-dataset-bucket/optional-prefix`), "View" (left out), "Browse S3".
 6. Container "KMS key - _Optional_": "By default your evaluation job data is encrypted with an AWS owned KMS key. If you want to use your own KMS key, choose the checkbox below. Then provide the AWS KMS key or ARN you would like to use." Checkbox "Customize encryption settings (advanced)", description "To use the default key, clear this option." Checked: the shared KMS key field.
-7. Container "Amazon Bedrock IAM role - Permissions" with "Info": "IAM permissions", "To access other AWS services and resources your evaluation job needs an IAM role. Choose a role with the right permissions for your evaluation job." The console has the tiles "Create default role" and "Use another role" with "Role name" (`Amazon-Bedrock-IAM-Role-<timestamp>`); Playground keeps its shared service role field with that suggested name.
+7. Container "Amazon Bedrock IAM role - Permissions" with "Info": "IAM permissions", "To access other AWS services and resources your evaluation job needs an IAM role. Choose a role with the right permissions for your evaluation job." The console has the tiles "Create default role" and "Use another role", the text "A new role will be created named "<name>" to give your evaluation job permission to access S3 and invoke models on your behalf." and "Role name" (`Amazon-Bedrock-IAM-Role-<timestamp>`), "Maximum 64 characters. Use alphanumeric and +=,.@-\_ characters."; Playground keeps its shared service role field with that suggested name.
 8. Footer "Cancel", "Create". A new role is created first and deleted again when the job is refused. Success (convention): "Evaluation job <name> created." and the job details page.
 
 ## Create automatic evaluation using LLM as a judge
@@ -145,26 +155,34 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 - "Filters", "Apply metadata-based filters to query the Knowledge Base.": "Key" ("Enter a key"), "Operator" ("Select operator"), "Value" ("Enter a value"). Operators equals, notEquals, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, in, notIn, startsWith, listContains, stringContains; andAll and orAll, which group filters, are left out. Playground adds how the value gets its type.
 - "Reranking", "Enables you to use a secondary reranking model to improve results relevance.", "Select model" (left out).
 
-## Evaluation job details (built without a capture)
+## Evaluation job details
 
-- h1 the job name; actions "Stop" while in progress, "Delete" once finished.
-- Container "Evaluation details": "Evaluation name", "Job ARN" (copy), "Status", "Evaluation type", "Description", "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time", "Failure messages" (when the job failed).
-- Container "Metrics summary", one per model, task type and dataset, once the job ended. AWS's user guide says that the report shows the number of prompts, how many got a response and an average per metric between 0 and 1.
-  - "Model", "Task type", "Prompt dataset", "Number of prompts", "Prompts with a response".
-  - Table "Metrics": "Metric", "Average score" ("Not scored"), "Prompts scored", "Why prompts have no score" (the message of the emulator).
-  - Table "Prompts": "Prompt", "Response" (or the error of the model), "Ground truth", "Category", "Scores". It lists the first 200 prompts; the averages cover all of them.
-  - Without a result file: "No results", "The job wrote no results to its S3 location." with the reason: "The emulator writes none for RAG evaluations.", "The emulator writes none for responses of your own." or "It was stopped."; a failed job: "The job failed and wrote no results to its S3 location."; with the bucket deleted "The S3 bucket of the results no longer exists."
-- Container "Inference source": "Model" (name and id), or "Your own inference responses" (their name), or "Knowledge Base" (link), "Response generator model" ("None: retrieval only"), "Search type", "Maximum number of source chunks" and "Filters" (JSON); then "Evaluator model" and "Evaluator model for custom metrics".
-- Container "Task type and metrics", one row per dataset: "Task type", "Prompt dataset" (built-in name, or the dataset name and its S3 URI), "Metrics".
+h1 the job name, with "Info" in the console. A model evaluation has the description "View information and results about your model evaluation job." Playground adds the actions "Stop" while the job is in progress and "Delete" once it has finished; the console has neither here.
+
+As in the console, which shows task types and metrics by the names of the API:
+
+- Container "Evaluation summary": "inference task types" (sic, `QuestionAndAnswer`), "Inference task metrics (1)" (`Builtin.Accuracy`). Playground adds "Status".
+- One container per metric with the metric as its title. Table: "Prompt dataset" (link to an own dataset in S3), "Value" (two decimals), "Number of prompts", "Number of responses".
+  - Playground shows a score below 0.01 with its first digits, because toxicity is often that low, and "Not scored" without a score. "Prompts without a score" ("2 of 2: " and the message of the emulator) is Playground's own column, shown when a prompt has no score.
+  - A running job, and one without results, has "-" in place of the numbers.
+- Container "Job configuration summary": "Model", "Evaluation results location" (link to the folder of the result files), "Task type", "Inference configuration".
+  - "See inference configuration" opens the dialog "Inference configuration" with the model name, "Maximum output tokens", "Stop sequences", "Temperature", "Top P" and "Close". The console also shows the model version and two guardrail rows without a proper label (left out). Playground writes "Default" for a job without parameters, which is every job made with its form.
+  - Built without a capture: "Your own inference responses" (their name) or "Knowledge Base" (link), "Response generator model" ("None: retrieval only"), "Search type", "Maximum number of source chunks" and "Filters" (JSON) in place of the model; then "Evaluator model" and "Evaluator model for custom metrics".
+
+Playground's own parts:
+
+- Alert "The evaluation job failed" with the failure messages, above the summary.
+- Alert "No results" when an ended job has no result file: "The job wrote no results to its S3 location." with the reason: "The emulator writes none for RAG evaluations.", "The emulator writes none for responses of your own." or "It was stopped."; a failed job: "The job failed and wrote no results to its S3 location."; with the bucket deleted "The S3 bucket of the results no longer exists."
+- Table "Prompts of <dataset>" per dataset: "Prompt", "Response" (or the error of the model), "Ground truth", "Category", "Scores". It lists the first 200 prompts; the scores above cover all of them.
 - Table "Custom metrics" when the job has any: "Metric name", "Instructions", "Rating scale".
-- Container "Evaluation results S3 location": "S3 URI" of the output location (copy).
+- Container "Evaluation details": "Job ARN" (copy), "Evaluation type", "Description", "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time".
 - Table "Tags" with "Manage tags".
 - Refreshes every 3 seconds while the job is in progress or stopping.
 
 ## Compare evaluations (built without a capture)
 
 - h1 "Compare evaluations", description "Compare the average scores of two evaluations, metric by metric."
-- Table "Evaluations": "Evaluation name" (link), "Inference source", "Evaluation type", "Prompt datasets" (own datasets with their S3 URI), "Creation time".
+- Table "Evaluations": "Evaluation name" (link), "Inference source" (the model name), "Evaluation type", "Prompt datasets" (own datasets with their S3 URI), "Creation time".
 - Table "Metrics comparison", "Metrics are matched by task type and by the name of the prompt dataset.": "Metric", "Task type", "Prompt dataset", one column per evaluation under its name ("Not scored", or "-" when it does not have the metric), "Difference" (second minus first, with its sign). No colors for better or worse: a low toxicity is good, a low accuracy is not.
 - Without two different jobs in the address: "Choose two evaluations".
 
@@ -176,7 +194,7 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 | Custom metrics from a JSON file or a template | Neither has a capture; every metric can be entered by hand.                    |
 | Filter groups and reranking of a RAG job      | The emulator runs no retrieval for a RAG job, so they change nothing.          |
 | Histogram of the scores of a metric           | Every prompt gets the same fixed answer, so the scores hardly differ.          |
-| Evaluation inference parameters               | The emulator answers every prompt with a fixed text, so they change nothing.   |
+| Inference parameters in the create form       | The emulator answers every prompt with a fixed text, so they change nothing.   |
 
 ## Emulator behaviour
 
@@ -186,7 +204,7 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 - **ListEvaluationJobs** answers 5 jobs per page when `maxResults` is not set; `applicationTypeEquals`, `statusEquals`, `nameContains` and sorting work. Summaries carry `modelIdentifiers`, `evaluationTaskTypes`, `jobType` and `applicationType`. A job that was made without `applicationType` has none in its summary and details, and `applicationTypeEquals` skips it. `inferenceConfigSummary` always holds both the model and the RAG part, the unused one with empty lists.
 - **Names:** a second job with a name in use is 400 `ConflictException`.
 - **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
-- **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
+- **Models:** an automatic job takes exactly one model ("an automated evaluation job supports a single model or inference profile, ..."). Its `inferenceParams` come back as they were sent. A foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
 - **RAG jobs** complete without a result file. A knowledge base or a dataset that does not exist is not noticed. A job with responses that come with the dataset writes no file either.
 - **Task types:** `General`, which the examples of AWS's guide use, is refused (400).
 - **Scores:** Accuracy and Toxicity are computed from the emulator's fixed answer. Robustness, every metric of an evaluator model and every custom metric come back as not scored, with a message.

@@ -61,7 +61,7 @@ describe('CompareEvaluationsPage', () => {
     const table = await screen.findByRole('table', { name: 'Metrics comparison' });
     expect(within(table).getByRole('columnheader', { name: 'lc-eval' })).toBeInTheDocument();
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent(
-      /Accuracy.*0\.5.*0\.75.*\+0\.25/,
+      /Accuracy.*0\.50.*0\.75.*\+0\.25/,
     );
     expect(screen.getByRole('link', { name: 'lc-other' })).toHaveAttribute(
       'href',

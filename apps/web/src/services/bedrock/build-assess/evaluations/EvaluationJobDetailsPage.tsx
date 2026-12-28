@@ -13,10 +13,11 @@ import { isEvaluationJobDeletable, isEvaluationJobStoppable } from '../build-ass
 import { buildAssessPaths } from '../build-assess-paths';
 import { useEvaluationJob } from '../build-assess-queries';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
+import { describeInferenceSource, toJobSummary } from './evaluation-job-columns';
 import { EvaluationJobContent } from './EvaluationJobContent';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 
-/** Built without a capture. The page refreshes by itself while the job runs. */
+/** The page refreshes by itself while the job runs. */
 export function EvaluationJobDetailsPage() {
   const { jobArn = '' } = useParams();
   const navigate = useNavigate();
@@ -53,6 +54,11 @@ export function EvaluationJobDetailsPage() {
       header={
         <Header
           variant="h1"
+          description={
+            job?.applicationType === 'ModelEvaluation'
+              ? 'View information and results about your model evaluation job.'
+              : undefined
+          }
           actions={
             job && (
               <SpaceBetween direction="horizontal" size="xs">
@@ -76,7 +82,8 @@ export function EvaluationJobDetailsPage() {
       )}
       {modal === 'delete' && job && (
         <DeleteEvaluationJobsModal
-          jobs={[job]}
+          jobs={[toJobSummary(job)]}
+          describeSource={describeInferenceSource}
           onDismiss={() => setModal(null)}
           onDeleted={() =>
             navigate(
