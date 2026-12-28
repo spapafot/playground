@@ -36,7 +36,7 @@ const BOTH = {
 } as const;
 
 const button = (name: string) => screen.getByRole('button', { name });
-const traffic = () => screen.getByRole('textbox', { name: 'Traffic for the treatment (%)' });
+const traffic = () => screen.getByRole('textbox', { name: 'Traffic for the variant (%)' });
 
 async function choose(user: UserEvent, label: RegExp, option: string): Promise<void> {
   await user.click(screen.getByRole('button', { name: label }));
@@ -89,40 +89,77 @@ describe('Optimizations page', () => {
 });
 
 describe('Create A/B test', () => {
-  it('should ask for the missing values and create a test of a target and a bundle', async () => {
+  const CREATE_ROLE = 'POST /api/bedrock-agentcore/service-roles';
+  const CREATE_AB_TEST = `POST ${OPTIMIZATIONS_API.abTests}`;
+  const ARN_FIELDS = { sharedArn: null, controlArn: null, treatmentArn: null };
+
+  function mockCreation() {
+    const abTest = createAbTest();
+    return mockApi({
+      ...FORM_ROUTES,
+      [CREATE_AB_TEST]: { status: 201, body: { abTest } },
+      [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
+      [CREATE_ROLE]: { status: 201, body: { role: { arn: ROLE_ARN } } },
+    });
+  }
+
+  const nextStep = (user: UserEvent) => user.click(button('Next'));
+  const weight = (row: string) =>
+    screen.getByRole('textbox', { name: `${row} Traffic weight (%)` });
+
+  /** A link of the review step. It opens a new tab, which its name says. */
+  const reviewLink = (name: string) =>
+    screen.getByRole('link', { name: (linkName) => linkName.startsWith(name) });
+
+  /** Opens the wizard on its second step, with the name of the test data. */
+  async function openVariants(user: UserEvent): Promise<void> {
+    renderApp(`${PAGE}/ab-tests/create`);
+    await screen.findByRole('heading', { level: 1, name: /Define A\/B test details/ });
+    fireEvent.change(screen.getByRole('textbox', { name: 'A/B test name' }), {
+      target: { value: AB_TEST_NAME },
+    });
+    await nextStep(user);
+    await screen.findByRole('heading', { level: 1, name: /Define control and variant/ });
+  }
+
+  async function chooseBundle(user: UserEvent, row: string): Promise<void> {
+    await choose(user, new RegExp(`^${row} Configuration bundle`), 'lc_bundle');
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${row} Branch`) }));
+    await user.click(await screen.findByRole('option', { name: /^mainline/ }));
+  }
+
+  it('should suggest a name, and stay on the first step while it has an error', async () => {
+    const user = userEvent.setup();
+    mockCreation();
+    renderApp(`${PAGE}/ab-tests/create`);
+    const name = await screen.findByRole('textbox', { name: 'A/B test name' });
+    expect((name as HTMLInputElement).value).toMatch(/^exp_[0-9a-f]{12}$/);
+    expect(screen.getByRole('checkbox', { name: /^Enable this A\/B test/ })).toBeChecked();
+    expect(screen.getByText(LIMITATION)).toBeVisible();
+
+    await user.clear(name);
+    await nextStep(user);
+
+    expect(await screen.findByText('Enter a name.')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'A/B test name' })).toBeVisible();
+  });
+
+  it('should compare two versions of a configuration bundle', async () => {
     // Arrange
     const user = userEvent.setup();
-    const abTest = createAbTest();
-    const fetchMock = mockApi({
-      ...FORM_ROUTES,
-      [`POST ${OPTIMIZATIONS_API.abTests}`]: { status: 201, body: { abTest } },
-      [OPTIMIZATIONS_API.abTest]: { body: { abTest } },
-      'POST /api/bedrock-agentcore/service-roles': {
-        status: 201,
-        body: { role: { arn: ROLE_ARN } },
-      },
-    });
-    renderApp(`${PAGE}/ab-tests/create`);
-    await screen.findByRole('heading', { level: 1, name: 'Create A/B test' });
-    await user.click(button('Create A/B test'));
-    expect(screen.getByText('Enter a name.')).toBeVisible();
-    expect(screen.getByText('Choose a gateway.')).toBeVisible();
-    expect(screen.getAllByText('Choose a gateway first.')).toHaveLength(2);
+    const fetchMock = mockCreation();
+    await openVariants(user);
+    expect(screen.getByRole('radio', { name: /^Select from configuration bundles/ })).toBeChecked();
+    await nextStep(user);
+    expect(await screen.findByText('Choose a gateway.')).toBeVisible();
+    expect(screen.getByText('Please select an evaluation configuration.')).toBeVisible();
 
     // Act
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), AB_TEST_NAME);
-    await user.click(screen.getByRole('checkbox', { name: /^Start the A\/B test/ }));
     await choose(user, /^Gateway/, GATEWAY_NAME);
-    fireEvent.change(traffic(), { target: { value: '20' } });
-    expect(screen.getByText(/The control gets the other 80%/)).toBeVisible();
-    await choose(user, /^Control target/, 'stable');
-    await user.click(
-      within(screen.getByRole('radiogroup', { name: 'Treatment type' })).getByRole('radio', {
-        name: 'Configuration bundle',
-      }),
-    );
-    await choose(user, /^Treatment configuration bundle/, 'lc_bundle');
-    await user.click(screen.getByRole('button', { name: /^Treatment bundle version/ }));
+    await chooseBundle(user, 'Control configuration bundle');
+    await choose(user, /^Control configuration bundle Version/, OLD_VERSION_ID);
+    await chooseBundle(user, 'Variant configuration bundle');
+    await user.click(screen.getByRole('button', { name: /^Variant configuration bundle Version/ }));
     const versions = await screen.findAllByRole('option');
     expect(versions).toHaveLength(2);
     expect(versions[0]).toHaveTextContent(
@@ -131,10 +168,70 @@ describe('Create A/B test', () => {
     expect(versions[1]).toHaveTextContent(new RegExp(`^${OLD_VERSION_ID}.*2026`));
     expect(versions[1]).not.toHaveTextContent('(latest)');
     await user.click(versions[0]!);
-    await user.click(screen.getByRole('checkbox', { name: /^Use one evaluation/ }));
-    await choose(user, /^Evaluation configuration of the control/, 'lc_live');
-    await choose(user, /^Evaluation configuration of the treatment/, 'lc_other');
-    await user.click(button('Create A/B test'));
+    await choose(user, /^Evaluation configuration/, 'lc_live');
+    expect(await screen.findByText('Correctness')).toBeVisible();
+    await nextStep(user);
+    await screen.findByRole('heading', { level: 1, name: /Review and create/ });
+    expect(screen.getByText('Enable')).toBeVisible();
+    expect(screen.getByText('80% control, 20% variant')).toBeVisible();
+    expect(reviewLink(GATEWAY_NAME)).toHaveAttribute(
+      'href',
+      `/bedrock-agentcore/gateways/${GATEWAY_ID}`,
+    );
+    expect(reviewLink(`lc_bundle (mainline - Version ${OLD_VERSION_ID})`)).toBeVisible();
+    expect(reviewLink(`lc_bundle (mainline - Version ${VERSION_ID})`)).toHaveAttribute(
+      'href',
+      `/bedrock-agentcore/gateways/configuration-bundles/${BUNDLE_ID}/versions/${VERSION_ID}`,
+    );
+    expect(reviewLink('lc_live')).toHaveAttribute('target', '_blank');
+    expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    await user.click(button('Create'));
+
+    // Assert
+    expect(await screen.findByText(`A/B test ${AB_TEST_NAME} created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', OPTIMIZATIONS_API.abTests)).toEqual([
+      {
+        name: AB_TEST_NAME,
+        gatewayId: GATEWAY_ID,
+        variants: {
+          control: { type: 'BUNDLE', bundleArn: BUNDLE_ARN, versionId: OLD_VERSION_ID },
+          treatment: { type: 'BUNDLE', bundleArn: BUNDLE_ARN, versionId: VERSION_ID },
+          treatmentPercentage: 20,
+        },
+        targetPath: null,
+        evaluation: { ...ARN_FIELDS, sharedArn: EVALUATION_ARN },
+        roleArn: ROLE_ARN,
+        isStarted: true,
+      },
+    ]);
+  });
+
+  it('should compare two targets, each with its own evaluation configuration', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCreation();
+    await openVariants(user);
+    await user.click(screen.getByRole('radio', { name: /^Select from gateway targets/ }));
+    expect(screen.getAllByText('Choose a gateway first.')).toHaveLength(2);
+
+    // Act
+    await choose(user, /^Gateway/, GATEWAY_NAME);
+    await choose(user, /^Control target Target/, 'stable');
+    await choose(user, /^Variant target Target/, 'next');
+    await choose(user, /^Control evaluation configuration/, 'lc_live');
+    await choose(user, /^Variant evaluation configuration/, 'lc_other');
+    fireEvent.change(screen.getByRole('textbox', { name: /^Target path/ }), {
+      target: { value: '/shop' },
+    });
+    fireEvent.change(weight('Control target'), { target: { value: '65' } });
+    expect(weight('Variant target')).toHaveValue('35');
+    await nextStep(user);
+    await screen.findByRole('heading', { level: 1, name: /Review and create/ });
+    expect(screen.getByText('65% control, 35% variant')).toBeVisible();
+    expect(screen.getByText('/shop')).toBeVisible();
+    expect(reviewLink('next')).toBeVisible();
+    expect(reviewLink('lc_other')).toBeVisible();
+    await user.click(button('Create'));
 
     // Assert
     expect(await screen.findByText(`A/B test ${AB_TEST_NAME} created.`)).toBeVisible();
@@ -144,12 +241,12 @@ describe('Create A/B test', () => {
         gatewayId: GATEWAY_ID,
         variants: {
           control: { type: 'TARGET', targetName: 'stable' },
-          treatment: { type: 'BUNDLE', bundleArn: BUNDLE_ARN, versionId: VERSION_ID },
-          treatmentPercentage: 20,
+          treatment: { type: 'TARGET', targetName: 'next' },
+          treatmentPercentage: 35,
         },
-        targetPath: null,
+        targetPath: '/shop',
         evaluation: {
-          sharedArn: null,
+          ...ARN_FIELDS,
           controlArn: EVALUATION_ARN,
           treatmentArn: OTHER_EVALUATION_ARN,
         },
@@ -157,6 +254,62 @@ describe('Create A/B test', () => {
         isStarted: true,
       },
     ]);
+  });
+
+  it('should not offer an evaluation configuration that is disabled', async () => {
+    const user = userEvent.setup();
+    mockCreation();
+    await openVariants(user);
+
+    await user.click(screen.getByRole('button', { name: /^Evaluation configuration/ }));
+
+    const disabled = await screen.findByRole('option', { name: /^lc_paused/ });
+    expect(disabled).toHaveAttribute('aria-disabled', 'true');
+    expect(disabled).toHaveTextContent('Evaluation configuration is disabled');
+  });
+
+  it('should link the chosen target and refuse a weight that leaves the other one nothing', async () => {
+    const user = userEvent.setup();
+    mockCreation();
+    await openVariants(user);
+    await user.click(screen.getByRole('radio', { name: /^Select from gateway targets/ }));
+    await choose(user, /^Gateway/, GATEWAY_NAME);
+    await choose(user, /^Control target Target/, 'stable');
+    expect(screen.getByRole('link', { name: /^View control target/ })).toHaveAttribute(
+      'href',
+      `/bedrock-agentcore/gateways/${GATEWAY_ID}/targets/target0001`,
+    );
+
+    fireEvent.change(weight('Control target'), { target: { value: '100' } });
+    expect(weight('Variant target')).toHaveValue('20');
+    await nextStep(user);
+
+    expect(await screen.findByText(/from 1 to 99/)).toBeVisible();
+    expect(screen.getByRole('radio', { name: /^Select from gateway targets/ })).toBeVisible();
+  });
+
+  it('should keep the branch and the version when the user comes back from the review', async () => {
+    const user = userEvent.setup();
+    mockCreation();
+    await openVariants(user);
+    await choose(user, /^Gateway/, GATEWAY_NAME);
+    for (const row of ['Control configuration bundle', 'Variant configuration bundle']) {
+      await chooseBundle(user, row);
+      await choose(user, new RegExp(`^${row} Version`), VERSION_ID);
+    }
+    await choose(user, /^Evaluation configuration/, 'lc_live');
+    await nextStep(user);
+
+    await user.click(await screen.findByRole('button', { name: 'Previous' }));
+
+    expect(
+      await screen.findByRole('button', { name: /^Control configuration bundle Branch.*mainline/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: new RegExp(`^Control configuration bundle Version.*${VERSION_ID}`),
+      }),
+    ).toBeVisible();
   });
 });
 
@@ -226,7 +379,7 @@ describe('Edit A/B test', () => {
     await user.click(button('Save changes'));
     const alert = await screen.findByText('The A/B test changed since you opened this page');
     expect(alert).toBeVisible();
-    expect(screen.getByText(/Traffic for the treatment: 40%/)).toBeVisible();
+    expect(screen.getByText(/Traffic for the variant: 40%/)).toBeVisible();
     expect(traffic()).toHaveValue('50');
     await user.click(button('Save changes'));
 
@@ -267,7 +420,7 @@ describe('Edit A/B test', () => {
     await openForm();
     const typesOf = (variant: string) =>
       within(screen.getByRole('radiogroup', { name: `${variant} type` }));
-    expect(typesOf('Treatment').getAllByRole('radio')).toHaveLength(2);
+    expect(typesOf('Variant').getAllByRole('radio')).toHaveLength(2);
 
     // Another type and back again is no change
     await user.click(typesOf('Control').getByRole('radio', { name: 'Configuration bundle' }));

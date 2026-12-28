@@ -17,7 +17,8 @@ export const VERSION_ID = '5b8e11bf-7fa3-4714-9ff2-da4724d77ae4';
 export const OLD_VERSION_ID = '1c0f4d2e-0f57-4b0c-8a53-2f3d5f1f7a10';
 export const EVALUATION_ID = 'lc_live-abcdefghij';
 export const EVALUATION_ARN = `${ACCOUNT_ARN}:online-evaluation-config/${EVALUATION_ID}`;
-export const OTHER_EVALUATION_ARN = `${ACCOUNT_ARN}:online-evaluation-config/lc_other-abcdefghij`;
+const OTHER_EVALUATION_ID = 'lc_other-abcdefghij';
+export const OTHER_EVALUATION_ARN = `${ACCOUNT_ARN}:online-evaluation-config/${OTHER_EVALUATION_ID}`;
 export const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-optimizations';
 
 export const OPTIMIZATIONS_API = {
@@ -79,12 +80,12 @@ export const FORM_ROUTES = {
         {
           versionId: OLD_VERSION_ID,
           versionCreatedAt: '2026-12-19T10:00:00.000Z',
-          lineage: { commitMessage: null },
+          lineage: { branchName: 'mainline', commitMessage: null },
         },
         {
           versionId: VERSION_ID,
           versionCreatedAt: CREATED_AT,
-          lineage: { commitMessage: 'Shorter' },
+          lineage: { branchName: 'mainline', commitMessage: 'Shorter' },
         },
       ],
     },
@@ -92,11 +93,24 @@ export const FORM_ROUTES = {
   [API_BASE + evaluationApiPaths.configurations]: {
     body: {
       evaluationConfigurations: [
-        { id: EVALUATION_ID, arn: EVALUATION_ARN, name: 'lc_live', status: 'ACTIVE' },
-        { id: 'lc_other-abcdefghij', arn: OTHER_EVALUATION_ARN, name: 'lc_other' },
+        { id: EVALUATION_ID, arn: EVALUATION_ARN, name: 'lc_live', isEnabled: true },
+        { id: OTHER_EVALUATION_ID, arn: OTHER_EVALUATION_ARN, name: 'lc_other', isEnabled: true },
+        {
+          id: 'lc_paused-abcdefghij',
+          arn: `${ACCOUNT_ARN}:online-evaluation-config/lc_paused-abcdefghij`,
+          name: 'lc_paused',
+          isEnabled: false,
+        },
       ],
     },
   },
+  [API_BASE + evaluationApiPaths.configuration(EVALUATION_ID)]: {
+    body: { evaluationConfiguration: { evaluatorIds: ['Builtin.Correctness'] } },
+  },
+  [API_BASE + evaluationApiPaths.configuration(OTHER_EVALUATION_ID)]: {
+    body: { evaluationConfiguration: { evaluatorIds: [] } },
+  },
+  [API_BASE + evaluationApiPaths.evaluators]: { body: { evaluators: [] } },
   '/api/bedrock-agentcore/service-roles': {
     body: {
       roles: [

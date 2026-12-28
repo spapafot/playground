@@ -27,7 +27,7 @@ const MAX_TARGET_PATH_LENGTH = 500;
 const MAX_TREATMENT_PERCENTAGE = 99;
 const DESCRIPTION_REMOVED = 'The service cannot remove a description. Enter another one.';
 
-export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreABTestRole';
+export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreAbTestBaseServiceRole';
 
 /** The ARNs are empty until a configuration is chosen. */
 export interface EvaluationValues {
@@ -121,7 +121,7 @@ function candidateError(candidate: AbTestCandidate): string | undefined {
   return candidate.versionId ? undefined : 'Choose a version.';
 }
 
-function percentageError(text: string): string | undefined {
+export function percentageError(text: string): string | undefined {
   const isValid =
     WHOLE_NUMBER_PATTERN.test(text.trim()) && Number(text) <= MAX_TREATMENT_PERCENTAGE;
   return isValid ? undefined : 'Enter a whole number from 1 to 99.';
@@ -130,7 +130,7 @@ function percentageError(text: string): string | undefined {
 function evaluationError(values: EvaluationValues): string | undefined {
   const { isShared, sharedArn, controlArn, treatmentArn } = values;
   const isComplete = isShared ? sharedArn : controlArn && treatmentArn;
-  return isComplete ? undefined : 'Choose an evaluation configuration.';
+  return isComplete ? undefined : 'Please select an evaluation configuration.';
 }
 
 export function validateAbTestForm(values: AbTestFormValues): AbTestFormErrors {
@@ -241,7 +241,7 @@ export function describeBundle({ bundleArn, versionId }: BundleReference): strin
   return bundleArn ? `${idOfArn(bundleArn)}, version ${versionId}` : '';
 }
 
-function describeCandidate(candidate: AbTestCandidate): string {
+export function describeCandidate(candidate: AbTestCandidate): string {
   switch (candidate.type) {
     case 'TARGET':
       return candidate.targetName;
@@ -254,7 +254,7 @@ function describeCandidate(candidate: AbTestCandidate): string {
 
 function describeEvaluation({ isShared, ...arns }: EvaluationValues): string {
   if (isShared) return idOfArn(arns.sharedArn);
-  return `${idOfArn(arns.controlArn)} for the control, ${idOfArn(arns.treatmentArn)} for the treatment`;
+  return `${idOfArn(arns.controlArn)} for the control, ${idOfArn(arns.treatmentArn)} for the variant`;
 }
 
 /** What the fields say, to name the stored values that a save replaces. */
@@ -263,8 +263,8 @@ export function describeAbTest(values: AbTestFormValues): FieldTexts {
     Name: values.name,
     Description: values.description,
     Control: describeCandidate(values.control),
-    Treatment: describeCandidate(values.treatment),
-    'Traffic for the treatment': `${values.treatmentPercentage}%`,
+    Variant: describeCandidate(values.treatment),
+    'Traffic for the variant': `${values.treatmentPercentage}%`,
     'Target path': values.targetPath,
     'Evaluation configuration': describeEvaluation(values.evaluation),
     'Service role': describeServiceRole(values.role),

@@ -17,7 +17,7 @@ import type { AbTestCandidate, BundleReference } from './optimizations-types';
 type CandidateType = AbTestCandidate['type'];
 
 interface FieldProps<Value> {
-  variant: 'Control' | 'Treatment';
+  variant: 'Control' | 'Variant';
   value: Value;
   onChange: (value: Value) => void;
   errorText?: string | null;

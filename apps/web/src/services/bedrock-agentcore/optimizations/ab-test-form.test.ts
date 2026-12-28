@@ -35,7 +35,7 @@ describe('validateAbTestForm', () => {
       gatewayId: 'Choose a gateway.',
       control: 'Choose a target.',
       treatment: 'Choose a target.',
-      evaluation: 'Choose an evaluation configuration.',
+      evaluation: 'Please select an evaluation configuration.',
     });
   });
 
@@ -157,9 +157,9 @@ describe('describeAbTest', () => {
     });
     expect(texts).toMatchObject({
       Control: `stable with ${BUNDLE_ID}, version ${VERSION_ID}`,
-      Treatment: `${BUNDLE_ID}, version ${VERSION_ID}`,
-      'Traffic for the treatment': '20%',
-      'Evaluation configuration': `${EVALUATION_ID} for the control, lc_other-abcdefghij for the treatment`,
+      Variant: `${BUNDLE_ID}, version ${VERSION_ID}`,
+      'Traffic for the variant': '20%',
+      'Evaluation configuration': `${EVALUATION_ID} for the control, lc_other-abcdefghij for the variant`,
     });
   });
 });

@@ -9,7 +9,7 @@ import { FormWizard } from '../../../components/FormWizard';
 import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useReportError } from '../../../shell/notifications';
-import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
+import { useWizardSteps, WIZARD_I18N_STRINGS } from '../../../components/use-wizard-steps';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import { useEventBuses } from '../eventbridge-queries';
 import { useApiDestinations } from '../integration/integration-queries';

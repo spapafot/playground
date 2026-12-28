@@ -56,7 +56,7 @@ export const help: ServiceHelp = {
       Choose the sessions to rate and the evaluators. The results show a score for each evaluator.
     `,
     'A/B Tests': `
-      Compares what an agent uses today, the control, with something new, the treatment. Each gets
+      Compares what an agent uses today, the control, with something new, the variant. Each gets
       a share of the sessions of a gateway, and evaluation configurations measure both. The
       emulator keeps A/B tests but divides no sessions and measures nothing.
     `,

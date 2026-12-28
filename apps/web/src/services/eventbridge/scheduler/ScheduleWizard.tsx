@@ -5,7 +5,7 @@ import { type ApiError, isChangedSinceOpened } from '../../../api/client';
 import { FormWizard } from '../../../components/FormWizard';
 import { useReportError } from '../../../shell/notifications';
 import { isConflict, type RejectedName, rejectedNameError } from '../components/rejected-name';
-import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
+import { useWizardSteps, WIZARD_I18N_STRINGS } from '../../../components/use-wizard-steps';
 import { deleteCreatedRole, resolveRoleArn } from '../service-roles/resolve-role';
 import {
   buildScheduleInput,

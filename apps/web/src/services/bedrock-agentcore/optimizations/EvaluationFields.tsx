@@ -52,7 +52,7 @@ export function EvaluationFields({ value, onChange, errorText }: EvaluationField
       ) : (
         <SpaceBetween size="l">
           {renderField('controlArn', 'Evaluation configuration of the control')}
-          {renderField('treatmentArn', 'Evaluation configuration of the treatment')}
+          {renderField('treatmentArn', 'Evaluation configuration of the variant')}
         </SpaceBetween>
       )}
     </SpaceBetween>
