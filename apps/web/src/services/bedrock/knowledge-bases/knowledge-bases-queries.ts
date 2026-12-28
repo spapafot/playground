@@ -1,6 +1,8 @@
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
+  useQueries,
   useQuery,
   type UseQueryResult,
 } from '@tanstack/react-query';
@@ -33,6 +35,7 @@ import {
 } from './knowledge-bases-api';
 import {
   isDataSourceTransitional,
+  isDocumentIndexed,
   isDocumentTransitional,
   isKnowledgeBaseTransitional,
   isSyncRunning,
@@ -44,6 +47,7 @@ import type {
   DataSource,
   DataSourceWithSync,
   DeleteDocumentsInput,
+  GenerateResponseInput,
   IngestionJob,
   KnowledgeBase,
   KnowledgeBaseDocument,
@@ -159,13 +163,12 @@ export function useIngestionJobs(
   });
 }
 
-/** The documents of a data source. A sync changes them, so they are read again after each one. */
-export function useDocuments(
+function documentsQuery(
   knowledgeBaseId: string,
   dataSourceId: string,
-  latestSync: IngestionJob | null = null,
-): UseQueryResult<KnowledgeBaseDocument[], ApiError> {
-  return useQuery<KnowledgeBaseDocument[], ApiError>({
+  latestSync: IngestionJob | null,
+) {
+  return queryOptions<KnowledgeBaseDocument[], ApiError>({
     queryKey: [
       ...knowledgeBasesKeys.documents(knowledgeBaseId, dataSourceId),
       latestSync?.id,
@@ -174,6 +177,32 @@ export function useDocuments(
     queryFn: () => listDocuments(knowledgeBaseId, dataSourceId),
     placeholderData: keepPreviousData,
     refetchInterval: ({ state }) => refreshWhile((state.data ?? []).some(isDocumentTransitional)),
+  });
+}
+
+/** The documents of a data source. A sync changes them, so they are read again after each one. */
+export function useDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  latestSync: IngestionJob | null = null,
+): UseQueryResult<KnowledgeBaseDocument[], ApiError> {
+  return useQuery(documentsQuery(knowledgeBaseId, dataSourceId, latestSync));
+}
+
+/**
+ * Whether a search can find anything, which the console asks for before a test. True when the
+ * documents can't be read, so that a fault there does not block the test.
+ */
+export function useHasDocuments(
+  knowledgeBaseId: string,
+  dataSources: readonly DataSourceWithSync[] = [],
+): boolean {
+  return useQueries({
+    queries: dataSources.map(({ id, latestIngestionJob }) =>
+      documentsQuery(knowledgeBaseId, id, latestIngestionJob),
+    ),
+    combine: (results) =>
+      results.some(({ data, isError }) => isError || (data ?? []).some(isDocumentIndexed)),
   });
 }
 
@@ -307,24 +336,28 @@ export function useStopIngestionJob() {
   );
 }
 
-interface Question extends RetrieveInput {
+export interface Question extends RetrieveInput {
   /** Null to retrieve source chunks only. */
-  model: ModelSelection | null;
-  sessionId?: string;
+  response:
+    | (Pick<GenerateResponseInput, 'generation' | 'orchestration'> & {
+        model: ModelSelection;
+        sessionId?: string;
+      })
+    | null;
 }
 
 /** Asks a Knowledge Base. It changes nothing, so no query is refreshed. */
 export function useAskKnowledgeBase(knowledgeBaseId: string) {
   return useMutation<Exchange['answer'], ApiError, Question>({
-    mutationFn: async ({ query, settings, model, sessionId }) => {
-      if (!model) {
+    mutationFn: async ({ query, settings, response }) => {
+      if (!response) {
         return {
           kind: 'chunks',
           chunks: await retrieveChunks(knowledgeBaseId, { query, settings }),
         };
       }
-      const modelArn = model.invocationArn;
-      const input = { query, settings, modelArn, sessionId };
+      const { model, ...options } = response;
+      const input = { query, settings, modelArn: model.invocationArn, ...options };
       return {
         kind: 'response',
         modelName: model.model.modelName,

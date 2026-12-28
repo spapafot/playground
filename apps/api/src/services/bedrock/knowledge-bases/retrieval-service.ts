@@ -11,6 +11,7 @@ import {
   toManagedSearchConfiguration,
   toVectorSearchConfiguration,
 } from '../shared/retrieval-settings.js';
+import { type ModelStep, toModelStepConfiguration } from './generation-settings.js';
 import { getKnowledgeBase } from './knowledge-bases-service.js';
 
 const MANAGED_TYPE = 'MANAGED';
@@ -40,6 +41,10 @@ export interface RetrieveInput {
 export interface GenerateResponseInput extends RetrieveInput {
   modelArn: string;
   sessionId?: string;
+  /** How the model writes the response. */
+  generation?: ModelStep;
+  /** How the model turns the question and the conversation into the query. */
+  orchestration?: ModelStep;
 }
 
 function toSource(location: RetrievalResultLocation | undefined): string | null {
@@ -91,7 +96,7 @@ export async function retrieveChunks(
 export async function generateResponse(
   context: BedrockContext,
   knowledgeBaseId: string,
-  { query, settings, modelArn, sessionId }: GenerateResponseInput,
+  { query, settings, modelArn, sessionId, generation, orchestration }: GenerateResponseInput,
 ): Promise<GeneratedResponseDto> {
   const response = await context.agentRuntime().send(
     new RetrieveAndGenerateCommand({
@@ -107,6 +112,8 @@ export async function generateResponse(
             knowledgeBaseId,
             settings,
           ),
+          generationConfiguration: generation && toModelStepConfiguration(generation),
+          orchestrationConfiguration: orchestration && toModelStepConfiguration(orchestration),
         },
       },
     }),

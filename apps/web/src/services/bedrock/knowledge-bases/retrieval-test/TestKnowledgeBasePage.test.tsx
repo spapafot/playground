@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -15,6 +15,7 @@ import {
   KB_ID,
   knowledgeBase,
   knowledgeBaseSummary,
+  OPEN_SEARCH_STORE,
 } from '../knowledge-bases-test-data';
 import { MODEL_OPTIONS, NOVA_LITE } from '../vector/vector-test-data';
 
@@ -29,7 +30,10 @@ const CHUNK = {
   score: 0.47434,
   metadata: { team: 'hr' },
 };
-const INPUT = 'Enter your message here';
+const INPUT = 'Write a prompt';
+const TITLE = 'Test Knowledge Base (KB): lc-kb';
+const DEFAULT_SETTINGS = { numberOfResults: 5 };
+const DEFAULT_STEP = { maxTokens: 512, stopSequences: [], temperature: 0, topP: 0.9 };
 
 function routes(extra: Record<string, MockApiResponse> = {}): Record<string, MockApiResponse> {
   return {
@@ -54,9 +58,12 @@ async function ask(user: UserEvent, question: string): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Run' }));
 }
 
+async function chooseRetrievalOnly(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByRole('radio', { name: /^Standard retrieval only/ }));
+}
+
 async function chooseModel(user: UserEvent): Promise<void> {
-  await user.click(await screen.findByRole('checkbox', { name: /Generate responses/ }));
-  await user.click(screen.getByRole('button', { name: 'Select model' }));
+  await user.click(await screen.findByRole('button', { name: 'Select model' }));
   const dialog = await screen.findByRole('dialog', { name: 'Select model' });
   await user.click(await within(dialog).findByRole('option', { name: /Nova Lite/ }));
   await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
@@ -68,6 +75,7 @@ describe('TestKnowledgeBasePage', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(routes());
     renderApp(TEST_PATH);
+    await chooseRetrievalOnly(user);
 
     // Act
     await ask(user, 'How many days of leave?');
@@ -76,7 +84,7 @@ describe('TestKnowledgeBasePage', () => {
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toEqual([
-      { query: 'How many days of leave?', settings: {} },
+      { query: 'How many days of leave?', settings: DEFAULT_SETTINGS },
     ]);
     expect(screen.getAllByText(TEXT).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: CHUNK.source })[0]).toHaveAttribute(
@@ -103,74 +111,221 @@ describe('TestKnowledgeBasePage', () => {
     await user.click(screen.getAllByRole('button', { name: '[1]' })[0] as HTMLElement);
 
     // Assert
+    const request = {
+      settings: DEFAULT_SETTINGS,
+      modelArn: NOVA_LITE.modelArn,
+      generation: DEFAULT_STEP,
+      orchestration: DEFAULT_STEP,
+    };
     expect(await screen.findByText('Source 1')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', GENERATE_API)).toEqual([
-      { query: 'leave?', settings: {}, modelArn: NOVA_LITE.modelArn },
-      {
-        query: 'and travel?',
-        settings: {},
-        modelArn: NOVA_LITE.modelArn,
-        sessionId: 'session-1',
-      },
+      { query: 'leave?', ...request },
+      { query: 'and travel?', ...request, sessionId: 'session-1' },
     ]);
   });
 
-  it('should clear the chat but keep the typed question when responses are turned on', async () => {
+  it('should clear the chat but keep the typed question when another API is chosen', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(routes());
     renderApp(TEST_PATH);
+    await chooseModel(user);
     await ask(user, 'leave?');
-    await screen.findByText(TEXT);
+    await screen.findByRole('button', { name: '[1]' });
     await user.type(screen.getByRole('textbox', { name: INPUT }), 'next question');
 
     // Act
-    await user.click(screen.getByRole('checkbox', { name: /Generate responses/ }));
+    await chooseRetrievalOnly(user);
 
     // Assert
-    expect(screen.queryByText(TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '[1]' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: INPUT })).toHaveValue('next question');
   });
 
-  it('should not ask before a model is chosen', async () => {
+  it('should take a question only after a model is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp(TEST_PATH);
+
+    // Act
+    const input = await screen.findByRole('textbox', { name: INPUT });
+    const isDisabledAtFirst = input.hasAttribute('disabled');
+    await chooseModel(user);
+
+    // Assert
+    expect(isDisabledAtFirst).toBe(true);
+    expect(input).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+  });
+
+  it('should send the prompts and the inference parameters that were changed', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(routes());
     renderApp(TEST_PATH);
-    await user.click(await screen.findByRole('checkbox', { name: /Generate responses/ }));
+    await chooseModel(user);
+    const [maxTokens] = screen.getAllByRole('spinbutton', { name: 'Maximum output tokens' });
+    const [stopSequence] = screen.getAllByRole('textbox', { name: 'Stop sequence' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit generation prompt' }));
+    await user.type(screen.getByRole('textbox', { name: 'Generation prompt' }), 'Be short.');
+    fireEvent.change(maxTokens as HTMLElement, { target: { value: '64' } });
+    await user.type(stopSequence as HTMLElement, 'END{Enter}');
+    await ask(user, 'leave?');
+    await screen.findByRole('button', { name: '[1]' });
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'POST', GENERATE_API)).toEqual([
+      expect.objectContaining({
+        generation: {
+          ...DEFAULT_STEP,
+          promptTemplate: 'Be short.',
+          maxTokens: 64,
+          stopSequences: ['END'],
+        },
+        orchestration: DEFAULT_STEP,
+      }),
+    ]);
+  });
+
+  it('should show what is wrong in the configurations instead of asking', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    renderApp(TEST_PATH);
+    await chooseModel(user);
+    const [temperature] = screen.getAllByRole('spinbutton', { name: 'Temperature' });
+    fireEvent.change(temperature as HTMLElement, { target: { value: '2' } });
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }));
 
     // Act
     await ask(user, 'leave?');
 
     // Assert
-    const reasons = await screen.findAllByText('Select a model to generate responses.');
-    expect(reasons.length).toBeGreaterThan(0);
+    expect(
+      await screen.findByText('The configurations have values that are not valid.'),
+    ).toBeVisible();
+    expect(screen.getAllByText('Enter a number from 0 to 1.')[0]).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', GENERATE_API)).toHaveLength(0);
-    expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toHaveLength(0);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Reset configurations' }));
+
+    // Assert
+    expect(temperature).toHaveValue(0);
+    expect(screen.getByRole('button', { name: 'Select model' })).toBeVisible();
   });
 
-  it('should send the configurations and leave the search type out for a managed one', async () => {
+  it('should filter the documents only while manual filters are on', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(
       routes({ [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } } }),
     );
     renderApp(TEST_PATH);
-    await user.click(await screen.findByRole('button', { name: 'Configurations' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Configurations' });
+    await chooseRetrievalOnly(user);
+    await user.click(screen.getByRole('button', { name: /^Metadata filters/ }));
+    const manualFilters = screen.getByRole('checkbox', { name: /^Manual filters/ });
 
     // Act
-    await user.type(within(dialog).getByRole('spinbutton'), '3');
-    const hasSearchType = within(dialog).queryByText('Search Type') !== null;
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.click(manualFilters);
+    await user.type(screen.getByRole('textbox', { name: 'Key' }), 'team');
+    await user.click(screen.getByRole('button', { name: /^Operator/ }));
+    await user.click(await screen.findByRole('option', { name: 'equals' }));
+    await user.type(screen.getByRole('textbox', { name: /^Value/ }), 'hr');
     await ask(user, 'leave?');
+    await screen.findByText(TEXT);
+    await user.click(manualFilters);
+    await ask(user, 'leave?');
+    await waitFor(() => expect(screen.getAllByText(TEXT)).toHaveLength(2));
 
     // Assert
-    await screen.findByText(TEXT);
-    expect(hasSearchType).toBe(false);
+    expect(screen.queryByText('Search Type')).not.toBeInTheDocument();
+    const filter = { key: 'team', operator: 'equals', value: 'hr' };
     expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toEqual([
-      { query: 'leave?', settings: { numberOfResults: 3 } },
+      { query: 'leave?', settings: { ...DEFAULT_SETTINGS, filter } },
+      { query: 'leave?', settings: DEFAULT_SETTINGS },
     ]);
+  });
+
+  it('should offer the search types only for a vector store that has both', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      routes({
+        [`GET ${KB_DETAIL_API}`]: {
+          body: {
+            knowledgeBase: knowledgeBase({ type: 'VECTOR', vectorStore: OPEN_SEARCH_STORE }),
+          },
+        },
+      }),
+    );
+    renderApp(TEST_PATH);
+    await chooseRetrievalOnly(user);
+    await user.click(screen.getByRole('button', { name: /^Search Type/ }));
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /^Override default search/ }));
+    await user.click(screen.getByRole('radio', { name: /^Semantic search only/ }));
+    await ask(user, 'leave?');
+    await screen.findByText(TEXT);
+
+    // Assert
+    expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toEqual([
+      { query: 'leave?', settings: { ...DEFAULT_SETTINGS, searchType: 'SEMANTIC' } },
+    ]);
+  });
+
+  it('should say that S3 Vectors has no hybrid search', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const vectorStore = { ...OPEN_SEARCH_STORE, type: 'S3_VECTORS' };
+    mockApi(
+      routes({
+        [`GET ${KB_DETAIL_API}`]: {
+          body: { knowledgeBase: knowledgeBase({ type: 'VECTOR', vectorStore }) },
+        },
+      }),
+    );
+    renderApp(TEST_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^Search Type/ }));
+
+    // Assert
+    expect(
+      screen.getByText('Only semantic search is available for this vector store'),
+    ).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: /^Override default search/ })).toBeDisabled();
+  });
+
+  it('should open and close the details beside the chat', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp(TEST_PATH);
+    await chooseRetrievalOnly(user);
+    const toggle = screen.getByRole('checkbox', { name: 'Details' });
+
+    // Act
+    await user.click(toggle);
+    const hint = 'Select a response from the preview window to see the source details.';
+    const showsHint = screen.queryByText(hint) !== null;
+    await ask(user, 'leave?');
+    await user.click(await screen.findByRole('button', { name: 'Show source details' }));
+
+    // Assert
+    expect(showsHint).toBe(true);
+    expect(screen.getByRole('button', { name: 'Source chunk 1' })).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Close details' }));
+
+    // Assert
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Show source details' })).toBeVisible();
   });
 
   it('should keep the question when the query fails', async () => {
@@ -183,6 +338,7 @@ describe('TestKnowledgeBasePage', () => {
       }),
     );
     renderApp(TEST_PATH);
+    await chooseRetrievalOnly(user);
 
     // Act
     await ask(user, 'leave?');
@@ -203,8 +359,6 @@ describe('TestKnowledgeBasePage', () => {
     await user.click(screen.getByRole('button', { name: 'Test' }));
 
     // Assert
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Test Knowledge Base' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
   });
 });

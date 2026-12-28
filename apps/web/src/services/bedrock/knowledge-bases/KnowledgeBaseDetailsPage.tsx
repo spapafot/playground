@@ -22,6 +22,7 @@ import { DataSourcesTable } from './DataSourcesTable';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
 import { EmptySyncsAlert } from './EmptySyncsAlert';
 import {
+  formatEmbeddingModel,
   formatKnowledgeBaseType,
   formatVectorStoreType,
   knowledgeBaseStatus,
@@ -29,6 +30,7 @@ import {
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import {
   useDataSources,
+  useHasDocuments,
   useKnowledgeBase,
   useKnowledgeBaseTags,
   useSetKnowledgeBaseTags,
@@ -38,13 +40,10 @@ import { toEmptySync, toSyncFailure } from './sync-failures';
 import { SyncFailuresAlert } from './SyncFailuresAlert';
 import { isMissingResource } from '../bedrock-errors';
 
+const NO_DOCUMENTS_REASON = 'Sync a data source or add documents first.';
+
 function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
-}
-
-function formatEmbeddingModel(knowledgeBase: KnowledgeBase): string {
-  if (knowledgeBase.embeddingModelArn) return knowledgeBase.embeddingModelArn;
-  return knowledgeBase.embeddingModelType === 'MANAGED' ? 'Managed' : EMPTY_VALUE;
 }
 
 function indexItems({
@@ -134,6 +133,7 @@ export function KnowledgeBaseDetailsPage() {
   const navigate = useNavigate();
   const { data: knowledgeBase, error, isPending, refetch } = useKnowledgeBase(knowledgeBaseId);
   const dataSources = useDataSources(knowledgeBaseId);
+  const hasDocuments = useHasDocuments(knowledgeBaseId, dataSources.data);
   const [isDeleting, setIsDeleting] = useState(false);
 
   if (isMissingResource(error)) {
@@ -197,7 +197,8 @@ export function KnowledgeBaseDetailsPage() {
                   Delete
                 </Button>
                 <Button
-                  disabled={knowledgeBase.status === 'DELETING'}
+                  disabled={knowledgeBase.status === 'DELETING' || !hasDocuments}
+                  disabledReason={hasDocuments ? undefined : NO_DOCUMENTS_REASON}
                   onClick={() => navigate(knowledgeBasesPaths.test(knowledgeBase.id))}
                 >
                   Test

@@ -218,7 +218,20 @@ export interface RetrieveInput {
   settings: RetrievalSettings;
 }
 
+/** The prompt and the inference parameters of one model call; no prompt means Bedrock's own. */
+export interface ModelStep {
+  promptTemplate?: string;
+  maxTokens: number;
+  stopSequences: string[];
+  temperature: number;
+  topP: number;
+}
+
 export interface GenerateResponseInput extends RetrieveInput {
   modelArn: string;
   sessionId?: string;
+  /** How the model writes the response. */
+  generation: ModelStep;
+  /** How the model turns the question and the conversation into the query. */
+  orchestration: ModelStep;
 }

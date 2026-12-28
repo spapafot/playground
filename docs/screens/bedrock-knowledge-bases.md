@@ -11,6 +11,8 @@ Saved console pages of 2026-11-20:
 
 Saved console pages of 2026-12-24: the "Create Managed KB" menu and the four steps of "Create Knowledge Base (KB) with vector store" (each chunking strategy, the foundation model parser, the advanced settings, the embeddings model with its dimensions, a new store on Amazon S3 Vectors and the review).
 
+Saved console pages of 2026-12-28: "Test Knowledge Base (KB)" for a KB on S3 Vectors, with each part of the configurations, the open details and the model dialog, and the page of a new KB. They show no question and no answer.
+
 `agentcore/05-knowledge-bases.html` shows the same list from AgentCore; that page belongs to the AgentCore spec.
 
 ## Routes
@@ -22,7 +24,7 @@ Saved console pages of 2026-12-24: the "Create Managed KB" menu and the four ste
 | `/bedrock/knowledge-bases/create-knowledge-base-vector-store`                      | Create Knowledge Base (KB) with vector store | 2026-12-24 |
 | `/bedrock/knowledge-bases/:id`                                                     | Knowledge Base details                       | none       |
 | `/bedrock/knowledge-bases/:id/edit`                                                | Edit Knowledge Base                          | none       |
-| `/bedrock/knowledge-bases/:id/test`                                                | Test Knowledge Base                          | none       |
+| `/bedrock/knowledge-bases/:id/test`                                                | Test Knowledge Base (KB)                     | 2026-12-28 |
 | `/bedrock/knowledge-bases/:id/data-sources/create`                                 | Add data source                              | none       |
 | `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId`                          | Data source details, documents, sync history | none       |
 | `/bedrock/knowledge-bases/:id/data-sources/:dataSourceId/documents/create`         | Add documents directly                       | none       |
@@ -166,22 +168,30 @@ Playground's own rules:
   - Directly, all documents of one save can have up to 11 MB in sum. The form refuses more above the buttons, because the emulator refuses a request of more than 16 MB and gives no reason.
   - From S3: "S3 URI" of one file. The API checks that the file exists, because the emulator reports a missing one as indexed; the field shows "There is no file at this S3 URI."
   - An info box says that the emulator reads every document as plain text and that a query returns only its beginning.
-- **Test Knowledge Base** (`:id/test`): the console's test window as a page of its own, with the words of the AWS guide. "Test" opens it from the list (one KB selected) and from the KB page. For managed KBs and KBs with a vector store.
-  - Header action "Configurations": the dialog of the RAG evaluations (see `bedrock-evaluations.md`). A managed KB has no "Search Type" and no "startsWith" and "stringContains".
-  - Toggle "Generate responses", off at first. On, "Select model" chooses a text model. Changing the toggle or the model clears the chat and keeps the typed question.
-  - Icon buttons "Clear" and "Copy output"; input "Enter your message here" with "Run". A question has 1 to 20,000 characters. It stays in the input when the query fails.
-  - Off: the source chunks in order of relevance, each with its source (an S3 object links to its page). On: the response with footnotes; a footnote opens "Source <n>" with the passage and its source. The next question goes on with the session of the last response.
-  - "Show source details": "Query configurations" (the settings of that query) and "Source chunk <n>" (text with copy, source, score, metadata). The sources of a response have no score.
-  - Filters: numbers and true or false keep their type, text in quotes is always text, also in the lists of "in" and "notIn". A comma inside of quotes belongs to the value.
-  - An info box says that the emulator orders the passages by shared words and also returns those that share none, that no language model runs and that attributes of `.metadata.json` files are not stored.
-- **Breadcrumbs** after "Knowledge Bases (KB)": the KB name (the id until it loads), then "Edit", "Test", "Add data source" or the data source name.
+- **Test Knowledge Base (KB)** (`:id/test`), for managed KBs and KBs with a vector store. "Test" opens it from the list (one KB selected) and from the KB page. The answers are built without a capture.
+  - Title "Test Knowledge Base (KB): <name>" with "Close", which leads to the KB. The last breadcrumb is "Test KBs".
+  - Two panes in one frame that fills the window, with a handle between them. The arrow of a pane hides it; the arrow of the pane that is left brings the other one back. A window with room for one pane starts with "Configurations", and the arrows switch.
+  - **"Configurations"**: icon buttons "Copy configurations" (as JSON), "Collapse all" or "Expand all", and "Reset configurations". Another API or model, and a reset, clear the chat and keep the typed question.
+    - "API", section "Retrieval and response generation": "Standard retrieval only" ("Retrieve relevant content directly from a single KB."), "Standard retrieval with answer generation" (chosen at first). The second one has "Model" ("Choose a model for query planning and response generation.") with "Select model".
+    - "KBs (1)", a section with the name of the KB and its embeddings model. "Source chunks" (5, "Enter a number between 1 and 100"), "Search Type" and "Metadata filters" (Info) are closed at first.
+    - "Search Type" on S3 Vectors: "Override default search" is disabled, with the box "Only semantic search is available for this vector store". For OpenSearch Serverless it can be turned on, with the two search types of the RAG evaluations (built without a capture). A managed KB has no "Search Type".
+    - "Metadata filters": "Manual filters" shows one filter with "Key", "Operator" and "Value" (its fields are built without a capture). Numbers and true or false keep their type, text in quotes is always text, also in the lists of "in" and "notIn". A comma inside of quotes belongs to the value. A managed KB has no "startsWith" and "stringContains".
+    - "Generation" and "Orchestration", only with answer generation. Each has a prompt (Info, "Edit") and inference parameters (Info, "Reset"): "Maximum output tokens" 512, "Stop sequences" (up to 4), "Temperature" 0, "Top P" 0.9. "Edit" opens an empty field for a prompt of your own ("Prompt type: Custom", built without a capture), and "Reset" goes back to "Prompt type: Prefilled (optimized)". The console shows the start of that prompt; Playground doesn't copy AWS's text.
+  - **"Test"**: the toggle "Details", then "Preview" with "Clear" and "Copy output". Empty: "Test your KB by running a query to generate responses.", and a box that says how the emulator answers.
+  - Input "Write a prompt (Shift + ENTER to start a new line, and ENTER to generate a response)" with "Run". It is disabled until a model is chosen, when one is needed. A question has 1 to 20,000 characters. It stays in the input when the query fails. A wrong value in the configurations opens all sections and is shown at its field.
+  - Retrieval only: the source chunks in order of relevance, each with its source (an S3 object links to its page). With answer generation: the response with footnotes; a footnote opens "Source <n>" with the passage and its source. The next question goes on with the session of the last response.
+  - "Show source details" opens "Details" beside the chat, or in its place when there is no room: "Query configurations" (the settings of that query) and "Source chunk <n>" (text with copy, source, score, metadata). The sources of a response have no score. Without a chosen response: "Select a response from the preview window to see the source details."
+- **"Test" on the KB page** is disabled until a document is indexed, as in the console. Playground says why: "Sync a data source or add documents first."
+- **Breadcrumbs** after "Knowledge Bases (KB)": the KB name (the id until it loads), then "Edit", "Test KBs", "Add data source" or the data source name.
 
 ## Left out
 
 | Console item                                                                                              | Why                                                                                                                                                                                     |
 | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Select up to 5 KBs to test retrieval strategies."                                                        | The Test page asks one KB, so the table description keeps only its first sentence.                                                                                                      |
-| Guardrail, prompt template, inference parameters, query decomposition and reranking of the test           | No language or reranking model runs.                                                                                                                                                    |
+| Test: "Guardrails", "Reranking", "Query modification" ("Break down queries"), "Model generated filter"    | The emulator refuses each of them (400), because no model runs.                                                                                                                         |
+| Test: "Stream response"                                                                                   | The emulator sends the whole response in one part, so there is nothing to see.                                                                                                          |
+| Test: the button that enlarges the input                                                                  | The input grows with its text.                                                                                                                                                          |
 | "Use with Amazon Quick"                                                                                   | Amazon Quick is not in the emulator (the button is disabled in the console too).                                                                                                        |
 | "Structured Data Store KB" in the Create menu, KBs on a Kendra index                                      | The emulator accepts both, but Retrieve and RetrieveAndGenerate answer 424, and `GenerateQuery` is a stub.                                                                              |
 | "Quick create" of an Amazon OpenSearch Serverless collection                                              | Playground has no OpenSearch Serverless service. An existing collection works (see "Playground's own rules").                                                                           |
@@ -232,7 +242,7 @@ Knowledge Bases with a vector store on Amazon S3 Vectors:
 - `UpdateDataSource` replaces the whole data source: a description, parser, key or policy that the request leaves out is gone, so Playground sends back what is stored. The chunking must be the stored one ("vectorIngestionConfiguration.chunkingConfiguration cannot be updated once created."). At most one inclusion prefix is accepted.
   - The data source is `UPDATING` for about a second. Another update is accepted meanwhile, also during a sync; a sync is refused (409). The bucket is not checked.
   - After a new bucket or prefix the next sync removes the documents of the old location and adds those of the new one, on managed KBs too.
-- `Retrieve` and `RetrieveAndGenerate` work after a sync, on managed KBs too. The score follows the words that the question and a passage share. Passages without a shared word have score 0 and come back too, up to the number of results. A response is a fixed notice and then the passages, one citation each. A session goes on, also with another model; an unknown session answers 400. The only useful filter key is `x-amz-bedrock-kb-data-source-id`. When the index is gone, `Retrieve` answers 424 and a sync fails for each document.
+- `Retrieve` and `RetrieveAndGenerate` work after a sync, on managed KBs too. The score follows the words that the question and a passage share. Passages without a shared word have score 0 and come back too, up to the number of results. A response is a fixed notice and then the passages, one citation each. A session goes on, also with another model; an unknown session answers 400. A response honours the maximum number of tokens and the stop sequences of the generation step; the citations of what is cut off are missing. The prompts, the temperature, top P and all parameters of the orchestration step are accepted and change nothing. The only useful filter key is `x-amz-bedrock-kb-data-source-id`. When the index is gone, `Retrieve` answers 424 and a sync fails for each document.
 
 Other types and vector stores:
 

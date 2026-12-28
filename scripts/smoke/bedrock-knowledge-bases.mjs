@@ -375,6 +375,8 @@ async function syncVectorKnowledgeBase(page) {
   await page.getByRole('heading', { level: 1, name: indexName }).waitFor();
 }
 
+const testTitle = (name) => `Test Knowledge Base (KB): ${name}`;
+
 async function testKnowledgeBase(page) {
   log('Test the Knowledge Base');
   await openPage(
@@ -383,11 +385,20 @@ async function testKnowledgeBase(page) {
     page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }),
   );
   await page.getByRole('button', { name: 'Test', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: testTitle(vectorKnowledgeBaseName) }).waitFor();
   await expectTitle(page, `Test | ${vectorKnowledgeBaseName} | Knowledge Base | Amazon Bedrock`);
-  const input = page.getByRole('textbox', { name: 'Enter your message here' });
+  await screenshot(page, 'test-first-view');
+
+  await page.getByRole('button', { name: 'Source chunks' }).click();
+  await page.getByRole('button', { name: 'Search Type' }).click();
+  await page.getByText('Only semantic search is available for this vector store').waitFor();
+  await page.getByRole('button', { name: 'Metadata filters', exact: true }).click();
+  await screenshot(page, 'test-knowledge-base-settings');
+
+  const input = page.getByRole('textbox', { name: 'Write a prompt' });
+  await page.getByRole('radio', { name: 'Standard retrieval only' }).check();
   await input.fill('Text about leave');
-  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.getByRole('button', { name: 'Show source details' }).click();
   await page.getByRole('button', { name: 'Source chunk 1' }).click();
   await page
@@ -396,8 +407,9 @@ async function testKnowledgeBase(page) {
     .waitFor();
   await page.getByText('Score', { exact: true }).first().waitFor();
   await screenshot(page, 'test-source-chunks');
+  await page.getByRole('button', { name: 'Close details' }).click();
 
-  await page.getByRole('checkbox', { name: /Generate responses/ }).check();
+  await page.getByRole('radio', { name: 'Standard retrieval with answer generation' }).check();
   await page.getByRole('button', { name: 'Select model' }).click();
   const dialog = page.getByRole('dialog', { name: 'Select model' });
   await dialog
@@ -406,11 +418,36 @@ async function testKnowledgeBase(page) {
     .click();
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await input.fill('Text about leave');
-  await page.getByRole('button', { name: 'Run' }).click();
+  await input.press('Enter');
   await page.getByText('No language model runs in this emulator.').waitFor();
   await page.getByRole('button', { name: '[1]' }).click();
   await page.getByText('Source 1', { exact: true }).waitFor();
   await screenshot(page, 'test-response');
+  await page.keyboard.press('Escape');
+
+  log('Shorten the response with a stop sequence');
+  const stopSequence = page.getByRole('textbox', { name: 'Stop sequence' }).first();
+  await stopSequence.fill('emulator');
+  await stopSequence.press('Enter');
+  await stopSequence.scrollIntoViewIfNeeded();
+  await screenshot(page, 'test-generation-settings');
+  await input.fill('Text about leave');
+  await input.press('Enter');
+  await page.getByText('No language model runs in this emulator', { exact: true }).waitFor();
+
+  log('Show one pane only, then both in turn in a narrow window');
+  await page.getByRole('button', { name: 'Hide configurations' }).click();
+  await page.getByRole('button', { name: 'Show configurations' }).click();
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 420, height: 900 });
+  await page.getByRole('button', { name: 'Show test' }).click();
+  await input.waitFor();
+  await screenshot(page, 'test-narrow');
+  await page.getByRole('button', { name: 'Show configurations' }).click();
+  await page.getByRole('radio', { name: 'Standard retrieval only' }).waitFor();
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }).waitFor();
 }
 
 async function editDataSource(page) {
@@ -504,10 +541,11 @@ async function addDocuments(page) {
   await openPage(
     page,
     `${BASE_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}/test`,
-    page.getByRole('heading', { level: 1, name: 'Test Knowledge Base' }),
+    page.getByRole('heading', { level: 1, name: testTitle(vectorKnowledgeBaseName) }),
   );
-  await page.getByRole('textbox', { name: 'Enter your message here' }).fill('whales sing songs');
-  await page.getByRole('button', { name: 'Run' }).click();
+  await page.getByRole('radio', { name: 'Standard retrieval only' }).check();
+  await page.getByRole('textbox', { name: 'Write a prompt' }).fill('whales sing songs');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.getByRole('listitem').filter({ hasText: 'Whales sing songs.' }).first().waitFor();
   await openPage(page, dataSourceUrl, page.getByRole('checkbox', { name: 'Select whales' }));
   await page.getByRole('checkbox', { name: 'Select whales' }).check();

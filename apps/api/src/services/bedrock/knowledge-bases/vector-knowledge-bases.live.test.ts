@@ -249,6 +249,12 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
         modelArn: TEXT_MODEL_ARN,
         sessionId: response.sessionId,
       });
+      const shortened = await send(`${path}/retrieve-and-generate`, 'POST', {
+        query,
+        modelArn: TEXT_MODEL_ARN,
+        generation: { stopSequences: ['hours'], temperature: 0, topP: 0.9 },
+        orchestration: { promptTemplate: 'Search for $conversation_history$', maxTokens: 512 },
+      });
 
       // Assert
       const { chunks } = (await retrieved.json()) as { chunks: RetrievedChunkDto[] };
@@ -264,6 +270,8 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       expect((await second.json()) as unknown).toMatchObject({
         response: { sessionId: response.sessionId },
       });
+      const { response: cut } = (await shortened.json()) as { response: GeneratedResponseDto };
+      expect(cut.text).toMatch(/Cats sleep for sixteen hours$/);
     },
     TEST_TIMEOUT_MS,
   );

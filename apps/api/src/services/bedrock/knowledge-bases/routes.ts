@@ -8,6 +8,7 @@ import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
 import { updateDataSource } from './data-source-update.js';
 import { createDocumentRoutes } from './document-routes.js';
+import { modelStepSchema } from './generation-settings.js';
 import {
   bedrockModelArnSchema,
   chunkingSchema,
@@ -150,6 +151,8 @@ const retrieveSchema = z.object({
 const generateResponseSchema = retrieveSchema.extend({
   modelArn: bedrockModelArnSchema,
   sessionId: z.string().min(1).max(MAX_SESSION_ID_LENGTH).optional(),
+  generation: modelStepSchema.optional(),
+  orchestration: modelStepSchema.optional(),
 });
 
 /** Knowledge bases, their data sources, documents and ingestion jobs (syncs). */

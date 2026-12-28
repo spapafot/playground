@@ -1,0 +1,68 @@
+/*
+ * Two panes that fill the window and scroll on their own. Around the frame are the top bar (49px),
+ * the bar of the breadcrumbs (42px), the heading of the page (56px), the footer (35px) and the
+ * padding of the content (52px). In a low window the page scrolls.
+ */
+.pane-frame {
+  height: calc(100vh - 49px - 42px - 56px - 35px - 52px);
+  min-height: 480px;
+  overflow: hidden;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 4px;
+  background: var(--playground-color-background-surface);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+
+.pane--divided {
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+.pane__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--playground-color-border);
+}
+
+.pane__header--plain {
+  border-bottom: 0;
+}
+
+.pane__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pane__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.pane__body {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.pane__body--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pane__footer {
+  padding: 0 16px 16px;
+}

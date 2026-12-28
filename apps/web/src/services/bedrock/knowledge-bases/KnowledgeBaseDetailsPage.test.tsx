@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -7,6 +7,7 @@ import {
   COLLECTION_ARN,
   DATA_SOURCE_API,
   DATA_SOURCES_API,
+  DOCUMENTS_API,
   DS_ID,
   INGESTION_JOBS_API,
   KB_API,
@@ -18,6 +19,7 @@ import {
   emptyIngestionJob,
   ingestionJob,
   knowledgeBase,
+  knowledgeBaseDocument,
 } from './knowledge-bases-test-data';
 
 const DETAIL_PATH = `/bedrock/knowledge-bases/${KB_ID}`;
@@ -53,6 +55,22 @@ describe('KnowledgeBaseDetailsPage', () => {
     expect(row.getByText('Complete')).toBeInTheDocument();
     expect(await screen.findByRole('rowheader', { name: 'team' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'lc-kb' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['before a document is indexed', [knowledgeBaseDocument({ status: 'PENDING' })], false],
+    ['once a document is indexed', [knowledgeBaseDocument()], true],
+  ])('should offer the test only %s', async (_when, documents, isEnabled) => {
+    // Arrange
+    mockApi(detailRoutes({ [`GET ${DOCUMENTS_API}`]: { body: { documents } } }));
+
+    // Act
+    renderApp(DETAIL_PATH);
+    await screen.findByRole('link', { name: 'lc-kb-data-source' });
+
+    // Assert
+    const button = screen.getByRole('button', { name: 'Test' });
+    await waitFor(() => expect(button.getAttribute('aria-disabled') !== 'true').toBe(isEnabled));
   });
 
   it('should start a sync of the selected data source', async () => {
