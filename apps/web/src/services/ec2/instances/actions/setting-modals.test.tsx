@@ -782,6 +782,7 @@ describe('Instance setting modals', () => {
           unassignIpv4: ['172.31.0.6'],
           assignIpv4: ['172.31.0.9'],
           assignIpv4Count: 0,
+          unassignIpv6: [],
           assignIpv6: [],
           assignIpv6Count: 0,
           allowReassignment: false,

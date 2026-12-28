@@ -14,7 +14,6 @@ export interface AddressFamilyDraft {
 
 export interface IpAddressDraft {
   ipv4: AddressFamilyDraft;
-  /** Nothing is ever unassigned here: the emulator has no UnassignIpv6Addresses. */
   ipv6: AddressFamilyDraft;
   allowReassignment: boolean;
 }
@@ -86,6 +85,7 @@ export function toIpAddressChange(draft: IpAddressDraft): IpAddressChange {
     unassignIpv4: draft.ipv4.unassigned,
     assignIpv4,
     assignIpv4Count: draft.ipv4.added.length - assignIpv4.length,
+    unassignIpv6: draft.ipv6.unassigned,
     assignIpv6,
     assignIpv6Count: draft.ipv6.added.length - assignIpv6.length,
     allowReassignment: draft.allowReassignment,

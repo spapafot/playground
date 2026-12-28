@@ -641,6 +641,78 @@ describe('EC2 network interfaces routes', () => {
       ).toEqual([['172.31.0.40']]);
     });
 
+    function mockIpv6Addresses(addresses: string[]): void {
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, { NetworkInterfaceIds: [NETWORK_INTERFACE_ID] })
+        .resolves({
+          NetworkInterfaces: [
+            {
+              NetworkInterfaceId: NETWORK_INTERFACE_ID,
+              SubnetId: SUBNET_ID,
+              Ipv6Addresses: addresses.map((address) => ({ Ipv6Address: address })),
+            },
+          ],
+        });
+      ec2Mock.on(UnassignIpv6AddressesCommand).resolves({});
+      ec2Mock.on(AssignIpv6AddressesCommand).callsFake((input) => ({
+        AssignedIpv6Addresses: input.Ipv6Addresses ?? ['2001:db8::f'],
+      }));
+    }
+
+    it('should replace an IPv6 address, the new one first', async () => {
+      // Arrange
+      mockIpv6Addresses(['2001:db8::1', '2001:db8::2']);
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        unassignIpv6: ['2001:db8::1'],
+        assignIpv6Count: 1,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(sentChanges()).toEqual([
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6AddressCount: 1 },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Addresses: ['2001:db8::1'] },
+      ]);
+    });
+
+    it('should make room first when the interface holds all the IPv6 addresses it can', async () => {
+      // Arrange
+      const held = Array.from({ length: 50 }, (_item, index) => `2001:db8::${index + 1}`);
+      mockIpv6Addresses(held);
+      ec2Mock.on(AssignIpv6AddressesCommand).rejectsOnce(ipv6Refusal()).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        unassignIpv6: ['2001:db8::1'],
+        assignIpv6Count: 1,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(sentChanges()).toEqual([
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Addresses: ['2001:db8::1'] },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6AddressCount: 1 },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Addresses: ['2001:db8::1'] },
+      ]);
+    });
+
+    it('should refuse to unassign an IPv6 address that is gone', async () => {
+      // Arrange
+      mockIpv6Addresses(['2001:db8::2']);
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', { unassignIpv6: ['2001:db8::1'] });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(sentChanges()).toEqual([]);
+    });
+
     it('should make room first on an interface at its limit, and undo that too', async () => {
       // Arrange: the interface takes a new address only after it gave 172.31.0.6 up
       const limit = new EC2ServiceException({
@@ -806,6 +878,74 @@ describe('EC2 network interfaces routes', () => {
     it('should refuse text that is not an IP address', async () => {
       // Act
       const response = await callRoutes(routes, path, 'PUT', { assignIpv4: ['172.31.0.300'] });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+  });
+
+  describe('PUT /:networkInterfaceId/ipv6-prefixes', () => {
+    const path = `/${NETWORK_INTERFACE_ID}/ipv6-prefixes`;
+    const PREFIX = '2001:db8:0:0:1::/80';
+    const OTHER_PREFIX = '2001:db8:0:0:2::/80';
+
+    beforeEach(() => {
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [
+          { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Prefixes: [{ Ipv6Prefix: PREFIX }] },
+        ],
+      });
+      ec2Mock.on(AssignIpv6AddressesCommand).resolves({ AssignedIpv6Prefixes: [OTHER_PREFIX] });
+      ec2Mock.on(UnassignIpv6AddressesCommand).resolves({});
+    });
+
+    it('should assign the new prefixes, then unassign the old ones', async () => {
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        unassign: [PREFIX],
+        assign: { count: 1 },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([
+        { NetworkInterfaceIds: [NETWORK_INTERFACE_ID] },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6PrefixCount: 1 },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Prefixes: [PREFIX] },
+      ]);
+    });
+
+    it('should take the new prefixes back when an old one cannot be unassigned', async () => {
+      // Arrange
+      ec2Mock.on(UnassignIpv6AddressesCommand).rejectsOnce(new Error('refused')).resolves({});
+
+      // Act
+      await callRoutes(routes, path, 'PUT', {
+        unassign: [PREFIX],
+        assign: { prefixes: [OTHER_PREFIX] },
+      });
+
+      // Assert
+      expect(
+        ec2Mock
+          .commandCalls(UnassignIpv6AddressesCommand)
+          .map((call) => call.args[0].input.Ipv6Prefixes),
+      ).toEqual([[PREFIX], [OTHER_PREFIX]]);
+    });
+
+    it('should refuse to unassign a prefix that is gone', async () => {
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', { unassign: [OTHER_PREFIX] });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(UnassignIpv6AddressesCommand)).toHaveLength(0);
+    });
+
+    it('should refuse a change without any prefix', async () => {
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {});
 
       // Assert
       expect(response.status).toBe(400);

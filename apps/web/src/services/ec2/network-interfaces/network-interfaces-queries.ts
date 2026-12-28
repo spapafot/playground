@@ -16,9 +16,9 @@ import type {
   DetachInput,
   InstanceOption,
   IpAddressChange,
+  Ipv6PrefixChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
-  PrefixAssignment,
 } from './network-interface-types';
 
 /** The emulator settles attachments in about half a second; poll until it has. */
@@ -131,19 +131,19 @@ export function useChangeIpAddresses(
   return useMutation<void, ApiError, IpAddressChange>({
     mutationFn: (change) => networkInterfacesApi.changeIpAddresses(networkInterfaceId, change),
     // An Elastic IP address of an unassigned address loses its association. Refreshed after a
-    // failure too: an IPv6 address that was added before the refused part stays
+    // failure too: a part that could not be put back stays
     onSettled: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
   });
 }
 
-export function useAssignIpv6Prefixes(
+export function useChangeIpv6Prefixes(
   networkInterfaceId: string,
-): UseMutationResult<void, ApiError, PrefixAssignment> {
+): UseMutationResult<void, ApiError, Ipv6PrefixChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, PrefixAssignment>({
-    mutationFn: (assignment) =>
-      networkInterfacesApi.assignIpv6Prefixes(networkInterfaceId, assignment),
-    onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces']),
+  return useMutation<void, ApiError, Ipv6PrefixChange>({
+    mutationFn: (change) => networkInterfacesApi.changeIpv6Prefixes(networkInterfaceId, change),
+    // Refreshed after a failure too: a refused change of two calls can leave a part behind
+    onSettled: () => invalidateEc2Areas(queryClient, ['network-interfaces']),
   });
 }
 

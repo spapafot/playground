@@ -36,6 +36,8 @@ const HTTP_BAD_REQUEST = 400;
 const LIVE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
 const STANDARD_INTERFACE_TYPE = 'interface';
 /** An interface has as many private addresses as its instance type allows. */
+/** One network interface holds at most this many IPv6 addresses, whatever its instance type. */
+const MAX_IPV6_ADDRESSES = 50;
 const ADDRESS_LIMIT_ERROR = 'PrivateIpAddressLimitExceeded';
 
 export type CreatableInterfaceType = 'interface' | 'efa' | 'efa-only';
@@ -151,18 +153,24 @@ export type NetworkInterfaceChange =
   | { publicHostnameType: PublicIpDnsOption };
 
 /**
- * The secondary private IPv4 addresses to take away and to add, and the IPv6 addresses to add.
- * The emulator has no UnassignIpv6Addresses, so IPv6 addresses stay.
+ * The addresses to take away and to add: secondary private IPv4 addresses and IPv6 addresses.
  */
 export interface IpAddressChange {
   unassignIpv4: string[];
   assignIpv4: string[];
   /** How many IPv4 addresses EC2 picks from the subnet, on top of the named ones. */
   assignIpv4Count: number;
+  unassignIpv6: string[];
   assignIpv6: string[];
   assignIpv6Count: number;
   /** Takes an address over from another network interface that holds it. */
   allowReassignment: boolean;
+}
+
+/** The IPv6 prefixes to take away and to add. */
+export interface Ipv6PrefixChange {
+  unassign: string[];
+  assign?: PrefixAssignment;
 }
 
 /** Who holds a private IPv4 address, and the Elastic IP address that is associated with it. */
@@ -650,8 +658,12 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     networkInterfaceId: string,
     change: IpAddressChange,
   ): Promise<void> {
-    const { subnetId, secondaryPrivateIpAddresses } = await getNetworkInterface(networkInterfaceId);
-    if (change.unassignIpv4.some((address) => !secondaryPrivateIpAddresses.includes(address))) {
+    const { subnetId, secondaryPrivateIpAddresses, ipv6Addresses } =
+      await getNetworkInterface(networkInterfaceId);
+    if (
+      change.unassignIpv4.some((address) => !secondaryPrivateIpAddresses.includes(address)) ||
+      change.unassignIpv6.some((address) => !ipv6Addresses.includes(address))
+    ) {
       throw changedSinceOpenedError(`The IP addresses of ${networkInterfaceId}`);
     }
     const holders = await findAddressHolders(subnetId, [
@@ -717,27 +729,65 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
           `${assigned.join(', ')} stayed on ${networkInterfaceId}.`,
         );
       };
+      const removeIpv6 = async () => {
+        await unassignIpv6(networkInterfaceId, change.unassignIpv6);
+        onFailure(
+          () => assignIpv6(networkInterfaceId, { addresses: change.unassignIpv6 }),
+          `${change.unassignIpv6.join(', ')} is no longer on ${networkInterfaceId}.`,
+        );
+      };
+      const removesIpv6 = change.unassignIpv6.length > 0;
+      const newIpv6Count = change.assignIpv6.length + change.assignIpv6Count;
+      // Removed last, unless the new addresses only fit in the place of the old ones
+      const removesIpv6First =
+        removesIpv6 && ipv6Addresses.length + newIpv6Count > MAX_IPV6_ADDRESSES;
       if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
       if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
+      if (removesIpv6First) await removeIpv6();
       if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
       if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
       if (!hasRemoved) await removeIpv4();
+      if (removesIpv6 && !removesIpv6First) await removeIpv6();
     });
   }
 
   /** IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. */
-  async function assignIpv6Prefixes(
+  async function changeIpv6Prefixes(
     networkInterfaceId: string,
-    assignment: PrefixAssignment,
+    { unassign, assign }: Ipv6PrefixChange,
   ): Promise<void> {
-    await getClient().send(
-      new AssignIpv6AddressesCommand({
-        NetworkInterfaceId: networkInterfaceId,
-        ...('count' in assignment
-          ? { Ipv6PrefixCount: assignment.count }
-          : { Ipv6Prefixes: assignment.prefixes }),
-      }),
-    );
+    const client = getClient();
+    if (unassign.length > 0) {
+      const { ipv6Prefixes } = await getNetworkInterface(networkInterfaceId);
+      if (unassign.some((prefix) => !ipv6Prefixes.includes(prefix))) {
+        throw changedSinceOpenedError(`The IPv6 prefixes of ${networkInterfaceId}`);
+      }
+    }
+    const remove = (prefixes: string[]) =>
+      client.send(
+        new UnassignIpv6AddressesCommand({
+          NetworkInterfaceId: networkInterfaceId,
+          Ipv6Prefixes: prefixes,
+        }),
+      );
+    const leftoverText = `Check the IPv6 prefixes of ${networkInterfaceId} before you save again.`;
+    await withReportedRollback(leftoverText, async (onFailure) => {
+      if (assign) {
+        const { AssignedIpv6Prefixes: assigned = [] } = await client.send(
+          new AssignIpv6AddressesCommand({
+            NetworkInterfaceId: networkInterfaceId,
+            ...('count' in assign
+              ? { Ipv6PrefixCount: assign.count }
+              : { Ipv6Prefixes: assign.prefixes }),
+          }),
+        );
+        onFailure(
+          () => remove(assigned),
+          `${assigned.join(', ')} stayed on ${networkInterfaceId}.`,
+        );
+      }
+      if (unassign.length > 0) await remove(unassign);
+    });
   }
 
   async function deleteNetworkInterface(networkInterfaceId: string): Promise<void> {
@@ -755,7 +805,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     detachNetworkInterface,
     modifyNetworkInterface,
     changeIpAddresses,
-    assignIpv6Prefixes,
+    changeIpv6Prefixes,
     deleteNetworkInterface,
   };
 }
