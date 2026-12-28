@@ -22,7 +22,7 @@ export interface BatchInferenceRecordCounts {
 
 export interface BatchInferenceJobDto {
   arn: string;
-  /** The last segment of the ARN; the API accepts it wherever it takes the ARN. */
+  /** The last segment of the ARN. Bedrock reads a job by it too, but stops one by its ARN only. */
   id: string;
   name: string;
   modelId: string;

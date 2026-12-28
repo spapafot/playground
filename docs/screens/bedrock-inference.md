@@ -53,7 +53,7 @@ API routes (under `/api/bedrock`):
 | `GET /batch-inference-jobs`                     | ListModelInvocationJobs (every page, newest first)                              |
 | `GET /batch-inference-jobs/:id`                 | GetModelInvocationJob (job id or ARN)                                           |
 | `POST /batch-inference-jobs`                    | CreateModelInvocationJob, then Get; 201                                         |
-| `POST /batch-inference-jobs/:id/stop`           | StopModelInvocationJob; 204                                                     |
+| `POST /batch-inference-jobs/:id/stop`           | GetModelInvocationJob, then StopModelInvocationJob with the ARN; 204            |
 | `GET /provisioned-throughputs`                  | ListProvisionedModelThroughputs (every page)                                    |
 | `POST /provisioned-throughputs`                 | CreateProvisionedModelThroughput, then Get; 201                                 |
 | `GET /provisioned-throughputs/:arn`             | GetProvisionedModelThroughput                                                   |
@@ -239,6 +239,7 @@ The section names, the first field names and the button texts are those of the A
 
 Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 
+- **Stop of a batch job:** newer releases take the ARN of the job only and answer its ID with a 400, so the API reads the job first.
 - **System profiles:** 15, each with two or three models (us-east-1, us-west-2 and for some us-east-2), `createdAt` and `updatedAt` set.
 - **Catalog gaps:** 8 of the 15 system profiles route to models that `ListFoundationModels` does not list (Claude 3 Haiku, Claude 3 Sonnet, both Claude 3.5 Sonnet versions, Llama 3.2 1B, 3B, 11B and 90B), yet Converse and batch jobs accept those model ids. Playground names them after the profile, and the shared "Select model" modal cannot offer these 8 profiles (it lists profiles under catalog models), so an application profile can only copy the 7 others or a catalog model.
 - **Application profiles:** an application profile created from a system profile lists only the us-east-1 model, not the profile's Regions. The id is a 12-character string (`000009eecwqu`), the ARN `arn:aws:bedrock:us-east-1:000000000000:application-inference-profile/<id>`.
