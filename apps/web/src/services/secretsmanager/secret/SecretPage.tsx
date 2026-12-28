@@ -4,7 +4,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
@@ -13,6 +13,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import type { PolicyEdit } from '../policy-edit';
 import { secretsManagerApi } from '../secretsmanager-api';
 import { formatOwningService, formatUtcDateTime } from '../secretsmanager-format';
 import {
@@ -28,6 +29,7 @@ import { OverviewTab } from './OverviewTab';
 import { ReplicationTab } from './ReplicationTab';
 import { RotationTab } from './RotationTab';
 import { secretRestrictions } from './secret-restrictions';
+import { SecretDetailsContainer } from './SecretDetailsContainer';
 import { SecretTagsTab } from './SecretTagsTab';
 import { VersionsTab } from './VersionsTab';
 
@@ -80,7 +82,6 @@ function ManagedSecretAlert({ owningService }: { owningService: string }) {
   );
 }
 
-/** The secret page, built without a capture (docs/screens/secretsmanager.md). */
 export function SecretPage() {
   const { name = '' } = useParams();
   const [searchParams] = useSearchParams();
@@ -88,6 +89,9 @@ export function SecretPage() {
   const { data: secret, error, isPending, refetch } = useSecret(name);
   const refresh = useCallback(() => void refetch(), [refetch]);
   const activeTab = readTab(searchParams);
+  // Scheduling a deletion refreshes the secret's queries; the policy must not be one of them
+  const [isSchedulingDeletion, setIsSchedulingDeletion] = useState(false);
+  const [policyEdit, setPolicyEdit] = useState<PolicyEdit | null>(null);
 
   if (isNotFound(error)) {
     return (
@@ -111,7 +115,14 @@ export function SecretPage() {
       <SpaceBetween size="l">
         {secret.deletedDate && <ScheduledForDeletionAlert secret={secret} />}
         {secret.owningService && <ManagedSecretAlert owningService={secret.owningService} />}
+        <SecretDetailsContainer
+          secret={secret}
+          restrictions={restrictions}
+          onRefresh={refresh}
+          onSchedulingDeletionChange={setIsSchedulingDeletion}
+        />
         <Tabs
+          ariaLabel="Secret details tab"
           activeTabId={activeTab}
           onChange={({ detail }) =>
             navigate(secretsManagerPaths.secret(name, detail.activeTabId as SecretTabId), {
@@ -122,14 +133,20 @@ export function SecretPage() {
             {
               id: 'overview',
               label: 'Overview',
-              content: <OverviewTab secret={secret} restrictions={restrictions} />,
+              content: (
+                <OverviewTab
+                  secret={secret}
+                  restrictions={restrictions}
+                  canReadPolicy={!isSchedulingDeletion}
+                  policyEdit={policyEdit}
+                  onPolicyEditChange={setPolicyEdit}
+                />
+              ),
             },
             {
               id: 'rotation',
               label: 'Rotation',
-              content: (
-                <RotationTab secret={secret} restrictions={restrictions} onRefresh={refresh} />
-              ),
+              content: <RotationTab secret={secret} restrictions={restrictions} />,
             },
             { id: 'versions', label: 'Versions', content: <VersionsTab secretName={name} /> },
             {

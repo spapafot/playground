@@ -122,7 +122,7 @@ export const knowledgeBasesRoutes: ServiceRoute[] = [
     pageTitle: (params) => `Test | ${knowledgeBaseIdOf(params)} | ${DOCUMENT_TITLE}`,
     breadcrumbs: (params) => [
       ...knowledgeBaseCrumbs(params),
-      { text: 'Test', href: knowledgeBasesPaths.test(knowledgeBaseIdOf(params)) },
+      { text: 'Test KBs', href: knowledgeBasesPaths.test(knowledgeBaseIdOf(params)) },
     ],
     breadcrumbGroup: KnowledgeBaseBreadcrumbs,
   },

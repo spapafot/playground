@@ -25,7 +25,7 @@ import {
 import type { RotationInput, RotationSettings } from '../secretsmanager-types';
 import { SecretModal } from './SecretModal';
 
-const TITLE = 'Edit rotation';
+const TITLE = 'Edit rotation configuration';
 const NO_STRATEGY_NOTE =
   'The secret no longer has the value of a database, so saving does not change its rotation strategy.';
 
@@ -41,7 +41,8 @@ export function EditRotationModal(props: EditRotationModalProps) {
   if (openedWith) return <EditRotationForm {...props} openedWith={openedWith} />;
   return (
     <SecretModal
-      size="large"
+      size="max"
+      hasButtonsAtStart
       header={TITLE}
       primaryLabel="Save"
       loading={false}
@@ -104,7 +105,8 @@ function EditRotationForm({ secretName, secretArn, onDismiss, openedWith }: Edit
 
   return (
     <SecretModal
-      size="large"
+      size="max"
+      hasButtonsAtStart
       header={TITLE}
       primaryLabel="Save"
       loading={saveRotation.isPending}

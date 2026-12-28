@@ -1,0 +1,14 @@
+/* The short fields of the rotation schedule, side by side as in the AWS console */
+.rotation-schedule-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.rotation-schedule-fields > * {
+  flex: 0 1 190px;
+}
+
+.rotation-window-input {
+  max-width: 190px;
+}

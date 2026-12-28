@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PLAYGROUND_SETTINGS,
   hasSettingsErrors,
-  sliderValue,
   toInferenceSettings,
   validatePlaygroundSettings,
 } from './playground-settings';
@@ -52,20 +51,5 @@ describe('toInferenceSettings', () => {
 
     // Assert
     expect(settings).toEqual({ temperature: 0, topP: 1, maxTokens: 512, stopSequences: ['END'] });
-  });
-});
-
-describe('sliderValue', () => {
-  it.each([
-    ['0.4', 0.4],
-    ['7', 1],
-    ['-2', 0],
-    ['', 0],
-  ])('should show "%s" as %s', (text, expected) => {
-    // Act
-    const value = sliderValue(text);
-
-    // Assert
-    expect(value).toBe(expected);
   });
 });

@@ -107,3 +107,28 @@ export function assetUrl(asset: StyleAsset | undefined): string | null {
   const mimeType = asset && MIME_TYPES[asset.extension];
   return asset?.image && mimeType ? `data:${mimeType};base64,${asset.image}` : null;
 }
+
+const BASE64_GROUP_LENGTH = 4;
+const BYTES_PER_GROUP = 3;
+const BYTES_PER_KILOBYTE = 1000;
+
+/** "1.5 KB • svg" for an image of this style. */
+export function assetFileText({ image, extension }: StyleAsset): string {
+  const content = (image ?? '').replace(/=+$/, '');
+  const bytes = Math.floor((content.length * BYTES_PER_GROUP) / BASE64_GROUP_LENGTH);
+  return `${(bytes / BYTES_PER_KILOBYTE).toFixed(1)} KB • ${extension.toLowerCase()}`;
+}
+
+function categoryOrder(asset: StyleAsset): number {
+  return ASSET_CATEGORIES.findIndex(({ category }) => category === asset.category);
+}
+
+/** The images of one mode, in the order of the categories. */
+export function imagesOf(assets: readonly StyleAsset[], mode: StyleMode): StyleAsset[] {
+  return assets
+    .filter((asset) => isShownIn(asset, mode))
+    .sort(
+      (one, other) =>
+        categoryOrder(one) - categoryOrder(other) || assetKey(one).localeCompare(assetKey(other)),
+    );
+}

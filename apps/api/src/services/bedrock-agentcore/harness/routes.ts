@@ -18,6 +18,8 @@ import {
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const MAX_MODEL_ID_LENGTH = 2048;
+const MAX_TEMPERATURE = 2;
+const MAX_TIMEOUT_SECONDS = 86_400;
 const MIN_SESSION_ID_LENGTH = 33;
 const MAX_SESSION_ID_LENGTH = 100;
 const MAX_HOOKS = 20;
@@ -118,17 +120,17 @@ const createHarnessSchema = z.object({
   network: networkSchema.default({ mode: 'PUBLIC' }),
 });
 
+const toolChangesSchema = z.object({
+  add: z.array(toolSchema).default([]),
+  remove: z.array(z.string()).default([]),
+});
+
 /** Only what the user changed. */
 const updateHarnessSchema = z.object({
   ...HARNESS_SETTINGS,
   roleArn: HARNESS_SETTINGS.roleArn.optional(),
   modelId: HARNESS_SETTINGS.modelId.optional(),
-  tools: z
-    .object({
-      add: z.array(toolSchema).default([]),
-      remove: z.array(z.string()).default([]),
-    })
-    .optional(),
+  tools: toolChangesSchema.optional(),
   skills: z.array(skillSchema).optional(),
   hooks: hooksSchema.optional(),
   memory: memorySchema.optional(),
@@ -153,11 +155,31 @@ const sessionIdSchema = z
   .min(MIN_SESSION_ID_LENGTH, `Use at least ${MIN_SESSION_ID_LENGTH} characters`)
   .max(MAX_SESSION_ID_LENGTH);
 
+const overridesSchema = z.object({
+  model: z
+    .object({
+      modelId: HARNESS_SETTINGS.modelId,
+      temperature: z.number().min(0).max(MAX_TEMPERATURE).optional(),
+      topP: z.number().min(0).max(1).optional(),
+      maxTokens: limitSchema,
+      additionalParams: z.record(z.string().min(1), z.json()).optional(),
+    })
+    .optional(),
+  systemPrompt: HARNESS_SETTINGS.systemPrompt,
+  tools: toolChangesSchema.optional(),
+  skills: z.array(skillSchema).optional(),
+  maxIterations: limitSchema,
+  maxTokens: limitSchema,
+  timeoutSeconds: z.number().int().min(1).max(MAX_TIMEOUT_SECONDS).optional(),
+});
+
 const invocationSchema = z
   .object({
     sessionId: sessionIdSchema,
     text: z.string().min(1).optional(),
     toolResults: z.array(z.object({ toolUseId: z.string().min(1), text: z.string() })).optional(),
+    /** Of this request only. The harness keeps its settings. */
+    overrides: overridesSchema.optional(),
   })
   .refine(({ text, toolResults }) => text !== undefined || (toolResults?.length ?? 0) > 0, {
     message: 'Send a text or the result of a tool',

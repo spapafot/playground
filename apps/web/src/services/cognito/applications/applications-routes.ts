@@ -269,7 +269,11 @@ export const applicationsRoutes: ServiceRoute[] = [
     pageTitle: () => 'Branding editor',
     crumbs: (params) => [
       {
-        text: params.styleId ?? '',
+        text: `Style: ${params.styleId ?? ''}`,
+        href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
+      },
+      {
+        text: 'Branding editor',
         href: applicationsPaths.style(routePoolId(params), params.styleId ?? ''),
       },
     ],

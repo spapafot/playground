@@ -45,6 +45,8 @@ const PREBUNDLED_CLOUDSCAPE_COMPONENTS = [
   'steps',
   'tooltip',
   'live-region',
+  // Pages with panes side by side
+  'panel-layout',
   // RDS (point-in-time restore, events time range, Database Insights DB load)
   'date-picker',
   'time-input',

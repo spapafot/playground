@@ -1,6 +1,8 @@
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
+  useQueries,
   useQuery,
   type UseQueryResult,
 } from '@tanstack/react-query';
@@ -25,6 +27,7 @@ import {
   listIngestionJobs,
   listKnowledgeBases,
   retrieveChunks,
+  retrieveWithAgent,
   setKnowledgeBaseTags,
   startIngestionJob,
   stopIngestionJob,
@@ -33,17 +36,20 @@ import {
 } from './knowledge-bases-api';
 import {
   isDataSourceTransitional,
+  isDocumentIndexed,
   isDocumentTransitional,
   isKnowledgeBaseTransitional,
   isSyncRunning,
   TRANSITIONAL_REFRESH_MS,
 } from './knowledge-bases-format';
 import type {
+  AgenticMessage,
   CreateDataSourceInput,
   CreateKnowledgeBaseInput,
   DataSource,
   DataSourceWithSync,
   DeleteDocumentsInput,
+  GenerateResponseInput,
   IngestionJob,
   KnowledgeBase,
   KnowledgeBaseDocument,
@@ -53,7 +59,7 @@ import type {
   UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
-import type { Exchange } from './retrieval-test/exchange';
+import type { AddedSearch, Exchange } from './retrieval-test/exchange';
 
 const AREA = 'knowledge-bases';
 
@@ -159,13 +165,12 @@ export function useIngestionJobs(
   });
 }
 
-/** The documents of a data source. A sync changes them, so they are read again after each one. */
-export function useDocuments(
+function documentsQuery(
   knowledgeBaseId: string,
   dataSourceId: string,
-  latestSync: IngestionJob | null = null,
-): UseQueryResult<KnowledgeBaseDocument[], ApiError> {
-  return useQuery<KnowledgeBaseDocument[], ApiError>({
+  latestSync: IngestionJob | null,
+) {
+  return queryOptions<KnowledgeBaseDocument[], ApiError>({
     queryKey: [
       ...knowledgeBasesKeys.documents(knowledgeBaseId, dataSourceId),
       latestSync?.id,
@@ -175,6 +180,37 @@ export function useDocuments(
     placeholderData: keepPreviousData,
     refetchInterval: ({ state }) => refreshWhile((state.data ?? []).some(isDocumentTransitional)),
   });
+}
+
+/** The documents of a data source. A sync changes them, so they are read again after each one. */
+export function useDocuments(
+  knowledgeBaseId: string,
+  dataSourceId: string,
+  latestSync: IngestionJob | null = null,
+): UseQueryResult<KnowledgeBaseDocument[], ApiError> {
+  return useQuery(documentsQuery(knowledgeBaseId, dataSourceId, latestSync));
+}
+
+/**
+ * Whether a search can find anything, which the console asks for before a test. True when the data
+ * sources or the documents can't be read, so that a fault there does not block the test. Undefined
+ * while they load.
+ */
+export function useHasDocuments(
+  knowledgeBaseId: string,
+  dataSources: UseQueryResult<DataSourceWithSync[], ApiError>,
+): boolean | undefined {
+  const documents = useQueries({
+    queries: (dataSources.data ?? []).map(({ id, latestIngestionJob }) =>
+      documentsQuery(knowledgeBaseId, id, latestIngestionJob),
+    ),
+    combine: (results) => ({
+      isFound: results.some(({ data, isError }) => isError || (data ?? []).some(isDocumentIndexed)),
+      isPending: results.some(({ isPending }) => isPending),
+    }),
+  });
+  if (dataSources.isError || documents.isFound) return true;
+  return dataSources.isPending || documents.isPending ? undefined : false;
 }
 
 export function useCreateKnowledgeBase() {
@@ -307,28 +343,65 @@ export function useStopIngestionJob() {
   );
 }
 
-interface Question extends RetrieveInput {
-  /** Null to retrieve source chunks only. */
-  model: ModelSelection | null;
-  sessionId?: string;
+export type Question = RetrieveInput &
+  (
+    | { api: 'RETRIEVE' }
+    | (Pick<GenerateResponseInput, 'generation' | 'orchestration' | 'sessionId'> & {
+        api: 'GENERATE';
+        model: ModelSelection;
+      })
+    | {
+        api: 'AGENTIC_GENERATE' | 'AGENTIC_RETRIEVE';
+        /** Null for the model of Bedrock. */
+        model: ModelSelection | null;
+        /** What was said before the question. */
+        history: AgenticMessage[];
+        /** Searched together with the Knowledge Base of the page. */
+        added: AddedSearch[];
+      }
+  );
+
+async function askAgent(
+  knowledgeBaseId: string,
+  question: Extract<Question, { api: 'AGENTIC_GENERATE' | 'AGENTIC_RETRIEVE' }>,
+): Promise<Exchange['answer']> {
+  const { query, settings, api, model, history, added } = question;
+  const { steps, chunks, response } = await retrieveWithAgent({
+    messages: [...history, { role: 'user', text: query }],
+    knowledgeBases: [
+      { id: knowledgeBaseId, settings },
+      ...added.map(({ id, settings: addedSettings }) => ({ id, settings: addedSettings })),
+    ],
+    generatesResponse: api === 'AGENTIC_GENERATE',
+    modelArn: model?.invocationArn,
+  });
+  if (!response) return { kind: 'chunks', chunks, steps };
+  const modelName = model?.model.modelName ?? 'Bedrock-managed model';
+  return { kind: 'response', modelName, response, steps };
 }
 
 /** Asks a Knowledge Base. It changes nothing, so no query is refreshed. */
 export function useAskKnowledgeBase(knowledgeBaseId: string) {
   return useMutation<Exchange['answer'], ApiError, Question>({
-    mutationFn: async ({ query, settings, model, sessionId }) => {
-      if (!model) {
-        return {
-          kind: 'chunks',
-          chunks: await retrieveChunks(knowledgeBaseId, { query, settings }),
-        };
+    mutationFn: async (question) => {
+      const { query, settings } = question;
+      if (question.api === 'RETRIEVE') {
+        const chunks = await retrieveChunks(knowledgeBaseId, { query, settings });
+        return { kind: 'chunks', chunks };
       }
-      const modelArn = model.invocationArn;
-      const input = { query, settings, modelArn, sessionId };
+      if (question.api !== 'GENERATE') return askAgent(knowledgeBaseId, question);
+      const { model, sessionId, generation, orchestration } = question;
       return {
         kind: 'response',
         modelName: model.model.modelName,
-        response: await generateResponse(knowledgeBaseId, input),
+        response: await generateResponse(knowledgeBaseId, {
+          query,
+          settings,
+          modelArn: model.invocationArn,
+          sessionId,
+          generation,
+          orchestration,
+        }),
       };
     },
   });

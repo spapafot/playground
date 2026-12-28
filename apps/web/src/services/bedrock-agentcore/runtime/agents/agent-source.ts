@@ -6,18 +6,25 @@ import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-ty
 const CONTAINER_URI_PATTERN =
   /^(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)\/((?:[a-z0-9]+(?:[._-][a-z0-9]+)*\/)*[a-z0-9]+(?:[._-][a-z0-9]+)*)(?::([^:@]{1,300}))?(?:@(.+))?$/;
 const OBJECT_URI_PATTERN = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(.*[^/])$/;
+const ZIP_FILE_PATTERN = /\.zip$/i;
 const MAX_ENTRY_POINT_PARTS = 2;
-const DEFAULT_CODE_RUNTIME = 'PYTHON_3_13';
+const DEFAULT_CODE_RUNTIME = 'PYTHON_3_14';
 
 export const CONTAINER_URI_CONSTRAINT =
   'Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>';
 
 export type AgentSourceType = AgentSourceInput['type'];
 
+/** Whether the .zip file is in Amazon S3 already, or goes there with the save. */
+export type CodeOrigin = 'UPLOAD' | 'BUCKET';
+
 /** Both sources, so a user who tries the other one finds the typed values again. */
 export interface AgentSourceValues {
   type: AgentSourceType;
   containerUri: string;
+  codeOrigin: CodeOrigin;
+  uploadBucket: string;
+  uploadFile: File | null;
   codeUri: string;
   codeVersionId: string;
   codeRuntime: string;
@@ -29,12 +36,16 @@ export interface AgentSourceValues {
 
 export interface AgentSourceErrors {
   containerUri: string | null;
+  uploadBucket: string | null;
+  uploadFile: string | null;
   codeUri: string | null;
   entryPoint: string | null;
 }
 
 export const NO_SOURCE_ERRORS: AgentSourceErrors = {
   containerUri: null,
+  uploadBucket: null,
+  uploadFile: null,
   codeUri: null,
   entryPoint: null,
 };
@@ -48,8 +59,11 @@ export function agentSourceValues(
 ): AgentSourceValues {
   const code = runtime?.code;
   return {
-    type: code ? 'CODE' : 'CONTAINER',
+    type: runtime && !code ? 'CONTAINER' : 'CODE',
     containerUri: runtime?.containerUri ?? '',
+    codeOrigin: 'BUCKET',
+    uploadBucket: '',
+    uploadFile: null,
     codeUri: code ? codeUri(code) : '',
     codeVersionId: code?.versionId ?? '',
     codeRuntime: code?.runtime ?? DEFAULT_CODE_RUNTIME,
@@ -62,13 +76,19 @@ export function agentSourceValues(
 export function describeAgentSource(values: AgentSourceValues): FieldTexts {
   const isCode = values.type === 'CODE';
   return {
-    'Source type': isCode ? 'Code in Amazon S3' : 'Container image',
+    'Source type': isCode ? 'S3 Source' : 'ECR Container',
     'Container image URI': isCode ? '' : values.containerUri,
     'S3 URI': isCode ? values.codeUri : '',
     'Object version': isCode ? values.codeVersionId : '',
-    Runtime: isCode ? formatCodeRuntime(values.codeRuntime) : '',
-    'Entry point': isCode ? values.entryPoint : '',
+    'Language runtime version': isCode ? formatCodeRuntime(values.codeRuntime) : '',
+    'Agent entry point': isCode ? values.entryPoint : '',
   };
+}
+
+/** The object that the S3 URI names, or null while it names none. */
+export function parseObjectUri(uri: string): { bucket: string; key: string } | null {
+  const [, bucket, key] = OBJECT_URI_PATTERN.exec(uri.trim()) ?? [];
+  return bucket && key ? { bucket, key } : null;
 }
 
 function entryPointParts(text: string): string[] {
@@ -79,7 +99,7 @@ export function toAgentSource(values: AgentSourceValues): AgentSourceInput {
   if (values.type === 'CONTAINER') {
     return { type: 'CONTAINER', containerUri: values.containerUri.trim() };
   }
-  const [, bucket = '', key = ''] = OBJECT_URI_PATTERN.exec(values.codeUri.trim()) ?? [];
+  const { bucket, key } = parseObjectUri(values.codeUri) ?? { bucket: '', key: '' };
   const versionId = values.codeVersionId.trim();
   const { storedEntryPoint } = values;
   return {
@@ -115,9 +135,50 @@ export function validateAgentSource(values: AgentSourceValues): AgentSourceError
   if (source.type === 'CONTAINER') {
     return { ...NO_SOURCE_ERRORS, containerUri: containerUriError(source.containerUri) };
   }
+  const isUpload = values.codeOrigin === 'UPLOAD';
   return {
     containerUri: null,
-    codeUri: source.key ? null : 'Enter the S3 URI of a .zip file, such as s3://bucket/agent.zip.',
+    uploadBucket: isUpload && !values.uploadBucket ? 'Choose a bucket.' : null,
+    uploadFile:
+      isUpload && !ZIP_FILE_PATTERN.test(values.uploadFile?.name ?? '')
+        ? 'Choose a .zip file.'
+        : null,
+    codeUri:
+      isUpload || source.key
+        ? null
+        : 'Enter the S3 URI of a .zip file, such as s3://bucket/agent.zip.',
     entryPoint: entryPointError(source.entryPoint),
+  };
+}
+
+export interface CodeUpload {
+  bucket: string;
+  key: string;
+  file: File;
+}
+
+/** The file that the save has to upload first, or null. It gets a folder of its own. */
+export function toCodeUpload(
+  { type, codeOrigin, uploadBucket, uploadFile }: AgentSourceValues,
+  agentName: string,
+): CodeUpload | null {
+  if (type !== 'CODE' || codeOrigin !== 'UPLOAD' || !uploadFile) return null;
+  // An older version of the agent can run from a file with the same name
+  const folder = crypto.randomUUID();
+  return {
+    bucket: uploadBucket,
+    key: `${agentName}/${folder}/${uploadFile.name}`,
+    file: uploadFile,
+  };
+}
+
+/** The source once the file is uploaded: from then on it is a file in a bucket. */
+export function uploadedSource(values: AgentSourceValues, upload: CodeUpload): AgentSourceValues {
+  return {
+    ...values,
+    codeOrigin: 'BUCKET',
+    uploadFile: null,
+    codeUri: codeUri(upload),
+    codeVersionId: '',
   };
 }

@@ -1,13 +1,20 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { cognitoKeys } from '../../cognito/cognito-queries';
+import { s3Api } from '../../s3/s3-api';
+import { s3QueryKeys } from '../../s3/s3-queries';
+import { DEFAULT_UPLOAD_SETTINGS, toUploadSettings } from '../../s3/upload/upload-settings';
 import { agentCoreKeys, useAgentCoreMutation } from '../agentcore-queries';
+import type { AuthorizerInput } from '../components/jwt-authorizer';
 import {
   saveWithOptionalRole,
   saveWithRole,
   type WithOptionalRole,
   type WithRole,
 } from '../components/service-role';
+import type { CodeUpload } from './agents/agent-source';
+import { saveWithNewUserPool } from './agents/new-user-pool';
 import {
   createAgentRuntime,
   createAgentRuntimeEndpoint,
@@ -95,11 +102,32 @@ export function useAgentRuntimeEndpoints(
 }
 
 /** A new role shows up in the service role picker of every AgentCore form. */
+interface CreateAgentVariables extends WithRole<CreateAgentRuntimeInput> {
+  /** Makes a Cognito user pool for the agent, which takes the place of `authorizer`. */
+  hasNewUserPool?: boolean;
+}
+
 export function useCreateAgentRuntime() {
   return useAgentCoreMutation(
-    ({ role, ...input }: WithRole<CreateAgentRuntimeInput>) =>
-      saveWithRole(role, (roleArn) => createAgentRuntime({ ...input, roleArn })),
-    () => [RUNTIMES_KEY, agentCoreKeys.serviceRoles],
+    ({ role, hasNewUserPool, ...input }: CreateAgentVariables) => {
+      const create = (authorizer: AuthorizerInput) =>
+        saveWithRole(role, (roleArn) => createAgentRuntime({ ...input, authorizer, roleArn }));
+      return hasNewUserPool ? saveWithNewUserPool(input.name, create) : create(input.authorizer);
+    },
+    ({ hasNewUserPool }) => [
+      RUNTIMES_KEY,
+      agentCoreKeys.serviceRoles,
+      ...(hasNewUserPool ? [cognitoKeys.userPools] : []),
+    ],
+  );
+}
+
+/** The .zip file of an agent. It has its own mutation, so that a failed save uploads it once. */
+export function useUploadAgentCode() {
+  return useAgentCoreMutation(
+    ({ bucket, key, file }: CodeUpload) =>
+      s3Api.putObject(bucket, key, file, toUploadSettings(DEFAULT_UPLOAD_SETTINGS)),
+    ({ bucket }) => [s3QueryKeys.bucket(bucket)],
   );
 }
 

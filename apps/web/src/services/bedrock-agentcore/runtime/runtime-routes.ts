@@ -26,7 +26,7 @@ const UpdateAgentPage = lazy(async () => ({
 }));
 
 const AGENTS_CRUMB: Breadcrumb = { text: 'Agents', href: agentCorePaths.agents };
-const DEPLOY_TITLE = 'Deploy your code';
+const CREATE_TITLE = 'Create runtime';
 const UPDATE_TITLE = 'Update agent';
 const TEST_TITLE = 'Test agent';
 
@@ -49,8 +49,8 @@ export const runtimeRoutes: ServiceRoute[] = [
   {
     path: runtimePaths.deployAgent,
     component: DeployAgentPage,
-    pageTitle: () => DEPLOY_TITLE,
-    breadcrumbs: () => [AGENTS_CRUMB, { text: DEPLOY_TITLE, href: runtimePaths.deployAgent }],
+    pageTitle: () => CREATE_TITLE,
+    breadcrumbs: () => [AGENTS_CRUMB, { text: CREATE_TITLE, href: runtimePaths.deployAgent }],
     closesNavigation: true,
   },
   {

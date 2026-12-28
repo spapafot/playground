@@ -1,16 +1,12 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
-import { capacityProviderId } from '../../capacity-providers/capacity-format';
 import {
-  type AuthorizerInput,
-  describeAuthorizer,
-  type JwtFormErrors,
-  type JwtFormValues,
-  jwtFormValues,
-  NO_JWT_ERRORS,
-  toJwtAuthorizerInput,
-  validateJwt,
-} from '../../components/jwt-authorizer';
+  type DurationValue,
+  durationToSeconds,
+  secondsToDuration,
+  type TimeUnit,
+} from '../../../../utils/duration';
+import { capacityProviderId } from '../../capacity-providers/capacity-format';
 import {
   describeNetwork,
   type NetworkValues,
@@ -33,6 +29,7 @@ import type {
   AgentRuntimeConfigurationInput,
   CreateAgentRuntimeInput,
   EnvironmentVariableChanges,
+  FileSystem,
   ServerProtocol,
   UpdateAgentRuntimeInput,
 } from '../runtime-types';
@@ -45,57 +42,101 @@ import {
   toAgentSource,
   validateAgentSource,
 } from './agent-source';
+import { describeFileSystems } from './file-systems';
+import {
+  describeInboundAuth,
+  type InboundAuthErrors,
+  type InboundAuthValues,
+  inboundAuthValues,
+  NO_INBOUND_AUTH_ERRORS,
+  toAuthorizerInput,
+  validateInboundAuth,
+} from './inbound-auth';
+import {
+  allowedPortsError,
+  formatPorts,
+  parsePorts,
+  type ServerAddressValues,
+  serverAddressValues,
+  serverPathError,
+  serverPortError,
+  toServerAddress,
+} from './server-ports';
 
-export const MAX_DESCRIPTION_LENGTH = 1200;
+export const MAX_DESCRIPTION_LENGTH = 4096;
 export const MAX_ENDPOINT_DESCRIPTION_LENGTH = 256;
 export const MAX_ENVIRONMENT_VARIABLES = 50;
 const MAX_VARIABLE_KEY_LENGTH = 100;
 const MAX_VARIABLE_VALUE_LENGTH = 5000;
 const MIN_LIFECYCLE_SECONDS = 60;
+/** 14 days. */
+export const MAX_LIFECYCLE_SECONDS = 1_209_600;
+export const LIFECYCLE_UNITS = ['seconds', 'minutes', 'hours'] as const satisfies TimeUnit[];
 /** The service's own defaults, which the form shows: 15 minutes and 8 hours. */
 const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
 const DEFAULT_MAX_LIFETIME_SECONDS = 28_800;
 
 // AgentCore's rule for agent and endpoint names
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
-const WHOLE_NUMBER_PATTERN = /^\d+$/;
 
 export const NAME_CONSTRAINT =
   'Up to 48 characters. Start with a letter and use letters, numbers and underscores (_).';
-export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreRuntimeRole';
+const SUFFIX_LENGTH = 5;
+
+function randomSuffix(): string {
+  return Math.random()
+    .toString(36)
+    .slice(2, 2 + SUFFIX_LENGTH);
+}
+
+/** The names that the console suggests, for example "hosted_agent_udbfe". */
+export function suggestAgentName(): string {
+  return `hosted_agent_${randomSuffix()}`;
+}
+
+export function suggestAgentRoleName(): string {
+  return `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-${randomSuffix()}`;
+}
 
 export interface EnvironmentVariableDraft {
   key: string;
   value: string;
 }
 
-export interface AgentAuthorizerValues extends JwtFormValues {
-  type: AuthorizerInput['type'];
-}
+export type ComputeType = 'MICRO_VMS' | 'INSTANCES';
 
-export interface AgentFormValues {
+export interface AgentFormValues extends ServerAddressValues {
   name: string;
   description: string;
+  platformVersion: string;
+  computeType: ComputeType;
+  /** For the compute type INSTANCES. */
+  capacityProviderArn: string;
   source: AgentSourceValues;
   role: ServiceRoleChoice;
   network: NetworkValues;
   serverProtocol: ServerProtocol;
-  authorizer: AgentAuthorizerValues;
+  hasRemoteAccess: boolean;
+  /** Ports and ranges, separated by commas. */
+  allowedPorts: string;
+  fileSystems: FileSystem[];
+  authorizer: InboundAuthValues;
   environmentVariables: EnvironmentVariableDraft[];
-  /** In seconds. */
-  idleSessionTimeout: string;
-  maxLifetime: string;
-  /** Empty when the agent has none. */
-  capacityProviderArn: string;
+  idleSessionTimeout: DurationValue;
+  maxLifetime: DurationValue;
 }
 
 export interface AgentFormErrors {
   name: string | null;
   description: string | null;
+  capacityProviderArn: string | null;
   source: AgentSourceErrors;
   role: string | null;
   network: VpcErrors;
-  authorizer: JwtFormErrors;
+  authorizer: InboundAuthErrors;
+  serverPort: string | null;
+  serverPath: string | null;
+  allowedPorts: string | null;
   /** One entry per row: the error under its key, or null. */
   variableKeys: (string | null)[];
   variableValues: (string | null)[];
@@ -103,19 +144,31 @@ export interface AgentFormErrors {
   maxLifetime: string | null;
 }
 
-export function initialAgentValues(defaultRoleName: string): AgentFormValues {
+function lifecycleValue(seconds: number | null): DurationValue {
+  return seconds === null
+    ? { amount: '', unit: 'minutes' }
+    : secondsToDuration(seconds, LIFECYCLE_UNITS);
+}
+
+export function initialAgentValues(name: string, defaultRoleName: string): AgentFormValues {
   return {
-    name: '',
+    name,
     description: '',
+    platformVersion: 'V1',
+    computeType: 'MICRO_VMS',
+    capacityProviderArn: '',
     source: agentSourceValues(null),
     role: { mode: 'new', roleName: defaultRoleName },
     network: PUBLIC_NETWORK,
     serverProtocol: 'HTTP',
-    authorizer: { type: 'AWS_IAM', ...jwtFormValues(null) },
+    ...serverAddressValues('HTTP'),
+    hasRemoteAccess: false,
+    allowedPorts: '',
+    fileSystems: [],
+    authorizer: inboundAuthValues(null),
     environmentVariables: [],
-    idleSessionTimeout: String(DEFAULT_IDLE_TIMEOUT_SECONDS),
-    maxLifetime: String(DEFAULT_MAX_LIFETIME_SECONDS),
-    capacityProviderArn: '',
+    idleSessionTimeout: lifecycleValue(DEFAULT_IDLE_TIMEOUT_SECONDS),
+    maxLifetime: lifecycleValue(DEFAULT_MAX_LIFETIME_SECONDS),
   };
 }
 
@@ -125,19 +178,25 @@ function toVariableDrafts(variables: Readonly<Record<string, string>>): Environm
 
 /** The update form starts from the latest version, with its role chosen. */
 export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
-  const protocol = runtime.serverProtocol as ServerProtocol | null;
+  const protocol = (runtime.serverProtocol ?? 'HTTP') as ServerProtocol;
   return {
     name: runtime.name,
     description: runtime.description ?? '',
+    platformVersion: runtime.platformVersion ?? 'V1',
+    computeType: runtime.capacityProviderArn ? 'INSTANCES' : 'MICRO_VMS',
+    capacityProviderArn: runtime.capacityProviderArn ?? '',
     source: agentSourceValues(runtime),
     role: { mode: 'existing', roleArn: runtime.roleArn },
     network: networkValues(runtime),
-    serverProtocol: protocol ?? 'HTTP',
-    authorizer: { type: runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM', ...jwtFormValues(runtime.jwt) },
+    serverProtocol: protocol,
+    ...serverAddressValues(protocol, runtime.serverPort, runtime.serverPath),
+    hasRemoteAccess: runtime.allowedPorts.length > 0,
+    allowedPorts: formatPorts(runtime.allowedPorts),
+    fileSystems: runtime.fileSystems,
+    authorizer: inboundAuthValues(runtime.jwt),
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
-    idleSessionTimeout: String(runtime.idleSessionTimeoutSeconds ?? ''),
-    maxLifetime: String(runtime.maxLifetimeSeconds ?? ''),
-    capacityProviderArn: runtime.capacityProviderArn ?? '',
+    idleSessionTimeout: lifecycleValue(runtime.idleSessionTimeoutSeconds),
+    maxLifetime: lifecycleValue(runtime.maxLifetimeSeconds),
   };
 }
 
@@ -152,7 +211,7 @@ export function nameError(name: string, emptyMessage: string): string | null {
 
 function descriptionError(description: string): string | null {
   return description.length > MAX_DESCRIPTION_LENGTH
-    ? 'The description can have up to 1,200 characters.'
+    ? 'The description can have up to 4,096 characters.'
     : null;
 }
 
@@ -184,22 +243,28 @@ function variableErrors(
   };
 }
 
-function secondsError(text: string): string | null {
-  const isValid = WHOLE_NUMBER_PATTERN.test(text) && Number(text) >= MIN_LIFECYCLE_SECONDS;
-  return isValid ? null : 'Enter a whole number of 60 or more.';
+function lifecycleError(value: DurationValue): string | null {
+  const seconds = durationToSeconds(value);
+  if (seconds === null) return 'Enter a whole number.';
+  if (seconds < MIN_LIFECYCLE_SECONDS) return 'Enter at least 1 minute.';
+  return seconds > MAX_LIFECYCLE_SECONDS ? 'Enter at most 14 days (336 hours).' : null;
+}
+
+function toSeconds(value: DurationValue): number {
+  return durationToSeconds(value) ?? 0;
 }
 
 function sessionTimeErrors(
   values: AgentFormValues,
 ): Pick<AgentFormErrors, 'idleSessionTimeout' | 'maxLifetime'> {
-  const idleSessionTimeout = secondsError(values.idleSessionTimeout);
-  const maxLifetime = secondsError(values.maxLifetime);
+  const idleSessionTimeout = lifecycleError(values.idleSessionTimeout);
+  const maxLifetime = lifecycleError(values.maxLifetime);
   const isTooLong =
     !idleSessionTimeout &&
     !maxLifetime &&
-    Number(values.idleSessionTimeout) > Number(values.maxLifetime);
+    toSeconds(values.idleSessionTimeout) > toSeconds(values.maxLifetime);
   return {
-    idleSessionTimeout: isTooLong ? 'Enter at most the maximum lifetime.' : idleSessionTimeout,
+    idleSessionTimeout: isTooLong ? 'Enter at most the runtime lifecycle.' : idleSessionTimeout,
     maxLifetime,
   };
 }
@@ -208,20 +273,26 @@ export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
   return {
     name: nameError(values.name, 'Enter an agent name.'),
     description: descriptionError(values.description),
+    capacityProviderArn:
+      values.computeType === 'INSTANCES' && !values.capacityProviderArn
+        ? 'Choose a capacity provider.'
+        : null,
     source: validateAgentSource(values.source),
     role: serviceRoleError(values.role),
     network: validateNetwork(values.network),
-    authorizer:
-      values.authorizer.type === 'CUSTOM_JWT' ? validateJwt(values.authorizer) : NO_JWT_ERRORS,
+    authorizer: validateInboundAuth(values.authorizer),
+    serverPort: serverPortError(values.serverPort),
+    serverPath: serverPathError(values.serverPath),
+    allowedPorts: values.hasRemoteAccess ? allowedPortsError(values.allowedPorts) : null,
     ...variableErrors(values.environmentVariables),
     ...sessionTimeErrors(values),
   };
 }
 
-export function hasAgentFormErrors(errors: AgentFormErrors): boolean {
-  return Object.values(errors).some((error) =>
-    typeof error === 'object' && error !== null ? Object.values(error).some(Boolean) : error,
-  );
+/** Whether there is a message in the errors of the form, or of a part of it. */
+export function hasErrors(errors: object | string | null | undefined): boolean {
+  if (typeof errors !== 'object' || errors === null) return Boolean(errors);
+  return Object.values(errors).some((error: object | string | null) => hasErrors(error));
 }
 
 function toVariables(
@@ -232,32 +303,38 @@ function toVariables(
   return Object.fromEntries(drafts.map(({ value }, index) => [keys[index], value]));
 }
 
-function toAuthorizer(values: AgentAuthorizerValues): AuthorizerInput {
-  return values.type === 'CUSTOM_JWT'
-    ? { type: 'CUSTOM_JWT', ...toJwtAuthorizerInput(values) }
-    : { type: 'AWS_IAM' };
-}
-
 function toSettings(
   values: AgentFormValues,
-): Omit<AgentRuntimeConfigurationInput, 'roleArn' | 'environmentVariables'> {
+): Omit<
+  AgentRuntimeConfigurationInput,
+  'roleArn' | 'environmentVariables' | 'serverPort' | 'serverPath'
+> {
   return {
     description: values.description,
     source: toAgentSource(values.source),
     network: toNetwork(values.network),
+    platformVersion: values.platformVersion,
     serverProtocol: values.serverProtocol,
-    authorizer: toAuthorizer(values.authorizer),
-    idleSessionTimeoutSeconds: Number(values.idleSessionTimeout),
-    maxLifetimeSeconds: Number(values.maxLifetime),
+    allowedPorts: values.hasRemoteAccess ? parsePorts(values.allowedPorts) : [],
+    fileSystems: values.fileSystems,
+    authorizer: toAuthorizerInput(values.authorizer),
+    idleSessionTimeoutSeconds: toSeconds(values.idleSessionTimeout),
+    maxLifetimeSeconds: toSeconds(values.maxLifetime),
   };
+}
+
+/** Empty for microVMs, also when a provider was chosen before. */
+function chosenProvider({ computeType, capacityProviderArn }: AgentFormValues): string {
+  return computeType === 'INSTANCES' ? capacityProviderArn : '';
 }
 
 export function toConfigurationInput(
   values: AgentFormValues,
-): Omit<WithRole<CreateAgentRuntimeInput>, 'name' | 'tags'> {
-  const { capacityProviderArn } = values;
+): Omit<WithRole<CreateAgentRuntimeInput>, 'name'> {
+  const capacityProviderArn = chosenProvider(values);
   return {
     ...toSettings(values),
+    ...toServerAddress(values, values.serverProtocol),
     ...(capacityProviderArn ? { capacityProviderArn } : {}),
     role: values.role,
     environmentVariables: toVariables(values.environmentVariables),
@@ -275,6 +352,21 @@ function variableChanges(
   return Object.keys(set).length > 0 || remove.length > 0 ? { set, remove } : null;
 }
 
+/**
+ * A stored port can be the default of its protocol. It has to go when the protocol changes, as the
+ * form then shows the default of the new one.
+ */
+function addressChanges(
+  opened: AgentRuntime,
+  openedValues: AgentFormValues,
+  values: AgentFormValues,
+) {
+  const fields = ['serverProtocol', 'serverPort', 'serverPath'] as const;
+  if (fields.every((field) => values[field] === openedValues[field])) return {};
+  const { serverPort, serverPath } = opened;
+  return changedFields({ serverPort, serverPath }, toServerAddress(values, values.serverProtocol));
+}
+
 /** What the user changed since the update form was opened with a version. */
 export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 'loaded'> {
   role?: ServiceRoleChoice;
@@ -283,15 +375,17 @@ export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 
 export function agentChanges(opened: AgentRuntime, values: AgentFormValues): AgentChanges {
   const openedValues = agentValuesFrom(opened);
   const { role } = changedFields({ role: openedValues.role }, { role: values.role });
-  const hasOtherProvider = values.capacityProviderArn !== openedValues.capacityProviderArn;
+  const provider = chosenProvider(values);
+  const hasOtherProvider = provider !== chosenProvider(openedValues);
   const environmentVariables = variableChanges(
     opened.environmentVariables,
     toVariables(values.environmentVariables, Object.keys(opened.environmentVariables)),
   );
   return {
     ...changedFields(toSettings(openedValues), toSettings(values)),
+    ...addressChanges(opened, openedValues, values),
     ...(role ? { role } : {}),
-    ...(hasOtherProvider ? { capacityProviderArn: values.capacityProviderArn || null } : {}),
+    ...(hasOtherProvider ? { capacityProviderArn: provider || null } : {}),
     ...(environmentVariables ? { environmentVariables } : {}),
   };
 }
@@ -310,10 +404,16 @@ export function validateAgentChanges(
   return {
     name: null,
     description: hasEdited('description') ? errors.description : null,
+    capacityProviderArn: hasEdited('computeType', 'capacityProviderArn')
+      ? errors.capacityProviderArn
+      : null,
     source: hasEdited('source') ? errors.source : NO_SOURCE_ERRORS,
     role: hasEdited('role') ? errors.role : null,
     network: hasEdited('network') ? errors.network : NO_VPC_ERRORS,
-    authorizer: hasEdited('authorizer') ? errors.authorizer : NO_JWT_ERRORS,
+    authorizer: hasEdited('authorizer') ? errors.authorizer : NO_INBOUND_AUTH_ERRORS,
+    serverPort: hasEdited('serverPort') ? errors.serverPort : null,
+    serverPath: hasEdited('serverPath') ? errors.serverPath : null,
+    allowedPorts: hasEdited('hasRemoteAccess', 'allowedPorts') ? errors.allowedPorts : null,
     // An empty or repeated key would be lost in the changes
     ...variableErrors(values.environmentVariables, Object.keys(opened.environmentVariables)),
     idleSessionTimeout: hasNewTimes ? errors.idleSessionTimeout : null,
@@ -327,13 +427,15 @@ export function toAgentSettings(
   settings: Omit<AgentChanges, 'role'>,
 ): Omit<UpdateAgentRuntimeInput, 'roleArn'> {
   const { containerUri, code, networkMode, vpc, jwt, capacityProviderArn } = opened;
-  const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
+  const { idleSessionTimeoutSeconds, maxLifetimeSeconds, allowedPorts, fileSystems } = opened;
   const hasNewTimes =
     settings.idleSessionTimeoutSeconds !== undefined || settings.maxLifetimeSeconds !== undefined;
   const loaded = {
     ...(settings.source ? { source: { containerUri, code } } : {}),
     ...(settings.network ? { network: { networkMode, vpc } } : {}),
     ...(settings.authorizer ? { jwt } : {}),
+    ...(settings.allowedPorts ? { allowedPorts } : {}),
+    ...(settings.fileSystems ? { fileSystems } : {}),
     ...(hasNewTimes ? { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } } : {}),
     ...(settings.capacityProviderArn === undefined ? {} : { capacityProviderArn }),
   };
@@ -350,7 +452,11 @@ export function reapplyAgentEdits(
   reopened: AgentFormValues,
 ): AgentFormValues {
   return {
-    ...reapplyFields(opened, current, reopened, [['idleSessionTimeout', 'maxLifetime']]),
+    ...reapplyFields(opened, current, reopened, [
+      ['idleSessionTimeout', 'maxLifetime'],
+      ['computeType', 'capacityProviderArn'],
+      ['hasRemoteAccess', 'allowedPorts'],
+    ]),
     environmentVariables: reapplyEntries(
       opened.environmentVariables,
       current.environmentVariables,
@@ -360,18 +466,27 @@ export function reapplyAgentEdits(
   };
 }
 
+function describeDuration({ amount, unit }: DurationValue): string {
+  return amount ? `${amount} ${unit}` : '';
+}
+
 /** What the fields say, to name the stored values that a save replaces. */
 export function describeAgent(values: AgentFormValues): FieldTexts {
-  const { capacityProviderArn } = values;
+  const capacityProviderArn = chosenProvider(values);
   return {
     Description: values.description,
+    'Runtime platform version': values.platformVersion,
     ...describeAgentSource(values.source),
     'Service role': describeServiceRole(values.role),
     ...describeNetwork(values.network),
-    'Server protocol': formatServerProtocol(values.serverProtocol),
-    ...describeAuthorizer(values.authorizer.type, values.authorizer),
-    'Idle session timeout': values.idleSessionTimeout,
-    'Maximum lifetime': values.maxLifetime,
+    Protocol: formatServerProtocol(values.serverProtocol),
+    Port: values.serverPort,
+    Path: `/${values.serverPath}`,
+    'Allowed ports': values.hasRemoteAccess ? values.allowedPorts : '',
+    ...describeFileSystems(values.fileSystems),
+    ...describeInboundAuth(values.authorizer),
+    'Session idle timeout': describeDuration(values.idleSessionTimeout),
+    'Runtime lifecycle': describeDuration(values.maxLifetime),
     'Capacity provider': capacityProviderArn ? capacityProviderId(capacityProviderArn) : '',
     ...Object.fromEntries(
       values.environmentVariables.map(({ key, value }) => [`Environment variable ${key}`, value]),

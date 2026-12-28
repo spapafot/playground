@@ -204,10 +204,13 @@ export interface RetrievedChunk {
   source: string | null;
   score: number | null;
   metadata: Record<string, unknown>;
+  /** Set by agentic retrieval, which can search more than one Knowledge Base. */
+  knowledgeBaseId?: string | null;
 }
 
 export interface GeneratedResponse {
-  sessionId: string;
+  /** Not set by agentic retrieval, which takes the whole conversation each time. */
+  sessionId?: string;
   text: string;
   /** In the order of the response. */
   citations: Array<{ text: string; sources: RetrievedChunk[] }>;
@@ -218,7 +221,48 @@ export interface RetrieveInput {
   settings: RetrievalSettings;
 }
 
+export interface AgenticMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AgenticRetrieveInput {
+  messages: AgenticMessage[];
+  knowledgeBases: Array<{ id: string; settings: RetrievalSettings }>;
+  generatesResponse: boolean;
+  /** Bedrock takes a model of its own without it. */
+  modelArn?: string;
+}
+
+/** One step of the agent that plans the search. */
+export interface AgenticStep {
+  step: string;
+  status: string;
+  message: string;
+  queries: string[];
+}
+
+export interface AgenticAnswer {
+  steps: AgenticStep[];
+  chunks: RetrievedChunk[];
+  /** Null when only the chunks were asked for. */
+  response: GeneratedResponse | null;
+}
+
+/** The prompt and the inference parameters of one model call; no prompt means Bedrock's own. */
+export interface ModelStep {
+  promptTemplate?: string;
+  maxTokens: number;
+  stopSequences: string[];
+  temperature: number;
+  topP: number;
+}
+
 export interface GenerateResponseInput extends RetrieveInput {
   modelArn: string;
   sessionId?: string;
+  /** How the model writes the response. */
+  generation: ModelStep;
+  /** How the model turns the question and the conversation into the query. */
+  orchestration: ModelStep;
 }

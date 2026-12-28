@@ -134,6 +134,325 @@
   min-width: 120px;
 }
 
+/*
+ * Search box and its results, as measured in the capture of the search: a panel of 940px with the
+ * categories on the left and the results in cards on the right.
+ */
+.playground-search {
+  /* The capture's own border of a card, between the two borders of the theme */
+  --playground-search-card-border: #bab7b0;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.playground-search button {
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.playground-search-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.playground-search-box input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 2px 80px 2px 36px;
+  font: inherit;
+  color: var(--playground-color-text);
+  background: transparent;
+  border: 1px solid var(--playground-color-border-control);
+  border-radius: 4px;
+}
+
+.playground-search-box input:focus {
+  padding: 1px 79px 1px 35px;
+  border-width: 2px;
+  outline: none;
+}
+
+.playground-search-box input:focus-visible {
+  border-color: var(--playground-color-text);
+}
+
+.playground-search-box input::placeholder {
+  font-style: italic;
+  color: var(--playground-color-text-secondary);
+  opacity: 1;
+}
+
+.playground-search-icon,
+.playground-search-hint {
+  position: absolute;
+  top: 5px;
+  color: var(--playground-color-text-secondary);
+  pointer-events: none;
+}
+
+.playground-search-icon {
+  left: 11px;
+}
+
+.playground-search-hint {
+  right: 11px;
+}
+
+.playground-search .playground-search-clear {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  height: 22px;
+  padding: 0 4px;
+  color: var(--playground-color-text);
+  border-radius: 4px;
+}
+
+.playground-search .playground-search-cancel {
+  display: none;
+}
+
+.playground-search-panel {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: -2px;
+  display: flex;
+  box-sizing: border-box;
+  width: 940px;
+  max-height: calc(100vh - var(--playground-top-nav-height) - 11px);
+  padding: 20px 20px 0;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border);
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+  box-shadow: 0 4px 20px 1px rgba(22, 21, 18, 0.1);
+}
+
+.playground-search-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-search-categories {
+  flex: 0 0 200px;
+  margin: 45px 20px 20px 0;
+}
+
+.playground-search-categories li {
+  padding: 2px 0;
+  border-left: 1px solid var(--playground-color-border);
+}
+
+.playground-search-categories li:has([aria-current='true']) {
+  box-shadow: inset 1px 0 0 var(--playground-color-accent);
+  border-left-color: var(--playground-color-accent);
+}
+
+.playground-search .playground-search-categories button {
+  padding: 0 8px 0 13px;
+  color: var(--playground-color-text-secondary);
+  text-align: left;
+}
+
+.playground-search .playground-search-categories button:hover {
+  color: var(--playground-color-text);
+}
+
+.playground-search .playground-search-categories button[aria-current='true'] {
+  font-weight: 600;
+  color: var(--playground-color-accent);
+}
+
+.playground-search-results {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 12px;
+  overflow-y: auto;
+}
+
+.playground-search-results > p {
+  margin: 0 0 20px;
+  color: var(--playground-color-text-secondary);
+}
+
+.playground-search-group {
+  padding-bottom: 20px;
+}
+
+.playground-search-group-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.playground-search-group-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 21px;
+  color: var(--playground-color-text-interactive);
+}
+
+.playground-search .playground-search-link {
+  padding: 0;
+  font-weight: 500;
+  color: var(--playground-color-text-interactive);
+  text-decoration: underline var(--playground-color-border-control);
+  text-underline-offset: 3.5px;
+}
+
+.playground-search .playground-search-link:hover {
+  color: var(--playground-color-text-heading);
+  text-decoration-color: currentcolor;
+}
+
+.playground-search-card {
+  position: relative;
+  padding: 16px;
+  margin-bottom: 8px;
+  /* The arrow keys bring a card into view together with the heading above it */
+  scroll-margin: 33px 0 8px;
+  border: 1px solid var(--playground-search-card-border);
+  border-radius: 2px;
+}
+
+.playground-search-card[data-active='true'] {
+  border-color: var(--playground-color-accent);
+}
+
+.playground-search-service {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.playground-search-option {
+  color: var(--playground-color-text);
+  text-decoration: none;
+}
+
+/* The whole card opens its result */
+.playground-search-option::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.playground-search-service-link {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
+}
+
+.playground-search-service-text {
+  min-width: 0;
+}
+
+.playground-search-name {
+  display: table;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: underline var(--playground-color-border-control);
+  text-underline-offset: 4.8px;
+}
+
+.playground-search-service-text .playground-search-name {
+  line-height: 22px;
+}
+
+.playground-search-option:hover .playground-search-name {
+  text-decoration-color: currentcolor;
+}
+
+.playground-search-description {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playground-search-feature-service {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+
+.playground-search .playground-search-star {
+  position: relative;
+  z-index: 1;
+  height: 16px;
+  padding: 0;
+  line-height: 16px;
+  color: var(--playground-color-text-secondary);
+}
+
+.playground-search .playground-search-star[data-favorite='true'] {
+  color: var(--playground-color-accent);
+}
+
+.playground-search-top-features {
+  position: relative;
+  z-index: 1;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid var(--playground-color-border);
+}
+
+.playground-search-top-features h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--playground-color-text-heading);
+}
+
+.playground-search-top-features ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 4px;
+}
+
+.playground-search button:focus-visible,
+.playground-search-top-features a:focus-visible {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: 1px;
+}
+
+.playground-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Below the search box the panel would pass the right edge of the window */
+@media (max-width: 1200px) {
+  .playground-search-panel {
+    position: fixed;
+    top: calc(var(--playground-top-nav-height) + 1px);
+    right: 16px;
+    left: auto;
+    max-width: calc(100vw - 32px);
+  }
+}
+
 .playground-top-nav-utilities {
   display: flex;
   align-items: stretch;
@@ -469,6 +788,10 @@
   .playground-top-nav-menu-trigger {
     padding: 0 8px;
   }
+
+  .playground-search-hint {
+    display: none;
+  }
 }
 
 /* As narrow as a phone: 688px is also where Cloudscape's panels start to cover the page. */
@@ -491,6 +814,55 @@
 
   .playground-top-nav-search {
     min-width: 50px;
+  }
+
+  /* The box in the bar is too short for a text, so the open search takes the whole bar */
+  .playground-search[data-open='true'] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    background: var(--playground-color-background-page);
+  }
+
+  .playground-search[data-open='false'] input {
+    padding-right: 4px;
+  }
+
+  .playground-search[data-open='false'] .playground-search-clear {
+    display: none;
+  }
+
+  .playground-search .playground-search-cancel {
+    display: block;
+    height: 30px;
+    padding: 4px 12px;
+    font-weight: 500;
+    color: var(--playground-color-text-interactive);
+    border: 1px solid var(--playground-color-border-control);
+    border-radius: 4px;
+  }
+
+  .playground-search-panel {
+    right: 0;
+    left: 0;
+    flex-direction: column;
+    width: auto;
+    max-width: none;
+    padding: 12px 12px 0;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+
+  .playground-search-categories {
+    flex: none;
+    margin: 0 0 12px;
+  }
+
+  .playground-search-results {
+    padding-right: 0;
   }
 
   .playground-account-menu-trigger {

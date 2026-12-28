@@ -1,0 +1,45 @@
+/* "Prompt" and "Configurations" in one container, with a line between them */
+.prompt-builder {
+  container-type: inline-size;
+}
+
+.prompt-builder__panes {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+}
+
+.prompt-builder__pane {
+  min-width: 0;
+  padding: 16px;
+}
+
+.prompt-builder__pane + .prompt-builder__pane {
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+@container (max-width: 560px) {
+  .prompt-builder__panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prompt-builder__pane + .prompt-builder__pane {
+    border-inline-start: 0;
+    border-top: 1px solid var(--playground-color-border);
+  }
+}
+
+.prompt-builder__variable {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--playground-color-background-selected);
+  color: var(--playground-color-text-heading);
+}
+
+/* "Run" stays in view below a long answer */
+.prompt-test__run {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--playground-color-border);
+  background: var(--playground-color-background-surface);
+}

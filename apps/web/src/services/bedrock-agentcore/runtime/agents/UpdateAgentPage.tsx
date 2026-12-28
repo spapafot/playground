@@ -11,23 +11,29 @@ import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications } from '../../../../shell/notifications';
-import { suggestRoleName } from '../../components/service-role';
+import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useReportUpdateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
-import { runtimeKeys, useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
+import {
+  runtimeKeys,
+  useAgentRuntime,
+  useUpdateAgentRuntime,
+  useUploadAgentCode,
+} from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
 import {
   agentChanges,
+  type AgentFormValues,
   agentValuesFrom,
   describeAgent,
-  hasAgentFormErrors,
+  hasErrors,
   reapplyAgentEdits,
-  ROLE_NAME_PREFIX,
+  suggestAgentRoleName,
   toAgentSettings,
   validateAgentChanges,
 } from './agent-form';
+import { toCodeUpload, uploadedSource } from './agent-source';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 
 /** Sends only what the user changed: a version can hold settings that this form does not have. */
@@ -35,8 +41,10 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportFailure = useReportUpdateFailure(`agent ${runtime.name}`);
+  const reportError = useReportError();
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
-  const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
+  const uploadCode = useUploadAgentCode();
+  const [defaultRoleName] = useState(suggestAgentRoleName);
   const {
     state: opened,
     firstOpened,
@@ -56,8 +64,24 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasAgentFormErrors(errors)) return;
-    const { role, ...settings } = agentChanges(opened, values);
+    if (hasErrors(errors)) return;
+    const upload = toCodeUpload(values.source, runtime.name);
+    if (!upload) {
+      save(values);
+      return;
+    }
+    uploadCode.mutate(upload, {
+      onSuccess: () => {
+        const source = uploadedSource(values.source, upload);
+        change({ source });
+        save({ ...values, source });
+      },
+      onError: (error) => reportError(error, `Failed to upload ${upload.file.name}`),
+    });
+  }
+
+  function save(complete: AgentFormValues): void {
+    const { role, ...settings } = agentChanges(opened, complete);
     if (!role && Object.keys(settings).length === 0) {
       navigate(runtimePaths.agent(runtime.id));
       return;
@@ -91,7 +115,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
         actions={
           <FormActions
             submitLabel="Update agent"
-            isSubmitting={updateRuntime.isPending}
+            isSubmitting={uploadCode.isPending || updateRuntime.isPending}
             onCancel={() => navigate(runtimePaths.agent(runtime.id))}
           />
         }

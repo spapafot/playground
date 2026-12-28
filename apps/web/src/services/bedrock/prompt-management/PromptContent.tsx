@@ -32,8 +32,8 @@ export function PromptContent({ prompt }: { prompt: Prompt }) {
       {template.hasOtherContent && <Alert type="info">{OTHER_CONTENT_TEXT}</Alert>}
       {template.system !== '' && (
         <div>
-          <Box variant="awsui-key-label">System prompt</Box>
-          <JsonBlock text={template.system} label="System prompt" />
+          <Box variant="awsui-key-label">System instructions</Box>
+          <JsonBlock text={template.system} label="System instructions" />
         </div>
       )}
       {template.messages.map(({ role, text }, index) => (

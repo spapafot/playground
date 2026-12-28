@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { bedrockPageRoute } from '../bedrock-route-helpers';
 import { PolicyBreadcrumbs } from './automated-reasoning/PolicyBreadcrumbs';
+import { PolicyTestsRedirect } from './automated-reasoning/tests/PolicyTestsRedirect';
 import { GuardrailBreadcrumbs } from './guardrails/GuardrailBreadcrumbs';
 import { safeguardsPaths } from './safeguards-paths';
 
@@ -29,9 +30,6 @@ const PolicyDetailsPage = lazy(async () => ({
 }));
 const BuildResultsPage = lazy(async () => ({
   default: (await import('./automated-reasoning/BuildResultsPage')).BuildResultsPage,
-}));
-const PolicyTestsPage = lazy(async () => ({
-  default: (await import('./automated-reasoning/tests/PolicyTestsPage')).PolicyTestsPage,
 }));
 const EditPolicyPage = lazy(async () => ({
   default: (await import('./automated-reasoning/EditPolicyPage')).EditPolicyPage,
@@ -131,13 +129,9 @@ export const safeguardsRoutes: ServiceRoute[] = [
   },
   {
     path: safeguardsPaths.policyTestsPattern,
-    component: PolicyTestsPage,
+    component: PolicyTestsRedirect,
     pageTitle: (params) => `${TESTS_TITLE} | ${policyIdOf(params)} | ${POLICIES_TITLE}`,
-    breadcrumbs: (params) => [
-      ...policyCrumbs(params),
-      { text: TESTS_TITLE, href: safeguardsPaths.policyTests(policyIdOf(params)) },
-    ],
-    breadcrumbGroup: PolicyBreadcrumbs,
+    breadcrumbs: policyCrumbs,
   },
   {
     path: safeguardsPaths.policyBuildPattern,

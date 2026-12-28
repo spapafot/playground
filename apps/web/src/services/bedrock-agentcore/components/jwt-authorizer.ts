@@ -5,7 +5,12 @@ import { EMPTY_VALUE } from '../../../config';
 import type { FieldTexts } from '../../../utils/edited-form';
 import { formatList, splitList } from './value-lists';
 
+export const DISCOVERY_URL_ERROR = 'Enter a URL that ends in /.well-known/openid-configuration.';
 const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
+
+export function isDiscoveryUrl(url: string): boolean {
+  return DISCOVERY_URL_PATTERN.test(url.trim());
+}
 
 /** A claim that a token must have, for example team EQUALS support. */
 export interface CustomClaim {
@@ -15,9 +20,11 @@ export interface CustomClaim {
   values: string[];
 }
 
-/** Settings that the forms have no field for. They show them, and save them as they show them. */
+/** The form of a gateway has no field for these. It shows them, and saves them as it shows them. */
 interface KeptJwtSettings {
   customClaims: CustomClaim[];
+  /** Gateway ARNs and names of workload identities: only these may call. */
+  allowedGateways: string[];
   /** The scope that clients see for a scope of the token. */
   advertisedScopeMapping: Record<string, string>;
 }
@@ -48,6 +55,7 @@ export const JWT_FIELDS = [
   'allowedClients',
   'allowedScopes',
   'customClaims',
+  'allowedGateways',
   'advertisedScopeMapping',
 ] as const satisfies (keyof JwtFormValues)[];
 
@@ -65,6 +73,7 @@ export function jwtFormValues(jwt: JwtAuthorizer | null): JwtFormValues {
     allowedClients: (jwt?.allowedClients ?? []).join(', '),
     allowedScopes: (jwt?.allowedScopes ?? []).join(', '),
     customClaims: jwt?.customClaims ?? [],
+    allowedGateways: jwt?.allowedGateways ?? [],
     advertisedScopeMapping: jwt?.advertisedScopeMapping ?? {},
   };
 }
@@ -76,22 +85,22 @@ export function toJwtAuthorizerInput(values: JwtFormValues): JwtAuthorizer {
     allowedClients: splitList(values.allowedClients),
     allowedScopes: splitList(values.allowedScopes),
     customClaims: values.customClaims,
+    allowedGateways: values.allowedGateways,
     advertisedScopeMapping: values.advertisedScopeMapping,
   };
 }
 
-/** A token that has to meet a claim is limited already. */
+/** A token that has to meet a claim, or a caller that has to be a gateway, is limited already. */
 export function validateJwt(values: JwtFormValues): JwtFormErrors {
   const input = toJwtAuthorizerInput(values);
   const isLimited =
     input.allowedAudiences.length > 0 ||
     input.allowedClients.length > 0 ||
     input.allowedScopes.length > 0 ||
-    input.customClaims.length > 0;
+    input.customClaims.length > 0 ||
+    input.allowedGateways.length > 0;
   return {
-    discoveryUrl: DISCOVERY_URL_PATTERN.test(input.discoveryUrl)
-      ? null
-      : 'Enter a URL that ends in /.well-known/openid-configuration.',
+    discoveryUrl: isDiscoveryUrl(input.discoveryUrl) ? null : DISCOVERY_URL_ERROR,
     allowedClients: isLimited
       ? null
       : 'Enter allowed audiences, allowed clients or allowed scopes.',
@@ -155,6 +164,7 @@ export function describeAuthorizer(type: string, values: JwtFormValues): FieldTe
     'Allowed clients': jwt.allowedClients,
     'Allowed scopes': jwt.allowedScopes,
     'Required claims': formatCustomClaims(jwt.customClaims),
+    'Allowed gateways': jwt.allowedGateways.join(', '),
     'Advertised scopes': formatAdvertisedScopes(jwt.advertisedScopeMapping),
   };
 }
@@ -167,6 +177,7 @@ export function jwtAuthorizerItems(jwt: JwtAuthorizer): KeyValuePairsProps.Item[
     { label: 'Allowed clients', value: formatList(jwt.allowedClients) },
     { label: 'Allowed scopes', value: formatList(jwt.allowedScopes) },
     { label: 'Required claims', value: formatList(jwt.customClaims.map(formatCustomClaim)) },
+    { label: 'Allowed gateways', value: formatList(jwt.allowedGateways) },
     {
       label: 'Advertised scopes',
       value: formatAdvertisedScopes(jwt.advertisedScopeMapping) || EMPTY_VALUE,

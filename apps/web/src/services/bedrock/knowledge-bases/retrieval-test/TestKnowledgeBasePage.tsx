@@ -1,50 +1,68 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import SpaceBetween from '@cloudscape-design/components/space-between';
-import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
+import { PaneLayout } from '../../../../components/PaneLayout';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { usePanes } from '../../../../components/use-panes';
 import { isMissingResource } from '../../bedrock-errors';
-import { hasTextOutput } from '../../catalog/catalog-format';
-import type { ModelSelection } from '../../components/model-selection';
-import { ModelSelectField } from '../../components/ModelSelectField';
-import {
-  DEFAULT_RETRIEVAL_DRAFT,
-  hasRetrievalErrors,
-  toRetrievalSettings,
-} from '../../components/retrieval-draft';
-import { RetrievalConfigurationsModal } from '../../components/RetrievalConfigurationsModal';
 import { knowledgeBasesPaths } from '../knowledge-bases-paths';
 import { useKnowledgeBase } from '../knowledge-bases-queries';
 import type { KnowledgeBase } from '../knowledge-bases-types';
-import { Conversation } from './Conversation';
+import { ConfigurationsPane } from './ConfigurationsPane';
+import {
+  canAsk,
+  DEFAULT_TEST_CONFIGURATIONS,
+  hasConfigurationErrors,
+  type TestConfigurations,
+  toQuestion,
+  usedKnowledgeBases,
+  validateTestConfigurations,
+} from './test-configurations';
+import { TestPane } from './TestPane';
+import { useKnowledgeBaseChat } from './use-knowledge-base-chat';
+import { useSections } from './use-sections';
+
+/** Both panes need this width. In a narrower window the arrows switch between them. */
+const MIN_WIDTH_PX = 640;
+const NO_ERRORS = { retrieval: {}, added: {}, generation: {}, orchestration: {} };
 
 function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
-  const [generatesResponses, setGeneratesResponses] = useState(false);
-  const [model, setModel] = useState<ModelSelection | null>(null);
-  const [retrieval, setRetrieval] = useState(DEFAULT_RETRIEVAL_DRAFT);
-  const [showsConfigurations, setShowsConfigurations] = useState(false);
+  const navigate = useNavigate();
+  const [configurations, setConfigurations] = useState(DEFAULT_TEST_CONFIGURATIONS);
   const [question, setQuestion] = useState('');
-  const [conversationNumber, setConversationNumber] = useState(0);
-  const isManaged = knowledgeBase.type === 'MANAGED';
+  const [isRefused, setIsRefused] = useState(false);
+  const chat = useKnowledgeBaseChat(knowledgeBase.id);
+  const sections = useSections([
+    knowledgeBase.id,
+    ...usedKnowledgeBases(configurations).map(({ id }) => id),
+  ]);
+  const panes = usePanes(MIN_WIDTH_PX, 'panel-only');
+  const hasErrors = hasConfigurationErrors(configurations);
 
-  function startConversation(): void {
-    setConversationNumber((number) => number + 1);
+  function changeConfigurations(changes: Partial<TestConfigurations>): void {
+    // Another API or model starts a new conversation
+    if ('api' in changes || 'model' in changes) chat.clear();
+    setConfigurations((current) => ({ ...current, ...changes }));
   }
 
-  function blockedReason(): string | undefined {
-    if (generatesResponses && !model) return 'Select a model to generate responses.';
-    return hasRetrievalErrors(retrieval)
-      ? 'The configurations have values that are not valid.'
-      : undefined;
+  function resetConfigurations(): void {
+    chat.clear();
+    setIsRefused(false);
+    setConfigurations(DEFAULT_TEST_CONFIGURATIONS);
+  }
+
+  function run(): void {
+    setIsRefused(hasErrors);
+    if (hasErrors) {
+      sections.openAll();
+      return;
+    }
+    chat.ask(toQuestion(question.trim(), configurations, chat.exchanges), () => setQuestion(''));
   }
 
   return (
@@ -52,71 +70,71 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
       header={
         <Header
           variant="h1"
-          description={knowledgeBase.name}
-          actions={<Button onClick={() => setShowsConfigurations(true)}>Configurations</Button>}
+          actions={
+            <Button onClick={() => navigate(knowledgeBasesPaths.knowledgeBase(knowledgeBase.id))}>
+              Close
+            </Button>
+          }
         >
-          Test Knowledge Base
+          {`Test Knowledge Base (KB): ${knowledgeBase.name}`}
         </Header>
       }
     >
-      <SpaceBetween size="l">
-        <Alert type="info">
-          The emulator orders the passages by the words that they share with your question, and also
-          returns passages that share none (score 0). It runs no language model, so a generated
-          response is a fixed notice with these passages. It does not store the attributes of
-          .metadata.json files, so a filter on them finds nothing.
-        </Alert>
-        <Container>
-          <SpaceBetween size="l">
-            <Toggle
-              checked={generatesResponses}
-              description="Changing this clears the chat."
-              onChange={({ detail }) => {
-                setGeneratesResponses(detail.checked);
-                startConversation();
-              }}
-            >
-              Generate responses
-            </Toggle>
-            {generatesResponses && (
-              <FormField label="Model" description="Changing the model clears the chat.">
-                <ModelSelectField
-                  value={model}
-                  filterModel={hasTextOutput}
-                  onChange={(selection) => {
-                    setModel(selection);
-                    startConversation();
-                  }}
+      <div className="pane-frame">
+        <PaneLayout
+          panelPosition="side-start"
+          display={panes.display}
+          width={panes.width}
+          onWidthChange={panes.onWidthChange}
+          resizeLabel="Resize the configurations"
+          panel={
+            <ConfigurationsPane
+              knowledgeBase={knowledgeBase}
+              start={
+                <Button
+                  variant="icon"
+                  iconName="angle-left"
+                  ariaLabel={panes.display === 'all' ? 'Hide configurations' : 'Show test'}
+                  onClick={() => panes.toggle('panel')}
                 />
-              </FormField>
-            )}
-            <Conversation
-              key={conversationNumber}
-              knowledgeBaseId={knowledgeBase.id}
-              isManaged={isManaged}
-              model={generatesResponses ? model : null}
-              settings={toRetrievalSettings(retrieval)}
-              blockedReason={blockedReason()}
+              }
+              sections={sections}
+              value={configurations}
+              errors={isRefused ? validateTestConfigurations(configurations) : NO_ERRORS}
+              onChange={changeConfigurations}
+              onReset={resetConfigurations}
+            />
+          }
+          main={
+            <TestPane
+              start={
+                <Button
+                  variant="icon"
+                  iconName="angle-right"
+                  ariaLabel={panes.display === 'all' ? 'Hide test' : 'Show configurations'}
+                  onClick={() => panes.toggle('main')}
+                />
+              }
+              chat={chat}
+              isManaged={knowledgeBase.type === 'MANAGED'}
+              isReady={canAsk(configurations)}
               question={question}
               onQuestionChange={setQuestion}
-              onClear={startConversation}
+              refusal={
+                isRefused && hasErrors
+                  ? 'The configurations have values that are not valid.'
+                  : undefined
+              }
+              onRun={run}
             />
-          </SpaceBetween>
-        </Container>
-      </SpaceBetween>
-      {showsConfigurations && (
-        <RetrievalConfigurationsModal
-          value={retrieval}
-          isManaged={isManaged}
-          onChange={setRetrieval}
-          onDismiss={() => setShowsConfigurations(false)}
+          }
         />
-      )}
+      </div>
     </ContentLayout>
   );
 }
 
-/** The console's test window as a page of its own, built without a capture. */
+/** The console's "Test Knowledge Base (KB)" (docs/screens/bedrock-knowledge-bases.md). */
 export function TestKnowledgeBasePage() {
   const { knowledgeBaseId = '' } = useParams();
   const { data: knowledgeBase, error, refetch } = useKnowledgeBase(knowledgeBaseId);

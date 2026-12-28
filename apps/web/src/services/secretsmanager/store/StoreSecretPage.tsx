@@ -198,6 +198,7 @@ export function StoreSecretPage() {
       isOptional: true,
       content: (
         <RotationFields
+          hasInfoLinks
           draft={form.rotation}
           errors={showsErrors(STEP_INDEX.rotation) ? validateRotationDraft(rotationOf(form)) : {}}
           onChange={(rotation) => change({ rotation })}

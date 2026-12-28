@@ -8,7 +8,7 @@ import {
   type AgentFormValues,
   agentValuesFrom,
   describeAgent,
-  hasAgentFormErrors,
+  hasErrors,
   initialAgentValues,
   nameError,
   reapplyAgentEdits,
@@ -18,11 +18,11 @@ import {
   validateAgentForm,
 } from './agent-form';
 
-const NEW_VALUES = initialAgentValues('AmazonBedrockAgentCoreRuntimeRole_ab12');
+const NEW_VALUES = initialAgentValues('', 'AmazonBedrockAgentCoreRuntimeRole-ab12c');
 const VALID_VALUES: AgentFormValues = {
   ...NEW_VALUES,
   name: 'lc_agent',
-  source: { ...NEW_VALUES.source, containerUri: IMAGE_URI },
+  source: { ...NEW_VALUES.source, type: 'CONTAINER', containerUri: IMAGE_URI },
 };
 const CODE_VALUES = {
   ...NEW_VALUES.source,
@@ -37,6 +37,7 @@ const UNLIMITED_JWT = {
   allowedAudiences: [],
   allowedClients: [],
   allowedScopes: [],
+  allowedGateways: [],
   customClaims: [],
 };
 
@@ -83,7 +84,7 @@ describe('agent-form', () => {
 
   describe('validateAgentForm', () => {
     it('should accept a complete form', () => {
-      expect(hasAgentFormErrors(validateAgentForm(VALID_VALUES))).toBe(false);
+      expect(hasErrors(validateAgentForm(VALID_VALUES))).toBe(false);
     });
 
     it('should accept public ECR images and digests', () => {
@@ -104,7 +105,7 @@ describe('agent-form', () => {
 
       // Assert
       expect(errors.variableKeys).toEqual([null, 'Enter a key.', 'Keys must be unique.']);
-      expect(hasAgentFormErrors(errors)).toBe(true);
+      expect(hasErrors(errors)).toBe(true);
     });
 
     it.each(['', 's3://lc-code', 's3://lc-code/', 's3://lc-code/agents/', 'lc-code/agent.zip'])(
@@ -132,15 +133,28 @@ describe('agent-form', () => {
       });
     });
 
-    it.each(['', '59', '1.5', 'x'])('should refuse "%s" as a time', (idleSessionTimeout) => {
-      const errors = validateAgentForm({ ...VALID_VALUES, idleSessionTimeout });
-      expect(errors.idleSessionTimeout).toBe('Enter a whole number of 60 or more.');
+    it.each([
+      ['', 'minutes', 'Enter a whole number.'],
+      ['1.5', 'hours', 'Enter a whole number.'],
+      ['59', 'seconds', 'Enter at least 1 minute.'],
+      ['337', 'hours', 'Enter at most 14 days (336 hours).'],
+    ] as const)('should refuse %s %s as a time', (amount, unit, message) => {
+      const errors = validateAgentForm({ ...VALID_VALUES, maxLifetime: { amount, unit } });
+      expect(errors.maxLifetime).toBe(message);
+    });
+
+    it('should ask for the capacity provider of an agent on instances', () => {
+      const errors = validateAgentForm({ ...VALID_VALUES, computeType: 'INSTANCES' });
+      expect(errors.capacityProviderArn).toBe('Choose a capacity provider.');
     });
 
     it('should refuse an idle time that is longer than the maximum lifetime', () => {
-      const times = { idleSessionTimeout: '301', maxLifetime: '300' };
+      const times = {
+        idleSessionTimeout: { amount: '2', unit: 'hours' },
+        maxLifetime: { amount: '119', unit: 'minutes' },
+      } as const;
       expect(validateAgentForm({ ...VALID_VALUES, ...times }).idleSessionTimeout).toBe(
-        'Enter at most the maximum lifetime.',
+        'Enter at most the runtime lifecycle.',
       );
     });
   });
@@ -167,9 +181,12 @@ describe('agent-form', () => {
           bucket: 'lc-code',
           key: 'agents/agent.zip',
           versionId: 'v1',
-          runtime: 'PYTHON_3_13',
+          runtime: 'PYTHON_3_14',
           entryPoint: ['main.py'],
         },
+        serverPort: null,
+        serverPath: null,
+        allowedPorts: [],
         authorizer: { type: 'AWS_IAM' },
         idleSessionTimeoutSeconds: 900,
         maxLifetimeSeconds: 28800,
@@ -192,7 +209,7 @@ describe('agent-form', () => {
 
     it('should hold nothing when nothing was changed', () => {
       expect(agentChanges(opened, values)).toEqual({});
-      expect(hasAgentFormErrors(changeErrors(opened, values))).toBe(false);
+      expect(hasErrors(changeErrors(opened, values))).toBe(false);
     });
 
     it('should not check stored values that the form itself would refuse', () => {
@@ -209,14 +226,14 @@ describe('agent-form', () => {
 
       // Assert
       expect(agentChanges(odd, oddValues)).toEqual({});
-      expect(hasAgentFormErrors(changeErrors(odd, oddValues))).toBe(false);
+      expect(hasErrors(changeErrors(odd, oddValues))).toBe(false);
     });
 
     it('should not check odd values that were stored elsewhere while the form was open', () => {
       const [first, stored] = [createRuntime(), createRuntime({ jwt: UNLIMITED_JWT })];
       const mine = { ...agentValuesFrom(stored), description: 'Mine' };
       const errors = validateAgentChanges(mine, agentValuesFrom(first), stored);
-      expect(hasAgentFormErrors(errors)).toBe(false);
+      expect(hasErrors(errors)).toBe(false);
     });
 
     it('should ask for an image when a stored one was cleared', () => {
@@ -235,9 +252,9 @@ describe('agent-form', () => {
     });
 
     it('should hold only the changed fields', () => {
-      expect(updateInput(opened, { description: '', serverProtocol: 'A2A' })).toEqual({
+      expect(updateInput(opened, { description: '', platformVersion: 'V2' })).toEqual({
         description: '',
-        serverProtocol: 'A2A',
+        platformVersion: 'V2',
       });
     });
 
@@ -271,6 +288,46 @@ describe('agent-form', () => {
       });
     });
 
+    it('should drop a stored port that was the default of the old protocol', () => {
+      // Arrange
+      const withPort = createRuntime({ serverProtocol: 'HTTP', serverPort: 8080 });
+      const untouched = agentValuesFrom(withPort);
+
+      // Act
+      const changes = agentChanges(withPort, {
+        ...untouched,
+        serverProtocol: 'MCP',
+        serverPort: '8000',
+        serverPath: 'mcp',
+      });
+
+      // Assert
+      expect(agentChanges(withPort, untouched)).toEqual({});
+      expect(changes).toEqual({ serverProtocol: 'MCP', serverPort: null });
+    });
+
+    it('should send what was opened with new ports and file systems', () => {
+      // Arrange
+      const fileSystem = {
+        type: 'SESSION_STORAGE' as const,
+        mountPath: '/mnt/session',
+        source: null,
+        prefix: null,
+      };
+      const allowedPorts = [{ from: 8080, to: 8080 }];
+      const reachable = createRuntime({ allowedPorts, fileSystems: [fileSystem] });
+
+      // Act
+      const input = updateInput(reachable, { hasRemoteAccess: false, fileSystems: [] });
+
+      // Assert
+      expect(input).toEqual({
+        allowedPorts: [],
+        fileSystems: [],
+        loaded: { allowedPorts, fileSystems: [fileSystem] },
+      });
+    });
+
     it('should name the variables that were set and removed, not the untouched ones', () => {
       expect(
         updateInput(opened, {
@@ -286,7 +343,7 @@ describe('agent-form', () => {
       const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
       expect(
         updateInput(opened, {
-          maxLifetime: '7200',
+          maxLifetime: { amount: '2', unit: 'hours' },
           environmentVariables: [
             { key: 'MODEL', value: 'sonnet' },
             { key: 'STAGE', value: opened.environmentVariables.STAGE ?? '' },
@@ -344,7 +401,7 @@ describe('agent-form', () => {
       // Assert
       expect(replaced).toEqual([
         { label: 'S3 URI', text: 's3://lc-code/agents/agent-v2.zip' },
-        { label: 'Entry point', text: 'app.py' },
+        { label: 'Agent entry point', text: 'app.py' },
       ]);
       const { source } = updateInputFrom({ ...opened, code }, reapplied);
       expect(source).toMatchObject({
@@ -358,7 +415,7 @@ describe('agent-form', () => {
       // Arrange
       const edited = {
         ...values,
-        authorizer: { ...values.authorizer, allowedClients: 'app, other' },
+        authorizer: { ...values.authorizer, allowedClients: ['app', 'other'] },
       };
       const stored = { ...opened, jwt: null };
 

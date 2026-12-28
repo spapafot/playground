@@ -42,7 +42,7 @@ function loadedRotation({ rotation }: SecretDetail) {
 async function openEditRotation(user: UserEvent): Promise<HTMLElement> {
   await user.click(await screen.findByRole('button', { name: 'Edit rotation' }));
   await screen.findByRole('checkbox', { name: 'Automatic rotation' });
-  return screen.getByRole('dialog', { name: 'Edit rotation' });
+  return screen.getByRole('dialog', { name: 'Edit rotation configuration' });
 }
 
 function valueOf(label: string): string | null | undefined {
@@ -114,12 +114,12 @@ describe('Secret page Rotation tab', () => {
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
     const dialog = await openEditRotation(user);
-    expect(within(dialog).getByRole('button', { name: / Time unit / })).toHaveTextContent('Weeks');
+    expect(within(dialog).getByRole('button', { name: /^Time unit / })).toHaveTextContent('Weeks');
 
     // Act
-    await user.click(within(dialog).getByRole('button', { name: / Days of the week/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Days of the week/ }));
     await user.click(await screen.findByRole('option', { name: 'Monday' }));
-    await user.click(within(dialog).getByRole('button', { name: / Start time / }));
+    await user.click(within(dialog).getByRole('button', { name: /^Start time / }));
     await user.click(await screen.findByRole('option', { name: '20:00' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -203,7 +203,7 @@ describe('Secret page Rotation tab', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     // Assert
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit rotation' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([]);
   });
 
@@ -357,7 +357,7 @@ describe('Secret page Rotation tab', () => {
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([]);
   });
 
-  it('should require a rotation function before turning rotation on', async () => {
+  it('should ask for a schedule and a function before it turns rotation on', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
@@ -369,8 +369,67 @@ describe('Secret page Rotation tab', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     // Assert
+    expect(within(dialog).getByText('Enter a whole number.')).toBeInTheDocument();
     expect(within(dialog).getByText('Choose a Lambda rotation function.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([]);
+  });
+
+  it('should rotate at once by default when the save turns rotation on', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const secret = createSecretDetail(SECRET_NAME);
+    const fetchMock = mockApi(
+      secretPageRoutes(secret, { [`PUT ${ROTATION_URL}`]: { status: 204 } }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    const dialog = await openEditRotation(user);
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' }));
+    expect(within(dialog).getByRole('checkbox', { name: /^Rotate immediately/ })).toBeChecked();
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Every N hours' }), '12');
+    await user.type(within(dialog).getByRole('textbox', { name: /^Window duration/ }), '4h');
+    await user.click(within(dialog).getByRole('button', { name: /^Lambda rotation function/ }));
+    await user.click(await screen.findByRole('option', { name: ROTATION_FUNCTION.functionName }));
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+    expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
+      {
+        lambdaArn: ROTATION_FUNCTION.functionArn,
+        rules: { scheduleExpression: 'rate(12 hours)', duration: '4h' },
+        rotateImmediately: true,
+        loaded: loadedRotation(secret),
+      },
+    ]);
+  });
+
+  it('should have no Info links in the dialog, which would cover the help panel', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(secretPageRoutes(rotatingSecret));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+
+    // Act
+    const dialog = await openEditRotation(user);
+
+    // Assert
+    expect(within(dialog).getByText('Rotation function')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Info')).toBeNull();
+  });
+
+  it('should not suggest to rotate at once for a secret that rotates already', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(secretPageRoutes(rotatingSecret));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+
+    // Act
+    const dialog = await openEditRotation(user);
+
+    // Assert
+    expect(within(dialog).getByRole('checkbox', { name: /^Rotate immediately/ })).not.toBeChecked();
   });
 
   it('should rotate immediately after a confirmation', async () => {
@@ -414,23 +473,8 @@ describe('Secret page Rotation tab', () => {
     expect(await within(dialog).findByText(message)).toBeInTheDocument();
   });
 
-  it('should disable rotating immediately without a rotation function', async () => {
-    // Arrange
-    mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
-
-    // Act
-    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-
-    // Assert
-    expect(
-      await screen.findByRole('button', { name: 'Rotate secret immediately' }),
-    ).toHaveAttribute('aria-disabled', 'true');
-    expect(valueOf('Rotation status')).toBe('Disabled');
-    expect(valueOf('Lambda rotation function')).toBe('-');
-  });
-
-  it('should disable rotating immediately when rotation was turned off but the function stays set', async () => {
-    // Arrange: CancelRotateSecret keeps the function ARN, and RotateSecret would turn rotation on
+  it('should offer only the edit while rotation is off, also when the function stays set', async () => {
+    // Arrange: CancelRotateSecret keeps the function, and RotateSecret would turn rotation on
     mockApi(
       secretPageRoutes({
         ...rotatingSecret,
@@ -442,10 +486,38 @@ describe('Secret page Rotation tab', () => {
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
 
     // Assert
+    expect(await screen.findByRole('button', { name: 'Edit rotation' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Rotate secret immediately' })).toBeNull();
+    expect(valueOf('Rotation status')).toBe('Disabled');
+    expect(valueOf('Lambda rotation function')).toBe(ROTATION_FUNCTION.functionName);
+  });
+
+  it('should show no window and "-" for the rest without a rotation', async () => {
+    // Arrange
+    mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+
+    // Act
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+
+    // Assert
+    expect(await screen.findByText('Rotation status')).toBeInTheDocument();
+    expect(valueOf('Rotation schedule')).toBe('-');
+    expect(valueOf('Next rotation date (UTC)')).toBe('-');
+    expect(valueOf('Lambda rotation function')).toBe('-');
+    expect(screen.queryByText('Window duration')).not.toBeInTheDocument();
+  });
+
+  it('should not rotate a secret that is scheduled for deletion', async () => {
+    // Arrange
+    mockApi(secretPageRoutes({ ...rotatingSecret, deletedDate: '2026-11-21T09:10:37.861Z' }));
+
+    // Act
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+
+    // Assert
     expect(
       await screen.findByRole('button', { name: 'Rotate secret immediately' }),
     ).toHaveAttribute('aria-disabled', 'true');
-    expect(valueOf('Lambda rotation function')).toBe(ROTATION_FUNCTION.functionName);
   });
 });
 

@@ -169,6 +169,61 @@ describe('POST /knowledge-bases/:id/retrieve-and-generate', () => {
     });
   });
 
+  it('should send the prompts and the inference parameters of both model calls', async () => {
+    answerType('VECTOR');
+    runtimeMock.on(RetrieveAndGenerateCommand).resolves({ sessionId: SESSION_ID });
+
+    const { status } = await callRoute(routes, path, 'POST', {
+      query: 'leave',
+      modelArn: MODEL_ARN,
+      generation: {
+        promptTemplate: 'Answer from $search_results$',
+        maxTokens: 512,
+        stopSequences: ['END'],
+        temperature: 0,
+        topP: 0.9,
+      },
+      orchestration: { maxTokens: 256 },
+    });
+
+    expect(status).toBe(200);
+    const { retrieveAndGenerateConfiguration } =
+      runtimeMock.commandCalls(RetrieveAndGenerateCommand)[0]?.args[0].input ?? {};
+    expect(retrieveAndGenerateConfiguration?.knowledgeBaseConfiguration).toMatchObject({
+      generationConfiguration: {
+        promptTemplate: { textPromptTemplate: 'Answer from $search_results$' },
+        inferenceConfig: {
+          textInferenceConfig: {
+            maxTokens: 512,
+            stopSequences: ['END'],
+            temperature: 0,
+            topP: 0.9,
+          },
+        },
+      },
+      orchestrationConfiguration: {
+        inferenceConfig: { textInferenceConfig: { maxTokens: 256 } },
+      },
+    });
+  });
+
+  it.each([
+    { maxTokens: 0 },
+    { temperature: 1.1 },
+    { topP: -1 },
+    { stopSequences: ['a', 'b', 'c', 'd', 'e'] },
+    { promptTemplate: 'x'.repeat(4001) },
+  ])('should refuse generation settings out of range', async (generation) => {
+    const { status } = await callRoute(routes, path, 'POST', {
+      query: 'leave',
+      modelArn: MODEL_ARN,
+      generation,
+    });
+
+    expect(status).toBe(400);
+    expect(runtimeMock.calls()).toHaveLength(0);
+  });
+
   it('should pass on why Bedrock refused the question', async () => {
     answerType('VECTOR');
     runtimeMock.on(RetrieveAndGenerateCommand).rejects(

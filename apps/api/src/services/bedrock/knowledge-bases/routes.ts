@@ -6,8 +6,10 @@ import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import { newCollectionArnSchema } from '../shared/collection-arn.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import { retrievalSettingsSchema } from '../shared/retrieval-settings.js';
+import { retrieveWithAgent } from './agentic-retrieval-service.js';
 import { updateDataSource } from './data-source-update.js';
 import { createDocumentRoutes } from './document-routes.js';
+import { modelStepSchema } from './generation-settings.js';
 import {
   bedrockModelArnSchema,
   chunkingSchema,
@@ -44,6 +46,10 @@ const VECTOR_INDEX_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
 const MAX_OPENSEARCH_NAME_LENGTH = 2048;
 const MAX_QUERY_LENGTH = 20_000;
+/** Only a guard against a mistake: a model can answer with more text than a question may have. */
+const MAX_ANSWER_LENGTH = 1_000_000;
+/** The console tests up to 5 together. */
+const MAX_KNOWLEDGE_BASES = 5;
 const MAX_SESSION_ID_LENGTH = 100;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
 
@@ -150,7 +156,37 @@ const retrieveSchema = z.object({
 const generateResponseSchema = retrieveSchema.extend({
   modelArn: bedrockModelArnSchema,
   sessionId: z.string().min(1).max(MAX_SESSION_ID_LENGTH).optional(),
+  generation: modelStepSchema.optional(),
+  orchestration: modelStepSchema.optional(),
 });
+
+const agenticRetrievalSchema = z
+  .object({
+    messages: z
+      .array(
+        z.discriminatedUnion('role', [
+          z.object({
+            role: z.literal('user'),
+            text: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
+          }),
+          z.object({
+            role: z.literal('assistant'),
+            text: z.string().min(1).max(MAX_ANSWER_LENGTH),
+          }),
+        ]),
+      )
+      .min(1),
+    knowledgeBases: z
+      .array(z.object({ id: z.string().min(1), settings: retrievalSettingsSchema.optional() }))
+      .min(1)
+      .max(MAX_KNOWLEDGE_BASES),
+    generatesResponse: z.boolean(),
+    modelArn: bedrockModelArnSchema.optional(),
+  })
+  .refine(({ messages }) => messages.at(-1)?.role === 'user', {
+    message: 'The last message must be a question of the user',
+    path: ['messages'],
+  });
 
 /** Knowledge bases, their data sources, documents and ingestion jobs (syncs). */
 export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
@@ -201,6 +237,12 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
       c.json({
         response: await generateResponse(context, c.req.param('id'), c.req.valid('json')),
       }),
+  );
+
+  routes.post(
+    '/knowledge-bases/agentic-retrieve',
+    validate('json', agenticRetrievalSchema),
+    async (c) => c.json({ answer: await retrieveWithAgent(context, c.req.valid('json')) }),
   );
 
   routes.get('/knowledge-bases/:id/data-sources', async (c) =>

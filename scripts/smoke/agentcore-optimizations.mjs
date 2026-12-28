@@ -1,6 +1,6 @@
-// Browser smoke test for the A/B tests of Bedrock AgentCore. It creates an A/B test between a target
-// of a gateway and a configuration bundle, changes, starts, pauses, stops and deletes it. Needs the
-// emulator, the API and the web server.
+// Browser smoke test for the A/B tests of Bedrock AgentCore. It creates an A/B test between two
+// targets of a gateway and one between two configuration bundles, changes, starts, pauses, stops and
+// deletes the first one. Needs the emulator, the API and the web server.
 // Usage: node scripts/smoke/agentcore-optimizations.mjs [screenshot directory]
 import { expectTitle } from './lib/expect-title.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
@@ -8,15 +8,17 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 const suffix = uniqueSuffix();
 const nameSuffix = suffix.replace('-', '_');
 const abTestName = `lc_ac_ab_${nameSuffix}`;
+const bundleTestName = `lc_ac_abb_${nameSuffix}`;
 const bundleName = `lc_ac_ab_bundle_${nameSuffix}`;
 const evaluationName = `lc_ac_ab_eval_${nameSuffix}`;
 const gatewayName = `lc-ac-ab-${suffix}`;
 const gatewayRoleName = `lc-ac-ab-gw-${suffix}`;
 const roleName = `lc-ac-ab-${suffix}`;
+const bundleRoleName = `lc-ac-abb-${suffix}`;
 // The service refuses the name of a log group that does not exist
 const logGroupName = `/aws/lc-ac-ab-${nameSuffix}`;
 const LOG_GROUPS_PATH = '/cloudwatch/log-groups';
-const TARGET_NAME = 'stable';
+const TARGET_NAMES = ['stable', 'next'];
 const API_PATH = '/bedrock-agentcore';
 const PAGE_PATH = '/bedrock-agentcore/optimizations';
 const POLL_INTERVAL_MS = 500;
@@ -47,12 +49,14 @@ async function createCandidates() {
     authorizer: { type: 'AWS_IAM' },
   });
   await waitUntil(async () => (await read(`/gateways/${gateway.id}`)).gateway.status === 'READY');
-  await create(`/gateways/${gateway.id}/targets`, {
-    name: TARGET_NAME,
-    // Nothing calls the target, so its endpoint does not have to answer
-    configuration: { type: 'MCP_SERVER', endpoint: 'https://example.com/mcp' },
-    outboundAuth: { type: 'NONE' },
-  });
+  for (const name of TARGET_NAMES) {
+    await create(`/gateways/${gateway.id}/targets`, {
+      name,
+      // Nothing calls the target, so its endpoint does not have to answer
+      configuration: { type: 'MCP_SERVER', endpoint: 'https://example.com/mcp' },
+      outboundAuth: { type: 'NONE' },
+    });
+  }
   await create('/configuration-bundles', {
     name: bundleName,
     components: [{ id: gateway.arn, configuration: '{"systemPrompt":"Be brief."}' }],
@@ -65,43 +69,74 @@ async function createCandidates() {
     evaluatorIds: ['Builtin.Correctness'],
     samplingPercentage: 10,
     roleArn: role.arn,
-    isEnabled: false,
+    // The wizard offers only enabled ones
+    isEnabled: true,
   });
 }
 
-async function creation(helpers) {
-  const { page, log, openPage, screenshot, expectText, chooseOption } = helpers;
-  log('Create an A/B test between a target and a configuration bundle');
+async function openVariants({ page, openPage, screenshot }, name, newRoleName) {
   await openPage(PAGE_PATH);
   await page.getByText(/splits no traffic/).waitFor();
-  await screenshot('optimizations');
   await page.getByRole('button', { name: 'Create A/B test' }).click();
-  await page.getByPlaceholder('Enter a name').fill(abTestName);
-  await chooseOption(/^Gateway/, gatewayName);
-  await page.getByRole('textbox', { name: 'Traffic for the treatment (%)' }).fill('20');
-  await page.getByText(/The control gets the other 80%/).waitFor();
-  await chooseOption(/^Control target/, TARGET_NAME);
-  await page
-    .getByRole('radiogroup', { name: 'Treatment type' })
-    .getByRole('radio', { name: 'Configuration bundle' })
-    .check();
-  await chooseOption(/^Treatment configuration bundle/, bundleName);
-  await page.getByRole('button', { name: /^Treatment bundle version/ }).click();
-  await page.getByRole('option').first().click();
-  await chooseOption(/^Evaluation configuration/, evaluationName);
-  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
-  await screenshot('ab-test-create');
-  await page.getByRole('button', { name: 'Create A/B test' }).click();
-  await expectText(`A/B test ${abTestName} created.`);
-  await expectTitle(page, abTestName);
+  await page.getByRole('textbox', { name: 'A/B test name' }).fill(name);
+  await page.getByRole('checkbox', { name: /^Enable this A\/B test/ }).uncheck();
+  await page.getByRole('textbox', { name: 'Service role name' }).fill(newRoleName);
+  await screenshot('ab-test-create-details');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+}
+
+async function reviewAndCreate({ page, screenshot, expectText }, name, trafficWeight) {
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText('Step 2: Define control and variant').waitFor();
+  await page.getByText(trafficWeight).waitFor();
+  await page.getByRole('link', { name: gatewayName }).waitFor();
+  await page.getByRole('link', { name: evaluationName }).first().waitFor();
+  await screenshot('ab-test-create-review');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await expectText(`A/B test ${name} created.`);
+  await expectTitle(page, name);
   await page.getByText('Not started', { exact: true }).waitFor();
 }
 
+async function bundleCreation(helpers) {
+  const { page, log, screenshot, chooseOption } = helpers;
+  log('Create an A/B test between two configuration bundles');
+  await openVariants(helpers, bundleTestName, bundleRoleName);
+  await chooseOption(/^Gateway/, gatewayName);
+  for (const row of ['Control', 'Variant'].map((name) => `${name} configuration bundle`)) {
+    await chooseOption(new RegExp(`^${row} Configuration bundle`), bundleName);
+    await page.getByRole('button', { name: new RegExp(`^${row} Branch`) }).click();
+    await page.getByRole('option').first().click();
+    await page.getByRole('button', { name: new RegExp(`^${row} Version`) }).click();
+    await page.getByRole('option', { name: /\(latest\)/ }).click();
+  }
+  await chooseOption(/^Evaluation configuration/, evaluationName);
+  await page.getByText('Correctness', { exact: true }).waitFor();
+  await screenshot('ab-test-create-bundles');
+  await reviewAndCreate(helpers, bundleTestName, '80% control, 20% variant');
+}
+
+async function creation(helpers) {
+  const { page, log, screenshot, chooseOption } = helpers;
+  log('Create an A/B test between two targets');
+  await openVariants(helpers, abTestName, roleName);
+  await page.getByRole('radio', { name: /^Select from gateway targets/ }).check();
+  await chooseOption(/^Gateway/, gatewayName);
+  await chooseOption(/^Control target Target/, TARGET_NAMES[0]);
+  await chooseOption(/^Variant target Target/, TARGET_NAMES[1]);
+  await page.getByRole('textbox', { name: 'Control target Traffic weight (%)' }).fill('70');
+  await chooseOption(/^Control evaluation configuration/, evaluationName);
+  await chooseOption(/^Variant evaluation configuration/, evaluationName);
+  await screenshot('ab-test-create-targets');
+  await reviewAndCreate(helpers, abTestName, '70% control, 30% variant');
+  await page.getByRole('row', { name: /^Variant Gateway target next 30%/ }).waitFor();
+}
+
 async function change({ page, log, screenshot, expectText }) {
-  log('Give the treatment half of the traffic, on one path');
+  log('Give the variant half of the traffic, on one path');
   // The page refreshes itself until the service is ready
   await page.getByRole('button', { name: 'Edit', exact: true, disabled: false }).click();
-  await page.getByRole('textbox', { name: 'Traffic for the treatment (%)' }).fill('50');
+  await page.getByRole('textbox', { name: 'Traffic for the variant (%)' }).fill('50');
   await page.getByRole('textbox', { name: /^Target path/ }).fill('/shop');
   await screenshot('ab-test-edit');
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -135,6 +170,7 @@ async function deletion({ page, log, openPage, screenshot, expectText, confirmDe
 
 async function walk(helpers) {
   await createCandidates();
+  await bundleCreation(helpers);
   await creation(helpers);
   await change(helpers);
   await execution(helpers);
@@ -159,11 +195,14 @@ async function removeGateway() {
 }
 
 async function cleanUp() {
-  await removeByName('/ab-tests', 'abTests', abTestName);
+  for (const name of [abTestName, bundleTestName]) {
+    await removeByName('/ab-tests', 'abTests', name);
+  }
   await removeByName('/configuration-bundles', 'configurationBundles', bundleName);
   await removeByName('/evaluation-configurations', 'evaluationConfigurations', evaluationName);
   await removeGateway();
-  for (const name of [roleName, gatewayRoleName]) await api('DELETE', `/iam/roles/${name}`);
+  for (const name of [roleName, bundleRoleName, gatewayRoleName])
+    await api('DELETE', `/iam/roles/${name}`);
   // Its own log group and the one that the service made for the results
   const { logGroups } = await (await api('GET', LOG_GROUPS_PATH)).json();
   for (const { name } of logGroups.filter((group) => group.name.includes(nameSuffix))) {

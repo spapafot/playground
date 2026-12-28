@@ -10,428 +10,135 @@ export interface ColorField {
 export interface NumberField {
   kind: 'number';
   label: string;
+  /** More than one when the field sets the same size in several places. */
   paths: readonly string[];
   max: number;
 }
 
-export interface SwitchField {
-  kind: 'switch';
-  label: string;
-  paths: readonly string[];
+export interface SwitchesField {
+  kind: 'switches';
+  /** Above the checkboxes. */
+  label?: string;
+  switches: readonly { label: string; path: string }[];
 }
 
 export interface ChoiceOption {
   label: string;
-  value: string | readonly string[];
+  /** What the style has when this option is chosen, by path. */
+  settings: Readonly<Record<string, SettingValue>>;
 }
 
 export interface ChoiceField {
   kind: 'choice';
   label: string;
-  paths: readonly string[];
   options: readonly ChoiceOption[];
 }
 
-export type StyleField = ColorField | NumberField | SwitchField | ChoiceField;
+/** An image is saved at once, apart from the settings. */
+export interface ImageField {
+  kind: 'image';
+  label: string;
+  category: string;
+  /** The switch of the image: without it the style has no use for one. */
+  shownWhen?: string;
+}
 
-export interface FieldGroup {
+export type StyleField = ColorField | NumberField | SwitchesField | ChoiceField | ImageField;
+
+/** Fields with a title of their own, such as one state of a button. */
+export interface FieldSet {
   title?: string;
   fields: readonly StyleField[];
 }
 
+export interface FieldGroup {
+  title: string;
+  /** Groups with a variant stand behind one row of buttons, which shows one at a time. */
+  variant?: string;
+  sets: readonly FieldSet[];
+}
+
+/** The parts of the pages that the preview can show on their own. */
+export type PreviewElement =
+  | 'buttons'
+  | 'divider'
+  | 'favicon'
+  | 'focus'
+  | 'alerts'
+  | 'statuses'
+  | 'options'
+  | 'input'
+  | 'dropdown'
+  | 'links'
+  | 'fieldText';
+
 export interface StyleSection {
   id: string;
   title: string;
+  /** Under the title in the settings menu. */
+  description: string;
   groups: readonly FieldGroup[];
+  /** Left out for a section that the sign-in page shows best. */
+  elements?: readonly PreviewElement[];
 }
 
-const MAX_BORDER_RADIUS = 100;
-const MAX_BORDER_WIDTH = 20;
+const MAX_BORDER_RADIUS = 16;
 
-function color(label: string, ...paths: string[]): ColorField {
+export function color(label: string, ...paths: string[]): ColorField {
   return { kind: 'color', label, paths };
 }
 
-function toggle(label: string, path: string): SwitchField {
-  return { kind: 'switch', label, paths: [path] };
+export function toggle(label: string, path: string): SwitchesField {
+  return { kind: 'switches', switches: [{ label, path }] };
 }
 
-function borderRadius(...paths: string[]): NumberField {
-  return { kind: 'number', label: 'Border radius (px)', paths, max: MAX_BORDER_RADIUS };
+export function borderRadius(...paths: string[]): NumberField {
+  return { kind: 'number', label: 'Border radius', paths, max: MAX_BORDER_RADIUS };
 }
 
-const DISPLAY_MODE: ChoiceField = {
-  kind: 'choice',
-  label: 'Display mode',
-  paths: ['categories.global.colorSchemeMode'],
-  options: [
-    { label: 'Light', value: 'LIGHT' },
-    { label: 'Dark', value: 'DARK' },
-    { label: 'Browser adaptive', value: 'DYNAMIC' },
-  ],
-};
-const PAGE_BACKGROUND_IMAGE = toggle('Show image', 'components.pageBackground.image.enabled');
-const PAGE_BACKGROUND_COLOR = color(
-  'Page background color',
-  'components.pageBackground.$mode.color',
-);
-const FORM_LOGO = toggle('Form logo', 'components.form.logo.enabled');
-const HEADER_LOGO = toggle('Header logo', 'components.pageHeader.logo.enabled');
-const HEADER_COLOR = color(
-  'Header background color',
-  'components.pageHeader.$mode.background.color',
-);
-
-const BUTTON_STATES = [
-  ['default', 'defaults'],
-  ['hover', 'hover'],
-  ['active', 'active'],
-] as const;
-
-/** Background, text and border of a button in each of its states. */
-function buttonColors(path: string, { hasBorder }: { hasBorder: boolean }): ColorField[] {
-  return BUTTON_STATES.flatMap(([state, key]) => [
-    color(`Background color (${state})`, `${path}.$mode.${key}.backgroundColor`),
-    color(`Text color (${state})`, `${path}.$mode.${key}.textColor`),
-    ...(hasBorder ? [color(`Border color (${state})`, `${path}.$mode.${key}.borderColor`)] : []),
-  ]);
-}
-
-function alertColors(name: string, key: string): ColorField[] {
-  return [
-    color(`${name} background color`, `components.alert.$mode.${key}.backgroundColor`),
-    color(`${name} border color`, `components.alert.$mode.${key}.borderColor`),
-  ];
-}
-
-function statusColors(name: string, key: string): ColorField[] {
-  const path = `componentClasses.statusIndicator.$mode.${key}`;
-  return [
-    color(`${name} indicator color`, `${path}.indicatorColor`),
-    color(`${name} background color`, `${path}.backgroundColor`),
-    color(`${name} border color`, `${path}.borderColor`),
-  ];
-}
-
-/** The bar above or below the form. */
-function pageBar(id: string, name: 'header' | 'footer', path: string): StyleSection {
+export function choice(
+  label: string,
+  path: string,
+  options: readonly { label: string; value: SettingValue }[],
+): ChoiceField {
   return {
-    id,
-    title: `Global ${name}`,
-    groups: [
-      {
-        fields: [
-          toggle(`Show ${name}`, `categories.global.${id}.enabled`),
-          color(`Background color`, `${path}.$mode.background.color`),
-          color('Border color', `${path}.$mode.borderColor`),
-          toggle('Show background image', `${path}.backgroundImage.enabled`),
-          toggle('Show logo', `${path}.logo.enabled`),
-        ],
-      },
-    ],
+    kind: 'choice',
+    label,
+    options: options.map((option) => ({
+      label: option.label,
+      settings: { [path]: option.value },
+    })),
   };
 }
 
-/*
- * A setting has a field only when AWS names its values and uses it. The spacing, the alignments
- * and the authentication behavior have undocumented values, and AWS does not use the
- * instructions and the language selector yet. The JSON tab shows them all.
- */
+/** A group whose fields need no titles between them. */
+export function group(title: string, ...fields: StyleField[]): FieldGroup {
+  return { title, sets: [{ fields }] };
+}
 
-/** The questions of the console's quick setup. Each field also stands in one of the sections. */
-export const QUICK_SETUP: readonly StyleSection[] = [
-  {
-    id: 'look',
-    title: 'What should be the overall look and feel?',
-    groups: [
-      {
-        fields: [
-          DISPLAY_MODE,
-          borderRadius(
-            'componentClasses.buttons.borderRadius',
-            'componentClasses.input.borderRadius',
-            'componentClasses.dropDown.borderRadius',
-            'components.form.borderRadius',
-          ),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'page',
-    title: 'How should the page background look?',
-    groups: [{ fields: [PAGE_BACKGROUND_IMAGE, PAGE_BACKGROUND_COLOR] }],
-  },
-  {
-    id: 'forms',
-    title: 'How should forms look?',
-    groups: [
-      {
-        fields: [
-          FORM_LOGO,
-          color(
-            'Primary branding color',
-            'components.primaryButton.$mode.defaults.backgroundColor',
-            'components.secondaryButton.$mode.defaults.borderColor',
-            'components.secondaryButton.$mode.defaults.textColor',
-            'componentClasses.link.$mode.defaults.textColor',
-            'componentClasses.focusState.$mode.borderColor',
-            'componentClasses.optionControls.$mode.selected.backgroundColor',
-          ),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'headers',
-    title: 'How should headers look?',
-    groups: [{ fields: [HEADER_LOGO, HEADER_COLOR] }],
-  },
-];
+/** The settings that a field changes. */
+export function pathsOf(field: StyleField): readonly string[] {
+  switch (field.kind) {
+    case 'color':
+    case 'number':
+      return field.paths;
+    case 'switches':
+      return field.switches.map(({ path }) => path);
+    case 'choice':
+      return [...new Set(field.options.flatMap(({ settings }) => Object.keys(settings)))];
+    case 'image':
+      return [];
+  }
+}
 
-export const FOUNDATION: readonly StyleSection[] = [
-  { id: 'app-style', title: 'App style', groups: [{ fields: [DISPLAY_MODE] }] },
-  {
-    id: 'form-behavior',
-    title: 'Form behavior',
-    groups: [
-      {
-        fields: [toggle('Show graphics', 'categories.form.displayGraphics')],
-      },
-    ],
-  },
-];
-
-export const COMPONENTS: readonly StyleSection[] = [
-  {
-    id: 'buttons',
-    title: 'Buttons',
-    groups: [
-      { fields: [borderRadius('componentClasses.buttons.borderRadius')] },
-      {
-        title: 'Primary button',
-        fields: [
-          ...buttonColors('components.primaryButton', { hasBorder: false }),
-          color(
-            'Background color (disabled)',
-            'components.primaryButton.$mode.disabled.backgroundColor',
-          ),
-          color('Text color (disabled)', 'components.primaryButton.$mode.disabled.textColor'),
-          color('Border color (disabled)', 'components.primaryButton.$mode.disabled.borderColor'),
-        ],
-      },
-      {
-        title: 'Secondary button',
-        fields: buttonColors('components.secondaryButton', { hasBorder: true }),
-      },
-      {
-        title: 'Identity provider button',
-        fields: [
-          toggle('Show icons', 'componentClasses.idpButtons.icons.enabled'),
-          ...buttonColors('components.idpButton.standard', { hasBorder: true }),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'divider',
-    title: 'Divider',
-    groups: [{ fields: [color('Border color', 'componentClasses.divider.$mode.borderColor')] }],
-  },
-  {
-    id: 'dropdown',
-    title: 'Dropdown',
-    groups: [
-      {
-        fields: [
-          borderRadius('componentClasses.dropDown.borderRadius'),
-          color(
-            'Item background color',
-            'componentClasses.dropDown.$mode.defaults.itemBackgroundColor',
-          ),
-          color(
-            'Item background color (hover)',
-            'componentClasses.dropDown.$mode.hover.itemBackgroundColor',
-          ),
-          color('Item text color (hover)', 'componentClasses.dropDown.$mode.hover.itemTextColor'),
-          color(
-            'Item border color (hover)',
-            'componentClasses.dropDown.$mode.hover.itemBorderColor',
-          ),
-          color(
-            'Item background color (match)',
-            'componentClasses.dropDown.$mode.match.itemBackgroundColor',
-          ),
-          color('Item text color (match)', 'componentClasses.dropDown.$mode.match.itemTextColor'),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'favicon',
-    title: 'Favicon',
-    groups: [
-      {
-        fields: [
-          {
-            kind: 'choice',
-            label: 'File types',
-            paths: ['components.favicon.enabledTypes'],
-            options: [
-              { label: 'ICO and SVG', value: ['ICO', 'SVG'] },
-              { label: 'ICO only', value: ['ICO'] },
-              { label: 'SVG only', value: ['SVG'] },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'focus-rings',
-    title: 'Focus rings',
-    groups: [{ fields: [color('Border color', 'componentClasses.focusState.$mode.borderColor')] }],
-  },
-  {
-    id: 'form-container',
-    title: 'Form container',
-    groups: [
-      {
-        fields: [
-          borderRadius('components.form.borderRadius'),
-          {
-            kind: 'number',
-            label: 'Border width (px)',
-            paths: ['components.form.borderWidth'],
-            max: MAX_BORDER_WIDTH,
-          },
-          color('Background color', 'components.form.$mode.backgroundColor'),
-          color('Border color', 'components.form.$mode.borderColor'),
-          toggle('Show background image', 'components.form.backgroundImage.enabled'),
-          FORM_LOGO,
-        ],
-      },
-    ],
-  },
-  pageBar('pageFooter', 'footer', 'components.pageFooter'),
-  pageBar('pageHeader', 'header', 'components.pageHeader'),
-  {
-    id: 'indications',
-    title: 'Indications',
-    groups: [
-      {
-        title: 'Alerts',
-        fields: [
-          borderRadius('components.alert.borderRadius'),
-          ...alertColors('Error', 'error'),
-          ...alertColors('Info', 'info'),
-          ...alertColors('Success', 'success'),
-          ...alertColors('Warning', 'warning'),
-        ],
-      },
-      {
-        title: 'Status indicators',
-        fields: [
-          ...statusColors('Error', 'error'),
-          ...statusColors('Success', 'success'),
-          ...statusColors('Warning', 'warning'),
-          color(
-            'Pending indicator color',
-            'componentClasses.statusIndicator.$mode.pending.indicatorColor',
-          ),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'option-controls',
-    title: 'Option controls',
-    groups: [
-      {
-        fields: [
-          color(
-            'Background color',
-            'componentClasses.optionControls.$mode.defaults.backgroundColor',
-          ),
-          color('Border color', 'componentClasses.optionControls.$mode.defaults.borderColor'),
-          color(
-            'Background color (selected)',
-            'componentClasses.optionControls.$mode.selected.backgroundColor',
-          ),
-          color(
-            'Foreground color (selected)',
-            'componentClasses.optionControls.$mode.selected.foregroundColor',
-          ),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'page-background',
-    title: 'Page background',
-    groups: [{ fields: [PAGE_BACKGROUND_IMAGE, PAGE_BACKGROUND_COLOR] }],
-  },
-  {
-    id: 'inputs',
-    title: 'Inputs',
-    groups: [
-      {
-        fields: [
-          borderRadius('componentClasses.input.borderRadius'),
-          color('Background color', 'componentClasses.input.$mode.defaults.backgroundColor'),
-          color('Border color', 'componentClasses.input.$mode.defaults.borderColor'),
-          color('Placeholder color', 'componentClasses.input.$mode.placeholderColor'),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'link',
-    title: 'Link',
-    groups: [
-      {
-        fields: [
-          color('Text color', 'componentClasses.link.$mode.defaults.textColor'),
-          color('Text color (hover)', 'componentClasses.link.$mode.hover.textColor'),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'page-text',
-    title: 'Text for page',
-    groups: [
-      {
-        fields: [
-          color('Heading color', 'components.pageText.$mode.headingColor'),
-          color('Body color', 'components.pageText.$mode.bodyColor'),
-          color('Description color', 'components.pageText.$mode.descriptionColor'),
-        ],
-      },
-    ],
-  },
-  {
-    id: 'field-text',
-    title: 'Text for field',
-    groups: [
-      {
-        fields: [
-          color('Label color', 'componentClasses.inputLabel.$mode.textColor'),
-          color('Description color', 'componentClasses.inputDescription.$mode.textColor'),
-        ],
-      },
-    ],
-  },
-];
-
-export function fieldsOf(sections: readonly StyleSection[]): StyleField[] {
-  return sections.flatMap((section) => section.groups.flatMap((group) => group.fields));
+export function fieldsOf(section: StyleSection): StyleField[] {
+  return section.groups.flatMap(({ sets }) => sets.flatMap(({ fields }) => fields));
 }
 
 /** Why Cognito's pages could not show an entered value; the API does not check it. */
 export function fieldError(field: StyleField, value: SettingValue): string | undefined {
   if (field.kind === 'color') {
-    return toStoredColor(String(value)) ? undefined : 'Enter a hex color, such as #0972d3.';
+    return toStoredColor(String(value)) ? undefined : 'Enter six hex digits, such as 0972d3.';
   }
   if (field.kind === 'number') {
     const isInRange = typeof value === 'number' && value <= field.max;

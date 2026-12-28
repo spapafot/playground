@@ -63,9 +63,12 @@ export function background(
   };
 }
 
-type ButtonPath =
+export type ButtonPath =
   'components.primaryButton' | 'components.secondaryButton' | 'components.idpButton.standard';
 export type ButtonState = 'defaults' | 'hover' | 'active' | 'disabled';
+
+/** The console shows this text in gray, whatever the style has as its color. */
+const DISABLED_TEXT_COLOR = '#8c8c94';
 
 export function buttonStyle(
   values: PreviewValues,
@@ -79,7 +82,7 @@ export function buttonStyle(
     textAlign: 'center',
     fontWeight: 700,
     backgroundColor,
-    color: values.color(`${colors}.textColor`),
+    color: state === 'disabled' ? DISABLED_TEXT_COLOR : values.color(`${colors}.textColor`),
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: values.color(`${colors}.borderColor`) ?? backgroundColor,

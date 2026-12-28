@@ -1,12 +1,20 @@
 import {
   BedrockAgentCoreServiceException,
+  type HarnessBedrockModelConfig,
   type HarnessContentBlock,
   InvokeHarnessCommand,
   type InvokeHarnessStreamOutput,
   StopRuntimeSessionCommand,
 } from '@aws-sdk/client-bedrock-agentcore';
 import type { AgentCoreContext } from '../agentcore-context.js';
-import { getHarness, getHarnessRuntimeArn } from './harnesses-service.js';
+import { type HarnessSkillDto, toSkill } from './harness-extensions.js';
+import {
+  getHarnessRuntimeArn,
+  type HarnessToolChanges,
+  readHarness,
+  toSystemPrompt,
+  withToolChanges,
+} from './harnesses-service.js';
 
 const HTTP_FAILED_DEPENDENCY = 424;
 
@@ -15,12 +23,26 @@ export interface ToolResultInput {
   text: string;
 }
 
+/** What one request does in another way than the harness, which keeps its own settings. */
+export interface HarnessOverrides {
+  /** The whole model with its parameters: one that is left out is left to the model. */
+  model?: Omit<HarnessBedrockModelConfig, 'apiFormat'> & { modelId: string };
+  systemPrompt?: string;
+  tools?: HarnessToolChanges;
+  /** The whole list. */
+  skills?: HarnessSkillDto[];
+  maxIterations?: number;
+  maxTokens?: number;
+  timeoutSeconds?: number;
+}
+
 /** The new message only: the session keeps the conversation before it. */
 export interface InvokeHarnessInput {
   sessionId: string;
   text?: string;
   /** What the tools returned that the harness asked for. */
   toolResults?: ToolResultInput[];
+  overrides?: HarnessOverrides;
 }
 
 export type HarnessAnswerPartDto =
@@ -35,6 +57,8 @@ export interface HarnessAnswerDto {
   stopReason: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  totalTokens: number | null;
+  latencyMs: number | null;
 }
 
 function toContent({ text, toolResults = [] }: InvokeHarnessInput): HarnessContentBlock[] {
@@ -68,6 +92,8 @@ async function readAnswer(
     stopReason: null,
     inputTokens: null,
     outputTokens: null,
+    totalTokens: null,
+    latencyMs: null,
   };
   let isAssistant = true;
   let part: HarnessAnswerPartDto | null = null;
@@ -76,6 +102,8 @@ async function readAnswer(
     if (event.metadata) {
       answer.inputTokens = event.metadata.usage?.inputTokens ?? null;
       answer.outputTokens = event.metadata.usage?.outputTokens ?? null;
+      answer.totalTokens = event.metadata.usage?.totalTokens ?? null;
+      answer.latencyMs = event.metadata.metrics?.latencyMs ?? null;
     }
     if (event.hookEvent) {
       const { name, type, decision, reason } = event.hookEvent;
@@ -129,14 +157,22 @@ export async function invokeHarness(
   id: string,
   input: InvokeHarnessInput,
 ): Promise<HarnessAnswerDto> {
-  const { arn } = await getHarness(context, id);
+  const harness = await readHarness(context, id);
+  const { model, systemPrompt, tools, skills, ...limits } = input.overrides ?? {};
   try {
     // The SDK already reads the first event of the stream here, which can be an error
     const { stream } = await context.data().send(
       new InvokeHarnessCommand({
-        harnessArn: arn,
+        harnessArn: harness.arn,
         runtimeSessionId: input.sessionId,
         messages: [{ role: 'user', content: toContent(input) }],
+        model: model && {
+          bedrockModelConfig: { apiFormat: harness.model?.bedrockModelConfig?.apiFormat, ...model },
+        },
+        systemPrompt: toSystemPrompt(systemPrompt),
+        tools: tools && (await withToolChanges(context, harness.tools ?? [], tools)),
+        skills: skills?.map(toSkill),
+        ...limits,
       }),
     );
     return await readAnswer(stream ?? (async function* () {})());

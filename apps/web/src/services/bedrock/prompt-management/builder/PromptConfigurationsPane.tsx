@@ -1,14 +1,14 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
-import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { InfoLink } from '../../../../components/InfoLink';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { hasTextOutput } from '../../catalog/catalog-format';
 import type { PromptCaching } from '../../catalog/catalog-types';
@@ -62,6 +62,8 @@ export function PromptConfigurationsPane({
   const [isSelecting, setIsSelecting] = useState(false);
   const [isConfiguringTools, setIsConfiguringTools] = useState(false);
   const { modelId, stopSequences, caching } = values;
+  const [isCachingOpen, setIsCachingOpen] = useState(caching !== 'NONE');
+  const hasResource = modelId !== '' || agentArn !== null;
   const { tools, toolChoice } = values.toolConfiguration;
 
   function changeStopSequence(index: number, sequence: string): void {
@@ -73,118 +75,141 @@ export function PromptConfigurationsPane({
   }
 
   return (
-    <Container header={<Header variant="h2">Configurations</Header>}>
+    <>
       <SpaceBetween size="l">
-        <FormField
-          label="Generative AI resource"
-          description={modelId || undefined}
-          secondaryControl={
+        <Box variant="h2">
+          Configurations - <i>Optional</i> <InfoLink topic="Prompt configurations" />
+        </Box>
+        <FormField label="Generative AI resource">
+          <SpaceBetween size="xs">
+            {hasResource && (
+              <div>
+                <Box>{modelId ? modelName(modelId) : agentArn}</Box>
+                <Box fontSize="body-s" color="text-body-secondary">
+                  {modelId}
+                </Box>
+              </div>
+            )}
             <Button formAction="none" onClick={() => setIsSelecting(true)}>
               {modelId ? 'Change model' : 'Select model'}
             </Button>
-          }
-        >
-          <Box>{modelId ? modelName(modelId) : (agentArn ?? 'No model selected')}</Box>
+          </SpaceBetween>
         </FormField>
-        <Box variant="h3">Inference parameters</Box>
-        <NumberField
-          label="Temperature"
-          description="Lower values make the response more predictable."
-          value={values.temperature}
-          errorText={errors?.temperature}
-          onChange={(temperature) => onChange({ temperature })}
-        />
-        <NumberField
-          label="Top P"
-          description="The share of most likely candidates the model considers for the next token."
-          value={values.topP}
-          errorText={errors?.topP}
-          onChange={(topP) => onChange({ topP })}
-        />
-        <NumberField
-          label="Maximum length"
-          description="The maximum number of tokens to generate in the response."
-          value={values.maxTokens}
-          errorText={errors?.maxTokens}
-          onChange={(maxTokens) => onChange({ maxTokens })}
-        />
-        <FormField
-          stretch
-          label="Stop sequences"
-          description="The model stops generating the response when it generates one of these."
-        >
-          <AttributeEditor
-            items={stopSequences}
-            addButtonText="Add stop sequence"
-            removeButtonText="Remove"
-            disableAddButton={stopSequences.length >= MAX_STOP_SEQUENCES}
-            additionalInfo={`You can add up to ${MAX_STOP_SEQUENCES} stop sequences.`}
-            empty="No stop sequences"
-            definition={[
-              {
-                label: 'Stop sequence',
-                control: (sequence, index) => (
-                  <Input
-                    value={sequence}
-                    ariaLabel={`Stop sequence ${index + 1}`}
-                    onChange={({ detail }) => changeStopSequence(index, detail.value)}
-                  />
-                ),
-                errorText: (_sequence, index) => errors?.stopSequences[index],
-              },
-            ]}
-            onAddButtonClick={() => onChange({ stopSequences: [...stopSequences, ''] })}
-            onRemoveButtonClick={({ detail }) =>
-              onChange({
-                stopSequences: stopSequences.filter((_item, index) => index !== detail.itemIndex),
-              })
-            }
-          />
-        </FormField>
-        <FormField
-          stretch
-          label={
-            <>
-              Additional model request fields - <i>optional</i>
-            </>
-          }
-          description="A JSON object with parameters that only this model knows."
-        >
-          <JsonEditor
-            value={values.additionalFields}
-            height={FIELDS_EDITOR_HEIGHT_PX}
-            ariaLabel="Additional model request fields"
-            errorText={errors?.additionalFields}
-            onChange={(additionalFields) => onChange({ additionalFields })}
-          />
-        </FormField>
-        <FormField
-          label="Tools"
-          description="Functions of your application that the model can ask for."
-          constraintText={
-            tools.length > 0 ? `Tool choice: ${toolChoiceLabel(toolChoice)}` : undefined
-          }
-          secondaryControl={
+        <SpaceBetween size="m">
+          <Box fontWeight="bold">Inference parameters</Box>
+          {hasResource ? (
+            <SpaceBetween size="m">
+              <NumberField
+                label="Temperature"
+                description="Lower values make the response more predictable."
+                value={values.temperature}
+                errorText={errors?.temperature}
+                onChange={(temperature) => onChange({ temperature })}
+              />
+              <NumberField
+                label="Top P"
+                description="The share of most likely candidates the model considers for the next token."
+                value={values.topP}
+                errorText={errors?.topP}
+                onChange={(topP) => onChange({ topP })}
+              />
+              <NumberField
+                label="Maximum length"
+                description="The maximum number of tokens to generate in the response."
+                value={values.maxTokens}
+                errorText={errors?.maxTokens}
+                onChange={(maxTokens) => onChange({ maxTokens })}
+              />
+              <FormField
+                stretch
+                label="Stop sequences"
+                description="The model stops generating the response when it generates one of these."
+              >
+                <AttributeEditor
+                  items={stopSequences}
+                  addButtonText="Add stop sequence"
+                  removeButtonText="Remove"
+                  disableAddButton={stopSequences.length >= MAX_STOP_SEQUENCES}
+                  additionalInfo={`You can add up to ${MAX_STOP_SEQUENCES} stop sequences.`}
+                  empty="No stop sequences"
+                  definition={[
+                    {
+                      label: 'Stop sequence',
+                      control: (sequence, index) => (
+                        <Input
+                          value={sequence}
+                          ariaLabel={`Stop sequence ${index + 1}`}
+                          onChange={({ detail }) => changeStopSequence(index, detail.value)}
+                        />
+                      ),
+                      errorText: (_sequence, index) => errors?.stopSequences[index],
+                    },
+                  ]}
+                  onAddButtonClick={() => onChange({ stopSequences: [...stopSequences, ''] })}
+                  onRemoveButtonClick={({ detail }) =>
+                    onChange({
+                      stopSequences: stopSequences.filter(
+                        (_item, index) => index !== detail.itemIndex,
+                      ),
+                    })
+                  }
+                />
+              </FormField>
+              <FormField
+                stretch
+                label={
+                  <>
+                    Additional model request fields - <i>optional</i>
+                  </>
+                }
+                description="A JSON object with parameters that only this model knows."
+              >
+                <JsonEditor
+                  value={values.additionalFields}
+                  height={FIELDS_EDITOR_HEIGHT_PX}
+                  ariaLabel="Additional model request fields"
+                  errorText={errors?.additionalFields}
+                  onChange={(additionalFields) => onChange({ additionalFields })}
+                />
+              </FormField>
+            </SpaceBetween>
+          ) : (
+            <Box color="text-body-secondary">
+              Select model above to view inference configurations
+            </Box>
+          )}
+        </SpaceBetween>
+        <ExpandableSection headerText="Tools" defaultExpanded={tools.length > 0}>
+          <SpaceBetween size="xs">
+            <Box color="text-body-secondary">
+              Functions of your application that the model can ask for.
+            </Box>
+            <Box>{tools.map((tool) => tool.name).join(', ') || 'No tools'}</Box>
+            {tools.length > 0 && <Box>Tool choice: {toolChoiceLabel(toolChoice)}</Box>}
             <Button formAction="none" onClick={() => setIsConfiguringTools(true)}>
               Configure tools
             </Button>
-          }
+          </SpaceBetween>
+        </ExpandableSection>
+        <ExpandableSection
+          headerText="Caching"
+          expanded={isCachingOpen || errors?.caching !== undefined}
+          onChange={({ detail }) => setIsCachingOpen(detail.expanded)}
         >
-          <Box>{tools.map((tool) => tool.name).join(', ') || 'No tools'}</Box>
-        </FormField>
-        <FormField
-          label="Prompt caching"
-          description="Bedrock keeps this part of the prompt for a short time, so that the next request with the same part costs less."
-          errorText={errors?.caching}
-        >
-          <Select
-            options={CACHING_OPTIONS}
-            selectedOption={CACHING_OPTIONS.find((option) => option.value === caching) ?? null}
-            onChange={({ detail }) =>
-              onChange({ caching: detail.selectedOption.value as PromptCaching })
-            }
-          />
-        </FormField>
+          <FormField
+            label="Prompt caching"
+            description="Bedrock keeps this part of the prompt for a short time, so that the next request with the same part costs less."
+            errorText={errors?.caching}
+          >
+            <Select
+              options={CACHING_OPTIONS}
+              selectedOption={CACHING_OPTIONS.find((option) => option.value === caching) ?? null}
+              onChange={({ detail }) =>
+                onChange({ caching: detail.selectedOption.value as PromptCaching })
+              }
+            />
+          </FormField>
+        </ExpandableSection>
       </SpaceBetween>
       {isConfiguringTools && (
         <ConfigureToolsModal
@@ -207,6 +232,6 @@ export function PromptConfigurationsPane({
           }}
         />
       )}
-    </Container>
+    </>
   );
 }

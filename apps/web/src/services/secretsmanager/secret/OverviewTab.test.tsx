@@ -50,7 +50,7 @@ const POLICY_SERVICES: PolicyService[] = [
 type User = ReturnType<typeof userEvent.setup>;
 
 async function chooseAction(user: User, action: string): Promise<HTMLElement> {
-  await user.click(await screen.findByRole('button', { name: 'Actions' }));
+  await user.click(await screen.findByRole('button', { name: 'Secret details actions' }));
   await user.click(screen.getByRole('menuitem', { name: action }));
   return screen.findByRole('dialog');
 }
@@ -717,6 +717,48 @@ describe('Secret page Overview tab', () => {
       ]);
     });
 
+    it('should keep the typed policy while another tab is open', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+      renderApp(PAGE_PATH);
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: POLICY } });
+
+      // Act
+      await user.click(screen.getByRole('tab', { name: 'Tags' }));
+      await screen.findByRole('button', { name: 'Edit tags' });
+      await user.click(screen.getByRole('tab', { name: 'Overview' }));
+
+      // Assert
+      expect(await screen.findByLabelText('Resource policy')).toHaveValue(POLICY);
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    it.each([
+      [null, 'Enter a policy. To go on without a policy, choose Cancel.'],
+      [POLICY, 'Enter a policy. To take the policy off the secret, choose Cancel and then Delete.'],
+    ])('should ask for a policy when the text is empty (stored: %s)', async (policy, message) => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        secretPageRoutes(createSecretDetail(SECRET_NAME), {
+          [`GET ${POLICY_URL}`]: { body: { policy } },
+        }),
+      );
+      renderApp(PAGE_PATH);
+      if (policy) await screen.findByRole('button', { name: 'Delete' });
+      await user.click(await screen.findByRole('button', { name: 'Edit permissions' }));
+      fireEvent.change(screen.getByLabelText('Resource policy'), { target: { value: ' ' } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', POLICY_VALIDATE_URL)).toEqual([]);
+    });
+
     it('should delete the resource policy after a confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -741,6 +783,36 @@ describe('Secret page Overview tab', () => {
         await screen.findByText(`Resource policy of secret ${SECRET_NAME} deleted.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toHaveLength(1);
+    });
+  });
+
+  describe('Sample code', () => {
+    it('should show code that reads this secret, and how it reaches the emulator', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(secretPageRoutes(createSecretDetail(SECRET_NAME)));
+      renderApp(PAGE_PATH);
+      expect(await screen.findByLabelText('Source code')).toHaveTextContent(
+        `cache.get_secret_string("${SECRET_NAME}")`,
+      );
+
+      // Act
+      await user.click(screen.getByRole('tab', { name: 'SDK Clients' }));
+
+      // Assert
+      expect(screen.getByLabelText('Source code')).toHaveTextContent(
+        `new GetSecretValueCommand({ SecretId: "${SECRET_NAME}" })`,
+      );
+      expect(screen.getByLabelText('Commands')).toHaveTextContent('export NODE_EXTRA_CA_CERTS=');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Python 3' }));
+
+      // Assert
+      expect(screen.getByLabelText('Source code')).toHaveTextContent(
+        `client.get_secret_value(SecretId="${SECRET_NAME}")`,
+      );
+      expect(screen.getByLabelText('Commands')).toHaveTextContent('export AWS_CA_BUNDLE=');
     });
   });
 });

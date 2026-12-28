@@ -14,7 +14,7 @@ import { RouterLink, useFollowLink } from '../../../../components/RouterLink';
 import { TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
-import { ActionLink } from '../ActionLink';
+import { ActionLink } from '../../../../components/ActionLink';
 import { useLogStreams } from '../logs-queries';
 import type { LogStreamSummary } from '../logs-types';
 import { CreateLogStreamModal } from './CreateLogStreamModal';

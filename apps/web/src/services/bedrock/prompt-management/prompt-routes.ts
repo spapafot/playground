@@ -49,7 +49,6 @@ export const promptRoutes: ServiceRoute[] = [
       { text: 'Prompt builder', href: promptPaths.builder(promptIdOf(params)) },
     ],
     breadcrumbGroup: PromptBreadcrumbs,
-    closesNavigation: true,
   },
   {
     path: promptPaths.versionPattern,

@@ -27,6 +27,7 @@ const JWT: JwtAuthorizer = {
   allowedClients: [],
   allowedScopes: [],
   customClaims: [],
+  allowedGateways: [],
   advertisedScopeMapping: {},
 };
 const NEW_ROLE_ARN = 'arn:aws:iam::000000000000:role/AmazonBedrockAgentCoreGatewayRole_ab12';
@@ -201,6 +202,7 @@ describe('Gateway pages', () => {
             allowedClients: ['a', 'b'],
             allowedScopes: [],
             customClaims: [],
+            allowedGateways: [],
             advertisedScopeMapping: {},
           },
           tags: {},
@@ -372,6 +374,7 @@ describe('Gateway pages', () => {
         allowedClients: ['client-1'],
         allowedScopes: ['read'],
         customClaims: [TEAM_CLAIM],
+        allowedGateways: [],
         advertisedScopeMapping: {},
       };
       expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([
@@ -413,6 +416,7 @@ describe('Gateway pages', () => {
           allowedClients: ['client-1'],
           allowedScopes: ['read'],
           customClaims: [TEAM_CLAIM],
+          allowedGateways: [],
           advertisedScopeMapping: {},
         },
         loaded: { authorizerType: 'AWS_IAM', jwt: null },

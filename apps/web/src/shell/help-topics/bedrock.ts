@@ -174,9 +174,37 @@ export const help: ServiceHelp = {
       The service that keeps the vectors. Amazon S3 Vectors has no server to run, and Playground can
       create it for you. For Amazon OpenSearch Serverless you need a collection that already exists.
     `,
+    'Metadata filters': `
+      Limits the search to documents with certain attributes, such as a department or a date. Name
+      the attribute, how to compare it, and the value.
+    `,
+    'Generation prompt': `
+      The instructions with which the model writes the response from the passages that were found.
+      Bedrock has one for each model. With your own prompt you choose the tone, the length or the
+      format.
+    `,
+    'Generation inference parameters': `
+      How long the response can be, where it stops, and how freely the model chooses its words. A low
+      temperature gives similar responses to the same question.
+    `,
+    'Orchestration prompt': `
+      The instructions with which the model turns your question and the conversation so far into the
+      text that is searched for.
+    `,
+    'Orchestration inference parameters': `
+      The same parameters for the step before the search, in which the model writes the search text.
+    `,
     Flows: `
       A flow connects prompts, Lambda functions, code and conditions to one process. You draw it, test
       it, and call it from your application through an alias.
+    `,
+    'Prompt builder': `
+      Write the prompt on the left, choose the model that answers and its settings beside it, and try
+      it in the test window. Save the draft before you create a version of it.
+    `,
+    'Prompt configurations': `
+      The model that answers the prompt, and what it gets with it: inference parameters, tools, and
+      the part of the prompt that is cached. Your application uses these settings with the prompt.
     `,
     'Prompt Management': `
       Keeps prompts outside your code. A prompt can have variables, a model with its settings, and

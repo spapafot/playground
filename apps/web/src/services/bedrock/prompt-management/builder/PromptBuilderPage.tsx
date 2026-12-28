@@ -1,7 +1,7 @@
 import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
-import Form from '@cloudscape-design/components/form';
-import Grid from '@cloudscape-design/components/grid';
+import Container from '@cloudscape-design/components/container';
+import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
@@ -11,19 +11,23 @@ import { freshData } from '../../../../api/fresh-data';
 import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
+import { InfoLink } from '../../../../components/InfoLink';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
+import { useSplitPanelOpenFromStart } from '../../../../shell/split-panel';
 import { isMissingResource } from '../../bedrock-errors';
 import { CreatePromptVersionModal } from '../CreatePromptVersionModal';
+import { DeletePromptModal } from '../DeletePromptModal';
 import {
   changedPromptFields,
   hasPromptErrors,
   promptParts,
   validatePromptForm,
   valuesFromPrompt,
+  variablesIn,
   withCachedPart,
   type PromptFormValues,
 } from '../prompt-form';
@@ -33,10 +37,10 @@ import { promptKeys, usePrompt, useUpdatePrompt } from '../prompt-queries';
 import type { Prompt, PromptChanges, PromptParts, PromptSettings } from '../prompt-types';
 import { PromptConfigurationsPane } from './PromptConfigurationsPane';
 import { PromptMessagesPane } from './PromptMessagesPane';
-import { PromptTestPanel } from './PromptTestPanel';
+import { usePromptTestWindow } from './PromptTestWindow';
+import { TestVariables } from './TestVariables';
+import './prompt-builder.css';
 import { usePromptTest, type PromptTest } from './use-prompt-test';
-
-const PANES_GRID = [{ colspan: { default: 12, m: 7 } }, { colspan: { default: 12, m: 5 } }];
 
 /** The stored settings that the next save replaces, one per line. */
 function replacedSettingsText(stored: PromptSettings, desired: PromptSettings): string {
@@ -130,7 +134,7 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
   const [values, setValues] = useState(() => valuesFromPrompt(prompt));
   // Errors stay hidden until the first save or run, then follow every edit
   const [isChecked, setIsChecked] = useState(false);
-  const [isCreatingVersion, setIsCreatingVersion] = useState(false);
+  const [openDialog, setOpenDialog] = useState<'version' | 'delete' | null>(null);
   const errors = validatePromptForm(values, opened);
   const shownErrors = isChecked ? errors : null;
   const ownChanges = changedPromptFields(opened, values);
@@ -148,6 +152,13 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
     setIsChecked(true);
     return !hasPromptErrors(errors);
   }
+
+  const testWindow = usePromptTestWindow({
+    values,
+    agentArn: opened.agentArn,
+    test,
+    checkPrompt,
+  });
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -170,61 +181,49 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
 
   return (
     <form onSubmit={submit} noValidate>
-      <Form
+      <ContentLayout
         header={
-          <Header variant="h1" description={prompt.description ?? undefined}>
-            {prompt.name}
+          <Header
+            variant="h1"
+            info={<InfoLink topic="Prompt builder" />}
+            description={prompt.description ?? undefined}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button formAction="none" onClick={() => setOpenDialog('delete')}>
+                  Delete
+                </Button>
+                <Button
+                  formAction="none"
+                  disabled={testWindow.isOpen}
+                  disabledReason="The test window is open."
+                  onClick={() => testWindow.setOpen(true)}
+                >
+                  Test
+                </Button>
+                <Button
+                  formAction="none"
+                  disabled={hasChanges || !opened.template}
+                  disabledReason="Save the draft first. A version is a snapshot of the saved draft."
+                  onClick={() => setOpenDialog('version')}
+                >
+                  Create version
+                </Button>
+                <DoubleClickGuard>
+                  <Button loading={updatePrompt.isPending}>Save draft</Button>
+                </DoubleClickGuard>
+              </SpaceBetween>
+            }
+          >
+            Prompt builder: {prompt.name}
           </Header>
-        }
-        errorText={failure?.content}
-        actions={
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button
-              variant="link"
-              formAction="none"
-              onClick={() => navigate(promptPaths.prompt(prompt.id))}
-            >
-              Exit
-            </Button>
-            <Button
-              formAction="none"
-              disabled={hasChanges || !opened.template}
-              disabledReason="Save the draft first. A version is a snapshot of the saved draft."
-              onClick={() => setIsCreatingVersion(true)}
-            >
-              Create version
-            </Button>
-            <DoubleClickGuard>
-              <Button variant="primary" loading={updatePrompt.isPending}>
-                Save draft
-              </Button>
-            </DoubleClickGuard>
-          </SpaceBetween>
         }
       >
         <SpaceBetween size="l">
-          <Grid gridDefinition={PANES_GRID}>
-            <SpaceBetween size="l">
-              <PromptMessagesPane
-                values={values}
-                errors={shownErrors}
-                isReadOnly={opened.template?.hasOtherContent ?? false}
-                onChange={change}
-              />
-              <PromptTestPanel
-                values={values}
-                agentArn={opened.agentArn}
-                test={test}
-                checkPrompt={checkPrompt}
-              />
-            </SpaceBetween>
-            <PromptConfigurationsPane
-              values={values}
-              errors={shownErrors}
-              agentArn={opened.agentArn}
-              onChange={change}
-            />
-          </Grid>
+          {failure && (
+            <Alert type={failure.type} header={failure.header}>
+              {failure.content}
+            </Alert>
+          )}
           {isChecked && hasPromptErrors(errors) && (
             <Alert type="error">Correct the fields that show an error.</Alert>
           )}
@@ -235,10 +234,40 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
               changes={changes}
             />
           )}
+          <div className="prompt-builder">
+            <Container disableContentPaddings>
+              <div className="prompt-builder__panes">
+                <div className="prompt-builder__pane">
+                  <PromptMessagesPane
+                    values={values}
+                    errors={shownErrors}
+                    isReadOnly={opened.template?.hasOtherContent ?? false}
+                    onChange={change}
+                  />
+                </div>
+                <div className="prompt-builder__pane">
+                  <PromptConfigurationsPane
+                    values={values}
+                    errors={shownErrors}
+                    agentArn={opened.agentArn}
+                    onChange={change}
+                  />
+                </div>
+              </div>
+            </Container>
+          </div>
+          <TestVariables variables={variablesIn(values)} test={test} />
         </SpaceBetween>
-      </Form>
-      {isCreatingVersion && (
-        <CreatePromptVersionModal prompt={prompt} onDismiss={() => setIsCreatingVersion(false)} />
+      </ContentLayout>
+      {openDialog === 'version' && (
+        <CreatePromptVersionModal prompt={prompt} onDismiss={() => setOpenDialog(null)} />
+      )}
+      {openDialog === 'delete' && (
+        <DeletePromptModal
+          prompt={prompt}
+          onDismiss={() => setOpenDialog(null)}
+          onDeleted={() => navigate(promptPaths.list)}
+        />
       )}
     </form>
   );
@@ -246,6 +275,7 @@ function PromptBuilderForm({ prompt, test, onSaved }: PromptBuilderFormProps) {
 
 function PromptBuilder({ prompt }: { prompt: Prompt }) {
   const test = usePromptTest();
+  useSplitPanelOpenFromStart();
   // A saved draft is what the form then starts from. The test window keeps its values.
   const [saved, setSaved] = useState({ prompt, count: 0 });
   return (
@@ -260,7 +290,7 @@ function PromptBuilder({ prompt }: { prompt: Prompt }) {
   );
 }
 
-/** Prompt builder, built without a capture from the steps in the AWS documentation. */
+/** The console's prompt builder (docs/screens/bedrock-prompt-management.md). */
 export function PromptBuilderPage() {
   const { promptId = '' } = useParams();
   const query = usePrompt(promptId);

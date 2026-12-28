@@ -30,10 +30,12 @@ import { VersionSelect } from '../components/VersionSelect';
 import { formatCodeRuntime, formatSeconds, formatServerProtocol } from '../runtime-format';
 import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
 import { useAgentRuntime } from '../runtime-queries';
-import type { AgentRuntime } from '../runtime-types';
+import type { AgentRuntime, ServerProtocol } from '../runtime-types';
 import { codeUri } from './agent-source';
 import { DeleteAgentModal } from './DeleteAgentModal';
 import { EndpointsTable } from './EndpointsTable';
+import { FileSystemsTable } from './FileSystemsTable';
+import { formatPorts, serverAddressValues } from './server-ports';
 
 function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
@@ -99,8 +101,8 @@ function sourceItems({ code, containerUri }: AgentRuntime): KeyValuePairsProps.I
   return [
     { label: 'Code', value: copyable('S3 URI of the code', codeUri(code)) },
     ...(code.versionId ? [{ label: 'Object version', value: code.versionId }] : []),
-    { label: 'Runtime', value: formatCodeRuntime(code.runtime) },
-    { label: 'Entry point', value: code.entryPoint.join(' ') || EMPTY_VALUE },
+    { label: 'Language runtime version', value: formatCodeRuntime(code.runtime) },
+    { label: 'Agent entry point', value: code.entryPoint.join(' ') || EMPTY_VALUE },
   ];
 }
 
@@ -113,6 +115,11 @@ function capacityProviderItem(arn: string): KeyValuePairsProps.Item {
 }
 
 function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
+  const address = serverAddressValues(
+    (runtime.serverProtocol ?? 'HTTP') as ServerProtocol,
+    runtime.serverPort,
+    runtime.serverPath,
+  );
   return (
     <Container header={<Header variant="h2">Runtime configuration</Header>}>
       <KeyValuePairs
@@ -120,12 +127,16 @@ function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
         items={[
           ...sourceItems(runtime),
           ...networkItems(runtime),
-          { label: 'Server protocol', value: formatServerProtocol(runtime.serverProtocol) },
+          { label: 'Runtime platform version', value: runtime.platformVersion ?? EMPTY_VALUE },
+          { label: 'Protocol', value: formatServerProtocol(runtime.serverProtocol) },
+          { label: 'Port', value: address.serverPort },
+          { label: 'Path', value: `/${address.serverPath}` },
+          { label: 'Remote access', value: formatPorts(runtime.allowedPorts) || 'Disabled' },
           {
-            label: 'Idle session timeout',
+            label: 'Session idle timeout',
             value: formatSeconds(runtime.idleSessionTimeoutSeconds),
           },
-          { label: 'Maximum lifetime', value: formatSeconds(runtime.maxLifetimeSeconds) },
+          { label: 'Runtime lifecycle', value: formatSeconds(runtime.maxLifetimeSeconds) },
           ...(runtime.capacityProviderArn
             ? [capacityProviderItem(runtime.capacityProviderArn)]
             : []),
@@ -196,6 +207,13 @@ export function AgentDetailsPage() {
         <AgentDetails runtime={shown} latestVersion={latestVersion} onVersionChange={showVersion} />
         <RuntimeConfiguration runtime={shown} />
         <EnvironmentVariables runtime={shown} />
+        {shown.fileSystems.length > 0 && (
+          <FileSystemsTable
+            fileSystems={shown.fileSystems}
+            variant="container"
+            header={<Header counter={`(${shown.fileSystems.length})`}>Filesystems</Header>}
+          />
+        )}
       </SpaceBetween>
     );
   }

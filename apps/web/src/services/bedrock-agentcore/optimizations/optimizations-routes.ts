@@ -22,6 +22,8 @@ const AbTestDetailsPage = lazy(async () => ({
 const TITLE = 'Optimizations';
 const CREATE_TITLE = 'Create A/B test';
 const OPTIMIZATIONS_CRUMB: Breadcrumb = { text: TITLE, href: agentCorePaths.optimizations };
+// The console has a tab of this name on the page of the optimizations
+const AB_TESTS_CRUMB: Breadcrumb = { text: 'A/B Tests', href: agentCorePaths.optimizations };
 
 const abTestId = (params: RouteParams) => params.abTestId ?? '';
 
@@ -43,6 +45,7 @@ export const optimizationsRoutes: ServiceRoute[] = [
     pageTitle: () => CREATE_TITLE,
     breadcrumbs: () => [
       OPTIMIZATIONS_CRUMB,
+      AB_TESTS_CRUMB,
       { text: CREATE_TITLE, href: optimizationsPaths.createAbTest },
     ],
     closesNavigation: true,

@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
@@ -19,6 +19,7 @@ import {
   SECURITY_GROUP_ID,
   SERVICE_ROLES,
   SUBNET_ID,
+  uploadRoute,
 } from '../runtime-test-data';
 import type { AgentRuntime } from '../runtime-types';
 
@@ -71,6 +72,37 @@ describe('UpdateAgentPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: RUNTIME_NAME })).toBeVisible();
   });
 
+  it('should upload a new file of the code and send its place', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const folder = '11111111-2222-4333-8444-555555555555';
+    const randomId = vi.spyOn(crypto, 'randomUUID').mockReturnValue(folder);
+    const fetchMock = mockUpdateApi(createRuntime({ containerUri: null, code: CODE }), {
+      [API.buckets]: { body: { buckets: [{ name: 'lc-data' }] } },
+      [`PUT ${uploadRoute(RUNTIME_NAME, folder, 'new.zip')}`]: { body: { key: 'new.zip' } },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: 'Upload to S3' }));
+    await user.upload(screen.getByLabelText(/Agent zip file/), new File(['zip'], 'new.zip'));
+    await user.click(screen.getByRole('button', { name: /^S3 bucket/ }));
+    await user.click(await screen.findByRole('option', { name: 'lc-data' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 3.`)).toBeVisible();
+    const { runtime, entryPoint } = CODE;
+    const key = `${RUNTIME_NAME}/${folder}/new.zip`;
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
+      {
+        source: { type: 'CODE', bucket: 'lc-data', key, runtime, entryPoint },
+        loaded: { source: { containerUri: null, code: CODE } },
+      },
+    ]);
+    randomId.mockRestore();
+  });
+
   it('should send nothing and go back when nothing was changed', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -98,14 +130,14 @@ describe('UpdateAgentPage', () => {
       }),
     );
     renderApp(PAGE);
-    expect(await screen.findByRole('textbox', { name: 'S3 URI' })).toHaveValue(
+    expect(await screen.findByRole('searchbox', { name: 'S3 URI' })).toHaveValue(
       's3://lc-code/agents/agent.zip',
     );
     expect(await screen.findByText('vpc-a (main)')).toBeVisible();
     expect(screen.getByText(`${SECURITY_GROUP_ID} (web)`)).toBeVisible();
-    expect(
-      screen.getByText(/A token must also have these claims: team equals support/),
-    ).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Custom claims' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Claim name' })).toHaveValue('team');
+    expect(screen.getByRole('textbox', { name: 'Match value' })).toHaveValue('support');
 
     // Act
     await user.click(screen.getByRole('radio', { name: 'HTTP' }));
@@ -146,7 +178,7 @@ describe('UpdateAgentPage', () => {
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
     expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
-    expect(screen.getByText('Source type: Code in Amazon S3')).toBeVisible();
+    expect(screen.getByText('Source type: S3 Source')).toBeVisible();
     expect(screen.getByText('S3 URI: s3://lc-code/agents/agent.zip')).toBeVisible();
     expect(screen.getByPlaceholderText('Enter or choose an image URI')).toHaveValue(IMAGE_URI);
     expect(screen.getByDisplayValue('ELSEWHERE')).toBeVisible();
@@ -179,11 +211,10 @@ describe('UpdateAgentPage', () => {
       [API.capacityProviders]: { body: { capacityProviders: [] } },
     });
     renderApp(PAGE);
-    const select = await screen.findByRole('button', { name: /lc_gpu-abcdefghij/ });
+    expect(await screen.findByRole('button', { name: /lc_gpu-abcdefghij/ })).toBeVisible();
 
     // Act
-    await user.click(select);
-    await user.click(await screen.findByRole('option', { name: 'No capacity provider' }));
+    await user.click(screen.getByRole('radio', { name: 'microVMs' }));
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
     expect(await screen.findByText('Capacity provider: lc_arm-abcdefghij')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
@@ -196,22 +227,22 @@ describe('UpdateAgentPage', () => {
     ]);
   });
 
-  it('should say that an idle time is longer than the maximum lifetime', async () => {
+  it('should say that an idle time is longer than the runtime lifecycle', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockUpdateApi(
       createRuntime({ idleSessionTimeoutSeconds: 300, maxLifetimeSeconds: 4000 }),
     );
     renderApp(PAGE);
-    const idle = await screen.findByRole('spinbutton', { name: 'Idle session timeout' });
+    const idle = await screen.findByRole('spinbutton', { name: 'Session idle timeout' });
 
     // Act
     await user.clear(idle);
-    await user.type(idle, '4001');
+    await user.type(idle, '67');
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
     // Assert
-    expect(await screen.findByText('Enter at most the maximum lifetime.')).toBeVisible();
+    expect(await screen.findByText('Enter at most the runtime lifecycle.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toHaveLength(0);
   });
 
@@ -243,7 +274,7 @@ describe('UpdateAgentPage', () => {
 
     // Act
     await user.type(image, '-2');
-    await user.click(screen.getByRole('radio', { name: /Create and use a new service role/ }));
+    await user.click(screen.getByRole('radio', { name: 'Create default role' }));
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
     // Assert

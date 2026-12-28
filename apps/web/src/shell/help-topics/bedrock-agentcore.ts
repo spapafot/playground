@@ -4,6 +4,27 @@ export const help: ServiceHelp = {
   documentationUrl:
     'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/what-is-bedrock-agentcore.html',
   topics: {
+    Model: `
+      The model of Amazon Bedrock that answers in this chat. Another choice here does not change the
+      harness.
+    `,
+    'Create runtime': `
+      Puts an agent on AgentCore Runtime. The emulator runs Python code from Amazon S3 when the
+      agent is called. It keeps every other setting of this page, but starts no container.
+    `,
+    'Compute type': `
+      microVMs start at once, and AWS manages them. Instances are EC2 instances of a capacity
+      provider in your account, for long sessions or a GPU. They need runtime platform version V1.
+    `,
+    'Discovery URL': `
+      The address at which an identity provider publishes its settings and keys. It ends in
+      /.well-known/openid-configuration. For a user pool of Amazon Cognito, the address has the ID
+      of the pool before that part.
+    `,
+    'Port configuration': `
+      Without a change, an agent is called at the port and path of its protocol: 8080 and
+      /invocations for HTTP and AG-UI, 8000 and /mcp for MCP, 9000 and / for A2A.
+    `,
     Memory: `
       Lets an agent remember. Short-term memory keeps the events of a session. Long-term memory
       keeps what strategies extract from them, such as facts and preferences of the user.
@@ -56,7 +77,7 @@ export const help: ServiceHelp = {
       Choose the sessions to rate and the evaluators. The results show a score for each evaluator.
     `,
     'A/B Tests': `
-      Compares what an agent uses today, the control, with something new, the treatment. Each gets
+      Compares what an agent uses today, the control, with something new, the variant. Each gets
       a share of the sessions of a gateway, and evaluation configurations measure both. The
       emulator keeps A/B tests but divides no sessions and measures nothing.
     `,

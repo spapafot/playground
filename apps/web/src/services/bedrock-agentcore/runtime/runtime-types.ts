@@ -14,6 +14,25 @@ export interface CodeArtifact {
   entryPoint: string[];
 }
 
+/** A single port has the same start and end. */
+export interface PortRange {
+  from: number;
+  to: number;
+}
+
+export type FileSystemType =
+  'SESSION_STORAGE' | 'S3_BUCKET' | 'S3_FILES' | 'EFS' | 'CAPACITY_PROVIDER_VOLUME';
+
+export interface FileSystem {
+  type: FileSystemType;
+  /** For example "/mnt/data". */
+  mountPath: string;
+  /** The bucket, the ARN of the access point or the volume. Null for session storage. */
+  source: string | null;
+  /** Of an S3 bucket. */
+  prefix: string | null;
+}
+
 export interface AgentRuntimeSummary {
   id: string;
   arn: string;
@@ -33,7 +52,14 @@ export interface AgentRuntime extends AgentRuntimeSummary, NetworkSettings {
   /** Null for an agent that runs code, which `code` describes. */
   containerUri: string | null;
   code: CodeArtifact | null;
+  platformVersion: string | null;
   serverProtocol: string | null;
+  /** Null for the default of the protocol, as is the path. */
+  serverPort: number | null;
+  serverPath: string | null;
+  /** The ports that the URL of a session reaches. Empty without remote access. */
+  allowedPorts: PortRange[];
+  fileSystems: FileSystem[];
   /** Null when callers sign with AWS credentials. */
   jwt: JwtAuthorizer | null;
   environmentVariables: Record<string, string>;
@@ -74,7 +100,13 @@ export interface AgentRuntimeConfigurationInput {
   source: AgentSourceInput;
   roleArn: string;
   network: NetworkInput;
+  platformVersion: string;
   serverProtocol: ServerProtocol;
+  /** Null for the default of the protocol, as is the path. */
+  serverPort: number | null;
+  serverPath: string | null;
+  allowedPorts: PortRange[];
+  fileSystems: FileSystem[];
   authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
   idleSessionTimeoutSeconds: number;
@@ -84,7 +116,6 @@ export interface AgentRuntimeConfigurationInput {
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
   capacityProviderArn?: string;
-  tags: Record<string, string>;
 }
 
 /** What the user changed in the environment variables; every other variable stays. */
@@ -105,6 +136,8 @@ export interface UpdateAgentRuntimeInput extends Partial<
     source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
     network?: NetworkSettings;
     jwt?: JwtAuthorizer | null;
+    allowedPorts?: PortRange[];
+    fileSystems?: FileSystem[];
     sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
     capacityProviderArn?: string | null;
   };

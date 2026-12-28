@@ -14,6 +14,8 @@ interface VpcFieldsProps {
   errors: VpcErrors | null;
   /** Under the VPC label, for example "The VPC that the agent runs in." */
   description: string;
+  subnetsDescription?: string;
+  securityGroupsDescription?: string;
 }
 
 function withName(id: string, name: string | null): string {
@@ -26,7 +28,14 @@ function selectedOptions(ids: readonly string[], options: readonly SelectProps.O
 }
 
 /** Built without a capture: the VPC, then the subnets and security groups in it. */
-export function VpcFields({ values, onChange, errors, description }: VpcFieldsProps) {
+export function VpcFields({
+  values,
+  onChange,
+  errors,
+  description,
+  subnetsDescription,
+  securityGroupsDescription,
+}: VpcFieldsProps) {
   const { data, isPending, isFetching, error, refetch } = useNetworkOptions();
   const { vpcs = [], subnets = [], securityGroups = [] } = data ?? {};
   const vpcId = vpcIdOf(values, subnets);
@@ -48,21 +57,23 @@ export function VpcFields({ values, onChange, errors, description }: VpcFieldsPr
     .map((group) => ({ value: group.groupId, label: withName(group.groupId, group.groupName) }));
   const hasVpc = vpcId !== '' || values.subnetIds.length > 0;
 
+  const refreshButton = (options: string) => (
+    <Button
+      iconName="refresh"
+      formAction="none"
+      ariaLabel={`Refresh ${options}`}
+      loading={isFetching}
+      onClick={() => void refetch()}
+    />
+  );
+
   return (
     <SpaceBetween size="l">
       <FormField
         label="VPC"
         description={description}
         errorText={errors?.vpcId}
-        secondaryControl={
-          <Button
-            iconName="refresh"
-            formAction="none"
-            ariaLabel="Refresh network options"
-            loading={isFetching}
-            onClick={() => void refetch()}
-          />
-        }
+        secondaryControl={refreshButton('VPCs')}
       >
         <Select
           ariaLabel="VPC"
@@ -84,7 +95,12 @@ export function VpcFields({ values, onChange, errors, description }: VpcFieldsPr
         />
       </FormField>
       {hasVpc && (
-        <FormField label="Subnets" errorText={errors?.subnetIds}>
+        <FormField
+          label="Subnets"
+          description={subnetsDescription}
+          errorText={errors?.subnetIds}
+          secondaryControl={refreshButton('subnets')}
+        >
           <Multiselect
             ariaLabel="Subnets"
             selectedOptions={selectedOptions(values.subnetIds, subnetOptions)}
@@ -106,7 +122,12 @@ export function VpcFields({ values, onChange, errors, description }: VpcFieldsPr
         </FormField>
       )}
       {hasVpc && (
-        <FormField label="Security groups" errorText={errors?.securityGroupIds}>
+        <FormField
+          label="Security groups"
+          description={securityGroupsDescription}
+          errorText={errors?.securityGroupIds}
+          secondaryControl={refreshButton('security groups')}
+        >
           <Multiselect
             ariaLabel="Security groups"
             selectedOptions={selectedOptions(values.securityGroupIds, groupOptions)}

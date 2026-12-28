@@ -68,10 +68,3 @@ export function toInferenceSettings(form: PlaygroundSettingsForm): InferenceSett
     stopSequences: form.stopSequences,
   };
 }
-
-/** A slider shows 0 while its field holds text that is not a number. */
-export function sliderValue(text: string): number {
-  const value = parseNumber(text);
-  if (value === null) return PROBABILITY_MIN;
-  return Math.min(Math.max(value, PROBABILITY_MIN), PROBABILITY_MAX);
-}

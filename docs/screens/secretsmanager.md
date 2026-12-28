@@ -6,7 +6,7 @@ AWS Secrets Manager, secrets in one Region (Wave 4). Labels are verbatim from th
 
 The captures are git-ignored: they hold the account ID, the signed-in user, a Lambda function name and sample code. Never copy a value from them into the repo. The account had no secrets, so nothing in them names a secret; the "example" name and the description placeholder on step 2 are the console's own samples. Extract with a small Node script kept outside the repo, never by reading a file whole. The page is inline in `<main>` (no content iframe).
 
-All thirteen are saved console pages of 2026-11-21:
+The store wizard and the list come from thirteen saved console pages of 2026-11-21:
 
 | File                                   | Screen                                                                 | Console URL                                          |
 | -------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -24,9 +24,13 @@ All thirteen are saved console pages of 2026-11-21:
 | `09-store-step3-rotation.html`         | Step 3, rotation off, schedule fields disabled                         | the same                                             |
 | `10-store-step4-review.html`           | Step 4, Review of an Other type of secret (left with Cancel)           | the same                                             |
 
+The secret page comes from three saved console pages of 2026-12-28, of a secret with one key/value pair, no policy and rotation off: the Overview tab (the value not retrieved), the Rotation tab, and the "Edit rotation configuration" dialog with rotation off.
+
 Built without a capture (from console conventions):
 
-- The whole secret page: the header, the Overview, Rotation, Versions, Replication and Tags tabs, and every modal on it (Edit description, Edit encryption key, Edit secret value, Edit rotation, Rotate secret immediately, Replicate secret to other Regions, Remove replicas, Edit tags, Schedule secret deletion).
+- On the secret page: the Versions, Replication and Tags tabs, the retrieved value, a stored policy, and every dialog except "Edit rotation configuration" (Edit description, Edit encryption key, Edit secret value, Delete resource policy, Rotate secret immediately, Replicate secret to other Regions, Remove replicas, Edit tags, Schedule secret deletion).
+- The Rotation tab and its dialog while rotation is on: "Rotate secret immediately", "Window duration" and the status "Enabled".
+- "Owning service" and "Primary Region" in the secret details.
 - The form of a selected statement in the "Edit statement" panel.
 - The time units "Weeks" and "Months" of the rotation schedule, and the rotation strategy.
 - The "Cancel deletion" alert and the list's "Show secrets scheduled for deletion" preference.
@@ -53,7 +57,7 @@ The API is mounted at `/api/secretsmanager` and addresses a secret as `/secrets/
 ## Secrets list
 
 - **Header:** "Secrets" (with "(n)" when the list has rows, convention). Under the title: "Last updated `<date>`" (the console's format, "November 21, 2026 at 8:06 AM (UTC+02:00)"), from the time the list was fetched.
-- **Actions, in order:** refresh (icon only, aria "Refresh secrets list"), then the "Create" dropdown (aria "Create a secret or a cross-account replica") with one item, "Store a new secret". The console's cross-account replica item is left out: the emulator has no `AssociateCrossAccountReplica`, and it runs one account. "Recommended actions" is left out (it reads Security Hub findings).
+- **Actions, in order:** refresh (icon only, aria "Refresh secrets list"), then the "Create" dropdown (aria "Create a secret or a cross-account replica") with one item, "Store a new secret". The console's cross-account replica item is left out: the emulator runs one account. "Recommended actions" is left out (it reads Security Hub findings).
 - **Filter:** placeholder "Filter secrets by name, description, tag key, tag value, owning service or primary Region"; matches those six fields, case-insensitive.
 - **Columns:** "Secret name" (link to the secret page), "Description" ("-" when empty), "Last retrieved (UTC)" (a date only, because Secrets Manager records the day, not the time: "November 21, 2026"), "Created on (UTC)" ("November 21, 2026, 08:47:08", convention). Sorting on every column; default by name.
 - **Selection:** none (the capture's "secrets table selection" is the table label; no row actions exist).
@@ -139,16 +143,16 @@ Built from the AWS doc "JSON structure of AWS Secrets Manager secrets" (`referen
 ### Step 3: Configure rotation - optional
 
 - Container "Configure automatic rotation" (Info): "Configure AWS Secrets Manager to rotate this secret automatically.", toggle "Automatic rotation" (off by default). While it is off, every field below is disabled, as captured.
-- "Rotation schedule" (Info), two radio options:
-  - "Schedule expression builder" (default): "Time unit" (select: "Hours", "Days", "Weeks", "Months") and the fields of the unit:
+- Container "Rotation schedule" (Info): two tiles side by side (group label "Rotation schedule") and the fields of the chosen one:
+  - "Schedule expression builder" (default): "Time unit" (select: "Hours", "Days", "Weeks", "Months") and the fields of the unit, side by side:
     - "Hours" and "Days": the number of units, labelled with the unit. It starts at 23 hours, as captured. Builds `rate(<n> hours)` (4 to 23) or `rate(<n> days)` (1 to 999).
     - "Weeks" (built without a capture): "Days of the week" (at least one) and "Start time (UTC)" (full hours). Builds `cron(0 <hour> ? * MON,SAT *)`.
     - "Months" (built without a capture): "Months" ("Every month", or every 2, 3, 4, 6 or 12 months from January), "Day of the month" (1 to 31 or "Last day") and "Start time (UTC)". Builds `cron(0 <hour> <day> * ? *)` or `cron(0 <hour> <day> 1/<n> ? *)`. Other numbers of months would not be even, because cron() starts again every January.
     - A stored expression opens in the builder when the builder writes exactly the same text. Any other one, such as `cron(0 8 ? * SUN#1 *)`, opens as "Schedule expression".
   - "Schedule expression": a text field for `rate(...)` or `cron(...)`.
-  - "Window duration - optional", "Enter the time in hours." (stored as `Duration: "<n>h"`, 1 to 24). The form also refuses what Secrets Manager refuses: a window longer than the hours between two rotations, and one that goes past midnight UTC after the start time of a cron().
+  - "Window duration - optional", placeholder "4h", "Enter the time in hours." (stored as `Duration: "<n>h"`, 1 to 24; the field takes "4" and "4h"). The form also refuses what Secrets Manager refuses: a window longer than the hours between two rotations, and one that goes past midnight UTC after the start time of a cron().
   - Checkbox "Rotate immediately when the secret is stored. The next rotation will begin on your schedule." (checked by default).
-- "Rotation function" (Info): "Lambda rotation function" (Info), "Choose a Lambda function that can rotate this secret.", a select of the functions from `GET /api/lambda/functions`, a refresh button (aria "Refresh Lambda functions") and "Create function", which opens the Playground Lambda create page in a new tab. Required when rotation is on. Playground adds a constraint text (convention): "The function needs a resource-based policy that lets secretsmanager.amazonaws.com invoke it, and an execution role that can call Secrets Manager."
+- Container "Rotation function" (Info): "Lambda rotation function" (Info), "Choose a Lambda function that can rotate this secret.", a select of the functions from `GET /api/lambda/functions` (placeholder "Lambda rotation function", filter "Search for a Lambda function..."), a refresh button beside it (aria "Refresh Lambda functions") and under it the external link "Create function", which opens the Playground Lambda create page in a new tab. Required when rotation is on. Playground adds a constraint text (convention): "The function needs a resource-based policy that lets secretsmanager.amazonaws.com invoke it, and an execution role that can call Secrets Manager."
 - "Rotation strategy" (Info, built without a capture), in the same container: "Single user" (default) or "Alternating users". It shows only when the stored value names a database engine, which is what AWS's rotation functions for databases read first: for "Credentials for other database" with an engine, and for RDS and DocumentDB with a chosen database. Alternating users needs "Secret that performs rotation" (the name on the captured review page), a select of the other secrets with a refresh button. Its ARN is stored in the value as `masterarn`, and a text under the choice says so.
 
 ### Step 4: Review
@@ -159,7 +163,7 @@ Containers as captured (h2), each value "-" when unset:
 - "Secret configuration": "Secret name", "Description", "Tags" (key = value lines), "Resource permissions" (the policy in a JSON block, or "-"), "Secret replication" ("Disabled", or the Regions).
 - "Rotation schedule": "Automatic rotation" ("Disabled" or "Enabled"), "Rotation schedule" (the expression and window).
 - "Rotation function": "Lambda rotation function" (the function name), "Secret that performs rotation" (the name of the chosen secret with alternating users, else "-").
-- The console's "Sample code" container (code samples for agents and SDKs) is left out.
+- The console's "Sample code" container is left out of the review: the secret does not exist yet. The secret page has it.
 
 ### Store sequence
 
@@ -168,31 +172,40 @@ Containers as captured (h2), each value "-" when unset:
 3. If rotation is on: `PUT /secrets/<name>/rotation` (RotateSecret with the function, rules and `RotateImmediately`).
 4. Then the secret page opens with a green flash "Secret `<name>` stored." If step 2 or 3 failed, the secret page also shows an error flash that names the part that was not applied and the emulator's message.
 
-## Secret page (built without a capture)
+## Secret page
 
 - **Header:** h1 the secret name. Breadcrumbs "AWS Secrets Manager" > "Secrets" > `<name>`.
-- **Alerts above the tabs:**
+- **Alerts under the header** (built without a capture):
   - Scheduled for deletion (warning): "This secret is scheduled for deletion. It was marked for deletion on `<date>`." with the button "Cancel deletion" (RestoreSecret, then a green flash). While a secret is marked, everything the emulator refuses on it is disabled: retrieve, edit, tags, rotation, replication.
   - Managed by another service (info): "This secret is managed by `<service>`. You can view it, retrieve its value, rotate it immediately, replicate it, and change its tags and resource permissions here. Change everything else in `<service>`." (`rds` reads "Amazon RDS".) The actions the emulator refuses on such a secret are disabled with that reason.
-- **Tabs:** "Overview" (default), "Rotation", "Versions", "Replication", "Tags"; the tab is kept in `?tab=`.
+- **"Secret details"** container, above the tabs and so visible from each of them: refresh (icon only, aria "Refresh secret details"; reads the whole secret again) and the "Actions" dropdown (aria "Secret details actions"): "Edit description", "Edit encryption key", "Delete secret" (items built without a capture). Two columns with a divider: left "Encryption key", "Secret name" and "Secret ARN", each with a copy button; right "Secret description" and "Secret type" (the `Type` of the secret, "-" without one). Playground adds "Owning service" when there is one, and "Primary Region" when the secret has replicas.
+- **Tabs** (aria "Secret details tab"): "Overview" (default), "Rotation", "Versions", "Replication", "Tags"; the tab is kept in `?tab=`.
 
 ### Overview tab
 
-- **"Secret details"** container, with an "Actions" dropdown: "Edit description", "Edit encryption key", "Delete secret". Values: "Encryption key", "Secret name", "Secret ARN" (copy button), "Secret description" ("-"), plus "Owning service" when there is one, and "Primary Region".
 - **"Secret value"** (Info) container: "Retrieve and view the secret value." and the button "Retrieve secret value". Nothing is fetched before it is clicked. Then the value shows in the tabs "Key/value" (a table "Secret key", "Secret value"; shown only when the value is a flat JSON object) and "Plaintext" (a read-only JSON block), with "Edit" in the header and "Hide secret value" (convention) to hide it again. The value is not cached beyond the page. A binary secret reads "This secret holds binary data, which the console does not show." (convention).
 - **Edit secret value** modal: the Key/value and Plaintext editor of step 1, "Cancel" and "Save" (PutSecretValue; the old version becomes AWSPREVIOUS). The save names the version that the shown value came from. When another version is current by then, such as after a rotation, the API answers 409, the modal keeps what was typed and says that a second save replaces the new value; Cancel retrieves the new value. A save without a change stores nothing.
-- **"Resource permissions - optional"** (Info) container: the policy in a JSON block with a copy button, or "No resource policy is attached to this secret." Buttons "Edit permissions" (the step 2 editor) and "Delete" (DeleteResourcePolicy, after a confirmation modal). When the policy changed since the editor was opened, the save is refused (409), the editor shows the stored policy next to the typed one, and a second save replaces it.
+- **"Resource permissions - optional"** (Info) container: the description of step 2, and the policy in a JSON block with a copy button. Without a policy the body is empty, as captured. Buttons "Edit permissions" (the step 2 editor) and "Delete" (DeleteResourcePolicy, after a confirmation modal). When the policy changed since the editor was opened, the save is refused (409), the editor shows the stored policy next to the typed one, and a second save replaces it. The open editor keeps its text while another tab is open. A save without a text asks for a policy and says how to take the stored one away; nothing is sent.
+- **"Sample code"** container: "Use these code samples to retrieve the secret in your application.", with the console's tabs "Caching Clients" (Python 3) and "SDK Clients" (JavaScript, Python 3). The samples are Playground's own, hold the name of the secret and do not print the value. Under each sample, a second block has the command that installs its packages and the variables that point it at the emulator: `AWS_ENDPOINT_URL`, `AWS_SHARED_CREDENTIALS_FILE`, and `NODE_EXTRA_CA_CERTS` (JavaScript) or `AWS_CA_BUNDLE` (Python).
+- **Left out:**
+  - "Recommended actions" in the details header: it reads Security Hub findings, and the emulator has no Security Hub.
+  - "System-managed resource policies": ListResourcePolicies answers policy names only, and on the emulator only the user's own policy ("default"). A cross-account replica needs a second account.
+  - The sample code tabs "AWS Workload Credentials Provider", "EKS add-on" and "Lambda Extension": they need software that the emulator does not run.
+  - The other languages of "Caching Clients" and "SDK Clients": not tried against the emulator.
 - **Edit description** modal: "Description" with "Maximum 250 characters.", "Cancel", "Save" (UpdateSecret).
 - **Edit encryption key** modal: the encryption key select, "Cancel", "Save" (UpdateSecret with `KmsKeyId`; versions keep the key they were made with).
 - **Schedule secret deletion** modal: "Waiting period (in days)" with "Enter a number from 7 to 30.", default 30, and a note that the secret cannot be retrieved while it waits. Buttons "Cancel" and "Schedule deletion". Success returns to the list with the flash "Secret `<name>` is scheduled for deletion on `<date>`." (the `DeletionDate` DeleteSecret answers). A secret with replicas is refused by the emulator; the modal shows its message.
 
 ### Rotation tab
 
-- Container "Rotation configuration" with buttons "Rotate secret immediately" and "Edit rotation". Values: "Rotation status" ("Enabled" success, or "Disabled"), "Rotation schedule" (the expression, or "Every `<n>` days"), "Window duration" (or "-"), "Last rotated date (UTC)", "Next rotation date (UTC)", "Lambda rotation function" (a link to the Playground function page).
-- **Edit rotation** modal: the step 3 fields. Saving with the toggle on calls RotateSecret with "Rotate immediately" and what changed: the function, or the rules (schedule and window together, as they are replaced together). Turning it off calls CancelRotateSecret, and a save without a change sends nothing. The schedule and its window are one unit. New rules are refused with a 409 when either changed meanwhile, a new function when another one was set, and any change when rotation was switched on or off. Turning rotation on sends the function and the rules, as the modal shows them. After a 409 the modal shows the new settings with the user's changes, names the stored settings that saving again replaces, and a second save goes through.
+- Container "Rotation configuration" (Info) with the button "Edit rotation", and "Rotate secret immediately" before it while rotation is on. One column: "Rotation status" ("Enabled" success, or a grey "Disabled"), "Rotation schedule" (the expression, or "Every `<n>` days"), "Last rotated date (UTC)", "Next rotation date (UTC)" ("The next rotation is scheduled to occur on or before this date."), "Lambda rotation function" ("The Lambda function that has permissions to rotate this secret.", a link to the Playground function page). Playground adds "Window duration" after the schedule when there is one.
+- **Edit rotation configuration** dialog: the three containers of step 3 without their Info links, as wide as the window allows, with "Cancel" and "Save" on the left.
+  - "Hours" is empty for a secret without a schedule, as captured, so turning rotation on asks for a number.
+  - "Rotate immediately" is checked while rotation is off, as captured. For a secret that rotates already it is not checked (deviation), so that an edit does not rotate by surprise.
+- **Saving the dialog:** saving with the toggle on calls RotateSecret with "Rotate immediately" and what changed: the function, or the rules (schedule and window together, as they are replaced together). Turning it off calls CancelRotateSecret, and a save without a change sends nothing. The schedule and its window are one unit. New rules are refused with a 409 when either changed meanwhile, a new function when another one was set, and any change when rotation was switched on or off. Turning rotation on sends the function and the rules, as the modal shows them. After a 409 the modal shows the new settings with the user's changes, names the stored settings that saving again replaces, and a second save goes through.
   - The modal reads its settings from `GET /secrets/<name>/rotation`, which also reads the value for the rotation strategy and answers only the ARN in `masterarn` and the version of the value. This sets "Last retrieved". When the value cannot be read, for example because its key is disabled, the modal says so and shows the other settings.
   - A new strategy is one unit with the version of the value that the modal was opened with (409 when another version is current). The API changes only `masterarn` and leaves the rest of the value as it is. A text says before the save that it adds, changes or removes that key and makes a new version. The value is stored before RotateSecret, because a rotation that starts at once reads it. When Secrets Manager then refuses the rotation, the API puts AWSCURRENT and AWSPREVIOUS back on the versions that had them.
-- **Rotate secret immediately** modal: "Secrets Manager invokes the rotation function now." with "Cancel" and "Rotate". Disabled when no rotation function is set, and while automatic rotation is off: RotateSecret turns rotation back on, so rotating would undo the user's choice. On a managed secret it is enabled and reads "`<service>` rotates the secret now." A rotation that is still running is refused by the emulator ("A previous rotation isn't complete. That rotation will be reattempted."), shown as the error.
+- **Rotate secret immediately** modal: "Secrets Manager invokes the rotation function now." with "Cancel" and "Rotate". The button is not there while automatic rotation is off: RotateSecret turns rotation back on, so rotating would undo the user's choice. On a managed secret the modal reads "`<service>` rotates the secret now." A rotation that is still running is refused by the emulator ("A previous rotation isn't complete. That rotation will be reattempted."), shown as the error.
 
 ### Versions tab
 
@@ -212,12 +225,13 @@ Table "Secret versions (n)", read-only: "Version ID", "Staging labels" (badges, 
 
 Probe scripts kept outside the repo; every resource was named `lc-sm-probe-*` and deleted.
 
-- **Operations:** all 23 work. The SDK also has AssociateCrossAccountReplica, DisassociateCrossAccountReplica and ListResourcePolicies, which the emulator does not model.
+- **Operations:** all 23 work. Release 1.0.1407 also has ListResourcePolicies, which answers names only (`[]` without a policy, "default" with one), and AssociateCrossAccountReplica, which refuses a secret that is not a cross-account replica and does not find a secret in another account.
+- **Sample code** (release 1.0.1407): the AWS SDK for JavaScript v3, boto3 and `aws-secretsmanager-caching` read a secret with the variables that the page shows.
 - **Errors come back as HTTP 400**, including `ResourceNotFoundException`; Playground maps it by name to 404 and `ResourceExistsException` to 409.
 - **Names:** the emulator allows alphanumerics and `-/_+=.@!` (the `!` is for `rds!` names); Playground keeps the console's rule without `!`. Descriptions are not limited to 250 characters by the emulator; Playground keeps the console's limit.
 - **UpdateSecret** accepts `KmsKeyId: "alias/aws/secretsmanager"` (how Playground returns a secret to the default key) and an empty description. CancelRotateSecret succeeds on a secret that never had rotation.
 - **CreateSecret** accepts any JSON or text without checking a database, a secret with no value, and binary values. A missing KMS key fails with `InvalidParameterException` "The operation failed because of an invalid KMS key". `KmsKeyId` is stored as given (alias name or ARN), and it is absent for the default key.
-- **Managed external secrets:** CreateSecret accepts any `Type` string (even "bogus-type") and stores it. There is no partner list or validation, and the capture shows only page 1 of 26 partners without their type ids, so the vendor tiles are left out.
+- **Managed external secrets:** CreateSecret and UpdateSecret accept any `Type` string (even "bogus-type") and store it; DescribeSecret answers it. There is no partner list or validation, and the capture shows only page 1 of 26 partners without their type ids, so the vendor tiles are left out.
 - **GetSecretValue** sets `LastAccessedDate` to the day at 00:00 UTC, as AWS does.
 - **PutSecretValue** moves AWSCURRENT to the new version and AWSPREVIOUS to the old one; older versions keep no label and show only with `IncludeDeprecated`. `KmsKeyIds` per version reads `DefaultEncryptionKey`.
 - **Resource policy:** GetResourcePolicy without a policy answers without `ResourcePolicy`; DeleteResourcePolicy succeeds even without one. PutResourcePolicy with `BlockPublicPolicy: true` refuses a public policy (`PublicPolicyException`). A syntax error, an empty `Statement` included, answers `MalformedPolicyDocumentException` "This resource policy contains a syntax error." The stored policy comes back re-formatted (`"Version" : ...`).

@@ -2,7 +2,6 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import {
   EVERY_MONTHS_OPTIONS,
@@ -15,6 +14,7 @@ import {
   type TimeUnit,
   WEEKDAY_OPTIONS,
 } from '../rotation-schedule';
+import './rotation-fields.css';
 
 interface ChoiceFieldProps {
   label: string;
@@ -53,7 +53,7 @@ export function ScheduleBuilderFields({
 }: ScheduleBuilderFieldsProps) {
   const { timeUnit } = builder;
   return (
-    <SpaceBetween direction="horizontal" size="m">
+    <div className="rotation-schedule-fields">
       <ChoiceField
         label="Time unit"
         value={timeUnit}
@@ -115,6 +115,6 @@ export function ScheduleBuilderFields({
           onChange={(startHour) => onChange({ startHour })}
         />
       )}
-    </SpaceBetween>
+    </div>
   );
 }

@@ -9,6 +9,9 @@
 import { runSmoke } from './lib/smoke-run.mjs';
 
 const PHONE_WIDTH = 390;
+const SMALLEST_WIDTH = 320;
+/** Room for about 15 letters: the closed box of a phone shows none. */
+const READABLE_SEARCH_WIDTH = 180;
 const TABLET_WIDTH = 768;
 
 async function expectTitle(page, title) {
@@ -52,13 +55,42 @@ async function checkServicesMenu({ page, log, openPage, screenshot }) {
   log('The Services menu lists visited services and keeps favorites');
 }
 
+function findSearch(page) {
+  return page.getByRole('combobox', { name: 'Search services and features' });
+}
+
 async function checkSearch({ page, log, screenshot, expectText }) {
-  const search = page.getByRole('combobox', { name: 'Search services and features' });
-  await search.fill('subscription');
-  await page.getByText('SNS feature').waitFor();
-  await screenshot('search-results');
+  const search = findSearch(page);
+  await page.keyboard.press('Alt+KeyS');
+  await page.keyboard.type('subscription');
+  await page.getByText('Simple Notification Service feature').first().waitFor();
   await page.getByRole('option', { name: /^Subscriptions/ }).click();
   await expectTitle(page, 'Subscriptions | Simple Notification Service | us-east-1');
+
+  await search.fill('bedrock');
+  await page.getByRole('option', { name: /^Amazon Bedrock AgentCore/ }).waitFor();
+  await screenshot('search-results');
+  await page.getByRole('option', { name: /^Amazon Bedrock AgentCore/ }).hover();
+  await page.getByRole('heading', { name: 'Top features' }).waitFor();
+  await screenshot('search-top-features');
+  const services = page.getByRole('region', { name: 'Services', exact: true });
+  await services.getByRole('link', { name: 'Agents', exact: true }).click();
+  await expectTitle(page, 'Agents | Amazon Bedrock AgentCore | us-east-1');
+
+  await search.fill('bedrock');
+  const features = page.getByRole('region', { name: 'Features', exact: true });
+  await page.getByRole('button', { name: 'Show more Features results' }).click();
+  await features.getByRole('option').nth(3).waitFor();
+  await page
+    .getByRole('navigation', { name: 'Search result categories' })
+    .getByRole('button', { name: 'Features' })
+    .click();
+  await features.getByRole('option', { selected: true }).waitFor();
+  await screenshot('search-more-features');
+
+  await search.fill('sqs');
+  await page.keyboard.press('Enter');
+  await expectTitle(page, 'Queues | Simple Queue Service | us-east-1');
 
   await search.fill('Virtual Private Cloud');
   await page.getByRole('option', { name: /^VPC/ }).first().waitFor();
@@ -67,7 +99,7 @@ async function checkSearch({ page, log, screenshot, expectText }) {
   await expectText('No matching services or features');
   await search.fill('');
   await page.keyboard.press('Escape');
-  log('The search finds services and their pages');
+  log('The search finds services and their pages, by mouse and by keyboard');
 }
 
 async function checkGlobalService({ page, log, openPage, screenshot, expectText }) {
@@ -102,6 +134,25 @@ async function expectToFit(page, width, path) {
   if (pageWidth > width) {
     throw new Error(`${path} is ${pageWidth}px wide in a window of ${width}px`);
   }
+}
+
+async function checkPhoneSearch({ page, log, openPage, screenshot }) {
+  const { height } = page.viewportSize();
+  await page.setViewportSize({ width: SMALLEST_WIDTH, height });
+  await openPage('/');
+  const search = findSearch(page);
+  await search.click();
+  await search.fill('bedrock');
+  await page.getByRole('option', { name: /^Amazon Bedrock AgentCore/ }).waitFor();
+  const { width } = await search.boundingBox();
+  if (width < READABLE_SEARCH_WIDTH) {
+    throw new Error(`The open search box is only ${width}px wide on a phone`);
+  }
+  await expectToFit(page, SMALLEST_WIDTH, 'The open search');
+  await screenshot('search-phone');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('option').first().waitFor({ state: 'hidden' });
+  log('The search takes the whole bar of a phone and shows the typed text');
 }
 
 async function checkNarrowWindows({ page, log, openPage, screenshot }) {
@@ -139,6 +190,7 @@ await runSmoke({
     await checkAccountMenu(context);
     await checkHelpPanel(context);
     await checkNarrowWindows(context);
+    await checkPhoneSearch(context);
   },
   cleanUp: async () => {},
 });

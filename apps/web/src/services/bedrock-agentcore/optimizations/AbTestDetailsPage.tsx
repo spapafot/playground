@@ -133,7 +133,7 @@ function VariantsTable({ test }: { test: AbTest }) {
           evaluationArn: evaluation.sharedArn ?? evaluation.controlArn,
         },
         {
-          name: 'Treatment',
+          name: 'Variant',
           candidate: treatment,
           percentage: treatmentPercentage,
           evaluationArn: evaluation.sharedArn ?? evaluation.treatmentArn,

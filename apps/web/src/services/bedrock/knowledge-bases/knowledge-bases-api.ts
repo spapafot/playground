@@ -2,6 +2,8 @@ import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
 import type { SaveTagsInput } from '../bedrock-types';
 import type {
+  AgenticAnswer,
+  AgenticRetrieveInput,
   CreateDataSourceInput,
   CreateKnowledgeBaseInput,
   DataSource,
@@ -200,6 +202,11 @@ export async function retrieveChunks(
   const path = `${knowledgeBasePath(knowledgeBaseId)}/retrieve`;
   return (await request<{ chunks: RetrievedChunk[] }>(path, { method: 'POST', body: input }))
     .chunks;
+}
+
+export async function retrieveWithAgent(input: AgenticRetrieveInput): Promise<AgenticAnswer> {
+  const path = `${KNOWLEDGE_BASES_API_PATH}/agentic-retrieve`;
+  return (await request<{ answer: AgenticAnswer }>(path, { method: 'POST', body: input })).answer;
 }
 
 export async function generateResponse(

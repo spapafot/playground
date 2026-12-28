@@ -1,74 +1,91 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useState } from 'react';
 
-import { type ButtonState, buttonStyle, inputStyle, type PreviewValues } from './preview-styles';
+import { OptionControl } from './preview-parts';
+import {
+  type ButtonPath,
+  type ButtonState,
+  buttonStyle,
+  inputStyle,
+  type PreviewValues,
+} from './preview-styles';
+import type { PreviewElement } from './style-fields';
 
-const BUTTONS = [
-  { name: 'Primary', path: 'components.primaryButton', hasDisabled: true },
-  { name: 'Secondary', path: 'components.secondaryButton', hasDisabled: false },
-  { name: 'Provider', path: 'components.idpButton.standard', hasDisabled: false },
-] as const;
-const BUTTON_STATES: readonly { state: ButtonState; label: string }[] = [
-  { state: 'defaults', label: 'default' },
-  { state: 'hover', label: 'hover' },
-  { state: 'active', label: 'active' },
-  { state: 'disabled', label: 'disabled' },
-];
 const SEVERITIES = ['error', 'info', 'success', 'warning'] as const;
 const STATUSES = ['error', 'success', 'warning', 'pending'] as const;
-const ROW: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8 };
+const ROW: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' };
+const FIELD_WIDTH_PX = 320;
 const FOCUS_RING_PX = 2;
+/** The elements stand on the page of dots, so text gets the color of the form behind it. */
+const TEXT_PADDING = '4px 8px';
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function Group({
-  title,
+/** Shows its other colors under the pointer, as on the pages of Cognito. */
+function PreviewButton({
   values,
+  path,
   children,
 }: {
-  title: string;
   values: PreviewValues;
-  children: ReactNode;
+  path: ButtonPath;
+  children: string;
 }) {
+  const [state, setState] = useState<ButtonState>('defaults');
   return (
-    <div>
-      <div
-        style={{
-          marginBottom: 8,
-          fontWeight: 700,
-          color: values.color('components.pageText.$mode.headingColor'),
-        }}
-      >
-        {title}
-      </div>
+    <span
+      style={{ ...buttonStyle(values, path, state), cursor: 'default', userSelect: 'none' }}
+      onPointerEnter={() => setState('hover')}
+      onPointerLeave={() => setState('defaults')}
+      onPointerDown={() => setState('active')}
+      onPointerUp={() => setState('hover')}
+    >
       {children}
-    </div>
+    </span>
   );
 }
 
-function OptionControl({ values, isSelected }: { values: PreviewValues; isSelected: boolean }) {
-  const path = `componentClasses.optionControls.$mode.${isSelected ? 'selected' : 'defaults'}`;
-  const backgroundColor = values.color(`${path}.backgroundColor`);
+function Buttons({ values }: { values: PreviewValues }) {
   return (
-    <span
+    <>
+      <PreviewButton values={values} path="components.primaryButton">
+        Primary button
+      </PreviewButton>
+      <span style={buttonStyle(values, 'components.primaryButton', 'disabled')}>
+        Primary button (disabled state)
+      </span>
+      <PreviewButton values={values} path="components.secondaryButton">
+        Secondary button
+      </PreviewButton>
+      <PreviewButton values={values} path="components.idpButton.standard">
+        Identity provider button
+      </PreviewButton>
+    </>
+  );
+}
+
+/** Text and controls on the color of the form. */
+function Surface({
+  values,
+  style,
+  children,
+}: {
+  values: PreviewValues;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  return (
+    <div
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 18,
-        height: 18,
-        fontSize: 12,
-        borderRadius: 3,
-        borderWidth: 1,
-        borderStyle: 'solid',
-        borderColor: values.color(`${path}.borderColor`) ?? backgroundColor,
-        backgroundColor,
-        color: values.color(`${path}.foregroundColor`),
+        padding: TEXT_PADDING,
+        backgroundColor: values.color('components.form.$mode.backgroundColor'),
+        color: values.color('components.pageText.$mode.bodyColor'),
+        ...style,
       }}
     >
-      {isSelected ? '✓' : ''}
-    </span>
+      {children}
+    </div>
   );
 }
 
@@ -82,14 +99,13 @@ function DropdownItem({
   children: string;
 }) {
   const path = `componentClasses.dropDown.$mode.${state}`;
-  const borderColor = values.color(`${path}.itemBorderColor`);
   return (
     <div
       style={{
         padding: '6px 12px',
         borderWidth: 1,
         borderStyle: 'solid',
-        borderColor: borderColor ?? 'transparent',
+        borderColor: values.color(`${path}.itemBorderColor`) ?? 'transparent',
         backgroundColor: values.color(`${path}.itemBackgroundColor`),
         color:
           values.color(`${path}.itemTextColor`) ??
@@ -101,129 +117,183 @@ function DropdownItem({
   );
 }
 
-/** A picture of the elements and states that the sign-in page does not show. */
-export function ElementsPreview({ values }: { values: PreviewValues }) {
-  const bodyColor = values.color('components.pageText.$mode.bodyColor');
-  const dropDownRadius = values.size('componentClasses.dropDown.borderRadius');
+function Dropdown({ values }: { values: PreviewValues }) {
   return (
     <div
-      role="img"
-      aria-label="Preview of the page elements"
       style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
-        padding: 24,
-        backgroundColor: values.color('components.form.$mode.backgroundColor'),
-        color: bodyColor,
+        width: FIELD_WIDTH_PX,
+        overflow: 'hidden',
+        borderRadius: values.size('componentClasses.dropDown.borderRadius'),
+        borderWidth: 1,
+        borderStyle: 'solid',
+        borderColor: values.color('componentClasses.input.$mode.defaults.borderColor'),
       }}
     >
-      <Group title="Buttons" values={values}>
-        {BUTTONS.map(({ name, path, hasDisabled }) => (
-          <div key={path} style={{ ...ROW, marginBottom: 8 }}>
-            {BUTTON_STATES.filter(({ state }) => hasDisabled || state !== 'disabled').map(
-              ({ state, label }) => (
-                <span key={state} style={buttonStyle(values, path, state)}>
-                  {name} ({label})
-                </span>
-              ),
-            )}
-          </div>
-        ))}
-      </Group>
-      <Group title="Alerts" values={values}>
-        {SEVERITIES.map((severity) => (
-          <div
-            key={severity}
+      <DropdownItem values={values} state="defaults">
+        Item
+      </DropdownItem>
+      <DropdownItem values={values} state="hover">
+        Item (hover)
+      </DropdownItem>
+      <DropdownItem values={values} state="match">
+        Item (match)
+      </DropdownItem>
+    </div>
+  );
+}
+
+function Alerts({ values }: { values: PreviewValues }) {
+  return SEVERITIES.map((severity) => (
+    <div
+      key={severity}
+      style={{
+        boxSizing: 'border-box',
+        width: FIELD_WIDTH_PX,
+        padding: '8px 16px',
+        borderWidth: 2,
+        borderStyle: 'solid',
+        borderColor: values.color(`components.alert.$mode.${severity}.borderColor`),
+        borderRadius: values.size('components.alert.borderRadius'),
+        backgroundColor: values.color(`components.alert.$mode.${severity}.backgroundColor`),
+        color: values.color('components.pageText.$mode.bodyColor'),
+      }}
+    >
+      {capitalize(severity)}
+    </div>
+  ));
+}
+
+function Statuses({ values }: { values: PreviewValues }) {
+  return (
+    <div style={ROW}>
+      {STATUSES.map((status) => {
+        const path = `componentClasses.statusIndicator.$mode.${status}`;
+        return (
+          <span
+            key={status}
             style={{
-              marginBottom: 8,
-              padding: '8px 16px',
-              borderWidth: 2,
+              padding: '2px 8px',
+              borderWidth: 1,
               borderStyle: 'solid',
-              borderColor: values.color(`components.alert.$mode.${severity}.borderColor`),
-              borderRadius: values.size('components.alert.borderRadius'),
-              backgroundColor: values.color(`components.alert.$mode.${severity}.backgroundColor`),
+              borderColor: values.color(`${path}.borderColor`) ?? 'transparent',
+              backgroundColor: values.color(`${path}.backgroundColor`),
+              color: values.color(`${path}.indicatorColor`),
             }}
           >
-            {capitalize(severity)}
-          </div>
-        ))}
-      </Group>
-      <Group title="Status indicators" values={values}>
-        <div style={ROW}>
-          {STATUSES.map((status) => {
-            const path = `componentClasses.statusIndicator.$mode.${status}`;
-            return (
-              <span
-                key={status}
-                style={{
-                  padding: '2px 8px',
-                  borderWidth: 1,
-                  borderStyle: 'solid',
-                  borderColor: values.color(`${path}.borderColor`) ?? 'transparent',
-                  backgroundColor: values.color(`${path}.backgroundColor`),
-                  color: values.color(`${path}.indicatorColor`),
-                }}
-              >
-                {capitalize(status)}
-              </span>
-            );
-          })}
-        </div>
-      </Group>
-      <Group title="Option controls" values={values}>
-        <div style={{ ...ROW, alignItems: 'center' }}>
-          <OptionControl values={values} isSelected={false} /> Not selected
-          <OptionControl values={values} isSelected /> Selected
-        </div>
-      </Group>
-      <Group title="Dropdown" values={values}>
-        <div
-          style={{
-            width: 240,
-            overflow: 'hidden',
-            borderRadius: dropDownRadius,
-            borderWidth: 1,
-            borderStyle: 'solid',
-            borderColor: values.color('componentClasses.input.$mode.defaults.borderColor'),
-          }}
-        >
-          <DropdownItem values={values} state="defaults">
-            Item
-          </DropdownItem>
-          <DropdownItem values={values} state="hover">
-            Item (hover)
-          </DropdownItem>
-          <DropdownItem values={values} state="match">
-            Item (match)
-          </DropdownItem>
-        </div>
-      </Group>
-      <Group title="Input with focus" values={values}>
-        <div
-          style={{
-            ...inputStyle(values),
-            width: 240,
-            outline: `${FOCUS_RING_PX}px solid ${values.color('componentClasses.focusState.$mode.borderColor') ?? 'transparent'}`,
-            outlineOffset: FOCUS_RING_PX,
-          }}
-        >
-          Placeholder
-        </div>
-        <div style={{ color: values.color('componentClasses.inputDescription.$mode.textColor') }}>
-          Description of the field
-        </div>
-      </Group>
-      <Group title="Links" values={values}>
-        <div style={ROW}>
-          <span style={{ color: values.color('componentClasses.link.$mode.defaults.textColor') }}>
-            Link (default)
+            {capitalize(status)}
           </span>
-          <span style={{ color: values.color('componentClasses.link.$mode.hover.textColor') }}>
-            Link (hover)
-          </span>
-        </div>
-      </Group>
+        );
+      })}
+    </div>
+  );
+}
+
+function InputField({ values, hasFocus = false }: { values: PreviewValues; hasFocus?: boolean }) {
+  const ring = values.color('componentClasses.focusState.$mode.borderColor') ?? 'transparent';
+  return (
+    <div
+      style={{
+        ...inputStyle(values),
+        boxSizing: 'border-box',
+        width: FIELD_WIDTH_PX,
+        fontStyle: 'italic',
+        ...(hasFocus
+          ? { outline: `${FOCUS_RING_PX}px solid ${ring}`, outlineOffset: FOCUS_RING_PX }
+          : {}),
+      }}
+    >
+      Placeholder
+    </div>
+  );
+}
+
+function FieldText({ values }: { values: PreviewValues }) {
+  const color = (path: string) => values.color(`componentClasses.${path}.$mode.textColor`);
+  return (
+    <Surface values={values} style={{ padding: 16 }}>
+      <div style={{ fontWeight: 700, color: color('inputLabel') }}>Label</div>
+      <div style={{ marginBottom: 4, color: color('inputDescription') }}>Description</div>
+      <InputField values={values} />
+    </Surface>
+  );
+}
+
+function Links({ values }: { values: PreviewValues }) {
+  const color = (state: string) => values.color(`componentClasses.link.$mode.${state}.textColor`);
+  return (
+    <Surface values={values} style={{ ...ROW, gap: 24 }}>
+      <span style={{ color: color('defaults') }}>Link</span>
+      <span style={{ color: color('hover') }}>Link (hover)</span>
+    </Surface>
+  );
+}
+
+function BrowserTab({ values }: { values: PreviewValues }) {
+  const icon = values.image('FAVICON_SVG') ?? values.image('FAVICON_ICO');
+  return (
+    <div
+      style={{
+        ...ROW,
+        width: FIELD_WIDTH_PX,
+        padding: '8px 12px',
+        border: '1px solid var(--playground-color-border-control)',
+        borderBottom: 0,
+        borderRadius: '8px 8px 0 0',
+        background: 'var(--playground-color-background-surface)',
+      }}
+    >
+      {icon ? (
+        <img src={icon} alt="" width={16} height={16} />
+      ) : (
+        <span
+          style={{ width: 14, height: 14, border: '1px dashed var(--playground-color-text)' }}
+        />
+      )}
+      Sign in
+    </div>
+  );
+}
+
+const ELEMENTS: Readonly<Record<PreviewElement, (values: PreviewValues) => ReactNode>> = {
+  buttons: (values) => <Buttons values={values} />,
+  divider: (values) => (
+    <div
+      style={{
+        width: FIELD_WIDTH_PX,
+        borderTop: `1px solid ${values.color('componentClasses.divider.$mode.borderColor') ?? 'transparent'}`,
+      }}
+    />
+  ),
+  favicon: (values) => <BrowserTab values={values} />,
+  focus: (values) => <InputField values={values} hasFocus />,
+  alerts: (values) => <Alerts values={values} />,
+  statuses: (values) => <Statuses values={values} />,
+  options: (values) => (
+    <Surface values={values} style={ROW}>
+      <OptionControl values={values} isSelected={false} /> Not selected
+      <OptionControl values={values} isSelected /> Selected
+    </Surface>
+  ),
+  input: (values) => <InputField values={values} />,
+  dropdown: (values) => <Dropdown values={values} />,
+  links: (values) => <Links values={values} />,
+  fieldText: (values) => <FieldText values={values} />,
+};
+const ALL_ELEMENTS = Object.keys(ELEMENTS) as PreviewElement[];
+
+/** A picture of single elements: those of one section, or all. */
+export function ElementsPreview({
+  values,
+  elements = ALL_ELEMENTS,
+}: {
+  values: PreviewValues;
+  elements?: readonly PreviewElement[];
+}) {
+  return (
+    <div role="img" aria-label="Preview of the page elements" className="style-elements">
+      {elements.map((element) => (
+        <Fragment key={element}>{ELEMENTS[element](values)}</Fragment>
+      ))}
     </div>
   );
 }

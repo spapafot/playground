@@ -33,8 +33,39 @@ function permissionHint(uri: string, role: ServiceRoleChoice): string | undefine
   return `The service role needs s3:GetObject on ${objects} and s3:ListBucket on ${bucket}. Playground doesn't change an existing role: if a permission is missing, add it in IAM.`;
 }
 
+/** The list of skills with "Add skill". */
+export function SkillEntries({ skills, errors, onChange, role }: SkillsFieldsProps) {
+  return (
+    <EntryList entries={skills} noun="skill" newEntry={NEW_SKILL} onChange={onChange}>
+      {({ uri, kept }, index, update) =>
+        kept ? (
+          <Box>
+            {describeSkill(kept)}. The harness keeps this skill, but the emulator doesn&apos;t read
+            it.
+          </Box>
+        ) : (
+          <FormField
+            label="S3 URI"
+            description="The folder of the skill."
+            constraintText={permissionHint(uri, role)}
+            errorText={errors?.[index]?.uri}
+          >
+            <S3LocationField
+              ariaLabel={`S3 URI of skill ${index + 1}`}
+              value={uri}
+              placeholder="s3://bucket/skills/my-skill/"
+              invalid={Boolean(errors?.[index]?.uri)}
+              onChange={(changed) => update({ uri: changed })}
+            />
+          </FormField>
+        )
+      }
+    </EntryList>
+  );
+}
+
 /** Built without a capture: the instructions in Amazon S3 that the agent gets. */
-export function SkillsFields({ skills, errors, onChange, role }: SkillsFieldsProps) {
+export function SkillsFields(props: SkillsFieldsProps) {
   return (
     <Container
       header={
@@ -46,31 +77,7 @@ export function SkillsFields({ skills, errors, onChange, role }: SkillsFieldsPro
         </Header>
       }
     >
-      <EntryList entries={skills} noun="skill" newEntry={NEW_SKILL} onChange={onChange}>
-        {({ uri, kept }, index, update) =>
-          kept ? (
-            <Box>
-              {describeSkill(kept)}. The harness keeps this skill, but the emulator doesn&apos;t
-              read it.
-            </Box>
-          ) : (
-            <FormField
-              label="S3 URI"
-              description="The folder of the skill."
-              constraintText={permissionHint(uri, role)}
-              errorText={errors?.[index]?.uri}
-            >
-              <S3LocationField
-                ariaLabel={`S3 URI of skill ${index + 1}`}
-                value={uri}
-                placeholder="s3://bucket/skills/my-skill/"
-                invalid={Boolean(errors?.[index]?.uri)}
-                onChange={(changed) => update({ uri: changed })}
-              />
-            </FormField>
-          )
-        }
-      </EntryList>
+      <SkillEntries {...props} />
     </Container>
   );
 }

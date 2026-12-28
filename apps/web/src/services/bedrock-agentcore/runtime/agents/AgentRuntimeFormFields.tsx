@@ -1,27 +1,14 @@
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Container from '@cloudscape-design/components/container';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Textarea from '@cloudscape-design/components/textarea';
 
-import { CapacityProviderField } from '../../capacity-providers/CapacityProviderField';
-import { AUTHORIZER_OPTIONS, type AuthorizerInput } from '../../components/jwt-authorizer';
-import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
-import { NetworkFields } from '../../components/NetworkFields';
-import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
-import type { ServerProtocol } from '../runtime-types';
-import {
-  type AgentFormErrors,
-  type AgentFormValues,
-  type EnvironmentVariableDraft,
-  MAX_ENVIRONMENT_VARIABLES,
-  NAME_CONSTRAINT,
-} from './agent-form';
+import { AdvancedSection } from './AdvancedSection';
+import type { AgentFormErrors, AgentFormValues } from './agent-form';
 import { AgentSourceFields } from './AgentSourceFields';
+import { FileSystemsSection } from './FileSystemsSection';
+import { InboundAuthSection } from './InboundAuthSection';
+import { PermissionsSection } from './PermissionsSection';
+import { RuntimeDetailsSection } from './RuntimeDetailsSection';
 
 interface AgentRuntimeFormFieldsProps {
   values: AgentFormValues;
@@ -33,107 +20,7 @@ interface AgentRuntimeFormFieldsProps {
   defaultRoleName: string;
 }
 
-function optionalLabel(label: string) {
-  return (
-    <>
-      {label} - <i>optional</i>
-    </>
-  );
-}
-
-function EnvironmentVariablesEditor({
-  variables,
-  onChange,
-  errors,
-}: {
-  variables: EnvironmentVariableDraft[];
-  onChange: (variables: EnvironmentVariableDraft[]) => void;
-  errors: AgentFormErrors | null;
-}) {
-  const remaining = MAX_ENVIRONMENT_VARIABLES - variables.length;
-
-  function update(index: number, changes: Partial<EnvironmentVariableDraft>): void {
-    onChange(
-      variables.map((variable, variableIndex) =>
-        variableIndex === index ? { ...variable, ...changes } : variable,
-      ),
-    );
-  }
-
-  return (
-    <AttributeEditor
-      items={variables}
-      addButtonText="Add environment variable"
-      removeButtonText="Remove"
-      disableAddButton={remaining <= 0}
-      additionalInfo={`You can add up to ${remaining} more environment variables.`}
-      empty="No environment variables."
-      definition={[
-        {
-          label: 'Key',
-          control: (variable, index) => (
-            <Input
-              value={variable.key}
-              placeholder="Enter key"
-              invalid={Boolean(errors?.variableKeys[index])}
-              onChange={({ detail }) => update(index, { key: detail.value })}
-            />
-          ),
-          errorText: (_variable, index) => errors?.variableKeys[index],
-        },
-        {
-          label: 'Value',
-          control: (variable, index) => (
-            <Input
-              value={variable.value}
-              placeholder="Enter value"
-              invalid={Boolean(errors?.variableValues[index])}
-              onChange={({ detail }) => update(index, { value: detail.value })}
-            />
-          ),
-          errorText: (_variable, index) => errors?.variableValues[index],
-        },
-      ]}
-      onAddButtonClick={() => onChange([...variables, { key: '', value: '' }])}
-      onRemoveButtonClick={({ detail }) =>
-        onChange(variables.filter((_variable, index) => index !== detail.itemIndex))
-      }
-    />
-  );
-}
-
-function SecondsField({
-  label,
-  description,
-  value,
-  errorText,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  value: string;
-  errorText: string | null | undefined;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <FormField
-      label={label}
-      description={description}
-      constraintText="In seconds, 60 or more."
-      errorText={errorText}
-    >
-      <Input
-        type="number"
-        inputMode="numeric"
-        value={value}
-        invalid={Boolean(errorText)}
-        onChange={({ detail }) => onChange(detail.value)}
-      />
-    </FormField>
-  );
-}
-
-/** The containers the deploy and update forms share; built without a capture. */
+/** The sections of "Create runtime", which the update form has too. */
 export function AgentRuntimeFormFields({
   values,
   errors,
@@ -143,38 +30,12 @@ export function AgentRuntimeFormFields({
 }: AgentRuntimeFormFieldsProps) {
   return (
     <SpaceBetween size="l">
-      <Container header={<Header variant="h2">Agent details</Header>}>
-        <SpaceBetween size="l">
-          {!isUpdate && (
-            <FormField
-              label="Agent name"
-              constraintText={NAME_CONSTRAINT}
-              errorText={errors?.name}
-              stretch
-            >
-              <Input
-                value={values.name}
-                placeholder="Enter agent name"
-                invalid={Boolean(errors?.name)}
-                onChange={({ detail }) => onChange({ name: detail.value })}
-              />
-            </FormField>
-          )}
-          <FormField
-            label={optionalLabel('Description')}
-            constraintText="Up to 1,200 characters."
-            errorText={errors?.description}
-            stretch
-          >
-            <Textarea
-              value={values.description}
-              placeholder="Enter description"
-              invalid={Boolean(errors?.description)}
-              onChange={({ detail }) => onChange({ description: detail.value })}
-            />
-          </FormField>
-        </SpaceBetween>
-      </Container>
+      <RuntimeDetailsSection
+        values={values}
+        errors={errors}
+        onChange={onChange}
+        hasName={!isUpdate}
+      />
       <Container header={<Header variant="h2">Agent source</Header>}>
         <AgentSourceFields
           values={values.source}
@@ -182,118 +43,23 @@ export function AgentRuntimeFormFields({
           onChange={(changes) => onChange({ source: { ...values.source, ...changes } })}
         />
       </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="The service role the agent runtime assumes to reach other AWS resources."
-          >
-            Permissions
-          </Header>
-        }
-      >
-        <ServiceRoleField
-          value={values.role}
-          onChange={(role) => onChange({ role })}
-          defaultRoleName={defaultRoleName}
-          errorText={errors?.role}
-        />
-      </Container>
-      <Container header={<Header variant="h2">Network and protocol</Header>}>
-        <SpaceBetween size="l">
-          <NetworkFields
-            values={values.network}
-            errors={errors?.network ?? null}
-            subject="agent runtime"
-            onChange={(network) => onChange({ network })}
-          />
-          <FormField label="Server protocol">
-            <RadioGroup
-              value={values.serverProtocol}
-              items={SERVER_PROTOCOL_OPTIONS.map((option) => ({ ...option }))}
-              onChange={({ detail }) =>
-                onChange({ serverProtocol: detail.value as ServerProtocol })
-              }
-            />
-          </FormField>
-        </SpaceBetween>
-      </Container>
-      <Container header={<Header variant="h2">Inbound Auth</Header>}>
-        <SpaceBetween size="l">
-          <RadioGroup
-            ariaLabel="Inbound Auth"
-            value={values.authorizer.type}
-            items={AUTHORIZER_OPTIONS}
-            onChange={({ detail }) =>
-              onChange({
-                authorizer: {
-                  ...values.authorizer,
-                  type: detail.value as AuthorizerInput['type'],
-                },
-              })
-            }
-          />
-          {values.authorizer.type === 'CUSTOM_JWT' && (
-            <JwtAuthorizerFields
-              values={values.authorizer}
-              errors={errors?.authorizer ?? null}
-              onChange={(changes) => onChange({ authorizer: { ...values.authorizer, ...changes } })}
-            />
-          )}
-        </SpaceBetween>
-      </Container>
-      <Container
-        header={
-          <Header variant="h2" description="How long a session of the agent is kept.">
-            Session lifecycle
-          </Header>
-        }
-      >
-        <SpaceBetween size="l">
-          <SecondsField
-            label="Idle session timeout"
-            description="A session without requests ends after this time."
-            value={values.idleSessionTimeout}
-            errorText={errors?.idleSessionTimeout}
-            onChange={(idleSessionTimeout) => onChange({ idleSessionTimeout })}
-          />
-          <SecondsField
-            label="Maximum lifetime"
-            description="A session ends after this time, also when it is in use."
-            value={values.maxLifetime}
-            errorText={errors?.maxLifetime}
-            onChange={(maxLifetime) => onChange({ maxLifetime })}
-          />
-        </SpaceBetween>
-      </Container>
-      <Container
-        header={
-          <Header
-            variant="h2"
-            description="The EC2 infrastructure that the agent runs on, instead of the one of AgentCore."
-          >
-            {optionalLabel('Capacity provider')}
-          </Header>
-        }
-      >
-        <CapacityProviderField
-          value={values.capacityProviderArn}
-          onChange={(capacityProviderArn) => onChange({ capacityProviderArn })}
-        />
-      </Container>
-      <Container
-        header={
-          <Header variant="h2" description="Key-value pairs the agent reads at startup.">
-            {optionalLabel('Environment variables')}
-          </Header>
-        }
-      >
-        <EnvironmentVariablesEditor
-          variables={values.environmentVariables}
-          onChange={(environmentVariables) => onChange({ environmentVariables })}
-          errors={errors}
-        />
-      </Container>
+      <PermissionsSection
+        role={values.role}
+        defaultRoleName={defaultRoleName}
+        errorText={errors?.role}
+        onChange={(role) => onChange({ role })}
+      />
+      <InboundAuthSection
+        values={values}
+        errors={errors}
+        onChange={onChange}
+        offersQuickCreate={!isUpdate}
+      />
+      <FileSystemsSection
+        fileSystems={values.fileSystems}
+        onChange={(fileSystems) => onChange({ fileSystems })}
+      />
+      <AdvancedSection values={values} errors={errors} onChange={onChange} />
     </SpaceBetween>
   );
 }

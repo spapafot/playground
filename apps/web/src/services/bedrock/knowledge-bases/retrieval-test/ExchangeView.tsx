@@ -2,11 +2,10 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Popover from '@cloudscape-design/components/popover';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import type { GeneratedResponse, RetrievedChunk } from '../knowledge-bases-types';
 import { citeResponse, type Exchange } from './exchange';
-import { SourceDetails, SourceLink } from './SourceDetails';
+import { SourceLink } from './SourceDetails';
 
 function Footnote({ number, source }: { number: number; source: RetrievedChunk | undefined }) {
   if (!source) return null;
@@ -69,9 +68,15 @@ function RetrievedChunks({ chunks }: { chunks: readonly RetrievedChunk[] }) {
   );
 }
 
-/** A question, its answer and the details of its sources. */
-export function ExchangeView({ exchange, isManaged }: { exchange: Exchange; isManaged: boolean }) {
-  const [showsDetails, setShowsDetails] = useState(false);
+interface ExchangeViewProps {
+  exchange: Exchange;
+  /** Whether the Details pane shows the sources of this answer. */
+  showsDetails: boolean;
+  onToggleDetails: () => void;
+}
+
+/** A question and its answer. */
+export function ExchangeView({ exchange, showsDetails, onToggleDetails }: ExchangeViewProps) {
   const { question, answer } = exchange;
   return (
     <SpaceBetween size="s">
@@ -89,14 +94,9 @@ export function ExchangeView({ exchange, isManaged }: { exchange: Exchange; isMa
           <RetrievedChunks chunks={answer.chunks} />
         )}
       </div>
-      <Button
-        variant="inline-link"
-        ariaExpanded={showsDetails}
-        onClick={() => setShowsDetails((isShown) => !isShown)}
-      >
+      <Button variant="inline-link" ariaExpanded={showsDetails} onClick={onToggleDetails}>
         {showsDetails ? 'Hide source details' : 'Show source details'}
       </Button>
-      {showsDetails && <SourceDetails exchange={exchange} isManaged={isManaged} />}
     </SpaceBetween>
   );
 }

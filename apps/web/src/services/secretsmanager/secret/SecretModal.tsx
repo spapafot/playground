@@ -22,6 +22,8 @@ interface SecretModalProps {
   onPrimary: () => void;
   onDismiss: () => void;
   size?: ModalProps.Size;
+  /** The console has the buttons of the rotation dialog on the left. */
+  hasButtonsAtStart?: boolean;
   children: ReactNode;
 }
 
@@ -38,6 +40,7 @@ export function SecretModal({
   onPrimary,
   onDismiss,
   size = 'medium',
+  hasButtonsAtStart = false,
   children,
 }: SecretModalProps) {
   return (
@@ -48,7 +51,7 @@ export function SecretModal({
       closeAriaLabel="Close dialog"
       onDismiss={onDismiss}
       footer={
-        <Box float="right">
+        <Box float={hasButtonsAtStart ? undefined : 'right'}>
           <SpaceBetween direction="horizontal" size="xs">
             <Button variant="link" onClick={onDismiss}>
               Cancel

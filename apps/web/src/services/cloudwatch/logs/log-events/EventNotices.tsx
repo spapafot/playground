@@ -1,6 +1,6 @@
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
-import { ActionLink } from '../ActionLink';
+import { ActionLink } from '../../../../components/ActionLink';
 
 interface OlderEventsNoticeProps {
   isLoading: boolean;

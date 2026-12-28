@@ -1,3 +1,4 @@
+import { DEFAULT_UPLOAD_SETTINGS, toUploadSettings } from '../../s3/upload/upload-settings';
 import type { AgentRuntime, AgentRuntimeEndpoint, AgentRuntimeSummary } from './runtime-types';
 
 const API_ROOT = '/api/bedrock-agentcore';
@@ -13,6 +14,13 @@ export const IMAGE_URI_V2 =
 export const ENDPOINT_NAME = 'lc_agentcore_runtime_live';
 const CREATED_AT = '2026-11-20T20:53:43.809Z';
 
+/** Where the form puts the file of an agent, when `crypto.randomUUID` answers `folder`. */
+export function uploadRoute(agentName: string, folder: string, fileName: string): string {
+  const key = encodeURIComponent(`${agentName}/${folder}/${fileName}`);
+  const settings = encodeURIComponent(JSON.stringify(toUploadSettings(DEFAULT_UPLOAD_SETTINGS)));
+  return `/api/s3/buckets/lc-data/object?key=${key}&settings=${settings}`;
+}
+
 export const API = {
   runtimes: `${API_ROOT}/agent-runtimes`,
   runtime: (id: string) => `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}`,
@@ -26,6 +34,8 @@ export const API = {
   serviceRoles: `${API_ROOT}/service-roles`,
   harnesses: `${API_ROOT}/harnesses`,
   capacityProviders: `${API_ROOT}/capacity-providers`,
+  gateways: `${API_ROOT}/gateways`,
+  buckets: `${API_ROOT}/s3-buckets`,
 };
 
 export const SUBNET_ID = 'subnet-0a';
@@ -68,6 +78,7 @@ export const JWT = {
   allowedClients: ['app'],
   allowedScopes: [],
   customClaims: [{ name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] }],
+  allowedGateways: [],
   advertisedScopeMapping: {},
 };
 
@@ -116,7 +127,12 @@ export function createRuntime(overrides: Partial<AgentRuntime> = {}): AgentRunti
     code: null,
     networkMode: 'PUBLIC',
     vpc: null,
+    platformVersion: 'V1',
     serverProtocol: 'MCP',
+    serverPort: null,
+    serverPath: null,
+    allowedPorts: [],
+    fileSystems: [],
     jwt: null,
     environmentVariables: { MODEL: 'haiku' },
     workloadIdentityArn:

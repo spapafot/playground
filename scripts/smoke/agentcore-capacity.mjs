@@ -82,18 +82,20 @@ async function agent({ page, log, openPage, screenshot, expectText }) {
   log('Deploy an agent on it');
   await openPage(DEPLOY_PATH);
   await page.getByPlaceholder('Enter agent name').fill(agentName);
+  await page.getByRole('radio', { name: 'ECR Container' }).check();
   await page.getByPlaceholder('Enter or choose an image URI').fill(IMAGE);
   await page.keyboard.press('Escape');
-  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('radio', { name: 'Use another role' }).check();
   await page
     .getByRole('button', { name: /Choose a service role|Service role/ })
     .last()
     .click();
   await page.getByRole('option', { name: roleName }).click();
+  await page.getByRole('radio', { name: /^Instances/ }).check();
   await page.getByRole('button', { name: /^Capacity provider/ }).click();
   await page.getByRole('option', { name: new RegExp(`^${providerName} `) }).click();
   await screenshot('agent-with-capacity-provider');
-  await page.getByRole('button', { name: 'Deploy agent' }).click();
+  await page.getByRole('button', { name: 'Create runtime', exact: true }).click();
   await expectText(`Agent ${agentName} created.`);
   await page.getByRole('link', { name: new RegExp(`^${providerName}-`) }).click();
   await page.getByRole('link', { name: new RegExp(`^${agentName}-`) }).waitFor();

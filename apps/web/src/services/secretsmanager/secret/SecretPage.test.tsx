@@ -21,7 +21,7 @@ function valueOf(label: string): string | null | undefined {
 }
 
 async function openActions(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.click(await screen.findByRole('button', { name: 'Actions' }));
+  await user.click(await screen.findByRole('button', { name: 'Secret details actions' }));
 }
 
 describe('SecretPage', () => {
@@ -67,13 +67,49 @@ describe('SecretPage', () => {
     expect(await screen.findByText('lc-app')).toBeInTheDocument();
     expect(screen.getByText(secret.arn)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Secret ARN' })).toBeInTheDocument();
-    expect(valueOf('Primary Region')).toBe('us-east-1');
     expect(valueOf('Secret description')).toBe('-');
+    expect(valueOf('Secret type')).toBe('-');
+    expect(screen.queryByText('Primary Region')).not.toBeInTheDocument();
     expect(screen.queryByText('Owning service')).not.toBeInTheDocument();
-    expect(
-      await screen.findByText('No resource policy is attached to this secret.'),
-    ).toBeInTheDocument();
     expect(document.title).toBe(`${SECRET_NAME} | Secrets Manager | us-east-1`);
+  });
+
+  it('should show the type and the primary Region of a secret that has them', async () => {
+    // Arrange
+    mockApi(
+      secretPageRoutes(
+        createSecretDetail(SECRET_NAME, { type: 'partner-type', primaryRegion: 'us-east-1' }),
+      ),
+    );
+
+    // Act
+    renderApp(secretsManagerPaths.secret(SECRET_NAME));
+
+    // Assert
+    expect(await screen.findByText('partner-type')).toBeInTheDocument();
+    expect(valueOf('Primary Region')).toBe('us-east-1');
+  });
+
+  it('should read the secret again from every tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let description = 'Before';
+    mockApi(
+      secretPageRoutes(createSecretDetail(SECRET_NAME), {
+        [secretApiUrl(SECRET_NAME)]: () => ({
+          body: { secret: createSecretDetail(SECRET_NAME, { description }) },
+        }),
+      }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    expect(await screen.findByText('Before')).toBeInTheDocument();
+    description = 'After';
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Refresh secret details' }));
+
+    // Assert
+    expect(await screen.findByText('After')).toBeInTheDocument();
   });
 
   it('should open the tab named in the URL and keep the chosen tab in the URL', async () => {
@@ -224,10 +260,6 @@ describe('SecretPage', () => {
 
       // Assert
       expect(editRotation).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByRole('button', { name: 'Rotate secret immediately' })).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
       await user.click(screen.getByRole('tab', { name: 'Replication' }));
       const replication = await screen.findByRole('button', { name: 'Add Region' });
       expect(replication).toHaveAttribute('aria-disabled', 'true');

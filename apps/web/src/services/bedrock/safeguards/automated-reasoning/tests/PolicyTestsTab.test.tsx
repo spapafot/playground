@@ -22,7 +22,7 @@ import {
 } from '../../safeguards-test-data';
 import type { PolicyTest, PolicyTestWithResult } from './policy-tests-types';
 
-const PAGE_PATH = `/bedrock/automated-reasoning/${POLICY_ID}/tests`;
+const PAGE_PATH = `/bedrock/automated-reasoning/${POLICY_ID}?tab=tests`;
 const TESTS_API = `${POLICY_API}/tests`;
 const TEST_API = `${TESTS_API}/TEST00000001`;
 const RUNS_API = `${POLICY_API}/test-runs`;
@@ -92,7 +92,7 @@ async function openEdit(user: UserEvent): Promise<HTMLElement> {
   return dialog;
 }
 
-describe('PolicyTestsPage', () => {
+describe('PolicyTestsTab', () => {
   it('should show the tests with the results of their last run', async () => {
     // Arrange
     mockTestsApi();

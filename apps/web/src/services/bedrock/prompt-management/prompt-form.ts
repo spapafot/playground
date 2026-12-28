@@ -151,7 +151,7 @@ function cachingError(values: PromptFormValues, opened: PromptFormValues): strin
   if (values.caching === 'SYSTEM' && !values.system) {
     return isSameCaching && values.system === opened.system
       ? undefined
-      : 'The prompt has no system prompt. Enter one or choose another option.';
+      : 'The prompt has no system instructions. Enter them or choose another option.';
   }
   return undefined;
 }
@@ -284,13 +284,13 @@ export function promptParts(prompt: Prompt): PromptParts {
   };
 }
 
-/** By the name of the variable. A Map, because "constructor" is a valid name too. */
+/** By the name of the variable; one without a value stays in the prompt as it is. A Map, because "constructor" is a valid name too. */
 export type TestValues = ReadonlyMap<string, string>;
 
 function withTestValues(text: string, testValues: TestValues): string {
   return text.replace(
     VARIABLE_PATTERN,
-    (placeholder, name: string) => testValues.get(name) ?? placeholder,
+    (placeholder, name: string) => testValues.get(name) || placeholder,
   );
 }
 

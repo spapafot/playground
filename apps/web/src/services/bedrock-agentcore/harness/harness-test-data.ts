@@ -77,6 +77,7 @@ export function createHarness(overrides: Partial<Harness> = {}): Harness {
     ...harnessSummary(),
     roleArn: SERVICE_ROLES.roles[0]?.arn ?? null,
     model: { provider: 'BEDROCK', modelId: MODEL_ID },
+    inference: { temperature: null, topP: null, maxTokens: null, additionalParams: {} },
     systemPrompt: 'You help.',
     tools: [
       { key: 'agentcore_browser:', type: 'agentcore_browser', name: 'browser', arn: null },

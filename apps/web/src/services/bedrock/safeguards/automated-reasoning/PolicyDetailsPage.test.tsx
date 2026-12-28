@@ -24,7 +24,10 @@ import {
 } from '../safeguards-test-data';
 
 const DETAILS_PATH = `/bedrock/automated-reasoning/${POLICY_ID}`;
+const DETAILS_TAB_PATH = `${DETAILS_PATH}?tab=details`;
+const VERSIONS_TAB_PATH = `${DETAILS_PATH}?tab=versions`;
 const BUILDS_API = `${POLICY_API}/build-workflows`;
+const ANNOTATIONS_API = `${BUILDS_API}/${WORKFLOW_ID}/annotations`;
 const VERSIONS_API = `${POLICY_API}/versions`;
 
 function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
@@ -33,6 +36,7 @@ function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
     [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow()] } },
     [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: { body: { results: buildResults() } },
     [`GET ${POLICY_API}/definition`]: { body: { definition: definition() } },
+    [`GET ${ANNOTATIONS_API}`]: { body: { annotationSet: { hash: 'hash', annotations: [] } } },
     [`GET ${VERSIONS_API}`]: { body: { versions: [policyVersion('1')] } },
     [`${POLICY_API}/tags`]: { body: { tags: {} } },
     [POLICIES_API]: { body: { policies: [policySummary()] } },
@@ -40,27 +44,116 @@ function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
   });
 }
 
+async function openMenuItem(user: UserEvent, menu: string, item: string): Promise<void> {
+  // The handles that resize the "Actions" columns have the same name
+  const [button] = await screen.findAllByRole('button', { name: menu });
+  await user.click(button as HTMLElement);
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 describe('PolicyDetailsPage', () => {
-  it('should show the overview, the builds, the definition and the versions', async () => {
+  it('should show the overview, the rules, the variables and the custom types', async () => {
     // Arrange
-    mockDetailsApi();
+    const annotations = [
+      {
+        type: 'updateFromRulesFeedback',
+        details: { feedback: 'Wrong', ruleIds: ['A00000000001'] },
+      },
+    ];
+    mockDetailsApi({
+      [`GET ${ANNOTATIONS_API}`]: { body: { annotationSet: { hash: 'hash', annotations } } },
+    });
 
     // Act
     renderApp(DETAILS_PATH);
 
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-policy' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Policy overview' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: WORKFLOW_ID })).toHaveAttribute(
-      'href',
-      `${DETAILS_PATH}/builds/${WORKFLOW_ID}`,
-    );
-    expect(screen.getByRole('cell', { name: 'leave-policy.txt' })).toBeInTheDocument();
-    expect(screen.getByText('Completed')).toBeInTheDocument();
-    expect(await screen.findByRole('rowheader', { name: 'EmploymentType' })).toBeInTheDocument();
+    expect(await screen.findByText('Active Build')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Policy Overview' })).toBeInTheDocument();
+    expect(screen.getByText('Ingest content')).toBeInTheDocument();
+    const rule = (await screen.findByRole('rowheader', { name: 'A00000000001' })).closest('tr');
+    expect(within(rule as HTMLElement).getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'monthlyAccrual' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Integer' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'EmploymentType' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'FULL_TIME, PART_TIME' })).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: 'A00000000001' })).toBeInTheDocument();
+    expect(await screen.findByText('Unused: FULL_TIME')).toBeInTheDocument();
+  });
+
+  it('should show the builds in the details and the versions in their tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailsApi();
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Details' }));
+    const build = await screen.findByRole('link', { name: WORKFLOW_ID });
+    const document = screen.getByRole('cell', { name: 'leave-policy.txt' });
+    await user.click(screen.getByRole('tab', { name: 'Saved Versions' }));
+
+    // Assert
+    expect(build).toHaveAttribute('href', `${DETAILS_PATH}/builds/${WORKFLOW_ID}`);
+    expect(document).not.toBeInTheDocument();
     expect(await screen.findByRole('rowheader', { name: 'Version 1' })).toBeInTheDocument();
+  });
+
+  it('should offer the document of the build as the source content', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const sourceDocuments = [{ assetId: 'asset-1', name: 'leave-policy.txt' }];
+    mockDetailsApi({
+      [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: {
+        body: { results: buildResults({ sourceDocuments }) },
+      },
+    });
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Source content' }));
+
+    // Assert
+    expect(
+      await screen.findByRole('button', { name: 'Download leave-policy.txt' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('grid', { name: 'Rules' })).not.toBeInTheDocument();
+  });
+
+  it('should lead from the old address of the tests to their tab', async () => {
+    // Arrange
+    mockDetailsApi({
+      [`GET ${POLICY_API}/tests?buildWorkflowId=${WORKFLOW_ID}`]: {
+        body: { buildWorkflowId: WORKFLOW_ID, tests: [] },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAILS_PATH}/tests`);
+
+    // Assert
+    expect(await screen.findByText('No tests')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Tests' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('should add an annotation to the latest build from the "Refine policy" menu', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi({ [`POST ${ANNOTATIONS_API}`]: { status: 204 } });
+    renderApp(DETAILS_PATH);
+    await screen.findByText('Active Build');
+
+    // Act
+    await openMenuItem(user, 'Refine policy', 'Add annotation');
+    const dialog = await screen.findByRole('dialog', { name: 'Add annotation' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Rule' }), 'Interns get 1 day.');
+    await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'POST', ANNOTATIONS_API)).toEqual([
+      { type: 'addRuleFromNaturalLanguage', naturalLanguage: 'Interns get 1 day.' },
+    ]);
   });
 
   it('should not ask for a build when the last one has the stored definition', async () => {
@@ -94,10 +187,10 @@ describe('PolicyDetailsPage', () => {
     const fetchMock = mockDetailsApi({
       [`POST ${VERSIONS_API}`]: { status: 201, body: { version: policyVersion('2') } },
     });
-    renderApp(DETAILS_PATH);
+    renderApp(VERSIONS_TAB_PATH);
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Create version' }));
+    await user.click(await screen.findByRole('button', { name: 'Save as new version' }));
 
     // Assert
     expect(await screen.findByText('Version 2 of lc-policy created.')).toBeInTheDocument();
@@ -112,7 +205,7 @@ describe('PolicyDetailsPage', () => {
     const fetchMock = mockDetailsApi({
       [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: buildWorkflow() } },
     });
-    renderApp(DETAILS_PATH);
+    renderApp(DETAILS_TAB_PATH);
     await user.click(await screen.findByRole('button', { name: 'Start build' }));
     const dialog = await screen.findByRole('dialog', { name: 'Start build' });
     await user.click(within(dialog).getByRole('radio', { name: /^Text/ }));
@@ -143,7 +236,7 @@ describe('PolicyDetailsPage', () => {
     };
 
     async function openEditor(user: UserEvent): Promise<HTMLElement> {
-      await user.click(await screen.findByRole('button', { name: 'Edit definition' }));
+      await openMenuItem(user, 'Actions', 'Edit definition');
       const dialog = await screen.findByRole('dialog', { name: 'Edit definition' });
       return within(dialog).findByRole('textbox', { name: 'Policy definition' });
     }
@@ -294,7 +387,7 @@ describe('PolicyDetailsPage', () => {
     mockDetailsApi({
       [`POST ${BUILDS_API}`]: { status: 409, body: errorBody('TooManyBuilds', message) },
     });
-    renderApp(DETAILS_PATH);
+    renderApp(DETAILS_TAB_PATH);
     await user.click(await screen.findByRole('button', { name: 'Start build' }));
     const dialog = await screen.findByRole('dialog', { name: 'Start build' });
     await user.click(within(dialog).getByRole('radio', { name: /^Text/ }));
@@ -318,7 +411,7 @@ describe('PolicyDetailsPage', () => {
       [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow({ status: 'BUILDING' })] } },
       [`POST ${cancelApi}`]: { status: 204 },
     });
-    renderApp(DETAILS_PATH);
+    renderApp(DETAILS_TAB_PATH);
     await user.click(await screen.findByRole('radio', { name: `Select build ${WORKFLOW_ID}` }));
 
     // Act
@@ -341,7 +434,7 @@ describe('PolicyDetailsPage', () => {
         return { status: 204 };
       },
     });
-    renderApp(DETAILS_PATH);
+    renderApp(DETAILS_TAB_PATH);
     const deleteButton = await screen.findByRole('button', { name: 'Delete build' });
     await user.click(await screen.findByRole('radio', { name: 'Select build running' }));
     expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
@@ -370,15 +463,16 @@ describe('PolicyDetailsPage', () => {
     const fetchMock = mockDetailsApi({
       [`GET ${BUILDS_API}`]: () => ({ body: { buildWorkflows: builds } }),
     });
-    renderApp(DETAILS_PATH);
-    await screen.findByText('Testing');
+    renderApp(DETAILS_TAB_PATH);
+    const table = await screen.findByRole('table', { name: 'Build workflows' });
+    await within(table).findByText('Testing');
     const readsBefore = getRequestBodies(fetchMock, 'GET', POLICY_API).length;
 
     // Act
     builds = [newer, buildWorkflow()];
 
     // Assert
-    await screen.findByText('Completed', {}, { timeout: 4000 });
+    await within(table).findByText('Completed', {}, { timeout: 4000 });
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'GET', POLICY_API)).toHaveLength(readsBefore + 1),
     );

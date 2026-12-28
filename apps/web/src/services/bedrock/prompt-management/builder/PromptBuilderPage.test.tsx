@@ -16,6 +16,7 @@ import {
   NO_TOOLS,
   prompt,
   PROMPT_API,
+  PROMPTS_API,
   textTemplate,
   WEATHER_TOOL,
 } from '../prompt-test-data';
@@ -61,7 +62,7 @@ function withText(text: string): Prompt {
 }
 
 async function typeMessage(text: string): Promise<void> {
-  fireEvent.change(await screen.findByRole('textbox', { name: 'User message 1' }), {
+  fireEvent.change(await screen.findByRole('textbox', { name: 'User message' }), {
     target: { value: text },
   });
 }
@@ -152,7 +153,7 @@ describe('PromptBuilderPage', () => {
     await typeMessage('Mine');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
     const stored = await screen.findByLabelText('Stored messages');
-    const typedText = screen.getByRole('textbox', { name: 'User message 1' });
+    const typedText = screen.getByRole('textbox', { name: 'User message' });
     expect(stored).toHaveTextContent('User: Changed elsewhere');
     expect(typedText).toHaveValue('Mine');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -248,6 +249,8 @@ describe('PromptBuilderPage', () => {
     };
 
     async function openToolsDialog(user: UserEvent): Promise<HTMLElement> {
+      const section = await screen.findByRole('button', { name: 'Tools' });
+      if (section.getAttribute('aria-expanded') === 'false') await user.click(section);
       await user.click(await screen.findByRole('button', { name: 'Configure tools' }));
       return screen.findByRole('dialog', { name: 'Configure tools' });
     }
@@ -315,14 +318,15 @@ describe('PromptBuilderPage', () => {
       renderApp(BUILDER_PATH);
 
       // Act
+      await user.click(await screen.findByRole('button', { name: 'Caching' }));
       await choose(
         user,
-        await screen.findByRole('button', { name: /Prompt caching/ }),
+        screen.getByRole('button', { name: /Prompt caching/ }),
         /^Tools, system instructions(?!, and)/,
       );
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
-      const message = screen.getByText(/The prompt has no system prompt/);
-      await user.type(screen.getByRole('textbox', { name: /^System prompt/ }), 'Be brief');
+      const message = screen.getByText(/The prompt has no system instructions/);
+      await user.type(screen.getByRole('textbox', { name: 'System instructions' }), 'Be brief');
       expect(message).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
@@ -453,7 +457,7 @@ describe('PromptBuilderPage', () => {
 
     // Assert
     expect(await screen.findByText('The model is unknown.')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'User message 1' })).toHaveValue('Mine');
+    expect(screen.getByRole('textbox', { name: 'User message' })).toHaveValue('Mine');
   });
 
   it('should run the prompt with the test values and show the reply', async () => {
@@ -465,10 +469,7 @@ describe('PromptBuilderPage', () => {
     renderApp(BUILDER_PATH);
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Run' }));
-    const missingValue = screen.getByText('Enter a test value.');
-    expect(missingValue).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'topic' }), 'cats');
+    await user.type(await screen.findByRole('textbox', { name: 'Value of topic' }), 'cats');
     await user.click(screen.getByRole('button', { name: 'Run' }));
 
     // Assert
@@ -482,33 +483,102 @@ describe('PromptBuilderPage', () => {
     ]);
   });
 
-  it('should ask for the test value of a variable that is named like a part of JavaScript', async () => {
+  it('should leave a variable without a test value in the prompt as it is', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockPrompt(withText('Use {{constructor}}'));
+    const fetchMock = mockPrompt(withText('Use {{constructor}} for {{topic}}'), {
+      [`POST ${CONVERSE_API}`]: { body: { reply: REPLY } },
+    });
     renderApp(BUILDER_PATH);
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Run' }));
+    const topic = await screen.findByRole('textbox', { name: 'Value of topic' });
+    await user.type(topic, 'a');
+    await user.clear(topic);
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await screen.findByLabelText('Model response');
 
     // Assert
-    expect(screen.getByRole('textbox', { name: 'constructor' })).toHaveValue('');
-    expect(screen.getByText('Enter a test value.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toEqual([]);
+    expect(screen.getByRole('textbox', { name: 'Value of constructor' })).toHaveValue('');
+    expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toMatchObject([
+      { messages: [{ role: 'user', text: 'Use {{constructor}} for {{topic}}' }] },
+    ]);
   });
 
-  it('should ask for a model before a run', async () => {
-    // Arrange
-    const user = userEvent.setup();
+  it('should offer inference parameters and a run only once a model is selected', async () => {
+    // Act
     mockPrompt(emptyPrompt());
     renderApp(BUILDER_PATH);
 
+    // Assert
+    expect(await screen.findByText('Select a resource to test')).toBeInTheDocument();
+    expect(
+      screen.getByText('Select model above to view inference configurations'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: 'Temperature' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+  });
+
+  it('should clear the test window, close it and open it again with Test', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPrompt(prompt(), { [`POST ${CONVERSE_API}`]: { body: { reply: REPLY } } });
+    renderApp(BUILDER_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Run' }));
+    const reply = await screen.findByLabelText('Model response');
+    expect(screen.getByRole('button', { name: 'Test' })).toHaveAttribute('aria-disabled', 'true');
+
     // Act
-    await typeMessage('Hello');
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Clear the test window' }));
+    expect(reply).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close panel', hidden: true }));
+    await user.click(screen.getByRole('button', { name: 'Test' }));
 
     // Assert
-    expect(screen.getByText('Select a model before you run the prompt.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Test' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('should keep the test window closed after a save when the user closed it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPrompt(prompt(), { [SAVE]: { body: { prompt: withText('Mine') } } });
+    renderApp(BUILDER_PATH);
+    await typeMessage('Mine');
+    await user.click(screen.getByRole('button', { name: 'Close panel', hidden: true }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft of lc-prompt saved.');
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Test' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+
+  it('should delete the prompt and go back to the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt(), {
+      [`DELETE ${PROMPT_API}`]: { status: 204 },
+      [`GET ${PROMPTS_API}`]: { body: { prompts: [] } },
+    });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete prompt?' }));
+    await user.type(dialog.getByRole('textbox'), 'confirm');
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Prompt lc-prompt deleted.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Prompt Management' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      PROMPT_API,
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 
   it('should add an assistant message after a user message and remove it again', async () => {
@@ -536,7 +606,7 @@ describe('PromptBuilderPage', () => {
     renderApp(BUILDER_PATH);
 
     // Assert
-    expect(await screen.findByRole('textbox', { name: 'User message 1' })).toHaveAttribute(
+    expect(await screen.findByRole('textbox', { name: 'User message' })).toHaveAttribute(
       'readonly',
     );
     expect(

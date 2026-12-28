@@ -1,29 +1,44 @@
 # Amazon Bedrock AgentCore: harnesses and Playground
 
-The shared chrome, the side navigation and the routes are in `agentcore.md`. A harness is an agent that AgentCore runs from a model, a prompt and tools. Labels are verbatim from the console for the Playground's welcome; every other screen is built without a capture, from console conventions and the SDK's inputs.
+The shared chrome, the side navigation and the routes are in `agentcore.md`. A harness is an agent that AgentCore runs from a model, a prompt and tools. Labels are verbatim from the console for the Playground; every other screen is built without a capture, from console conventions and the SDK's inputs.
 
 ## Captures used
 
 A saved console page of 2026-11-20: `03-playground.html`, the Playground of an account without harnesses. The card "Use a managed harness" of the Agents page is in `agentcore-runtime.md`.
 
+Saved console pages of 2026-12-28: the Playground with a harness chosen, "Configs" with all its sections, and the open menu "New session". They show no prompt, no answer and no tool request.
+
 ## Playground
 
-Route `/bedrock-agentcore/harnesses/playground`, the console's path. Document title `Playground | Amazon Bedrock AgentCore | us-east-1`.
+Route `/bedrock-agentcore/harnesses/playground`, the console's path. Document title `Playground | Amazon Bedrock AgentCore | us-east-1`. Breadcrumbs "Agents" > "Playground".
 
 Captured, centred in one container without a page title:
 
 - "Welcome to Playground" (h2), "Create a new Harness or select an existing Harness to test", "Create new Harness" (primary), "Or", then a select "Select a Harness" beside "Test Harness" (disabled until a harness is selected).
 
-### Chat (built without a capture)
+### Chat
 
-`?harness=<harness id>`. One container per session:
+`?harness=<harness id>`. The console has no page title here. One frame that fills the window; the labels are captured where nothing else is said.
 
-- Header `<harness name>`, "Model: <model>. Session: <session id>"; links "View harness" and "Test another Harness"; "End session" (enabled after the first answer), which starts a new session. Flash "Session <id> ended."
-- Alert: "The emulator runs no language model. It answers with a text of its own, and it fills the input of a tool with example values. A session stays open until you end it or it times out, also when you leave this page."
+- **Top row:** select "Harness" (another choice opens that harness), "Session ID" ("Enter session ID"), menu "New session", and a menu with "Hide configs" or "Show configs" and "View harness" (its entries are built without a capture).
+  - The session ID is empty until the first prompt gives it a new one. An ID that is entered goes on with that session, and the chat shows only what is said from then on. "Use 33 to 100 characters."
+  - "Keep current session active and create new session" ("The prior session will automatically stop based on the lifecycle configuration you have set. Additional usage costs will apply."), "Stop current session and create new session" ("The prior session will stop now (but can be re-activated if re-invoked). No further usage costs will be incurred."), which is disabled until the harness has answered. Flash "Session <id> stopped." A session that is gone already counts as stopped.
+- **Left:** the icon button "Copy chat" and the readings "Input", "Output", "Total" and "Latency" of the last answer, "---" before the first one.
+- **Prompt:** "Write a prompt (Enter = send, Shift+Enter = new line, Arrow Up/Down = history, Esc = clear)". The arrows go through the prompts that were sent from this page while the field is empty or shows one of them; in a typed text they move the caret.
+- **"Configs"** on the right, with a close button. It starts with the settings of the harness, "Model & system prompt" open and the other sections closed. A change counts for the next prompts of this chat and is not saved in the harness. A wrong value opens all sections, is shown at its field, and nothing is sent.
+  - "Model & system prompt": "Model" (Info), a card with the name and the ID and the button "Change model", which opens Bedrock's "Select model"; "System prompt".
+  - "Tools": the tools with a remove button, and "Add tool". What it offers is built without a capture: browsers, the code interpreter and your gateways.
+  - "Skills": "Add skill", with the fields of the harness form (built without a capture).
+  - "Parameters": "Inference parameters" with "Temperature" ("Available range: 0.0-2.0"), "Top P" ("Available range: 0.0-1.0") and "Max. tokens" ("Min. input: 1"); "Additional parameters" with "Add parameter" (a name and a value, which is JSON or text; built without a capture). They are disabled while the harness has a model of another provider.
+  - "Invocation limits": "Max iterations" ("Maximum number of iterations the Harness can perform"), "Timeout duration" ("Maximum time allowed for the Harness to complete an invocation", "Maximum: 86400 seconds"), "Max tokens" ("Maximum number of output tokens per invocation", "E.g. 16,384").
+
+The messages and answers are built without a capture:
+
+- An empty chat shows what the emulator does: it runs no language model, and of the settings only the model, the tools and the numbers of tokens change its answers.
 - The messages ("You") and answers (`<harness name>`), with "<n> input tokens, <n> output tokens" under each answer.
-- A tool request shows "The harness asks for the tool <name>." with its input. The message field then gives way to "Result of <tool>" ("The emulator runs no tool for a harness. Enter what the tool returns.") and "Send result".
+- A tool request shows "The harness asks for the tool <name>." with its input. The prompt field then gives way to "Result of <tool>" ("The emulator runs no tool for a harness. Enter what the tool returns.") and "Send result".
 - What a Lambda hook decided shows between the parts of an answer: "Hook <name> (<event>): allowed" or "Hook <name> (<event>): denied - <reason>". A tool request that a hook denied asks for no result, as the harness goes on by itself.
-- Message field "Enter a message" with "Send message". Only the new message is sent, as the service keeps the conversation of a session. A failure shows under "The harness did not answer", and the message stays in the field. After each answer the keyboard focus is in the field for the next message.
+- Only the new message is sent, as the service keeps the conversation of a session. A failure shows under "The harness did not answer", and the prompt stays in the field. After each answer the keyboard focus is in the field for the next prompt.
 
 ## Harnesses table
 
@@ -58,16 +73,20 @@ Route `/bedrock-agentcore/harnesses/<harness id>`. Actions "Delete", "Edit", "Te
 
 ## Left out
 
-| Item                                                                                                      | Reason                                                                                     |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Endpoints of a harness                                                                                    | `ListHarnessEndpoints` is a stub (501).                                                    |
-| Tags                                                                                                      | The emulator refuses tags on a harness: "tagging is not supported for this resource type". |
-| Older versions                                                                                            | They can be read, but a harness always runs its latest version without endpoints.          |
-| Environment variables, session times, file systems, authorizer, truncation, allowed tools, model settings | No fields; an update keeps what is stored.                                                 |
-| Adding inline functions and remote MCP servers                                                            | No fields; those that a harness has are listed, kept, and can be removed.                  |
-| Skills from a Git repository, a path or AWS                                                               | The emulator keeps them but never reads them.                                              |
-| Hooks that call an SNS topic or an event bus                                                              | The emulator keeps them but sends nothing.                                                 |
-| Hooks after a tool call                                                                                   | The emulator keeps them but never runs them.                                               |
+| Item                                                                                                      | Reason                                                                                                 |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Playground: "Endpoint"                                                                                    | `ListHarnessEndpoints` is a stub (501), so there is nothing to choose.                                 |
+| Playground: "Session shell"                                                                               | A harness runs from a container image, and the emulator starts no container: each command answers 424. |
+| Playground: "Model/API source"                                                                            | Only models of Amazon Bedrock answer (424 for the others).                                             |
+| Playground: "View observability"                                                                          | Playground has no AgentCore observability pages.                                                       |
+| Endpoints of a harness                                                                                    | `ListHarnessEndpoints` is a stub (501).                                                                |
+| Tags                                                                                                      | The emulator refuses tags on a harness: "tagging is not supported for this resource type".             |
+| Older versions                                                                                            | They can be read, but a harness always runs its latest version without endpoints.                      |
+| Environment variables, session times, file systems, authorizer, truncation, allowed tools, model settings | No fields; an update keeps what is stored.                                                             |
+| Adding inline functions and remote MCP servers                                                            | No fields; those that a harness has are listed, kept, and can be removed.                              |
+| Skills from a Git repository, a path or AWS                                                               | The emulator keeps them but never reads them.                                                          |
+| Hooks that call an SNS topic or an event bus                                                              | The emulator keeps them but sends nothing.                                                             |
+| Hooks after a tool call                                                                                   | The emulator keeps them but never runs them.                                                           |
 
 ## Emulator behaviour
 
@@ -80,4 +99,5 @@ Route `/bedrock-agentcore/harnesses/<harness id>`. Actions "Delete", "Edit", "Te
 - **Skills** in Amazon S3 are read into the prompt of an invocation, before the first hook runs. The service role needs `s3:ListBucket` on the bucket (since release 1.0.1407) and `s3:GetObject` on every object under the URI; without one of them each invocation fails, and the message names the permission and the resource. The emulator fills in no `s3:prefix`, so a listing that a policy allows for the folder only is refused. Skills from a Git repository, a path or AWS are kept and never read, and so is one whose bucket does not exist. A folder may have any character: IAM refuses those above U+00FF in the text of a policy, so Playground writes them as `\u` escapes.
 - **Hooks:** Lambda functions run, also without `lambda:InvokeFunction` in the service role. A denied invocation has no text and ends with the stop reason `hook_stopped`; a denied tool call goes on without the tool. A function that fails or does not exist counts as its "Without a decision" setting. Nothing is sent to SNS topics and event buses, a hook after a tool call (`afterToolCall`) never runs, and nothing reports either.
 - **Network:** a subnet or a security group that does not exist is accepted. An update that sends only the network sets the session times back to their defaults and drops the file systems, so Playground sends the stored ones along.
+- **Settings of one invocation:** the model with its parameters, the system prompt, the tools, the skills and the limits of `InvokeHarness` take the place of those of the harness, each as a whole; an empty list takes them away. The maximum number of tokens cuts the answer (stop reason `max_tokens`), of the model as well as of the invocation. The temperature (up to 2), top P, additional parameters, iterations and timeout are accepted and change nothing. An unknown model answers like a known one.
 - **Sessions** end with `StopRuntimeSession` on the runtime that the service keeps for the harness; that runtime is not in the list of agent runtimes.

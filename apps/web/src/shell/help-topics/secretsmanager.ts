@@ -49,6 +49,10 @@ export const help: ServiceHelp = {
       types of secrets, a Lambda function changes the value both in the secret and in the database
       or service.
     `,
+    'Rotation configuration': `
+      Whether Secrets Manager rotates the secret by itself, when it does so and with which Lambda
+      function. Choose Edit rotation to turn it on or to change the schedule.
+    `,
     'Rotation schedule': `
       Set how often the secret is rotated, as a simple interval or as a schedule expression. The
       window is the time in which the rotation may start.

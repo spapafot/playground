@@ -10,6 +10,7 @@ const UNLIMITED_JWT = {
   allowedClients: [],
   allowedScopes: [],
   customClaims: [],
+  allowedGateways: [],
   advertisedScopeMapping: {},
 };
 const firstOpened = gatewayFormValues(gateway());

@@ -4,6 +4,7 @@ import type {
   CreateDataSourceInput,
   DataSource,
   IngestionJob,
+  KnowledgeBase,
   KnowledgeBaseDocument,
 } from './knowledge-bases-types';
 import type { StatusDisplay } from '../bedrock-format';
@@ -73,6 +74,11 @@ const DOCUMENT_STATUSES: Record<string, StatusDisplay> = {
   DELETE_IN_PROGRESS: { label: 'Deleting', type: 'in-progress' },
 };
 const DELETING_DOCUMENT_STATUSES = new Set(['DELETING', 'DELETE_IN_PROGRESS']);
+const SEARCHABLE_DOCUMENT_STATUSES = new Set([
+  'INDEXED',
+  'PARTIALLY_INDEXED',
+  'METADATA_PARTIALLY_INDEXED',
+]);
 const TRANSITIONAL_DOCUMENT_STATUSES = new Set([
   'PENDING',
   'STARTING',
@@ -246,4 +252,14 @@ export function defaultDataSourceName(
 
 export function countOrEmpty(count: number | null | undefined): string {
   return count === null || count === undefined ? EMPTY_VALUE : String(count);
+}
+
+/** Whether a search can find the document. */
+export function isDocumentIndexed({ status }: Pick<KnowledgeBaseDocument, 'status'>): boolean {
+  return SEARCHABLE_DOCUMENT_STATUSES.has(status);
+}
+
+export function formatEmbeddingModel(knowledgeBase: KnowledgeBase): string {
+  if (knowledgeBase.embeddingModelArn) return knowledgeBase.embeddingModelArn;
+  return knowledgeBase.embeddingModelType === 'MANAGED' ? 'Managed' : EMPTY_VALUE;
 }

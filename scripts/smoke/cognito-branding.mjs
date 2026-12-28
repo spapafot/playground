@@ -1,5 +1,6 @@
 // Browser smoke test for the branding of a Cognito user pool: a custom domain, the logo of the
-// classic hosted UI, and the branding editor of a style (settings, preview, images, reset). Needs
+// classic hosted UI, and the branding editor of a style (settings menu, settings, preview, images,
+// reset). Needs
 // the API, the web dev server and the emulator running. Everything it creates is deleted at the
 // end.
 // Usage: node scripts/smoke/cognito-branding.mjs [screenshot directory]
@@ -103,12 +104,42 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
   await expectText('No logo.');
 
-  log('Branding editor: images');
+  log('Branding editor: settings menu');
+  const settings = (title) => page.getByRole('region', { name: `Settings: ${title}` });
+  const openMenu = async (item) => {
+    await page.getByRole('button', { name: 'View all settings' }).click();
+    await dialog.getByRole('link', { name: item, exact: true }).click();
+  };
+  const openCard = async (menu, card) => {
+    await openMenu(menu);
+    await dialog.getByText(card, { exact: true }).click();
+    await settings(card).waitFor();
+  };
+  const changeView = async (item) => {
+    await page.getByRole('button', { name: 'Change view' }).click();
+    await page.getByRole('menuitemcheckbox', { name: item }).click();
+  };
   await openPage(`${branding}/managed-login`);
   await page.getByRole('link', { name: ids.style }).click();
-  await heading('Branding editor');
+  await heading(`Edit style: ${ids.style}`);
+  await expectText(`Applied to: `);
+  await settings('Quick setup').waitFor();
   await screenshot('branding-editor');
-  await page.getByRole('tab', { name: 'Images' }).click();
+  await openMenu('Foundation');
+  await screenshot('settings-menu-foundation');
+  await dialog.getByRole('link', { name: 'Components' }).click();
+  await dialog.getByText('Text for fields').waitFor();
+  await screenshot('settings-menu-components');
+  await dialog.getByRole('button', { name: 'Close settings menu' }).click();
+  await openCard('Foundation', 'General styles');
+  await screenshot('general-styles');
+  await openCard('Components', 'Buttons');
+  await expectNoSidewaysScroll(settings('Buttons').locator('.pane__body'));
+  await screenshot('buttons');
+
+  log('Branding editor: images');
+  await openMenu('Images');
+  await settings('Images').waitFor();
   await screenshot('branding-editor-images');
   await page.getByRole('button', { name: 'Upload image' }).click();
   await dialog
@@ -118,35 +149,43 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
   await expectText('Form logo uploaded.');
   await expectText('Uploaded (SVG)');
-  await expectNoSidewaysScroll(page.getByRole('tablist'));
+  await expectNoSidewaysScroll(settings('Images').locator('.pane__body'));
   await expectNoSidewaysScroll(page.getByRole('table', { name: 'Images' }).locator('..'));
 
   log('Branding editor: settings and preview');
-  await page.getByRole('tab', { name: 'JSON' }).click();
+  await openMenu('JSON');
   await page
     .getByLabel('Style settings as JSON')
     .getByText(/"spacingDensity": "REGULAR"/)
     .waitFor();
   await screenshot('branding-editor-json');
-  await page.getByRole('tab', { name: 'Quick setup' }).click();
-  await page.getByRole('textbox', { name: 'Primary branding color', exact: true }).fill('#7d2105');
-  await page.getByRole('spinbutton', { name: 'Border radius (px)' }).fill('20');
-  await page.getByText('Form logo', { exact: true }).click();
+  await openMenu('Quick setup');
+  const quickSetup = settings('Quick setup');
+  await quickSetup.getByRole('radio', { name: 'Compact' }).check();
+  await quickSetup.getByRole('spinbutton', { name: 'Border radius' }).fill('16');
+  await quickSetup.getByRole('radio', { name: 'End' }).check();
+  await quickSetup.getByRole('radio', { name: 'Outside of the form' }).check();
+  await quickSetup
+    .getByRole('textbox', { name: 'Primary branding color', exact: true })
+    .fill('7D2105');
+  await quickSetup.getByRole('checkbox', { name: 'Include header' }).check();
   await screenshot('quick-setup');
-  await page.getByRole('button', { name: 'Page elements' }).click();
+  await changeView('Page elements');
   await screenshot('page-elements');
-  await page.getByRole('button', { name: 'Dark mode' }).click();
-  await page.getByRole('button', { name: 'Sign-in page' }).click();
-  await page.getByRole('tab', { name: 'Components' }).click();
-  await chooseOption(/Component/, 'Global header');
-  await page.getByText('Show header', { exact: true }).click();
-  await screenshot('components-dark');
+  await changeView('Dark mode');
+  await changeView('Sign-in page');
+  await openCard('Components', 'Global header');
+  await screenshot('global-header-dark');
   await save();
   await expectText(`Style ${ids.style} updated.`);
-  const { settings, assets } = await readStyle();
-  const primary = settings.components.primaryButton.lightMode.defaults.backgroundColor;
+  const { settings: stored, assets } = await readStyle();
+  const primary = stored.components.primaryButton.lightMode.defaults.backgroundColor;
   if (primary !== '7d2105ff') throw new Error(`The primary color is ${primary}.`);
-  if (settings.categories.global.pageHeader.enabled !== true) throw new Error('No header.');
+  const { global, form } = stored.categories;
+  if (!global.pageHeader.enabled) throw new Error('No header.');
+  if (global.spacingDensity !== 'COMPACT') throw new Error(`Spacing ${global.spacingDensity}.`);
+  if (form.location.horizontal !== 'END') throw new Error('The form is not at the end.');
+  if (stored.components.form.logo.formInclusion !== 'OUT') throw new Error('The logo is inside.');
   if (!assets.some((asset) => asset.category === 'FORM_LOGO' && asset.image)) {
     throw new Error('The form logo is gone.');
   }

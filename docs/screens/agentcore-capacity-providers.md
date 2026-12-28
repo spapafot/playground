@@ -32,14 +32,14 @@ Saved console page of 2026-11-20: `18-capacity-providers.html`. Only the list pa
 - **Capacity provider details** (`.../capacity-providers/<id>`): header the name; actions Delete, Edit, Duplicate. "Capacity provider details": Capacity provider ID, ARN (copy), Status, Description, Service role (copy), Created, Last updated. "Infrastructure": the settings of the create form, and a line that names the stored settings that Playground does not show. "Root volume". Tables "Persistent volumes (`<n>`)" with every setting of a volume and "Agent versions (`<n>`)" with links to the agents.
 - **Edit capacity provider**: a dialog with the description, the only setting that the service changes. It can be changed but not removed. After a change made elsewhere the API answers 409; the dialog keeps the typed text and names the description that the next save replaces.
 - **Delete capacity provider**: the typed confirmation with the ID. It names the agents that have to be deleted first.
-- **Agents**: the container "Capacity provider - optional" on the deploy and the update form, with "No capacity provider" first, and "Capacity provider" (link) on the agent details. When the agent was given another one elsewhere, the API answers 409, the form names the new one, and the next save replaces it. A newly chosen capacity provider that was deleted meanwhile is refused; a stored one that is gone blocks no other change.
+- **Agents**: the field "Capacity provider" on "Create runtime" and "Update agent", which the compute type "Instances" shows, and "Capacity provider" (link) on the agent details. When the agent was given another one elsewhere, the API answers 409, the form names the new one, and the next save replaces it. A newly chosen capacity provider that was deleted meanwhile is refused; a stored one that is gone blocks no other change.
 
 ## Left out
 
 | Item                                                                         | Reason                                                                                         |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Instance store volumes, license configurations, propagated tags, CPU options | No fields, and no effect without instances. Named on the details page and copied by Duplicate. |
-| Mounting a volume in an agent                                                | No field; an update of the agent keeps what is stored.                                         |
+| Mounting a volume in an agent                                                | No field; the agent forms list a stored volume and keep it.                                    |
 | Tags                                                                         | The emulator takes tags at the creation but answers 400 when they are read or changed.         |
 
 ## Emulator behaviour
