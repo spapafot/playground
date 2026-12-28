@@ -1,6 +1,7 @@
 import {
   AssociateManagedLoginBrandingCommand,
   CognitoIdentityProviderClient,
+  DisassociateManagedLoginBrandingCommand,
   ListManagedLoginBrandingAssociationsCommand,
   ListManagedLoginBrandingsCommand,
   ListUserPoolClientsCommand,
@@ -8,7 +9,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { assignAppClients, listStyles } from './style-assignments-service.js';
+import { assignAppClients, listStyles, unassignAppClients } from './style-assignments-service.js';
 
 const POOL_ID = 'us-east-1_abc123';
 const CREATED = new Date('2026-11-20T10:00:00.000Z');
@@ -101,19 +102,107 @@ describe('listStyles', () => {
   });
 });
 
+/** The requests that changed an assignment, in order. */
+function assignmentCalls() {
+  return cognitoMock
+    .calls()
+    .map(({ args: [command] }) => command)
+    .filter(
+      (command) =>
+        command instanceof AssociateManagedLoginBrandingCommand ||
+        command instanceof DisassociateManagedLoginBrandingCommand,
+    )
+    .map((command) => {
+      const { ManagedLoginBrandingId, ClientId } = command.input;
+      const action = command instanceof AssociateManagedLoginBrandingCommand ? 'assign' : 'remove';
+      return `${action} ${ClientId} ${ManagedLoginBrandingId}`;
+    });
+}
+
+function mockAssignments(assignments: Record<string, string[]>) {
+  cognitoMock.on(ListManagedLoginBrandingsCommand).resolves({
+    ManagedLoginBrandings: Object.keys(assignments).map((id) => ({ ManagedLoginBrandingId: id })),
+  });
+  for (const [styleId, clientIds] of Object.entries(assignments)) {
+    cognitoMock
+      .on(ListManagedLoginBrandingAssociationsCommand, { ManagedLoginBrandingId: styleId })
+      .resolves({ ManagedLoginBrandingAssociations: clientIds.map(associationOf) });
+  }
+  cognitoMock.on(AssociateManagedLoginBrandingCommand).resolves({});
+  cognitoMock.on(DisassociateManagedLoginBrandingCommand).resolves({});
+}
+
 describe('assignAppClients', () => {
-  it('should assign each app client', async () => {
-    cognitoMock.on(AssociateManagedLoginBrandingCommand).resolves({});
+  it('should assign each app client that has another style or none', async () => {
+    mockAssignments({ 'style-1': ['mobile'], 'style-2': ['web'] });
 
-    await assignAppClients(client, POOL_ID, 'style-1', ['web', 'spa']);
+    await assignAppClients(client, POOL_ID, 'style-1', ['web', 'mobile', 'spa']);
 
-    expect(
-      cognitoMock
-        .commandCalls(AssociateManagedLoginBrandingCommand)
-        .map((call) => call.args[0].input),
-    ).toEqual([
-      { UserPoolId: POOL_ID, ManagedLoginBrandingId: 'style-1', ClientId: 'web' },
-      { UserPoolId: POOL_ID, ManagedLoginBrandingId: 'style-1', ClientId: 'spa' },
+    expect(assignmentCalls()).toEqual(['assign web style-1', 'assign spa style-1']);
+  });
+
+  it('should give app clients their former style back when a later one is refused', async () => {
+    // Arrange
+    mockAssignments({ 'style-1': [], 'style-2': ['web'] });
+    cognitoMock
+      .on(AssociateManagedLoginBrandingCommand, { ClientId: 'gone' })
+      .rejects(new Error('No such client.'));
+
+    // Act
+    const assigned = assignAppClients(client, POOL_ID, 'style-1', ['web', 'spa', 'gone']);
+
+    // Assert
+    await expect(assigned).rejects.toThrow(/^No such client\.$/);
+    expect(assignmentCalls()).toEqual([
+      'assign web style-1',
+      'assign spa style-1',
+      'assign gone style-1',
+      'remove spa style-1',
+      'assign web style-2',
+    ]);
+  });
+
+  it('should name the app clients that keep the style when the undo fails too', async () => {
+    // Arrange
+    mockAssignments({ 'style-1': [] });
+    cognitoMock
+      .on(AssociateManagedLoginBrandingCommand, { ClientId: 'gone' })
+      .rejects(new Error('No such client.'));
+    cognitoMock.on(DisassociateManagedLoginBrandingCommand).rejects(new Error('Throttled.'));
+
+    // Act
+    const assigned = assignAppClients(client, POOL_ID, 'style-1', ['spa', 'gone']);
+
+    // Assert
+    await expect(assigned).rejects.toThrow(/^No such client\. App client spa was assigned\. Check/);
+  });
+});
+
+describe('unassignAppClients', () => {
+  it('should remove only app clients that still have the style', async () => {
+    mockAssignments({ 'style-1': ['web', 'spa'] });
+
+    await unassignAppClients(client, POOL_ID, 'style-1', ['web', 'moved']);
+
+    expect(assignmentCalls()).toEqual(['remove web style-1']);
+  });
+
+  it('should assign removed app clients again when a later one is refused', async () => {
+    // Arrange
+    mockAssignments({ 'style-1': ['web', 'spa'] });
+    cognitoMock
+      .on(DisassociateManagedLoginBrandingCommand, { ClientId: 'spa' })
+      .rejects(new Error('Throttled.'));
+
+    // Act
+    const removed = unassignAppClients(client, POOL_ID, 'style-1', ['web', 'spa']);
+
+    // Assert
+    await expect(removed).rejects.toThrow(/^Throttled\.$/);
+    expect(assignmentCalls()).toEqual([
+      'remove web style-1',
+      'remove spa style-1',
+      'assign web style-1',
     ]);
   });
 });

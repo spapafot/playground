@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { CognitoContext } from '../cognito-context.js';
 import { appClientIdSchema, poolParamSchema } from '../cognito-params.js';
-import { assignAppClients, unassignAppClient } from './style-assignments-service.js';
+import { assignAppClients, unassignAppClients } from './style-assignments-service.js';
 import {
   deleteStyleAsset,
   getStyle,
@@ -45,7 +45,6 @@ const ASSET_CATEGORIES = [
 const styleParamSchema = poolParamSchema.extend({
   styleId: z.string().regex(UUID_PATTERN, 'Expected a style ID'),
 });
-const styleClientParamSchema = styleParamSchema.extend({ clientId: appClientIdSchema });
 const assetParamSchema = styleParamSchema.extend({
   category: z.enum(ASSET_CATEGORIES),
   colorMode: z.enum(['LIGHT', 'DARK', 'DYNAMIC']),
@@ -69,7 +68,7 @@ const nameSchema = z.object({
     .regex(STYLE_NAME_PATTERN, 'Use letters, numbers, spaces and + = , . @ - _'),
 });
 
-const assignSchema = z.object({ clientIds: z.array(appClientIdSchema).min(1) });
+const clientIdsSchema = z.object({ clientIds: z.array(appClientIdSchema).min(1) });
 
 const assetSchema = z.object({
   extension: z.enum(['ICO', 'JPEG', 'PNG', 'SVG', 'WEBP']),
@@ -81,6 +80,7 @@ export function createStyleEditorRoutes(context: CognitoContext): Hono {
   const stylePath = '/user-pools/:poolId/managed-login/styles/:styleId';
   const assetPath = `${stylePath}/assets/:category/:colorMode`;
   const styleParams = validate('param', styleParamSchema);
+  const clientIdsBody = validate('json', clientIdsSchema);
   const assetParams = validate('param', assetParamSchema);
   const assetQuery = validate('query', assetQuerySchema);
   return new Hono()
@@ -104,20 +104,16 @@ export function createStyleEditorRoutes(context: CognitoContext): Hono {
       await renameStyle(context.cognito(), poolId, styleId, c.req.valid('json').name);
       return c.body(null, 204);
     })
-    .post(`${stylePath}/app-clients`, styleParams, validate('json', assignSchema), async (c) => {
+    .post(`${stylePath}/app-clients`, styleParams, clientIdsBody, async (c) => {
       const { poolId, styleId } = c.req.valid('param');
       await assignAppClients(context.cognito(), poolId, styleId, c.req.valid('json').clientIds);
       return c.body(null, 204);
     })
-    .delete(
-      `${stylePath}/app-clients/:clientId`,
-      validate('param', styleClientParamSchema),
-      async (c) => {
-        const { poolId, styleId, clientId } = c.req.valid('param');
-        await unassignAppClient(context.cognito(), poolId, styleId, clientId);
-        return c.body(null, 204);
-      },
-    )
+    .post(`${stylePath}/app-clients/remove`, styleParams, clientIdsBody, async (c) => {
+      const { poolId, styleId } = c.req.valid('param');
+      await unassignAppClients(context.cognito(), poolId, styleId, c.req.valid('json').clientIds);
+      return c.body(null, 204);
+    })
     .put(assetPath, assetParams, assetQuery, validate('json', assetSchema), async (c) => {
       const { poolId, styleId, category, colorMode } = c.req.valid('param');
       const { extension, image } = c.req.valid('json');

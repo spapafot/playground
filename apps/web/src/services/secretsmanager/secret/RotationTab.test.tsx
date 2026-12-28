@@ -135,6 +135,25 @@ describe('Secret page Rotation tab', () => {
     ]);
   });
 
+  it('should keep the number when the same time unit is chosen again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(secretPageRoutes(rotatingSecret));
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    const dialog = await openEditRotation(user);
+    const timeUnit = within(dialog).getByRole('button', { name: /^Time unit / });
+    const every = within(dialog).getByRole('spinbutton', { name: /^Every N / });
+    const stored = (every as HTMLInputElement).value;
+    expect(stored).not.toBe('');
+
+    // Act
+    await user.click(timeUnit);
+    await user.click(await screen.findByRole('option', { selected: true }));
+
+    // Assert
+    expect(every).toHaveDisplayValue(stored);
+  });
+
   it('should save a schedule in months for the last Friday of every third month', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -338,8 +338,12 @@ describeLive('Cognito applications (live)', () => {
       styles: expect.arrayContaining([
         expect.objectContaining({
           managedLoginBrandingId: styleId,
-          clientId: appClient.clientId,
-          clientName: `${PREFIX}-style`,
+          appClients: [
+            expect.objectContaining({
+              clientId: appClient.clientId,
+              clientName: `${PREFIX}-style`,
+            }),
+          ],
           useCognitoProvidedValues: true,
           creationDate: expect.any(String),
         }),

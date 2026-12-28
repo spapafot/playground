@@ -185,12 +185,12 @@ describe('Assigned app clients', () => {
   it('should remove the selected app clients after a confirmation', async () => {
     // Arrange
     let appClients = [...createStyle().appClients, { ...OTHER_CLIENT, assignedDate: null }];
-    const url = `${STYLE_URL}/app-clients/spaclient`;
+    const url = `${STYLE_URL}/app-clients/remove`;
     const fetchMock = mockStyle(
       {},
       {
         [STYLE_URL]: () => ({ body: { style: createStyleDetail({ appClients }) } }),
-        [`DELETE ${url}`]: () => {
+        [`POST ${url}`]: () => {
           appClients = createStyle().appClients;
           return { status: 204 };
         },
@@ -207,7 +207,7 @@ describe('Assigned app clients', () => {
 
     // Assert
     expect(await screen.findByText('Style removed from spa.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'DELETE', url)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'POST', url)).toEqual([{ clientIds: ['spaclient'] }]);
     await waitFor(() => expect(within(table).queryByText('spaclient')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
   });

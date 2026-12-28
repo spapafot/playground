@@ -165,6 +165,32 @@ describe('StyleEditorPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([]);
   });
 
+  it.each([
+    ['Form container', 'Form container', { components: { form: { borderRadius: 30 } } }],
+    [
+      'Input',
+      'Inputs',
+      { componentClasses: { input: { borderRadius: 30 }, dropDown: { borderRadius: 30 } } },
+    ],
+  ])('should save a radius of %s above the limit of quick setup', async (card, title, settings) => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    await openSection(user, 'Components', card, title);
+
+    // Act
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Border radius' }), {
+      target: { value: '30' },
+    });
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      { settings },
+    ]);
+  });
+
   it('should keep a stored color that the editor does not accept', async () => {
     // Arrange
     const style = createStyleDetail();

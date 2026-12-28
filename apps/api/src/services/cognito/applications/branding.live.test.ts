@@ -257,7 +257,9 @@ describeLive('Cognito branding (live)', () => {
     const listed = (await send('GET', '/managed-login/styles')).body as {
       styles: ManagedLoginStyle[];
     };
-    const unassigned = await send('DELETE', `${stylePath}/app-clients/${ownClient}`);
+    const unassigned = await send('POST', `${stylePath}/app-clients/remove`, {
+      clientIds: [ownClient],
+    });
 
     expect(renamed.status).toBe(204);
     expect(await readStyleAt(stylePath)).toMatchObject({

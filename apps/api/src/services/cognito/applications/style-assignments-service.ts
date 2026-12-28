@@ -8,6 +8,7 @@ import {
   type ManagedLoginBrandingsDescriptionType,
   ResourceNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { listAppClients } from './app-clients-service.js';
 
 export interface AssignedAppClient {
@@ -151,25 +152,24 @@ export async function listStyles(
   return styles.filter((style): style is ManagedLoginStyle => style !== null);
 }
 
-/** An app client has one style: a client of another style moves to this one. */
-export async function assignAppClients(
+const PARTIAL_CHANGE_TEXT = 'Check the app clients of the style before you try again.';
+
+async function associate(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   styleId: string,
-  clientIds: readonly string[],
+  clientId: string,
 ): Promise<void> {
-  for (const clientId of clientIds) {
-    await client.send(
-      new AssociateManagedLoginBrandingCommand({
-        UserPoolId: userPoolId,
-        ManagedLoginBrandingId: styleId,
-        ClientId: clientId,
-      }),
-    );
-  }
+  await client.send(
+    new AssociateManagedLoginBrandingCommand({
+      UserPoolId: userPoolId,
+      ManagedLoginBrandingId: styleId,
+      ClientId: clientId,
+    }),
+  );
 }
 
-export async function unassignAppClient(
+async function disassociate(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   styleId: string,
@@ -182,4 +182,56 @@ export async function unassignAppClient(
       ClientId: clientId,
     }),
   );
+}
+
+/**
+ * An app client has one style: a client of another style moves to this one. When one of them is
+ * refused, those before it go back to the style that they had.
+ */
+export async function assignAppClients(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  styleId: string,
+  clientIds: readonly string[],
+): Promise<void> {
+  const styles = await listStyles(client, userPoolId);
+  const formerStyles = new Map(
+    styles.flatMap(({ managedLoginBrandingId, appClients }) =>
+      appClients.map(({ clientId }) => [clientId, managedLoginBrandingId] as const),
+    ),
+  );
+  await withReportedRollback(PARTIAL_CHANGE_TEXT, async (onFailure) => {
+    for (const clientId of clientIds) {
+      const formerStyleId = formerStyles.get(clientId);
+      if (formerStyleId === styleId) continue;
+      await associate(client, userPoolId, styleId, clientId);
+      onFailure(
+        () =>
+          formerStyleId
+            ? associate(client, userPoolId, formerStyleId, clientId)
+            : disassociate(client, userPoolId, styleId, clientId),
+        `App client ${clientId} was assigned.`,
+      );
+    }
+  });
+}
+
+/** Leaves out app clients that have another style by now, so that an undo can't move them. */
+export async function unassignAppClients(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  styleId: string,
+  clientIds: readonly string[],
+): Promise<void> {
+  const associations = await listAssociations(client, userPoolId, styleId);
+  const assignedIds = new Set(associations.map(({ ClientId }) => ClientId));
+  await withReportedRollback(PARTIAL_CHANGE_TEXT, async (onFailure) => {
+    for (const clientId of clientIds.filter((id) => assignedIds.has(id))) {
+      await disassociate(client, userPoolId, styleId, clientId);
+      onFailure(
+        () => associate(client, userPoolId, styleId, clientId),
+        `App client ${clientId} was removed.`,
+      );
+    }
+  });
 }

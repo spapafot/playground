@@ -1,6 +1,7 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
+import Grid from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
@@ -14,6 +15,9 @@ import {
   WEB_ADDRESS_NAME_RULES,
 } from './web-address-rules';
 import { useCheckWebAddress } from './web-addresses-queries';
+
+/** The secondary control of a form field wraps below the input at the width of a dialog. */
+const NAME_AND_DOMAIN = [{ colspan: 5 }, { colspan: 7 }];
 
 interface WebAddressNameFieldProps {
   /** The name as typed; for a child without its parent. */
@@ -64,24 +68,26 @@ export function WebAddressNameField({
         description="Choose a unique name. You can check the availability of your web address name before you create it."
         constraintText={parentName ? CHILD_NAME_RULES : WEB_ADDRESS_NAME_RULES}
         errorText={showError || wasChecked ? error : null}
-        secondaryControl={
-          <SpaceBetween direction="horizontal" size="s" alignItems="center">
-            <Box>.{suffix}</Box>
-            <Button variant="inline-link" loading={check.isPending} onClick={checkAvailability}>
-              Check availability
-            </Button>
-          </SpaceBetween>
-        }
       >
-        <Input
-          value={value}
-          ariaLabel="Web address name"
-          autoComplete={false}
-          onChange={({ detail }) => {
-            onChange(detail.value);
-            check.reset();
-          }}
-        />
+        <Grid gridDefinition={NAME_AND_DOMAIN}>
+          <Input
+            value={value}
+            ariaLabel="Web address name"
+            autoComplete={false}
+            onChange={({ detail }) => {
+              onChange(detail.value);
+              check.reset();
+            }}
+          />
+          <Box padding={{ top: 'xxs' }}>
+            <SpaceBetween direction="horizontal" size="s">
+              <Box>.{suffix}</Box>
+              <Button variant="inline-link" loading={check.isPending} onClick={checkAvailability}>
+                Check availability
+              </Button>
+            </SpaceBetween>
+          </Box>
+        </Grid>
       </FormField>
       <div role="status">{renderAvailability()}</div>
     </SpaceBetween>

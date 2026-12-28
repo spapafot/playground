@@ -67,7 +67,9 @@ export function ScheduleBuilderFields({
           options={TIME_UNIT_OPTIONS}
           disabled={disabled}
           // A number of hours says nothing about weeks, so it starts empty, as in the console
-          onChange={(value) => onChange({ timeUnit: value as TimeUnit, every: '' })}
+          onChange={(value) => {
+            if (value !== timeUnit) onChange({ timeUnit: value as TimeUnit, every: '' });
+          }}
         />
         <FormField label={everyLabel} errorText={errors.every}>
           <Input

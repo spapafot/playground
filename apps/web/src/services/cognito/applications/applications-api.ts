@@ -261,9 +261,10 @@ export const applicationsApi = {
       body: { clientIds },
     }),
 
-  unassignAppClient: (poolId: string, styleId: string, clientId: string): Promise<void> =>
-    request<void>(`${stylePath(poolId, styleId)}/app-clients/${encodeURIComponent(clientId)}`, {
-      method: 'DELETE',
+  unassignAppClients: (poolId: string, styleId: string, clientIds: string[]): Promise<void> =>
+    request<void>(`${stylePath(poolId, styleId)}/app-clients/remove`, {
+      method: 'POST',
+      body: { clientIds },
     }),
 
   resetStyle: (poolId: string, styleId: string): Promise<void> =>

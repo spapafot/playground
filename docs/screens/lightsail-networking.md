@@ -1,6 +1,6 @@
 # Amazon Lightsail networking (area spec)
 
-The networking area of the Lightsail console: the Networking page, static IPs, load balancers and distributions. `lightsail.md` holds the shared chrome, the captured Networking landing ("Connect your project!" and its three cards) and the emulator probe; this file holds what was built without a capture, the API and the facts found while building. Every page, tab and dialog below was **built without a capture** (no networking resource, form or dialog was captured); labels marked "(convention)" are Playground's. Static IPs use the instances area's API (`lightsail-instances.md`).
+The networking area of the Lightsail console: the Networking page, static IPs, load balancers and distributions. `lightsail.md` holds the shared chrome, the captured Networking landing ("Connect your project!" and its three cards) and the emulator probe; this file holds the other pages, the API and the facts found while building. The headings and texts of "Create a distribution" come from a picture of the console, as noted there. Every other page, tab and dialog below was **built without a capture**; labels marked "(convention)" are Playground's. Static IPs use the instances area's API (`lightsail-instances.md`).
 
 ## Routes
 

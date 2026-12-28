@@ -328,11 +328,7 @@ export function useAssignAppClients(poolId: string, styleId: string) {
 
 export function useUnassignAppClients(poolId: string, styleId: string) {
   return useCognitoMutation(
-    async (clientIds: string[]) => {
-      for (const clientId of clientIds) {
-        await applicationsApi.unassignAppClient(poolId, styleId, clientId);
-      }
-    },
+    (clientIds: string[]) => applicationsApi.unassignAppClients(poolId, styleId, clientIds),
     () => [applicationsKeys.styles(poolId)],
   );
 }

@@ -57,11 +57,11 @@ export function useStyleDraft(settings: StyleSettings): StyleDraft {
   }
 
   function errorOf(field: StyleField, mode: StyleMode): string | undefined {
-    const errors = pathsOf(field).map((path) => {
-      const edited = edits[pathForMode(path, mode)];
-      return edited === undefined ? undefined : fieldError(field, edited);
-    });
-    return errors.find((error) => error !== undefined);
+    // The first one is what the field shows. A field with its own limits can have changed the others.
+    const [path] = pathsOf(field);
+    if (path === undefined) return undefined;
+    const edited = edits[pathForMode(path, mode)];
+    return edited === undefined ? undefined : fieldError(field, edited);
   }
 
   return { edits, valueOf, change, errorOf };

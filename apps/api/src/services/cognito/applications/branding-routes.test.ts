@@ -112,6 +112,7 @@ describe('style editor routes', () => {
     ['a name of blanks', 'PUT', '/name', { name: '  ' }],
     ['a name with other characters', 'PUT', '/name', { name: 'Blue/green' }],
     ['an assignment without an app client', 'POST', '/app-clients', { clientIds: [] }],
+    ['a removal without an app client', 'POST', '/app-clients/remove', { clientIds: [] }],
   ])('should refuse %s without calling Cognito', async (_case, method, path, body) => {
     expect(await send(method, `${STYLE_PATH}${path}`, body)).toBe(400);
     expect(cognitoMock.calls()).toHaveLength(0);
