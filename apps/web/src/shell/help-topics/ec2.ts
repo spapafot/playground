@@ -18,7 +18,8 @@ export const help: ServiceHelp = {
     'Amazon Machine Images (AMIs)': `
       An AMI is a template for instances: the operating system, installed software and the layout of
       the volumes. Create one from an instance that is set up the way you need it, and launch copies
-      of it.
+      of it. A disabled AMI is listed only under Disabled images, and starts no instance until you
+      enable it again.
     `,
     'AMI details': `
       The owner, the architecture, the root device and the snapshots of the image. The AMI ID
@@ -26,8 +27,8 @@ export const help: ServiceHelp = {
     `,
     'AMI availability': `
       A deprecated AMI can still be used by ID but no longer shows up in searches of others. A
-      disabled AMI cannot be used for new instances. Deregistration protection keeps it from being
-      deregistered by mistake.
+      disabled AMI cannot be used for new instances and loses its shared access until it is enabled
+      and shared again. Deregistration protection keeps it from being deregistered by mistake.
     `,
     'Free tier only': `
       Shows only images that the AWS Free Tier covers.

@@ -877,6 +877,32 @@ describe('LaunchInstancePage', () => {
       expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
     });
 
+    it('should not start with the AMI of the link when it is disabled', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        launchFormRoutes({
+          [`/api/ec2/images/${OWN_IMAGE_ID}`]: {
+            body: { image: { ...ownImage, state: 'disabled' } },
+          },
+        }),
+      );
+      renderApp(ec2Paths.launchInstance({ imageId: OWN_IMAGE_ID }));
+
+      // Act
+      expect(
+        await screen.findByText(
+          `The AMI ${OWN_IMAGE_ID} is disabled, so it can't launch instances. Enable it on the AMIs page or select another AMI.`,
+        ),
+      ).toBeInTheDocument();
+      await chooseKeyPair(user, 'deploy');
+      await launch(user);
+
+      // Assert
+      expect(screen.getByText('Select an AMI.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+    });
+
     it('should say that the AMI of the link is missing when its ID is not one', async () => {
       // Arrange
       mockApi(launchFormRoutes());

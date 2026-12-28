@@ -32,7 +32,7 @@ import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
-import { missingLinkedImageText, useLaunchImage } from '../launch/use-launch-image';
+import { linkedImageOf, linkedImageProblemText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { validateEc2Tags } from '../shared/ec2-tags';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
@@ -73,6 +73,7 @@ export function CreateLaunchTemplatePage() {
   });
   const { setDraft, selectImage } = form;
   const linkedImage = useLaunchImage(imageIdParam);
+  const startImage = linkedImageOf(linkedImage);
   const appliedImageParam = useRef(false);
   const instanceData = useInstanceTemplateData(fromInstanceId);
   const [isInstanceApplied, setIsInstanceApplied] = useState(false);
@@ -80,10 +81,10 @@ export function CreateLaunchTemplatePage() {
 
   // ?imageId= ("Create Template with AMI") once the AMI is known
   useEffect(() => {
-    if (appliedImageParam.current || !linkedImage.image) return;
+    if (appliedImageParam.current || !startImage) return;
     appliedImageParam.current = true;
-    selectImage(linkedImage.image);
-  }, [linkedImage.image, selectImage]);
+    selectImage(startImage);
+  }, [startImage, selectImage]);
 
   const applyData = useCallback(
     (data: LaunchTemplateData, image: ImageSummary | undefined): LaunchSettingsInput => {
@@ -290,7 +291,7 @@ export function CreateLaunchTemplatePage() {
               autoScalingGuidance={autoScalingGuidance}
               imageProblem={
                 form.draft.imageId === null
-                  ? missingLinkedImageText(imageIdParam, linkedImage)
+                  ? linkedImageProblemText(imageIdParam, linkedImage)
                   : null
               }
             />

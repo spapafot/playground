@@ -53,7 +53,7 @@ import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useAlertFocus } from './use-alert-focus';
 import { useLaunchForm, type LaunchForm } from './use-launch-form';
-import { missingLinkedImageText, useLaunchImage } from './use-launch-image';
+import { linkedImageOf, linkedImageProblemText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
 import { usePresetInstanceType } from './use-preset-instance-type';
 
@@ -150,6 +150,7 @@ export function LaunchInstancePage() {
   const appliedDefaultImage = useRef(false);
 
   const linkedImage = useLaunchImage(imageIdParam);
+  const startImage = linkedImageOf(linkedImage);
   const copiedImage = useLaunchImage(pendingInstance?.data.imageId);
 
   // Each chosen version refills the form; its settings are what the overrides compare with
@@ -219,7 +220,7 @@ export function LaunchInstancePage() {
     if (appliedDefaultImage.current || !isTypeReady || !linkedImage.isReady) return;
     if (!imageIdParam && products.length === 0) return;
     appliedDefaultImage.current = true;
-    const image = imageIdParam ? linkedImage.image : defaultImageOf(products);
+    const image = imageIdParam ? startImage : defaultImageOf(products);
     if (presetType) update({ instanceType: presetType.instanceType });
     else if (missingType) update({ instanceType: null });
     if (image) selectImage(imageForType(products, image, presetType));
@@ -229,7 +230,7 @@ export function LaunchInstancePage() {
     products,
     imageIdParam,
     linkedImage.isReady,
-    linkedImage.image,
+    startImage,
     selectImage,
     isTypeReady,
     presetType,
@@ -428,7 +429,7 @@ export function LaunchInstancePage() {
               image={form.image}
               problem={
                 form.imageProblem ??
-                (draft.imageId === null ? missingLinkedImageText(imageIdParam, linkedImage) : null)
+                (draft.imageId === null ? linkedImageProblemText(imageIdParam, linkedImage) : null)
               }
               loading={images.isPending}
               error={images.error}
