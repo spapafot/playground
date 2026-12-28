@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -15,6 +16,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { isMissingResource } from '../bedrock-errors';
 import { ResourceTags } from '../components/ResourceTags';
+import { CreatePromptVersionButton } from './CreatePromptVersionButton';
 import { DeletePromptModal } from './DeletePromptModal';
 import { EditPromptModal } from './EditPromptModal';
 import { promptPaths } from './prompt-paths';
@@ -41,15 +43,35 @@ function PromptOverview({ prompt }: { prompt: Prompt }) {
       }
     >
       <KeyValuePairs
-        columns={3}
+        columns={4}
         items={[
-          { label: 'Name', value: prompt.name },
-          { label: 'ID', value: <CopyableValue label="ID" value={prompt.id} /> },
-          { label: 'ARN', value: <CopyableValue label="ARN" value={prompt.arn} /> },
-          { label: 'Description', value: prompt.description ?? EMPTY_VALUE },
-          { label: 'KMS key', value: prompt.kmsKeyArn ?? 'AWS managed key' },
-          { label: 'Creation time', value: formatDateTime(prompt.createdAt) },
-          { label: 'Last updated', value: formatDateTime(prompt.updatedAt) },
+          {
+            type: 'group',
+            items: [
+              { label: 'Name', value: prompt.name },
+              { label: 'Description', value: prompt.description ?? EMPTY_VALUE },
+            ],
+          },
+          {
+            type: 'group',
+            items: [
+              { label: 'Date created', value: formatDateTime(prompt.createdAt) },
+              { label: 'Last updated', value: formatDateTime(prompt.updatedAt) },
+            ],
+          },
+          {
+            type: 'group',
+            items: [
+              {
+                label: 'Prompt ARN',
+                value: <CopyableValue label="Prompt ARN" value={prompt.arn} />,
+              },
+            ],
+          },
+          {
+            type: 'group',
+            items: [{ label: 'Encryption settings', value: prompt.kmsKeyArn ?? 'AWS managed' }],
+          },
         ]}
       />
       {isEditing && <EditPromptModal prompt={prompt} onDismiss={() => setIsEditing(false)} />}
@@ -67,7 +89,7 @@ function PromptTags({ promptId }: { promptId: string }) {
   );
 }
 
-/** Prompt details, built without a capture from the sections in the AWS documentation. */
+/** Prompt details (docs/screens/bedrock-prompt-management.md). */
 export function PromptDetailsPage() {
   const { promptId = '' } = useParams();
   const navigate = useNavigate();
@@ -95,14 +117,24 @@ export function PromptDetailsPage() {
     return (
       <SpaceBetween size="l">
         <PromptOverview prompt={prompt} />
+        <PromptTags promptId={prompt.id} />
         <Container
           header={
             <Header
               variant="h2"
+              info={<InfoLink topic="Prompt builder" />}
               actions={
-                <Button onClick={() => navigate(promptPaths.builder(prompt.id))}>
-                  Edit in prompt builder
-                </Button>
+                <SpaceBetween direction="horizontal" size="xs">
+                  <CreatePromptVersionButton
+                    prompt={prompt}
+                    disabledReason={
+                      prompt.template ? undefined : 'Write the prompt in the prompt builder first.'
+                    }
+                  />
+                  <Button onClick={() => navigate(promptPaths.builder(prompt.id))}>
+                    Edit in prompt builder
+                  </Button>
+                </SpaceBetween>
               }
             >
               Prompt draft
@@ -112,7 +144,6 @@ export function PromptDetailsPage() {
           <PromptContent prompt={prompt} />
         </Container>
         <PromptVersionsTable prompt={prompt} />
-        <PromptTags promptId={prompt.id} />
       </SpaceBetween>
     );
   }
@@ -122,9 +153,11 @@ export function PromptDetailsPage() {
       header={
         <Header
           variant="h1"
-          actions={prompt && <Button onClick={() => setDeletingPrompt(prompt)}>Delete</Button>}
+          actions={
+            prompt && <Button onClick={() => setDeletingPrompt(prompt)}>Delete prompt</Button>
+          }
         >
-          {prompt?.name ?? promptId}
+          Prompt details: {prompt?.name ?? promptId}
         </Header>
       }
     >

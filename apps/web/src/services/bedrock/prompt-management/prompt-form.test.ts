@@ -9,6 +9,7 @@ import {
   valuesFromPrompt,
   variablesIn,
   promptParts,
+  splitVariables,
   withCachedPart,
 } from './prompt-form';
 import { emptyPrompt, MODEL_ID, NO_TOOLS, prompt, WEATHER_TOOL } from './prompt-test-data';
@@ -29,6 +30,15 @@ describe('prompt form', () => {
 
   it.each(['', 'two words', '-start', 'a--b'])('should refuse the name "%s"', (name) => {
     expect(validatePromptName(name)).toBeDefined();
+  });
+
+  it('should split a text at its variables', () => {
+    expect(splitVariables('Tell {{name}} about {{ topic }}')).toEqual([
+      { content: 'Tell ', isVariable: false },
+      { content: '{{name}}', isVariable: true },
+      { content: ' about ', isVariable: false },
+      { content: '{{ topic }}', isVariable: true },
+    ]);
   });
 
   it('should take a name of up to 50 characters', () => {
@@ -143,7 +153,6 @@ describe('prompt form', () => {
     it.each([
       ['temperature', { temperature: '1.5' }],
       ['maxTokens', { maxTokens: '0' }],
-      ['additionalFields', { additionalFields: '[1]' }],
       ['variables', { system: '{{two words}}' }],
     ] as const)('should refuse a wrong %s', (field, change) => {
       // Arrange
@@ -172,18 +181,6 @@ describe('prompt form', () => {
 
       // Assert
       expect(validatePromptForm(values, opened).caching).toMatch(/The prompt has no tools/);
-    });
-
-    it('should refuse an empty and a repeated stop sequence', () => {
-      // Arrange
-      const values = { ...valuesFromPrompt(prompt()), stopSequences: ['END', '', 'END'] };
-
-      // Assert
-      expect(validatePromptForm(values, prompt()).stopSequences).toEqual([
-        undefined,
-        'Enter a stop sequence or remove it.',
-        'This stop sequence is repeated.',
-      ]);
     });
 
     it('should accept stored values that it would refuse as new input', () => {

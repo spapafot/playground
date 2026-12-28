@@ -36,11 +36,11 @@ export const promptApi = {
   getVersion: async (promptId: string, version: string): Promise<Prompt> =>
     (await request<{ prompt: Prompt }>(versionPath(promptId, version))).prompt,
 
-  createVersion: async (promptId: string, description: string): Promise<PromptSummary> =>
+  createVersion: async (promptId: string): Promise<PromptSummary> =>
     (
       await request<{ version: PromptSummary }>(`${promptPath(promptId)}/versions`, {
         method: 'POST',
-        body: { description },
+        body: {},
       })
     ).version,
 

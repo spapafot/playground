@@ -146,8 +146,15 @@ describe('Prompt Management pages', () => {
     renderApp(PROMPT_PATH);
 
     // Assert
-    expect(await screen.findByRole('heading', { level: 1, name: 'lc-prompt' })).toBeInTheDocument();
-    expect(screen.getByText('Summarize {{topic}}')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Prompt details: lc-prompt' }),
+    ).toBeInTheDocument();
+    // Cloudscape renders the last breadcrumb twice, once to measure it
+    const breadcrumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    expect(breadcrumbs.getAllByText('Prompt details: lc-prompt')[0]).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'User message 1' })).toHaveTextContent(
+      'Summarize {{topic}}',
+    );
     expect(await screen.findByRole('link', { name: 'Version 1' })).toHaveAttribute(
       'href',
       `${PROMPT_PATH}/versions/1`,
@@ -156,7 +163,7 @@ describe('Prompt Management pages', () => {
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it('should show the tools of the draft, the choice among them and what is cached', async () => {
+  it('should show the tools of the draft with their choice and what is cached', async () => {
     // Arrange
     const toolConfiguration = {
       tools: [WEATHER_TOOL, CLOCK_TOOL],
@@ -170,12 +177,10 @@ describe('Prompt Management pages', () => {
     renderApp(PROMPT_PATH);
 
     // Assert
-    expect(await screen.findByText('get_weather, clock')).toBeInTheDocument();
-    expect(screen.getByLabelText('Tool definitions')).toHaveTextContent('The weather in a city');
-    expect(screen.getByText('Tool choice').closest('dt')?.nextElementSibling).toHaveTextContent(
-      'clock',
-    );
-    expect(screen.getByText('Prompt caching').closest('dt')?.nextElementSibling).toHaveTextContent(
+    const tools = await screen.findByLabelText('Tools');
+    expect(tools).toHaveTextContent('The weather in a city');
+    expect(tools).toHaveTextContent('"tool": { "name": "clock" }');
+    expect(screen.getByText('Caching').closest('dt')?.nextElementSibling).toHaveTextContent(
       'Tools',
     );
   });
@@ -199,7 +204,7 @@ describe('Prompt Management pages', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([{ description: 'New' }]);
   });
 
-  it('should keep the dialog open with the reason when a version is refused', async () => {
+  it('should say why a version was refused', async () => {
     // Arrange
     const user = userEvent.setup();
     mockDetails({
@@ -212,14 +217,10 @@ describe('Prompt Management pages', () => {
 
     // Act
     await user.click(await screen.findByRole('button', { name: 'Create version' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create version' });
-    await user.click(within(dialog).getByRole('button', { name: 'Create version' }));
 
     // Assert
-    await expectErrorInDialog('Create version', {
-      header: 'Failed to create version',
-      message: 'The draft is empty.',
-    });
+    expect(await screen.findByText('Failed to create version')).toBeInTheDocument();
+    expect(screen.getByText('The draft is empty.')).toBeInTheDocument();
   });
 
   it('should show a version with its own test window', async () => {

@@ -8,7 +8,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 
 import type { PromptFormErrors, PromptFormValues } from '../prompt-form';
 import { OTHER_CONTENT_TEXT, roleLabel } from '../prompt-format';
-import './prompt-builder.css';
+import '../prompt-text.css';
 
 const SINGLE_MESSAGE_ROWS = 16;
 const MESSAGE_ROWS = 5;
@@ -55,8 +55,8 @@ export function PromptMessagesPane({
         </Box>
         <Box color="text-body-secondary">
           Provide a text prompt. Create variables by enclosing a name with double curly braces, as
-          in <span className="prompt-builder__variable">{'{{variable}}'}</span>. In the Test
-          variables section, you can specify values to replace the variables when testing.
+          in <span className="prompt-text__variable">{'{{variable}}'}</span>. In the Test variables
+          section, you can specify values to replace the variables when testing.
         </Box>
       </div>
       {isReadOnly && <Alert type="info">{OTHER_CONTENT_TEXT}</Alert>}
@@ -85,7 +85,8 @@ export function PromptMessagesPane({
         <FormField
           key={index}
           stretch
-          label={messageLabel(role, index)}
+          // A single message is the prompt, so the console names it only for more of them
+          label={messages.length > 1 ? messageLabel(role, index) : undefined}
           errorText={errors?.messages[index]}
           secondaryControl={
             messages.length > 1 && !isReadOnly ? (
@@ -107,7 +108,12 @@ export function PromptMessagesPane({
             value={text}
             rows={messages.length > 1 ? MESSAGE_ROWS : SINGLE_MESSAGE_ROWS}
             readOnly={isReadOnly}
-            placeholder={`Enter ${role === 'assistant' ? 'an assistant' : 'a user'} message`}
+            ariaLabel={messageLabel(role, index)}
+            placeholder={
+              messages.length > 1
+                ? `Enter ${role === 'assistant' ? 'an assistant' : 'a user'} message`
+                : 'Enter prompt'
+            }
             onChange={({ detail }) => changeMessage(index, detail.value)}
           />
         </FormField>

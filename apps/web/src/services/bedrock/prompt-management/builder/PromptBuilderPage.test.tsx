@@ -17,6 +17,7 @@ import {
   prompt,
   PROMPT_API,
   PROMPTS_API,
+  promptSummary,
   textTemplate,
   WEATHER_TOOL,
 } from '../prompt-test-data';
@@ -98,6 +99,112 @@ describe('PromptBuilderPage', () => {
       'true',
     );
     expect(screen.getByRole('spinbutton', { name: 'Temperature' })).toHaveValue(0.9);
+  });
+
+  it('should create a version of the saved draft at once', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const versionsApi = `${PROMPT_API}/versions`;
+    const fetchMock = mockPrompt(prompt(), {
+      [`POST ${versionsApi}`]: { status: 201, body: { version: promptSummary({ version: '1' }) } },
+    });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create version' }));
+
+    // Assert
+    expect(await screen.findByText('Version 1 of lc-prompt created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', versionsApi)).toEqual([{}]);
+  });
+
+  it('should add a stop sequence with Enter without saving and refuse it a second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt());
+    renderApp(BUILDER_PATH);
+    const field = await screen.findByRole('textbox', { name: 'Stop sequence' });
+
+    // Act
+    await user.type(field, 'END{Enter}');
+    const hasToken = screen.queryByRole('button', { name: 'Remove END' }) !== null;
+    await user.type(field, 'END{Enter}');
+
+    // Assert
+    expect(hasToken).toBe(true);
+    expect(screen.getAllByRole('button', { name: 'Remove END' })).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([]);
+  });
+
+  it('should go back to the defaults of the model with Reset', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = prompt({ stopSequences: ['END'] });
+    const fetchMock = mockPrompt(stored, { [SAVE]: { body: { prompt: stored } } });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Reset inference parameters' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    await screen.findByText('Draft of lc-prompt saved.');
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toMatchObject([
+      { settings: { ...SETTINGS, temperature: null, maxTokens: null } },
+    ]);
+  });
+
+  it('should remove the model with everything that was set for it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = prompt({ additionalModelRequestFields: { topK: 1 } });
+    const fetchMock = mockPrompt(stored, { [SAVE]: { body: { prompt: emptyPrompt() } } });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Remove model' }));
+    const showsSelect = screen.queryByRole('button', { name: 'Select model' }) !== null;
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(showsSelect).toBe(true);
+    await screen.findByText('Draft of lc-prompt saved.');
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toMatchObject([
+      { settings: { ...SETTINGS, modelId: null, temperature: null, maxTokens: null } },
+    ]);
+  });
+
+  it('should take only a JSON object as additional model request fields', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt(), { [SAVE]: { body: { prompt: prompt() } } });
+    renderApp(BUILDER_PATH);
+    await user.click(
+      await screen.findByRole('button', { name: 'Additional model request fields' }),
+    );
+    expect(
+      screen.getByText('No additional model request fields are configured.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Configure' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Additional model request fields' }),
+    );
+    const editor = dialog.getByLabelText('Additional model request fields');
+
+    // Act
+    fireEvent.change(editor, { target: { value: '[1]' } });
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    const isRefused = dialog.queryByText('Enter a JSON object.') !== null;
+    fireEvent.change(editor, { target: { value: '{"topK":1}' } });
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(isRefused).toBe(true);
+    await screen.findByText('Draft of lc-prompt saved.');
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toMatchObject([
+      { settings: { additionalModelRequestFields: { topK: 1 } } },
+    ]);
   });
 
   it('should build on the saved draft when it is saved a second time', async () => {
@@ -251,13 +358,14 @@ describe('PromptBuilderPage', () => {
     async function openToolsDialog(user: UserEvent): Promise<HTMLElement> {
       const section = await screen.findByRole('button', { name: 'Tools' });
       if (section.getAttribute('aria-expanded') === 'false') await user.click(section);
-      await user.click(await screen.findByRole('button', { name: 'Configure tools' }));
-      return screen.findByRole('dialog', { name: 'Configure tools' });
+      await user.click(await screen.findByRole('button', { name: 'Configure Tools' }));
+      return screen.findByRole('dialog', { name: 'Configure Tools' });
     }
 
-    async function choose(user: UserEvent, field: HTMLElement, option: RegExp): Promise<void> {
-      await user.click(field);
-      await user.click(await screen.findByRole('option', { name: option }));
+    function changeTools(dialog: HTMLElement, text: string): void {
+      fireEvent.change(within(dialog).getByLabelText('Tools settings'), {
+        target: { value: text },
+      });
     }
 
     it('should add a tool that the model has to use and save only the tools', async () => {
@@ -270,14 +378,11 @@ describe('PromptBuilderPage', () => {
 
       // Act
       const dialog = await openToolsDialog(user);
-      await user.click(within(dialog).getByRole('button', { name: 'Add tool' }));
-      const tool = within(within(dialog).getByRole('group', { name: 'Tool 1' }));
-      await user.type(tool.getByRole('textbox', { name: 'Name' }), 'clock');
-      fireEvent.change(tool.getByLabelText('Input schema of tool 1'), {
-        target: { value: '{"type":"object"}' },
-      });
-      await choose(user, within(dialog).getByRole('button', { name: /Tool choice/ }), /^clock/);
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      changeTools(
+        dialog,
+        '{"toolChoice":{"tool":{"name":"clock"}},"tools":[{"toolSpec":{"name":"clock","inputSchema":{"json":{"type":"object"}}}}]}',
+      );
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(dialog).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
@@ -294,7 +399,7 @@ describe('PromptBuilderPage', () => {
       ]);
     });
 
-    it('should keep the dialog open while a tool has an error', async () => {
+    it('should start from an example and keep the dialog open while a tool has an error', async () => {
       // Arrange
       const user = userEvent.setup();
       mockPrompt(prompt());
@@ -302,11 +407,14 @@ describe('PromptBuilderPage', () => {
 
       // Act
       const dialog = await openToolsDialog(user);
-      await user.click(within(dialog).getByRole('button', { name: 'Add tool' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Add an example' }));
+      const example = (within(dialog).getByLabelText('Tools settings') as HTMLTextAreaElement)
+        .value;
+      changeTools(dialog, example.replace('"name": "get_weather"', '"name": ""'));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       // Assert
-      expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+      expect(within(dialog).getByText('Tool 1 needs a "name".')).toBeInTheDocument();
     });
 
     it('should ask for a system prompt before it caches one', async () => {
@@ -319,11 +427,7 @@ describe('PromptBuilderPage', () => {
 
       // Act
       await user.click(await screen.findByRole('button', { name: 'Caching' }));
-      await choose(
-        user,
-        screen.getByRole('button', { name: /Prompt caching/ }),
-        /^Tools, system instructions(?!, and)/,
-      );
+      await user.click(screen.getByRole('radio', { name: 'Tools + System instructions' }));
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
       const message = screen.getByText(/The prompt has no system instructions/);
       await user.type(screen.getByRole('textbox', { name: 'System instructions' }), 'Be brief');
@@ -358,11 +462,11 @@ describe('PromptBuilderPage', () => {
 
       // Act
       const dialog = await openToolsDialog(user);
-      await user.click(within(dialog).getByRole('button', { name: 'Remove tool 1' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      changeTools(dialog, '');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
       const stored = await screen.findByLabelText('Stored tools');
-      expect(stored).toHaveTextContent('Tool choice: Any');
+      expect(stored).toHaveTextContent('"any": {}');
       expect(stored).toHaveTextContent('"name": "clock"');
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
@@ -390,11 +494,11 @@ describe('PromptBuilderPage', () => {
 
       // Act
       const dialog = await openToolsDialog(user);
-      await user.click(within(dialog).getByRole('button', { name: 'Remove tool 1' }));
-      await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+      changeTools(dialog, '');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
-      const stored = await screen.findByLabelText('Stored prompt caching');
-      expect(stored).toHaveTextContent('Prompt caching: Tools');
+      const stored = await screen.findByLabelText('Stored caching');
+      expect(stored).toHaveTextContent('Caching: Tools');
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
       // Assert
@@ -474,6 +578,7 @@ describe('PromptBuilderPage', () => {
 
     // Assert
     expect(await screen.findByLabelText('Model response')).toHaveTextContent(REPLY.text);
+    expect(screen.getByRole('group', { name: 'Question' })).toHaveTextContent('Summarize cats');
     expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toEqual([
       {
         modelId: MODEL_ID,

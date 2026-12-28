@@ -84,8 +84,8 @@ export function useDeletePrompt() {
 }
 
 export function useCreatePromptVersion(promptId: string) {
-  return useBedrockMutation(
-    (description: string) => promptApi.createVersion(promptId, description),
+  return useBedrockMutation<PromptSummary, void>(
+    () => promptApi.createVersion(promptId),
     () => [promptKeys.versions(promptId)],
   );
 }
