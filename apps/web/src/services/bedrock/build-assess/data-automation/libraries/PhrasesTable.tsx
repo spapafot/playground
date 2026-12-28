@@ -5,7 +5,7 @@ import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 
 import { EmptyState } from '../../../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../../components/TablePreferences';
@@ -39,7 +39,11 @@ export function PhrasesTable({ phrases, onChange }: PhrasesTableProps) {
           <EmptyState
             title="No matches"
             description="No phrases match the filter."
-            action={<Button onClick={() => actions.setFiltering('')}>Clear filter</Button>}
+            action={
+              <Button formAction="none" onClick={() => actions.setFiltering('')}>
+                Clear filter
+              </Button>
+            }
           />
         ),
       },
@@ -58,81 +62,83 @@ export function PhrasesTable({ phrases, onChange }: PhrasesTableProps) {
 
   return (
     <>
-      <Table
-        {...collectionProps}
-        items={items}
-        variant="container"
-        selectionType="multi"
-        wrapLines
-        ariaLabels={{
-          selectionGroupLabel: 'Phrase selection',
-          allItemsSelectionLabel: () => 'Select all phrases',
-          itemSelectionLabel: (_selection, { text }) => `Select ${text}`,
-          tableLabel: 'Phrases',
-        }}
-        header={
-          <Header
-            counter={`(${phrases.length})`}
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button formAction="none" disabled={!selected.length} onClick={removeSelected}>
-                  Delete phrases
-                </Button>
-                <Button
-                  formAction="none"
-                  iconName="add-plus"
-                  disabled={phrases.length >= MAX_PHRASES}
-                  disabledReason={`A list can have up to ${MAX_PHRASES} phrases.`}
-                  onClick={() => setIsAdding(true)}
-                >
-                  Add phrases
-                </Button>
-              </SpaceBetween>
-            }
-          >
-            Phrases
-          </Header>
-        }
-        filter={
-          <TextFilter
-            {...filterProps}
-            filteringPlaceholder="Find phrases"
-            filteringAriaLabel="Find phrases"
-            countText={matchCountText(filteredItemsCount)}
-          />
-        }
-        pagination={<Pagination {...paginationProps} />}
-        preferences={
-          <TablePreferences
-            pageSize={pageSize}
-            resourceLabel="phrases"
-            onPageSizeChange={setPageSize}
-          />
-        }
-        columnDefinitions={[
-          {
-            id: 'text',
-            header: 'Phrase',
-            cell: ({ text }) => text,
-            sortingField: 'text',
-            isRowHeader: true,
-          },
-          {
-            id: 'displayAsText',
-            header: (
-              <>
-                Display as - <i>optional</i>
-              </>
-            ),
-            ariaLabel: ({ sorted, descending, disabled }) =>
-              ['Display as', !disabled && sorted && (descending ? 'descending' : 'ascending')]
-                .filter(Boolean)
-                .join(', '),
-            cell: ({ displayAsText }) => displayAsText || EMPTY_VALUE,
-            sortingField: 'displayAsText',
-          },
-        ]}
-      />
+      <div onKeyDown={keepEnterFromSaving}>
+        <Table
+          {...collectionProps}
+          items={items}
+          variant="container"
+          selectionType="multi"
+          wrapLines
+          ariaLabels={{
+            selectionGroupLabel: 'Phrase selection',
+            allItemsSelectionLabel: () => 'Select all phrases',
+            itemSelectionLabel: (_selection, { text }) => `Select ${text}`,
+            tableLabel: 'Phrases',
+          }}
+          header={
+            <Header
+              counter={`(${phrases.length})`}
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button formAction="none" disabled={!selected.length} onClick={removeSelected}>
+                    Delete phrases
+                  </Button>
+                  <Button
+                    formAction="none"
+                    iconName="add-plus"
+                    disabled={phrases.length >= MAX_PHRASES}
+                    disabledReason={`A list can have up to ${MAX_PHRASES} phrases.`}
+                    onClick={() => setIsAdding(true)}
+                  >
+                    Add phrases
+                  </Button>
+                </SpaceBetween>
+              }
+            >
+              Phrases
+            </Header>
+          }
+          filter={
+            <TextFilter
+              {...filterProps}
+              filteringPlaceholder="Find phrases"
+              filteringAriaLabel="Find phrases"
+              countText={matchCountText(filteredItemsCount)}
+            />
+          }
+          pagination={<Pagination {...paginationProps} />}
+          preferences={
+            <TablePreferences
+              pageSize={pageSize}
+              resourceLabel="phrases"
+              onPageSizeChange={setPageSize}
+            />
+          }
+          columnDefinitions={[
+            {
+              id: 'text',
+              header: 'Phrase',
+              cell: ({ text }) => text,
+              sortingField: 'text',
+              isRowHeader: true,
+            },
+            {
+              id: 'displayAsText',
+              header: (
+                <>
+                  Display as - <i>optional</i>
+                </>
+              ),
+              ariaLabel: ({ sorted, descending, disabled }) =>
+                ['Display as', !disabled && sorted && (descending ? 'descending' : 'ascending')]
+                  .filter(Boolean)
+                  .join(', '),
+              cell: ({ displayAsText }) => displayAsText || EMPTY_VALUE,
+              sortingField: 'displayAsText',
+            },
+          ]}
+        />
+      </div>
       {isAdding && (
         <AddPhrasesModal
           maxPhrases={MAX_PHRASES - phrases.length}
@@ -145,6 +151,11 @@ export function PhrasesTable({ phrases, onChange }: PhrasesTableProps) {
       )}
     </>
   );
+}
+
+/** Enter in the search box or on a checkbox would save the form around the table. */
+function keepEnterFromSaving(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
 }
 
 function rowKey({ position }: PhraseRow): string {

@@ -111,9 +111,20 @@ export function validateVocabularyForm(
   };
 }
 
+/** Each phrase counts as often as it is there, because a list can hold one twice. */
 function phrasesMissingIn(others: PhraseDraft[], phrases: PhraseDraft[]): PhraseDraft[] {
-  const known = new Set(others.map((phrase) => hashKey([phrase])));
-  return phrases.filter((phrase) => !known.has(hashKey([phrase])));
+  const unmatchedCounts = new Map<string, number>();
+  for (const other of others) {
+    const key = hashKey([other]);
+    unmatchedCounts.set(key, (unmatchedCounts.get(key) ?? 0) + 1);
+  }
+  return phrases.filter((phrase) => {
+    const key = hashKey([phrase]);
+    const unmatchedCount = unmatchedCounts.get(key) ?? 0;
+    if (unmatchedCount === 0) return true;
+    unmatchedCounts.set(key, unmatchedCount - 1);
+    return false;
+  });
 }
 
 function phraseNames(phrases: PhraseDraft[]): string {

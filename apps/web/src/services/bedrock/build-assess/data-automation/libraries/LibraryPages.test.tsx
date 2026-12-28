@@ -590,6 +590,12 @@ describe('a job location in a bucket that does not exist', () => {
     // Assert
     expect(describedBy.join(' ')).toContain(NO_BUCKET);
     expect(screen.queryByText(NO_BUCKET)).not.toBeInTheDocument();
+    // The tests run without the styles that hide a closed section
+    expect(screen.getByRole('button', { name: /^Custom S3 bucket/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(location).toHaveValue(`${OUTPUT_URI}new/`);
     expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toHaveLength(1);
   });
 
@@ -728,6 +734,57 @@ describe('EditVocabularyPage', () => {
         loaded: STORED,
       },
     ]);
+  });
+
+  it('should filter the phrases with Enter and "Clear filter" without saving the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [LIBRARY_API.vocabulary]: { body: { vocabulary: createVocabulary() } },
+      [`PUT ${LIBRARY_API.vocabulary}`]: { body: { job: createIngestionJob() } },
+    });
+    renderApp(LIBRARY_PAGES.vocabulary);
+    await deletePhrase(user, 'sheesha');
+
+    // Act
+    await user.type(screen.getByRole('searchbox', { name: 'Find phrases' }), 'xyz{Enter}');
+    const clearFilter = await screen.findByRole('button', { name: 'Clear filter' });
+    const isFilteredOut = screen.queryByRole('rowheader', { name: 'ibuprofen' }) === null;
+    await user.click(clearFilter);
+    await user.type(screen.getByRole('checkbox', { name: 'Select ibuprofen' }), '{Enter}');
+
+    // Assert
+    expect(isFilteredOut).toBe(true);
+    expect(screen.getByRole('rowheader', { name: 'ibuprofen' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toHaveLength(0);
+  });
+
+  it('should save after one of two identical phrases was deleted', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const phrase = { text: 'ibuprofen', displayAsText: null };
+    const fetchMock = mockApi({
+      [LIBRARY_API.library]: { body: { library: createLibrary() } },
+      [LIBRARY_API.vocabulary]: {
+        body: { vocabulary: createVocabulary({ phrases: [phrase, phrase] }) },
+      },
+      [`PUT ${LIBRARY_API.vocabulary}`]: { body: { job: createIngestionJob() } },
+    });
+    renderApp(LIBRARY_PAGES.vocabulary);
+    const [first] = await screen.findAllByRole('checkbox', { name: 'Select ibuprofen' });
+
+    // Act
+    await user.click(first as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Delete phrases' }));
+    await user.click(screen.getByRole('button', { name: 'Save updates' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', LIBRARY_API.vocabulary)).toMatchObject([
+        { phrases: [{ text: 'ibuprofen' }] },
+      ]),
+    );
   });
 
   it('should name everything that is stored after a change made elsewhere, then replace it', async () => {

@@ -6,18 +6,21 @@ import { OutputLocationField, type OutputLocationFieldProps } from './OutputLoca
 
 /**
  * The console's "Custom S3 bucket". It is not optional here: the console makes a bucket of its own
- * when none is chosen. The section stays open while the location is missing or refused.
+ * when none is chosen. A missing or refused location opens the section, and it stays open while the
+ * location is corrected.
  */
 export function JobLocationSection(props: OutputLocationFieldProps) {
-  const isSelected = isS3Uri(props.value) && props.errorText === undefined;
+  const hasError = props.errorText !== undefined;
+  const isSelected = isS3Uri(props.value) && !hasError;
   const [isExpanded, setIsExpanded] = useState(!isSelected);
+  if (hasError && !isExpanded) setIsExpanded(true);
 
   return (
     <ExpandableSection
       variant="footer"
       headerText="Custom S3 bucket"
       headerDescription={isSelected ? 'Bucket selected' : undefined}
-      expanded={isExpanded || props.errorText !== undefined}
+      expanded={isExpanded}
       onChange={({ detail }) => setIsExpanded(detail.expanded)}
     >
       <OutputLocationField {...props} />
