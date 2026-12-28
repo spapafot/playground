@@ -1,0 +1,53 @@
+.agent-code-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.agent-code-location__uri {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.agent-code-location__version {
+  flex: 0 1 150px;
+  min-width: 120px;
+}
+
+/* Beside the inputs, which stand under their labels */
+.agent-code-location__actions {
+  display: flex;
+  gap: 8px;
+  padding-block-start: 24px;
+}
+
+.agent-session-time {
+  display: flex;
+  gap: 8px;
+}
+
+.agent-session-time__amount {
+  flex: 0 1 160px;
+  min-width: 0;
+}
+
+.agent-session-time__unit {
+  flex: 0 0 120px;
+}
+
+/* Under the text of its checkbox */
+.agent-token-limit {
+  padding-inline-start: 24px;
+}
+
+.agent-server-path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-server-path__input {
+  flex: 1 1 auto;
+  min-width: 0;
+}

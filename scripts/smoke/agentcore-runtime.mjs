@@ -1,5 +1,5 @@
 // Browser smoke test for the AgentCore runtime area: Overview, Agents (empty state and list),
-// "Deploy your code" with an image pushed to ECR and a new service role, the agent details
+// "Create runtime" with an image pushed to ECR and a new service role, the agent details
 // (versions, endpoints: add, edit, delete), "Update agent", and deleting agents from the details
 // page (with the "delete the endpoints first" path) and from the list. Needs the API, the web dev
 // server and the emulator running. Everything it creates is deleted at the end.
@@ -290,6 +290,15 @@ async function overview(page) {
   await page.getByRole('heading', { level: 1, name: 'Agents' }).waitFor();
 }
 
+async function addFileSystem(page) {
+  await page.getByRole('button', { name: 'Add filesystem' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add filesystem' });
+  await dialog.getByRole('textbox', { name: 'Mount path' }).fill('/mnt/session');
+  await screenshot(page, 'add-filesystem');
+  await dialog.getByRole('button', { name: 'Add filesystem' }).click();
+  await page.getByRole('row', { name: /Session storage \/mnt\/session/ }).waitFor();
+}
+
 async function deployAgent(page, imageUri) {
   log('Agents page');
   await openPage(
@@ -303,25 +312,35 @@ async function deployAgent(page, imageUri) {
   await empty.or(table).first().waitFor();
   await screenshot(page, 'agents');
 
-  log('Deploy your code');
+  log('Create runtime');
   await page
     .getByRole('link', { name: 'Deploy your code' })
     .or(page.getByRole('button', { name: 'Deploy your code' }))
     .first()
     .click();
-  await page.getByRole('heading', { level: 1, name: 'Deploy your code' }).waitFor();
-  await expectTitle(page, 'Deploy your code | Amazon Bedrock AgentCore');
+  await page.getByRole('heading', { level: 1, name: 'Create runtime' }).waitFor();
+  await expectTitle(page, 'Create runtime | Amazon Bedrock AgentCore');
   await page.getByPlaceholder('Enter agent name').fill(agentName);
-  await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await screenshot(page, 'create-runtime');
+  await page.getByPlaceholder('Enter agent description').fill('Playground smoke test');
+  await page.getByRole('radio', { name: 'Use JSON Web Tokens (JWT)' }).check();
+  await page.getByRole('button', { name: 'Additional configurations' }).click();
+  await page.getByRole('radio', { name: 'VPC (Virtual Private Cloud)' }).check();
+  await screenshot(page, 'create-runtime-open');
+  await page.getByRole('radio', { name: 'Use IAM permissions' }).check();
+  await page.getByRole('radio', { name: 'Public', exact: true }).check();
+  await page.getByRole('radio', { name: 'ECR Container' }).check();
   await page.getByPlaceholder('Enter or choose an image URI').click();
   await page.getByRole('option', { name: new RegExp(escapeRegExp(imageUri)) }).click();
-  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  await page.getByRole('textbox', { name: 'Role name' }).fill(roleName);
   await page.getByRole('radio', { name: /^MCP/ }).check();
-  await page.getByRole('button', { name: 'Add environment variable' }).click();
+  await page.getByRole('textbox', { name: 'Port', exact: true }).fill('8090');
+  await addFileSystem(page);
+  await page.getByRole('button', { name: 'Add new variable' }).click();
   await page.getByPlaceholder('Enter key').fill('MODEL');
   await page.getByPlaceholder('Enter value').fill('haiku');
   await screenshot(page, 'deploy');
-  await page.getByRole('button', { name: 'Deploy agent', exact: true }).click();
+  await page.getByRole('button', { name: 'Create runtime', exact: true }).click();
   await page.waitForURL((url) => {
     const id = AGENT_ID_IN_URL.exec(url.pathname)?.[1];
     return id !== undefined && id !== 'create';
@@ -337,6 +356,8 @@ async function deployAgent(page, imageUri) {
   if (
     ready.containerUri !== imageUri ||
     ready.serverProtocol !== 'MCP' ||
+    ready.serverPort !== 8090 ||
+    ready.fileSystems[0]?.mountPath !== '/mnt/session' ||
     ready.environmentVariables.MODEL !== 'haiku' ||
     !ready.roleArn?.endsWith(`/${roleName}`)
   ) {

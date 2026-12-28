@@ -5,32 +5,33 @@ import { CAPACITY_LIMITATION, capacityProviderId } from './capacity-format';
 import { useCapacityProviders } from './capacity-queries';
 
 interface CapacityProviderFieldProps {
-  /** The ARN, or empty for none. */
+  /** The ARN, or empty while none is chosen. */
   value: string;
   onChange: (arn: string) => void;
+  errorText?: string | null;
 }
 
-const NO_PROVIDER = { value: '', label: 'No capacity provider' };
-
-/** Built without a capture: the capacity provider that an agent runs on. */
-export function CapacityProviderField({ value, onChange }: CapacityProviderFieldProps) {
+/** Built without a capture: the capacity provider whose instances an agent runs on. */
+export function CapacityProviderField({ value, onChange, errorText }: CapacityProviderFieldProps) {
   const { data = [], isPending, error } = useCapacityProviders();
-  const options = [
-    NO_PROVIDER,
-    ...data.map(({ id, arn, name }) => ({ value: arn, label: name, description: id })),
-  ];
+  const options = data.map(({ id, arn, name }) => ({ value: arn, label: name, description: id }));
 
   return (
-    <FormField label="Capacity provider" description={CAPACITY_LIMITATION}>
+    <FormField label="Capacity provider" description={CAPACITY_LIMITATION} errorText={errorText}>
       <Select
         ariaLabel="Capacity provider"
         // A stored one stays shown when it is gone or not loaded yet
         selectedOption={
-          options.find((option) => option.value === value) ?? {
-            value,
-            label: capacityProviderId(value),
-          }
+          value
+            ? (options.find((option) => option.value === value) ?? {
+                value,
+                label: capacityProviderId(value),
+              })
+            : null
         }
+        placeholder="Choose a capacity provider"
+        empty="No capacity providers"
+        invalid={Boolean(errorText)}
         options={options}
         statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
         loadingText="Loading capacity providers"

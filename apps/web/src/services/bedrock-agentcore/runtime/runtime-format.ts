@@ -38,19 +38,30 @@ export interface ProtocolOption {
   description: string;
 }
 
-/** The SDK's documented default path and port for each protocol. */
 export const SERVER_PROTOCOL_OPTIONS: readonly ProtocolOption[] = [
-  { value: 'HTTP', label: 'HTTP', description: 'Requests to /invocations on port 8080.' },
+  {
+    value: 'HTTP',
+    label: 'HTTP',
+    description:
+      'Protocol designed for standard REST API interactions. Supports common HTTP methods and web service integration.',
+  },
   {
     value: 'MCP',
     label: 'MCP',
-    description: 'A Model Context Protocol server at /mcp on port 8000.',
+    description:
+      'Protocol designed for AI tool and agent communications. Handles context management and structured message formats.',
   },
-  { value: 'A2A', label: 'A2A', description: 'Agent-to-agent requests at / on port 9000.' },
+  {
+    value: 'A2A',
+    label: 'A2A',
+    description:
+      'Protocol designed for secure agent-to-agent interactions. Enables distributed workflows and information exchange.',
+  },
   {
     value: 'AGUI',
     label: 'AG-UI',
-    description: 'Agent-user interaction events at /invocations on port 8080.',
+    description:
+      'Protocol designed for secure human-to-agent interactions. Enables streaming responses and interactive workflows with user feedback during execution.',
   },
 ];
 

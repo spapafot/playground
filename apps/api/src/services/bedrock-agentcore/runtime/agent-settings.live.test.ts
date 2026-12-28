@@ -155,6 +155,77 @@ describeLive('AgentCore agent settings (live)', () => {
     TEST_TIMEOUT_MS,
   );
 
+  it(
+    'should keep the ports, file systems and token limits when another setting is saved',
+    async () => {
+      // Arrange
+      const customClaims = [
+        { name: 'team', valueType: 'STRING_ARRAY', operator: 'CONTAINS_ANY', values: ['a', 'b'] },
+      ];
+      const fileSystems = [
+        { type: 'SESSION_STORAGE', mountPath: '/mnt/session', source: null, prefix: null },
+        { type: 'S3_BUCKET', mountPath: '/mnt/data', source: bucket, prefix: 'in/' },
+      ];
+      const settings = {
+        platformVersion: 'V2',
+        serverPort: 8090,
+        serverPath: '/run',
+        allowedPorts: [
+          { from: 8090, to: 8090 },
+          { from: 9000, to: 9010 },
+        ],
+        fileSystems,
+      };
+      const created = await sendLive('/agent-runtimes', 'POST', {
+        name: underscoreName('lc_ac_settings'),
+        roleArn,
+        source: codeSource,
+        ...settings,
+        authorizer: {
+          type: 'CUSTOM_JWT',
+          discoveryUrl: DISCOVERY_URL,
+          allowedGateways: ['lc-gateway-identity'],
+          customClaims,
+        },
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const path = `/agent-runtimes/${(created.body?.agentRuntime as AgentRuntimeDto).id}`;
+      try {
+        const first = await readReady((created.body?.agentRuntime as AgentRuntimeDto).id);
+
+        // Act
+        const described = await sendLive(path, 'PATCH', { description: 'changed' });
+        const second = await readReady(first.id);
+        const removed = await sendLive(path, 'PATCH', {
+          serverPort: null,
+          serverPath: null,
+          allowedPorts: [],
+          fileSystems: [fileSystems[0]],
+          loaded: { allowedPorts: second.allowedPorts, fileSystems: second.fileSystems },
+        });
+        const third = await readReady(first.id);
+
+        // Assert
+        const jwt = { allowedGateways: ['lc-gateway-identity'], customClaims };
+        expect(first).toMatchObject({ ...settings, jwt });
+        expect(described.status, JSON.stringify(described.body)).toBe(200);
+        expect(second).toMatchObject({ ...settings, jwt, description: 'changed' });
+        expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+        expect(third).toMatchObject({
+          platformVersion: 'V2',
+          serverPort: null,
+          serverPath: null,
+          allowedPorts: [],
+          fileSystems: [fileSystems[0]],
+          jwt,
+        });
+      } finally {
+        await sendLive(path, 'DELETE');
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it('should answer 400 for code that is not in the bucket and for an unknown subnet', async () => {
     // Arrange
     const agent = { name: underscoreName('lc_ac_settings'), roleArn };

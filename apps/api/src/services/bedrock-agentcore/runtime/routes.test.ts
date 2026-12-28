@@ -48,6 +48,7 @@ const RUNTIME_RESPONSE = {
   status: 'READY' as const,
   lifecycleConfiguration: { idleRuntimeSessionTimeout: 900, maxLifetime: 28800 },
   networkConfiguration: { networkMode: 'PUBLIC' as const },
+  platformVersion: 'V1',
   protocolConfiguration: { serverProtocol: 'MCP' as const },
   description: 'Answers questions',
   environmentVariables: { MODEL: 'haiku' },
@@ -70,7 +71,12 @@ const RUNTIME_DTO = {
   code: null,
   networkMode: 'PUBLIC',
   vpc: null,
+  platformVersion: 'V1',
   serverProtocol: 'MCP',
+  serverPort: null,
+  serverPath: null,
+  allowedPorts: [],
+  fileSystems: [],
   jwt: null,
   environmentVariables: { MODEL: 'haiku' },
   workloadIdentityArn: WORKLOAD_ARN,
@@ -116,6 +122,11 @@ const CAPACITY_PROVIDER_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij';
 const CAPACITY_PROVIDER_GONE =
   'Capacity provider lc_gpu-abcdefghij does not exist any more. Nothing was saved.';
+const S3_FILES_ARN =
+  'arn:aws:s3files:us-east-1:000000000000:file-system/fs-0123456789abcdef0/access-point/fsap-0123456789abcdef0';
+const EFS_ARN =
+  'arn:aws:elasticfilesystem:us-east-1:000000000000:access-point/fsap-0123456789abcdef0';
+const GATEWAY_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/lc-gw-abcdefghij';
 const UNLIMITED_AUTHORIZER = { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL };
 
 const CONFIGURATION = {
@@ -313,6 +324,66 @@ describe('AgentCore runtime routes', () => {
       });
     });
 
+    it('should create an agent with its own port, remote access, file systems and gateways', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({ agentRuntimeId: RUNTIME_ID });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        ...CONFIGURATION,
+        platformVersion: 'V2',
+        serverPort: 8090,
+        serverPath: '/run',
+        allowedPorts: [
+          { from: 8090, to: 8090 },
+          { from: 9000, to: 9010 },
+        ],
+        fileSystems: [
+          { type: 'SESSION_STORAGE', mountPath: '/mnt/session' },
+          { type: 'S3_BUCKET', mountPath: '/mnt/data', source: 'lc-data', prefix: 'in/' },
+          { type: 'S3_FILES', mountPath: '/mnt/files', source: S3_FILES_ARN },
+          { type: 'EFS', mountPath: '/mnt/efs', source: EFS_ARN },
+        ],
+        authorizer: {
+          ...UNLIMITED_AUTHORIZER,
+          allowedGateways: [GATEWAY_ARN, 'lc-identity'],
+          customClaims: [
+            { name: 'groups', valueType: 'STRING_ARRAY', operator: 'CONTAINS_ANY', values: ['a'] },
+          ],
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)[0]?.args[0].input).toMatchObject({
+        platformVersion: 'V2',
+        protocolConfiguration: { serverProtocol: 'MCP', port: 8090, path: '/run' },
+        allowedPorts: [{ port: 8090 }, { portRange: { from: 9000, to: 9010 } }],
+        filesystemConfigurations: [
+          { sessionStorage: { mountPath: '/mnt/session' } },
+          { s3BucketMount: { mountPath: '/mnt/data', bucket: 'lc-data', prefix: 'in/' } },
+          { s3FilesAccessPoint: { mountPath: '/mnt/files', accessPointArn: S3_FILES_ARN } },
+          { efsAccessPoint: { mountPath: '/mnt/efs', accessPointArn: EFS_ARN } },
+        ],
+        authorizerConfiguration: {
+          customJWTAuthorizer: {
+            allowedWorkloadConfiguration: {
+              hostingEnvironments: [{ arn: GATEWAY_ARN }],
+              workloadIdentities: ['lc-identity'],
+            },
+            customClaims: [
+              {
+                inboundTokenClaimName: 'groups',
+                authorizingClaimMatchValue: { claimMatchValue: { matchValueStringList: ['a'] } },
+              },
+            ],
+          },
+        },
+      });
+    });
+
     it.each([
       ['a name with a hyphen', { name: 'lc-agentcore-runtime' }],
       ['a name that starts with a digit', { name: '1agent' }],
@@ -328,6 +399,41 @@ describe('AgentCore runtime routes', () => {
       ],
       ['an authorizer that limits nothing', { authorizer: UNLIMITED_AUTHORIZER }],
       ['an idle timeout under a minute', { idleSessionTimeoutSeconds: 59 }],
+      ['a lifetime over 14 days', { maxLifetimeSeconds: 1_209_601 }],
+      ['the port that AgentCore uses itself', { serverPort: 8443 }],
+      ['a path without a slash', { serverPath: 'run' }],
+      ['a range with the reserved port', { allowedPorts: [{ from: 8000, to: 9000 }] }],
+      [
+        'ports that overlap',
+        {
+          allowedPorts: [
+            { from: 9000, to: 9010 },
+            { from: 9010, to: 9010 },
+          ],
+        },
+      ],
+      [
+        'two session storages',
+        {
+          fileSystems: [
+            { type: 'SESSION_STORAGE', mountPath: '/mnt/a' },
+            { type: 'SESSION_STORAGE', mountPath: '/mnt/b' },
+          ],
+        },
+      ],
+      [
+        'one mount path for two file systems',
+        {
+          fileSystems: [
+            { type: 'S3_BUCKET', mountPath: '/mnt/a', source: 'lc-a' },
+            { type: 'S3_BUCKET', mountPath: '/mnt/a/', source: 'lc-b' },
+          ],
+        },
+      ],
+      [
+        'a bucket mount without a bucket',
+        { fileSystems: [{ type: 'S3_BUCKET', mountPath: '/mnt/a' }] },
+      ],
       ['a role that is not an IAM role ARN', { roleArn: 'lc-agentcore-runtime-role' }],
       [
         'a VPC without subnets',
@@ -623,6 +729,64 @@ describe('AgentCore runtime routes', () => {
             },
           },
         });
+      });
+
+      it('should change the port alone and add a file system without losing the stored ones', async () => {
+        // Arrange
+        const stored = {
+          s3BucketMount: { bucket: 'lc-data', mountPath: '/mnt/data', s3BucketRegion: 'us-west-2' },
+        };
+        const loaded = {
+          type: 'S3_BUCKET',
+          mountPath: '/mnt/data',
+          source: 'lc-data',
+          prefix: null,
+        };
+        mockCurrent({
+          platformVersion: 'V2',
+          protocolConfiguration: { serverProtocol: 'A2A', port: 9001, path: '/agent' },
+          allowedPorts: [{ port: 9001 }],
+          filesystemConfigurations: [stored],
+        });
+
+        // Act
+        const saved = await callRoute(routes, updatePath, 'PATCH', {
+          serverPort: null,
+          fileSystems: [loaded, { type: 'SESSION_STORAGE', mountPath: '/mnt/session' }],
+          loaded: { fileSystems: [loaded] },
+        });
+
+        // Assert
+        expect(saved.status).toBe(200);
+        expect(sentUpdate()).toMatchObject({
+          platformVersion: 'V2',
+          protocolConfiguration: { serverProtocol: 'A2A', port: undefined, path: '/agent' },
+          allowedPorts: [{ port: 9001 }],
+          filesystemConfigurations: [stored, { sessionStorage: { mountPath: '/mnt/session' } }],
+        });
+      });
+
+      it('should refuse file systems and ports that were changed since the page loaded them', async () => {
+        // Arrange
+        mockCurrent({
+          allowedPorts: [{ port: 9001 }],
+          filesystemConfigurations: [{ sessionStorage: { mountPath: '/mnt/session' } }],
+        });
+
+        // Act
+        const fileSystems = await callRoute(routes, updatePath, 'PATCH', {
+          fileSystems: [],
+          loaded: { fileSystems: [] },
+        });
+        const allowedPorts = await callRoute(routes, updatePath, 'PATCH', {
+          allowedPorts: [],
+          loaded: { allowedPorts: [] },
+        });
+
+        // Assert
+        expect(fileSystems.status).toBe(409);
+        expect(allowedPorts.status).toBe(409);
+        expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)).toHaveLength(0);
       });
 
       it('should refuse an idle time that is longer than the stored lifetime', async () => {

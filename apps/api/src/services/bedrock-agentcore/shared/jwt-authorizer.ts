@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type {
+  AllowedWorkloadConfiguration,
   AuthorizerConfiguration,
   ClaimMatchOperatorType,
   CustomClaimValidationType,
@@ -21,8 +22,8 @@ const customClaimSchema = z.object({
 });
 
 /**
- * The claims and the advertised scopes have no fields in a form, which sends the ones that it
- * shows. Without them, the stored ones are kept.
+ * A form that has no fields for the claims, the gateways or the advertised scopes sends the ones
+ * that it shows. Without them, the stored ones are kept.
  */
 export const jwtAuthorizerSchema = z.object({
   discoveryUrl: z
@@ -32,6 +33,8 @@ export const jwtAuthorizerSchema = z.object({
   allowedClients: valueListSchema.default([]),
   allowedScopes: valueListSchema.default([]),
   customClaims: z.array(customClaimSchema).optional(),
+  /** Gateway ARNs and names of workload identities: only these may call. */
+  allowedGateways: valueListSchema.optional(),
   advertisedScopeMapping: z.record(z.string(), z.string()).optional(),
 });
 
@@ -51,9 +54,11 @@ export const newAuthorizerSchema = authorizerSchema.refine(
     authorizer.type === 'AWS_IAM' ||
     authorizer.allowedAudiences.length > 0 ||
     authorizer.allowedClients.length > 0 ||
-    authorizer.allowedScopes.length > 0,
+    authorizer.allowedScopes.length > 0 ||
+    (authorizer.customClaims ?? []).length > 0 ||
+    (authorizer.allowedGateways ?? []).length > 0,
   {
-    message: 'Enter allowed audiences, allowed clients or allowed scopes',
+    message: 'Enter allowed audiences, clients, scopes or gateways, or a custom claim',
     path: ['allowedClients'],
   },
 );
@@ -75,6 +80,25 @@ function toCustomClaimDto(claim: CustomClaimValidationType): CustomClaimDto {
   };
 }
 
+const GATEWAY_ARN_PATTERN = /^arn:[^:]+:bedrock-agentcore:[^:]*:[^:]*:gateway\//;
+
+function toAllowedGateways(configuration: AllowedWorkloadConfiguration | undefined): string[] {
+  const { hostingEnvironments = [], workloadIdentities = [] } = configuration ?? {};
+  return [...hostingEnvironments.map(({ arn }) => arn ?? ''), ...workloadIdentities];
+}
+
+/** Undefined without an entry: every caller with a valid token may call then. */
+function toAllowedWorkloads(
+  allowedGateways: readonly string[],
+): AllowedWorkloadConfiguration | undefined {
+  if (allowedGateways.length === 0) return undefined;
+  const isArn = (entry: string) => GATEWAY_ARN_PATTERN.test(entry);
+  return {
+    hostingEnvironments: listOrNone(allowedGateways.filter(isArn).map((arn) => ({ arn }))),
+    workloadIdentities: listOrNone(allowedGateways.filter((entry) => !isArn(entry))),
+  };
+}
+
 export function toJwtAuthorizerDto(
   configuration: AuthorizerConfiguration | undefined,
 ): JwtAuthorizerDto | null {
@@ -86,6 +110,7 @@ export function toJwtAuthorizerDto(
     allowedClients: jwt.allowedClients ?? [],
     allowedScopes: jwt.allowedScopes ?? [],
     customClaims: (jwt.customClaims ?? []).map(toCustomClaimDto),
+    allowedGateways: toAllowedGateways(jwt.allowedWorkloadConfiguration),
     advertisedScopeMapping: jwt.advertisedScopeMapping ?? {},
   };
 }
@@ -126,15 +151,21 @@ export function toAuthorizerConfiguration(
   stored?: AuthorizerConfiguration,
 ): AuthorizerConfiguration | undefined {
   if (input.type === 'AWS_IAM') return undefined;
-  const { customClaims, advertisedScopeMapping } = input;
+  const { customClaims, allowedGateways, advertisedScopeMapping } = input;
   const storedClaims = stored?.customJWTAuthorizer?.customClaims ?? [];
   // A claim that nobody changed goes back as it is, whatever it holds
   const hasOtherClaims =
     customClaims && !isDeepStrictEqual(customClaims, storedClaims.map(toCustomClaimDto));
+  const storedWorkloads = stored?.customJWTAuthorizer?.allowedWorkloadConfiguration;
+  const hasOtherGateways =
+    allowedGateways && !isDeepStrictEqual(allowedGateways, toAllowedGateways(storedWorkloads));
   return {
     customJWTAuthorizer: {
       ...stored?.customJWTAuthorizer,
       ...(hasOtherClaims ? { customClaims: listOrNone(customClaims.map(toCustomClaim)) } : {}),
+      ...(hasOtherGateways
+        ? { allowedWorkloadConfiguration: toAllowedWorkloads(allowedGateways) }
+        : {}),
       ...(advertisedScopeMapping
         ? { advertisedScopeMapping: mappingOrNone(advertisedScopeMapping) }
         : {}),

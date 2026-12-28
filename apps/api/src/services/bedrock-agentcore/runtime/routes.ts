@@ -17,15 +17,18 @@ import {
   listAgentRuntimeEndpoints,
   listAgentRuntimes,
   listAgentRuntimeVersions,
+  PLATFORM_VERSIONS,
   SERVER_PROTOCOLS,
   SESSION_TIMES_MESSAGE,
   updateAgentRuntime,
   updateAgentRuntimeEndpoint,
 } from './agent-runtimes-service.js';
+import { fileSystemsSchema } from './file-systems.js';
+import { allowedPortsSchema, serverPathSchema, serverPortSchema } from './server-ports.js';
 
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
-const MAX_RUNTIME_DESCRIPTION_LENGTH = 1200;
+const MAX_RUNTIME_DESCRIPTION_LENGTH = 4096;
 const MAX_ENDPOINT_DESCRIPTION_LENGTH = 256;
 const MAX_ENVIRONMENT_VARIABLES = 50;
 const MAX_VARIABLE_NAME_LENGTH = 100;
@@ -35,6 +38,7 @@ const MAX_OBJECT_VERSION_LENGTH = 1024;
 const MAX_ENTRY_POINT_PARTS = 2;
 const MAX_ENTRY_POINT_LENGTH = 128;
 const MIN_LIFECYCLE_SECONDS = 60;
+const MAX_LIFECYCLE_SECONDS = 1_209_600;
 const SESSION_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{32,255}$/;
 
 // AgentCore's rules: names for runtimes and endpoints, the ECR image URI and the role ARN
@@ -86,14 +90,24 @@ const capacityProviderArnSchema = z
   .string()
   .regex(CAPACITY_PROVIDER_ARN_PATTERN, 'Expected a capacity provider ARN');
 
-const lifecycleSecondsSchema = z.number().int().min(MIN_LIFECYCLE_SECONDS).optional();
+const lifecycleSecondsSchema = z
+  .number()
+  .int()
+  .min(MIN_LIFECYCLE_SECONDS)
+  .max(MAX_LIFECYCLE_SECONDS)
+  .optional();
 
 const configurationSchema = z.object({
   description: z.string().max(MAX_RUNTIME_DESCRIPTION_LENGTH).optional(),
   source: sourceSchema,
   roleArn: z.string().regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN'),
   network: networkSchema.default({ mode: 'PUBLIC' }),
+  platformVersion: z.enum(PLATFORM_VERSIONS).optional(),
   serverProtocol: z.enum(SERVER_PROTOCOLS).default('HTTP'),
+  serverPort: serverPortSchema.nullish(),
+  serverPath: serverPathSchema.nullish(),
+  allowedPorts: allowedPortsSchema.optional(),
+  fileSystems: fileSystemsSchema.optional(),
   authorizer: newAuthorizerSchema.default({ type: 'AWS_IAM' }),
   environmentVariables: environmentVariablesSchema.default({}),
   idleSessionTimeoutSeconds: lifecycleSecondsSchema,
@@ -119,7 +133,12 @@ const updateRuntimeSchema = z.object({
   source: sourceSchema.optional(),
   roleArn: configurationSchema.shape.roleArn.optional(),
   network: networkSchema.optional(),
+  platformVersion: configurationSchema.shape.platformVersion,
   serverProtocol: z.enum(SERVER_PROTOCOLS).optional(),
+  serverPort: configurationSchema.shape.serverPort,
+  serverPath: configurationSchema.shape.serverPath,
+  allowedPorts: configurationSchema.shape.allowedPorts,
+  fileSystems: configurationSchema.shape.fileSystems,
   authorizer: authorizerSchema.optional(),
   idleSessionTimeoutSeconds: lifecycleSecondsSchema,
   maxLifetimeSeconds: lifecycleSecondsSchema,
@@ -137,6 +156,8 @@ const updateRuntimeSchema = z.object({
       network: loadedSettingSchema.optional(),
       jwt: loadedSettingSchema.nullish(),
       sessionTimes: loadedSettingSchema.optional(),
+      allowedPorts: z.array(z.unknown()).optional(),
+      fileSystems: z.array(z.unknown()).optional(),
       capacityProviderArn: z.string().nullish(),
     })
     .optional(),

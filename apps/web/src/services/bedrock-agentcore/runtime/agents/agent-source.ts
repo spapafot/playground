@@ -7,7 +7,7 @@ const CONTAINER_URI_PATTERN =
   /^(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)\/((?:[a-z0-9]+(?:[._-][a-z0-9]+)*\/)*[a-z0-9]+(?:[._-][a-z0-9]+)*)(?::([^:@]{1,300}))?(?:@(.+))?$/;
 const OBJECT_URI_PATTERN = /^s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/(.*[^/])$/;
 const MAX_ENTRY_POINT_PARTS = 2;
-const DEFAULT_CODE_RUNTIME = 'PYTHON_3_13';
+const DEFAULT_CODE_RUNTIME = 'PYTHON_3_14';
 
 export const CONTAINER_URI_CONSTRAINT =
   'Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>';
@@ -48,7 +48,7 @@ export function agentSourceValues(
 ): AgentSourceValues {
   const code = runtime?.code;
   return {
-    type: code ? 'CODE' : 'CONTAINER',
+    type: runtime && !code ? 'CONTAINER' : 'CODE',
     containerUri: runtime?.containerUri ?? '',
     codeUri: code ? codeUri(code) : '',
     codeVersionId: code?.versionId ?? '',
@@ -62,13 +62,19 @@ export function agentSourceValues(
 export function describeAgentSource(values: AgentSourceValues): FieldTexts {
   const isCode = values.type === 'CODE';
   return {
-    'Source type': isCode ? 'Code in Amazon S3' : 'Container image',
+    'Source type': isCode ? 'S3 Source' : 'ECR Container',
     'Container image URI': isCode ? '' : values.containerUri,
     'S3 URI': isCode ? values.codeUri : '',
     'Object version': isCode ? values.codeVersionId : '',
-    Runtime: isCode ? formatCodeRuntime(values.codeRuntime) : '',
-    'Entry point': isCode ? values.entryPoint : '',
+    'Language runtime version': isCode ? formatCodeRuntime(values.codeRuntime) : '',
+    'Agent entry point': isCode ? values.entryPoint : '',
   };
+}
+
+/** The object that the S3 URI names, or null while it names none. */
+export function parseObjectUri(uri: string): { bucket: string; key: string } | null {
+  const [, bucket, key] = OBJECT_URI_PATTERN.exec(uri.trim()) ?? [];
+  return bucket && key ? { bucket, key } : null;
 }
 
 function entryPointParts(text: string): string[] {
@@ -79,7 +85,7 @@ export function toAgentSource(values: AgentSourceValues): AgentSourceInput {
   if (values.type === 'CONTAINER') {
     return { type: 'CONTAINER', containerUri: values.containerUri.trim() };
   }
-  const [, bucket = '', key = ''] = OBJECT_URI_PATTERN.exec(values.codeUri.trim()) ?? [];
+  const { bucket, key } = parseObjectUri(values.codeUri) ?? { bucket: '', key: '' };
   const versionId = values.codeVersionId.trim();
   const { storedEntryPoint } = values;
   return {

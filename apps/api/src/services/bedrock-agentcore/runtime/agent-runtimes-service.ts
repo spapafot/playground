@@ -16,6 +16,7 @@ import {
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
   ListAgentRuntimeVersionsCommand,
+  type ProtocolConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
@@ -38,10 +39,19 @@ import {
 import { assertCapacityProviderExists } from '../shared/referenced-resources.js';
 import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
+import {
+  type FileSystemDto,
+  toFileSystemConfigurations,
+  toFileSystemDtos,
+} from './file-systems.js';
+import { type PortRangeDto, toAllowedPorts, toPortRangeDtos } from './server-ports.js';
 
 /** The protocols the SDK offers; the emulator accepts each of them. */
 export const SERVER_PROTOCOLS = ['HTTP', 'MCP', 'A2A', 'AGUI'] as const;
 export type ServerProtocolName = (typeof SERVER_PROTOCOLS)[number];
+
+/** V2 loads the container image before a session starts. */
+export const PLATFORM_VERSIONS = ['V1', 'V2'] as const;
 
 export const SESSION_TIMES_MESSAGE =
   'The idle session timeout cannot be longer than the maximum lifetime.';
@@ -83,7 +93,14 @@ export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   networkMode: string | null;
   /** Set in network mode VPC. */
   vpc: VpcDto | null;
+  platformVersion: string | null;
   serverProtocol: string | null;
+  /** Null for the default of the protocol, as is the path. */
+  serverPort: number | null;
+  serverPath: string | null;
+  /** The ports that the URL of a session reaches. Empty without remote access. */
+  allowedPorts: PortRangeDto[];
+  fileSystems: FileSystemDto[];
   /** Null when callers sign with AWS credentials. */
   jwt: JwtAuthorizerDto | null;
   environmentVariables: Record<string, string>;
@@ -132,7 +149,13 @@ export interface AgentRuntimeConfigurationInput extends SessionTimes {
   source: AgentSourceInput;
   roleArn: string;
   network: NetworkInput;
+  platformVersion?: string;
   serverProtocol: ServerProtocolName;
+  /** Null and omitted: the default of the protocol, or for an update, null alone. */
+  serverPort?: number | null;
+  serverPath?: string | null;
+  allowedPorts?: PortRangeDto[];
+  fileSystems?: FileSystemDto[];
   authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
 }
@@ -159,6 +182,8 @@ export interface LoadedAgentSettings {
   jwt?: unknown;
   /** The idle timeout has to fit into the lifetime. */
   sessionTimes?: unknown;
+  allowedPorts?: unknown;
+  fileSystems?: unknown;
   capacityProviderArn?: string | null;
 }
 
@@ -235,7 +260,12 @@ export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntim
     code: toCodeArtifactDto(runtime.agentRuntimeArtifact),
     networkMode: runtime.networkConfiguration?.networkMode ?? null,
     vpc: toVpcDto(runtime.networkConfiguration),
+    platformVersion: optionalText(runtime.platformVersion),
     serverProtocol: runtime.protocolConfiguration?.serverProtocol ?? null,
+    serverPort: runtime.protocolConfiguration?.port ?? null,
+    serverPath: optionalText(runtime.protocolConfiguration?.path),
+    allowedPorts: toPortRangeDtos(runtime.allowedPorts),
+    fileSystems: toFileSystemDtos(runtime.filesystemConfigurations),
     jwt: toJwtAuthorizerDto(runtime.authorizerConfiguration),
     environmentVariables: { ...(runtime.environmentVariables ?? {}) },
     workloadIdentityArn: runtime.workloadIdentityDetails?.workloadIdentityArn ?? null,
@@ -308,6 +338,22 @@ function toArtifact(source: AgentSourceInput, stored?: AgentRuntimeArtifact): Ag
   };
 }
 
+type ServerInput = Partial<
+  Pick<AgentRuntimeConfigurationInput, 'serverProtocol' | 'serverPort' | 'serverPath'>
+>;
+
+/** The parts that the request names, on top of the stored ones. */
+function toProtocolConfiguration(
+  { serverProtocol, serverPort, serverPath }: ServerInput,
+  stored?: ProtocolConfiguration,
+): ProtocolConfiguration | undefined {
+  const protocol = serverProtocol ?? stored?.serverProtocol;
+  if (!protocol) return stored;
+  const port = serverPort === undefined ? stored?.port : serverPort;
+  const path = serverPath === undefined ? stored?.path : serverPath;
+  return { ...stored, serverProtocol: protocol, port: port ?? undefined, path: path ?? undefined };
+}
+
 /** Undefined when neither time is set, so a new agent gets the service's defaults. */
 function toLifecycleConfiguration(
   input: SessionTimes,
@@ -325,7 +371,7 @@ function toLifecycleConfiguration(
 /**
  * The request for the next version: the current version with the user's changes on top.
  * UpdateAgentRuntime clears what it is not sent, so everything that Playground does not know
- * (allowed headers, file systems, the privilege mode) goes along unchanged.
+ * (allowed headers, hooks, the privilege mode) goes along unchanged.
  */
 export function toUpdateRequest(
   id: string,
@@ -355,11 +401,14 @@ export function toUpdateRequest(
     );
   }
   request.lifecycleConfiguration = toLifecycleConfiguration(input, current.lifecycleConfiguration);
-  if (input.serverProtocol !== undefined) {
-    request.protocolConfiguration = {
-      ...current.protocolConfiguration,
-      serverProtocol: input.serverProtocol,
-    };
+  request.protocolConfiguration = toProtocolConfiguration(input, current.protocolConfiguration);
+  if (input.platformVersion !== undefined) request.platformVersion = input.platformVersion;
+  if (input.allowedPorts) request.allowedPorts = toAllowedPorts(input.allowedPorts);
+  if (input.fileSystems) {
+    request.filesystemConfigurations = toFileSystemConfigurations(
+      input.fileSystems,
+      current.filesystemConfigurations,
+    );
   }
   if (input.capacityProviderArn !== undefined) {
     request.capacityProviderConfiguration = input.capacityProviderArn
@@ -383,7 +432,10 @@ function toConfigurationMembers(input: AgentRuntimeConfigurationInput) {
     agentRuntimeArtifact: toArtifact(input.source),
     roleArn: input.roleArn,
     networkConfiguration: toNetworkConfiguration(input.network),
-    protocolConfiguration: { serverProtocol: input.serverProtocol },
+    platformVersion: input.platformVersion,
+    protocolConfiguration: toProtocolConfiguration(input),
+    allowedPorts: toAllowedPorts(input.allowedPorts ?? []),
+    filesystemConfigurations: toFileSystemConfigurations(input.fileSystems ?? []),
     authorizerConfiguration: toAuthorizerConfiguration(input.authorizer),
     lifecycleConfiguration: toLifecycleConfiguration(input),
     environmentVariables: hasVariables ? input.environmentVariables : undefined,
@@ -477,6 +529,12 @@ function assertLoadedSettings(
       idleSessionTimeoutSeconds,
       maxLifetimeSeconds,
     });
+  }
+  if (input.allowedPorts) {
+    assertLoadedState(`The ports of agent ${name}`, loaded.allowedPorts, dto.allowedPorts);
+  }
+  if (input.fileSystems) {
+    assertLoadedState(`The file systems of agent ${name}`, loaded.fileSystems, dto.fileSystems);
   }
   if (input.capacityProviderArn !== undefined) {
     const { capacityProviderArn } = dto;

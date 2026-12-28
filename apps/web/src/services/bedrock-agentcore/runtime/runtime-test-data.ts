@@ -26,6 +26,8 @@ export const API = {
   serviceRoles: `${API_ROOT}/service-roles`,
   harnesses: `${API_ROOT}/harnesses`,
   capacityProviders: `${API_ROOT}/capacity-providers`,
+  gateways: `${API_ROOT}/gateways`,
+  buckets: `${API_ROOT}/s3-buckets`,
 };
 
 export const SUBNET_ID = 'subnet-0a';
@@ -68,6 +70,7 @@ export const JWT = {
   allowedClients: ['app'],
   allowedScopes: [],
   customClaims: [{ name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] }],
+  allowedGateways: [],
   advertisedScopeMapping: {},
 };
 
@@ -116,7 +119,12 @@ export function createRuntime(overrides: Partial<AgentRuntime> = {}): AgentRunti
     code: null,
     networkMode: 'PUBLIC',
     vpc: null,
+    platformVersion: 'V1',
     serverProtocol: 'MCP',
+    serverPort: null,
+    serverPath: null,
+    allowedPorts: [],
+    fileSystems: [],
     jwt: null,
     environmentVariables: { MODEL: 'haiku' },
     workloadIdentityArn:

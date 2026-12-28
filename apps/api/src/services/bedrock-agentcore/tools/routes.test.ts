@@ -354,6 +354,7 @@ describe('AgentCore tools routes', () => {
             allowedClients: ['client-1'],
             allowedScopes: [],
             customClaims: [],
+            allowedGateways: [],
             advertisedScopeMapping: {},
           },
         },
@@ -402,6 +403,7 @@ describe('AgentCore tools routes', () => {
           customClaims: [
             { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
           ],
+          allowedGateways: [],
           advertisedScopeMapping: {},
         },
       };

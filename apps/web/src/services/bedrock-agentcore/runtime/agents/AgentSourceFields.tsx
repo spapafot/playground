@@ -1,16 +1,17 @@
+import Alert from '@cloudscape-design/components/alert';
 import Autosuggest from '@cloudscape-design/components/autosuggest';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Tiles from '@cloudscape-design/components/tiles';
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../../api/client';
+import { DEFAULT_REGION } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { type ContainerImage, listContainerImages } from '../../agentcore-api';
 import { agentCoreKeys } from '../../agentcore-queries';
-import { S3LocationField } from '../../components/S3LocationField';
 import { CODE_RUNTIMES, formatCodeRuntime } from '../runtime-format';
 import {
   type AgentSourceErrors,
@@ -18,19 +19,18 @@ import {
   type AgentSourceValues,
   CONTAINER_URI_CONSTRAINT,
 } from './agent-source';
+import { CodeLocationFields } from './CodeLocationFields';
 
-const SOURCE_OPTIONS: RadioGroupProps.RadioButtonDefinition[] = [
-  {
-    value: 'CONTAINER',
-    label: 'Container image',
-    description:
-      'An image in Amazon ECR. The emulator starts no containers, so the agent is stored but cannot answer.',
-  },
+const SOURCE_TILES = [
   {
     value: 'CODE',
-    label: 'Code in Amazon S3',
-    description:
-      'A .zip file with the code of the agent. The emulator runs Python code, but not Node.js code.',
+    label: 'S3 Source',
+    description: 'Upload or choose an agent directly from an S3 bucket.',
+  },
+  {
+    value: 'CONTAINER',
+    label: 'ECR Container',
+    description: 'Deploy your agent using an Amazon ECR container image.',
   },
 ];
 
@@ -91,38 +91,19 @@ function CodeFields({ values, errors, onChange }: AgentSourceFieldsProps) {
     : [values.codeRuntime, ...CODE_RUNTIMES];
   return (
     <SpaceBetween size="l">
-      <FormField
-        label="S3 URI"
-        description="The .zip file with the code of the agent and the packages that it needs."
-        constraintText="Format: s3://<bucket>/<path>/<file>.zip"
-        errorText={errors?.codeUri}
-        stretch
-      >
-        <S3LocationField
-          ariaLabel="S3 URI"
-          placeholder="s3://bucket/agent.zip"
-          value={values.codeUri}
-          invalid={Boolean(errors?.codeUri)}
-          onChange={(codeUri) => onChange({ codeUri })}
-        />
+      {/* The two fields without a label give their content the width of the other fields */}
+      <FormField>
+        <Alert type="warning">
+          Select an S3 bucket in {DEFAULT_REGION} to ensure successful runtime creation.
+          Cross-region buckets and zip files are not supported.
+        </Alert>
       </FormField>
       <FormField
-        label={
-          <>
-            Object version - <i>optional</i>
-          </>
-        }
-        description="The version ID of the file in a bucket with versioning. Without it the agent gets the latest version."
+        label="Language runtime version"
+        description="Choose the language in which the agent was written. The emulator runs Python code, but not Node.js code."
       >
-        <Input
-          value={values.codeVersionId}
-          placeholder="Enter version ID"
-          onChange={({ detail }) => onChange({ codeVersionId: detail.value })}
-        />
-      </FormField>
-      <FormField label="Runtime">
         <Select
-          ariaLabel="Runtime"
+          ariaLabel="Language runtime version"
           selectedOption={{
             value: values.codeRuntime,
             label: formatCodeRuntime(values.codeRuntime),
@@ -136,15 +117,17 @@ function CodeFields({ values, errors, onChange }: AgentSourceFieldsProps) {
           }
         />
       </FormField>
+      <FormField>
+        <CodeLocationFields values={values} errors={errors} onChange={onChange} />
+      </FormField>
       <FormField
-        label="Entry point"
-        description="The file in the .zip file that starts the agent."
-        constraintText="For example main.py, or opentelemetry-instrument main.py."
+        label="Agent entry point"
+        description="Specify the path to your main Python file within the zip archive (e.g., agent.py or src/main.py). This file contains your agent's core implementation."
         errorText={errors?.entryPoint}
       >
         <Input
           value={values.entryPoint}
-          placeholder="main.py"
+          placeholder="Enter entry point"
           invalid={Boolean(errors?.entryPoint)}
           onChange={({ detail }) => onChange({ entryPoint: detail.value })}
         />
@@ -160,23 +143,31 @@ interface AgentSourceFieldsProps {
   onChange: (changes: Partial<AgentSourceValues>) => void;
 }
 
-/** Built without a capture: what an agent runs, an image or a .zip file. */
+/** What an agent runs: a .zip file, or an image. The field of the image has no capture. */
 export function AgentSourceFields({ values, errors, onChange }: AgentSourceFieldsProps) {
   return (
     <SpaceBetween size="l">
       <FormField label="Source type">
-        <RadioGroup
+        <Tiles
+          ariaLabel="Source type"
+          columns={2}
           value={values.type}
-          items={SOURCE_OPTIONS}
+          items={SOURCE_TILES}
           onChange={({ detail }) => onChange({ type: detail.value as AgentSourceType })}
         />
       </FormField>
       {values.type === 'CONTAINER' ? (
-        <ContainerImageField
-          value={values.containerUri}
-          onChange={(containerUri) => onChange({ containerUri })}
-          errorText={errors?.containerUri}
-        />
+        <SpaceBetween size="l">
+          <Alert type="info">
+            The emulator starts no containers. It keeps an agent with an image, but the agent cannot
+            answer.
+          </Alert>
+          <ContainerImageField
+            value={values.containerUri}
+            onChange={(containerUri) => onChange({ containerUri })}
+            errorText={errors?.containerUri}
+          />
+        </SpaceBetween>
       ) : (
         <CodeFields values={values} errors={errors} onChange={onChange} />
       )}

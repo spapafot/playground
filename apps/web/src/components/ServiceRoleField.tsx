@@ -27,17 +27,24 @@ export interface ServiceRoleFieldProps {
   servicePrincipal: string;
 }
 
+interface ServiceRoleSelectProps extends Pick<
+  ServiceRoleFieldProps,
+  'errorText' | 'serviceId' | 'servicePrincipal'
+> {
+  roleArn: string | null;
+  onChange: (roleArn: string | null) => void;
+}
+
 const OWN_ROLE_PATTERN = new RegExp(`^arn:[^:]+:iam::${DEFAULT_ACCOUNT_ID}:role/`);
 
-/** "Create and use a new service role" or "Use an existing service role". */
-export function ServiceRoleField({
-  value,
+/** The roles of the account, those that the service can assume first. */
+export function ServiceRoleSelect({
+  roleArn,
   onChange,
-  defaultRoleName,
   errorText,
   serviceId,
   servicePrincipal,
-}: ServiceRoleFieldProps) {
+}: ServiceRoleSelectProps) {
   const {
     data: roles,
     isPending,
@@ -48,14 +55,12 @@ export function ServiceRoleField({
   } = useQuery<ServiceRoleOption[], ApiError>({
     queryKey: serviceRolesQueryKey(serviceId),
     queryFn: () => listServiceRoleOptions(serviceId),
-    enabled: value.mode === 'existing',
   });
   const sortedRoles = [...(roles ?? [])].sort(
     (first, second) =>
       Number(second.servicePrincipals.includes(servicePrincipal)) -
       Number(first.servicePrincipals.includes(servicePrincipal)),
   );
-  const roleArn = value.mode === 'existing' ? value.roleArn : null;
 
   function describeRole(arn: string): string {
     const listed = roles?.find((role) => role.arn === arn);
@@ -67,6 +72,36 @@ export function ServiceRoleField({
     return isListCurrent && OWN_ROLE_PATTERN.test(arn) ? `${name} (deleted)` : name;
   }
 
+  return (
+    <FormField label="Service role" errorText={errorText}>
+      <Select
+        selectedOption={roleArn ? { value: roleArn, label: describeRole(roleArn) } : null}
+        onChange={({ detail }) => onChange(detail.selectedOption.value ?? null)}
+        options={sortedRoles.map((role) => ({
+          value: role.arn,
+          label: role.name,
+          description: role.servicePrincipals.join(', ') || undefined,
+        }))}
+        placeholder="Choose a service role"
+        statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
+        loadingText="Loading roles"
+        errorText="The roles could not be loaded."
+        empty="No roles"
+        filteringType="auto"
+      />
+    </FormField>
+  );
+}
+
+/** "Create and use a new service role" or "Use an existing service role". */
+export function ServiceRoleField({
+  value,
+  onChange,
+  defaultRoleName,
+  errorText,
+  serviceId,
+  servicePrincipal,
+}: ServiceRoleFieldProps) {
   return (
     <SpaceBetween size="m">
       <RadioGroup
@@ -96,25 +131,13 @@ export function ServiceRoleField({
           />
         </FormField>
       ) : (
-        <FormField label="Service role" errorText={errorText}>
-          <Select
-            selectedOption={roleArn ? { value: roleArn, label: describeRole(roleArn) } : null}
-            onChange={({ detail }) =>
-              onChange({ mode: 'existing', roleArn: detail.selectedOption.value ?? null })
-            }
-            options={sortedRoles.map((role) => ({
-              value: role.arn,
-              label: role.name,
-              description: role.servicePrincipals.join(', ') || undefined,
-            }))}
-            placeholder="Choose a service role"
-            statusType={isPending ? 'loading' : error ? 'error' : 'finished'}
-            loadingText="Loading roles"
-            errorText="The roles could not be loaded."
-            empty="No roles"
-            filteringType="auto"
-          />
-        </FormField>
+        <ServiceRoleSelect
+          roleArn={value.roleArn}
+          onChange={(roleArn) => onChange({ mode: 'existing', roleArn })}
+          errorText={errorText}
+          serviceId={serviceId}
+          servicePrincipal={servicePrincipal}
+        />
       )}
     </SpaceBetween>
   );

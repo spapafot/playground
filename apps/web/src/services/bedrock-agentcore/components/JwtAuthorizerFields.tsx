@@ -19,7 +19,7 @@ interface JwtAuthorizerFieldsProps {
   errors: JwtFormErrors | null;
 }
 
-/** Built without a capture: how a gateway or an agent checks the token of a caller. */
+/** Built without a capture: how a gateway checks the token of a caller. */
 export function JwtAuthorizerFields({ values, onChange, errors }: JwtAuthorizerFieldsProps) {
   const advertisedScopes = formatAdvertisedScopes(values.advertisedScopeMapping);
   return (
@@ -66,6 +66,12 @@ export function JwtAuthorizerFields({ values, onChange, errors }: JwtAuthorizerF
         <Alert type="info">
           A token must also have these claims: {formatCustomClaims(values.customClaims)}. This form
           cannot change them, and saving keeps them.
+        </Alert>
+      )}
+      {values.allowedGateways.length > 0 && (
+        <Alert type="info">
+          Only these gateways and workload identities can call: {values.allowedGateways.join(', ')}.
+          This form cannot change them, and saving keeps them.
         </Alert>
       )}
       {advertisedScopes && (

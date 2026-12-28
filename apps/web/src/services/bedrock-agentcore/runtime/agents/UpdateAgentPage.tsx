@@ -12,7 +12,6 @@ import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
-import { suggestRoleName } from '../../components/service-role';
 import { useReportUpdateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
@@ -22,9 +21,9 @@ import {
   agentChanges,
   agentValuesFrom,
   describeAgent,
-  hasAgentFormErrors,
+  hasErrors,
   reapplyAgentEdits,
-  ROLE_NAME_PREFIX,
+  suggestAgentRoleName,
   toAgentSettings,
   validateAgentChanges,
 } from './agent-form';
@@ -36,7 +35,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const { notify } = useNotifications();
   const reportFailure = useReportUpdateFailure(`agent ${runtime.name}`);
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
-  const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
+  const [defaultRoleName] = useState(suggestAgentRoleName);
   const {
     state: opened,
     firstOpened,
@@ -56,7 +55,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasAgentFormErrors(errors)) return;
+    if (hasErrors(errors)) return;
     const { role, ...settings } = agentChanges(opened, values);
     if (!role && Object.keys(settings).length === 0) {
       navigate(runtimePaths.agent(runtime.id));
