@@ -1,3 +1,4 @@
+import { DEFAULT_UPLOAD_SETTINGS, toUploadSettings } from '../../s3/upload/upload-settings';
 import type { AgentRuntime, AgentRuntimeEndpoint, AgentRuntimeSummary } from './runtime-types';
 
 const API_ROOT = '/api/bedrock-agentcore';
@@ -12,6 +13,13 @@ export const IMAGE_URI_V2 =
   '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-app:v2';
 export const ENDPOINT_NAME = 'lc_agentcore_runtime_live';
 const CREATED_AT = '2026-11-20T20:53:43.809Z';
+
+/** Where the form puts the file of an agent, when `crypto.randomUUID` answers `folder`. */
+export function uploadRoute(agentName: string, folder: string, fileName: string): string {
+  const key = encodeURIComponent(`${agentName}/${folder}/${fileName}`);
+  const settings = encodeURIComponent(JSON.stringify(toUploadSettings(DEFAULT_UPLOAD_SETTINGS)));
+  return `/api/s3/buckets/lc-data/object?key=${key}&settings=${settings}`;
+}
 
 export const API = {
   runtimes: `${API_ROOT}/agent-runtimes`,

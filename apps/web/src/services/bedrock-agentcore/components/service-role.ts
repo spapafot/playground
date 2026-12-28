@@ -56,7 +56,7 @@ async function isRoleInUse(roleArn: string): Promise<boolean> {
 }
 
 /** Whether the save certainly stored nothing. */
-function isRefusal(error: unknown): error is ApiError {
+export function isRefusal(error: unknown): error is ApiError {
   if (!(error instanceof ApiError)) return false;
   return isUnsupported(error) || (error.status >= 400 && error.status < 500);
 }

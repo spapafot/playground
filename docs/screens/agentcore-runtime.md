@@ -72,13 +72,15 @@ Route `/bedrock-agentcore/agents/create`, side navigation closed. Breadcrumbs "A
   - Expandable "Additional details" (open): "Description - optional", "Description must be 0 to 4096 characters."
 - Container **"Agent source"**:
   - "Source type" as tiles: "S3 Source" (default) and "ECR Container".
+  - "S3 configuration": "Upload to S3" or "Choose from an existing S3 bucket" (default, as in the capture).
   - S3: the warning about the Region of the bucket, "Language runtime version" (Python 3.14 to 3.10, Node.js 22; default Python 3.14), one row with "S3 URI" (`s3://bucket/`), "Object version", "View" and "Browse S3", then "Agent entry point" (one or two parts).
   - "Object version" is a select with the versions of the object. It is disabled until the URI names an object. "View" opens the object in S3.
 - Expandable container **"Permissions"**, "Configure IAM permissions for resource access and encryption.": tiles "Create default role" (default, "Role name" filled in with `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-<5 characters>`) and "Use another role". On every AgentCore form a new role is created with the save and deleted again when the service refuses the save, so a second try starts over. It stays when a browser or a harness got the same role meanwhile. A role that could not be deleted, or that may exist after a lost answer, is named in the message.
 - Expandable container **"Inbound Auth"**:
   - "Protocol": "HTTP" (default), "MCP", "A2A", "AG-UI", each with its port and path. Another protocol changes the port and the path below, but not one that was typed.
   - "Inbound Auth Type": "Use IAM permissions" (default) or "Use JSON Web Tokens (JWT)".
-  - JWT: "Discovery URL" with Info, the info alert "Specify at least one of the JWT additional configurations below.", and "JWT Authorization Configuration" with the checkboxes "Allowed audiences", "Allowed clients" (checked at first), "Allowed scopes", "Custom claims" and "Allowed gateways". Each shows its fields while it is checked. The only one that is checked is disabled, as in the capture.
+  - "JWT schema configuration" as tiles: "Quick create configurations with Cognito (recommended)" or "Use existing Identity provider configurations" (default, as in the capture). "Update agent" does not have it.
+  - An existing provider: "Discovery URL" with Info, the info alert "Specify at least one of the JWT additional configurations below.", and "JWT Authorization Configuration" with the checkboxes "Allowed audiences", "Allowed clients" (checked at first), "Allowed scopes", "Custom claims" and "Allowed gateways". Each shows its fields while it is checked. The only one that is checked is disabled, as in the capture.
   - Expandable "Additional configurations" (closed) with "Port configuration - _new_": "Port" (8000 to 12000), "Path" with "/" before it, and the checkbox "Enable remote access".
 - Expandable container **"Filesystem configuration - optional"** (closed until there is one) with "Add filesystem" and the columns "Filesystem type", "Mount path", "Source", "Action"; empty "No filesystems added."
 - Expandable container **"Advanced configurations"**, "Configure security, environment variables and virtual machine lifecycle.":
@@ -95,6 +97,8 @@ Playground adds a sentence where the emulator does less: under "ECR Container", 
 
 Built from console conventions:
 
+- **Upload to S3:** "Agent zip file" and "S3 bucket" in place of the row with the S3 URI. The save uploads the file to `<agent name>/<random ID>/<file name>`, so that it replaces no file of an older version. After the upload the form shows the file as one of an existing bucket: when the agent is refused, the next save does not upload it again.
+- **Quick create:** the save creates a user pool with a prefix domain, a resource server and an app client for machine-to-machine authentication (`POST /api/cognito/user-pools/setup`), and puts the pool's discovery URL and the client into the agent. When the agent is refused, the pool is deleted again. After a lost answer it stays, and the message names it. Deleting the agent does not delete the pool.
 - **ECR Container:** "Container image URI", placeholder "Enter or choose an image URI", constraint "Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>". The suggestions are the account's tagged ECR images (`GET /api/bedrock-agentcore/container-images`), each with its repository and push date.
 - **Instances:** "Capacity provider" (select), see `agentcore-capacity-providers.md`.
 - **Use another role:** the roles of the account, those that trust `bedrock-agentcore.amazonaws.com` first.

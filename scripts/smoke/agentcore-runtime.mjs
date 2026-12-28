@@ -1,7 +1,8 @@
 // Browser smoke test for the AgentCore runtime area: Overview, Agents (empty state and list),
 // "Create runtime" with an image pushed to ECR and a new service role, the agent details
 // (versions, endpoints: add, edit, delete), "Update agent", and deleting agents from the details
-// page (with the "delete the endpoints first" path) and from the list. Needs the API, the web dev
+// page (with the "delete the endpoints first" path) and from the list, with an agent from an
+// uploaded .zip file whose user pool the form creates. Needs the API, the web dev
 // server and the emulator running. Everything it creates is deleted at the end.
 // Usage: node scripts/smoke/agentcore-runtime.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -11,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright-core';
 
 import { expectTitle } from './lib/expect-title.mjs';
@@ -29,6 +31,20 @@ const TRANSIENT_DEV_SERVER_ERROR =
 const AGENT_ID_IN_URL = /\/bedrock-agentcore\/agents\/([^/?]+)$/;
 const TAR_BLOCK_SIZE = 512;
 const OCTAL_RADIX = 8;
+const POOL_ID_IN_URL = /amazonaws\.com\/([^/]+)\/\.well-known/;
+const AGENT_CODE = `from bedrock_agentcore.runtime import BedrockAgentCoreApp
+
+app = BedrockAgentCoreApp()
+
+
+@app.entrypoint
+def invoke(payload):
+    return {"answer": "Hello from the smoke test"}
+
+
+if __name__ == "__main__":
+    app.run()
+`;
 
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'agentcore-runtime');
@@ -43,6 +59,7 @@ const extraEndpointName = `lc_agentcore_runtime_extra_${suffix}`;
 const hyphenSuffix = suffix.replace('_', '-');
 const roleName = `lc-agentcore-runtime-smoke-role-${hyphenSuffix}`;
 const repositoryName = `lc-agentcore-runtime-smoke-${hyphenSuffix}`;
+const bucketName = `lc-agentcore-runtime-${hyphenSuffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -51,6 +68,7 @@ let expectedConflictUrl = null;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let repositoryCreated = false;
+let poolId = null;
 
 function log(message) {
   console.log(`[agentcore-runtime smoke] ${message}`);
@@ -365,7 +383,7 @@ async function deployAgent(page, imageUri) {
   }
   await page.getByText('Ready', { exact: true }).first().waitFor();
   await screenshot(page, 'agent-details');
-  return { agentId, roleArn: ready.roleArn };
+  return { agentId };
 }
 
 async function updateAgent(page, agentId, imageUri) {
@@ -510,21 +528,55 @@ async function deleteFromDetails(page, agentId) {
   await page.getByRole('link', { name: agentName, exact: true }).waitFor({ state: 'detached' });
 }
 
-async function deleteFromList(page, roleArn, imageUri) {
-  log('Delete an agent from the list');
-  const { agentRuntime } = await api(
-    '/bedrock-agentcore/agent-runtimes',
-    jsonInit('POST', {
-      name: listAgentName,
-      source: { type: 'CONTAINER', containerUri: imageUri },
-      roleArn,
-    }),
+async function uploadAgent(page) {
+  log('Create runtime with an uploaded file and a new user pool');
+  await api('/s3/buckets', jsonInit('POST', { name: bucketName }));
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock-agentcore/agents/create`,
+    page.getByRole('heading', { level: 1, name: 'Create runtime' }),
   );
-  await waitUntil(
-    'the list agent to be ready',
-    () => readRuntime(agentRuntime.id),
+  await page.getByPlaceholder('Enter agent name').fill(listAgentName);
+  await page.getByRole('radio', { name: 'Upload to S3' }).check();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'agent.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(zipSync({ 'main.py': strToU8(AGENT_CODE) })),
+  });
+  await page.getByRole('button', { name: /^S3 bucket/ }).click();
+  await page.getByRole('option', { name: bucketName }).click();
+  await page.getByRole('textbox', { name: 'Agent entry point' }).fill('main.py');
+  await page.getByRole('radio', { name: 'Use another role' }).check();
+  await page.getByRole('button', { name: /Service role/ }).click();
+  await page.getByRole('option', { name: roleName }).click();
+  await page.getByRole('radio', { name: 'Use JSON Web Tokens (JWT)' }).check();
+  await page.getByRole('radio', { name: /^Quick create configurations/ }).check();
+  await screenshot(page, 'create-runtime-upload');
+  await page.getByRole('button', { name: 'Create runtime', exact: true }).click();
+  await expectFlash(page, `Agent ${listAgentName} created.`);
+  await page.getByRole('heading', { level: 1, name: listAgentName }).waitFor();
+  const agentId = decodeURIComponent(AGENT_ID_IN_URL.exec(new URL(page.url()).pathname)[1]);
+  const agent = await waitUntil(
+    'the uploaded agent to be ready',
+    () => readRuntime(agentId),
     (runtime) => runtime.status === 'READY',
   );
+  poolId = POOL_ID_IN_URL.exec(agent.jwt.discoveryUrl)[1];
+  const { appClients } = await api(`/cognito/user-pools/${poolId}/app-clients`);
+  if (agent.jwt.allowedClients[0] !== appClients[0]?.clientId) {
+    throw new Error(`Unexpected authorizer: ${JSON.stringify(agent.jwt)}`);
+  }
+  await screenshot(page, 'uploaded-agent-details');
+
+  log('The uploaded code answers');
+  await page.getByRole('button', { name: 'Test agent' }).click();
+  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByText('Hello from the smoke test').waitFor();
+  return agentId;
+}
+
+async function deleteFromList(page, agentId) {
+  log('Delete an agent from the list');
   await openPage(
     page,
     `${BASE_URL}/bedrock-agentcore/agents`,
@@ -537,7 +589,7 @@ async function deleteFromList(page, roleArn, imageUri) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Agent ${listAgentName} deleted.`);
-  await waitUntilGone(agentRuntime.id);
+  await waitUntilGone(agentId);
   await page.getByRole('link', { name: listAgentName, exact: true }).waitFor({ state: 'detached' });
   await screenshot(page, 'agents-after');
 }
@@ -567,6 +619,13 @@ async function cleanUp() {
     );
     log(`Cleaned up repository ${repositoryName} (${deleted.status})`);
   }
+  if (poolId) {
+    const { userPool } = await api(`/cognito/user-pools/${poolId}`);
+    await api(`/cognito/user-pools/${poolId}?domain=${userPool.domain}`, { method: 'DELETE' });
+    log(`Cleaned up user pool ${userPool.name}`);
+  }
+  await fetch(`${API_URL}/s3/buckets/${bucketName}/empty`, { method: 'POST' });
+  await fetch(`${API_URL}/s3/buckets/${bucketName}`, { method: 'DELETE' });
   // The form creates the role; it may exist even when a later step failed
   const role = await fetch(`${API_URL}/iam/roles/${roleName}`, { method: 'DELETE' });
   if (role.ok) log(`Cleaned up role ${roleName}`);
@@ -583,12 +642,12 @@ async function run() {
   try {
     await warmUp(page);
     await overview(page);
-    const { agentId, roleArn } = await deployAgent(page, imageUri);
+    const { agentId } = await deployAgent(page, imageUri);
     await updateAgent(page, agentId, imageUri);
     await tagsAndTest(page);
     await endpoints(page, agentId);
     await deleteFromDetails(page, agentId);
-    await deleteFromList(page, roleArn, imageUri);
+    await deleteFromList(page, await uploadAgent(page));
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

@@ -33,6 +33,8 @@ export interface ClaimDraft {
 /** One entry for each input. Null while the setting is switched off. */
 export interface InboundAuthValues extends Record<TokenList, string[] | null> {
   type: AuthorizerInput['type'];
+  /** "Quick create configurations with Cognito": the save makes the provider and the client. */
+  isQuickCreate: boolean;
   discoveryUrl: string;
   customClaims: ClaimDraft[] | null;
   /** The form has no field for it, so it stays as it is stored. */
@@ -103,6 +105,7 @@ function entriesOrOff(entries: readonly string[] = []): string[] | null {
 export function inboundAuthValues(jwt: JwtAuthorizer | null): InboundAuthValues {
   return {
     type: jwt ? 'CUSTOM_JWT' : 'AWS_IAM',
+    isQuickCreate: false,
     discoveryUrl: jwt?.discoveryUrl ?? '',
     allowedAudiences: entriesOrOff(jwt?.allowedAudiences),
     allowedClients: jwt ? entriesOrOff(jwt.allowedClients) : [''],
@@ -164,7 +167,7 @@ function listError(list: TokenList, entries: string[] | null): string | null {
 }
 
 export function validateInboundAuth(values: InboundAuthValues): InboundAuthErrors {
-  if (values.type === 'AWS_IAM') return NO_INBOUND_AUTH_ERRORS;
+  if (values.type === 'AWS_IAM' || values.isQuickCreate) return NO_INBOUND_AUTH_ERRORS;
   const claims = values.customClaims ?? [];
   return {
     discoveryUrl: isDiscoveryUrl(values.discoveryUrl) ? null : DISCOVERY_URL_ERROR,

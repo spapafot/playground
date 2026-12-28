@@ -6,6 +6,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
@@ -38,6 +39,51 @@ interface FieldsProps {
   /** Shown once the form was submitted. */
   errors: AgentFormErrors | null;
   onChange: (changes: Partial<AgentFormValues>) => void;
+}
+
+const PROVIDER_TILES = [
+  {
+    value: 'QUICK_CREATE',
+    label: 'Quick create configurations with Cognito (recommended)',
+    description:
+      'We will create Inbound Auth configurations on your behalf with Cognito as the Identity provider.',
+  },
+  {
+    value: 'EXISTING',
+    label: 'Use existing Identity provider configurations',
+    description:
+      'Bring existing Inbound Auth configurations from any Identity provider to enable OAuth 2.0.',
+  },
+];
+
+/** Where the identity provider comes from. An agent that is there already keeps its own. */
+function ProviderChoice({
+  isQuickCreate,
+  onChange,
+}: {
+  isQuickCreate: boolean;
+  onChange: (isQuickCreate: boolean) => void;
+}) {
+  return (
+    <SpaceBetween size="l">
+      <FormField label="JWT schema configuration">
+        <Tiles
+          ariaLabel="JWT schema configuration"
+          columns={2}
+          value={isQuickCreate ? 'QUICK_CREATE' : 'EXISTING'}
+          items={PROVIDER_TILES}
+          onChange={({ detail }) => onChange(detail.value === 'QUICK_CREATE')}
+        />
+      </FormField>
+      {isQuickCreate && (
+        <Alert type="info">
+          Saving creates a user pool in the emulator, with an app client for another program that
+          calls the agent. Only this client is allowed. When the agent cannot be created, the user
+          pool is deleted again.
+        </Alert>
+      )}
+    </SpaceBetween>
+  );
 }
 
 function TokenFields({
@@ -148,9 +194,15 @@ function PortFields({ values, errors, onChange }: FieldsProps) {
 }
 
 /** "Inbound Auth": the protocol, who may call the agent, and the port that is called. */
-export function InboundAuthSection({ values, errors, onChange }: FieldsProps) {
+export function InboundAuthSection({
+  values,
+  errors,
+  onChange,
+  offersQuickCreate,
+}: FieldsProps & { offersQuickCreate: boolean }) {
   const [showsPorts, setShowsPorts] = useState(false);
   const { authorizer, serverProtocol } = values;
+  const hasTokens = authorizer.type === 'CUSTOM_JWT';
   const hasPortError = hasErrors([errors?.serverPort, errors?.serverPath, errors?.allowedPorts]);
 
   function changeProtocol(protocol: ServerProtocol): void {
@@ -190,7 +242,13 @@ export function InboundAuthSection({ values, errors, onChange }: FieldsProps) {
             }
           />
         </FormField>
-        {authorizer.type === 'CUSTOM_JWT' && (
+        {hasTokens && offersQuickCreate && (
+          <ProviderChoice
+            isQuickCreate={authorizer.isQuickCreate}
+            onChange={(isQuickCreate) => changeAuthorizer({ isQuickCreate })}
+          />
+        )}
+        {hasTokens && !authorizer.isQuickCreate && (
           <TokenFields
             values={authorizer}
             errors={errors?.authorizer ?? null}

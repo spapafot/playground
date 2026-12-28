@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
@@ -19,6 +19,7 @@ import {
   SECURITY_GROUP_ID,
   SERVICE_ROLES,
   SUBNET_ID,
+  uploadRoute,
 } from '../runtime-test-data';
 import type { AgentRuntime } from '../runtime-types';
 
@@ -69,6 +70,37 @@ describe('UpdateAgentPage', () => {
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RUNTIME_NAME })).toBeVisible();
+  });
+
+  it('should upload a new file of the code and send its place', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const folder = '11111111-2222-4333-8444-555555555555';
+    const randomId = vi.spyOn(crypto, 'randomUUID').mockReturnValue(folder);
+    const fetchMock = mockUpdateApi(createRuntime({ containerUri: null, code: CODE }), {
+      [API.buckets]: { body: { buckets: [{ name: 'lc-data' }] } },
+      [`PUT ${uploadRoute(RUNTIME_NAME, folder, 'new.zip')}`]: { body: { key: 'new.zip' } },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: 'Upload to S3' }));
+    await user.upload(screen.getByLabelText(/Agent zip file/), new File(['zip'], 'new.zip'));
+    await user.click(screen.getByRole('button', { name: /^S3 bucket/ }));
+    await user.click(await screen.findByRole('option', { name: 'lc-data' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 3.`)).toBeVisible();
+    const { runtime, entryPoint } = CODE;
+    const key = `${RUNTIME_NAME}/${folder}/new.zip`;
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
+      {
+        source: { type: 'CODE', bucket: 'lc-data', key, runtime, entryPoint },
+        loaded: { source: { containerUri: null, code: CODE } },
+      },
+    ]);
+    randomId.mockRestore();
   });
 
   it('should send nothing and go back when nothing was changed', async () => {

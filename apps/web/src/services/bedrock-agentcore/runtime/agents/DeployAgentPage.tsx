@@ -9,7 +9,7 @@ import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { runtimePaths } from '../runtime-paths';
-import { useCreateAgentRuntime } from '../runtime-queries';
+import { useCreateAgentRuntime, useUploadAgentCode } from '../runtime-queries';
 import {
   type AgentFormValues,
   hasErrors,
@@ -19,6 +19,7 @@ import {
   toConfigurationInput,
   validateAgentForm,
 } from './agent-form';
+import { toCodeUpload, uploadedSource } from './agent-source';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 
 /** "Create runtime": an agent on AgentCore Runtime from code or from an image. */
@@ -27,6 +28,7 @@ export function DeployAgentPage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createRuntime = useCreateAgentRuntime();
+  const uploadCode = useUploadAgentCode();
   const [defaultRoleName] = useState(suggestAgentRoleName);
   const [values, setValues] = useState<AgentFormValues>(() =>
     initialAgentValues(suggestAgentName(), defaultRoleName),
@@ -39,12 +41,14 @@ export function DeployAgentPage() {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function submit(event: FormEvent): void {
-    event.preventDefault();
-    setHasSubmitted(true);
-    if (hasErrors(errors)) return;
+  function create(complete: AgentFormValues): void {
+    const { type, isQuickCreate } = complete.authorizer;
     createRuntime.mutate(
-      { name: values.name, ...toConfigurationInput(values) },
+      {
+        name: complete.name,
+        ...toConfigurationInput(complete),
+        hasNewUserPool: type === 'CUSTOM_JWT' && isQuickCreate,
+      },
       {
         onSuccess: (runtime) => {
           notify({ type: 'success', content: `Agent ${runtime.name} created.` });
@@ -53,6 +57,25 @@ export function DeployAgentPage() {
         onError: (error) => reportError(error, 'Failed to create agent'),
       },
     );
+  }
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setHasSubmitted(true);
+    if (hasErrors(errors)) return;
+    const upload = toCodeUpload(values.source, values.name);
+    if (!upload) {
+      create(values);
+      return;
+    }
+    uploadCode.mutate(upload, {
+      onSuccess: () => {
+        const source = uploadedSource(values.source, upload);
+        change({ source });
+        create({ ...values, source });
+      },
+      onError: (error) => reportError(error, `Failed to upload ${upload.file.name}`),
+    });
   }
 
   return (
@@ -70,7 +93,7 @@ export function DeployAgentPage() {
         actions={
           <FormActions
             submitLabel="Create runtime"
-            isSubmitting={createRuntime.isPending}
+            isSubmitting={uploadCode.isPending || createRuntime.isPending}
             onCancel={() => navigate(runtimePaths.agents)}
           />
         }

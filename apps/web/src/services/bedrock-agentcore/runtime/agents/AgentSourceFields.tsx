@@ -1,7 +1,9 @@
 import Alert from '@cloudscape-design/components/alert';
 import Autosuggest from '@cloudscape-design/components/autosuggest';
+import FileUpload from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
+import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
@@ -9,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../../api/client';
 import { DEFAULT_REGION } from '../../../../config';
+import { fileUploadStrings } from '../../../bedrock/components/file-upload-strings';
 import { formatDateTime } from '../../../../utils/format';
 import { type ContainerImage, listContainerImages } from '../../agentcore-api';
 import { agentCoreKeys } from '../../agentcore-queries';
@@ -17,8 +20,10 @@ import {
   type AgentSourceErrors,
   type AgentSourceType,
   type AgentSourceValues,
+  type CodeOrigin,
   CONTAINER_URI_CONSTRAINT,
 } from './agent-source';
+import { BucketSelect } from './BucketSelect';
 import { CodeLocationFields } from './CodeLocationFields';
 
 const SOURCE_TILES = [
@@ -85,12 +90,61 @@ function ContainerImageField({
   );
 }
 
+const CODE_ORIGINS: RadioGroupProps.RadioButtonDefinition[] = [
+  {
+    value: 'UPLOAD',
+    label: 'Upload to S3',
+    description:
+      "Directly upload your agent zip file from your local system to an S3 bucket. Simplifies the process if you haven't pre-stored your agent in S3.",
+  },
+  {
+    value: 'BUCKET',
+    label: 'Choose from an existing S3 bucket',
+    description:
+      'Select and use an agent zip file already stored in one of your S3 buckets. Ideal for pre-prepared or previously uploaded agents.',
+  },
+];
+
+/** Built without a capture: the file, and the bucket that it goes to. */
+function UploadFields({ values, errors, onChange }: AgentSourceFieldsProps) {
+  const { uploadFile, uploadBucket } = values;
+  return (
+    <SpaceBetween size="l">
+      <FormField
+        label="Agent zip file"
+        constraintText="The file is uploaded when you save, to a new folder with the name of the agent."
+        errorText={errors?.uploadFile}
+      >
+        <FileUpload
+          value={uploadFile ? [uploadFile] : []}
+          accept=".zip"
+          showFileSize
+          i18nStrings={fileUploadStrings('Choose file')}
+          onChange={({ detail }) => onChange({ uploadFile: detail.value[0] ?? null })}
+        />
+      </FormField>
+      <BucketSelect
+        value={uploadBucket}
+        errorText={errors?.uploadBucket}
+        onChange={(bucket) => onChange({ uploadBucket: bucket })}
+      />
+    </SpaceBetween>
+  );
+}
+
 function CodeFields({ values, errors, onChange }: AgentSourceFieldsProps) {
   const runtimes = CODE_RUNTIMES.includes(values.codeRuntime)
     ? CODE_RUNTIMES
     : [values.codeRuntime, ...CODE_RUNTIMES];
   return (
     <SpaceBetween size="l">
+      <FormField label="S3 configuration">
+        <RadioGroup
+          value={values.codeOrigin}
+          items={CODE_ORIGINS}
+          onChange={({ detail }) => onChange({ codeOrigin: detail.value as CodeOrigin })}
+        />
+      </FormField>
       {/* The two fields without a label give their content the width of the other fields */}
       <FormField>
         <Alert type="warning">
@@ -117,9 +171,13 @@ function CodeFields({ values, errors, onChange }: AgentSourceFieldsProps) {
           }
         />
       </FormField>
-      <FormField>
-        <CodeLocationFields values={values} errors={errors} onChange={onChange} />
-      </FormField>
+      {values.codeOrigin === 'UPLOAD' ? (
+        <UploadFields values={values} errors={errors} onChange={onChange} />
+      ) : (
+        <FormField>
+          <CodeLocationFields values={values} errors={errors} onChange={onChange} />
+        </FormField>
+      )}
       <FormField
         label="Agent entry point"
         description="Specify the path to your main Python file within the zip archive (e.g., agent.py or src/main.py). This file contains your agent's core implementation."

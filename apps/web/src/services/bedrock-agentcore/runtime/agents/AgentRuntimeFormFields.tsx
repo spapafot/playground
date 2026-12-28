@@ -49,7 +49,12 @@ export function AgentRuntimeFormFields({
         errorText={errors?.role}
         onChange={(role) => onChange({ role })}
       />
-      <InboundAuthSection values={values} errors={errors} onChange={onChange} />
+      <InboundAuthSection
+        values={values}
+        errors={errors}
+        onChange={onChange}
+        offersQuickCreate={!isUpdate}
+      />
       <FileSystemsSection
         fileSystems={values.fileSystems}
         onChange={(fileSystems) => onChange({ fileSystems })}

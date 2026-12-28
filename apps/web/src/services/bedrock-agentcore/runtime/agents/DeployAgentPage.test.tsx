@@ -1,8 +1,9 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { createUserPoolDetail } from '../../../cognito/cognito-test-data';
 import {
   API,
   CONTAINER_IMAGES,
@@ -17,6 +18,7 @@ import {
   SECURITY_GROUP_ID,
   SERVICE_ROLES,
   SUBNET_ID,
+  uploadRoute,
 } from '../runtime-test-data';
 
 const PAGE = '/bedrock-agentcore/agents/create';
@@ -42,7 +44,13 @@ const VERSIONS = '/api/s3/buckets/lc-code/object/versions?key=agents%2Fagent.zip
 const CAPACITY_PROVIDER_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij';
 
-function mockDeployApi() {
+const POOL_ID = 'us-east-1_LcAgent01';
+const POOL_DOMAIN = 'lc-agent-pool';
+const POOL_API = `/api/cognito/user-pools/${POOL_ID}`;
+const DELETE_POOL = `${POOL_API}?domain=${POOL_DOMAIN}`;
+const FOLDER = '11111111-2222-4333-8444-555555555555';
+
+function mockDeployApi(routes: Parameters<typeof mockApi>[0] = {}) {
   const runtime = createRuntime({ version: '1', status: 'CREATING' });
   return mockApi({
     ...NETWORK_ROUTES,
@@ -81,16 +89,28 @@ function mockDeployApi() {
         },
       },
     },
+    [`${API.serviceRoles}/${NEW_ROLE_NAME}/usage`]: { body: { inUse: false } },
+    [`DELETE ${API.serviceRoles}/${NEW_ROLE_NAME}`]: { status: 204 },
     [`POST ${API.runtimes}`]: { status: 201, body: { agentRuntime: runtime } },
     [API.runtime(RUNTIME_ID)]: { body: { agentRuntime: createRuntime({ version: '1' }) } },
     [API.endpoints(RUNTIME_ID)]: { body: { endpoints: [createDefaultEndpoint()] } },
+    'POST /api/cognito/user-pools/setup': {
+      status: 201,
+      body: {
+        userPool: { id: POOL_ID, name: 'User pool - lc' },
+        appClient: { clientId: 'lcclient', clientName: RUNTIME_NAME },
+      },
+    },
+    [POOL_API]: { body: { userPool: createUserPoolDetail({ id: POOL_ID, domain: POOL_DOMAIN }) } },
+    [`DELETE ${DELETE_POOL}`]: { status: 204 },
+    ...routes,
   });
 }
 
 /** Opens the page and fills in what every agent needs. */
-async function openForm() {
+async function openForm(routes?: Parameters<typeof mockApi>[0]) {
   const user = userEvent.setup();
-  const fetchMock = mockDeployApi();
+  const fetchMock = mockDeployApi(routes);
   renderApp(PAGE);
   setText(await screen.findByRole('textbox', { name: 'Name' }), RUNTIME_NAME);
   const roleName = screen.getByRole('textbox', { name: 'Role name' });
@@ -118,6 +138,8 @@ const CODE_SOURCE = {
 };
 
 describe('DeployAgentPage', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('should suggest a name and show the errors after a submit without a file', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -324,4 +346,88 @@ describe('DeployAgentPage', () => {
       },
     ]);
   });
+
+  it('should upload the file once, also when the first save is refused', async () => {
+    // Arrange
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(FOLDER);
+    const upload = uploadRoute(RUNTIME_NAME, FOLDER, 'agent.zip');
+    const { user, fetchMock, submit } = await openForm({
+      [`PUT ${upload}`]: { body: { key: 'agent.zip' } },
+      [`POST ${API.runtimes}`]: { status: 400, body: errorBody('ValidationException', 'No.') },
+    });
+    await user.click(screen.getByRole('radio', { name: 'Upload to S3' }));
+    setText(screen.getByRole('textbox', { name: 'Agent entry point' }), 'main.py');
+    await submit();
+    expect(screen.getByText('Choose a .zip file.')).toBeVisible();
+    expect(screen.getByText('Choose a bucket.')).toBeVisible();
+
+    // Act
+    await user.upload(screen.getByLabelText(/Agent zip file/), new File(['zip'], 'agent.zip'));
+    await user.click(screen.getByRole('button', { name: /^S3 bucket/ }));
+    await user.click(await screen.findByRole('option', { name: 'lc-data' }));
+    await submit();
+    expect(await screen.findByText('Failed to create agent')).toBeVisible();
+    await submit();
+
+    // Assert
+    const key = `${RUNTIME_NAME}/${FOLDER}/agent.zip`;
+    const source = { ...CODE_SOURCE, bucket: 'lc-data', key };
+    expect(getRequestBodies(fetchMock, 'POST', API.runtimes)).toMatchObject([
+      { source },
+      { source },
+    ]);
+    expect(fetchMock.mock.calls.filter(([url]) => url === upload)).toHaveLength(1);
+    expect(screen.getByRole('searchbox', { name: 'S3 URI' })).toHaveValue(`s3://lc-data/${key}`);
+  });
+
+  it('should create a user pool whose client is the only one allowed', async () => {
+    // Arrange
+    const { user, fetchMock, submit } = await openForm();
+    fillInCode();
+    await user.click(screen.getByRole('radio', { name: 'Use JSON Web Tokens (JWT)' }));
+    await user.click(screen.getByRole('radio', { name: /^Quick create configurations/ }));
+    expect(screen.queryByRole('textbox', { name: 'Discovery URL' })).toBeNull();
+
+    // Act
+    await submit();
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/cognito/user-pools/setup')).toMatchObject([
+      { applicationType: 'machine-to-machine', applicationName: RUNTIME_NAME },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', API.runtimes)).toMatchObject([
+      {
+        authorizer: {
+          type: 'CUSTOM_JWT',
+          discoveryUrl: `https://cognito-idp.us-east-1.amazonaws.com/${POOL_ID}/.well-known/openid-configuration`,
+          allowedClients: ['lcclient'],
+        },
+      },
+    ]);
+    expect(getRequestBodies(fetchMock, 'DELETE', DELETE_POOL)).toHaveLength(0);
+  });
+
+  it.each([
+    { status: 400, deletions: 1, text: /^No\.$/ },
+    { status: 503, deletions: 0, text: /The new user pool User pool - lc was kept/ },
+  ])(
+    'should delete the new user pool only when a save is refused for certain ($status)',
+    async ({ status, deletions, text }) => {
+      // Arrange
+      const { user, fetchMock, submit } = await openForm({
+        [`POST ${API.runtimes}`]: { status, body: errorBody('Failure', 'No.') },
+      });
+      fillInCode();
+      await user.click(screen.getByRole('radio', { name: 'Use JSON Web Tokens (JWT)' }));
+      await user.click(screen.getByRole('radio', { name: /^Quick create configurations/ }));
+
+      // Act
+      await submit();
+
+      // Assert
+      expect(await screen.findByText(text)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'DELETE', DELETE_POOL)).toHaveLength(deletions);
+    },
+  );
 });
