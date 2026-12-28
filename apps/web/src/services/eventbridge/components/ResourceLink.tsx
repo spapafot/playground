@@ -1,7 +1,6 @@
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
-import { resourceNameFromArn } from '../eventbridge-format';
-import { resourceHref } from './resource-href';
+import { resourceHref, resourceNameFromArn } from '../../resource-pages';
 
 /** The name behind an ARN, linked to its Playground page. Without a page it shows the ARN. */
 export function ResourceLink({ arn }: { arn: string | null }) {

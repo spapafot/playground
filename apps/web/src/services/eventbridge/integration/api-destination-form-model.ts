@@ -1,5 +1,5 @@
 import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
-import { resourceNameFromArn } from '../eventbridge-format';
+import { resourceNameFromArn } from '../../resource-pages';
 import { singleLineDescriptionError } from '../single-line-description';
 import {
   buildCreateConnectionInput,

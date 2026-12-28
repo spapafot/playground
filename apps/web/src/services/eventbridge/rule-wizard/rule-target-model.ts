@@ -5,7 +5,8 @@ import {
 } from '../../../components/service-role';
 import { isSameValue } from '../../../utils/changed-fields';
 import { errorsOfChanges, type FieldTexts, replacedValues } from '../../../utils/edited-form';
-import { isFifoQueueName, resourceNameFromArn } from '../eventbridge-format';
+import { isFifoQueueName } from '../eventbridge-format';
+import { resourceNameFromArn } from '../../resource-pages';
 import { inputTemplateError } from '../event-pattern/input-transformer';
 import type { RuleTarget, RuleTargetInput, TargetInput, TargetKind } from '../eventbridge-types';
 import { formatRoleChoice } from '../service-roles/format-role-choice';
