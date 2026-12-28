@@ -14,7 +14,7 @@ import { isEvaluationJobDeletable, isEvaluationJobStoppable } from '../build-ass
 import { useEvaluationJobs } from '../build-assess-queries';
 import type { EvaluationApplicationType, EvaluationJobSummary } from '../build-assess-types';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
-import { jobColumns } from './evaluation-job-columns';
+import { type EvaluationJobRow, JOB_COLUMNS, toJobRow } from './evaluation-job-columns';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
 import { selectedRows } from '../../selected-rows';
@@ -30,13 +30,18 @@ const COLUMN_WIDTHS: Record<string, number> = {
   evaluationType: 220,
 };
 
-function matchesJob(job: EvaluationJobSummary, source: string, filteringText: string): boolean {
+const LIST_COLUMNS = JOB_COLUMNS.map((column) => ({
+  ...column,
+  width: COLUMN_WIDTHS[column.id],
+}));
+
+function matchesJob(job: EvaluationJobRow, filteringText: string): boolean {
   const searchText = filteringText.trim().toLowerCase();
   return [
     job.name,
     job.id,
     job.status ?? '',
-    source,
+    job.inferenceSource,
     ...job.modelIdentifiers,
     ...job.knowledgeBaseIds,
   ].some((field) => field.toLowerCase().includes(searchText));
@@ -71,11 +76,12 @@ export function EvaluationJobsTable({
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialogs are done
   const [stoppingJobs, setStoppingJobs] = useState<readonly EvaluationJobSummary[]>([]);
-  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobSummary[]>([]);
+  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobRow[]>([]);
+  const rows = (jobs ?? []).map((job) => toJobRow(job, describeSource(job)));
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
-    useCollection(jobs ?? [], {
+    useCollection(rows, {
       filtering: {
-        filteringFunction: (job, text) => matchesJob(job, describeSource(job), text),
+        filteringFunction: matchesJob,
         empty: <EmptyState title={`No ${label}`} description={`No ${label} to display`} />,
         noMatch: (
           <EmptyState
@@ -91,7 +97,7 @@ export function EvaluationJobsTable({
       },
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.arn);
+  const selected = selectedRows(rows, collectionProps.selectedItems, (job) => job.arn);
   const canCompare =
     selected.length === COMPARED_JOB_COUNT &&
     selected.every(({ status }) => status === 'Completed');
@@ -108,10 +114,7 @@ export function EvaluationJobsTable({
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={jobColumns(describeSource).map((column) => ({
-          ...column,
-          width: COLUMN_WIDTHS[column.id],
-        }))}
+        columnDefinitions={LIST_COLUMNS}
         variant="container"
         resizableColumns
         selectionType="multi"
@@ -189,7 +192,6 @@ export function EvaluationJobsTable({
       {deletingJobs.length > 0 && (
         <DeleteEvaluationJobsModal
           jobs={deletingJobs}
-          describeSource={describeSource}
           onDismiss={() => setDeletingJobs([])}
           onDeleted={() => actions.setSelectedItems([])}
         />

@@ -6,7 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { EMPTY_VALUE } from '../../../../config';
-import { parseInferenceSettings } from './inference-settings';
+import { formatInferenceParams, parseInferenceSettings } from './inference-settings';
 
 interface InferenceConfigurationModalProps {
   modelName: string;
@@ -51,7 +51,10 @@ export function InferenceConfigurationModal({
             ]}
           />
         ) : (
-          <JsonBlock text={inferenceParams} label="Inference configuration" />
+          <JsonBlock
+            text={formatInferenceParams(inferenceParams)}
+            label="Inference configuration"
+          />
         )}
       </SpaceBetween>
     </Modal>

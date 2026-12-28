@@ -63,6 +63,45 @@ describe('EvaluationsPage', () => {
     expect(row.getByText('Automatic: Programmatic')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Inference source', 'Models', { modelIdentifiers: ['a.model-v1:0'] }],
+    ['Evaluation type', 'Models', { jobType: 'Automated', evaluatorModelIdentifiers: ['judge'] }],
+    ['Inference source', 'RAG', { modelIdentifiers: [], knowledgeBaseIds: ['A-KB'] }],
+  ])('should sort by "%s" in both directions in the %s tab', async (column, tab, changes) => {
+    // Arrange
+    const user = userEvent.setup();
+    const last = createJobSummary({
+      name: 'lc-last',
+      ...(tab === 'RAG' && { modelIdentifiers: [], knowledgeBaseIds: [KNOWLEDGE_BASE_ID] }),
+    });
+    const first = createJobSummary({ arn: RUNNING_ARN, name: 'lc-first', ...changes });
+    const body = { evaluationJobs: [last, first] };
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.modelJobs]: { body },
+      [API.ragJobs]: { body },
+      [API.knowledgeBases]: { body: KNOWLEDGE_BASES_BODY },
+    });
+    renderApp(PAGES.evaluations);
+    await user.click(await screen.findByRole('tab', { name: tab }));
+    await screen.findByRole('rowheader', { name: 'lc-last' });
+    const namesInOrder = () =>
+      screen.getAllByRole('rowheader').map(({ textContent }) => textContent);
+    const header = () => screen.getByRole('columnheader', { name: new RegExp(column) });
+    // The first button of a header sorts, the second one resizes the column
+    const sort = () => user.click(within(header()).getAllByRole('button')[0] as HTMLElement);
+
+    // Act
+    await sort();
+    const ascending = { sort: header().getAttribute('aria-sort'), names: namesInOrder() };
+    await sort();
+
+    // Assert
+    expect(ascending).toEqual({ sort: 'ascending', names: ['lc-first', 'lc-last'] });
+    expect(header()).toHaveAttribute('aria-sort', 'descending');
+    expect(namesInOrder()).toEqual(['lc-last', 'lc-first']);
+  });
+
   it('should list the RAG jobs with the name of their knowledge base in the RAG tab', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -223,6 +262,29 @@ describe('EvaluationJobDetailsPage', () => {
     expect(dialog).toHaveTextContent(/Stop sequences\s*-/);
     expect(dialog).toHaveTextContent(/Temperature\s*0/);
     expect(dialog).toHaveTextContent(/Top P\s*-/);
+  });
+
+  it.each([
+    '{"inferenceConfig":{"maxTokens":64},"additionalModelRequestFields":{"top_k":5}}',
+    '{"inferenceConfig":{"stopSequences":"END"}}',
+  ])('should show %s as JSON, because the rows would leave a part out', async (inferenceParams) => {
+    // Arrange
+    const user = userEvent.setup();
+    const models = [{ modelIdentifier: NOVA_PRO_ID, inferenceParams }];
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: { body: { evaluationJob: createJob({ models }) } },
+    });
+    renderApp(PAGES.evaluation(JOB_ARN));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'See inference configuration' }));
+
+    // Assert
+    const dialog = within(await screen.findByRole('dialog', { name: 'Inference configuration' }));
+    const json = dialog.getByLabelText('Inference configuration', { selector: 'pre' });
+    expect(JSON.parse(json.textContent)).toEqual(JSON.parse(inferenceParams));
+    expect(dialog.queryByText('Maximum output tokens')).toBeNull();
   });
 
   it('should show the knowledge base, the judge, the custom metrics, the key and the tags', async () => {

@@ -13,7 +13,7 @@ import { isEvaluationJobDeletable, isEvaluationJobStoppable } from '../build-ass
 import { buildAssessPaths } from '../build-assess-paths';
 import { useEvaluationJob } from '../build-assess-queries';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
-import { describeInferenceSource, toJobSummary } from './evaluation-job-columns';
+import { toJobRow, toJobSummary } from './evaluation-job-columns';
 import { EvaluationJobContent } from './EvaluationJobContent';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 
@@ -82,8 +82,7 @@ export function EvaluationJobDetailsPage() {
       )}
       {modal === 'delete' && job && (
         <DeleteEvaluationJobsModal
-          jobs={[toJobSummary(job)]}
-          describeSource={describeInferenceSource}
+          jobs={[toJobRow(toJobSummary(job))]}
           onDismiss={() => setModal(null)}
           onDeleted={() =>
             navigate(

@@ -14,7 +14,11 @@ import {
 import { buildAssessPaths } from '../build-assess-paths';
 import type { EvaluationJob, EvaluationJobSummary } from '../build-assess-types';
 
-type DescribeSource = (job: EvaluationJobSummary) => string;
+/** A job with the texts of its columns, so that the table can sort by them. */
+export interface EvaluationJobRow extends EvaluationJobSummary {
+  inferenceSource: string;
+  evaluationType: string;
+}
 
 /** The row of a job in the list, for a job that was read on its own. */
 export function toJobSummary(job: EvaluationJob): EvaluationJobSummary {
@@ -43,57 +47,59 @@ export function describeInferenceSource(job: EvaluationJobSummary): string {
   ].join(', ');
 }
 
-/** Links to the model. An inference profile and responses of one's own have no page. */
-function InferenceSource({ job, text }: { job: EvaluationJobSummary; text: string }) {
-  const { data: modelOptions } = useModelOptions();
-  const isCatalogModel = modelOptions?.models.some(({ modelId }) => modelId === text) ?? false;
-  if (job.modelIdentifiers.length !== 1 || !isCatalogModel) return <>{text || EMPTY_VALUE}</>;
-  return <RouterLink href={catalogPaths.modelDetails(text)}>{text}</RouterLink>;
+/** `inferenceSource` replaces the ids, for a list that knows the names. */
+export function toJobRow(
+  job: EvaluationJobSummary,
+  inferenceSource = describeInferenceSource(job),
+): EvaluationJobRow {
+  return { ...job, inferenceSource, evaluationType: formatEvaluationType(job) };
 }
 
-function compareText(text: DescribeSource) {
-  return (first: EvaluationJobSummary, second: EvaluationJobSummary) =>
-    text(first).localeCompare(text(second));
+/** Links to the model. An inference profile and responses of one's own have no page. */
+function InferenceSource({ job }: { job: EvaluationJobRow }) {
+  const { data: modelOptions } = useModelOptions();
+  const { inferenceSource, modelIdentifiers } = job;
+  const isCatalogModel =
+    modelIdentifiers.length === 1 &&
+    modelOptions?.models.some(({ modelId }) => modelId === inferenceSource);
+  if (!isCatalogModel) return <>{inferenceSource || EMPTY_VALUE}</>;
+  return (
+    <RouterLink href={catalogPaths.modelDetails(inferenceSource)}>{inferenceSource}</RouterLink>
+  );
 }
 
 /** The columns of the list, which the delete dialog repeats. */
-export function jobColumns(
-  describeSource: DescribeSource,
-): (TableProps.ColumnDefinition<EvaluationJobSummary> & { id: string })[] {
-  return [
-    {
-      id: 'name',
-      header: 'Evaluation name',
-      cell: (job) => (
-        <RouterLink href={buildAssessPaths.evaluation(job.arn)}>{job.name}</RouterLink>
-      ),
-      sortingField: 'name',
-      isRowHeader: true,
-    },
-    {
-      id: 'createdAt',
-      header: 'Creation time (GMT)',
-      cell: (job) => formatGmtDateTime(job.createdAt),
-      sortingField: 'createdAt',
-    },
-    {
-      id: 'status',
-      header: 'Status',
-      minWidth: 130,
-      cell: (job) => <StatusCell status={evaluationStatus(job.status)} />,
-      sortingField: 'status',
-    },
-    {
-      id: 'inferenceSource',
-      header: 'Inference source',
-      cell: (job) => <InferenceSource job={job} text={describeSource(job)} />,
-      sortingComparator: compareText(describeSource),
-    },
-    {
-      id: 'evaluationType',
-      header: 'Evaluation type',
-      cell: (job) => formatEvaluationType(job),
-      sortingComparator: compareText(formatEvaluationType),
-    },
-  ];
-}
+export const JOB_COLUMNS: (TableProps.ColumnDefinition<EvaluationJobRow> & { id: string })[] = [
+  {
+    id: 'name',
+    header: 'Evaluation name',
+    cell: (job) => <RouterLink href={buildAssessPaths.evaluation(job.arn)}>{job.name}</RouterLink>,
+    sortingField: 'name',
+    isRowHeader: true,
+  },
+  {
+    id: 'createdAt',
+    header: 'Creation time (GMT)',
+    cell: (job) => formatGmtDateTime(job.createdAt),
+    sortingField: 'createdAt',
+  },
+  {
+    id: 'status',
+    header: 'Status',
+    minWidth: 130,
+    cell: (job) => <StatusCell status={evaluationStatus(job.status)} />,
+    sortingField: 'status',
+  },
+  {
+    id: 'inferenceSource',
+    header: 'Inference source',
+    cell: (job) => <InferenceSource job={job} />,
+    sortingField: 'inferenceSource',
+  },
+  {
+    id: 'evaluationType',
+    header: 'Evaluation type',
+    cell: ({ evaluationType }) => evaluationType,
+    sortingField: 'evaluationType',
+  },
+];

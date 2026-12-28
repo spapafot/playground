@@ -11,12 +11,10 @@ import { ApiError } from '../../../../api/client';
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { useDeleteEvaluationJobs } from '../build-assess-queries';
-import type { EvaluationJobSummary } from '../build-assess-types';
-import { jobColumns } from './evaluation-job-columns';
+import { type EvaluationJobRow, JOB_COLUMNS } from './evaluation-job-columns';
 
 interface DeleteEvaluationJobsModalProps {
-  jobs: readonly EvaluationJobSummary[];
-  describeSource: (job: EvaluationJobSummary) => string;
+  jobs: readonly EvaluationJobRow[];
   onDismiss: () => void;
   /** Called once at least one job was deleted. */
   onDeleted: () => void;
@@ -25,7 +23,6 @@ interface DeleteEvaluationJobsModalProps {
 /** Each job that Bedrock refuses to delete is reported on its own. Mount it only while open. */
 export function DeleteEvaluationJobsModal({
   jobs,
-  describeSource,
   onDismiss,
   onDeleted,
 }: DeleteEvaluationJobsModalProps) {
@@ -94,7 +91,7 @@ export function DeleteEvaluationJobsModal({
           items={items}
           trackBy="arn"
           wrapLines
-          columnDefinitions={jobColumns(describeSource)}
+          columnDefinitions={JOB_COLUMNS}
           ariaLabels={{ tableLabel: 'Evaluation jobs to delete' }}
           header={
             <Header variant="h2" description="Delete action once performed cannot be undone.">
