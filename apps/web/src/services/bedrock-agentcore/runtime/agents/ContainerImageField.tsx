@@ -13,7 +13,7 @@ import { ecrPaths } from '../../../ecr/ecr-paths';
 import { type ContainerImage, listContainerImages } from '../../agentcore-api';
 import { agentCoreKeys } from '../../agentcore-queries';
 import { parseRepositoryName } from './agent-source';
-import { SourceActions } from './SourceActions';
+import { SourceActions } from '../../components/SourceActions';
 
 interface ImageBrowserProps {
   onDismiss: () => void;

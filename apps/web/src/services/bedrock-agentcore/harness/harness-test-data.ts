@@ -100,25 +100,29 @@ export function createHarness(overrides: Partial<Harness> = {}): Harness {
 
 /** What the pickers of the form read. */
 export const FORM_ROUTES = {
-  '/api/bedrock/foundation-models': {
+  '/api/bedrock/model-options': {
     body: {
       models: [
         {
           modelId: MODEL_ID,
           modelName: 'Nova Micro',
           providerName: 'Amazon',
+          inputModalities: ['TEXT'],
           outputModalities: ['TEXT'],
+          inferenceTypesSupported: ['ON_DEMAND'],
         },
         {
           modelId: 'amazon.titan-image-v1',
           modelName: 'Titan Image',
           providerName: 'Amazon',
+          inputModalities: ['TEXT'],
           outputModalities: ['IMAGE'],
+          inferenceTypesSupported: ['ON_DEMAND'],
         },
       ],
+      inferenceProfiles: [],
     },
   },
-  '/api/bedrock/inference-profiles?type=SYSTEM_DEFINED': { body: { inferenceProfiles: [] } },
   [TOOLS_API.browsers]: { body: { browsers: [] } },
   [TOOLS_API.gateways]: { body: { gateways: [gateway()] } },
   [`${API_ROOT}/memories`]: {

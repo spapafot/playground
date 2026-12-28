@@ -1,6 +1,6 @@
 import { RolePermissionsFields } from '../../components/RolePermissionsFields';
 import type { ServiceRoleChoice } from '../../components/service-role';
-import { FormSection } from './FormSection';
+import { CollapsibleSection } from '../../components/CollapsibleSection';
 
 interface PermissionsSectionProps {
   role: ServiceRoleChoice;
@@ -12,12 +12,12 @@ interface PermissionsSectionProps {
 /** "Permissions": a new role with the console's name, or one of the account. */
 export function PermissionsSection(props: PermissionsSectionProps) {
   return (
-    <FormSection
+    <CollapsibleSection
       header="Permissions"
       description="Configure IAM permissions for resource access and encryption."
       hasError={Boolean(props.errorText)}
     >
       <RolePermissionsFields {...props} />
-    </FormSection>
+    </CollapsibleSection>
   );
 }

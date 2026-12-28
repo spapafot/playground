@@ -14,7 +14,7 @@ import type { ObjectVersion } from '../../../s3/s3-types';
 import { AGENTCORE_SERVICE_ID } from '../../agentcore-api';
 import './agent-form.css';
 import { type AgentSourceErrors, type AgentSourceValues, parseObjectUri } from './agent-source';
-import { SourceActions } from './SourceActions';
+import { SourceActions } from '../../components/SourceActions';
 
 const ZIP_PATTERN = /\.zip$/i;
 /** An object from before its bucket was versioned. */

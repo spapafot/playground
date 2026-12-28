@@ -5,7 +5,7 @@ import type { FileSystem } from '../runtime-types';
 import { AddFileSystemPanel } from './AddFileSystemPanel';
 import { FILE_SYSTEM_LIMITS, MAX_FILE_SYSTEMS } from './file-systems';
 import { FileSystemsTable } from './FileSystemsTable';
-import { FormSection } from './FormSection';
+import { CollapsibleSection } from '../../components/CollapsibleSection';
 
 interface FileSystemsSectionProps {
   fileSystems: FileSystem[];
@@ -40,7 +40,7 @@ export function FileSystemsSection({
 
   return (
     <>
-      <FormSection
+      <CollapsibleSection
         // A new file system has to be seen, so the section opens with the first one
         key={fileSystems.length > 0 ? 'filled' : 'empty'}
         header="Filesystem configuration"
@@ -61,7 +61,7 @@ export function FileSystemsSection({
         hasError={false}
       >
         <FileSystemsTable fileSystems={fileSystems} variant="embedded" onRemove={removeButton} />
-      </FormSection>
+      </CollapsibleSection>
       {isAdding && (
         <AddFileSystemPanel
           others={fileSystems}

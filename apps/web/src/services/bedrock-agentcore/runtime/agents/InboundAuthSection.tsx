@@ -21,7 +21,7 @@ import {
   hasErrors,
   runsOnInstances,
 } from './agent-form';
-import { FormSection } from './FormSection';
+import { CollapsibleSection } from '../../components/CollapsibleSection';
 import type { InboundAuthErrors, InboundAuthValues } from './inbound-auth';
 import { addressForProtocol, MAX_ALLOWED_PORTS, NEW_PORT, type PortKind } from './server-ports';
 import { TokenLimitFields } from './TokenLimitFields';
@@ -244,7 +244,7 @@ export function InboundAuthSection({
   }
 
   return (
-    <FormSection
+    <CollapsibleSection
       header="Inbound Auth"
       description="Inbound Identity is the gatekeeper that controls who can access this hosted resource. Selecting an IAM role uses the default AWS console role, while selecting JSON Web tokens (JWT) uses your corporate Identity Provider credentials. This capability is part of AgentCore Identity."
       hasError={hasPortError || hasErrors(errors?.authorizer)}
@@ -292,6 +292,6 @@ export function InboundAuthSection({
           </ExpandableSection>
         )}
       </SpaceBetween>
-    </FormSection>
+    </CollapsibleSection>
   );
 }

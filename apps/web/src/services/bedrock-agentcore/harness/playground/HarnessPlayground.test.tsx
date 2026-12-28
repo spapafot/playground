@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -34,7 +34,9 @@ describe('Playground', () => {
 
     // Act
     await user.click(screen.getByRole('button', { name: /Harness Select a Harness/ }));
-    await user.click(await screen.findByRole('option', { name: HARNESS_NAME }));
+    await user.click(
+      await screen.findByRole('option', { name: new RegExp(`^${HARNESS_NAME} Last updated: `) }),
+    );
     await user.click(screen.getByRole('button', { name: 'Test Harness' }));
 
     // Assert
@@ -76,7 +78,7 @@ describe('Playground', () => {
     // Assert
     expect(await screen.findByText('It is sunny.')).toBeVisible();
     expect(screen.getByText('Total: 10')).toBeVisible();
-    expect(screen.getByText('Latency: 12 ms')).toBeVisible();
+    expect(screen.getByText('Latency: 12ms')).toBeVisible();
     const [first, second] = getRequestBodies(fetchMock, 'POST', API.invocations) as {
       sessionId: string;
     }[];
@@ -200,10 +202,11 @@ describe('Playground', () => {
       const user = userEvent.setup();
       const fetchMock = openChat();
       await screen.findByRole('textbox', { name: 'Write a prompt' });
+      const page = within(screen.getByRole('main'));
 
       // Act
       await user.clear(screen.getByRole('textbox', { name: 'System prompt' }));
-      await user.click(screen.getByRole('button', { name: 'Tools' }));
+      await user.click(page.getByRole('button', { name: 'Tools' }));
       await user.click(screen.getByRole('button', { name: 'Remove Browser' }));
       await user.click(screen.getByRole('button', { name: 'Parameters' }));
       await user.type(screen.getByRole('spinbutton', { name: 'Temperature' }), '0.5');
@@ -311,6 +314,43 @@ describe('Playground', () => {
       expect(input).toHaveValue('Second');
       await user.keyboard('{Escape}');
       expect(input).toHaveValue('');
+    });
+
+    it('should add a tool of a chosen type to the chat', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = openChat();
+      await screen.findByRole('textbox', { name: 'Write a prompt' });
+      const page = within(screen.getByRole('main'));
+
+      // Act
+      await user.click(page.getByRole('button', { name: 'Tools' }));
+      await user.click(screen.getByRole('button', { name: 'Add tool' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Add tool' }));
+      expect(dialog.getByRole('button', { name: 'Add' })).toBeDisabled();
+      await user.click(dialog.getByRole('button', { name: /^Select tool type/ }));
+      await user.click(await screen.findByRole('option', { name: 'Code interpreter tool' }));
+      await user.click(dialog.getByRole('button', { name: /^Code interpreter tool/ }));
+      await user.click(await screen.findByRole('option', { name: /AWS built-in/ }));
+      await user.click(dialog.getByRole('button', { name: 'Add' }));
+      await sendPrompt(user, 'Hello');
+      await screen.findByText('Hello to you.');
+
+      // Assert
+      expect(sentBodies(fetchMock)[0]).toMatchObject({
+        overrides: { tools: { add: [{ type: 'agentcore_code_interpreter' }], remove: [] } },
+      });
+    });
+
+    it('should show the day and the time of the messages', async () => {
+      const user = userEvent.setup();
+      openChat();
+      await sendPrompt(user, 'Hello');
+      await screen.findByText('Hello to you.');
+      expect(screen.getByText(/^[A-Z][a-z]+day, [A-Z][a-z]+ \d+, \d{4}$/)).toBeVisible();
+      expect(screen.getAllByText(/^\d{2}:\d{2}:\d{2} /)).toHaveLength(2);
+      expect(screen.getByRole('img', { name: 'You' })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Copy answer' })).toBeVisible();
     });
 
     it('should close the configs and show them again', async () => {

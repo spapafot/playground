@@ -18,7 +18,7 @@ interface DeleteHarnessModalProps {
   onDeleted: () => void;
 }
 
-/** Built without a capture. Mount it only while it is open. */
+/** Mount it only while it is open. */
 export function DeleteHarnessModal({ harness, onDismiss, onDeleted }: DeleteHarnessModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
@@ -51,17 +51,14 @@ export function DeleteHarnessModal({ harness, onDismiss, onDeleted }: DeleteHarn
       visible
       title={`Delete ${harness.name}?`}
       confirmationText={CONFIRMATION_TEXT}
-      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}" in the field.`}
+      fieldLabel={`To confirm deletion, type "${CONFIRMATION_TEXT}".`}
       confirmLabel="Delete"
       loading={deleteHarness.isPending}
       onConfirm={confirmDelete}
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">
-        <span>
-          Delete the harness <b>{harness.name}</b> and all its versions? You can&apos;t undo this
-          action.
-        </span>
+        <span>Permanently delete {harness.name}. This can&apos;t be undone.</span>
         {memoryId && (
           <Checkbox
             checked={withManagedMemory}

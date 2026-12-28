@@ -1,40 +1,45 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import { type ReactNode, useState } from 'react';
 
-import './agent-form.css';
+import './collapsible-section.css';
+import { OptionalLabel } from './OptionalLabel';
 
-interface FormSectionProps {
+interface CollapsibleSectionProps {
   header: string;
   isOptional?: boolean;
+  /** How many entries the section has, shown behind its name. */
+  count?: number;
   description?: string;
   actions?: ReactNode;
   startsOpen?: boolean;
   /** Opens the section, because the message is in it. */
-  hasError: boolean;
+  hasError?: boolean;
   children: ReactNode;
 }
 
-/** A container of the runtime form that can be collapsed, but not while a field in it is wrong. */
-export function FormSection({
+/** A container of a form or a details page that can be collapsed, but not over a wrong field. */
+export function CollapsibleSection({
   header,
   isOptional = false,
+  count,
   description,
   actions,
   startsOpen = true,
-  hasError,
+  hasError = false,
   children,
-}: FormSectionProps) {
+}: CollapsibleSectionProps) {
   const [isOpen, setIsOpen] = useState(startsOpen);
   return (
     <ExpandableSection
       variant="container"
-      headerText={isOptional ? `${header} - optional` : header}
+      headerText={isOptional ? <OptionalLabel>{header}</OptionalLabel> : header}
+      headerCounter={count === undefined ? undefined : `(${count})`}
       headerDescription={description}
       headerActions={actions}
       expanded={isOpen || hasError}
       onChange={({ detail }) => setIsOpen(detail.expanded)}
     >
-      <div className="agent-form-section">{children}</div>
+      <div className="agentcore-section">{children}</div>
     </ExpandableSection>
   );
 }

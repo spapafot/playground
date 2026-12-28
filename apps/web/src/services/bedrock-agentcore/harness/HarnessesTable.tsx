@@ -120,7 +120,7 @@ export function HarnessesTable({
                 Delete
               </Button>
               <Button variant="primary" onClick={() => navigate(harnessPaths.createHarness)}>
-                Create harness
+                Create Harness
               </Button>
             </SpaceBetween>
           }

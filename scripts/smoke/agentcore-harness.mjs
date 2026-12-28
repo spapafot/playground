@@ -8,6 +8,7 @@ const suffix = uniqueSuffix();
 const harnessName = `lc_ac_smoke_${suffix.replace('-', '_')}`;
 const roleName = `lc-ac-smoke-${suffix}`;
 const MODEL_ID = 'amazon.nova-micro-v1:0';
+const MODEL_NAME = 'Nova Micro';
 const MISSING_FUNCTION_ARN = `arn:aws:lambda:us-east-1:000000000000:function:lc-ac-smoke-${suffix}`;
 const bucketName = `lc-ac-smoke-${suffix}`;
 const SKILL_URI = `s3://${bucketName}/sum/`;
@@ -19,40 +20,64 @@ async function createSkill() {
   await api('PUT', `/s3/buckets/${bucketName}/object?key=sum%2FSKILL.md`);
 }
 
+/** Opens sections of the page. The side menu has items with the same names. */
+async function openSections(page, names) {
+  for (const name of names) {
+    await page.getByRole('main').getByRole('button', { name }).first().click();
+  }
+}
+
+async function chooseModel(page) {
+  await page.getByRole('button', { name: 'Change model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: 'Amazon', exact: true }).click();
+  await dialog.getByRole('option', { name: MODEL_NAME, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+}
+
 async function walk({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
   await createSkill();
   log('Create a harness');
   await openPage('/bedrock-agentcore/harnesses/create');
-  await page.getByPlaceholder('Enter harness name').fill(harnessName);
-  await page.getByPlaceholder('Choose or enter a model ID').fill(MODEL_ID);
-  await page.keyboard.press('Escape');
-  await page.getByPlaceholder('Enter system prompt').fill('You help.');
-  await page.getByRole('button', { name: /^Tools/ }).click();
-  await page.getByRole('option', { name: /Code interpreter.*AWS built-in/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(harnessName);
+  await chooseModel(page);
+  await page.getByRole('textbox', { name: /^System prompt/ }).fill('You help.');
+  await openSections(page, [/^Tools - optional/, /^Skills - optional/, /^Lifecycle hooks/]);
+  await page.getByText('Code interpreter tool', { exact: true }).click();
+  await page.getByRole('button', { name: /^Code interpreter tool/ }).click();
+  await page.getByRole('option', { name: /AWS built-in/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Add skill' }).click();
-  await page.getByRole('textbox', { name: 'S3 URI of skill 1' }).fill(SKILL_URI);
+  await page.getByRole('button', { name: 'Add S3 URL' }).click();
+  await page.getByRole('searchbox', { name: 'S3 URI of skill 1' }).fill(SKILL_URI);
+  await screenshot('add-skill');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expectText(/^The new service role gets permission to read it/);
-  await page.getByRole('button', { name: 'Add hook' }).click();
-  await page.getByPlaceholder('Enter hook name').fill('guard');
+  await page.getByRole('button', { name: 'Add lifecycle hook' }).click();
+  await page.getByRole('button', { name: 'Add Lambda hook' }).click();
+  await page.getByRole('textbox', { name: 'Hook name' }).fill('guard');
   // The function is missing, so what the hook does without a decision counts
   await page.getByRole('combobox', { name: 'Lambda function' }).fill(MISSING_FUNCTION_ARN);
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /^Without a decision/ }).click();
+  await page.getByRole('button', { name: /^Failure mode decision/ }).click();
   await page.getByRole('option', { name: 'Allow the step' }).click();
-  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
+  await screenshot('add-hook');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectText(/^guard: Before an invocation, Lambda /);
+  await openSections(page, [/^Permissions/]);
+  await page.getByRole('textbox', { name: 'Role name' }).fill(roleName);
   await screenshot('create');
-  await page.getByRole('button', { name: 'Create harness' }).click();
-  await expectText(`Harness ${harnessName} created.`);
+  await page.getByRole('button', { name: 'Create Harness' }).click();
+  await expectText(`${harnessName}, Version 1 was successfully created.`);
   await page.getByRole('heading', { level: 1, name: harnessName }).waitFor();
   await expectText(MODEL_ID);
   await page.getByRole('row', { name: /code_interpreter/ }).waitFor();
-  await page.getByRole('row', { name: `Amazon S3 ${SKILL_URI}` }).waitFor();
-  await page.getByRole('row', { name: /^guard Before an invocation Lambda function/ }).waitFor();
+  await page.getByRole('row', { name: `${SKILL_URI} S3` }).waitFor();
+  await page.getByRole('row', { name: /^Before an invocation Lambda guard/ }).waitFor();
   await screenshot('details');
 
   log('Change its limits and move it into a VPC');
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await openSections(page, [/^Skills - optional/, /^Advanced configurations/]);
   await expectText(
     /^The service role needs s3:GetObject on arn:aws:s3:::.* and s3:ListBucket on arn/,
   );
@@ -65,9 +90,9 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   await page.getByRole('button', { name: /^Security groups/ }).click();
   await page.getByRole('option').first().click();
   await page.keyboard.press('Escape');
-  await page.getByRole('textbox', { name: 'Maximum iterations' }).fill('5');
+  await page.getByRole('textbox', { name: 'Max Iterations' }).fill('5');
   await screenshot('edit');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Update Harness' }).click();
   await expectText(`Harness ${harnessName} updated.`);
   await expectText(/^subnet-/);
 
@@ -81,8 +106,8 @@ async function walk({ page, log, openPage, screenshot, expectText, confirmDeleti
   const prompt = page.getByRole('textbox', { name: 'Write a prompt' });
   await prompt.waitFor();
   await screenshot('playground-first-view');
-  for (const section of ['Tools', 'Skills', 'Parameters', 'Invocation limits']) {
-    await page.getByRole('button', { name: section, exact: true }).click();
+  for (const name of ['Tools', 'Skills', 'Parameters', 'Invocation limits']) {
+    await page.getByRole('main').getByRole('button', { name, exact: true }).click();
   }
   await screenshot('playground-configs');
   await page.getByRole('textbox', { name: 'Timeout duration' }).fill('600');

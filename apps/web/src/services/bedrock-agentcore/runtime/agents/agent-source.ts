@@ -1,4 +1,4 @@
-import { isS3Uri } from '../../../../components/s3-location';
+import { parseFolderUri } from '../../components/s3-folder';
 import type { FieldTexts } from '../../../../utils/edited-form';
 import { formatCodeRuntime } from '../runtime-format';
 import type { AgentRuntime, AgentSourceInput, CodeArtifact } from '../runtime-types';
@@ -89,14 +89,6 @@ export function describeAgentSource(values: AgentSourceValues): FieldTexts {
 /** The repository of the account that an image URI names, or null for another one. */
 export function parseRepositoryName(containerUri: string): string | null {
   return REPOSITORY_PATTERN.exec(containerUri.trim())?.[1] ?? null;
-}
-
-/** The bucket and the folder, whose key is empty or ends with a slash. Null for no S3 URI. */
-export function parseFolderUri(uri: string): { bucket: string; key: string } | null {
-  if (!isS3Uri(uri.trim())) return null;
-  const [bucket = '', ...segments] = uri.trim().replace('s3://', '').split('/');
-  const key = segments.join('/').replace(/\/+$/, '');
-  return { bucket, key: key ? `${key}/` : '' };
 }
 
 /** The object that the S3 URI names, or null while it names none. */

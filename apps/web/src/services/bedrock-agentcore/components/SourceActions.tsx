@@ -1,6 +1,6 @@
 import Button from '@cloudscape-design/components/button';
 
-import './agent-form.css';
+import './source-actions.css';
 
 interface SourceActionsProps {
   /** Where the entered image, file or folder is shown. Without it, "View" is disabled. */
@@ -10,10 +10,10 @@ interface SourceActionsProps {
   onBrowse: () => void;
 }
 
-/** "View" and "Browse ..." beside a field that names what the agent runs. */
+/** "View" and "Browse ..." beside a field that names an image, a file or a folder. */
 export function SourceActions({ viewHref, viewLabel, browseText, onBrowse }: SourceActionsProps) {
   return (
-    <div className="agent-source-actions">
+    <div className="agentcore-source-actions">
       <Button
         formAction="none"
         iconName="external"
@@ -25,7 +25,7 @@ export function SourceActions({ viewHref, viewLabel, browseText, onBrowse }: Sou
       >
         View
       </Button>
-      <div className="agent-source-actions__divider" />
+      <div className="agentcore-source-actions__divider" />
       <Button formAction="none" onClick={onBrowse}>
         {browseText}
       </Button>

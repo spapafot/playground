@@ -1,12 +1,8 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { type FieldTexts, reapplyEntries, reapplyFields } from '../../../../utils/edited-form';
-import {
-  type DurationValue,
-  durationToSeconds,
-  secondsToDuration,
-  type TimeUnit,
-} from '../../../../utils/duration';
+import { type DurationValue, durationToSeconds } from '../../../../utils/duration';
 import { capacityProviderId } from '../../capacity-providers/capacity-format';
+import { describeDuration, durationOf } from '../../components/durations';
 import {
   describeNetwork,
   type NetworkValues,
@@ -73,7 +69,6 @@ const MAX_VARIABLE_VALUE_LENGTH = 5000;
 const MIN_LIFECYCLE_SECONDS = 60;
 /** 14 days. */
 export const MAX_LIFECYCLE_SECONDS = 1_209_600;
-export const LIFECYCLE_UNITS = ['seconds', 'minutes', 'hours'] as const satisfies TimeUnit[];
 /** The service's own defaults, which the form shows: 15 minutes and 8 hours. */
 const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
 const DEFAULT_MAX_LIFETIME_SECONDS = 28_800;
@@ -83,22 +78,8 @@ const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 
 export const NAME_CONSTRAINT =
   'Up to 48 characters. Start with a letter and use letters, numbers and underscores (_).';
-const SUFFIX_LENGTH = 5;
-
-function randomSuffix(): string {
-  return Math.random()
-    .toString(36)
-    .slice(2, 2 + SUFFIX_LENGTH);
-}
-
-/** The names that the console suggests, for example "hosted_agent_udbfe". */
-export function suggestAgentName(): string {
-  return `hosted_agent_${randomSuffix()}`;
-}
-
-export function suggestAgentRoleName(): string {
-  return `AmazonBedrockAgentCoreRuntimeDefaultServiceRole-${randomSuffix()}`;
-}
+export const AGENT_NAME_PREFIX = 'hosted_agent_';
+export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreRuntimeDefaultServiceRole-';
 
 export interface EnvironmentVariableDraft {
   key: string;
@@ -145,12 +126,6 @@ export interface AgentFormErrors {
   maxLifetime: string | null;
 }
 
-function lifecycleValue(seconds: number | null): DurationValue {
-  return seconds === null
-    ? { amount: '', unit: 'minutes' }
-    : secondsToDuration(seconds, LIFECYCLE_UNITS);
-}
-
 export function initialAgentValues(name: string, defaultRoleName: string): AgentFormValues {
   return {
     name,
@@ -168,8 +143,8 @@ export function initialAgentValues(name: string, defaultRoleName: string): Agent
     fileSystems: [],
     authorizer: inboundAuthValues(null),
     environmentVariables: [],
-    idleSessionTimeout: lifecycleValue(DEFAULT_IDLE_TIMEOUT_SECONDS),
-    maxLifetime: lifecycleValue(DEFAULT_MAX_LIFETIME_SECONDS),
+    idleSessionTimeout: durationOf(DEFAULT_IDLE_TIMEOUT_SECONDS),
+    maxLifetime: durationOf(DEFAULT_MAX_LIFETIME_SECONDS),
   };
 }
 
@@ -196,8 +171,8 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     fileSystems: runtime.fileSystems,
     authorizer: inboundAuthValues(runtime.jwt),
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
-    idleSessionTimeout: lifecycleValue(runtime.idleSessionTimeoutSeconds),
-    maxLifetime: lifecycleValue(runtime.maxLifetimeSeconds),
+    idleSessionTimeout: durationOf(runtime.idleSessionTimeoutSeconds),
+    maxLifetime: durationOf(runtime.maxLifetimeSeconds),
   };
 }
 
@@ -486,10 +461,6 @@ export function reapplyAgentEdits(
       ({ key }) => key,
     ),
   };
-}
-
-function describeDuration({ amount, unit }: DurationValue): string {
-  return amount ? `${amount} ${unit}` : '';
 }
 
 /** What the fields say, to name the stored values that a save replaces. */

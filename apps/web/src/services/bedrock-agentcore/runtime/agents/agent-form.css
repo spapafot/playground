@@ -1,8 +1,3 @@
-/* The content starts under the text of the header, not under its arrow */
-.agent-form-section {
-  padding-inline-start: 18px;
-}
-
 .agent-code-location {
   display: flex;
   flex-wrap: wrap;
@@ -23,37 +18,6 @@
 /* Beside the inputs, which stand under their labels */
 .agent-code-location__actions {
   padding-block-start: 24px;
-}
-
-/* A field whose description pushes its input down holds its buttons in the same grid */
-.agent-source-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-}
-
-.agent-source-row__input {
-  flex: 1 1 220px;
-  min-inline-size: 0;
-}
-
-.agent-source-actions {
-  display: flex;
-  gap: 16px;
-}
-
-.agent-session-time {
-  display: flex;
-  gap: 8px;
-}
-
-.agent-session-time__amount {
-  flex: 0 1 160px;
-  min-width: 0;
-}
-
-.agent-session-time__unit {
-  flex: 0 0 120px;
 }
 
 /* Under the text of its checkbox */
@@ -80,11 +44,6 @@
 /* Under the text of its toggle */
 .agent-allowed-ports {
   padding-inline-start: 32px;
-}
-
-/* Between "View" and the button that chooses something else */
-.agent-source-actions__divider {
-  border-inline-start: 1px solid var(--playground-color-border);
 }
 
 .agent-server-path__input {

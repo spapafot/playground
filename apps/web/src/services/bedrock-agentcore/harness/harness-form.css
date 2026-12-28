@@ -1,0 +1,32 @@
+/* Under the text of its toggle */
+.harness-toggled-fields {
+  padding-inline-start: 24px;
+}
+
+/* Under the text of the toggle as well */
+.harness-tool__description {
+  padding-inline-start: 32px;
+  color: var(--playground-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.harness-tool__select {
+  padding-block-start: 16px;
+  padding-inline-start: 24px;
+}
+
+.harness-advanced-part {
+  padding-inline-start: 4px;
+}
+
+.harness-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.harness-summary__status {
+  display: flex;
+  gap: 4px;
+}
