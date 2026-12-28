@@ -50,7 +50,6 @@ let screenshotIndex = 0;
 let guardrailId = '';
 let policyId = '';
 let samplePolicyId = '';
-let samplePolicyName = '';
 let helperGuardrailId = '';
 
 function log(message) {
@@ -346,6 +345,16 @@ async function policiesList(page) {
   await screenshot(page, 'policies');
 }
 
+async function openTab(page, name) {
+  await page.getByRole('tab', { name, exact: true }).click();
+}
+
+/** Opens a menu of the policy's header; the resize handle of a column can have the same name. */
+async function chooseFromMenu(page, menu, item) {
+  await page.getByRole('button', { name: menu, exact: true }).first().click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
 async function createPolicy(page) {
   log('Create policy from typed text');
   await page.getByRole('button', { name: 'Create policy', exact: true }).click();
@@ -370,19 +379,29 @@ async function createPolicy(page) {
   await page.getByRole('heading', { level: 1, name: policyName }).waitFor();
   await expectTitle(page, `${policyName} | Automated Reasoning | Amazon Bedrock`);
   log(`Created ${policyId}; waiting for its build`);
+  await openTab(page, 'Details');
   await page
     .getByRole('table', { name: 'Build workflows' })
     .getByText('Completed', { exact: true })
     .waitFor({ timeout: BUILD_TIMEOUT_MS });
   await page.getByRole('cell', { name: 'source-content.txt' }).waitFor();
-  await screenshot(page, 'policy');
+  await screenshot(page, 'policy-details');
+
+  log('Source content');
+  await openTab(page, 'Policy');
+  await page.getByText('Active Build', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Source content', exact: true }).click();
+  await page.getByRole('button', { name: 'Download source-content.txt' }).waitFor();
+  await screenshot(page, 'policy-source-content');
 }
 
 async function policyVersionAndDelete(page) {
   log('Create policy version');
-  await page.getByRole('button', { name: 'Create version', exact: true }).click();
+  await page.getByRole('button', { name: 'Save as new version', exact: true }).click();
   await expectFlash(page, `Version 1 of ${policyName} created.`);
+  await openTab(page, 'Saved Versions');
   await page.getByRole('rowheader', { name: 'Version 1' }).waitFor();
+  await screenshot(page, 'policy-versions');
 
   log('Delete is refused while a guardrail uses the version');
   const { versions } = await api(`/bedrock/automated-reasoning-policies/${policyId}/versions`);
@@ -397,7 +416,7 @@ async function policyVersionAndDelete(page) {
   );
   helperGuardrailId = guardrail.id;
   expectedApiErrors.push(['DELETE', `/automated-reasoning-policies/${policyId}`, 409]);
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await chooseFromMenu(page, 'Actions', 'Delete policy');
   const dialog = page.getByRole('dialog', { name: 'Delete policy?' });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -448,6 +467,80 @@ function withoutNulls(definition) {
   return JSON.stringify(definition, (_key, value) => value ?? undefined);
 }
 
+async function deleteItem(page, actions, title) {
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await actions.waitFor({ state: 'detached' });
+}
+
+/** Adds and deletes single parts of the sample's definition, and leaves it as it was. */
+async function definitionItems(page) {
+  log('Add a custom type, a variable and a rule');
+  const newerThanBuild = page.getByText('The definition is newer than the last completed build');
+  await page.getByRole('button', { name: 'Add custom variable type', exact: true }).click();
+  const typeDialog = page.getByRole('dialog', { name: 'Add custom type' });
+  await typeDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Season');
+  await typeDialog.getByRole('textbox', { name: 'Values Value', exact: true }).fill('SUMMER');
+  await screenshot(page, 'add-custom-type');
+  await typeDialog.getByRole('button', { name: 'Add custom type', exact: true }).click();
+  await expectFlash(page, 'Custom type Season was added.');
+
+  await page.getByRole('button', { name: 'Add variable', exact: true }).click();
+  const variableDialog = page.getByRole('dialog', { name: 'Add variable' });
+  await variableDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('season');
+  await variableDialog.getByRole('button', { name: /^Type/ }).click();
+  await page.getByRole('option', { name: 'Season', exact: true }).click();
+  await variableDialog.getByRole('textbox', { name: 'Description' }).fill('The time of the year.');
+  await variableDialog.getByRole('button', { name: 'Add variable', exact: true }).click();
+  await expectFlash(page, 'Variable season was added.');
+
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  const ruleDialog = page.getByRole('dialog', { name: 'Add rule' });
+  const addRule = ruleDialog.getByRole('button', { name: 'Add rule', exact: true });
+  const expression = ruleDialog.getByRole('textbox', { name: 'Expression', exact: true });
+  await expression.fill('(=> (= season WINTER) mayWorkRemotely)');
+  expectedApiErrors.push(['PUT', `/${samplePolicyId}/definition`, 400]);
+  await addRule.click();
+  await ruleDialog.getByText(/uses a name that is not defined/).waitFor();
+  expectedApiErrors.length = 0;
+  await expression.fill('(=> (= season SUMMER) mayWorkRemotely)');
+  await ruleDialog
+    .getByRole('textbox', { name: /^Rule in plain words/ })
+    .fill('Anyone may work remotely in summer.');
+  await screenshot(page, 'add-rule');
+  await addRule.click();
+  const newRow = page
+    .getByRole('grid', { name: 'Rules', exact: true })
+    .getByRole('row')
+    .filter({ hasText: 'Anyone may work remotely in summer.' });
+  await newRow.waitFor();
+  await newerThanBuild.waitFor();
+
+  log('A variable in use stays; then the rule, the variable and the type go');
+  const variableActions = page.getByRole('button', { name: 'Actions for season', exact: true });
+  await variableActions.click();
+  const blockedDelete = page.getByRole('menuitem', { name: 'Delete' });
+  if ((await blockedDelete.getAttribute('aria-disabled')) !== 'true') {
+    throw new Error('A variable that a rule uses can be deleted.');
+  }
+  await blockedDelete.hover();
+  await screenshot(page, 'variable-in-use');
+  await page.keyboard.press('Escape');
+  await deleteItem(page, newRow.getByRole('button', { name: /^Actions for/ }), 'Delete rule');
+  await deleteItem(page, variableActions, 'Delete variable');
+  await deleteItem(
+    page,
+    page.getByRole('button', { name: 'Actions for Season', exact: true }),
+    'Delete custom variable type',
+  );
+  // The definition is the one of the build again
+  await newerThanBuild.waitFor({ state: 'detached' });
+}
+
 async function samplePolicy(page) {
   log('Create sample policy');
   await page.getByRole('button', { name: 'More ways to create a policy' }).click();
@@ -456,15 +549,13 @@ async function samplePolicy(page) {
   samplePolicyId = POLICY_ID_IN_URL.exec(page.url())?.[1] ?? '';
   await page.getByText(/The build of remote-work-policy.txt has started/).waitFor();
   await page.getByRole('rowheader', { name: 'REMOTEWORK01' }).waitFor();
-  await page
-    .getByRole('table', { name: 'Build workflows' })
-    .getByText('Completed', { exact: true })
-    .waitFor({ timeout: BUILD_TIMEOUT_MS });
-  samplePolicyName = await page.getByRole('heading', { level: 1 }).innerText();
+  await page.getByText('Active Build', { exact: true }).waitFor({ timeout: BUILD_TIMEOUT_MS });
   await screenshot(page, 'sample-policy');
 
+  await definitionItems(page);
+
   log('Edit definition');
-  await page.getByRole('button', { name: 'Edit definition' }).click();
+  await chooseFromMenu(page, 'Actions', 'Edit definition');
   const dialog = page.getByRole('dialog', { name: 'Edit definition' });
   await dialog.getByText('"WorkerType"', { exact: true }).first().waitFor();
   const { definition } = await api(
@@ -479,6 +570,7 @@ async function samplePolicy(page) {
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.getByRole('rowheader', { name: 'REMOTEWORK04' }).waitFor();
+  await openTab(page, 'Details');
   await page
     .getByRole('table', { name: 'Build workflows' })
     .getByText('Completed', { exact: true })
@@ -488,7 +580,7 @@ async function samplePolicy(page) {
 
 async function policyTests(page) {
   log('Policy tests');
-  await page.getByRole('button', { name: 'View tests', exact: true }).click();
+  await openTab(page, 'Tests');
   await page.getByText('No tests', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   const addDialog = page.getByRole('dialog', { name: 'Add tests' });
@@ -530,7 +622,7 @@ async function policyTests(page) {
   await deleteDialog.getByRole('textbox').fill('delete');
   await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByText(/^Test .* was deleted\.$/).waitFor();
-  await page.getByRole('link', { name: samplePolicyName, exact: true }).click();
+  await openTab(page, 'Details');
 }
 
 async function buildResults(page) {

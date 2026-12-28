@@ -8,19 +8,20 @@ The safeguards area of the Bedrock console (see `bedrock.md` for the shared chro
 - `bedrock/34-create-guardrail.html` (2026-11-20): step 1 of the "Create guardrail" wizard; the later steps were not opened.
 - `bedrock/27-automated-reasoning-policies.html` (2026-11-20): the Automated Reasoning policies list, empty.
 - `bedrock/28-create-automated-reasoning-policy.html` (2026-11-20): the "Create policy" form with "New policy from a text document" and "Document" selected.
+- Saved console pages (2026-12-28): the "Policy" tab of a policy with "Source content" and with "Definitions" (rules, variables, custom variable types). The other tabs, the two menus and the dialogs were not opened.
 
 ## Routes
 
-| Route                                         | Page                                  | Capture |
-| --------------------------------------------- | ------------------------------------- | ------- |
-| `/bedrock/guardrails`                         | Guardrails                            | 03      |
-| `/bedrock/guardrails/create`                  | Create guardrail (wizard)             | 34      |
-| `/bedrock/guardrails/:guardrailId`            | Guardrail details, versions and test  | none    |
-| `/bedrock/guardrails/:guardrailId/edit`       | Edit guardrail (the wizard, on DRAFT) | none    |
-| `/bedrock/automated-reasoning`                | Automated Reasoning                   | 27      |
-| `/bedrock/automated-reasoning/create`         | Create policy                         | 28      |
-| `/bedrock/automated-reasoning/:policyId`      | Policy details                        | none    |
-| `/bedrock/automated-reasoning/:policyId/edit` | Edit policy                           | none    |
+| Route                                         | Page                                  | Capture    |
+| --------------------------------------------- | ------------------------------------- | ---------- |
+| `/bedrock/guardrails`                         | Guardrails                            | 03         |
+| `/bedrock/guardrails/create`                  | Create guardrail (wizard)             | 34         |
+| `/bedrock/guardrails/:guardrailId`            | Guardrail details, versions and test  | none       |
+| `/bedrock/guardrails/:guardrailId/edit`       | Edit guardrail (the wizard, on DRAFT) | none       |
+| `/bedrock/automated-reasoning`                | Automated Reasoning                   | 27         |
+| `/bedrock/automated-reasoning/create`         | Create policy                         | 28         |
+| `/bedrock/automated-reasoning/:policyId`      | Policy (five tabs)                    | 2026-12-28 |
+| `/bedrock/automated-reasoning/:policyId/edit` | Edit policy                           | none       |
 
 The console's hash routes are `#/guardrails`, `#/guardrails/create`, `#/automated-reasoning/policies` and `#/automated-reasoning/policies/create`; Playground keeps the side navigation's `/bedrock/automated-reasoning` for the policies list.
 
@@ -103,6 +104,24 @@ API (`/api/bedrock`):
 - **Info box** below the containers: "Automated Reasoning checks uses cross-region inference profiles. Requests from the US are processed in our US regions and requests from the EU are processed in our EU regions." with a "Learn more" link.
 - **Footer:** "Cancel" (link), "Create policy".
 
+## Policy (details page)
+
+`/bedrock/automated-reasoning/:policyId`, breadcrumbs "Automated Reasoning" > the name.
+
+- **Header:** the name, below it the badge "Active Build" when the policy has a completed build. On the right two menus, "Actions" and "Refine policy". Next to the badge Playground shows "Last build: <status>" while the newest build runs, and when it failed or was cancelled (convention).
+- **Tabs:** "Policy", "Tests", "Annotations", "Saved Versions", "Details". The open one is in the address (`?tab=tests`); `/bedrock/automated-reasoning/:policyId/tests`, where the tests had a page of their own, leads to the tab.
+- **"Policy Overview"** with the button "Save as new version" (CreateAutomatedReasoningPolicyVersion with the definition hash that the page shows; an old hash gets a 409). Three columns:
+  - "Last build type": the type of the newest build, "Policy import" for `IMPORT_POLICY`. The labels of the other types are the API values in sentence case (convention).
+  - "Last updated".
+  - "Unapplied annotations": the annotations of the latest completed build. No build of the emulator applies one, so all of them count.
+- **Segmented control** "Source content" (file icon) and "Definitions" (list icon). Playground opens "Definitions", because the emulator extracts nothing from a document.
+- **"Definitions":** three containers. Each has a round "+" button, a search field, pages of 10 and preferences:
+  - "Rules (<n>)", "Find rules": "ID" (a link that opens the rule), "Rule" (monospace; the rule in plain words, or its expression without them; the table is sorted by it), "Issues", "Annotations", "Actions".
+  - "Variables (<n>)", "Find variables": "Name" (a link, sorted), "Type" ("Boolean", "Integer", "Number" or the name of a custom type), "Description", "Issues", "Annotations", "Actions".
+  - "Custom variable types (<n>)", "Find custom variable types": "Name", "Description", "Values" (monospace, separated by commas), "Issues", "Annotations", "Actions".
+  - "Issues" comes from the quality report of the latest completed build: "Conflicting rule", "Unused variable", "Unused type" and "Unused: <values>" (Playground's words; the capture has none). "Annotations" is the number of annotations about the row. Both show "-" when there are none. The three dots in "Actions" open "Edit" and "Delete" (convention).
+- **"Source content":** the documents of the newest completed build that started with one, with "Download". In AWS it is a table of statements ("#", "Extracted statement", "Document", "Rules", "Variables", with "Find Content" and filters for rules and variables); see "Left out".
+
 ## Built without a capture
 
 - **Guardrails list:**
@@ -144,25 +163,31 @@ API (`/api/bedrock`):
   - An info box in "Source" says "The emulator reads no document and extracts no rules from one. A policy has only the rules of an imported definition."
   - A definition with a key that Bedrock does not know is refused with its place and name, such as `definition.rules.0: Unrecognized key: "alternateExpresion"`, because the SDK would drop it without a word.
   - Leaving "Advanced settings" with a wrong tag or without the chosen key opens the section again.
-- **Policy details** (`/bedrock/automated-reasoning/:policyId`):
-  - Header: the name; actions "Delete", "View tests", "Edit" (primary).
+- **Policy, menus and dialogs:**
+  - "Actions": "Edit policy" (name and description), "Edit definition" (as JSON), "Delete policy". "Refine policy": "Add source content" (the "Start build" dialog) and "Add annotation" (for the latest completed build, disabled without one).
   - A warning when the stored definition is not the one of the last completed build (built without a capture): "The definition is newer than the last completed build", "The results and the tests of that build use the older definition." Without a completed build it reads "The definition has no completed build". "Build definition" starts an `IMPORT_POLICY` build of the stored definition. The page compares the types, variables and rules, not dates, because a new name changes the date too. No warning shows while a build makes a new definition, also when a newer build makes scenarios at the same time, and the button waits for a build that only makes scenarios.
-  - "Policy overview": Name, Policy ID, ARN (copy), Description, Definition hash (copy), KMS key ("AWS owned key" without one), Creation time, Last updated.
-  - "Build workflows (<n>)", "A build checks the definition and makes its quality report. Tests run on a completed build. A policy can have two builds, whatever their status, so delete one to start a third.": Build workflow ID (a link to the build), Type ("Ingest content", "Import policy", "Refine policy", ...), Document, Status ("Scheduled", "Preprocessing", "Building", "Testing", "Completed", "Failed", "Cancel requested", "Cancelled"), Created, Last updated; actions "Cancel" (a running build), "Delete build" (one that has ended, with the dialog of the build's page) and "Start build" (a modal with the create form's "Source type" radio, "Source content" and "Describe the source content", and the note "The emulator reads no document and extracts no rules from one. The build leaves the definition as it is."). The table refreshes every 2 seconds while a build runs. A build over the limit is refused where it was started, with "The policy has as many builds as Bedrock allows. Completed, failed and cancelled ones count too. Delete a build of the policy, then try again." Nothing deletes a build on its own.
-  - "Definition": "Types (<n>)" (Name, Description, Values), "Variables (<n>)" (Name, Type, Description), "Rules (<n>)" (Rule ID, Expression, Description), read from ExportAutomatedReasoningPolicyVersion on the DRAFT. "Edit definition" opens the whole definition as JSON (the console edits types, variables and rules one by one; those dialogs were not captured). A save needs the definition that the dialog was opened with: a changed one gets a 409, the typed text stays and the stored definition is shown. It then starts an `IMPORT_POLICY` build, because results and tests belong to a build; when that is refused, the definition is saved all the same and the error is shown. When another build runs, the message says "Another build is running. Choose "Build definition" when it has ended." An unknown key is refused as on "Create policy".
-  - "Versions (<n>)": Version, Creation time, Definition hash; action "Create version" (CreateAutomatedReasoningPolicyVersion with the definition hash the page shows; a stale hash answers 409).
-  - "Tags" with "Manage tags".
+  - The dialogs of one rule, variable or type save the whole definition with the one that the dialog was opened with, because Bedrock saves it only as a whole. A definition that was changed elsewhere gets a 409: the dialog keeps what was typed and names the stored values that a second save replaces, and that save keeps the other changes. No build starts on its own, as a policy can have only two; the warning above offers it.
+  - "Add rule" and "Edit rule <ID>": "Expression" (SMT-LIB, up to 2,048 characters) and "Rule in plain words - optional" (up to 1,024 characters). A new rule gets a random ID of the form that Bedrock takes.
+  - "Add variable" and "Edit variable <name>": "Name", "Type" (Boolean, Integer, Number and the custom types) and "Description" (Bedrock wants one). The name of a variable that rules use can't be changed.
+  - "Add custom type" and "Edit custom type <name>": "Name", "Description - optional" and "Values" with "Add value". A new name goes to the variables of the type too.
+  - "Delete" asks for "delete". It is disabled for a variable that rules use and for a type that variables use, and says which ones: Bedrock refuses such a definition.
+  - "Edit definition" opens the whole definition as JSON. A save needs the definition that the dialog was opened with: a changed one gets a 409, the typed text stays and the stored definition is shown. It then starts an `IMPORT_POLICY` build, because results and tests belong to a build; when that is refused, the definition is saved all the same and the error is shown. When another build runs, the message says "Another build is running. Choose "Build definition" when it has ended." An unknown key is refused as on "Create policy".
   - Delete: "Delete policy?" with "Deleting <name> also deletes its versions, build workflows and tests. A policy that a guardrail uses cannot be deleted." It deletes with `force`, which makes Bedrock skip its own check, so the API first reads the working draft and the versions of every guardrail. A policy in use stays, and the flash bar names what uses it: "Nothing was deleted, because guardrails use the policy: <name> (working draft, version 1). Take the policy out of each working draft, and delete each version that uses it."
+- **Policy, the other tabs:**
+  - "Tests": see below. "Annotations": the annotations of the latest completed build, as on the build's page.
+  - "Saved Versions": "Saved versions (<n>)" with Version, ARN (copy) and Creation time, and "Save as new version".
+  - "Details": "Policy details" (Name, Policy ID, ARN (copy), Description, Definition hash (copy), KMS key ("AWS owned key" without one), Creation time, Last updated), the builds, and "Tags" with "Manage tags".
+  - "Build workflows (<n>)", "A build checks the definition and makes its quality report. Tests run on a completed build. A policy can have two builds, whatever their status, so delete one to start a third.": Build workflow ID (a link to the build), Type ("Ingest content", "Policy import", "Refine policy", ...), Document, Status ("Scheduled", "Preprocessing", "Building", "Testing", "Completed", "Failed", "Cancel requested", "Cancelled"), Created, Last updated; actions "Cancel" (a running build), "Delete build" (one that has ended, with the dialog of the build's page) and "Start build" (a modal with the create form's "Source type" radio, "Source content" and "Describe the source content", and the note "The emulator reads no document and extracts no rules from one. The build leaves the definition as it is."). The table refreshes every 2 seconds while a build runs. A build over the limit is refused where it was started, with "The policy has as many builds as Bedrock allows. Completed, failed and cancelled ones count too. Delete a build of the policy, then try again." Nothing deletes a build on its own.
 - **Build results** (`/bedrock/automated-reasoning/:policyId/builds/:buildWorkflowId`; the section names are the AWS docs' words for the assets):
   - Header "Build <id>" with "Delete" (disabled while the build runs). The delete sends the date of the last update that the page shows; Bedrock refuses it (409) when the build changed since.
   - "Build details": Build workflow ID (copy), Type, Status, Document, Description, Created, Last updated. A running build is read again every 2 seconds and shows "The results appear when the build completes."; a failed or cancelled one shows "This build has no results."
   - The API reads the build's `ASSET_MANIFEST` and then only the assets that it names. "Quality report": Types, Variables, Rules, Conflicting rules, Unused types, Unused type values, Unused variables, Disjoint rule sets ("None" for an empty list). "Scenarios (<n>)" (only a build that generated them): Scenario, SMT-LIB, Rules, Expected result. "Definition": the same tables as on the policy. "Source document": the file name with "Download", which reads the document only then.
   - "Annotations (<n>)": Annotation type, Annotation (the text; the kinds that change a type, a variable or a rule directly show as JSON), Rules; "Delete" and "Add annotation" (up to 10 for a build). The description says "Corrections of the rules in your own words. The emulator stores them, but no build applies them." "Add annotation" has "Annotation type" ("Add a rule from natural language" or "Feedback on rules"), "Rules - optional" (for feedback) and "Rule" or "Feedback" (up to 1,024 characters). The API adds the new one to a fresh read of the set. An annotation has no ID, so a delete sends its place with the hash of the set that the page shows, and an older set gets a 409.
   - An info box says "The emulator returns the definition that the build started with. It finds no conflicting rules, and it writes no build log, generated tests or fidelity report."
-- **Tests** (`/bedrock/automated-reasoning/:policyId/tests`, "View tests" on the policy; the names of the buttons, dialogs and fields come from the AWS docs):
+- **Tests** (the "Tests" tab of the policy; the names of the buttons, dialogs and fields come from the AWS docs):
   - An info box says "The emulator can't translate text into logic. The actual result of every test is "No translation", so a test passes only when it expects that."
   - "Tests (<n>)", oldest first: Test ID, Input, Output, Expected result, Actual result, Execution result ("In progress", "Passed", "Failed"), Last updated, Action ("Validate", "Edit", "Delete"). Buttons "Validate all tests", "Generate", "Add" (primary). The results are those of the latest completed build, which the header names, because AWS stores them per build; builds that only make scenarios or a fidelity report do not count. Input and output show up to four lines; "Edit" has the whole text. The table is read again every second while a test runs.
-  - One list of builds, read every 2 seconds while one runs, decides what the page says and does. While a build makes a new definition, "Validate" is disabled with "A build is running. Run the tests when it has ended." and the header still names the build of the shown results; when it ends, the tests are read again for the new build. Without a completed build the reason is "Tests run on a completed build, and the policy has none." "Validate" reads the builds once more on the click and runs on the newest one. The warning about a definition that is newer than the build is the one of the policy page.
+  - One list of builds, read every 2 seconds while one runs, decides what the page says and does. While a build makes a new definition, "Validate" is disabled with "A build is running. Run the tests when it has ended." and the header still names the build of the shown results; when it ends, the tests are read again for the new build. Without a completed build the reason is "Tests run on a completed build, and the policy has none." "Validate" reads the builds once more on the click and runs on the newest one. The warning about a definition that is newer than the build stands above the tabs.
   - "Add tests": "Input - optional" (up to 1,024 characters), "Output" (up to 2,048), "Expected result" ("Valid", "Invalid", "Satisfiable", "Impossible", "Translation ambiguous", "Too complex", "No translation"), "Confidence threshold - optional" (0 to 1); button "Save".
   - "Edit test <id>" has the same fields and reads the test first. Bedrock replaces a test as a whole, so the page sends the opened settings along. Input, output and expected result are one unit: when both sides changed one of them, the save is refused (409) and the next one stores the three as the form shows them.
   - "Delete test" sends the date of the last update that the table shows; a changed test is not deleted (409), and the message says that the table shows it as it is now.
@@ -181,10 +206,13 @@ API (`/api/bedrock`):
 | "Learn more" of the cross-Region note (Create policy)       | Its target was not captured.                                                                                                                             |
 | Build log, generated tests and fidelity report of a build   | No build of the emulator makes them.                                                                                                                     |
 | The findings of a test (premises, claims, supporting rules) | The emulator translates no text, so a test never has any.                                                                                                |
+| "Source content": the table of extracted statements         | The statements come from the fidelity report, which no build of the emulator makes.                                                                      |
 | "Apply annotations" and "Review policy changes"             | The emulator accepts a `REFINE_POLICY` build but ignores its annotations, so there is no change to review.                                               |
 | Thumbs down for a generated scenario                        | It annotates the policy for "Apply annotations"; "Feedback on rules" on the build says the same.                                                         |
 
 ## Fidelity
+
+The "Policy" tab was compared by eye with the saved console pages of 2026-12-28: the header, tabs, "Policy Overview", the segmented control and the three tables match.
 
 `scripts/fidelity/compare.mjs` against all four captures (2026-11-20): layout, labels, actions and empty states match. Remaining differences are the left-out items above and the illustrations.
 
@@ -204,7 +232,7 @@ From the write probe (`bedrock.md`) and the probes run while building (2026-11-2
   - Tags (`ListTagsForResource`, `TagResource`, `UntagResource` on the guardrail ARN) work.
 - **Automated Reasoning:**
   - Every operation needs the policy ARN; a bare policy id is a `ValidationException` (400), so the API looks the ARN up in `ListAutomatedReasoningPolicies`.
-  - `CreateAutomatedReasoningPolicy` answers 200 with `definitionHash`; names `[0-9a-zA-Z-_ ]+`; a definition's rule ids need 12 characters. A rule with a name that is not declared is refused with `Rule "<id>" uses a name that is not defined or does not evaluate to a boolean value.`, one with an open bracket with "Policy is not valid.", which names no rule, and a variable of an unknown type with `Variable "x" uses a type that is not defined.`
+  - `CreateAutomatedReasoningPolicy` answers 200 with `definitionHash`; names `[0-9a-zA-Z-_ ]+`; a definition's rule ids need 12 characters. Names of types, variables and values start with a letter and have up to 64 letters, digits, underscores and single spaces; a description has 1 to 1,024 characters and an expression up to 2,048. `BOOL`, `INT`, `REAL`, `NUMBER` and `ENUM` are known types, in upper or lower case. The same name twice in one list is refused with "Policy is not valid.", which names nothing. A rule with a name that is not declared is refused with `Rule "<id>" uses a name that is not defined or does not evaluate to a boolean value.`, one with an open bracket with "Policy is not valid.", which names no rule, and a variable of an unknown type with `Variable "x" uses a type that is not defined.`
   - `ExportAutomatedReasoningPolicyVersion` works on the DRAFT ARN as well as a version ARN; a policy created without a definition exports empty `types`, `variables` and `rules`.
   - `StartAutomatedReasoningPolicyBuildWorkflow` `INGEST_CONTENT` accepts a txt or a pdf document (the content is not read) and runs `SCHEDULED` > `PREPROCESSING` > `BUILDING` > `TESTING` > `COMPLETED` in about 12 seconds, but leaves the definition unchanged (an empty policy stays empty). A document can have up to 5,000,000 bytes. A policy holds two builds, and two can run at once. A third is `ServiceQuotaExceededException` (400) until one is deleted: completed, failed and cancelled builds count. `CancelAutomatedReasoningPolicyBuildWorkflow` moves a build to `CANCEL_REQUESTED` > `CANCELLED`. `ListAutomatedReasoningPolicyBuildWorkflows` leaves out the document name; `GetAutomatedReasoningPolicyBuildWorkflow` has it.
   - `GetAutomatedReasoningPolicyBuildWorkflowResultAssets` answers 400 while a build runs ("Workflow execution status SCHEDULED does not allow retrieving asset ..."). A completed build of any type has `ASSET_MANIFEST`, `POLICY_DEFINITION` (the definition that was sent, or the DRAFT when none was; a rule without `alternateExpression` gets its expression there) and `QUALITY_REPORT`, whose counts, unused parts and disjoint rule sets are computed; `conflictingRules` stays empty for contradicting rules. `SOURCE_DOCUMENT` needs the asset ID of the manifest. `POLICY_SCENARIOS` comes only from a `GENERATE_POLICY_SCENARIOS` build of a policy with rules, one `VALID` scenario per rule. `BUILD_LOG`, `GENERATED_TEST_CASES` and `FIDELITY_REPORT` never exist.

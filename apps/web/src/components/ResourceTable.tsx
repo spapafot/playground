@@ -53,6 +53,8 @@ export interface ResourceTableProps<Item> {
   renderActions?: (selected: Item | undefined) => ReactNode;
   /** Rows can be selected when the actions need one. */
   isSelectable?: boolean;
+  /** For a table of a page that has no refresh button, such as a part of one resource. */
+  hidesRefresh?: boolean;
   /** "container" for a table inside a page with its own heading, such as a tab. */
   variant?: 'full-page' | 'container';
   /** Sorts the first column from high to low at first, for a table that starts with the newest. */
@@ -95,6 +97,7 @@ export function ResourceTable<Item>({
   emptyAction,
   renderActions,
   isSelectable = false,
+  hidesRefresh = false,
   variant = 'full-page',
   isDescending = false,
   description,
@@ -198,12 +201,14 @@ export function ResourceTable<Item>({
             info={info}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  iconName="refresh"
-                  ariaLabel={`Refresh ${resourceLabel}`}
-                  loading={isFetching && !isPending}
-                  onClick={() => void refetch()}
-                />
+                {!hidesRefresh && (
+                  <Button
+                    iconName="refresh"
+                    ariaLabel={`Refresh ${resourceLabel}`}
+                    loading={isFetching && !isPending}
+                    onClick={() => void refetch()}
+                  />
+                )}
                 {renderActions?.(selectedItem)}
               </SpaceBetween>
             }

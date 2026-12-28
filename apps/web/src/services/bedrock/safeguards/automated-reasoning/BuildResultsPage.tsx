@@ -126,7 +126,7 @@ export function BuildResultsPage() {
           policyId={policyId}
           build={deletingBuild}
           onDismiss={() => setDeletingBuild(undefined)}
-          onDeleted={() => navigate(policyPath)}
+          onDeleted={() => navigate(safeguardsPaths.policyDetails(policyId))}
         />
       )}
     </ContentLayout>

@@ -1,16 +1,14 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
-import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { versionLabel } from '../safeguards-format';
-import { useCreatePolicyVersion, usePolicyVersions } from '../safeguards-queries';
+import { usePolicyVersions } from '../safeguards-queries';
 import type { Policy } from '../safeguards-types';
+import { SaveVersionButton } from './SaveVersionButton';
 
 const COLUMNS: TableProps.ColumnDefinition<Policy>[] = [
   {
@@ -31,32 +29,14 @@ const COLUMNS: TableProps.ColumnDefinition<Policy>[] = [
   },
 ];
 
-/**
- * The policy's versions, built without a capture. "Create version" snapshots the DRAFT with the
- * definition hash the page shows; a stale one answers 409.
- */
+/** The "Saved Versions" tab; its content is built without a capture. */
 export function PolicyVersionsTable({ policy }: { policy: Policy }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const { data: versions, error, isPending, refetch } = usePolicyVersions(policy.id);
-  const createVersion = useCreatePolicyVersion(policy.id);
 
   if (error) {
     return (
       <ResourceErrorAlert error={error} resourceLabel="versions" onRetry={() => void refetch()} />
     );
-  }
-
-  function create(): void {
-    if (!policy.definitionHash) return;
-    createVersion.mutate(policy.definitionHash, {
-      onSuccess: (version) =>
-        notify({
-          type: 'success',
-          content: `Version ${version.version} of ${policy.name} created.`,
-        }),
-      onError: (createError) => reportError(createError, 'Failed to create version'),
-    });
   }
 
   return (
@@ -65,31 +45,21 @@ export function PolicyVersionsTable({ policy }: { policy: Policy }) {
       columnDefinitions={COLUMNS}
       loading={isPending}
       loadingText="Loading versions"
-      ariaLabels={{ tableLabel: 'Versions' }}
+      ariaLabels={{ tableLabel: 'Saved versions' }}
       header={
         <Header
           counter={`(${versions?.length ?? 0})`}
           description="A version is a snapshot of the working draft that a guardrail can use."
-          actions={
-            <DoubleClickGuard>
-              <Button
-                disabled={!policy.definitionHash}
-                loading={createVersion.isPending}
-                onClick={create}
-              >
-                Create version
-              </Button>
-            </DoubleClickGuard>
-          }
+          actions={<SaveVersionButton policy={policy} />}
         >
-          Versions
+          Saved versions
         </Header>
       }
       empty={
         <Box textAlign="center" color="inherit">
           <b>No versions</b>
           <Box variant="p" color="inherit">
-            Create a version to use this policy in a guardrail.
+            Save a version to use this policy in a guardrail.
           </Box>
         </Box>
       }

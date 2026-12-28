@@ -1,5 +1,4 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -8,14 +7,13 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { isNotFound } from '../../../../api/client';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useReportError } from '../../../../shell/notifications';
-import { downloadTextFile } from '../../../../utils/download-text-file';
 import { testResultLabel } from '../safeguards-format';
-import { useBuildResults, useReadSourceDocument } from '../safeguards-queries';
-import type { BuildResults, PolicyScenario, SourceDocument } from '../safeguards-types';
+import { useBuildResults } from '../safeguards-queries';
+import type { PolicyScenario } from '../safeguards-types';
 import { AnnotationsSection } from './annotations/AnnotationsSection';
 import { DefinitionTables } from './DefinitionTables';
 import { QualityReportSection } from './QualityReportSection';
+import { SourceDocuments } from './SourceDocuments';
 
 const SCENARIO_COLUMNS: TableProps.ColumnDefinition<PolicyScenario>[] = [
   {
@@ -37,52 +35,9 @@ const SCENARIO_COLUMNS: TableProps.ColumnDefinition<PolicyScenario>[] = [
   },
 ];
 
-const MIME_TYPES: Record<string, string> = { txt: 'text/plain', pdf: 'application/pdf' };
-
-function saveDocument({ name, contentType, contentBase64 }: SourceDocument): void {
-  const bytes = Uint8Array.from(atob(contentBase64), (character) => character.charCodeAt(0));
-  downloadTextFile(name, bytes, MIME_TYPES[contentType] ?? 'application/octet-stream');
-}
-
 interface BuildProps {
   policyId: string;
   workflowId: string;
-}
-
-function SourceDocuments({
-  policyId,
-  workflowId,
-  documents,
-}: BuildProps & { documents: BuildResults['sourceDocuments'] }) {
-  const reportError = useReportError();
-  const readDocument = useReadSourceDocument(policyId, workflowId);
-
-  function download(assetId: string): void {
-    readDocument.mutate(assetId, {
-      onSuccess: saveDocument,
-      onError: (error) => reportError(error, 'Failed to download the source document'),
-    });
-  }
-
-  return (
-    <Container header={<Header variant="h2">Source document</Header>}>
-      <SpaceBetween size="s">
-        {documents.map(({ assetId, name }) => (
-          <SpaceBetween key={assetId} direction="horizontal" size="s" alignItems="center">
-            <Box>{name}</Box>
-            <Button
-              iconName="download"
-              ariaLabel={`Download ${name}`}
-              loading={readDocument.isPending && readDocument.variables === assetId}
-              onClick={() => download(assetId)}
-            >
-              Download
-            </Button>
-          </SpaceBetween>
-        ))}
-      </SpaceBetween>
-    </Container>
-  );
 }
 
 /** What a completed build made; built without a capture. */
@@ -135,11 +90,13 @@ export function BuildResultsSections({ policyId, workflowId }: BuildProps) {
         </Container>
       )}
       {results.sourceDocuments.length > 0 && (
-        <SourceDocuments
-          policyId={policyId}
-          workflowId={workflowId}
-          documents={results.sourceDocuments}
-        />
+        <Container header={<Header variant="h2">Source document</Header>}>
+          <SourceDocuments
+            policyId={policyId}
+            workflowId={workflowId}
+            documents={results.sourceDocuments}
+          />
+        </Container>
       )}
       <AnnotationsSection
         policyId={policyId}

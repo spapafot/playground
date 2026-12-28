@@ -15,11 +15,14 @@ export const safeguardsPaths = {
   createPolicy: `${POLICIES_PATH}/create`,
   policyPattern: `${POLICIES_PATH}/:policyId`,
   editPolicyPattern: `${POLICIES_PATH}/:policyId/edit`,
+  /** The address that the tests had as a page of their own. */
   policyTestsPattern: `${POLICIES_PATH}/:policyId/tests`,
   policyBuildPattern: `${POLICIES_PATH}/:policyId/builds/:buildWorkflowId`,
   policy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}`,
   editPolicy: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}/edit`,
-  policyTests: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}/tests`,
+  policyTests: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}?tab=tests`,
+  /** The tab with the builds. */
+  policyDetails: (policyId: string) => `${POLICIES_PATH}/${pathSegment(policyId)}?tab=details`,
   policyBuild: (policyId: string, buildWorkflowId: string) =>
     `${POLICIES_PATH}/${pathSegment(policyId)}/builds/${pathSegment(buildWorkflowId)}`,
 } as const;

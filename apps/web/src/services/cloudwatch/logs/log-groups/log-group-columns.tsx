@@ -3,7 +3,7 @@ import type { TableProps } from '@cloudscape-design/components/table';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
-import { ActionLink } from '../ActionLink';
+import { ActionLink } from '../../../../components/ActionLink';
 import { DeletionProtectionStatus } from '../DeletionProtectionStatus';
 import type { LogGroupSettingsSummary } from '../log-group/settings/log-settings-types';
 import {

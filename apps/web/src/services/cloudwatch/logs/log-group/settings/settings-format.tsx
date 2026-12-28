@@ -1,5 +1,5 @@
 import { EMPTY_VALUE } from '../../../../../config';
-import { ActionLink } from '../../ActionLink';
+import { ActionLink } from '../../../../../components/ActionLink';
 import { DeletionProtectionStatus } from '../../DeletionProtectionStatus';
 
 /** On while a data protection policy is in force; a deleted or archived policy is off. */

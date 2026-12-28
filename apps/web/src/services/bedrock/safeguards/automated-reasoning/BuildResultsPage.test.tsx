@@ -160,6 +160,7 @@ describe('BuildResultsPage', () => {
     // Assert
     expect(await screen.findByText(`Build ${WORKFLOW_ID} was deleted.`)).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-policy' })).toBeInTheDocument();
+    expect(await screen.findByText('No build workflows')).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url),
     ).toEqual([deletePath]);

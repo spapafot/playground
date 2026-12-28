@@ -16,13 +16,15 @@ function annotationsKey(policyId: string, workflowId: string) {
   return [...policyKeys.build(policyId, workflowId), 'annotations'] as const;
 }
 
+/** Reads nothing without a build. */
 export function useAnnotations(
   policyId: string,
-  workflowId: string,
+  workflowId: string | undefined,
 ): UseQueryResult<AnnotationSet, ApiError> {
   return useQuery<AnnotationSet, ApiError>({
-    queryKey: annotationsKey(policyId, workflowId),
-    queryFn: () => getAnnotations(policyId, workflowId),
+    queryKey: annotationsKey(policyId, workflowId ?? ''),
+    queryFn: () => getAnnotations(policyId, workflowId ?? ''),
+    enabled: workflowId !== undefined,
   });
 }
 

@@ -1,95 +1,131 @@
-import Button from '@cloudscape-design/components/button';
-import Container from '@cloudscape-design/components/container';
+import Badge from '@cloudscape-design/components/badge';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import StatusIndicator from '@cloudscape-design/components/status-indicator';
+import Tabs from '@cloudscape-design/components/tabs';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { CopyableValue } from '../../../../components/CopyableValue';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { EMPTY_VALUE } from '../../../../config';
-import { formatDateTime } from '../../../../utils/format';
-import { ResourceTags } from '../../components/ResourceTags';
+import { isMissingResource } from '../../bedrock-errors';
+import { buildStatus } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
 import {
   policyKeys,
   useBuildWorkflows,
   usePolicy,
-  usePolicyTags,
-  useSetPolicyTags,
+  usePolicyDefinition,
 } from '../safeguards-queries';
-import type { Policy } from '../safeguards-types';
-import { BuildWorkflowsTable } from './BuildWorkflowsTable';
+import type { BuildWorkflow, Policy } from '../safeguards-types';
+import { AddAnnotationModal } from './annotations/AddAnnotationModal';
+import { AnnotationsTab } from './annotations/AnnotationsTab';
 import { DeletePolicyModal } from './DeletePolicyModal';
+import { EditDefinitionModal } from './EditDefinitionModal';
 import { policyBuildsOf, useUnbuiltDefinition } from './policy-builds';
-import { PolicyDefinitionSection } from './PolicyDefinitionSection';
+import { PolicyTab } from './policy/PolicyTab';
+import { PolicyDetailsTab } from './PolicyDetailsTab';
 import { PolicyVersionsTable } from './PolicyVersionsTable';
+import { StartBuildModal } from './StartBuildModal';
+import { PolicyTestsTab } from './tests/PolicyTestsTab';
 import { UnbuiltDefinitionAlert } from './UnbuiltDefinitionAlert';
-import { isMissingResource } from '../../bedrock-errors';
 
-function PolicyOverview({ policy }: { policy: Policy }) {
+const TAB_PARAM = 'tab';
+/** The first one opens without a parameter in the address. */
+const TAB_IDS = ['policy', 'tests', 'annotations', 'versions', 'details'];
+const NO_BUILDS: BuildWorkflow[] = [];
+
+type OpenDialog = 'definition' | 'delete' | 'source' | 'annotation';
+
+interface PolicyHeaderProps {
+  title: string;
+  /** Undefined while the policy is read. */
+  policy: Policy | undefined;
+  /** The build that the policy page shows the findings of. */
+  latest: BuildWorkflow | undefined;
+  /** The newest build of all. */
+  newest: BuildWorkflow | undefined;
+  onOpen: (dialog: OpenDialog) => void;
+}
+
+/** What the two menus hold is built without a capture. */
+function PolicyHeader({ title, policy, latest, newest, onOpen }: PolicyHeaderProps) {
+  const navigate = useNavigate();
+  const newestStatus =
+    newest && newest.status !== 'COMPLETED' ? buildStatus(newest.status) : undefined;
   return (
-    <Container header={<Header variant="h2">Policy overview</Header>}>
-      <KeyValuePairs
-        columns={3}
-        items={[
-          { label: 'Name', value: policy.name },
-          { label: 'Policy ID', value: <CopyableValue label="Policy ID" value={policy.id} /> },
-          { label: 'ARN', value: <CopyableValue label="ARN" value={policy.arn} /> },
-          { label: 'Description', value: policy.description ?? EMPTY_VALUE },
-          {
-            label: 'Definition hash',
-            value: policy.definitionHash ? (
-              <CopyableValue label="Definition hash" value={policy.definitionHash}>
-                {`${policy.definitionHash.slice(0, 16)}...`}
-              </CopyableValue>
-            ) : (
-              EMPTY_VALUE
-            ),
-          },
-          {
-            label: 'KMS key',
-            value: policy.kmsKeyArn ? (
-              <CopyableValue label="KMS key" value={policy.kmsKeyArn} />
-            ) : (
-              'AWS owned key'
-            ),
-          },
-          { label: 'Creation time', value: formatDateTime(policy.createdAt) },
-          { label: 'Last updated', value: formatDateTime(policy.updatedAt) },
-        ]}
-      />
-    </Container>
+    <SpaceBetween size="xxs">
+      <Header
+        variant="h1"
+        actions={
+          policy && (
+            <SpaceBetween direction="horizontal" size="xs">
+              <ButtonDropdown
+                items={[
+                  { id: 'edit', text: 'Edit policy' },
+                  { id: 'definition', text: 'Edit definition' },
+                  { id: 'delete', text: 'Delete policy' },
+                ]}
+                onItemClick={({ detail }) => {
+                  if (detail.id === 'edit') navigate(safeguardsPaths.editPolicy(policy.id));
+                  else onOpen(detail.id as OpenDialog);
+                }}
+              >
+                Actions
+              </ButtonDropdown>
+              <ButtonDropdown
+                items={[
+                  { id: 'source', text: 'Add source content' },
+                  {
+                    id: 'annotation',
+                    text: 'Add annotation',
+                    disabled: !latest,
+                    disabledReason: 'Annotations belong to a completed build.',
+                  },
+                ]}
+                onItemClick={({ detail }) => onOpen(detail.id as OpenDialog)}
+              >
+                Refine policy
+              </ButtonDropdown>
+            </SpaceBetween>
+          )
+        }
+      >
+        {title}
+      </Header>
+      {(latest || newestStatus) && (
+        <SpaceBetween direction="horizontal" size="xs">
+          {latest && <Badge>Active Build</Badge>}
+          {newestStatus && (
+            <StatusIndicator type={newestStatus.type}>
+              {`Last build: ${newestStatus.label}`}
+            </StatusIndicator>
+          )}
+        </SpaceBetween>
+      )}
+    </SpaceBetween>
   );
 }
 
-function PolicyTags({ policyId }: { policyId: string }) {
-  return (
-    <ResourceTags
-      query={usePolicyTags(policyId)}
-      mutation={useSetPolicyTags(policyId)}
-      resourceLabel="policy"
-    />
-  );
-}
-
-/** Policy details, built without a capture (docs/screens/bedrock-safeguards.md). */
+/** One Automated Reasoning policy (docs/screens/bedrock-safeguards.md). */
 export function PolicyDetailsPage() {
   const { policyId = '' } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: policy, error, isPending, refetch } = usePolicy(policyId);
+  const { data: definition } = usePolicyDefinition(policyId);
   const builds = useBuildWorkflows(policyId);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const { running } = policyBuildsOf(builds.data ?? []);
+  const [dialog, setDialog] = useState<OpenDialog>();
+  const { running, latest } = policyBuildsOf(builds.data ?? NO_BUILDS);
   const endedCount = builds.data && builds.data.length - running.length;
   const unbuilt = useUnbuiltDefinition(policyId, builds.data);
   const lastEndedCount = useRef(endedCount);
+  const closeDialog = () => setDialog(undefined);
 
   // A finished build can change the definition and its hash, also while another one still runs
   useEffect(() => {
@@ -117,6 +153,7 @@ export function PolicyDetailsPage() {
       );
     }
     if (isPending || !policy) return <LoadingState text="Loading policy" />;
+    const requestedTab = searchParams.get(TAB_PARAM) ?? '';
     return (
       <SpaceBetween size="l">
         {unbuilt && (
@@ -126,11 +163,48 @@ export function PolicyDetailsPage() {
             isBuildRunning={running.length > 0}
           />
         )}
-        <PolicyOverview policy={policy} />
-        <BuildWorkflowsTable policyId={policy.id} builds={builds} />
-        <PolicyDefinitionSection policy={policy} />
-        <PolicyVersionsTable policy={policy} />
-        <PolicyTags policyId={policy.id} />
+        <Tabs
+          ariaLabel="Policy"
+          activeTabId={TAB_IDS.includes(requestedTab) ? requestedTab : TAB_IDS[0]}
+          onChange={({ detail }) =>
+            setSearchParams(
+              detail.activeTabId === TAB_IDS[0] ? {} : { [TAB_PARAM]: detail.activeTabId },
+            )
+          }
+          tabs={[
+            {
+              id: 'policy',
+              label: 'Policy',
+              content: <PolicyTab policy={policy} builds={builds.data ?? NO_BUILDS} />,
+            },
+            {
+              id: 'tests',
+              label: 'Tests',
+              content: <PolicyTestsTab policyId={policy.id} buildList={builds} />,
+            },
+            {
+              id: 'annotations',
+              label: 'Annotations',
+              content: (
+                <AnnotationsTab
+                  policyId={policy.id}
+                  build={latest}
+                  rules={definition?.rules ?? []}
+                />
+              ),
+            },
+            {
+              id: 'versions',
+              label: 'Saved Versions',
+              content: <PolicyVersionsTable policy={policy} />,
+            },
+            {
+              id: 'details',
+              label: 'Details',
+              content: <PolicyDetailsTab policy={policy} builds={builds} />,
+            },
+          ]}
+        />
       </SpaceBetween>
     );
   }
@@ -138,34 +212,32 @@ export function PolicyDetailsPage() {
   return (
     <ContentLayout
       header={
-        <Header
-          variant="h1"
-          actions={
-            policy && (
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={() => setIsDeleting(true)}>Delete</Button>
-                <Button onClick={() => navigate(safeguardsPaths.policyTests(policy.id))}>
-                  View tests
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() => navigate(safeguardsPaths.editPolicy(policy.id))}
-                >
-                  Edit
-                </Button>
-              </SpaceBetween>
-            )
-          }
-        >
-          {policy?.name ?? policyId}
-        </Header>
+        <PolicyHeader
+          title={policy?.name ?? policyId}
+          policy={policy}
+          latest={latest}
+          newest={builds.data?.[0]}
+          onOpen={setDialog}
+        />
       }
     >
       {renderContent()}
-      {isDeleting && policy && (
+      {dialog === 'definition' && policy && (
+        <EditDefinitionModal policy={policy} onDismiss={closeDialog} />
+      )}
+      {dialog === 'source' && <StartBuildModal policyId={policyId} onDismiss={closeDialog} />}
+      {dialog === 'annotation' && latest && (
+        <AddAnnotationModal
+          policyId={policyId}
+          workflowId={latest.id}
+          rules={definition?.rules ?? []}
+          onDismiss={closeDialog}
+        />
+      )}
+      {dialog === 'delete' && policy && (
         <DeletePolicyModal
           policy={policy}
-          onDismiss={() => setIsDeleting(false)}
+          onDismiss={closeDialog}
           onDeleted={() => navigate(safeguardsPaths.policies)}
         />
       )}

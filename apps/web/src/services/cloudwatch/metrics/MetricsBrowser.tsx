@@ -12,7 +12,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TablePreferences } from '../../../components/TablePreferences';
-import { ActionLink } from '../logs/ActionLink';
+import { ActionLink } from '../../../components/ActionLink';
 import {
   BROWSE_ROOT,
   dimensionSetLabel,

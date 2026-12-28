@@ -21,7 +21,7 @@ import { cloudwatchPaths, externalPaths } from '../cloudwatch-paths';
 import { CreateDashboardModal } from '../dashboards/CreateDashboardModal';
 import { parseDashboardBody } from '../dashboards/dashboard-body';
 import { DashboardGrid } from '../dashboards/DashboardGrid';
-import { ActionLink } from '../logs/ActionLink';
+import { ActionLink } from '../../../components/ActionLink';
 import { useDashboard, useDashboards } from '../dashboards/dashboards-queries';
 import { GraphTimeRangeControl } from '../time-range/GraphTimeRangeControl';
 import { relativeRange, type GraphTimeRange } from '../time-range/graph-time-range';

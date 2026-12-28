@@ -111,7 +111,7 @@ describe('CreatePolicyPage', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'Policy overview' }),
+      await screen.findByRole('heading', { level: 2, name: 'Policy Overview' }),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', POLICIES_API)).toEqual([
       { name: 'lc-policy', description: 'HR leave rules' },

@@ -23,6 +23,10 @@ const TEXT_MEMBERS: Record<string, string> = {
   updateFromScenarioFeedback: 'feedback',
 };
 
+/** The kinds that name an existing variable or type. */
+const VARIABLE_CHANGES = new Set(['updateVariable', 'deleteVariable']);
+const TYPE_CHANGES = new Set(['updateType', 'deleteType']);
+
 export function annotationTypeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
@@ -36,4 +40,18 @@ export function annotationText({ type, details }: PolicyAnnotation): string {
 export function annotatedRules({ details }: PolicyAnnotation): string[] {
   const ids = [details.ruleIds, details.ruleId].flat();
   return ids.filter((id): id is string => typeof id === 'string');
+}
+
+/** How many annotations are about this rule (by its ID), variable or type (by its name). */
+export function annotationCount(
+  annotations: readonly PolicyAnnotation[],
+  kind: 'rule' | 'variable' | 'type',
+  name: string,
+): number {
+  if (kind === 'rule') {
+    return annotations.filter((annotation) => annotatedRules(annotation).includes(name)).length;
+  }
+  const changes = kind === 'variable' ? VARIABLE_CHANGES : TYPE_CHANGES;
+  return annotations.filter(({ type, details }) => changes.has(type) && details.name === name)
+    .length;
 }

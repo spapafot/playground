@@ -216,18 +216,35 @@ export function parsePolicyDefinition(text: string, source = 'The file'): Policy
 }
 
 /**
- * A stored definition as JSON to edit, in the form of an exported file: null marks what the
- * definition has not, which a request leaves out. Only a variable always needs a description.
+ * A stored definition as a request sends it: null marks what the definition has not, which a
+ * request leaves out. Only a variable always needs a description.
  */
-export function definitionText({ version, types, variables, rules }: PolicyDefinition): string {
-  const definition = {
-    version,
-    types,
-    variables: variables.map((variable) => ({
-      ...variable,
-      description: variable.description ?? '',
+export function definitionInput(definition: PolicyDefinition): PolicyDefinitionInput {
+  const { version, types, variables, rules } = definition;
+  return {
+    version: version ?? undefined,
+    types: types.map(({ name, description, values }) => ({
+      name,
+      description: description ?? undefined,
+      values: values.map((value) => ({
+        value: value.value,
+        description: value.description ?? undefined,
+      })),
     })),
-    rules,
+    variables: variables.map(({ name, type, description }) => ({
+      name,
+      type,
+      description: description ?? '',
+    })),
+    rules: rules.map(({ id, expression, alternateExpression }) => ({
+      id,
+      expression,
+      alternateExpression: alternateExpression ?? undefined,
+    })),
   };
-  return JSON.stringify(definition, (_key, value: unknown) => value ?? undefined, 2);
+}
+
+/** A stored definition as JSON to edit, in the form of an exported file. */
+export function definitionText(definition: PolicyDefinition): string {
+  return JSON.stringify(definitionInput(definition), null, 2);
 }
