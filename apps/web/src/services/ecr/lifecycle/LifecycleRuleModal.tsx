@@ -9,6 +9,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import {
+  ACTION_LABELS,
   COUNT_TYPE_LABELS,
   IMAGE_STATUS_LABELS,
   lifecycleRulesOf,
@@ -18,6 +19,7 @@ import {
   toLifecycleRuleValues,
   validateLifecycleRule,
   type ImageStatusId,
+  type LifecycleActionType,
   type LifecycleCountType,
   type LifecycleRule,
   type LifecycleRuleValues,
@@ -39,6 +41,7 @@ function toOptions<Id extends string>(labels: Record<Id, string>): { value: Id; 
 
 const IMAGE_STATUS_OPTIONS = toOptions<ImageStatusId>(IMAGE_STATUS_LABELS);
 const COUNT_TYPE_OPTIONS = toOptions<LifecycleCountType>(COUNT_TYPE_LABELS);
+const ACTION_OPTIONS = toOptions<LifecycleActionType>(ACTION_LABELS);
 
 /** What a save does to the rule once the policy changed elsewhere. */
 function nextSaveText(opened: LifecycleRule | null, current: LifecycleRule | undefined): string {
@@ -77,7 +80,7 @@ export function LifecycleRuleModal({
   const errors = hasSubmitted ? validation : {};
   const isPrefix = values.imageStatus === 'prefix';
   const isByAge = values.countType === 'sinceImagePushed';
-  const outcome = values.action.type === 'transition' ? 'archived' : 'expired';
+  const outcome = values.action === 'transition' ? 'archived' : 'expired';
 
   function update(changes: Partial<LifecycleRuleValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -186,6 +189,18 @@ export function LifecycleRuleModal({
             inputMode="numeric"
             value={values.count}
             onChange={({ detail }) => update({ count: detail.value })}
+          />
+        </FormField>
+        <FormField
+          label="Rule action"
+          description="Expire deletes the images. Archive moves them to archive storage."
+        >
+          <Select
+            options={ACTION_OPTIONS}
+            selectedOption={ACTION_OPTIONS.find(({ value }) => value === values.action) ?? null}
+            onChange={({ detail }) =>
+              update({ action: detail.selectedOption.value as LifecycleActionType })
+            }
           />
         </FormField>
       </SpaceBetween>
