@@ -1,26 +1,20 @@
 // Browser smoke test for the ECR pages around a repository's images: the lifecycle policy with
-// its preview, and scanning. It creates a repository with a KMS key and scan on push, imports two
-// small images through the API, so it needs no Docker CLI, and deletes everything it makes.
+// its preview, and scanning. It creates a repository with a KMS key and scan on push, pushes two
+// small images through the ECR API, so it needs no Docker, and deletes everything it makes.
 // Usage: node scripts/smoke/ecr-policies.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api).
-import { ociImageArchive } from '../../apps/api/src/services/ecr/test-archives.ts';
+// http://127.0.0.1:8787/api), EMULATOR_ENDPOINT and EMULATOR_DIR (default ~/.aws/emulator).
+import { pushTestImage } from '../../apps/api/src/services/ecr/test-images.ts';
+import { createEmulatorEcrClient } from './lib/emulator-clients.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
-const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
+const ecr = createEmulatorEcrClient();
 const suffix = uniqueSuffix();
 const repositoryName = `lc-ecr-policies-${suffix}`;
 const repositoryApi = `/ecr/repositories/${repositoryName}`;
 const repositoryPath = `/ecr/private-registry/repositories/${repositoryName}`;
 
-async function importImage(tag) {
-  const response = await fetch(`${API_URL}${repositoryApi}/images/import?tag=${tag}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-tar' },
-    body: ociImageArchive({ layers: [tag] }).archive,
-  });
-  if (!response.ok) throw new Error(`The import of ${tag} answered ${response.status}`);
-}
+const pushImage = (tag) => pushTestImage(ecr, { repositoryName, tag, content: tag });
 
 async function walk(smoke) {
   const { page, log, openPage, screenshot, expectText, confirmDeletion } = smoke;
@@ -34,7 +28,7 @@ async function walk(smoke) {
   await screenshot('create-with-kms-and-scan');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expectText(`Successfully created private repository, ${repositoryName}.`);
-  await importImage('v1');
+  await pushImage('v1');
 
   log('Scan on push, and a second scan refused for a day');
   await page.getByRole('button', { name: 'refresh images' }).click();
@@ -47,7 +41,7 @@ async function walk(smoke) {
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByText('Manual', { exact: true }).waitFor();
   await screenshot('summary');
-  await importImage('v2');
+  await pushImage('v2');
   await openPage(repositoryPath);
   await page.getByRole('checkbox', { name: 'Select v2' }).click();
   await page.getByRole('button', { name: 'Scan', exact: true }).click();

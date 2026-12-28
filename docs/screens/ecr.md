@@ -178,7 +178,7 @@ The settings of the whole private registry. "Features & Settings", "These settin
   - Rules that changed elsewhere since the page loaded them: a save or a delete is refused, as in the Lifecycle policy tab, with "The replication rules changed since you opened this page". The dialog finds its rule in the new list by its content. When the rule is gone, the dialog creates a new one.
 - **"Repository creation templates"** ("View"): "Templates", the number of them.
   - The page is the table "Repository creation templates (<n>)" with "Edit", "Delete" and "Create template" (primary). Columns: "Prefix" (link to the edit page; "Any prefix (ROOT)"), "Applied for", "Tag mutability", "Encryption type", "Description", "Updated at".
-  - Info alert: "Templates apply only to repositories that ECR creates itself. A repository that you create, or that you import an image into, does not use them."
+  - Info alert: "Templates apply only to repositories that ECR creates itself. A repository that you create does not use them."
   - The form has "Template details" ("A specific prefix" or "Any prefix in your ECR registry", "Description - optional", "Applied for" with "Pull through cache", "Replication" and "Create on push", all on for a new template), the "Image tag settings" and "Encryption settings" of the repository form (a template that already has dual-layer encryption, `KMS_DSSE`, also shows "AWS KMS (dual-layer)"), "Repository policy - optional" and "Lifecycle policy - optional" as JSON, and "Repository tags - optional". The prefix can't change later. A taken prefix shows on its field, which gets the focus; for "Any prefix in your ECR registry" the error is a red flash. A save replaces every setting, so it is refused when the template was changed elsewhere since the page loaded it. The form keeps what was typed and shows "The creation template changed since you opened this page" above the buttons; the next save replaces the stored settings.
   - AWS asks for a repository creation role for templates with a KMS key or tags. The emulator applies both without one, so the form has no role.
 - **"Scanning configuration"** ("Edit"): "Scan type", "Scan on push" and, for enhanced scanning, "Continuous scan": "All repositories", the filters, or "None".
@@ -194,8 +194,6 @@ The console's modal (not captured) is "Push commands for `<repository>`" with "m
 2. "Build your Docker image using the following command." `docker build -t <repository> .`
 3. "After the build completes, tag your image so you can push the image to this repository:" `docker tag <repository>:latest 127.0.0.1:9297/<repository>:latest`
 4. "Run the following command to push this image to your repository:" `docker push 127.0.0.1:9297/<repository>:latest`
-
-The import route (`POST /api/ecr/repositories/<encoded name>/images/import?tag=latest`) is a Playground addition for scripts, without a page: it reads a `docker save` archive (the OCI layout of Docker 25+, or the older `manifest.json` layout) and pushes its config and layers with `InitiateLayerUpload`, `UploadLayerPart`, `CompleteLayerUpload` and `PutImage`, then answers with the image. It keeps the image's digest when the archive has an OCI index.
 
 ## Emulator behaviour (probed 2026-11-20, release 1.0.533)
 

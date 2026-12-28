@@ -3,11 +3,11 @@
 // registry has one of each setting, so it puts back what it found and deletes everything it makes.
 // Usage: node scripts/smoke/ecr-registry.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
-// http://127.0.0.1:8787/api).
-import { ociImageArchive } from '../../apps/api/src/services/ecr/test-archives.ts';
+// http://127.0.0.1:8787/api), EMULATOR_ENDPOINT and EMULATOR_DIR (default ~/.aws/emulator).
+import { pushTestImage } from '../../apps/api/src/services/ecr/test-images.ts';
+import { createEmulatorEcrClient } from './lib/emulator-clients.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
-const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const FEATURES_PATH = '/ecr/private-registry/features-settings';
 const OTHER_ACCOUNT_ID = '111122223333';
 const suffix = uniqueSuffix();
@@ -25,15 +25,6 @@ const replication = await readSetting('replication');
 async function saveReplication(rules) {
   const { rules: loaded } = await readSetting('replication');
   await api('PUT', '/ecr/registry/replication', { rules, loaded });
-}
-
-async function importImage(tag) {
-  const response = await fetch(`${API_URL}${repositoryApi}/images/import?tag=${tag}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-tar' },
-    body: ociImageArchive({ layers: [`${suffix} ${tag}`] }).archive,
-  });
-  if (!response.ok) throw new Error(`The import of ${tag} answered ${response.status}`);
 }
 
 async function walk(smoke) {
@@ -103,7 +94,11 @@ async function walk(smoke) {
     .getByRole('gridcell', { name: `Europe (Ireland) eu-west-1, account ${OTHER_ACCOUNT_ID}` })
     .waitFor();
   await screenshot('replication-rules');
-  await importImage('v1');
+  await pushTestImage(createEmulatorEcrClient(), {
+    repositoryName,
+    tag: 'v1',
+    content: suffix,
+  });
   await openPage(`/ecr/private-registry/repositories/${repositoryName}`);
   await page.getByRole('link', { name: 'v1', exact: true }).click();
   await page.getByRole('cell', { name: 'Complete', exact: true }).waitFor();

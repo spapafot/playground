@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -203,7 +203,9 @@ describe('Playground', () => {
 
       // Act
       await user.clear(screen.getByRole('textbox', { name: 'System prompt' }));
-      await user.click(screen.getByRole('button', { name: 'Tools' }));
+      // The side menu has a section of the same name
+      const page = within(screen.getByRole('main'));
+      await user.click(page.getByRole('button', { name: 'Tools' }));
       await user.click(screen.getByRole('button', { name: 'Remove Browser' }));
       await user.click(screen.getByRole('button', { name: 'Parameters' }));
       await user.type(screen.getByRole('spinbutton', { name: 'Temperature' }), '0.5');

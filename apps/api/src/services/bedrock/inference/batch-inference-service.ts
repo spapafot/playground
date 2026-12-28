@@ -22,7 +22,7 @@ export interface BatchInferenceRecordCounts {
 
 export interface BatchInferenceJobDto {
   arn: string;
-  /** The last segment of the ARN; the API accepts it wherever it takes the ARN. */
+  /** The last segment of the ARN. Bedrock reads a job by it too, but stops one by its ARN only. */
   id: string;
   name: string;
   modelId: string;
@@ -142,9 +142,11 @@ export async function createBatchInferenceJob(
   );
 }
 
+/** Reads the job first: newer emulators stop a job by its ARN only, and answer its id with 400. */
 export async function stopBatchInferenceJob(
   context: BedrockContext,
   identifier: string,
 ): Promise<void> {
-  await context.bedrock().send(new StopModelInvocationJobCommand({ jobIdentifier: identifier }));
+  const { arn } = await getBatchInferenceJob(context, identifier);
+  await context.bedrock().send(new StopModelInvocationJobCommand({ jobIdentifier: arn }));
 }

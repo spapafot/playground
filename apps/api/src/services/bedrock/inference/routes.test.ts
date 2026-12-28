@@ -9,6 +9,7 @@ import {
   DeleteProvisionedModelThroughputCommand,
   GetInferenceProfileCommand,
   GetModelInvocationJobCommand,
+  type GetModelInvocationJobCommandOutput,
   GetPromptRouterCommand,
   GetProvisionedModelThroughputCommand,
   ListInferenceProfilesCommand,
@@ -594,8 +595,11 @@ describe('Bedrock inference routes', () => {
       });
     });
 
-    it('should stop a job by its id and answer 204', async () => {
+    it('should stop a job by its ARN when the request names its id', async () => {
       // Arrange
+      bedrockMock
+        .on(GetModelInvocationJobCommand, { jobIdentifier: JOB_ID })
+        .resolves({ jobArn: JOB_ARN, status: 'InProgress' } as GetModelInvocationJobCommandOutput);
       bedrockMock.on(StopModelInvocationJobCommand).resolves({});
 
       // Act
@@ -604,8 +608,20 @@ describe('Bedrock inference routes', () => {
       // Assert
       expect(response).toEqual({ status: 204, body: null });
       expect(bedrockMock.commandCalls(StopModelInvocationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifier: JOB_ID,
+        jobIdentifier: JOB_ARN,
       });
+    });
+
+    it('should answer 404 and stop nothing when the job does not exist', async () => {
+      // Arrange
+      bedrockMock.on(GetModelInvocationJobCommand).rejects(notFound('No such job.'));
+
+      // Act
+      const response = await callRoute(routes, '/batch-inference-jobs/missing/stop', 'POST');
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(bedrockMock.commandCalls(StopModelInvocationJobCommand)).toHaveLength(0);
     });
 
     it('should answer 404 for a job the emulator does not know', async () => {

@@ -26,7 +26,7 @@ import {
   TerminateInstancesCommand,
 } from '@aws-sdk/client-ec2';
 
-import { createEmulatorEc2Client } from './lib/emulator-ec2-client.mjs';
+import { createEmulatorEc2Client } from './lib/emulator-clients.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 // Offers ENA Express and a number of ENA queues, which most types lack

@@ -1,13 +1,22 @@
+import { ECRClient } from '@aws-sdk/client-ecr';
 import { afterAll, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { ClientFactory } from '../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, emulatorHost, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { ImageDetail, ImageSummary, RepositorySummary } from './ecr-service.js';
 import type { LifecyclePreview } from './lifecycle/lifecycle-service.js';
 import type { ImageScan } from './scanning/scanning-service.js';
-import { ociImageArchive } from './test-archives.js';
+import { pushTestImage } from './test-images.js';
 
 const NAME_PREFIX = 'lc-ecr';
 const RESULT_WAIT = { timeout: 15_000, interval: 250 };
 
+const config = loadConfig();
+const ecr = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ecr',
+  (baseConfig) => new ECRClient(baseConfig),
+);
 const app = liveApp();
 const createdRepositories: string[] = [];
 
@@ -31,13 +40,8 @@ async function createRepository(body: Record<string, unknown>): Promise<Reposito
   return repository;
 }
 
-function importArchive(name: string, archive: Buffer, tag?: string) {
-  const query = tag ? `?tag=${tag}` : '';
-  return app.request(repositoryPath(name, `/images/import${query}`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-tar' },
-    body: archive,
-  });
+function pushImage(repositoryName: string, tag: string) {
+  return pushTestImage(ecr(), { repositoryName, tag, content: `${repositoryName} ${tag}` });
 }
 
 afterAll(async () => {
@@ -51,10 +55,8 @@ describeLive('ECR against the emulator', () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
     await createRepository({ name, tagMutability: 'MUTABLE' });
-    for (const tag of ['v1', 'v2']) {
-      const imported = await importArchive(name, ociImageArchive({ layers: [tag] }).archive, tag);
-      expect(imported.status).toBe(201);
-    }
+    await pushImage(name, 'v1');
+    await pushImage(name, 'v2');
     const policyPath = repositoryPath(name, '/lifecycle-policy');
     const policy = JSON.stringify({
       rules: [
@@ -123,8 +125,7 @@ describeLive('ECR against the emulator', () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
     await createRepository({ name, tagMutability: 'MUTABLE' });
-    const imported = await importArchive(name, ociImageArchive().archive, 'v1');
-    const { image } = (await imported.json()) as { image: ImageSummary };
+    const image = await pushImage(name, 'v1');
     const scanPath = repositoryPath(name, `/images/${image.digest}/scan`);
     const before = await (await app.request(scanPath)).json();
 
@@ -292,58 +293,27 @@ describeLive('ECR against the emulator', () => {
     expect(read).toEqual({ tags: { env: 'prod' } });
   });
 
-  it('should import a docker save archive, list, read and delete the image', async () => {
+  it('should list, read and delete a pushed image', async () => {
     // Arrange
     const name = uniqueName(NAME_PREFIX);
     await createRepository({ name, tagMutability: 'MUTABLE' });
-    const image = ociImageArchive({ refName: 'latest', layers: [`layer ${name}`] });
+    const image = await pushImage(name, 'latest');
 
     // Act
-    const imported = await importArchive(name, image.archive);
-    const again = await importArchive(name, image.archive);
     const list = (await (await app.request(repositoryPath(name, '/images'))).json()) as {
       images: ImageSummary[];
     };
     const detail = (await (
-      await app.request(repositoryPath(name, `/images/${encodeURIComponent(image.manifestDigest)}`))
+      await app.request(repositoryPath(name, `/images/${encodeURIComponent(image.digest)}`))
     ).json()) as { image: ImageDetail };
     const deleted = await sendJson(repositoryPath(name, '/images/batch-delete'), 'POST', {
-      digests: [image.manifestDigest],
+      digests: [image.digest],
     });
 
     // Assert
-    expect(imported.status).toBe(201);
-    expect(((await imported.json()) as { image: ImageSummary }).image).toMatchObject({
-      digest: image.manifestDigest,
-      tags: ['latest'],
-      type: 'Image',
-    });
-    expect(again.status).toBe(200);
-    expect(list.images.map((listed) => listed.digest)).toEqual([image.manifestDigest]);
+    expect(list.images).toHaveLength(1);
+    expect(list.images[0]).toMatchObject({ digest: image.digest, tags: ['latest'], type: 'Image' });
     expect(detail.image.manifest).toBe(image.manifest);
-    expect(await deleted.json()).toEqual({ deleted: [image.manifestDigest], failures: [] });
-  });
-
-  it('should answer 400 for an upload that is not a docker save archive', async () => {
-    // Arrange
-    const name = uniqueName(NAME_PREFIX);
-    await createRepository({ name, tagMutability: 'MUTABLE' });
-
-    // Act
-    const response = await importArchive(name, Buffer.alloc(1024, 'x'));
-
-    // Assert
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: { code: 'InvalidImageArchive', message: 'The file is not a tar archive.' },
-    });
-  });
-
-  it('should answer 404 when importing into a repository that does not exist', async () => {
-    // Act
-    const response = await importArchive(uniqueName(NAME_PREFIX), ociImageArchive().archive);
-
-    // Assert
-    expect(response.status).toBe(404);
+    expect(await deleted.json()).toEqual({ deleted: [image.digest], failures: [] });
   });
 });

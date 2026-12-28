@@ -192,7 +192,7 @@ async function checkImagesTab(page) {
   await page.getByText(`${REGISTRY_HOST}/${repositoryName}:latest`).waitFor();
   await page.getByLabel('Image manifest', { exact: true }).waitFor();
   await screenshot(page, 'image-details');
-  log('Images tab and image details show the imported image');
+  log('Images tab and image details show the pushed image');
 }
 
 async function checkSummaryAndEdit(page) {

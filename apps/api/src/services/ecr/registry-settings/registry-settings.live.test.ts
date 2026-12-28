@@ -4,7 +4,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
-import { ociImageArchive } from '../test-archives.js';
+import { pushTestImage } from '../test-images.js';
 import type {
   RegistryScanning,
   Replication,
@@ -17,6 +17,11 @@ const REPLICATION_WAIT = { timeout: 15_000, interval: 250 };
 // this account would stay behind, as the API reaches one Region
 const DESTINATION = { region: 'eu-west-1', registryId: '111122223333' };
 
+const config = loadConfig();
+const ecr = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'ecr-live-registry',
+  (baseConfig) => new ECRClient(baseConfig),
+);
 const app = liveApp();
 const createdRepositories: string[] = [];
 
@@ -137,13 +142,8 @@ describeLive('ECR registry settings against the emulator', () => {
 
   it('should keep a filter for manual scans that was set elsewhere, and refuse an old state', async () => {
     // Arrange
-    const config = loadConfig();
-    const getClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
-      'ecr-live-scanning',
-      (baseConfig) => new ECRClient(baseConfig),
-    );
     const loadedBefore = await readScanning();
-    await getClient().send(
+    await ecr().send(
       new PutRegistryScanningConfigurationCommand({
         scanType: 'BASIC',
         rules: [
@@ -176,19 +176,18 @@ describeLive('ECR registry settings against the emulator', () => {
     const name = await createRepository();
     const rules = [{ destinations: [DESTINATION], prefixFilters: [name] }];
     expect((await saveReplication(rules)).status).toBe(204);
-    const image = ociImageArchive({ refName: 'latest', layers: [name] });
 
     // Act
-    await app.request(`/api/ecr/repositories/${name}/images/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-tar' },
-      body: image.archive,
+    const image = await pushTestImage(ecr(), {
+      repositoryName: name,
+      tag: 'latest',
+      content: name,
     });
 
     // Assert
     await vi.waitFor(async () => {
       const { replicationStatuses } = await read<{ replicationStatuses: ReplicationStatus[] }>(
-        `/repositories/${name}/images/${encodeURIComponent(image.manifestDigest)}/replication`,
+        `/repositories/${name}/images/${encodeURIComponent(image.digest)}/replication`,
       );
       expect(replicationStatuses).toEqual([
         { ...DESTINATION, status: 'COMPLETE', failureCode: null },

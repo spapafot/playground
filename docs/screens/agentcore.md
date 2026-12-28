@@ -56,9 +56,9 @@ Feature states, not permission gaps: Observability is not enabled and Insights s
 
 ## Side navigation
 
-Captured verbatim: title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Connections**: Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth, Payments; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
+Captured verbatim (saved again on 2026-12-28): title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Tools**: Browser, Code Interpreter, Knowledge Bases, Outbound Auth, Payments, Connections ("Preview"), and in some Regions also Web Search; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, AWS Agent Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
+Playground keeps Overview, Agents, Playground; **Tools** Browser, Code Interpreter, Knowledge Bases, Outbound Auth; **Resources** Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
 
 ## Scope
 
@@ -66,8 +66,10 @@ Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Int
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Observability                              | Feature state (not enabled); the insights operations of the emulator are stubs.                                                                                                                  |
 | Payments                                   | `ListPaymentManagers`, `ListPaymentConnectors` and `ListPaymentCredentialProviders` are stubs.                                                                                                   |
+| Web Search                                 | `InvokeWebSearch` is a stub.                                                                                                                                                                     |
+| Connections                                | A preview in the AWS console.                                                                                                                                                                    |
 | Optimizations: Insights, Recommendations   | The insights operations are stubs, and a recommendation ends with a fixed text (`agentcore-optimizations.md`).                                                                                   |
-| Registry                                   | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                         |
+| AWS Agent Registry                         | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                         |
 | Code Interpreter: custom code interpreters | Create, get and delete work, but `ListCodeInterpreters` is a stub and no other call names them (`agentcore-tools.md`). Only the built-in `aws.codeinterpreter.v1` is shown (GetCodeInterpreter). |
 | Harness endpoints                          | `ListHarnessEndpoints` is a stub.                                                                                                                                                                |
 | Generation of policies from text           | Every generation ends as failed (`agentcore-policy.md`).                                                                                                                                         |
