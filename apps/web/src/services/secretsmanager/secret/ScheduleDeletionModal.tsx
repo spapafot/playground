@@ -99,7 +99,7 @@ export function ScheduleDeletionModal({
               onChange={({ detail }) => setDays(detail.value)}
             />
           </div>
-          days
+          <span>days</span>
         </SpaceBetween>
       </FormField>
     </SecretModal>
