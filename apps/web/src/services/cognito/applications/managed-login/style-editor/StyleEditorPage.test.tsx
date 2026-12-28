@@ -523,4 +523,27 @@ describe('StyleImages', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Show image' }));
     expect(screen.queryByText('1.5 KB • svg')).not.toBeInTheDocument();
   });
+
+  it('should replace an image for both modes by another one for both', async () => {
+    // Arrange
+    const uploadUrl = applicationsApiUrls.styleImage('PAGE_BACKGROUND/DYNAMIC');
+    const asset = createStyleAsset({ category: 'PAGE_BACKGROUND', colorMode: 'DYNAMIC' });
+    const fetchMock = mockStyle({
+      [applicationsApiUrls.style()]: { body: { style: createStyleDetail({ assets: [asset] }) } },
+      [`PUT ${uploadUrl}`]: { status: 204 },
+    });
+    const user = await openEditor();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Replace: Page background image' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Upload image' });
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('The dialog has no file input.');
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array(3)], 'page.svg')] } });
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    // Assert
+    expect(await screen.findByText('Page background uploaded.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', uploadUrl)).toHaveLength(1);
+  });
 });

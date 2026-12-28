@@ -26,8 +26,8 @@ export interface ClaimDraft {
   operator: string;
   /** Several values are separated by commas. */
   valueText: string;
-  /** The values as they are stored, as one can have a comma. */
-  storedValues: string[];
+  /** The claim as it is stored, as one of its values can have a comma. Null for a new one. */
+  stored: CustomClaim | null;
 }
 
 /** One entry for each input. Null while the setting is switched off. */
@@ -86,15 +86,16 @@ export const NEW_CLAIM: ClaimDraft = {
   valueType: 'STRING',
   operator: 'EQUALS',
   valueText: '',
-  storedValues: [],
+  stored: null,
 };
 
 export function gatewayArn(id: string): string {
   return `arn:aws:bedrock-agentcore:${DEFAULT_REGION}:${DEFAULT_ACCOUNT_ID}:gateway/${id}`;
 }
 
-function toClaimDraft({ name, valueType, operator, values }: CustomClaim): ClaimDraft {
-  return { name, valueType, operator, valueText: values.join(', '), storedValues: values };
+function toClaimDraft(stored: CustomClaim): ClaimDraft {
+  const { name, valueType, operator, values } = stored;
+  return { name, valueType, operator, valueText: values.join(', '), stored };
 }
 
 function entriesOrOff(entries: readonly string[] = []): string[] | null {
@@ -120,8 +121,9 @@ function toEntries(entries: readonly string[] | null): string[] {
   return (entries ?? []).map((entry) => entry.trim()).filter(Boolean);
 }
 
-function toClaimValues({ operator, valueText, storedValues }: ClaimDraft): string[] {
-  if (valueText === storedValues.join(', ')) return storedValues;
+function toClaimValues({ operator, valueText, stored }: ClaimDraft): string[] {
+  // Another operator reads the same text in another way
+  if (stored?.operator === operator && valueText === stored.values.join(', ')) return stored.values;
   if (operator === SEVERAL_VALUES_OPERATOR) return splitList(valueText);
   return valueText.trim() ? [valueText.trim()] : [];
 }

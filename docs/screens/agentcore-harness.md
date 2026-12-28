@@ -21,7 +21,7 @@ Captured, centred in one container without a page title:
 `?harness=<harness id>`. The console has no page title here. One frame that fills the window; the labels are captured where nothing else is said.
 
 - **Top row:** select "Harness" (another choice opens that harness), "Session ID" ("Enter session ID"), menu "New session", and a menu with "Hide configs" or "Show configs" and "View harness" (its entries are built without a capture).
-  - The session ID is empty until the first prompt gives it a new one. An ID that is entered goes on with that session, and the chat shows only what is said from then on. "Use 33 to 256 characters."
+  - The session ID is empty until the first prompt gives it a new one. An ID that is entered goes on with that session, and the chat shows only what is said from then on. "Use 33 to 100 characters."
   - "Keep current session active and create new session" ("The prior session will automatically stop based on the lifecycle configuration you have set. Additional usage costs will apply."), "Stop current session and create new session" ("The prior session will stop now (but can be re-activated if re-invoked). No further usage costs will be incurred."), which is disabled until the harness has answered. Flash "Session <id> stopped." A session that is gone already counts as stopped.
 - **Left:** the icon button "Copy chat" and the readings "Input", "Output", "Total" and "Latency" of the last answer, "---" before the first one.
 - **Prompt:** "Write a prompt (Enter = send, Shift+Enter = new line, Arrow Up/Down = history, Esc = clear)". The arrows go through the prompts that were sent from this page while the field is empty or shows one of them; in a typed text they move the caret.

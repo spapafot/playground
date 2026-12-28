@@ -548,6 +548,17 @@ describe('AgentCore harness routes', () => {
     });
 
     it.each([
+      { length: 32, status: 400 },
+      { length: 100, status: 200 },
+      { length: 101, status: 400 },
+    ])('should answer $status for a session ID of $length characters', async (expected) => {
+      answerWith(events());
+      const body = { sessionId: 'a'.repeat(expected.length), text: 'Hello' };
+      const { status } = await callRoute(routes, `${PAGE}/invocations`, 'POST', body);
+      expect(status).toBe(expected.status);
+    });
+
+    it.each([
       { model: { modelId: MODEL_ID, temperature: 2.1 } },
       { model: { modelId: MODEL_ID, topP: 1.1 } },
       { timeoutSeconds: 86_401 },

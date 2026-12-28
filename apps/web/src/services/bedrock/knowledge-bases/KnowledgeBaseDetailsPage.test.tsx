@@ -73,6 +73,33 @@ describe('KnowledgeBaseDetailsPage', () => {
     await waitFor(() => expect(button.getAttribute('aria-disabled') !== 'true').toBe(isEnabled));
   });
 
+  it('should offer the test when the data sources cannot be read', async () => {
+    // Arrange
+    const failure = { status: 400, body: errorBody('ValidationException', 'No data sources.') };
+    mockApi(detailRoutes({ [`GET ${DATA_SOURCES_API}`]: failure }));
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    const button = await screen.findByRole('button', { name: 'Test' });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('should give no reason for the disabled test while the data sources load', async () => {
+    // Arrange
+    mockApi(detailRoutes({ [`GET ${DATA_SOURCES_API}`]: () => new Promise(() => {}) }));
+
+    // Act
+    renderApp(DETAIL_PATH);
+
+    // Assert
+    const button = await screen.findByRole('button', { name: 'Test' });
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAccessibleDescription();
+  });
+
   it('should start a sync of the selected data source', async () => {
     // Arrange
     const user = userEvent.setup();

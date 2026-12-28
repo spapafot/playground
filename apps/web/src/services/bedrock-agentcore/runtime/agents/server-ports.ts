@@ -55,7 +55,7 @@ export function toServerAddress(
 ): { serverPort: number | null; serverPath: string | null } {
   const defaults = PROTOCOL_DEFAULTS[protocol];
   const port = Number(serverPort);
-  const path = `/${serverPath.trim()}`;
+  const path = `/${serverPath.trim().replace(/^\/+/, '')}`;
   return {
     serverPort: port === defaults.port ? null : port,
     serverPath: path === defaults.path ? null : path,

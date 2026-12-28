@@ -73,10 +73,13 @@ export function lastSessionId(exchanges: readonly Exchange[]): string | undefine
   return answer?.kind === 'response' ? answer.response.sessionId || undefined : undefined;
 }
 
-/** The generated answers with their questions, for a model that keeps no session. */
+/**
+ * The generated answers with their questions, for a model that keeps no session. A question with an
+ * empty answer is left out, because a message needs a text.
+ */
 export function conversationMessages(exchanges: readonly Exchange[]): AgenticMessage[] {
   return exchanges.flatMap(({ question, answer }): AgenticMessage[] =>
-    answer.kind === 'response'
+    answer.kind === 'response' && answer.response.text.trim()
       ? [
           { role: 'user', text: question },
           { role: 'assistant', text: answer.response.text },

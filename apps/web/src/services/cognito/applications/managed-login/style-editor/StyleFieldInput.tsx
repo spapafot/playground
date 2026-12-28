@@ -8,8 +8,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useId, useState } from 'react';
 
-import type { StyleAsset } from '../../applications-types';
-import { assetFileText, assetUrl, isShownIn } from './style-assets';
+import type { StyleAsset, StyleAssetKey } from '../../applications-types';
+import { ASSET_COLOR_MODES, assetFileText, assetUrl, isShownIn } from './style-assets';
 import {
   type ChoiceField,
   type ColorField,
@@ -36,7 +36,7 @@ export interface FieldContext {
   draft: StyleDraft;
   assets: readonly StyleAsset[];
   /** Opens the upload for one image of the current mode. */
-  onReplaceImage: (category: string) => void;
+  onReplaceImage: (image: StyleAssetKey) => void;
 }
 
 interface FieldProps<Field> extends FieldContext {
@@ -199,7 +199,14 @@ function ImageInput({ field, mode, assets, onReplaceImage }: FieldProps<ImageFie
         <Button
           formAction="none"
           ariaLabel={`Replace: ${field.label}`}
-          onClick={() => onReplaceImage(field.category)}
+          onClick={() =>
+            onReplaceImage({
+              category: field.category,
+              // An image is replaced only by one for the same color mode
+              colorMode: asset?.colorMode ?? ASSET_COLOR_MODES[mode],
+              resourceId: null,
+            })
+          }
         >
           Replace
         </Button>

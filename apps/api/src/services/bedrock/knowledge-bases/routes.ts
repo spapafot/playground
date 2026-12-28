@@ -46,6 +46,8 @@ const VECTOR_INDEX_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
 const MAX_OPENSEARCH_NAME_LENGTH = 2048;
 const MAX_QUERY_LENGTH = 20_000;
+/** Only a guard against a mistake: a model can answer with more text than a question may have. */
+const MAX_ANSWER_LENGTH = 1_000_000;
 /** The console tests up to 5 together. */
 const MAX_KNOWLEDGE_BASES = 5;
 const MAX_SESSION_ID_LENGTH = 100;
@@ -162,10 +164,16 @@ const agenticRetrievalSchema = z
   .object({
     messages: z
       .array(
-        z.object({
-          role: z.enum(['user', 'assistant']),
-          text: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
-        }),
+        z.discriminatedUnion('role', [
+          z.object({
+            role: z.literal('user'),
+            text: z.string().trim().min(1).max(MAX_QUERY_LENGTH),
+          }),
+          z.object({
+            role: z.literal('assistant'),
+            text: z.string().min(1).max(MAX_ANSWER_LENGTH),
+          }),
+        ]),
       )
       .min(1),
     knowledgeBases: z

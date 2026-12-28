@@ -255,7 +255,7 @@ describe('Playground', () => {
       // Act
       await user.type(sessionId, 'short');
       await sendPrompt(user, 'Hello');
-      const error = await screen.findByText('Use 33 to 256 characters.');
+      const error = await screen.findByText('Use 33 to 100 characters.');
       const sentWithShortId = sentBodies(fetchMock).length;
       await user.clear(sessionId);
       await user.type(sessionId, OWN_SESSION_ID);

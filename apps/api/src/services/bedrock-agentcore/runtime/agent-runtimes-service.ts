@@ -342,16 +342,25 @@ type ServerInput = Partial<
   Pick<AgentRuntimeConfigurationInput, 'serverProtocol' | 'serverPort' | 'serverPath'>
 >;
 
-/** The parts that the request names, on top of the stored ones. */
+/**
+ * The parts that the request names, on top of the stored ones. An agent without a protocol uses
+ * HTTP, which its port and its path need by name.
+ */
 function toProtocolConfiguration(
   { serverProtocol, serverPort, serverPath }: ServerInput,
   stored?: ProtocolConfiguration,
 ): ProtocolConfiguration | undefined {
-  const protocol = serverProtocol ?? stored?.serverProtocol;
-  if (!protocol) return stored;
+  if (serverProtocol === undefined && serverPort === undefined && serverPath === undefined) {
+    return stored;
+  }
   const port = serverPort === undefined ? stored?.port : serverPort;
   const path = serverPath === undefined ? stored?.path : serverPath;
-  return { ...stored, serverProtocol: protocol, port: port ?? undefined, path: path ?? undefined };
+  return {
+    ...stored,
+    serverProtocol: serverProtocol ?? stored?.serverProtocol ?? 'HTTP',
+    port: port ?? undefined,
+    path: path ?? undefined,
+  };
 }
 
 /** Undefined when neither time is set, so a new agent gets the service's defaults. */

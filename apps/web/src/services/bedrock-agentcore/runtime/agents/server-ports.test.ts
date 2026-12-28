@@ -37,6 +37,13 @@ describe('server-ports', () => {
     });
   });
 
+  it('should save a path with one leading slash, also when one was typed', () => {
+    const typed = (serverPath: string) =>
+      toServerAddress({ serverPort: '8080', serverPath }, 'HTTP').serverPath;
+    expect(typed('/invocations')).toBeNull();
+    expect(typed('//run/me')).toBe('/run/me');
+  });
+
   it.each(['', '80', '7999', '12001', '8443', '8080.5', 'x'])('should refuse port "%s"', (port) => {
     expect(serverPortError(port)).toBe('Enter a value between 8000 and 12000, except 8443.');
   });

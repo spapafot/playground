@@ -766,6 +766,15 @@ describe('AgentCore runtime routes', () => {
         });
       });
 
+      it('should name HTTP with the new port of an agent that was stored without a protocol', async () => {
+        mockCurrent({ protocolConfiguration: undefined });
+
+        const saved = await callRoute(routes, updatePath, 'PATCH', { serverPort: 9000 });
+
+        expect(saved.status).toBe(200);
+        expect(sentUpdate()?.protocolConfiguration).toEqual({ serverProtocol: 'HTTP', port: 9000 });
+      });
+
       it('should refuse file systems and ports that were changed since the page loaded them', async () => {
         // Arrange
         mockCurrent({

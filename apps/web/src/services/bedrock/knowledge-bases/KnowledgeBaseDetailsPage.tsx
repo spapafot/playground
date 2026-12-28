@@ -133,7 +133,7 @@ export function KnowledgeBaseDetailsPage() {
   const navigate = useNavigate();
   const { data: knowledgeBase, error, isPending, refetch } = useKnowledgeBase(knowledgeBaseId);
   const dataSources = useDataSources(knowledgeBaseId);
-  const hasDocuments = useHasDocuments(knowledgeBaseId, dataSources.data);
+  const hasDocuments = useHasDocuments(knowledgeBaseId, dataSources);
   const [isDeleting, setIsDeleting] = useState(false);
 
   if (isMissingResource(error)) {
@@ -198,7 +198,7 @@ export function KnowledgeBaseDetailsPage() {
                 </Button>
                 <Button
                   disabled={knowledgeBase.status === 'DELETING' || !hasDocuments}
-                  disabledReason={hasDocuments ? undefined : NO_DOCUMENTS_REASON}
+                  disabledReason={hasDocuments === false ? NO_DOCUMENTS_REASON : undefined}
                   onClick={() => navigate(knowledgeBasesPaths.test(knowledgeBase.id))}
                 >
                   Test

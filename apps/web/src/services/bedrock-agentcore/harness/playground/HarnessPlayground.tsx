@@ -26,8 +26,9 @@ import { type HarnessChat, useHarnessChat } from './use-harness-chat';
 /** Both panes need this width. In a narrower window the menu switches between them. */
 const MIN_WIDTH_PX = 700;
 const CONFIGS_SHARE = 0.3;
+/** The limits of InvokeHarness. The session ID of an agent can have up to 256 characters. */
 const MIN_SESSION_ID_LENGTH = 33;
-const MAX_SESSION_ID_LENGTH = 256;
+const MAX_SESSION_ID_LENGTH = 100;
 const ALL_SECTIONS: readonly ConfigSection[] = ['model', 'tools', 'skills', 'parameters', 'limits'];
 
 function sessionIdError(sessionId: string): string | undefined {

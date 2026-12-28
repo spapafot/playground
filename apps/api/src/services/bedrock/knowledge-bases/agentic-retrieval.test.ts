@@ -162,6 +162,20 @@ describe('POST /knowledge-bases/agentic-retrieve', () => {
     });
   });
 
+  it('should send back an earlier answer that is longer than a question may be', async () => {
+    answerWith();
+    const text = `${'a'.repeat(20_001)}\n`;
+    const [question] = QUESTION.messages;
+
+    const { status } = await callRoute(routes, PATH, 'POST', {
+      ...QUESTION,
+      messages: [question, { role: 'assistant', text }, question],
+    });
+
+    expect(status).toBe(200);
+    expect(sentInput()?.messages?.[1]).toEqual({ role: 'assistant', content: { text } });
+  });
+
   it('should let Bedrock choose the model when none is named', async () => {
     answerWith();
 
@@ -174,6 +188,7 @@ describe('POST /knowledge-bases/agentic-retrieve', () => {
   it.each([
     { ...QUESTION, messages: [{ role: 'assistant', text: 'hello' }] },
     { ...QUESTION, messages: [] },
+    { ...QUESTION, messages: [{ role: 'user', text: 'a'.repeat(20_001) }] },
     { ...QUESTION, knowledgeBases: [] },
     { ...QUESTION, knowledgeBases: Array.from({ length: 6 }, (_, id) => ({ id: `KB${id}` })) },
   ])(

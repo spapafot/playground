@@ -78,6 +78,27 @@ describe('inbound-auth', () => {
     expect(validateInboundAuth(values).claimValues).toEqual([null, null, 'Enter a value.']);
   });
 
+  it('should read the values of a stored claim again when only its operator changes', () => {
+    // Arrange
+    const claim = { name: 'team', valueType: 'STRING_ARRAY' };
+    const several = { ...claim, operator: 'CONTAINS_ANY', values: ['a', 'b, c'] };
+    const single = { ...claim, operator: 'CONTAINS', values: ['a, b'] };
+    const opened = inboundAuthValues({ ...JWT, customClaims: [several, single] });
+    const [first, second] = opened.customClaims ?? [];
+
+    // Act
+    const customClaims = [
+      { ...first!, operator: 'CONTAINS' },
+      { ...second!, operator: 'CONTAINS_ANY' },
+    ];
+
+    // Assert
+    expect(toAuthorizerInput(opened)).toMatchObject({ customClaims: [several, single] });
+    expect(toAuthorizerInput({ ...opened, customClaims })).toMatchObject({
+      customClaims: [{ values: ['a, b, c'] }, { values: ['a', 'b'] }],
+    });
+  });
+
   it.each(['arn:aws:s3:::bucket', 'my gateway'])('should refuse %s as a gateway', (entry) => {
     const values = { ...NEW_TOKENS, allowedGateways: [entry] };
     expect(validateInboundAuth(values).lists.allowedGateways).toBe(

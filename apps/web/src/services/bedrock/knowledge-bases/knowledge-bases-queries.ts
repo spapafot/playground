@@ -192,20 +192,25 @@ export function useDocuments(
 }
 
 /**
- * Whether a search can find anything, which the console asks for before a test. True when the
- * documents can't be read, so that a fault there does not block the test.
+ * Whether a search can find anything, which the console asks for before a test. True when the data
+ * sources or the documents can't be read, so that a fault there does not block the test. Undefined
+ * while they load.
  */
 export function useHasDocuments(
   knowledgeBaseId: string,
-  dataSources: readonly DataSourceWithSync[] = [],
-): boolean {
-  return useQueries({
-    queries: dataSources.map(({ id, latestIngestionJob }) =>
+  dataSources: UseQueryResult<DataSourceWithSync[], ApiError>,
+): boolean | undefined {
+  const documents = useQueries({
+    queries: (dataSources.data ?? []).map(({ id, latestIngestionJob }) =>
       documentsQuery(knowledgeBaseId, id, latestIngestionJob),
     ),
-    combine: (results) =>
-      results.some(({ data, isError }) => isError || (data ?? []).some(isDocumentIndexed)),
+    combine: (results) => ({
+      isFound: results.some(({ data, isError }) => isError || (data ?? []).some(isDocumentIndexed)),
+      isPending: results.some(({ isPending }) => isPending),
+    }),
   });
+  if (dataSources.isError || documents.isFound) return true;
+  return dataSources.isPending || documents.isPending ? undefined : false;
 }
 
 export function useCreateKnowledgeBase() {

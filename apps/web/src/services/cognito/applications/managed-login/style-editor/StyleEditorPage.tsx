@@ -18,7 +18,7 @@ import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationM
 import { EditFormLoader } from '../../../EditFormLoader';
 import { applicationsPaths } from '../../applications-paths';
 import { useResetStyle, useStyle, useStyles, useUpdateStyle } from '../../applications-queries';
-import type { StyleDetail } from '../../applications-types';
+import type { StyleAssetKey, StyleDetail } from '../../applications-types';
 import {
   findErrorView,
   findSection,
@@ -29,7 +29,7 @@ import {
 } from './settings-view';
 import { SettingsMenu } from './SettingsMenu';
 import { SettingsPane } from './SettingsPane';
-import { ASSET_COLOR_MODES, imagesOf } from './style-assets';
+import { imagesOf } from './style-assets';
 import { PAGE_BARS } from './style-sections';
 import { changedSettings } from './style-settings';
 import { StyleImages } from './StyleImages';
@@ -97,7 +97,7 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
   const [view, setView] = useState<SettingsView>(FIRST_VIEW);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [replacedCategory, setReplacedCategory] = useState<string | null>(null);
+  const [replacedImage, setReplacedImage] = useState<StyleAssetKey | null>(null);
   const mode = shownMode(view, draft);
   const managedLoginPath = applicationsPaths.managedLogin(poolId);
   const style = styles?.find((candidate) => candidate.managedLoginBrandingId === styleId);
@@ -191,7 +191,7 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
       onClose={() => panes.toggle('panel')}
       onOpenMenu={() => setDialog('menu')}
       onVariantChange={(variant) => setView({ ...view, variant })}
-      onReplaceImage={setReplacedCategory}
+      onReplaceImage={setReplacedImage}
       onReset={() => setDialog('reset')}
     />
   );
@@ -230,17 +230,13 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
       {dialog === 'reset' && (
         <ResetStyleModal poolId={poolId} styleId={styleId} onDismiss={() => setDialog(null)} />
       )}
-      {replacedCategory && (
+      {replacedImage && (
         <UploadImageModal
           poolId={poolId}
           styleId={styleId}
           images={imagesOf(assets, mode)}
-          initial={{
-            category: replacedCategory,
-            colorMode: ASSET_COLOR_MODES[mode],
-            resourceId: null,
-          }}
-          onDismiss={() => setReplacedCategory(null)}
+          initial={replacedImage}
+          onDismiss={() => setReplacedImage(null)}
         />
       )}
     </>

@@ -123,4 +123,13 @@ describe('conversationMessages', () => {
       { role: 'assistant', text: 'Take a train.' },
     ]);
   });
+
+  it('should leave out a question whose answer is empty', () => {
+    const response = { sessionId: 'session-1', text: ' ', citations: [] };
+    const empty: Exchange = {
+      ...RESPONSE_EXCHANGE,
+      answer: { kind: 'response', modelName: 'Nova Pro', response },
+    };
+    expect(conversationMessages([empty])).toEqual([]);
+  });
 });

@@ -218,7 +218,8 @@ describeLive('AgentCore harnesses (live)', () => {
     'should ask for a tool and answer once it has the result',
     async () => {
       // Arrange
-      const sessionId = randomUUID();
+      // The longest one that a harness takes
+      const sessionId = randomUUID().padEnd(100, 'a');
       const ask = async (message: object) => {
         const path = `/harnesses/${harness.id}/invocations`;
         const { status, body } = await sendLive(path, 'POST', { sessionId, ...message });
