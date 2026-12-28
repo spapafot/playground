@@ -36,7 +36,7 @@ import { SyncWarnings } from './SyncWarnings';
 
 type MoreActionId = 'edit' | 'delete';
 
-/** "Last sync status" and "Source link" are Playground's own. */
+/** "Last sync status" and "Source link" are Playground's own, as is the refresh button. */
 function columnDefinitions(
   knowledgeBaseId: string,
 ): TableProps.ColumnDefinition<DataSourceWithSync>[] {
@@ -96,7 +96,13 @@ export function DataSourcesTable({ knowledgeBaseId }: { knowledgeBaseId: string 
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const { data: dataSources, error, isPending, refetch } = useDataSources(knowledgeBaseId);
+  const {
+    data: dataSources,
+    error,
+    isPending,
+    isFetching,
+    refetch,
+  } = useDataSources(knowledgeBaseId);
   const startSync = useStartIngestionJob();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [deleting, setDeleting] = useState<DataSourceWithSync | null>(null);
@@ -183,6 +189,12 @@ export function DataSourcesTable({ knowledgeBaseId }: { knowledgeBaseId: string 
             description="Data sources contain information returned when querying a KB."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel="Refresh data sources"
+                  loading={isFetching && !isPending}
+                  onClick={() => void refetch()}
+                />
                 <DoubleClickGuard>
                   <Button
                     iconName="refresh"

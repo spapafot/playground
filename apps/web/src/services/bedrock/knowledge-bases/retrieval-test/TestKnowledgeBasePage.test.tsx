@@ -559,6 +559,8 @@ describe('TestKnowledgeBasePage', () => {
       fireEvent.change(chunkCount as HTMLElement, { target: { value: '2' } });
       await ask(user, 'leave?');
       await user.click(await screen.findByRole('button', { name: 'Trace details' }));
+      const iteration = screen.getByRole('button', { name: /^Planning/ });
+      const isOpenAtFirst = iteration.getAttribute('aria-expanded');
       await user.click(screen.getByRole('button', { name: 'Expand all iterations' }));
 
       // Assert
@@ -575,6 +577,9 @@ describe('TestKnowledgeBasePage', () => {
           generatesResponse: false,
         },
       ]);
+      // The tests run without the styles that hide a closed section
+      expect(isOpenAtFirst).toBe('false');
+      expect(iteration).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByText('Planned the search.')).toBeVisible();
       expect(screen.getByText('Query 1: leave')).toBeVisible();
       expect(screen.getByText('lc-kb, lc-other')).toBeVisible();

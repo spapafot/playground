@@ -107,6 +107,22 @@ describe('KnowledgeBaseDetailsPage', () => {
     expect(button).not.toHaveAccessibleDescription();
   });
 
+  it('should read the data sources again with the refresh button', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let dataSources = [dataSourceWithSync()];
+    mockApi(detailRoutes({ [`GET ${DATA_SOURCES_API}`]: () => ({ body: { dataSources } }) }));
+    renderApp(DETAIL_PATH);
+    await screen.findByRole('rowheader', { name: 'lc-kb-data-source' });
+    dataSources = [...dataSources, dataSourceWithSync({ id: 'DS2', name: 'made-elsewhere' })];
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Refresh data sources' }));
+
+    // Assert
+    expect(await screen.findByRole('rowheader', { name: 'made-elsewhere' })).toBeInTheDocument();
+  });
+
   it('should start a sync of the selected data source', async () => {
     // Arrange
     const user = userEvent.setup();
