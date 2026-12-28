@@ -312,6 +312,31 @@ export function useUpdateStyle(poolId: string, styleId: string) {
   );
 }
 
+export function useRenameStyle(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (name: string) => applicationsApi.renameStyle(poolId, styleId, name),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useAssignAppClients(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    (clientIds: string[]) => applicationsApi.assignAppClients(poolId, styleId, clientIds),
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
+export function useUnassignAppClients(poolId: string, styleId: string) {
+  return useCognitoMutation(
+    async (clientIds: string[]) => {
+      for (const clientId of clientIds) {
+        await applicationsApi.unassignAppClient(poolId, styleId, clientId);
+      }
+    },
+    () => [applicationsKeys.styles(poolId)],
+  );
+}
+
 export function useResetStyle(poolId: string, styleId: string) {
   return useCognitoMutation(
     () => applicationsApi.resetStyle(poolId, styleId),

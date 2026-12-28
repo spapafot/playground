@@ -13,7 +13,8 @@ import {
 } from '../../applications-test-data';
 
 const MANAGED_LOGIN_PAGE = `/cognito/user-pools/${TEST_POOL_ID}/branding/managed-login`;
-const EDITOR_PAGE = `${MANAGED_LOGIN_PAGE}/styles/${TEST_STYLE_ID}`;
+const STYLE_PAGE = `${MANAGED_LOGIN_PAGE}/styles/${TEST_STYLE_ID}`;
+const EDITOR_PAGE = `${STYLE_PAGE}/edit`;
 const EDITOR_TITLE = `Edit style: ${TEST_STYLE_ID}`;
 
 type Routes = Parameters<typeof mockApi>[0];
@@ -39,17 +40,24 @@ async function openEditor(): Promise<UserEvent> {
 }
 
 /** Opens a section by its card, or by the link of one without a card. */
-async function openSection(user: UserEvent, menu: string, card?: string): Promise<void> {
+async function openSection(
+  user: UserEvent,
+  menu: string,
+  card?: string,
+  settingsTitle = card ?? menu,
+): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'View all settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Settings menu' });
   await user.click(within(dialog).getByRole('link', { name: menu }));
   if (card) await user.click(await within(dialog).findByRole('radio', { name: `Open ${card}` }));
-  await screen.findByRole('region', { name: `Settings: ${card ?? menu}` });
+  await screen.findByRole('region', { name: `Settings: ${settingsTitle}` });
 }
 
-async function changeView(user: UserEvent, item: string): Promise<void> {
+/** Opens the bar "Change view" and turns one of its switches. */
+async function changeView(user: UserEvent, toggle: 'Dark' | 'Page'): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'Change view' }));
-  await user.click(await screen.findByRole('menuitemcheckbox', { name: item }));
+  await user.click(screen.getByRole('checkbox', { name: toggle }));
+  await user.click(screen.getByRole('button', { name: 'Close the view options' }));
 }
 
 const save = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -60,18 +68,18 @@ function preview(): HTMLElement {
 }
 
 describe('StyleEditorPage', () => {
-  it('should open from the list of styles and name the app client', async () => {
+  it('should open from the page of the style and name the app client', async () => {
     // Arrange
     const user = userEvent.setup();
     mockStyle();
-    renderApp(MANAGED_LOGIN_PAGE);
+    renderApp(STYLE_PAGE);
 
     // Act
-    await user.click(await screen.findByRole('link', { name: TEST_STYLE_ID }));
+    await user.click(await screen.findByRole('button', { name: 'Edit in branding editor' }));
 
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: EDITOR_TITLE })).toBeVisible();
-    expect(await screen.findByText(`Applied to: ${createStyle().clientName}`)).toBeVisible();
+    expect(screen.getByText('Applied to: lc-cog-apps-web')).toBeVisible();
     expect(screen.getByRole('region', { name: 'Settings: Quick setup' })).toBeVisible();
     expect(screen.getByRole('link', { name: `Style: ${TEST_STYLE_ID}` })).toBeVisible();
   });
@@ -125,7 +133,7 @@ describe('StyleEditorPage', () => {
     const user = await openEditor();
 
     // Act
-    await changeView(user, 'Dark mode');
+    await changeView(user, 'Dark');
     expect(colorField('Page background color')).toHaveValue('0F1B2A');
     expect(screen.getByText(/The colors are those of the dark mode/)).toBeVisible();
     fireEvent.change(colorField('Page background color'), { target: { value: '#000000' } });
@@ -142,9 +150,9 @@ describe('StyleEditorPage', () => {
     // Arrange
     const fetchMock = mockStyle();
     const user = await openEditor();
-    await openSection(user, 'Components', 'Indications');
+    await openSection(user, 'Components', 'Indications', 'Status indicator');
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Border radius' }), {
-      target: { value: '17' },
+      target: { value: '41' },
     });
     await openSection(user, 'Foundation', 'General styles');
 
@@ -152,8 +160,8 @@ describe('StyleEditorPage', () => {
     await save(user);
 
     // Assert
-    expect(await screen.findByText('Enter a whole number from 0 to 16.')).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Settings: Indications' })).toBeVisible();
+    expect(await screen.findByText('Enter a whole number from 0 to 40.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Settings: Status indicator' })).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([]);
   });
 
@@ -291,14 +299,14 @@ describe('StyleEditorPage', () => {
     expect(within(dialog).getByRole('radio', { name: 'Open Favicon' })).toBeInTheDocument();
   });
 
-  it('should show settings without documented values as JSON and send none of them', async () => {
+  it('should show settings without a field as JSON and send none of them', async () => {
     // Arrange
     const style = createStyleDetail();
     const settings = {
       ...style.settings,
       categories: {
         global: { colorSchemeMode: 'LIGHT', spacingDensity: 'LOOSE' },
-        form: { location: { vertical: 'END' }, instructions: { enabled: true } },
+        form: { location: { vertical: 'MIDDLE' }, instructions: { enabled: true } },
       },
     };
     const fetchMock = mockStyle({
@@ -310,11 +318,12 @@ describe('StyleEditorPage', () => {
 
     // Act
     await openSection(user, 'Foundation', 'Form behavior');
-    for (const label of ['Vertical alignment', 'Show instructions']) {
-      expect(screen.queryByText(label)).not.toBeInTheDocument();
-    }
+    expect(screen.getByText('Stored value: MIDDLE')).toBeVisible();
+    expect(screen.queryByText(/instructions/i)).not.toBeInTheDocument();
     await openSection(user, 'JSON');
-    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent('"vertical": "END"');
+    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent(
+      '"instructions": { "enabled": true }',
+    );
     await save(user);
 
     // Assert
@@ -333,7 +342,150 @@ describe('StyleEditorPage', () => {
     await save(user);
 
     // Assert
-    await screen.findByRole('heading', { level: 1, name: /Managed login/ });
+    await screen.findByRole('heading', { level: 1, name: /^Style: / });
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([]);
+  });
+
+  it('should set the place of the form and of the logo in it', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    const choose = async (field: string, option: string) =>
+      user.click(
+        within(screen.getByRole('radiogroup', { name: field })).getByRole('radio', {
+          name: option,
+        }),
+      );
+
+    // Act
+    await openSection(user, 'Foundation', 'Form behavior');
+    await choose('Vertical alignment', 'Top');
+    expect(screen.getByRole('region', { name: 'Asset' })).toBeVisible();
+    await choose('Visual display', 'Basic');
+    expect(screen.queryByRole('region', { name: 'Asset' })).not.toBeInTheDocument();
+    await openSection(user, 'Components', 'Form container');
+    await choose('Logo inclusion', 'Within the form');
+    await choose('Logo location', 'Bottom of the form');
+    await choose('Logo alignment', 'Start');
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      {
+        settings: {
+          categories: { form: { location: { vertical: 'TOP' }, displayGraphics: false } },
+          components: {
+            form: {
+              logo: { enabled: true, formInclusion: 'IN', position: 'BOTTOM', location: 'START' },
+            },
+          },
+        },
+      },
+    ]);
+  });
+
+  it('should set the logo of the header', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    await user.click(screen.getByRole('checkbox', { name: 'Include header' }));
+    await openSection(user, 'Components', 'Global header');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Center' }));
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      {
+        settings: {
+          categories: { global: { pageHeader: { enabled: true } } },
+          components: { pageHeader: { logo: { enabled: true, location: 'CENTER' } } },
+        },
+      },
+    ]);
+  });
+
+  it('should count a file type that is ticked again as no change', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    await openSection(user, 'Components', 'Favicon');
+    const icoBox = screen.getByRole('checkbox', { name: 'ICO' });
+
+    // Act
+    await user.click(icoBox);
+    expect(screen.getByText('Unsaved changes')).toBeVisible();
+    await user.click(icoBox);
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'SVG' }));
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      { settings: { components: { favicon: { enabledTypes: ['ICO'] } } } },
+    ]);
+  });
+
+  it('should set the colors of a message and of its status together', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    await openSection(user, 'Components', 'Indications', 'Status indicator');
+    const success = screen.getByRole('group', { name: 'Success' });
+
+    // Act
+    fireEvent.change(within(success).getByRole('textbox', { name: 'Border' }), {
+      target: { value: '7d2105' },
+    });
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    const colors = { lightMode: { success: { borderColor: '7d2105ff' } } };
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      {
+        settings: { componentClasses: { statusIndicator: colors }, components: { alert: colors } },
+      },
+    ]);
+  });
+
+  it('should show the whole page instead of the component', async () => {
+    // Arrange
+    mockStyle();
+    const user = await openEditor();
+    await user.click(screen.getByRole('button', { name: 'Change view' }));
+    expect(screen.getByRole('checkbox', { name: 'Page' })).toBeDisabled();
+    await openSection(user, 'Components', 'Buttons');
+    expect(screen.getByRole('img', { name: 'Preview of the page elements' })).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: 'Page' }));
+
+    // Assert
+    expect(preview()).toBeVisible();
+  });
+
+  it('should ask before it leaves unsaved changes', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    fireEvent.change(colorField('Page background color'), { target: { value: '#7d2105' } });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Leave page' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(colorField('Page background color')).toHaveValue('7D2105');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    dialog = await screen.findByRole('dialog', { name: 'Leave page' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: /^Style: / })).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([]);
   });
 
@@ -441,7 +593,7 @@ describe('StyleImages', () => {
     const table = screen.getByRole('table', { name: 'Images' });
     expect(within(table).getByText('Favicon (ICO)')).toBeVisible();
 
-    await changeView(user, 'Dark mode');
+    await changeView(user, 'Dark');
 
     expect(within(table).getByText('Form logo')).toBeVisible();
     expect(within(table).queryByText('Favicon (ICO)')).not.toBeInTheDocument();

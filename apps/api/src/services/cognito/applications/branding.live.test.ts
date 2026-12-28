@@ -7,6 +7,7 @@ import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { ManagedLoginStyle } from './style-assignments-service.js';
 import type { StyleDetail } from './style-editor-service.js';
 
 const PREFIX = 'lc-cog-brand';
@@ -228,5 +229,48 @@ describeLive('Cognito branding (live)', () => {
     expect(reset.status).toBe(204);
     expect(afterReset.settings).toEqual(provided.settings);
     expect(ownImages(afterReset)).toEqual([]);
+  });
+
+  it('should name a style and move app clients to it and away', async () => {
+    const createClient = async () => {
+      const created = await send('POST', '/app-clients', {
+        clientName: uniqueName(PREFIX),
+        generateSecret: false,
+      });
+      return (created.body as { appClient: { clientId: string } }).appClient.clientId;
+    };
+    const assignedTo = async (stylePath: string) =>
+      (await readStyleAt(stylePath)).appClients.map(({ clientId }) => clientId).sort();
+    const [stylePath, otherPath, newClient] = await Promise.all([
+      createStyle(),
+      createStyle(),
+      createClient(),
+    ]);
+    const [ownClient = ''] = await assignedTo(stylePath);
+    const [otherClient = ''] = await assignedTo(otherPath);
+
+    const renamed = await send('PUT', `${stylePath}/name`, { name: 'Blue style' });
+    const assigned = await send('POST', `${stylePath}/app-clients`, {
+      clientIds: [newClient, otherClient],
+    });
+    const assignedClients = await assignedTo(stylePath);
+    const listed = (await send('GET', '/managed-login/styles')).body as {
+      styles: ManagedLoginStyle[];
+    };
+    const unassigned = await send('DELETE', `${stylePath}/app-clients/${ownClient}`);
+
+    expect(renamed.status).toBe(204);
+    expect(await readStyleAt(stylePath)).toMatchObject({
+      name: 'Blue style',
+      useCognitoProvidedValues: true,
+    });
+    expect(assigned.status).toBe(204);
+    expect(assignedClients).toEqual([ownClient, newClient, otherClient].sort());
+    expect(
+      listed.styles.find(({ managedLoginBrandingId }) => otherPath.endsWith(managedLoginBrandingId))
+        ?.appClients,
+    ).toEqual([]);
+    expect(unassigned.status).toBe(204);
+    expect(await assignedTo(stylePath)).toEqual([newClient, otherClient].sort());
   });
 });

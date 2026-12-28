@@ -109,8 +109,11 @@ describe('style editor routes', () => {
     ],
     ['an unknown file type', 'PUT', '/assets/FORM_LOGO/DARK', { extension: 'GIF', image: 'AQID' }],
     ['a save without settings', 'PATCH', '', { settings: {} }],
+    ['a name of blanks', 'PUT', '/name', { name: '  ' }],
+    ['a name with other characters', 'PUT', '/name', { name: 'Blue/green' }],
+    ['an assignment without an app client', 'POST', '/app-clients', { clientIds: [] }],
   ])('should refuse %s without calling Cognito', async (_case, method, path, body) => {
     expect(await send(method, `${STYLE_PATH}${path}`, body)).toBe(400);
-    expect(cognitoMock.commandCalls(UpdateManagedLoginBrandingCommand)).toHaveLength(0);
+    expect(cognitoMock.calls()).toHaveLength(0);
   });
 });

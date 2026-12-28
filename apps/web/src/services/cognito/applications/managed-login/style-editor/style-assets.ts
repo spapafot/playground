@@ -61,6 +61,17 @@ export function isShownIn(asset: StyleAsset, mode: StyleMode): boolean {
   return asset.colorMode === ASSET_COLOR_MODES[mode] || asset.colorMode === 'DYNAMIC';
 }
 
+/** The image of a category that the pages show in one mode. */
+export function findImage(
+  assets: readonly StyleAsset[],
+  category: string,
+  mode: StyleMode,
+): StyleAsset | undefined {
+  return assets.find(
+    (asset) => asset.category === category && asset.resourceId === null && isShownIn(asset, mode),
+  );
+}
+
 /** Cognito's own limit for the content of one image. */
 const MAX_IMAGE_BYTES = 1_000_000;
 
