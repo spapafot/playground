@@ -4,12 +4,12 @@ Reserved instances and Capacity reservations of the Amazon RDS console (area `re
 
 ## Captures
 
-Two saved console pages of 2026-11-20, both with an empty list: Capacity reservations and Reserved instances.
+Two saved console pages of 2026-11-20, both with an empty list: Capacity reservations and Reserved instances. Two forms of 2026-12-28: step 1 of the purchase, and Create capacity reservation.
 
 Built without a capture (from console conventions, the RDS user guide and the API's own terms):
 
-- Purchase Reserved DB Instance with its review, and the details page of a reserved instance.
-- Create capacity reservation, the details page of a capacity reservation, and the Modify and Cancel dialogs.
+- Step 2 of the purchase (one click away from a real purchase), and the details page of a reserved instance.
+- The details page of a capacity reservation, and the Modify and Cancel dialogs.
 - Both lists with rows, and the items of the Actions menu.
 
 ## Playground routes
@@ -17,7 +17,7 @@ Built without a capture (from console conventions, the RDS user guide and the AP
 | Path                                | Page                                                   |
 | ----------------------------------- | ------------------------------------------------------ |
 | `/rds/reserved-instances`           | Reserved instances                                     |
-| `/rds/reserved-instances/purchase`  | Purchase Reserved DB Instance                          |
+| `/rds/reserved-instances/purchase`  | Purchase reserved DB instance                          |
 | `/rds/reserved-instances/:id`       | Reserved instance details                              |
 | `/rds/capacity-reservations`        | Capacity reservations                                  |
 | `/rds/capacity-reservations/create` | Create capacity reservation                            |
@@ -32,17 +32,27 @@ Built without a capture (from console conventions, the RDS user guide and the AP
 - Status: the API's state with a capital letter ("Active", "Payment-pending", "Payment-failed", "Retired").
 - "Remaining Days" counts from the start date and the term, and stops at 0.
 
-### Purchase Reserved DB Instance (convention)
+### Purchase reserved DB instance
 
-- Container "Options": "Product description" (every product that has offerings, by its API name, such as `postgresql` or `oracle-se2(li)`), "DB instance class" (the classes with an offering for the product), "Deployment option" ("Single-AZ DB instance", "Multi-AZ DB instance"), "Term" ("1 year", "3 years"), "Offering type" ("No Upfront", "Partial Upfront", "All Upfront"), "Reservation ID - optional", "Number of DB instances".
-- Container "Pricing details": "One-time payment (per DB instance)", "Hourly charge (per DB instance)", "Total one-time payment". A note says that the emulator bills nothing.
-- Container "Tags - optional". Buttons: "Cancel", "Review purchase".
-- "Review purchase" opens a dialog of the same name with the terms, the "Total one-time payment" and the "Total hourly charge", because on AWS a purchase costs money and cannot be canceled. The warning also says that the emulator bills nothing, changes nothing for the DB instances and cannot delete the reservation until it is reset. "Purchase" waits for the acknowledgement. It stays off from the click until the list page is there, because a second click would buy the same again. A refused purchase shows its reason in the dialog.
-- The terms name exactly one offering. When there is none, the form says so under "Offering type" and sends nothing.
+A wizard with two steps. Breadcrumb "Purchase reserved DB instance".
+
+- **Step 1 "Reserve DB instance"**, "Reserved DB instances provide you with a significant discount compared to on-demand DB instance pricing. You can reserve a DB instance for a 1 or 3 year term." Container "Reserved DB instance options", "To use an Amazon RDS reserved DB instance, you need to have a DB instance created with the same specifications as the reserved DB instance." (the external "Learn more" is left out):
+  - "Engine Type" ("The type of DB engine used by the reserved instance.", "Choose an engine"): every product that has offerings, by its API name, such as `postgresql` or `oracle-se2(li)`.
+  - "DB instance class" ("Choose an instance class"): the classes with an offering for the engine.
+  - "Deployment options": "Multi-AZ DB instance", "Single-AZ DB instance", none chosen at first.
+  - "Term" ("Choose a purchase term"): "1 year", "3 years".
+  - "Offering type" ("Pricing options offered by RDS reserved instance.", "Choose an option"): "No Upfront", "Partial Upfront", "All Upfront".
+  - "Region" as text, "The Region that contains all the reserved DB instances."
+  - "Number of DB instances" ("Specify the number of DB instances you wish to reserve with this order."), 1 at first.
+  - "Reserved (ID) - optional" ("Optional tag to track your reservation", "Enter ID"), 1 to 255 characters. The console says that it is stored in lower case; the emulator keeps the case, so that sentence is left out.
+  - "Cancel", "Next".
+- **Step 2 "Review and purchase"** (built without a capture): the options with "Edit", "Pricing details" (one-time payment and hourly charge, per DB instance and in total), a warning and an acknowledgement, because on AWS a purchase costs money and cannot be canceled. The warning also says that the emulator bills nothing, changes nothing for the DB instances and cannot delete the reservation until it is reset. "Purchase" without the acknowledgement shows an error and sends nothing. It loads from the click until the list page is there, because a second click would buy the same again. A refused purchase shows its reason under the step; another look at step 1 clears it and the acknowledgement.
+- The terms name exactly one offering. When there is none, step 1 says so under "Offering type".
+- No tags: the console asks for none, and nobody could read them later.
 
 ### Details (convention)
 
-"Details" (Reservation ID, Status, Quantity, Product, Class, Multi AZ, Region, Start date, Remaining Days, Lease ID, Offering ID, ARN) and "Pricing" (Offering type, Term, Total one-time payment, Hourly charge). No tags: the emulator takes them with the purchase, but it refuses the ARN in the tag operations.
+"Details" (Reservation ID, Status, Quantity, Product, Class, Multi AZ, Region, Start date, Remaining Days, Lease ID, Offering ID, ARN) and "Pricing" (Offering type, Term, Total one-time payment, Hourly charge). No tags: the emulator refuses the ARN in the tag operations.
 
 ## Capacity reservations
 
@@ -53,15 +63,20 @@ Built without a capture (from console conventions, the RDS user guide and the AP
 - "Start date" shows when the reservation was created if it has no start date of its own.
 - Actions (convention): "Modify", "Cancel reservation". Both need an active reservation, as in the API.
 
-### Create capacity reservation (convention)
+### Create capacity reservation
 
-"Name", "Engine" (the five engines that Playground serves), "DB instance class" (the engine's orderable classes without `db.serverless`), "Availability Zones" (the zones of the class), "Capacity per Availability Zone", "Capacity reservation ends" ("Manually", "Specific time" with "End date and time" in UTC), "Tags - optional". A note says that DB instances do not use the capacity in the emulator.
+h1 with Info, "When you create a capacity reservation, it sets aside specified capacity and charges the On-Demand rate for the instance type." An info alert (Playground's) says that the emulator bills nothing and that DB instances do not use the capacity.
 
-Left out: a start date in the future with a commitment, because the emulator accepts it only for burstable classes such as `db.t3.micro`; and the "Capacity reservations" choice in Create database, because the emulator ignores it.
+- **"Engine options"**: tiles "Engine type" (Info) with the five engines that Playground serves, "Aurora (PostgreSQL Compatible)" chosen at first.
+- **"Instance configuration"**, "The DB instance configuration options below are limited to those supported by the engine that you selected above.": "DB instance class" (Info) with the class filters and the select of Create database, which starts on the class that the console prefers (`db.r7g.large`). A filter without a class is not shown. Warning "Editing restricted during reservation".
+- **"Capacity reservation details"**: "DB capacity reservation name" (starts with the first free `capacity-reservation-<n>`), "Availability Zones" ("Choose AZs", the zones of the class), "Reserved capacity per AZ", and the tiles "Capacity reservation ends" ("No end time", "At a specific time" with "End date and time" in UTC).
+- **"Tags - optional"**, "A tag consists of a case-sensitive key-value pair."
+
+Left out: "Price information", because the emulator has no On-Demand prices; "Up to 40 instances, per your current limits.", because the maximum depends on the DB instances that exist; "Capacity reservation starts" ("Immediately", "At a specific time") with a start date in the future, because the emulator accepts it only for burstable classes such as `db.t3.micro`; and the "Capacity reservations" choice in Create database, because the emulator ignores it.
 
 ### Modify and cancel (convention)
 
-- "Modify capacity reservation": "Capacity per Availability Zone" and "Capacity reservation ends". The API changes only what a request names, so the dialog sends only what the user changed. An end date and its type go together. A stored value that the user did not touch is not checked.
+- "Modify capacity reservation": "Reserved capacity per AZ" and "Capacity reservation ends". The API changes only what a request names, so the dialog sends only what the user changed. An end date and its type go together. A stored value that the user did not touch is not checked.
 - "Cancel capacity reservation": "Keep" and "Cancel reservation". The cancelled reservation stays in the list, behind the toggle.
 
 ### Details (convention)

@@ -41,14 +41,6 @@ const IP_ADDRESS_TYPE_LABELS: Record<string, string> = {
   ipv6: 'IPv6',
 };
 
-/** "StaticIp-1", or the first "<prefix><n>" no resource uses, as the console's defaults. */
-export function firstFreeName(prefix: string, existingNames: readonly string[]): string {
-  const taken = new Set(existingNames);
-  let number = 1;
-  while (taken.has(`${prefix}${number}`)) number += 1;
-  return `${prefix}${number}`;
-}
-
 /** A whole port number from 1 to 65535 typed in a field, or null. */
 export function parsePort(text: string): number | null {
   const trimmed = text.trim();

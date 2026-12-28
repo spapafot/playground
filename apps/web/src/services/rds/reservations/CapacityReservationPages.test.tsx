@@ -88,7 +88,21 @@ describe('Capacity reservations', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi({
         '/api/rds/orderable-instance-classes?engine=postgres': {
-          body: { instanceClasses: [instanceClass('db.serverless'), instanceClass('db.m5.large')] },
+          body: {
+            instanceClasses: ['db.serverless', 'db.m5.large', 'db.m5.xlarge', 'db.t3.micro'].map(
+              instanceClass,
+            ),
+          },
+        },
+        '/api/rds/orderable-instance-classes?engine=aurora-postgresql': {
+          body: { instanceClasses: [instanceClass('db.r7g.large')] },
+        },
+        [LIST_API]: {
+          body: {
+            capacityReservations: [
+              createCapacityReservation({ name: 'capacity-reservation-1', state: 'cancelled' }),
+            ],
+          },
         },
         [`POST ${LIST_API}`]: {
           status: 201,
@@ -99,10 +113,16 @@ describe('Capacity reservations', () => {
       renderApp('/rds/capacity-reservations/create');
 
       // Act
-      await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'orders-capacity');
-      const classes = await openSelect(user, /DB instance class/);
-      await user.click(await classes.findByText('db.m5.large'));
+      const name = await screen.findByRole('textbox', { name: 'DB capacity reservation name' });
+      await waitFor(() => expect(name).toHaveValue('capacity-reservation-2'));
+      await user.clear(name);
+      await user.type(name, 'orders-capacity');
+      await user.click(screen.getByRole('radio', { name: 'PostgreSQL' }));
+      await user.click(await screen.findByRole('radio', { name: /^Standard classes/ }));
+      const classes = await openSelect(user, /^DB instance class db\./);
       expect(classes.queryByText('db.serverless')).not.toBeInTheDocument();
+      expect(classes.queryByText('db.t3.micro')).not.toBeInTheDocument();
+      await user.click(await classes.findByRole('option', { name: /db\.m5\.large/ }));
       const zones = await openSelect(user, /Availability Zones/);
       await user.click(zones.getByText('us-east-1b'));
       await user.keyboard('{Escape}');
@@ -137,7 +157,7 @@ describe('Capacity reservations', () => {
       renderApp(DETAILS_PAGE);
       const dialog = await openAction(user, 'Modify');
 
-      const capacity = dialog.getByRole('spinbutton', { name: 'Capacity per Availability Zone' });
+      const capacity = dialog.getByRole('spinbutton', { name: 'Reserved capacity per AZ' });
       await user.clear(capacity);
       await user.type(capacity, '5');
       await user.click(dialog.getByRole('button', { name: 'Save changes' }));
@@ -153,7 +173,7 @@ describe('Capacity reservations', () => {
       renderApp(DETAILS_PAGE);
       const dialog = await openAction(user, 'Modify');
 
-      await user.click(dialog.getByRole('radio', { name: /Manually/ }));
+      await user.click(dialog.getByRole('radio', { name: /No end time/ }));
       await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 
       await waitFor(() =>
@@ -188,7 +208,7 @@ describe('Capacity reservations', () => {
       renderApp(DETAILS_PAGE);
       const dialog = await openAction(user, 'Modify');
 
-      const capacity = dialog.getByRole('spinbutton', { name: 'Capacity per Availability Zone' });
+      const capacity = dialog.getByRole('spinbutton', { name: 'Reserved capacity per AZ' });
       await user.clear(capacity);
       await user.type(capacity, '5');
       await user.click(dialog.getByRole('button', { name: 'Save changes' }));

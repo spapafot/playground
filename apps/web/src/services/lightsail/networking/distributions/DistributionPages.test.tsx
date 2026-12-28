@@ -125,7 +125,7 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('radio', { name: /^IPv4/ }));
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(isWafOffered).toBe(false);
@@ -174,7 +174,7 @@ describe('CreateDistributionPage', () => {
     const ipv4Option = await screen.findByRole('option', { name: /^IPv4-only/ });
     const isIpv4Disabled = ipv4Option.getAttribute('aria-disabled');
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(isIpv4Disabled).toBe('true');
@@ -207,7 +207,7 @@ describe('CreateDistributionPage', () => {
 
     // Act
     await choose(user, /^Origin Origin lc-ls-web-1/, /^lc-ls-dual/);
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     await screen.findByText('Created the distribution Distribution-1.');
@@ -226,10 +226,10 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('checkbox', { name: /^Add a web address/ }));
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
     const missingName = screen.getByText('Enter a web address name.');
     await user.type(screen.getByRole('textbox', { name: 'Web address name' }), 'mysite');
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(missingName).not.toBeInTheDocument();
@@ -249,7 +249,7 @@ describe('CreateDistributionPage', () => {
     await user.click(screen.getByRole('radio', { name: 'Load balancer' }));
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(await screen.findByText('Choose a load balancer.')).toBeInTheDocument();
@@ -274,14 +274,14 @@ describe('CreateDistributionPage', () => {
     await choose(user, /^Origin Origin Choose/, /^lc-ls-web-1/);
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(await screen.findByText('The origin does not exist: lc-ls-web-1')).toBeInTheDocument();
 
     // Act
     isOriginMissing = false;
-    await user.click(screen.getByRole('button', { name: 'Create distribution' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(await screen.findByText('Created the distribution Distribution-1.')).toBeInTheDocument();

@@ -9,12 +9,12 @@ import { useState } from 'react';
 
 import { DoubleClickGuard } from '../../../../components/DoubleClickGuard';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { firstFreeName } from '../../../../utils/first-free-name';
 import { resourceNameError } from '../../instances/create/create-instance-model';
 import {
   alternativeNamesError,
   DEFAULT_CERTIFICATE_PREFIX,
   domainNameError,
-  firstFreeName,
   MAX_ALTERNATIVE_NAMES,
   splitNames,
 } from '../networking-format';

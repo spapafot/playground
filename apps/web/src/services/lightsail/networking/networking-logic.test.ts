@@ -11,7 +11,6 @@ import { isOriginChanged, toOriginDraft, toOriginInput } from './distribution-or
 import {
   alternativeNamesError,
   cookieDurationError,
-  firstFreeName,
   formatCookieDuration,
   formatProtocol,
   healthCheckPathError,
@@ -20,16 +19,6 @@ import {
 import { testDistribution } from './networking-test-data';
 
 describe('networking format', () => {
-  describe('firstFreeName', () => {
-    it('should skip the numbers other resources use', () => {
-      // Act
-      const name = firstFreeName('LoadBalancer-', ['LoadBalancer-1', 'LoadBalancer-2', 'other']);
-
-      // Assert
-      expect(name).toBe('LoadBalancer-3');
-    });
-  });
-
   describe('parsePort', () => {
     it.each([
       ['80', 80],
