@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
@@ -51,6 +51,12 @@ function mockConfiguration(evaluationConfiguration: EvaluationConfiguration) {
     [EVALUATIONS_API.configuration]: { body: { evaluationConfiguration } },
     [PATCH_CONFIGURATION]: { body: { evaluationConfiguration } },
   });
+}
+
+/** Typing a long text key by key takes seconds in a form of this size. */
+async function fill(user: UserEvent, field: HTMLElement, text: string): Promise<void> {
+  await user.click(field);
+  await user.paste(text);
 }
 
 describe('Evaluation configurations tab', () => {
@@ -153,19 +159,21 @@ describe('Create evaluation configuration', () => {
     expect(screen.getByText('Enter at least one.')).toBeVisible();
 
     // Act
-    await user.type(evaluationName, CONFIGURATION_NAME);
+    await fill(user, evaluationName, CONFIGURATION_NAME);
     await user.click(screen.getByRole('checkbox', { name: /^Enable this evaluation/ }));
-    await user.type(screen.getByRole('textbox', { name: 'Service name' }), 'shop.DEFAULT');
+    await fill(user, screen.getByRole('textbox', { name: 'Service name' }), 'shop.DEFAULT');
     await user.click(
       screen.getByRole('radio', { name: 'Define with a Cloudwatch log group prefix' }),
     );
-    await user.type(
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Cloudwatch log group prefix' }),
       '/aws/shop',
     );
     await user.click(screen.getByRole('button', { name: 'Add Cloudwatch log group prefix' }));
     expect(screen.getByText('You can add 3 more Cloudwatch log group prefixes')).toBeVisible();
-    await user.type(
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Cloudwatch log group prefix 2' }),
       '/aws/other',
     );
@@ -175,14 +183,14 @@ describe('Create evaluation configuration', () => {
     expect(screen.getByText('Response quality evaluators (1 selected)')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Add filter' }));
     const filterKey = screen.getByPlaceholderText('Enter key');
-    await user.type(filterKey, 'the tier');
-    await user.type(screen.getByPlaceholderText('Enter value'), 'gold');
+    await fill(user, filterKey, 'the tier');
+    await fill(user, screen.getByPlaceholderText('Enter value'), 'gold');
     await user.click(submit);
     expect(
       screen.getByText('Use letters, numbers and the characters . _ - in a key.'),
     ).toBeVisible();
     await user.clear(filterKey);
-    await user.type(filterKey, 'tier');
+    await fill(user, filterKey, 'tier');
     await user.click(submit);
 
     // Assert
@@ -384,7 +392,7 @@ describe('Evaluation configuration details', () => {
     const dialog = within(
       await screen.findByRole('dialog', { name: 'Delete evaluation configuration' }),
     );
-    await user.type(dialog.getByRole('textbox'), 'confirm');
+    await fill(user, dialog.getByRole('textbox'), 'confirm');
     await user.click(dialog.getByRole('button', { name: 'Delete' }));
 
     // Assert

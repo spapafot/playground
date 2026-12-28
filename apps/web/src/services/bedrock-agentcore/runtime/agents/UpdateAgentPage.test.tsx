@@ -58,7 +58,8 @@ describe('UpdateAgentPage', () => {
 
     // Act
     await user.clear(image);
-    await user.type(image, IMAGE_URI);
+    await user.click(image);
+    await user.paste(IMAGE_URI);
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
 
     // Assert
@@ -84,7 +85,8 @@ describe('UpdateAgentPage', () => {
     renderApp(PAGE);
     await user.click(await screen.findByRole('radio', { name: 'Upload to S3' }));
     await user.upload(screen.getByLabelText(/Upload agent file/), new File(['zip'], 'new.zip'));
-    await user.type(screen.getByRole('searchbox', { name: 'Destination folder' }), 's3://lc-data');
+    await user.click(screen.getByRole('searchbox', { name: 'Destination folder' }));
+    await user.paste('s3://lc-data');
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
@@ -172,7 +174,8 @@ describe('UpdateAgentPage', () => {
     renderApp(PAGE);
     const image = await screen.findByPlaceholderText('Enter image URI');
     await user.clear(image);
-    await user.type(image, IMAGE_URI);
+    await user.click(image);
+    await user.paste(IMAGE_URI);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Update agent' }));
