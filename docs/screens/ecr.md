@@ -195,8 +195,6 @@ The console's modal (not captured) is "Push commands for `<repository>`" with "m
 3. "After the build completes, tag your image so you can push the image to this repository:" `docker tag <repository>:latest 127.0.0.1:9297/<repository>:latest`
 4. "Run the following command to push this image to your repository:" `docker push 127.0.0.1:9297/<repository>:latest`
 
-The import route (`POST /api/ecr/repositories/<encoded name>/images/import?tag=latest`) is a Playground addition for scripts, without a page: it reads a `docker save` archive (the OCI layout of Docker 25+, or the older `manifest.json` layout) and pushes its config and layers with `InitiateLayerUpload`, `UploadLayerPart`, `CompleteLayerUpload` and `PutImage`, then answers with the image. It keeps the image's digest when the archive has an OCI index.
-
 ## Emulator behaviour (probed 2026-11-20, release 1.0.533)
 
 Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker out again.

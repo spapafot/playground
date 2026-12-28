@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EcrService } from './ecr-service.js';
 import { createEcrRoutes } from './routes.js';
-import { ociImageArchive } from './test-archives.js';
 
 const REPOSITORY = { name: 'team/app', arn: 'arn', uri: '127.0.0.1:9297/team/app' };
 const IMAGE = { digest: `sha256:${'a'.repeat(64)}`, tags: ['latest'] };
@@ -17,7 +16,6 @@ function createStubService() {
     listImages: vi.fn(async () => [IMAGE]),
     getImage: vi.fn(async () => ({ ...IMAGE, manifest: '{}' })),
     deleteImages: vi.fn(async () => ({ deleted: [IMAGE.digest], failures: [] })),
-    importImage: vi.fn(async () => ({ image: IMAGE, created: true })),
     getPolicy: vi.fn(async () => null),
     setPolicy: vi.fn(async () => undefined),
     deletePolicy: vi.fn(async () => undefined),
@@ -175,87 +173,6 @@ describe('ECR routes', () => {
     expect(service.setPolicy).toHaveBeenCalledWith('app', '{}', loaded);
     expect(service.deletePolicy).toHaveBeenCalledTimes(1);
     expect(service.deletePolicy).toHaveBeenCalledWith('app', loaded);
-  });
-
-  describe('POST /repositories/:name/images/import', () => {
-    it('should import a docker save archive with the given tag and answer 201', async () => {
-      // Arrange
-      const { archive } = ociImageArchive();
-
-      // Act
-      const response = await routes.request('/repositories/app/images/import?tag=v1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-tar' },
-        body: archive,
-      });
-
-      // Assert
-      expect(response.status).toBe(201);
-      expect(await response.json()).toEqual({ image: IMAGE });
-      expect(service.importImage).toHaveBeenCalledWith('app', 'v1', expect.any(String));
-    });
-
-    it('should answer 200 when the repository already held the image', async () => {
-      // Arrange
-      service.importImage.mockResolvedValueOnce({ image: IMAGE, created: false });
-
-      // Act
-      const response = await routes.request('/repositories/app/images/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: ociImageArchive().archive,
-      });
-
-      // Assert
-      expect(response.status).toBe(200);
-    });
-
-    it('should refuse a body sent as a form, which any web page could send', async () => {
-      // Act
-      const response = await routes.request('/repositories/app/images/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'a=b',
-      });
-
-      // Assert
-      expect(response.status).toBe(415);
-      expect(service.getRepository).not.toHaveBeenCalled();
-      expect(service.importImage).not.toHaveBeenCalled();
-    });
-
-    it('should refuse an invalid tag', async () => {
-      // Act
-      const response = await routes.request('/repositories/app/images/import?tag=-bad', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-tar' },
-        body: ociImageArchive().archive,
-      });
-
-      // Assert
-      expect(response.status).toBe(400);
-    });
-
-    it('should check the repository before it reads the upload', async () => {
-      // Arrange
-      service.getRepository.mockRejectedValueOnce(
-        Object.assign(new Error('missing'), {
-          name: 'RepositoryNotFoundException',
-          $metadata: { httpStatusCode: 400 },
-        }),
-      );
-
-      // Act
-      const response = await routes.request('/repositories/missing/images/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-tar' },
-        body: ociImageArchive().archive,
-      });
-
-      // Assert
-      expect(response.status).toBe(500);
-      expect(service.importImage).not.toHaveBeenCalled();
-    });
   });
 
   it('should refuse a pull counts window with too many points', async () => {

@@ -8,13 +8,14 @@
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
 import { Buffer } from 'node:buffer';
-import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { chromium } from 'playwright-core';
 
+import { pushTestImage } from '../../apps/api/src/services/ecr/test-images.ts';
+import { createEmulatorEcrClient } from './lib/emulator-clients.mjs';
 import { expectTitle } from './lib/expect-title.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
@@ -29,8 +30,6 @@ const SETTLE_MS = 1500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const AGENT_ID_IN_URL = /\/bedrock-agentcore\/agents\/([^/?]+)$/;
-const TAR_BLOCK_SIZE = 512;
-const OCTAL_RADIX = 8;
 const POOL_ID_IN_URL = /amazonaws\.com\/([^/]+)\/\.well-known/;
 const AGENT_CODE = `from bedrock_agentcore.runtime import BedrockAgentCoreApp
 
@@ -111,84 +110,6 @@ async function waitUntil(description, read, isDone) {
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-// A one-layer OCI image layout, as `docker save` writes it, for the ECR import route
-function tarHeader(name, size, type) {
-  const block = Buffer.alloc(TAR_BLOCK_SIZE, 0);
-  block.write(name.slice(0, 100), 0);
-  block.write('0000644\0', 100);
-  block.write('0000000\0', 108);
-  block.write('0000000\0', 116);
-  block.write(`${size.toString(OCTAL_RADIX).padStart(11, '0')}\0`, 124);
-  block.write(`${'0'.repeat(11)}\0`, 136);
-  block.write(' '.repeat(8), 148);
-  block.write(type, 156);
-  block.write('ustar\0', 257);
-  block.write('00', 263);
-  let checksum = 0;
-  for (const byte of block) checksum += byte;
-  block.write(`${checksum.toString(OCTAL_RADIX).padStart(6, '0')}\0 `, 148);
-  return block;
-}
-
-function tarArchive(entries) {
-  const parts = [];
-  for (const entry of entries) {
-    const content = Buffer.from(entry.content);
-    parts.push(tarHeader(entry.name, content.length, entry.type ?? '0'), content);
-    parts.push(Buffer.alloc((TAR_BLOCK_SIZE - (content.length % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE));
-  }
-  parts.push(Buffer.alloc(TAR_BLOCK_SIZE * 2));
-  return Buffer.concat(parts);
-}
-
-function digestOf(content) {
-  return `sha256:${createHash('sha256').update(content).digest('hex')}`;
-}
-
-function blobName(digest) {
-  return `blobs/sha256/${digest.slice('sha256:'.length)}`;
-}
-
-function tinyImageArchive() {
-  const layer = Buffer.from('Playground AgentCore runtime smoke test');
-  const config = Buffer.from(JSON.stringify({ architecture: 'amd64', os: 'linux' }));
-  const manifest = JSON.stringify({
-    schemaVersion: 2,
-    mediaType: 'application/vnd.oci.image.manifest.v1+json',
-    config: {
-      mediaType: 'application/vnd.oci.image.config.v1+json',
-      digest: digestOf(config),
-      size: config.length,
-    },
-    layers: [
-      {
-        mediaType: 'application/vnd.oci.image.layer.v1.tar',
-        digest: digestOf(layer),
-        size: layer.length,
-      },
-    ],
-  });
-  const index = JSON.stringify({
-    schemaVersion: 2,
-    mediaType: 'application/vnd.oci.image.index.v1+json',
-    manifests: [
-      {
-        mediaType: 'application/vnd.oci.image.manifest.v1+json',
-        digest: digestOf(manifest),
-        size: manifest.length,
-      },
-    ],
-  });
-  return tarArchive([
-    { name: 'blobs/', content: '', type: '5' },
-    { name: blobName(digestOf(manifest)), content: manifest },
-    { name: blobName(digestOf(config)), content: config },
-    { name: blobName(digestOf(layer)), content: layer },
-    { name: 'index.json', content: index },
-    { name: 'oci-layout', content: '{"imageLayoutVersion":"1.0.0"}' },
-  ]);
 }
 
 async function screenshot(page, label) {
@@ -279,12 +200,11 @@ async function pushImage() {
     jsonInit('POST', { name: repositoryName, tagMutability: 'MUTABLE' }),
   );
   repositoryCreated = true;
-  const imported = await fetch(
-    `${API_URL}/ecr/repositories/${encodeURIComponent(repositoryName)}/images/import?tag=v1`,
-    { method: 'POST', headers: { 'Content-Type': 'application/x-tar' }, body: tinyImageArchive() },
-  );
-  if (!imported.ok)
-    throw new Error(`Image import answered ${imported.status}: ${await imported.text()}`);
+  await pushTestImage(createEmulatorEcrClient(), {
+    repositoryName,
+    tag: 'v1',
+    content: 'Playground AgentCore runtime smoke test',
+  });
   const { images } = await api('/bedrock-agentcore/container-images');
   const image = images.find((candidate) => candidate.repositoryName === repositoryName);
   if (!image) throw new Error(`The pushed image is not offered: ${JSON.stringify(images)}`);
@@ -332,8 +252,8 @@ async function deployAgent(page, imageUri) {
 
   log('Create runtime');
   await page
-    .getByRole('link', { name: 'Deploy your code' })
-    .or(page.getByRole('button', { name: 'Deploy your code' }))
+    .getByRole('link', { name: 'Create runtime agent' })
+    .or(page.getByRole('button', { name: 'Create runtime agent' }))
     .first()
     .click();
   await page.getByRole('heading', { level: 1, name: 'Create runtime' }).waitFor();

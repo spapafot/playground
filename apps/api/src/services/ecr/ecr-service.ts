@@ -28,7 +28,6 @@ import { diffTags } from '../shared/tags.js';
 export type { MetricWindow } from '../shared/metric-data.js';
 import { withPlainErrors } from './error-cause.js';
 import { assertLoadedPolicy } from '../shared/loaded-state.js';
-import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
 const PULL_COUNT_METRIC = 'RepositoryPullCount';
@@ -332,22 +331,6 @@ export function createEcrService(options: EcrServiceOptions) {
     };
   }
 
-  async function importImage(
-    repositoryName: string,
-    tag: string | undefined,
-    archivePath: string,
-  ): Promise<{ image: ImageSummary; created: boolean }> {
-    const imported: ImportedImage = await importImageArchive(getClient(), {
-      repositoryName,
-      tag,
-      archivePath,
-    });
-    return {
-      image: await getImageSummary(repositoryName, imported.digest),
-      created: imported.created,
-    };
-  }
-
   async function getPolicy(repositoryName: string): Promise<string | null> {
     try {
       const response = await getClient().send(new GetRepositoryPolicyCommand({ repositoryName }));
@@ -445,7 +428,6 @@ export function createEcrService(options: EcrServiceOptions) {
     listImages,
     getImage,
     deleteImages,
-    importImage,
     getPolicy,
     setPolicy,
     deletePolicy,

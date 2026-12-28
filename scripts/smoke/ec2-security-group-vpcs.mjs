@@ -20,7 +20,7 @@ import {
   DescribeNetworkInterfacesCommand,
 } from '@aws-sdk/client-ec2';
 
-import { createEmulatorEc2Client } from './lib/emulator-ec2-client.mjs';
+import { createEmulatorEc2Client } from './lib/emulator-clients.mjs';
 import { runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const ec2 = createEmulatorEc2Client();
