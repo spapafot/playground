@@ -22,13 +22,13 @@ interface SecretModalProps {
   onPrimary: () => void;
   onDismiss: () => void;
   size?: ModalProps.Size;
-  /** The console has the buttons of the rotation dialog on the left. */
+  /** The console has the buttons of the rotation dialogs on the left. */
   hasButtonsAtStart?: boolean;
   children: ReactNode;
 }
 
 /**
- * The secret page's modals, built without a capture: the content, the emulator's error when the
+ * The secret page's modals: the content, the emulator's error when the
  * request fails, and "Cancel" with the primary action. Mount it only while it is open.
  */
 export function SecretModal({

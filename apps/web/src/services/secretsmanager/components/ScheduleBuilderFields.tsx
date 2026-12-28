@@ -1,18 +1,16 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import {
-  EVERY_MONTHS_OPTIONS,
-  MONTH_DAY_OPTIONS,
+  DAY_OF_WEEK_OPTIONS,
   type ScheduleBuilder,
   type ScheduleBuilderErrors,
   type ScheduleOption,
-  START_HOUR_OPTIONS,
+  START_DAY_OPTIONS,
   TIME_UNIT_OPTIONS,
   type TimeUnit,
-  WEEKDAY_OPTIONS,
 } from '../rotation-schedule';
 import './rotation-fields.css';
 
@@ -44,6 +42,13 @@ interface ScheduleBuilderFieldsProps {
   onChange: (changes: Partial<ScheduleBuilder>) => void;
 }
 
+const EVERY_LABELS: Readonly<Record<TimeUnit, string>> = {
+  hours: 'Hours',
+  days: 'Days',
+  weeks: 'Weeks',
+  months: 'Months',
+};
+
 /** The "Schedule expression builder": the time unit and the fields that it needs. */
 export function ScheduleBuilderFields({
   builder,
@@ -52,69 +57,70 @@ export function ScheduleBuilderFields({
   onChange,
 }: ScheduleBuilderFieldsProps) {
   const { timeUnit } = builder;
+  const everyLabel = EVERY_LABELS[timeUnit];
   return (
-    <div className="rotation-schedule-fields">
-      <ChoiceField
-        label="Time unit"
-        value={timeUnit}
-        options={TIME_UNIT_OPTIONS}
-        disabled={disabled}
-        onChange={(value) => onChange({ timeUnit: value as TimeUnit })}
-      />
-      {(timeUnit === 'hours' || timeUnit === 'days') && (
-        <FormField label={timeUnit === 'hours' ? 'Hours' : 'Days'} errorText={errors.every}>
+    <SpaceBetween size="l">
+      <div className="rotation-schedule-fields">
+        <ChoiceField
+          label="Time unit"
+          value={timeUnit}
+          options={TIME_UNIT_OPTIONS}
+          disabled={disabled}
+          // A number of hours says nothing about weeks, so it starts empty, as in the console
+          onChange={(value) => onChange({ timeUnit: value as TimeUnit, every: '' })}
+        />
+        <FormField label={everyLabel} errorText={errors.every}>
           <Input
             type="number"
             inputMode="numeric"
             value={builder.every}
             disabled={disabled}
-            ariaLabel={timeUnit === 'hours' ? 'Every N hours' : 'Every N days'}
+            ariaLabel={`Every N ${timeUnit}`}
             onChange={({ detail }) => onChange({ every: detail.value })}
           />
         </FormField>
-      )}
-      {timeUnit === 'weeks' && (
-        <FormField label="Days of the week" errorText={errors.weekdays}>
-          <Multiselect
-            selectedOptions={WEEKDAY_OPTIONS.filter(({ value }) =>
-              builder.weekdays.includes(value),
-            )}
-            options={WEEKDAY_OPTIONS}
-            placeholder="Choose days"
+      </div>
+      {(timeUnit === 'weeks' || timeUnit === 'months') && (
+        <div className="rotation-day-fields">
+          {timeUnit === 'months' && (
+            <ChoiceField
+              label="Start day"
+              value={builder.startDay}
+              options={START_DAY_OPTIONS}
+              disabled={disabled}
+              onChange={(startDay) => onChange({ startDay })}
+            />
+          )}
+          <ChoiceField
+            label="Day of week"
+            value={builder.dayOfWeek}
+            options={DAY_OF_WEEK_OPTIONS}
             disabled={disabled}
-            onChange={({ detail }) =>
-              onChange({ weekdays: detail.selectedOptions.map(({ value }) => value ?? '') })
-            }
+            onChange={(dayOfWeek) => onChange({ dayOfWeek })}
           />
-        </FormField>
-      )}
-      {timeUnit === 'months' && (
-        <ChoiceField
-          label="Months"
-          value={builder.everyMonths}
-          options={EVERY_MONTHS_OPTIONS}
-          disabled={disabled}
-          onChange={(everyMonths) => onChange({ everyMonths })}
-        />
-      )}
-      {timeUnit === 'months' && (
-        <ChoiceField
-          label="Day of the month"
-          value={builder.monthDay}
-          options={MONTH_DAY_OPTIONS}
-          disabled={disabled}
-          onChange={(monthDay) => onChange({ monthDay })}
-        />
+        </div>
       )}
       {(timeUnit === 'weeks' || timeUnit === 'months') && (
-        <ChoiceField
-          label="Start time (UTC)"
-          value={builder.startHour}
-          options={START_HOUR_OPTIONS}
-          disabled={disabled}
-          onChange={(startHour) => onChange({ startHour })}
-        />
+        <FormField
+          label={
+            <>
+              Start time - <i>optional</i>
+            </>
+          }
+          constraintText="Use 24-hour format, UTC+0."
+          errorText={errors.startHour}
+        >
+          <div className="rotation-short-input">
+            <Input
+              inputMode="numeric"
+              value={builder.startHour}
+              placeholder="21"
+              disabled={disabled}
+              onChange={({ detail }) => onChange({ startHour: detail.value.trim() })}
+            />
+          </div>
+        </FormField>
       )}
-    </div>
+    </SpaceBetween>
   );
 }

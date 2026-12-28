@@ -1,5 +1,4 @@
 import Alert from '@cloudscape-design/components/alert';
-import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -8,14 +7,11 @@ import { useCallback, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
-import { DoubleClickGuard } from '../../../components/DoubleClickGuard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { PolicyEdit } from '../policy-edit';
-import { secretsManagerApi } from '../secretsmanager-api';
-import { formatOwningService, formatUtcDateTime } from '../secretsmanager-format';
+import { formatOwningService } from '../secretsmanager-format';
 import {
   DEFAULT_SECRET_TAB,
   SECRET_TAB_IDS,
@@ -23,12 +19,10 @@ import {
   type SecretTabId,
   secretsManagerPaths,
 } from '../secretsmanager-paths';
-import { useSecret, useSecretsManagerMutation } from '../secretsmanager-queries';
-import type { SecretDetail } from '../secretsmanager-types';
+import { useSecret } from '../secretsmanager-queries';
 import { OverviewTab } from './OverviewTab';
 import { ReplicationTab } from './ReplicationTab';
 import { RotationTab } from './RotationTab';
-import { secretRestrictions } from './secret-restrictions';
 import { SecretDetailsContainer } from './SecretDetailsContainer';
 import { SecretTagsTab } from './SecretTagsTab';
 import { VersionsTab } from './VersionsTab';
@@ -36,39 +30,6 @@ import { VersionsTab } from './VersionsTab';
 function readTab(searchParams: URLSearchParams): SecretTabId {
   const tab = searchParams.get(SECRET_TAB_SEARCH_PARAM);
   return SECRET_TAB_IDS.find((id) => id === tab) ?? DEFAULT_SECRET_TAB;
-}
-
-function ScheduledForDeletionAlert({ secret }: { secret: SecretDetail }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const restore = useSecretsManagerMutation(
-    () => secretsManagerApi.restoreSecret(secret.name),
-    () => [secret.name],
-  );
-
-  function cancelDeletion(): void {
-    restore.mutate(undefined, {
-      onSuccess: () =>
-        notify({ type: 'success', content: `Deletion of secret ${secret.name} canceled.` }),
-      onError: (error) => reportError(error, 'Failed to cancel deletion'),
-    });
-  }
-
-  return (
-    <Alert
-      type="warning"
-      action={
-        <DoubleClickGuard>
-          <Button loading={restore.isPending} onClick={cancelDeletion}>
-            Cancel deletion
-          </Button>
-        </DoubleClickGuard>
-      }
-    >
-      This secret is scheduled for deletion. It was marked for deletion on{' '}
-      {formatUtcDateTime(secret.deletedDate)}.
-    </Alert>
-  );
 }
 
 function ManagedSecretAlert({ owningService }: { owningService: string }) {
@@ -109,18 +70,27 @@ export function SecretPage() {
       return <ResourceErrorAlert error={error} resourceLabel="secret" onRetry={refresh} />;
     }
     if (isPending || !secret) return <LoadingState text="Loading secret" />;
-    const restrictions = secretRestrictions(secret);
+    const details = (
+      <SecretDetailsContainer
+        secret={secret}
+        onRefresh={refresh}
+        onSchedulingDeletionChange={setIsSchedulingDeletion}
+      />
+    );
+    if (secret.deletedDate) {
+      // The emulator refuses everything that the tabs offer, and the console has none either
+      return (
+        <SpaceBetween size="l">
+          <Alert type="info">This secret has been scheduled for deletion.</Alert>
+          {details}
+        </SpaceBetween>
+      );
+    }
 
     return (
       <SpaceBetween size="l">
-        {secret.deletedDate && <ScheduledForDeletionAlert secret={secret} />}
         {secret.owningService && <ManagedSecretAlert owningService={secret.owningService} />}
-        <SecretDetailsContainer
-          secret={secret}
-          restrictions={restrictions}
-          onRefresh={refresh}
-          onSchedulingDeletionChange={setIsSchedulingDeletion}
-        />
+        {details}
         <Tabs
           ariaLabel="Secret details tab"
           activeTabId={activeTab}
@@ -136,7 +106,6 @@ export function SecretPage() {
               content: (
                 <OverviewTab
                   secret={secret}
-                  restrictions={restrictions}
                   canReadPolicy={!isSchedulingDeletion}
                   policyEdit={policyEdit}
                   onPolicyEditChange={setPolicyEdit}
@@ -146,20 +115,18 @@ export function SecretPage() {
             {
               id: 'rotation',
               label: 'Rotation',
-              content: <RotationTab secret={secret} restrictions={restrictions} />,
+              content: <RotationTab secret={secret} />,
             },
             { id: 'versions', label: 'Versions', content: <VersionsTab secretName={name} /> },
             {
               id: 'replication',
               label: 'Replication',
-              content: (
-                <ReplicationTab secret={secret} restrictions={restrictions} onRefresh={refresh} />
-              ),
+              content: <ReplicationTab secret={secret} onRefresh={refresh} />,
             },
             {
               id: 'tags',
               label: 'Tags',
-              content: <SecretTagsTab secret={secret} restrictions={restrictions} />,
+              content: <SecretTagsTab secret={secret} />,
             },
           ]}
         />

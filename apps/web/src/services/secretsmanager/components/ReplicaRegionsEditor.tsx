@@ -13,6 +13,9 @@ export interface ReplicaRegionDraft {
   kmsKeyId: string | null;
 }
 
+export const REPLICATION_DOCUMENTATION_URL =
+  'https://docs.aws.amazon.com/secretsmanager/latest/userguide/create-manage-multi-region-secrets.html';
+
 export const REGION_REQUIRED = 'Region needs to be selected';
 
 export function validateReplicaRows(rows: readonly ReplicaRegionDraft[]): Array<string | null> {
@@ -101,6 +104,7 @@ export function ReplicaRegionsEditor({
               value={row.kmsKeyId}
               ariaLabel={`Encryption key for replication ${index + 1}`}
               refreshAriaLabel={`Refresh encryption key list for ${row.region}`}
+              disabled={!row.region}
               onChange={(kmsKeyId) => updateRow(index, { kmsKeyId })}
             />
           ),

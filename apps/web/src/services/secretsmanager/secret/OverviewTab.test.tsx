@@ -348,9 +348,8 @@ describe('Secret page Overview tab', () => {
       );
       renderApp(PAGE_PATH);
       const dialog = await chooseAction(user, 'Delete secret');
-      expect(
-        within(dialog).getByRole('spinbutton', { name: 'Waiting period (in days)' }),
-      ).toHaveValue(30);
+      expect(within(dialog).getByRole('spinbutton', { name: 'Waiting period' })).toHaveValue(30);
+      expect(within(dialog).getByText(/This secret has never been accessed\./)).toBeVisible();
 
       // Act
       await user.click(within(dialog).getByRole('button', { name: 'Schedule deletion' }));
@@ -358,7 +357,7 @@ describe('Secret page Overview tab', () => {
       // Assert
       expect(
         await screen.findByText(
-          `Secret ${SECRET_NAME} is scheduled for deletion on December 21, 2026, 09:10:37.`,
+          `Secret ${SECRET_NAME} is scheduled for deletion on December 21, 2026 at 09:10:37.`,
         ),
       ).toBeInTheDocument();
       await waitFor(() => expect(document.title).toBe('Secrets | Secrets Manager | us-east-1'));
@@ -380,7 +379,7 @@ describe('Secret page Overview tab', () => {
       renderApp(PAGE_PATH);
       const dialog = await chooseAction(user, 'Delete secret');
       const waitingPeriod = within(dialog).getByRole('spinbutton', {
-        name: 'Waiting period (in days)',
+        name: 'Waiting period',
       });
 
       // Act
@@ -400,7 +399,7 @@ describe('Secret page Overview tab', () => {
       renderApp(PAGE_PATH);
       const dialog = await chooseAction(user, 'Delete secret');
       const waitingPeriod = within(dialog).getByRole('spinbutton', {
-        name: 'Waiting period (in days)',
+        name: 'Waiting period',
       });
 
       // Act
@@ -409,7 +408,7 @@ describe('Secret page Overview tab', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Schedule deletion' }));
 
       // Assert
-      expect(within(dialog).getAllByText('Enter a number from 7 to 30.')).toHaveLength(2);
+      expect(within(dialog).getAllByText('Must be from 7 to 30 days.')).toHaveLength(2);
     });
   });
 

@@ -62,8 +62,8 @@ describe('Secret page Rotation tab', () => {
     expect(valueOf('Rotation status')).toBe('Enabled');
     expect(valueOf('Rotation schedule')).toBe('rate(10 days)');
     expect(valueOf('Window duration')).toBe('3 hours');
-    expect(valueOf('Last rotated date (UTC)')).toBe('November 21, 2026, 09:00:00');
-    expect(valueOf('Next rotation date (UTC)')).toBe('December 1, 2026, 09:00:00');
+    expect(valueOf('Last rotated date (UTC)')).toBe('November 21, 2026 at 09:00:00');
+    expect(valueOf('Next rotation date (UTC)')).toBe('Tue, December 1, 2026 at 09:00:00 UTC');
     expect(screen.getByRole('link', { name: ROTATION_FUNCTION.functionName })).toHaveAttribute(
       'href',
       `/lambda/functions/${ROTATION_FUNCTION.functionName}`,
@@ -98,7 +98,7 @@ describe('Secret page Rotation tab', () => {
     ]);
   });
 
-  it('should save days of the week and a start time as a cron() schedule', async () => {
+  it('should save a day of the week and a start time as a cron() schedule', async () => {
     // Arrange: Secrets Manager answers a day count next to a cron() schedule
     const user = userEvent.setup();
     const saturdays: SecretDetail = {
@@ -117,19 +117,52 @@ describe('Secret page Rotation tab', () => {
     expect(within(dialog).getByRole('button', { name: /^Time unit / })).toHaveTextContent('Weeks');
 
     // Act
-    await user.click(within(dialog).getByRole('button', { name: /^Days of the week/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Day of week/ }));
     await user.click(await screen.findByRole('option', { name: 'Monday' }));
-    await user.click(within(dialog).getByRole('button', { name: /^Start time / }));
-    await user.click(await screen.findByRole('option', { name: '20:00' }));
+    const startTime = within(dialog).getByRole('textbox', { name: /^Start time/ });
+    await user.clear(startTime);
+    await user.type(startTime, '20');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     // Assert
     await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
     expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
       {
-        rules: { scheduleExpression: 'cron(0 20 ? * MON,SAT *)', duration: '3h' },
+        rules: { scheduleExpression: 'cron(0 20 ? * MON *)', duration: '3h' },
         rotateImmediately: false,
         loaded: loadedRotation(saturdays),
+      },
+    ]);
+  });
+
+  it('should save a schedule in months for the last Friday of every third month', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      secretPageRoutes(rotatingSecret, { [`PUT ${ROTATION_URL}`]: { status: 204 } }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
+    const dialog = await openEditRotation(user);
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: /^Time unit / }));
+    await user.click(await screen.findByRole('option', { name: 'Months' }));
+    const every = within(dialog).getByRole('spinbutton', { name: 'Every N months' });
+    expect(every).toHaveValue(null);
+    await user.type(every, '3');
+    await user.click(within(dialog).getByRole('button', { name: /^Start day/ }));
+    await user.click(await screen.findByRole('option', { name: 'Last' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Day of week/ }));
+    await user.click(await screen.findByRole('option', { name: 'Friday' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Rotation configuration of secret ${SECRET_NAME} updated.`);
+    expect(getRequestBodies(fetchMock, 'PUT', ROTATION_URL)).toEqual([
+      {
+        rules: { scheduleExpression: 'cron(0 0 ? 1/3 FRIL *)', duration: '3h' },
+        rotateImmediately: false,
+        loaded: loadedRotation(rotatingSecret),
       },
     ]);
   });
@@ -440,13 +473,15 @@ describe('Secret page Rotation tab', () => {
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
     await user.click(await screen.findByRole('button', { name: 'Rotate secret immediately' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rotate secret immediately' });
+    const dialog = await screen.findByRole('dialog', { name: 'Rotate secret' });
+    expect(within(dialog).getByText('rate(10 days)')).toBeVisible();
+    expect(within(dialog).getByText('Tue, December 1, 2026 at 09:00:00 UTC')).toBeVisible();
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Rotate' }));
 
     // Assert
-    expect(await screen.findByText(`Rotation of secret ${SECRET_NAME} started.`)).toBeVisible();
+    expect(await screen.findByText(`Rotating your secret ${SECRET_NAME}`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', ROTATE_URL)).toHaveLength(1);
   });
 
@@ -464,7 +499,7 @@ describe('Secret page Rotation tab', () => {
     );
     renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
     await user.click(await screen.findByRole('button', { name: 'Rotate secret immediately' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rotate secret immediately' });
+    const dialog = await screen.findByRole('dialog', { name: 'Rotate secret' });
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Rotate' }));
@@ -505,19 +540,6 @@ describe('Secret page Rotation tab', () => {
     expect(valueOf('Next rotation date (UTC)')).toBe('-');
     expect(valueOf('Lambda rotation function')).toBe('-');
     expect(screen.queryByText('Window duration')).not.toBeInTheDocument();
-  });
-
-  it('should not rotate a secret that is scheduled for deletion', async () => {
-    // Arrange
-    mockApi(secretPageRoutes({ ...rotatingSecret, deletedDate: '2026-11-21T09:10:37.861Z' }));
-
-    // Act
-    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'rotation'));
-
-    // Assert
-    expect(
-      await screen.findByRole('button', { name: 'Rotate secret immediately' }),
-    ).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -567,6 +589,34 @@ describe('Secret page Versions tab', () => {
     expect(within(current).getByText('AWSCURRENT')).toBeInTheDocument();
     expect(within(current).getByText('AWSPENDING')).toBeInTheDocument();
     expect(within(current).getByText('November 21, 2026')).toBeInTheDocument();
-    expect(within(current).getByText('November 21, 2026, 10:00:00')).toBeInTheDocument();
+    expect(within(current).getByText('November 21, 2026 at 10:00:00')).toBeInTheDocument();
+  });
+
+  it('should find a version by its staging label', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      secretPageRoutes(createSecretDetail(SECRET_NAME), {
+        [secretApiUrl(SECRET_NAME, '/versions')]: {
+          body: {
+            versions: [
+              createSecretVersion('v-current'),
+              createSecretVersion('v-previous', { stages: ['AWSPREVIOUS'] }),
+            ],
+          },
+        },
+      }),
+    );
+    renderApp(secretsManagerPaths.secret(SECRET_NAME, 'versions'));
+
+    // Act
+    await user.type(
+      await screen.findByRole('searchbox', { name: 'Find secret versions' }),
+      'previous',
+    );
+
+    // Assert
+    await waitFor(() => expect(screen.queryByText('v-current')).toBeNull());
+    expect(screen.getByText('v-previous')).toBeVisible();
   });
 });

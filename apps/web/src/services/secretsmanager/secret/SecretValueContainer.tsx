@@ -15,7 +15,7 @@ import { formatJsonForDisplay, parseKeyValueRows } from '../secret-value';
 import { useRetrieveSecretValue } from '../secretsmanager-queries';
 import type { SecretDetail, SecretValue } from '../secretsmanager-types';
 import { EditSecretValueModal } from './EditSecretValueModal';
-import { ownedActionReason, type SecretRestrictions } from './secret-restrictions';
+import { managedReason } from './secret-restrictions';
 
 type ValueTab = 'key-value' | 'plaintext';
 
@@ -62,21 +62,15 @@ function SecretValueView({ value }: { value: SecretValue }) {
   );
 }
 
-interface SecretValueContainerProps {
-  secret: SecretDetail;
-  restrictions: SecretRestrictions;
-}
-
 /**
  * "Secret value": nothing is read until "Retrieve secret value". The value lives only in this
  * component's mutation state, so it is never cached, and "Hide secret value" drops it.
  */
-export function SecretValueContainer({ secret, restrictions }: SecretValueContainerProps) {
+export function SecretValueContainer({ secret }: { secret: SecretDetail }) {
   const retrieve = useRetrieveSecretValue(secret.name);
   const [isEditing, setIsEditing] = useState(false);
   const value = retrieve.data;
-  const retrieveReason = restrictions.deletionReason;
-  const editReason = ownedActionReason(restrictions);
+  const editReason = managedReason(secret);
 
   const actions = value ? (
     <SpaceBetween direction="horizontal" size="xs">
@@ -90,12 +84,7 @@ export function SecretValueContainer({ secret, restrictions }: SecretValueContai
       </Button>
     </SpaceBetween>
   ) : (
-    <Button
-      loading={retrieve.isPending}
-      disabled={retrieveReason !== undefined}
-      disabledReason={retrieveReason}
-      onClick={() => retrieve.mutate()}
-    >
+    <Button loading={retrieve.isPending} onClick={() => retrieve.mutate()}>
       Retrieve secret value
     </Button>
   );
