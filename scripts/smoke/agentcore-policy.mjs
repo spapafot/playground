@@ -37,10 +37,11 @@ async function engine({ page, log, openPage, screenshot, expectText }) {
   await page.getByText(/enforces none of them/).waitFor();
   await screenshot('policy');
   await page.getByRole('button', { name: 'Create policy engine' }).last().click();
-  await page.getByPlaceholder('Enter a name').fill(engineName);
-  await page.getByPlaceholder('Enter a description').fill('The shop');
+  const dialog = page.getByRole('dialog', { name: 'Create policy engine' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(engineName);
+  await dialog.getByRole('textbox', { name: /^Description/ }).fill('The shop');
   await screenshot('policy-engine-create');
-  await page.getByRole('button', { name: 'Create policy engine' }).click();
+  await dialog.getByRole('button', { name: 'Create policy engine' }).click();
   await expectText(`Policy engine ${engineName} is being created.`);
 
   log('Change its description');
@@ -124,7 +125,7 @@ async function association(helpers) {
   await openEngine(helpers);
 }
 
-async function deletion({ page, log, expectText, confirmDeletion }) {
+async function deletion({ page, log, screenshot, expectText, confirmDeletion }) {
   log('Delete the policy, then the policy engine');
   await page.getByRole('radio', { name: `Select ${policyName}` }).check();
   await page.getByRole('button', { name: 'Delete', exact: true, disabled: false }).last().click();
@@ -132,7 +133,10 @@ async function deletion({ page, log, expectText, confirmDeletion }) {
   await expectText(`Policy ${policyName} was deleted.`);
   await page.getByText('No policies').waitFor();
   await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
-  await confirmDeletion();
+  const dialog = page.getByRole('dialog', { name: `Delete policy engine ${engineName}` });
+  await dialog.getByRole('textbox').fill('delete');
+  await screenshot('policy-engine-delete');
+  await dialog.getByRole('button', { name: 'Confirm' }).click();
   await expectText(`Policy engine ${engineName} was deleted.`);
 }
 
@@ -167,7 +171,7 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'agentcore-policy',
-  warmUpPaths: [PAGE_PATH, `${PAGE_PATH}/create`],
+  warmUpPaths: [PAGE_PATH],
   walk,
   cleanUp,
 });

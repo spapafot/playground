@@ -7,7 +7,6 @@ const policyPath = (engineId: string, policyId: string) =>
 
 export const policyPaths = {
   list: agentCorePaths.policy,
-  createEngine: `${agentCorePaths.policy}/create`,
   enginePattern: ENGINE_PATTERN,
   engine: enginePath,
   createPolicyPattern: `${ENGINE_PATTERN}/policies/create`,
