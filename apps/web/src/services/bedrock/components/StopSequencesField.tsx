@@ -12,14 +12,17 @@ interface StopSequencesFieldProps {
   onChange: (value: string[]) => void;
 }
 
-/** Stop sequences as tokens, each added with "Add" or Enter. */
+/**
+ * Stop sequences as tokens, each added with "Add" or Enter. Text that is left in the field is added
+ * too: a save or a run takes only the tokens, and would drop it without a word.
+ */
 export function StopSequencesField({ value, max, onChange }: StopSequencesFieldProps) {
   const [text, setText] = useState('');
   const isFull = max !== undefined && value.length >= max;
 
   function add(): void {
-    if (!text || isFull || value.includes(text)) return;
-    onChange([...value, text]);
+    if (!text || isFull) return;
+    if (!value.includes(text)) onChange([...value, text]);
     setText('');
   }
 
@@ -39,6 +42,8 @@ export function StopSequencesField({ value, max, onChange }: StopSequencesFieldP
           value={text}
           placeholder="Enter a stop sequence"
           ariaLabel="Stop sequence"
+          disabled={isFull}
+          onBlur={add}
           onChange={({ detail }) => setText(detail.value)}
           onKeyDown={(event) => {
             if (event.detail.key !== 'Enter') return;

@@ -67,6 +67,16 @@ describe('prompt tools', () => {
     [toolsText([toolSpec({ inputSchema: {} })]), /"inputSchema" of watch/],
     [toolsText([toolSpec({ inputSchema: { json: ['text'] } })]), /"inputSchema" of watch/],
     [toolsText([toolSpec({ strict: 'yes' })]), '"strict" of watch must be true or false.'],
+    [toolsText([toolSpec({ inputschema: {} })]), 'tool 1 has the unknown key "inputschema"'],
+    [
+      toolsText([toolSpec({ inputSchema: { json: {}, type: 'object' } })]),
+      'The "inputSchema" of watch has the unknown key "type".',
+    ],
+    [
+      JSON.stringify({ tools: [{ toolSpec: toolSpec(), cachePoint: {} }] }),
+      'Tool 1 has the unknown key "cachePoint".',
+    ],
+    ['{"tools":[],"toolchoice":{}}', 'The JSON has the unknown key "toolchoice".'],
     [toolsText([toolSpec(), toolSpec()]), 'Two tools have the name watch.'],
     [toolsText([toolSpec()], { tool: { name: 'clock' } }), /names the tool clock/],
     [toolsText([toolSpec()], { all: {} }), /"toolChoice" takes one of/],

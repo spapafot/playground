@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -134,6 +134,56 @@ describe('PromptBuilderPage', () => {
     expect(hasToken).toBe(true);
     expect(screen.getAllByRole('button', { name: 'Remove END' })).toHaveLength(1);
     expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([]);
+  });
+
+  it('should save a stop sequence that was typed without "Add"', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = prompt({ stopSequences: ['END'] });
+    const fetchMock = mockPrompt(prompt(), { [SAVE]: { body: { prompt: stored } } });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Stop sequence' }), 'END');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    await screen.findByText('Draft of lc-prompt saved.');
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toMatchObject([
+      { settings: { ...SETTINGS, stopSequences: ['END'] } },
+    ]);
+    expect(screen.getByRole('textbox', { name: 'Stop sequence' })).toHaveValue('');
+  });
+
+  it('should run with a stop sequence that was typed without "Add"', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(withText('Hello'), {
+      [`POST ${CONVERSE_API}`]: { body: { reply: REPLY } },
+    });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Stop sequence' }), 'END');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toMatchObject([
+        { inferenceConfig: { stopSequences: ['END'] } },
+      ]),
+    );
+  });
+
+  it('should take no text for a stop sequence that has no room', async () => {
+    // Arrange
+    mockPrompt(prompt({ stopSequences: ['A', 'B', 'C', 'D'] }));
+
+    // Act
+    renderApp(BUILDER_PATH);
+
+    // Assert
+    expect(await screen.findByRole('textbox', { name: 'Stop sequence' })).toBeDisabled();
   });
 
   it('should go back to the defaults of the model with Reset', async () => {

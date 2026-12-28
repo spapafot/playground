@@ -7,6 +7,8 @@ const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/;
 const TOOL_NAME_CONSTRAINT =
   'must start with a letter and can have up to 64 letters, digits and _ (underscore)';
 
+const TOOL_SPEC_KEYS = ['name', 'description', 'inputSchema', 'strict'];
+
 const EXAMPLE_TOOLS: ToolConfiguration = {
   toolChoice: { type: 'auto' },
   tools: [
@@ -65,14 +67,26 @@ export function exampleToolsText(): string {
   return toolConfigurationText(EXAMPLE_TOOLS);
 }
 
+/** A key that Playground does not know would be lost in the save. */
+function refuseUnknownKeys(value: JsonObject, knownKeys: readonly string[], place: string): void {
+  const unknownKey = Object.keys(value).find((key) => !knownKeys.includes(key));
+  if (unknownKey !== undefined) {
+    throw new ToolsError(`${place} has the unknown key "${unknownKey}".`);
+  }
+}
+
 function readTool(value: unknown, position: number, opened: ToolConfiguration): ToolDefinition {
   // A stored tool that the user left alone passes, also when it would be refused as a new one
   const stored = opened.tools.find((tool) =>
     isSameJson(JSON.stringify(toToolSpec(tool)), JSON.stringify(value)),
   );
   if (stored) return stored;
-  const spec = isObject(value) ? value.toolSpec : undefined;
-  if (!isObject(spec)) throw new ToolsError(`Tool ${position} needs a "toolSpec".`);
+  if (!isObject(value) || !isObject(value.toolSpec)) {
+    throw new ToolsError(`Tool ${position} needs a "toolSpec".`);
+  }
+  const spec = value.toolSpec;
+  refuseUnknownKeys(value, ['toolSpec'], `Tool ${position}`);
+  refuseUnknownKeys(spec, TOOL_SPEC_KEYS, `The "toolSpec" of tool ${position}`);
   const { name, description, inputSchema, strict } = spec;
   if (typeof name !== 'string' || !name) throw new ToolsError(`Tool ${position} needs a "name".`);
   if (!TOOL_NAME_PATTERN.test(name)) {
@@ -84,6 +98,7 @@ function readTool(value: unknown, position: number, opened: ToolConfiguration): 
   if (!isObject(inputSchema) || !isObject(inputSchema.json)) {
     throw new ToolsError(`The "inputSchema" of ${name} needs a JSON object under "json".`);
   }
+  refuseUnknownKeys(inputSchema, ['json'], `The "inputSchema" of ${name}`);
   if (strict !== undefined && typeof strict !== 'boolean') {
     throw new ToolsError(`"strict" of ${name} must be true or false.`);
   }
@@ -123,6 +138,7 @@ export function parseToolConfiguration(text: string, opened: ToolConfiguration):
     return { error: 'Enter a JSON object with a list of "tools".' };
   }
   try {
+    refuseUnknownKeys(value, ['tools', 'toolChoice'], 'The JSON');
     const tools = value.tools.map((tool, index) => readTool(tool, index + 1, opened));
     const isStoredList = isSameJson(JSON.stringify(tools), JSON.stringify(opened.tools));
     const repeated = tools.find(
