@@ -142,9 +142,11 @@ export async function createBatchInferenceJob(
   );
 }
 
+/** Reads the job first: newer emulators stop a job by its ARN only, and answer its id with 400. */
 export async function stopBatchInferenceJob(
   context: BedrockContext,
   identifier: string,
 ): Promise<void> {
-  await context.bedrock().send(new StopModelInvocationJobCommand({ jobIdentifier: identifier }));
+  const { arn } = await getBatchInferenceJob(context, identifier);
+  await context.bedrock().send(new StopModelInvocationJobCommand({ jobIdentifier: arn }));
 }
