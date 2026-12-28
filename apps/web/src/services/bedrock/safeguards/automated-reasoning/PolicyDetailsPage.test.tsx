@@ -106,6 +106,21 @@ describe('PolicyDetailsPage', () => {
     expect(screen.getByRole('rowheader', { name: 'DRAFT' })).toBeInTheDocument();
   });
 
+  it('should show the start of the definition hash and copy all of it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailsApi();
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Details' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy Definition hash' }));
+
+    // Assert
+    expect(screen.getByText(`${DEFINITION_HASH.slice(0, 16)}...`)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(DEFINITION_HASH);
+  });
+
   it('should offer the document of the build as the source content', async () => {
     // Arrange
     const user = userEvent.setup();

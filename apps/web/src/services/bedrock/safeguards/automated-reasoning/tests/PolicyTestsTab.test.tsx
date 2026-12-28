@@ -274,9 +274,11 @@ describe('PolicyTestsTab', () => {
 
       // Assert
       expect(await screen.findByText('Failed to run the tests')).toBeInTheDocument();
-      expect(
-        screen.getAllByText(/^A build is running. Run the tests when it has ended./)[0],
-      ).toBeInTheDocument();
+      await openActions(user);
+      expect(await screen.findByRole('menuitem', { name: 'Validate all' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       expect(getRequestBodies(fetchMock, 'POST', RUNS_API)).toHaveLength(0);
     });
 

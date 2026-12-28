@@ -17,13 +17,15 @@ import { usePolicyTags, useSetPolicyTags } from '../safeguards-queries';
 import type { BuildWorkflow, Policy } from '../safeguards-types';
 import { BuildWorkflowsTable } from './BuildWorkflowsTable';
 
+const SHOWN_HASH_LENGTH = 16;
+
 interface PolicyDetailsTabProps {
   policy: Policy;
   builds: UseQueryResult<BuildWorkflow[], ApiError>;
   onDelete: () => void;
 }
 
-/** The "Details" tab of a policy. The table of builds is Playground's own. */
+/** The "Details" tab of a policy. The definition hash and the builds are Playground's own. */
 export function PolicyDetailsTab({ policy, builds, onDelete }: PolicyDetailsTabProps) {
   const navigate = useNavigate();
   return (
@@ -68,6 +70,16 @@ export function PolicyDetailsTab({ policy, builds, onDelete }: PolicyDetailsTabP
               { label: 'Description', value: policy.description ?? EMPTY_VALUE },
               { label: 'Last updated', value: formatDateTime(policy.updatedAt) },
               { label: 'Created', value: formatDateTime(policy.createdAt) },
+              {
+                label: 'Definition hash',
+                value: policy.definitionHash ? (
+                  <CopyableValue label="Definition hash" value={policy.definitionHash}>
+                    {`${policy.definitionHash.slice(0, SHOWN_HASH_LENGTH)}...`}
+                  </CopyableValue>
+                ) : (
+                  EMPTY_VALUE
+                ),
+              },
             ]}
           />
         </ColumnLayout>
