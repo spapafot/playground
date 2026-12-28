@@ -412,6 +412,30 @@ describe('LaunchInstancePage', () => {
     expect(body?.settings.cpuOptions).toEqual({ coreCount: 1, threadsPerCore: 1 });
   });
 
+  it('should take a type of the instance type finder that runs the AMI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const searchUrl = '/api/ec2/instance-types/search';
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${searchUrl}`]: { body: { instanceTypes: ['m5.large'] } } }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await user.click(await screen.findByRole('button', { name: /^Get advice/ }));
+    const name = 'Get advice on instance type selection';
+    const fields = within(await screen.findByRole('dialog', { name }));
+
+    // Act
+    await user.click(fields.getByRole('button', { name: 'Get instance type advice' }));
+    await user.click(await screen.findByRole('radio', { name: 'Select m5.large' }));
+    await user.click(screen.getByRole('button', { name: 'Select instance type' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Instance type/ })).toHaveTextContent('m5.large');
+    expect(getRequestBodies(fetchMock, 'POST', searchUrl)).toEqual([{ architecture: 'x86_64' }]);
+  });
+
   it('should ask for a key pair and launch without one when told to', async () => {
     // Arrange
     const user = userEvent.setup();

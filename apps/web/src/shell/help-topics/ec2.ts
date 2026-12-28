@@ -52,12 +52,12 @@ export const help: ServiceHelp = {
     'Instance type': `
       Sets the vCPUs, the memory, the network and the price of the instance. The letters name the
       family, for example t for small changing loads, m for general use, c for computing and r for
-      memory.
+      memory. "Get advice" lists the types with the vCPUs, memory, storage and network that you need.
     `,
     'Instance types': `
       The families are made for different loads: general purpose, compute optimized, memory
       optimized, storage optimized and accelerated computing. Compare vCPUs, memory, network and
-      price here.
+      price here, or let the instance type finder list the types that meet your limits.
     `,
     'Instance type requirements': `
       Instead of names of instance types, describe what you need, such as vCPUs and memory. EC2 then

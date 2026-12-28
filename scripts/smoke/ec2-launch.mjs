@@ -168,6 +168,31 @@ async function launchInstance(page) {
   await screenshot(page, 'instance-type-options');
   await page.keyboard.press('Escape');
 
+  log('Instance type finder: only types that run the AMI');
+  await page.getByRole('button', { name: 'Get advice' }).click();
+  const finder = page.getByRole('dialog', { name: 'Get advice on instance type selection' });
+  await finder.getByRole('button', { name: /^CPU manufacturer/ }).click();
+  await page.getByRole('option', { name: 'AWS', exact: true }).click();
+  await finder.getByRole('button', { name: 'Get instance type advice' }).click();
+  await finder.getByText('No matching instance types').waitFor();
+  await screenshot(page, 'instance-type-finder-empty');
+  await finder.getByRole('button', { name: 'Try again' }).click();
+  await finder.getByRole('button', { name: /^CPU manufacturer/ }).click();
+  await page.getByRole('option', { name: 'No preference' }).click();
+  await finder.getByRole('button', { name: /^Add parameters/ }).click();
+  await page.getByRole('option', { name: 'Memory (GiB)' }).click();
+  await finder.getByRole('button', { name: 'Add', exact: true }).click();
+  await finder.getByRole('spinbutton', { name: 'Memory (GiB) minimum' }).fill('1');
+  await finder.getByRole('spinbutton', { name: 'Memory (GiB) maximum' }).fill('1');
+  await finder.getByRole('button', { name: 'Get instance type advice' }).click();
+  await finder.getByRole('radio', { name: 'Select t3.micro' }).check();
+  await screenshot(page, 'instance-type-finder-results');
+  await finder.getByRole('button', { name: 'Select instance type' }).click();
+  await page
+    .getByRole('button', { name: /^Instance type/ })
+    .filter({ hasText: 't3.micro' })
+    .waitFor();
+
   log('Create new key pair');
   await page.getByText('Create new key pair', { exact: true }).click();
   const keyDialog = page.getByRole('dialog', { name: 'Create key pair' });

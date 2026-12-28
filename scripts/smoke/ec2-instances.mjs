@@ -499,6 +499,29 @@ async function showInstanceTypes(page) {
   await page.getByText('On-Demand Ubuntu Pro pricing').first().waitFor();
   await screenshot(page, 'instance-type-split-panel');
 
+  log('Instance type finder');
+  await page.getByRole('button', { name: 'Instance type finder' }).click();
+  const finder = page.getByRole('dialog', { name: 'Get advice on instance type selection' });
+  await finder.getByRole('button', { name: /^CPU manufacturer/ }).click();
+  await page.getByRole('option', { name: 'Intel', exact: true }).click();
+  for (const [parameter, minimum, maximum] of [
+    ['Number of vCPUs', '2', '2'],
+    ['Memory (GiB)', '', '8'],
+    ['Network performance (Gb/s)', '', '20'],
+  ]) {
+    await finder.getByRole('button', { name: /^Add parameters/ }).click();
+    await page.getByRole('option', { name: parameter, exact: true }).click();
+    await finder.getByRole('button', { name: 'Add', exact: true }).click();
+    await finder.getByRole('spinbutton', { name: `${parameter} minimum` }).fill(minimum);
+    await finder.getByRole('spinbutton', { name: `${parameter} maximum` }).fill(maximum);
+  }
+  await screenshot(page, 'instance-type-finder');
+  await finder.getByRole('button', { name: 'Get instance type advice' }).click();
+  await finder.getByRole('radio', { name: 'Select t3.nano' }).waitFor();
+  await screenshot(page, 'instance-type-finder-results');
+  await finder.getByRole('button', { name: 'Close', exact: true }).click();
+  await finder.waitFor({ state: 'hidden' });
+
   log('Download the list, launch with the selected type');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Actions', exact: true }).click();

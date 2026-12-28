@@ -52,11 +52,26 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 
 ### Instance type
 
-- Container h2 `Instance type` + Info. "Get advice" is left out.
+- Container h2 `Instance type` + Info, "|" and the link `Get advice`, which opens the instance type finder (below).
 - `Instance type` select with filtering and virtual scrolling (about 1,400 options), filtered to the AMI's architecture, previous generations hidden unless `All generations` is on. Default `t3.micro`. A type of a link that does not exist leaves the select empty: "The instance type `<name>` does not exist in this Region. Select another one."
 - Option layout as captured: label `t3.micro`, tag `Free tier eligible`, then tags `Family: t3` · `2 vCPU` · `1 GiB Memory` · `Current generation: true` · `On-Demand SUSE base pricing: 0.012 USD per Hour` · `On-Demand RHEL base pricing: ...` · `On-Demand Linux base pricing: ...` · `On-Demand Ubuntu Pro base pricing: ...` · `On-Demand Windows base pricing: ...`. Types the console export does not have show `-` for each price.
 - Toggle `All generations`; link `Compare instance types` (Instance types page, new tab); "Additional costs apply for AMIs with pre-installed software".
 - Error (convention): "Select an instance type."
+
+#### Instance type finder
+
+Built from a saved console page of 2026-12-28. "Get advice" of the launch and launch template forms and "Instance type finder" of the Instance types page open the same dialog. The console sends the answers to a model, which writes a text about instance families. The emulator has no model, so Playground lists the instance types of GetInstanceTypesFromInstanceRequirements.
+
+- Dialog `Get advice on instance type selection`. Captured intro "Tell us about your instance type requirements and we'll provide suggestions for you."; Playground: "Tell us about your instance type requirements and we'll list the instance types that meet them."
+- Left out: `Workload type`, `Use case` and `Priority`. Only a model can weigh them; the operation takes attributes, not a purpose.
+- `CPU manufacturer`: `No preference` (captured), then Intel, AMD, AWS and Apple (the values of the operation).
+- Expandable `Advanced parameters`, open: "Add parameters to narrow down the list of recommended instance types", a select `Select a parameter` with `Number of vCPUs`, `Memory (GiB)`, `Instance storage (GB)`, `Network performance (Gb/s)`, and `Add`. An added parameter (from the EC2 User Guide) has an input for its minimum and its maximum, empty for no limit, and an X that removes it. It can be added once.
+- Hints (Playground): "Only instance types with instance storage match." and "The baseline bandwidth. "Up to" speeds are bursts above it." Errors: "Enter whole numbers, 0 or more.", "Enter numbers, 0 or more.", "The minimum is above the maximum."
+- `Cancel`, `Get instance type advice`.
+- Result, in the same dialog: table "Matching instance types (n)" with Instance type, vCPUs, Memory (GiB), Storage (GB), Network performance and, without an AMI, Architecture, every column sortable, the smallest type first, 10 rows a page, one row selectable. Below the title "Current generation instance types that run your AMI (`<architecture>`)." or, without an AMI, "Current generation instance types.". Previous generations are left out, as the select does. Footer: `Close`, `Try again` (captured; the fields keep their values), and the primary `Select instance type` in the forms or `Launch instance` on the Instance types page. The console's button `View recommended instance family details` and `Leave Feedback` are left out.
+- Nothing found: "No matching instance types" - "Choose "Try again", then set wider limits, remove a parameter or choose another CPU manufacturer." and, with an AMI, "Another architecture needs another AMI."
+- API: `POST /api/ec2/instance-types/search` with `architecture`, `cpuManufacturer` and the ranges `vcpus`, `memoryGiB`, `storageGb`, `networkGbps` (`min`, `max`); it answers names, and the page takes the specs from the list of types.
+- Emulator: bare metal and burstable types are left out of the answer unless the request includes them, as on AWS, so Playground includes them. A limit on the storage leaves out every type without instance storage, also with a maximum of 0. A minimum above the maximum answers an empty list. NetworkBandwidthGbps is compared with the baseline bandwidth.
 
 ### Key pair (login)
 

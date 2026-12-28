@@ -1,9 +1,11 @@
 import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+// Loaded up front: the finder test opens this large page, and would wait for it under load
+import '../launch/LaunchInstancePage';
 import {
   createInstanceType,
   instancesApiUrls,
@@ -151,5 +153,90 @@ describe('InstanceTypeListPage', () => {
       'href',
       ec2Paths.launchInstance({ instanceType: 't3.small' }),
     );
+  });
+
+  describe('Instance type finder', () => {
+    const SEARCH = `POST ${instancesApiUrls.instanceTypes}/search`;
+    const TYPES = [
+      createInstanceType('c5.large', { vcpus: 2, memoryGiB: 4, networkPerformance: '25 Gigabit' }),
+      createInstanceType('m5.large', { vcpus: 2, memoryGiB: 8, networkPerformance: '100 Gigabit' }),
+      createInstanceType('t3.micro', { vcpus: 2, memoryGiB: 1 }),
+    ];
+
+    async function openFinder(user: UserEvent, found: string[]) {
+      const fetchMock = mockApi({
+        [instancesApiUrls.instanceTypes]: { body: instanceTypesBody(TYPES) },
+        [SEARCH]: { body: { instanceTypes: found } },
+      });
+      renderApp(ec2Paths.instanceTypes);
+      await screen.findByText('c5.large');
+      await user.click(screen.getByRole('button', { name: 'Instance type finder' }));
+      const name = 'Get advice on instance type selection';
+      const dialog = () => within(screen.getByRole('dialog', { name }));
+      const addParameter = async (label: string) => {
+        await user.click(dialog().getByRole('button', { name: /^Add parameters/ }));
+        await user.click(await screen.findByRole('option', { name: label }));
+        await user.click(dialog().getByRole('button', { name: 'Add' }));
+      };
+      return { fetchMock, dialog, addParameter };
+    }
+
+    it('should search with the added parameters and launch the chosen type', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { fetchMock, dialog, addParameter } = await openFinder(user, ['m5.large', 'c5.large']);
+      await addParameter('Number of vCPUs');
+      await addParameter('Memory (GiB)');
+      await addParameter('Instance storage (GB)');
+      await user.click(dialog().getByRole('button', { name: 'Remove Instance storage (GB)' }));
+      await user.click(dialog().getByRole('button', { name: /^CPU manufacturer/ }));
+      await user.click(await screen.findByRole('option', { name: 'Intel' }));
+      const minimum = dialog().getByRole('spinbutton', { name: 'Number of vCPUs minimum' });
+      const maximum = dialog().getByRole('spinbutton', { name: 'Number of vCPUs maximum' });
+      const search = () =>
+        user.click(dialog().getByRole('button', { name: 'Get instance type advice' }));
+
+      // Act: a range that cannot match is refused first
+      await user.type(minimum, '4');
+      await user.type(maximum, '2');
+      await search();
+      expect(dialog().getByText('The minimum is above the maximum.')).toBeInTheDocument();
+      await user.clear(minimum);
+      await search();
+
+      // Assert: the smallest type comes first
+      await dialog().findByRole('table', { name: 'Matching instance types' });
+      const names = dialog()
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent);
+      expect(names).toEqual(['c5.large', 'm5.large']);
+      expect(
+        getRequestBodies(fetchMock, 'POST', `${instancesApiUrls.instanceTypes}/search`),
+      ).toEqual([{ cpuManufacturer: 'intel', vcpus: { max: 2 } }]);
+      const launch = dialog().getByRole('button', { name: 'Launch instance' });
+      expect(launch).toBeDisabled();
+      await user.click(dialog().getByRole('radio', { name: 'Select m5.large' }));
+      await user.click(launch);
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /Launch an instance/ }),
+      ).toBeInTheDocument();
+    });
+
+    it('should say what to change when no type matches, and keep the fields', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { dialog, addParameter } = await openFinder(user, []);
+      await addParameter('Memory (GiB)');
+      await user.type(dialog().getByRole('spinbutton', { name: 'Memory (GiB) minimum' }), '9000');
+
+      // Act
+      await user.click(dialog().getByRole('button', { name: 'Get instance type advice' }));
+
+      // Assert
+      expect(await dialog().findByText('No matching instance types')).toBeInTheDocument();
+      expect(dialog().getByText(/^Choose "Try again", then set wider limits/)).toBeInTheDocument();
+      await user.click(dialog().getByRole('button', { name: 'Try again' }));
+      expect(dialog().getByRole('spinbutton', { name: 'Memory (GiB) minimum' })).toHaveValue(9000);
+    });
   });
 });
