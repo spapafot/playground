@@ -1,0 +1,127 @@
+/* A group of settings: a gray box with a title */
+.style-group {
+  padding: 16px;
+  background: var(--playground-color-background-hover);
+}
+
+/* The fields of one state stand behind a line */
+.style-set--titled {
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--playground-color-border);
+}
+
+.style-color {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 76px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.style-color__swatch {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border-control);
+  border-radius: 4px;
+}
+
+.style-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.style-size__unit {
+  line-height: 32px;
+}
+
+.style-image {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: var(--playground-color-background-surface);
+  border: 1px solid var(--playground-color-border-control);
+  border-radius: 4px;
+}
+
+.style-image img {
+  max-width: 64px;
+  max-height: 28px;
+}
+
+/* Takes the space of the pane's hidden title, and cuts the ID before the buttons wrap */
+.style-title {
+  display: flex;
+  flex: 999 1 260px;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.style-title__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.style-title__badge {
+  flex-shrink: 0;
+}
+
+.style-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.style-main__alert {
+  padding: 16px;
+}
+
+/* The preview fills its pane and scrolls below the button that changes the view */
+.style-preview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* A grid stretches a page that is lower than the pane */
+.style-preview__page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  overflow: auto;
+}
+
+.style-preview__view {
+  position: absolute;
+  inset-block-end: 24px;
+  inset-inline-end: 24px;
+}
+
+/* One component on its own, on a page of dots */
+.style-elements {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24px 24px 88px;
+  background-image: radial-gradient(var(--playground-color-border) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.section-picture {
+  display: block;
+  width: 100%;
+  height: 68px;
+  background: var(--playground-color-background-page);
+}

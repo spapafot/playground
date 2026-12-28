@@ -73,6 +73,30 @@ export function toCssColor(stored: string): string | undefined {
   return color.endsWith(OPAQUE) ? `#${color.slice(0, -OPAQUE.length)}` : `#${color}`;
 }
 
+const HEX_RADIX = 16;
+const HEX_COLOR_LENGTH = 6;
+const MAX_OPACITY = 255;
+export const FULL_OPACITY_PERCENT = 100;
+
+/** The two fields of a color: "0972D3" and 100. Undefined for text that is not a color. */
+export function toColorParts(stored: string): { hex: string; opacity: number } | undefined {
+  const color = toStoredColor(stored);
+  if (!color) return undefined;
+  const opacity = Number.parseInt(color.slice(HEX_COLOR_LENGTH), HEX_RADIX) / MAX_OPACITY;
+  return {
+    hex: color.slice(0, HEX_COLOR_LENGTH).toUpperCase(),
+    opacity: Math.round(opacity * FULL_OPACITY_PERCENT),
+  };
+}
+
+/** The opposite of `toColorParts`. Text with an opacity of its own keeps it. */
+export function fromColorParts(hex: string, opacity: number): string | undefined {
+  const color = toStoredColor(hex);
+  if (!color || hex.trim().replace('#', '').length > HEX_COLOR_LENGTH) return color;
+  const alpha = Math.round((opacity / FULL_OPACITY_PERCENT) * MAX_OPACITY).toString(HEX_RADIX);
+  return `${color.slice(0, HEX_COLOR_LENGTH)}${alpha.padStart(OPAQUE.length, '0')}`;
+}
+
 function isSameValue(one: SettingValue | undefined, other: SettingValue): boolean {
   return JSON.stringify(one) === JSON.stringify(other);
 }

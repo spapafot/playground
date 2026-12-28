@@ -14,6 +14,7 @@ import {
 
 const MANAGED_LOGIN_PAGE = `/cognito/user-pools/${TEST_POOL_ID}/branding/managed-login`;
 const EDITOR_PAGE = `${MANAGED_LOGIN_PAGE}/styles/${TEST_STYLE_ID}`;
+const EDITOR_TITLE = `Edit style: ${TEST_STYLE_ID}`;
 
 type Routes = Parameters<typeof mockApi>[0];
 
@@ -33,8 +34,22 @@ function mockStyle(routes: Routes = {}) {
 async function openEditor(): Promise<UserEvent> {
   const user = userEvent.setup();
   renderApp(EDITOR_PAGE);
-  await screen.findByRole('heading', { level: 1, name: 'Branding editor' });
+  await screen.findByRole('heading', { level: 1, name: EDITOR_TITLE });
   return user;
+}
+
+/** Opens a section by its card, or by the link of one without a card. */
+async function openSection(user: UserEvent, menu: string, card?: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'View all settings' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Settings menu' });
+  await user.click(within(dialog).getByRole('link', { name: menu }));
+  if (card) await user.click(await within(dialog).findByRole('radio', { name: `Open ${card}` }));
+  await screen.findByRole('region', { name: `Settings: ${card ?? menu}` });
+}
+
+async function changeView(user: UserEvent, item: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Change view' }));
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: item }));
 }
 
 const save = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -55,8 +70,10 @@ describe('StyleEditorPage', () => {
     await user.click(await screen.findByRole('link', { name: TEST_STYLE_ID }));
 
     // Assert
-    expect(await screen.findByRole('heading', { level: 1, name: 'Branding editor' })).toBeVisible();
-    expect(await screen.findByRole('link', { name: createStyle().clientName })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: EDITOR_TITLE })).toBeVisible();
+    expect(await screen.findByText(`Applied to: ${createStyle().clientName}`)).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Settings: Quick setup' })).toBeVisible();
+    expect(screen.getByRole('link', { name: `Style: ${TEST_STYLE_ID}` })).toBeVisible();
   });
 
   it('should show a change in the preview and send only that setting', async () => {
@@ -108,8 +125,9 @@ describe('StyleEditorPage', () => {
     const user = await openEditor();
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
-    expect(colorField('Page background color')).toHaveValue('#0f1b2a');
+    await changeView(user, 'Dark mode');
+    expect(colorField('Page background color')).toHaveValue('0F1B2A');
+    expect(screen.getByText(/The colors are those of the dark mode/)).toBeVisible();
     fireEvent.change(colorField('Page background color'), { target: { value: '#000000' } });
     await save(user);
 
@@ -124,17 +142,18 @@ describe('StyleEditorPage', () => {
     // Arrange
     const fetchMock = mockStyle();
     const user = await openEditor();
-    await user.click(screen.getByRole('tab', { name: 'Components' }));
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Border radius (px)' }), {
-      target: { value: '101' },
+    await openSection(user, 'Components', 'Indications');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Border radius' }), {
+      target: { value: '17' },
     });
-    await user.click(screen.getByRole('tab', { name: 'Foundation' }));
+    await openSection(user, 'Foundation', 'General styles');
 
     // Act
     await save(user);
 
     // Assert
-    expect(await screen.findByText('Enter a whole number from 0 to 100.')).toBeVisible();
+    expect(await screen.findByText('Enter a whole number from 0 to 16.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Settings: Indications' })).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([]);
   });
 
@@ -152,8 +171,7 @@ describe('StyleEditorPage', () => {
     expect(colorField('Page background color')).toHaveValue('red');
 
     // Act
-    await user.click(screen.getByRole('button', { name: /Display mode/ }));
-    await user.click(await screen.findByRole('option', { name: 'Browser adaptive' }));
+    await user.click(screen.getByRole('radio', { name: 'Browser adaptive' }));
     await save(user);
 
     // Assert
@@ -163,34 +181,140 @@ describe('StyleEditorPage', () => {
     ]);
   });
 
+  it('should set the spacing, the alignment and the place of the logo', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Compact' }));
+    await user.click(screen.getByRole('radio', { name: 'End' }));
+    await user.click(screen.getByRole('radio', { name: 'Outside of the form' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Include header' }));
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      {
+        settings: {
+          categories: {
+            global: { spacingDensity: 'COMPACT', pageHeader: { enabled: true } },
+            form: { location: { horizontal: 'END' } },
+          },
+          components: { form: { logo: { enabled: true, formInclusion: 'OUT' } } },
+        },
+      },
+    ]);
+  });
+
+  it('should keep the opacity of a color while its hex code is typed', async () => {
+    // Arrange
+    const fetchMock = mockStyle();
+    const user = await openEditor();
+    const opacity = screen.getByRole('spinbutton', { name: 'Alpha value: Page background color' });
+
+    // Act
+    fireEvent.change(opacity, { target: { value: '50' } });
+    await user.clear(colorField('Page background color'));
+    await user.type(colorField('Page background color'), '7D2105');
+    expect(opacity).toHaveValue(50);
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      { settings: { components: { pageBackground: { lightMode: { color: '7d210580' } } } } },
+    ]);
+  });
+
+  it('should show the colors of one kind of button and its picture', async () => {
+    // Arrange
+    mockStyle();
+    const user = await openEditor();
+
+    // Act
+    await openSection(user, 'Components', 'Buttons');
+
+    // Assert
+    expect(screen.getByText('Primary button (disabled state)')).toBeVisible();
+    const primary = screen.getByRole('region', { name: 'Primary button color' });
+    const defaults = within(primary).getByRole('group', { name: 'Default state' });
+    expect(within(defaults).getByRole('textbox', { name: 'Background' })).toHaveValue('0972D3');
+    await user.click(screen.getByRole('button', { name: 'Secondary' }));
+    expect(screen.getByRole('region', { name: 'Secondary button color' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Primary button color' })).not.toBeInTheDocument();
+  });
+
+  it('should open the group of a wrong color, also when another one is shown', async () => {
+    // Arrange
+    mockStyle();
+    const user = await openEditor();
+    await openSection(user, 'Components', 'Buttons');
+    await user.click(screen.getByRole('button', { name: 'Secondary' }));
+    const group = screen.getByRole('region', { name: 'Secondary button color' });
+    const hover = within(group).getByRole('group', { name: 'Hover state' });
+    fireEvent.change(within(hover).getByRole('textbox', { name: 'Border' }), {
+      target: { value: 'blue' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Primary' }));
+
+    // Act
+    await save(user);
+
+    // Assert
+    expect(await screen.findByText('Enter six hex digits, such as 0972d3.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Secondary button color' })).toBeVisible();
+  });
+
+  it('should find a component by its words and offer the header only when the style has one', async () => {
+    // Arrange
+    mockStyle();
+    const user = await openEditor();
+    await user.click(screen.getByRole('checkbox', { name: 'Include header' }));
+    await user.click(screen.getByRole('button', { name: 'View all settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings menu' });
+    expect(within(dialog).getByRole('radio', { name: 'Open General styles' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('link', { name: 'Components' }));
+    expect(within(dialog).getByRole('radio', { name: 'Open Global header' })).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('radio', { name: 'Open Global footer' }),
+    ).not.toBeInTheDocument();
+
+    // Act
+    fireEvent.change(within(dialog).getByPlaceholderText('Find components'), {
+      target: { value: 'browser tabs' },
+    });
+
+    // Assert
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(1);
+    expect(within(dialog).getByRole('radio', { name: 'Open Favicon' })).toBeInTheDocument();
+  });
+
   it('should show settings without documented values as JSON and send none of them', async () => {
     // Arrange
     const style = createStyleDetail();
     const settings = {
       ...style.settings,
       categories: {
-        global: { colorSchemeMode: 'LIGHT', spacingDensity: 'COMPACT' },
-        form: { location: { horizontal: 'END' }, instructions: { enabled: true } },
+        global: { colorSchemeMode: 'LIGHT', spacingDensity: 'LOOSE' },
+        form: { location: { vertical: 'END' }, instructions: { enabled: true } },
       },
     };
     const fetchMock = mockStyle({
       [applicationsApiUrls.style()]: { body: { style: { ...style, settings } } },
     });
     const user = await openEditor();
+    expect(screen.getByText('Stored value: LOOSE')).toBeVisible();
     fireEvent.change(colorField('Page background color'), { target: { value: '#7d2105' } });
 
     // Act
-    await user.click(screen.getByRole('tab', { name: 'Foundation' }));
-    for (const label of ['Spacing', 'Horizontal alignment', 'Show instructions']) {
+    await openSection(user, 'Foundation', 'Form behavior');
+    for (const label of ['Vertical alignment', 'Show instructions']) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
-    await user.click(screen.getByRole('tab', { name: 'JSON' }));
-    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent(
-      '"spacingDensity": "COMPACT"',
-    );
-    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent(
-      '"horizontal": "END"',
-    );
+    await openSection(user, 'JSON');
+    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent('"vertical": "END"');
     await save(user);
 
     // Assert
@@ -229,7 +353,7 @@ describe('StyleEditorPage', () => {
 
     // Assert
     expect(await screen.findByText('The style does not exist.')).toBeVisible();
-    expect(colorField('Page background color')).toHaveValue('#7d2105');
+    expect(colorField('Page background color')).toHaveValue('7D2105');
   });
 
   it('should reset the style after a confirmation', async () => {
@@ -268,7 +392,7 @@ describe('StyleEditorPage', () => {
 describe('StyleImages', () => {
   async function openImages(): Promise<UserEvent> {
     const user = await openEditor();
-    await user.click(screen.getByRole('tab', { name: 'Images' }));
+    await openSection(user, 'Images');
     return user;
   }
 
@@ -287,7 +411,7 @@ describe('StyleImages', () => {
     });
     const user = await openEditor();
     fireEvent.change(colorField('Page background color'), { target: { value: '#7d2105' } });
-    await user.click(screen.getByRole('tab', { name: 'Images' }));
+    await openSection(user, 'Images');
     await user.click(screen.getByRole('button', { name: 'Upload image' }));
     const dialog = await screen.findByRole('dialog', { name: 'Upload image' });
     const input = dialog.querySelector<HTMLInputElement>('input[type="file"]');
@@ -317,7 +441,7 @@ describe('StyleImages', () => {
     const table = screen.getByRole('table', { name: 'Images' });
     expect(within(table).getByText('Favicon (ICO)')).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Dark mode' }));
+    await changeView(user, 'Dark mode');
 
     expect(within(table).getByText('Form logo')).toBeVisible();
     expect(within(table).queryByText('Favicon (ICO)')).not.toBeInTheDocument();
@@ -363,5 +487,40 @@ describe('StyleImages', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', applicationsApiUrls.styleImage(key))).toHaveLength(
       1,
     );
+  });
+
+  it('should replace the image of a setting and show its size', async () => {
+    // Arrange
+    let image: string | null = null;
+    const uploadUrl = applicationsApiUrls.styleImage('PAGE_BACKGROUND/LIGHT');
+    const fetchMock = mockStyle({
+      [applicationsApiUrls.style()]: () => ({
+        body: {
+          style: createStyleDetail({
+            assets: [createStyleAsset({ category: 'PAGE_BACKGROUND', image })],
+          }),
+        },
+      }),
+      [`PUT ${uploadUrl}`]: () => {
+        image = 'A'.repeat(2000);
+        return { status: 204 };
+      },
+    });
+    const user = await openEditor();
+    expect(screen.getByText('From Cognito. The preview leaves it out.')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Replace: Page background image' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Upload image' });
+    const input = dialog.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('The dialog has no file input.');
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array(3)], 'page.svg')] } });
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+
+    // Assert
+    expect(await screen.findByText('1.5 KB • svg')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', uploadUrl)).toHaveLength(1);
+    await user.click(screen.getByRole('checkbox', { name: 'Show image' }));
+    expect(screen.queryByText('1.5 KB • svg')).not.toBeInTheDocument();
   });
 });

@@ -8,14 +8,7 @@ import { useNotifications, useReportError } from '../../../../../shell/notificat
 import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationModal';
 import { useDeleteStyleImage } from '../../applications-queries';
 import type { StyleAsset } from '../../applications-types';
-import {
-  ASSET_CATEGORIES,
-  ASSET_COLOR_MODES,
-  assetKey,
-  assetLabel,
-  assetUrl,
-  isShownIn,
-} from './style-assets';
+import { ASSET_COLOR_MODES, assetKey, assetLabel, assetUrl, imagesOf } from './style-assets';
 import type { StyleMode } from './style-settings';
 import { UploadImageModal } from './UploadImageModal';
 
@@ -36,17 +29,6 @@ const COLUMNS: TableProps.ColumnDefinition<StyleAsset>[] = [
   { id: 'image', header: 'Image', cell: assetLabel, isRowHeader: true },
   { id: 'source', header: 'Source', cell: (asset) => <ImageSource asset={asset} /> },
 ];
-
-function categoryOrder(asset: StyleAsset): number {
-  return ASSET_CATEGORIES.findIndex(({ category }) => category === asset.category);
-}
-
-function sortedAssets(assets: readonly StyleAsset[]): StyleAsset[] {
-  return [...assets].sort(
-    (one, other) =>
-      categoryOrder(one) - categoryOrder(other) || assetKey(one).localeCompare(assetKey(other)),
-  );
-}
 
 function RemoveImageModal({
   poolId,
@@ -101,7 +83,7 @@ export function StyleImages({
   const [isUploading, setIsUploading] = useState(false);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
   const [removingAsset, setRemovingAsset] = useState<StyleAsset | null>(null);
-  const items = sortedAssets(assets.filter((asset) => isShownIn(asset, mode)));
+  const items = imagesOf(assets, mode);
   const selected = items.find((asset) => assetKey(asset) === selectedKey);
 
   return (
@@ -126,7 +108,7 @@ export function StyleImages({
         header={
           <Header
             variant="h3"
-            description="The images for the mode that you choose in the preview. An upload is saved at once. A logo or background shows only while its setting is switched on."
+            description="The images for the color mode of the preview. An upload is saved at once. A logo or background shows only while its setting is switched on."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { StyleSettings } from '../../applications-types';
-import { fieldError, type StyleField } from './style-fields';
+import { fieldError, pathsOf, type StyleField } from './style-fields';
 import {
   pathForMode,
   readSetting,
@@ -14,7 +14,8 @@ export interface StyleDraft {
   edits: StyleEdits;
   /** Of an edited setting, or as the style has it; undefined when it has no such setting. */
   valueOf: (path: string, mode: StyleMode) => SettingValue | undefined;
-  setValue: (field: StyleField, mode: StyleMode, value: SettingValue) => void;
+  /** Values by path. A path with a mode gets the value of the given one. */
+  change: (values: Readonly<Record<string, SettingValue>>, mode: StyleMode) => void;
   /** Only for a value that the user entered: a stored one stays as it is. */
   errorOf: (field: StyleField, mode: StyleMode) => string | undefined;
 }
@@ -28,18 +29,18 @@ export function useStyleDraft(settings: StyleSettings): StyleDraft {
     return edits[key] ?? readSetting(settings, key);
   }
 
-  function setValue(field: StyleField, mode: StyleMode, value: SettingValue): void {
-    const changes = field.paths.map((path) => [pathForMode(path, mode), value]);
+  function change(values: Readonly<Record<string, SettingValue>>, mode: StyleMode): void {
+    const changes = Object.entries(values).map(([path, value]) => [pathForMode(path, mode), value]);
     setEdits((current) => ({ ...current, ...Object.fromEntries(changes) }));
   }
 
   function errorOf(field: StyleField, mode: StyleMode): string | undefined {
-    const errors = field.paths.map((path) => {
+    const errors = pathsOf(field).map((path) => {
       const edited = edits[pathForMode(path, mode)];
       return edited === undefined ? undefined : fieldError(field, edited);
     });
     return errors.find((error) => error !== undefined);
   }
 
-  return { edits, valueOf, setValue, errorOf };
+  return { edits, valueOf, change, errorOf };
 }
