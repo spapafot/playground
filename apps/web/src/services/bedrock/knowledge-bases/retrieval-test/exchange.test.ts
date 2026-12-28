@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { RetrievedChunk } from '../knowledge-bases-types';
 import {
   citeResponse,
+  conversationMessages,
   conversationText,
   type Exchange,
   formatFilter,
@@ -112,5 +113,14 @@ describe('formatFilter', () => {
     expect(formatFilter({ filter: { key: 'year', operator: 'equals', value: '2026' } })).toBe(
       'year equals "2026"',
     );
+  });
+});
+
+describe('conversationMessages', () => {
+  it('should hold the generated answers with their questions, without the source chunks', () => {
+    expect(conversationMessages([CHUNKS_EXCHANGE, RESPONSE_EXCHANGE])).toEqual([
+      { role: 'user', text: 'travel?' },
+      { role: 'assistant', text: 'Take a train.' },
+    ]);
   });
 });

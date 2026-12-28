@@ -22,6 +22,8 @@ import { MODEL_OPTIONS, NOVA_LITE } from '../vector/vector-test-data';
 const TEST_PATH = `/bedrock/knowledge-bases/${KB_ID}/test`;
 const RETRIEVE_API = `${KB_DETAIL_API}/retrieve`;
 const GENERATE_API = `${KB_DETAIL_API}/retrieve-and-generate`;
+const AGENTIC_API = `${KB_API}/agentic-retrieve`;
+const OTHER_KB_ID = 'KB87654321';
 const TEXT = 'Employees get 25 days of leave.';
 const NOTICE = 'No language model runs in this emulator.';
 const CHUNK = {
@@ -346,6 +348,131 @@ describe('TestKnowledgeBasePage', () => {
     // Assert
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: INPUT })).toHaveValue('leave?');
+  });
+
+  describe('agentic retrieval', () => {
+    const STEP = {
+      step: 'Planning',
+      status: 'SUCCEEDED',
+      message: 'Planned the search.',
+      queries: ['leave'],
+    };
+    const AGENTIC_CHUNK = { ...CHUNK, score: null, knowledgeBaseId: OTHER_KB_ID };
+
+    function managedRoutes(
+      response: { text: string; citations: unknown[] } | null,
+    ): Record<string, MockApiResponse> {
+      return routes({
+        [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } },
+        [`GET ${KB_API}`]: {
+          body: {
+            knowledgeBases: [
+              knowledgeBaseSummary(),
+              knowledgeBaseSummary({ id: OTHER_KB_ID, name: 'lc-other' }),
+              knowledgeBaseSummary({ id: 'KBVECTOR01', name: 'lc-vector', type: 'VECTOR' }),
+            ],
+          },
+        },
+        [`POST ${AGENTIC_API}`]: {
+          body: { answer: { steps: [STEP], chunks: [AGENTIC_CHUNK], response } },
+        },
+      });
+    }
+
+    it('should not be offered for a Knowledge Base with its own vector store', async () => {
+      // Arrange
+      mockApi(routes());
+
+      // Act
+      renderApp(TEST_PATH);
+
+      // Assert
+      const options = await screen.findAllByRole('radio', { name: /^Agentic retrieval/ });
+      expect(options).toHaveLength(2);
+      options.forEach((option) => expect(option).toBeDisabled());
+      expect(screen.getByRole('button', { name: 'Add Managed KB' })).toBeDisabled();
+    });
+
+    it('should send the conversation with each question, without a model too', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const response = { text: `${NOTICE} ${TEXT}`, citations: [{ text: TEXT, sources: [CHUNK] }] };
+      const fetchMock = mockApi(managedRoutes(response));
+      renderApp(TEST_PATH);
+      await user.click(await screen.findByRole('radio', { name: /^Agentic retrieval with/ }));
+
+      // Act
+      await ask(user, 'leave?');
+      await screen.findByRole('button', { name: '[1]' });
+      await ask(user, 'and travel?');
+      await waitFor(() => expect(screen.getAllByRole('button', { name: '[1]' })).toHaveLength(2));
+
+      // Assert
+      const first = { role: 'user', text: 'leave?' };
+      const request = {
+        knowledgeBases: [{ id: KB_ID, settings: DEFAULT_SETTINGS }],
+        generatesResponse: true,
+      };
+      expect(getRequestBodies(fetchMock, 'POST', AGENTIC_API)).toEqual([
+        { ...request, messages: [first] },
+        {
+          ...request,
+          messages: [
+            first,
+            { role: 'assistant', text: response.text },
+            { role: 'user', text: 'and travel?' },
+          ],
+        },
+      ]);
+      expect(screen.getAllByText('Bedrock-managed model')).toHaveLength(2);
+    });
+
+    it('should search several managed Knowledge Bases, each with its own settings', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(managedRoutes(null));
+      renderApp(TEST_PATH);
+      await user.click(await screen.findByRole('radio', { name: /^Agentic retrieval only/ }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Add Managed KB' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add Managed KB' });
+      await user.click(within(dialog).getByRole('button', { name: /^Managed Knowledge Bases/ }));
+      const options = await within(dialog).findAllByRole('option');
+      await user.click(options[0] as HTMLElement);
+      await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+      const [, chunkCount] = screen.getAllByRole('spinbutton', {
+        name: 'Maximum number of source chunks',
+      });
+      fireEvent.change(chunkCount as HTMLElement, { target: { value: '2' } });
+      await ask(user, 'leave?');
+      await user.click(await screen.findByRole('button', { name: 'Show source details' }));
+      await user.click(screen.getByRole('button', { name: 'Agent steps' }));
+
+      // Assert
+      expect(options).toHaveLength(1);
+      expect(getRequestBodies(fetchMock, 'POST', AGENTIC_API)).toEqual([
+        {
+          messages: [{ role: 'user', text: 'leave?' }],
+          knowledgeBases: [
+            { id: KB_ID, settings: DEFAULT_SETTINGS },
+            { id: OTHER_KB_ID, settings: { numberOfResults: 2 } },
+          ],
+          generatesResponse: false,
+        },
+      ]);
+      expect(screen.getByText('Planned the search.')).toBeVisible();
+      expect(screen.getByText('Query: leave')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Query configurations: lc-other' })).toBeVisible();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Remove lc-other' }));
+
+      // Assert
+      expect(
+        screen.getAllByRole('spinbutton', { name: 'Maximum number of source chunks' }),
+      ).toHaveLength(1);
+    });
   });
 
   it('should open from the list for one selected Knowledge Base', async () => {

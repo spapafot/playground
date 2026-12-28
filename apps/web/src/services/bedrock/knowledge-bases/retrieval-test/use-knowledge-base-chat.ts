@@ -2,14 +2,12 @@ import { useRef, useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import { type Question, useAskKnowledgeBase } from '../knowledge-bases-queries';
-import { type Exchange, lastSessionId } from './exchange';
+import type { Exchange } from './exchange';
 
 export interface KnowledgeBaseChat {
   exchanges: readonly Exchange[];
   isRunning: boolean;
   error: ApiError | null;
-  /** The session that the next question goes on with. */
-  sessionId: string | undefined;
   ask: (question: Question, onAnswer: () => void) => void;
   /** Also drops the answer to a question that is still running. */
   clear: () => void;
@@ -26,7 +24,8 @@ export function useKnowledgeBaseChat(knowledgeBaseId: string): KnowledgeBaseChat
     mutation.mutate(question, {
       onSuccess: (answer) => {
         const { query, settings } = question;
-        const exchange = { id: nextId.current, question: query, settings, answer };
+        const added = 'added' in question ? question.added : undefined;
+        const exchange = { id: nextId.current, question: query, settings, added, answer };
         nextId.current += 1;
         setExchanges((current) => [...current, exchange]);
         onAnswer();
@@ -44,7 +43,6 @@ export function useKnowledgeBaseChat(knowledgeBaseId: string): KnowledgeBaseChat
     exchanges,
     isRunning: mutation.isPending,
     error: mutation.error,
-    sessionId: lastSessionId(exchanges),
     ask,
     clear,
   };

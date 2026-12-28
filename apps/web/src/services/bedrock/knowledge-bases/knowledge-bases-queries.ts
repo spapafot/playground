@@ -27,6 +27,7 @@ import {
   listIngestionJobs,
   listKnowledgeBases,
   retrieveChunks,
+  retrieveWithAgent,
   setKnowledgeBaseTags,
   startIngestionJob,
   stopIngestionJob,
@@ -42,6 +43,7 @@ import {
   TRANSITIONAL_REFRESH_MS,
 } from './knowledge-bases-format';
 import type {
+  AgenticMessage,
   CreateDataSourceInput,
   CreateKnowledgeBaseInput,
   DataSource,
@@ -57,7 +59,7 @@ import type {
   UpdateDataSourceInput,
   UpdateKnowledgeBaseInput,
 } from './knowledge-bases-types';
-import type { Exchange } from './retrieval-test/exchange';
+import type { AddedSearch, Exchange } from './retrieval-test/exchange';
 
 const AREA = 'knowledge-bases';
 
@@ -336,32 +338,65 @@ export function useStopIngestionJob() {
   );
 }
 
-export interface Question extends RetrieveInput {
-  /** Null to retrieve source chunks only. */
-  response:
-    | (Pick<GenerateResponseInput, 'generation' | 'orchestration'> & {
+export type Question = RetrieveInput &
+  (
+    | { api: 'RETRIEVE' }
+    | (Pick<GenerateResponseInput, 'generation' | 'orchestration' | 'sessionId'> & {
+        api: 'GENERATE';
         model: ModelSelection;
-        sessionId?: string;
       })
-    | null;
+    | {
+        api: 'AGENTIC_GENERATE' | 'AGENTIC_RETRIEVE';
+        /** Null for the model of Bedrock. */
+        model: ModelSelection | null;
+        /** What was said before the question. */
+        history: AgenticMessage[];
+        /** Searched together with the Knowledge Base of the page. */
+        added: AddedSearch[];
+      }
+  );
+
+async function askAgent(
+  knowledgeBaseId: string,
+  question: Extract<Question, { api: 'AGENTIC_GENERATE' | 'AGENTIC_RETRIEVE' }>,
+): Promise<Exchange['answer']> {
+  const { query, settings, api, model, history, added } = question;
+  const { steps, chunks, response } = await retrieveWithAgent({
+    messages: [...history, { role: 'user', text: query }],
+    knowledgeBases: [
+      { id: knowledgeBaseId, settings },
+      ...added.map(({ id, settings: addedSettings }) => ({ id, settings: addedSettings })),
+    ],
+    generatesResponse: api === 'AGENTIC_GENERATE',
+    modelArn: model?.invocationArn,
+  });
+  if (!response) return { kind: 'chunks', chunks, steps };
+  const modelName = model?.model.modelName ?? 'Bedrock-managed model';
+  return { kind: 'response', modelName, response, steps };
 }
 
 /** Asks a Knowledge Base. It changes nothing, so no query is refreshed. */
 export function useAskKnowledgeBase(knowledgeBaseId: string) {
   return useMutation<Exchange['answer'], ApiError, Question>({
-    mutationFn: async ({ query, settings, response }) => {
-      if (!response) {
-        return {
-          kind: 'chunks',
-          chunks: await retrieveChunks(knowledgeBaseId, { query, settings }),
-        };
+    mutationFn: async (question) => {
+      const { query, settings } = question;
+      if (question.api === 'RETRIEVE') {
+        const chunks = await retrieveChunks(knowledgeBaseId, { query, settings });
+        return { kind: 'chunks', chunks };
       }
-      const { model, ...options } = response;
-      const input = { query, settings, modelArn: model.invocationArn, ...options };
+      if (question.api !== 'GENERATE') return askAgent(knowledgeBaseId, question);
+      const { model, sessionId, generation, orchestration } = question;
       return {
         kind: 'response',
         modelName: model.model.modelName,
-        response: await generateResponse(knowledgeBaseId, input),
+        response: await generateResponse(knowledgeBaseId, {
+          query,
+          settings,
+          modelArn: model.invocationArn,
+          sessionId,
+          generation,
+          orchestration,
+        }),
       };
     },
   });

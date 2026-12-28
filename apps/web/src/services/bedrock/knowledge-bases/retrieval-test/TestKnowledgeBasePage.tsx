@@ -15,10 +15,12 @@ import { useKnowledgeBase } from '../knowledge-bases-queries';
 import type { KnowledgeBase } from '../knowledge-bases-types';
 import { ConfigurationsPane } from './ConfigurationsPane';
 import {
+  canAsk,
   DEFAULT_TEST_CONFIGURATIONS,
   hasConfigurationErrors,
   type TestConfigurations,
   toQuestion,
+  usedKnowledgeBases,
   validateTestConfigurations,
 } from './test-configurations';
 import { TestPane } from './TestPane';
@@ -27,7 +29,7 @@ import { useSections } from './use-sections';
 
 /** Both panes need this width. In a narrower window the arrows switch between them. */
 const MIN_WIDTH_PX = 640;
-const NO_ERRORS = { retrieval: {}, generation: {}, orchestration: {} };
+const NO_ERRORS = { retrieval: {}, added: {}, generation: {}, orchestration: {} };
 
 function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
   const navigate = useNavigate();
@@ -35,7 +37,10 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
   const [question, setQuestion] = useState('');
   const [isRefused, setIsRefused] = useState(false);
   const chat = useKnowledgeBaseChat(knowledgeBase.id);
-  const sections = useSections();
+  const sections = useSections([
+    knowledgeBase.id,
+    ...usedKnowledgeBases(configurations).map(({ id }) => id),
+  ]);
   const panes = usePanes(MIN_WIDTH_PX, 'panel-only');
   const hasErrors = hasConfigurationErrors(configurations);
 
@@ -57,7 +62,7 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
       sections.openAll();
       return;
     }
-    chat.ask(toQuestion(question.trim(), configurations, chat.sessionId), () => setQuestion(''));
+    chat.ask(toQuestion(question.trim(), configurations, chat.exchanges), () => setQuestion(''));
   }
 
   return (
@@ -112,7 +117,7 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
               }
               chat={chat}
               isManaged={knowledgeBase.type === 'MANAGED'}
-              isReady={configurations.api === 'RETRIEVE' || configurations.model !== null}
+              isReady={canAsk(configurations)}
               question={question}
               onQuestionChange={setQuestion}
               refusal={

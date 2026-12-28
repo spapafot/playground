@@ -1,5 +1,6 @@
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import type { AgenticAnswerDto } from './agentic-retrieval-service.js';
 import type {
   DataSourceDto,
   DataSourceWithSyncDto,
@@ -247,6 +248,62 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
       expect(stopFinished.status).toBe(400);
       expect(deleteResponse.status).toBe(204);
       expect(goneDataSource.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should search two knowledge bases with an agent and cite the passages of its response',
+    async () => {
+      // Arrange
+      const names = [uniqueName(NAME_PREFIX), uniqueName(NAME_PREFIX)];
+      const knowledgeBases = await Promise.all(
+        names.map(async (name) => {
+          await createBucket(name);
+          const roleArn = await createRole(`${name}-role`);
+          const { id } = await createKnowledgeBase({ name, roleArn });
+          await poll(
+            () => readKnowledgeBase(id),
+            ({ status }) => status === 'ACTIVE',
+          );
+          const dataSourcesPath = `/api/bedrock/knowledge-bases/${id}/data-sources`;
+          const source = { type: 'S3', name: `${name}-source`, s3Uri: `s3://${name}/docs/` };
+          const created = await sendJson(dataSourcesPath, 'POST', source);
+          const { dataSource } = (await created.json()) as { dataSource: DataSourceDto };
+          const jobsPath = `${dataSourcesPath}/${dataSource.id}/ingestion-jobs`;
+          await sendJson(jobsPath, 'POST', {});
+          await poll(
+            () => readJson<{ ingestionJobs: IngestionJobDto[] }>(jobsPath),
+            ({ ingestionJobs }) =>
+              ingestionJobs.every(({ status }) => FINISHED_SYNC_STATUSES.has(status)),
+          );
+          return { id, settings: { numberOfResults: 1 } };
+        }),
+      );
+      const question = { messages: [{ role: 'user', text: 'leave' }], knowledgeBases };
+      const path = '/api/bedrock/knowledge-bases/agentic-retrieve';
+
+      // Act
+      const generated = await sendJson(path, 'POST', { ...question, generatesResponse: true });
+      const { answer } = (await generated.json()) as { answer: AgenticAnswerDto };
+      const retrieved = await sendJson(path, 'POST', { ...question, generatesResponse: false });
+      const { answer: chunksOnly } = (await retrieved.json()) as { answer: AgenticAnswerDto };
+
+      // Assert
+      expect(generated.status).toBe(200);
+      expect(answer.steps.map(({ step }) => step)).toEqual(['Planning', 'Retrieval']);
+      expect(answer.chunks.map(({ knowledgeBaseId }) => knowledgeBaseId).sort()).toEqual(
+        knowledgeBases.map(({ id }) => id).sort(),
+      );
+      expect(answer.chunks.map(({ source }) => source).sort()).toEqual(
+        names.map((name) => `s3://${name}/docs/leave.txt`).sort(),
+      );
+      expect(answer.response?.citations.map(({ text }) => text)).toEqual([
+        'Text of docs/leave.txt.',
+        'Text of docs/leave.txt.',
+      ]);
+      expect(chunksOnly.chunks).toHaveLength(2);
+      expect(chunksOnly.response).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );

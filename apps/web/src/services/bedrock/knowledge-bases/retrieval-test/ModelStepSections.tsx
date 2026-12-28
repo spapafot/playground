@@ -14,7 +14,7 @@ import {
   type ModelStepDraft,
   type ModelStepErrors,
 } from './test-configurations';
-import type { SectionId, Sections } from './use-sections';
+import type { Sections } from './use-sections';
 
 const MAX_STOP_SEQUENCES = 4;
 /** Where the slider ends; the field takes more. */
@@ -30,8 +30,8 @@ interface ModelStepSectionsProps {
   parametersDescription: string;
   /** What a prompt of your own has to contain. */
   promptConstraint: string;
-  promptSection: SectionId;
-  parametersSection: SectionId;
+  promptSection: string;
+  parametersSection: string;
   sections: Sections;
   value: ModelStepDraft;
   errors: ModelStepErrors;

@@ -1,49 +1,58 @@
 import { useState } from 'react';
 
-export const SECTION_IDS = [
+const COMMON_SECTIONS = [
   'api',
-  'knowledge-base',
-  'source-chunks',
-  'search-type',
-  'metadata-filters',
-  'generation-prompt',
-  'generation-parameters',
-  'orchestration-prompt',
-  'orchestration-parameters',
-] as const;
-
-export type SectionId = (typeof SECTION_IDS)[number];
-
-/** The console opens the page with the sections of one Knowledge Base closed. */
-const OPEN_AT_FIRST: readonly SectionId[] = [
-  'api',
-  'knowledge-base',
   'generation-prompt',
   'generation-parameters',
   'orchestration-prompt',
   'orchestration-parameters',
 ];
+const KNOWLEDGE_BASE_SECTIONS = [
+  'knowledge-base',
+  'source-chunks',
+  'search-type',
+  'metadata-filters',
+] as const;
+
+type KnowledgeBaseSectionName = (typeof KNOWLEDGE_BASE_SECTIONS)[number];
+
+export function knowledgeBaseSection(id: string, name: KnowledgeBaseSectionName): string {
+  return `${id}/${name}`;
+}
 
 export interface Sections {
-  isOpen: (id: SectionId) => boolean;
+  isOpen: (section: string) => boolean;
   isAnyOpen: boolean;
-  setOpen: (id: SectionId, isOpen: boolean) => void;
+  setOpen: (section: string, isOpen: boolean) => void;
   openAll: () => void;
   closeAll: () => void;
 }
 
-/** Which sections of the Configurations are open. */
-export function useSections(): Sections {
-  const [openIds, setOpenIds] = useState<readonly SectionId[]>(OPEN_AT_FIRST);
+/**
+ * Which sections of the Configurations are open. The console opens the page with the sections
+ * inside a Knowledge Base closed.
+ */
+export function useSections(knowledgeBaseIds: readonly string[]): Sections {
+  const [openSections, setOpenSections] = useState<readonly string[]>([
+    ...COMMON_SECTIONS,
+    ...knowledgeBaseIds.map((id) => knowledgeBaseSection(id, 'knowledge-base')),
+  ]);
+  const allSections = [
+    ...COMMON_SECTIONS,
+    ...knowledgeBaseIds.flatMap((id) =>
+      KNOWLEDGE_BASE_SECTIONS.map((name) => knowledgeBaseSection(id, name)),
+    ),
+  ];
   return {
-    isOpen: (id) => openIds.includes(id),
-    isAnyOpen: openIds.length > 0,
-    setOpen: (id, isOpen) =>
-      setOpenIds((current) => {
-        const others = current.filter((openId) => openId !== id);
-        return isOpen ? [...others, id] : others;
+    isOpen: (section) => openSections.includes(section),
+    // The sections of a Knowledge Base that was removed don't count
+    isAnyOpen: openSections.some((section) => allSections.includes(section)),
+    setOpen: (section, isOpen) =>
+      setOpenSections((current) => {
+        const others = current.filter((openSection) => openSection !== section);
+        return isOpen ? [...others, section] : others;
       }),
-    openAll: () => setOpenIds(SECTION_IDS),
-    closeAll: () => setOpenIds([]),
+    openAll: () => setOpenSections(allSections),
+    closeAll: () => setOpenSections([]),
   };
 }

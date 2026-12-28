@@ -450,6 +450,34 @@ async function testKnowledgeBase(page) {
   await page.getByRole('heading', { level: 1, name: vectorKnowledgeBaseName }).waitFor();
 }
 
+async function testWithAgent(page) {
+  log('Test the managed Knowledge Base with an agent');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/knowledge-bases/${knowledgeBaseId}/test`,
+    page.getByRole('heading', { level: 1, name: testTitle(knowledgeBaseName) }),
+  );
+  const input = page.getByRole('textbox', { name: 'Write a prompt' });
+  await page.getByRole('radio', { name: /^Agentic retrieval with answer generation/ }).check();
+  await input.fill('Text about leave');
+  await input.press('Enter');
+  await page.getByText('No language model runs in this emulator.').waitFor();
+  await page.getByRole('button', { name: '[1]' }).waitFor();
+  await page.getByRole('button', { name: 'Show source details' }).click();
+  await page.getByRole('button', { name: 'Agent steps' }).click();
+  await page.getByText('Query: Text about leave').first().waitFor();
+  await screenshot(page, 'test-agentic-response');
+  await page.getByRole('button', { name: 'Close details' }).click();
+
+  await page.getByRole('radio', { name: /^Agentic retrieval only/ }).check();
+  await page.getByRole('button', { name: 'Add Managed KB' }).click();
+  await page.getByRole('dialog', { name: 'Add Managed KB' }).waitFor();
+  await screenshot(page, 'test-add-managed-kb');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: knowledgeBaseName }).waitFor();
+}
+
 async function editDataSource(page) {
   log('Edit data source');
   const name = `${vectorKnowledgeBaseName}-data-source`;
@@ -663,6 +691,7 @@ async function run() {
     await listPage(page);
     await createKnowledgeBase(page);
     await syncDataSource(page);
+    await testWithAgent(page);
     await addAndDeleteDataSource(page);
     await editKnowledgeBase(page);
     await editTags(page);

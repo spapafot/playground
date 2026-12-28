@@ -10,11 +10,15 @@ import {
 } from '../../components/retrieval-draft';
 import type { Question } from '../knowledge-bases-queries';
 import type { ModelStep } from '../knowledge-bases-types';
+import { conversationMessages, type Exchange, lastSessionId } from './exchange';
 
 export const MAX_PROMPT_LENGTH = 4000;
 const MAX_TOKENS = 65_536;
 
-export type TestApi = 'RETRIEVE' | 'GENERATE';
+/** The console tests up to 5 together. */
+export const MAX_KNOWLEDGE_BASES = 5;
+
+export type TestApi = Question['api'];
 
 /** The prompt and the inference parameters of one model call, as typed. */
 export interface ModelStepDraft {
@@ -33,18 +37,31 @@ export interface ModelStepErrors {
   topP?: string;
 }
 
-export interface TestConfigurations {
-  api: TestApi;
-  model: ModelSelection | null;
+/** How one Knowledge Base is searched. */
+export interface SearchDraft {
   retrieval: RetrievalDraft;
   /** Off, the filter keeps its text but is not used. */
   usesManualFilters: boolean;
+}
+
+export interface AddedKnowledgeBase extends SearchDraft {
+  id: string;
+  name: string;
+}
+
+export interface TestConfigurations extends SearchDraft {
+  api: TestApi;
+  model: ModelSelection | null;
+  /** Used by agentic retrieval only, the one API that searches several Knowledge Bases. */
+  added: AddedKnowledgeBase[];
   generation: ModelStepDraft;
   orchestration: ModelStepDraft;
 }
 
 export interface TestConfigurationErrors {
   retrieval: RetrievalErrors;
+  /** By the ID of the Knowledge Base. */
+  added: Record<string, RetrievalErrors>;
   generation: ModelStepErrors;
   orchestration: ModelStepErrors;
 }
@@ -59,16 +76,30 @@ export const DEFAULT_INFERENCE = {
 
 const DEFAULT_MODEL_STEP: ModelStepDraft = { promptTemplate: null, ...DEFAULT_INFERENCE };
 
-export const DEFAULT_TEST_CONFIGURATIONS: TestConfigurations = {
-  api: 'GENERATE',
-  model: null,
+export const DEFAULT_SEARCH: SearchDraft = {
   retrieval: { ...DEFAULT_RETRIEVAL_DRAFT, numberOfResults: '5' },
   usesManualFilters: false,
+};
+
+export const DEFAULT_TEST_CONFIGURATIONS: TestConfigurations = {
+  ...DEFAULT_SEARCH,
+  api: 'GENERATE',
+  model: null,
+  added: [],
   generation: DEFAULT_MODEL_STEP,
   orchestration: DEFAULT_MODEL_STEP,
 };
 
-function usedRetrieval({ retrieval, usesManualFilters }: TestConfigurations): RetrievalDraft {
+export function isAgentic(api: TestApi): boolean {
+  return api === 'AGENTIC_GENERATE' || api === 'AGENTIC_RETRIEVE';
+}
+
+/** The Knowledge Bases that the chosen API searches next to the one of the page. */
+export function usedKnowledgeBases({ api, added }: TestConfigurations): AddedKnowledgeBase[] {
+  return api === 'AGENTIC_RETRIEVE' ? added : [];
+}
+
+function usedRetrieval({ retrieval, usesManualFilters }: SearchDraft): RetrievalDraft {
   if (usesManualFilters) return retrieval;
   return { ...retrieval, filterKey: '', filterOperator: null, filterValue: '' };
 }
@@ -108,6 +139,12 @@ export function validateTestConfigurations(
   const generates = configurations.api === 'GENERATE';
   return {
     retrieval: validateRetrievalDraft(usedRetrieval(configurations)),
+    added: Object.fromEntries(
+      usedKnowledgeBases(configurations).map((knowledgeBase) => [
+        knowledgeBase.id,
+        validateRetrievalDraft(usedRetrieval(knowledgeBase)),
+      ]),
+    ),
     generation: generates ? validateModelStep(configurations.generation) : {},
     orchestration: generates ? validateModelStep(configurations.orchestration) : {},
   };
@@ -127,41 +164,65 @@ function toModelStep(draft: ModelStepDraft): ModelStep {
   };
 }
 
-export function toSettings(configurations: TestConfigurations): RetrievalSettings {
-  return toRetrievalSettings(usedRetrieval(configurations));
+function toSettings(search: SearchDraft): RetrievalSettings {
+  return toRetrievalSettings(usedRetrieval(search));
 }
 
-/** Call it only on configurations without errors. */
+/** Whether everything is chosen that the API needs. Agentic retrieval has a model of its own. */
+export function canAsk({ api, model }: TestConfigurations): boolean {
+  return api !== 'GENERATE' || model !== null;
+}
+
+/** Call it only on configurations without errors that can be asked. */
 export function toQuestion(
   query: string,
   configurations: TestConfigurations,
-  sessionId: string | undefined,
+  exchanges: readonly Exchange[],
 ): Question {
   const { api, model, generation, orchestration } = configurations;
-  const settings = toSettings(configurations);
-  if (api === 'RETRIEVE' || !model) return { query, settings, response: null };
-  return {
-    query,
-    settings,
-    response: {
+  const search = { query, settings: toSettings(configurations) };
+  if (api === 'AGENTIC_GENERATE' || api === 'AGENTIC_RETRIEVE') {
+    return {
+      ...search,
+      api,
       model,
-      sessionId,
-      generation: toModelStep(generation),
-      orchestration: toModelStep(orchestration),
-    },
+      history: conversationMessages(exchanges),
+      added: usedKnowledgeBases(configurations).map((knowledgeBase) => ({
+        id: knowledgeBase.id,
+        name: knowledgeBase.name,
+        settings: toSettings(knowledgeBase),
+      })),
+    };
+  }
+  if (api === 'RETRIEVE' || !model) return { ...search, api: 'RETRIEVE' };
+  return {
+    ...search,
+    api,
+    model,
+    sessionId: lastSessionId(exchanges),
+    generation: toModelStep(generation),
+    orchestration: toModelStep(orchestration),
   };
 }
 
 /** What "Copy configurations" puts on the clipboard. */
 export function configurationsText(configurations: TestConfigurations): string {
-  const { settings, response } = toQuestion('', configurations, undefined);
+  const { api, model, generation, orchestration } = configurations;
+  const added = usedKnowledgeBases(configurations);
   return JSON.stringify(
     {
-      settings,
-      ...(response && {
-        modelArn: response.model.invocationArn,
-        generation: response.generation,
-        orchestration: response.orchestration,
+      api,
+      settings: toSettings(configurations),
+      ...(added.length > 0 && {
+        addedKnowledgeBases: added.map((knowledgeBase) => ({
+          id: knowledgeBase.id,
+          settings: toSettings(knowledgeBase),
+        })),
+      }),
+      ...(api !== 'RETRIEVE' && { modelArn: model?.invocationArn }),
+      ...(api === 'GENERATE' && {
+        generation: toModelStep(generation),
+        orchestration: toModelStep(orchestration),
       }),
     },
     null,

@@ -1,18 +1,37 @@
 import { EMPTY_VALUE } from '../../../../config';
 import type { RetrievalSettings } from '../../bedrock-types';
-import type { GeneratedResponse, RetrievedChunk } from '../knowledge-bases-types';
+import type {
+  AgenticMessage,
+  AgenticStep,
+  GeneratedResponse,
+  RetrievedChunk,
+} from '../knowledge-bases-types';
 
 const S3_OBJECT_URI = /^s3:\/\/([^/]+)\/(.+)$/;
 const SCORE_DIGITS = 4;
+
+/** A Knowledge Base that was searched together with the one of the page. */
+export interface AddedSearch {
+  id: string;
+  name: string;
+  settings: RetrievalSettings;
+}
 
 /** One question with its answer, and the settings it was asked with. */
 export interface Exchange {
   id: number;
   question: string;
   settings: RetrievalSettings;
+  added?: AddedSearch[];
+  /** `steps` only for agentic retrieval. */
   answer:
-    | { kind: 'chunks'; chunks: RetrievedChunk[] }
-    | { kind: 'response'; modelName: string; response: GeneratedResponse };
+    | { kind: 'chunks'; chunks: RetrievedChunk[]; steps?: AgenticStep[] }
+    | {
+        kind: 'response';
+        modelName: string;
+        response: GeneratedResponse;
+        steps?: AgenticStep[];
+      };
 }
 
 /** A piece of a generated response with the numbers of the sources that it rests on. */
@@ -52,6 +71,18 @@ export function sourcesOf({ answer }: Exchange): RetrievedChunk[] {
 export function lastSessionId(exchanges: readonly Exchange[]): string | undefined {
   const answer = exchanges.at(-1)?.answer;
   return answer?.kind === 'response' ? answer.response.sessionId || undefined : undefined;
+}
+
+/** The generated answers with their questions, for a model that keeps no session. */
+export function conversationMessages(exchanges: readonly Exchange[]): AgenticMessage[] {
+  return exchanges.flatMap(({ question, answer }): AgenticMessage[] =>
+    answer.kind === 'response'
+      ? [
+          { role: 'user', text: question },
+          { role: 'assistant', text: answer.response.text },
+        ]
+      : [],
+  );
 }
 
 function answerText({ answer }: Exchange): string {

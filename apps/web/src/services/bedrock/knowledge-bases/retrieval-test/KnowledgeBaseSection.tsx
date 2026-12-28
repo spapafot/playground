@@ -1,4 +1,5 @@
 import Alert from '@cloudscape-design/components/alert';
+import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
@@ -9,17 +10,22 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { InfoLink } from '../../../../components/InfoLink';
 import type { RetrievalErrors } from '../../components/retrieval-draft';
 import { MetadataFilterFields, SearchTypeFields } from '../../components/RetrievalFields';
-import { formatEmbeddingModel } from '../knowledge-bases-format';
-import type { KnowledgeBase } from '../knowledge-bases-types';
-import type { TestConfigurations } from './test-configurations';
-import type { Sections } from './use-sections';
+import type { SearchDraft } from './test-configurations';
+import { knowledgeBaseSection, type Sections } from './use-sections';
 
 interface KnowledgeBaseSectionProps {
-  knowledgeBase: KnowledgeBase;
+  id: string;
+  name: string;
+  /** What makes the embeddings. */
+  description: string;
+  isManaged: boolean;
+  isS3VectorStore: boolean;
   sections: Sections;
-  value: TestConfigurations;
-  errors: RetrievalErrors;
-  onChange: (changes: Partial<TestConfigurations>) => void;
+  value: SearchDraft;
+  errors?: RetrievalErrors;
+  onChange: (changes: Partial<SearchDraft>) => void;
+  /** Only for a Knowledge Base that was added to the one of the page. */
+  onRemove?: () => void;
 }
 
 /** S3 Vectors has no text search, so there is nothing to choose. */
@@ -44,17 +50,29 @@ function SemanticSearchOnly() {
 
 /** How the Knowledge Base is searched: source chunks, search type and metadata filters. */
 export function KnowledgeBaseSection({
-  knowledgeBase,
+  id,
+  name,
+  description,
+  isManaged,
+  isS3VectorStore,
   sections,
   value,
-  errors,
+  errors = {},
   onChange,
+  onRemove,
 }: KnowledgeBaseSectionProps) {
   const { retrieval, usesManualFilters } = value;
-  const isManaged = knowledgeBase.type === 'MANAGED';
-  const isS3VectorStore = knowledgeBase.vectorStore?.type === 'S3_VECTORS';
 
-  function changeRetrieval(changes: Partial<TestConfigurations['retrieval']>): void {
+  function sectionProps(section: Parameters<typeof knowledgeBaseSection>[1]) {
+    const key = knowledgeBaseSection(id, section);
+    return {
+      expanded: sections.isOpen(key),
+      onChange: ({ detail }: { detail: { expanded: boolean } }) =>
+        sections.setOpen(key, detail.expanded),
+    };
+  }
+
+  function changeRetrieval(changes: Partial<SearchDraft['retrieval']>): void {
     onChange({ retrieval: { ...retrieval, ...changes } });
   }
 
@@ -62,21 +80,22 @@ export function KnowledgeBaseSection({
     <ExpandableSection
       variant="container"
       headingTagOverride="h4"
-      headerText={knowledgeBase.name}
-      headerDescription={
-        knowledgeBase.embeddingModelArn
-          ? 'Bedrock embeddings model'
-          : formatEmbeddingModel(knowledgeBase)
+      headerText={name}
+      headerDescription={description}
+      headerActions={
+        onRemove && (
+          <Button ariaLabel={`Remove ${name}`} onClick={onRemove}>
+            Remove
+          </Button>
+        )
       }
-      expanded={sections.isOpen('knowledge-base')}
-      onChange={({ detail }) => sections.setOpen('knowledge-base', detail.expanded)}
+      {...sectionProps('knowledge-base')}
     >
       <SpaceBetween size="m">
         <ExpandableSection
           headerText="Source chunks"
           headerDescription="When you query a Knowledge Base, up to five results will be retrieved in the response by default. Each result corresponds to a source chunk. You can edit the maximum number of retrieved results to return from the vector store."
-          expanded={sections.isOpen('source-chunks')}
-          onChange={({ detail }) => sections.setOpen('source-chunks', detail.expanded)}
+          {...sectionProps('source-chunks')}
         >
           <FormField
             constraintText="Enter a number between 1 and 100"
@@ -94,8 +113,7 @@ export function KnowledgeBaseSection({
           <ExpandableSection
             headerText="Search Type"
             headerDescription="The search type defines how data sources in the Knowledge Base are queried on the vector store."
-            expanded={sections.isOpen('search-type')}
-            onChange={({ detail }) => sections.setOpen('search-type', detail.expanded)}
+            {...sectionProps('search-type')}
           >
             {isS3VectorStore ? (
               <SemanticSearchOnly />
@@ -107,8 +125,7 @@ export function KnowledgeBaseSection({
         <ExpandableSection
           headerText="Metadata filters"
           headerSecondaryContent={<InfoLink topic="Metadata filters" />}
-          expanded={sections.isOpen('metadata-filters')}
-          onChange={({ detail }) => sections.setOpen('metadata-filters', detail.expanded)}
+          {...sectionProps('metadata-filters')}
         >
           <SpaceBetween size="s">
             <Checkbox

@@ -11,18 +11,55 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { Pane } from '../../../../components/PaneLayout';
 import { hasTextOutput } from '../../catalog/catalog-format';
 import { ModelSelectField } from '../../components/ModelSelectField';
+import { formatEmbeddingModel } from '../knowledge-bases-format';
 import type { KnowledgeBase } from '../knowledge-bases-types';
+import { AddManagedKnowledgeBase } from './AddManagedKnowledgeBase';
 import { KnowledgeBaseSection } from './KnowledgeBaseSection';
 import { ModelStepSections } from './ModelStepSections';
 import {
+  type AddedKnowledgeBase,
   configurationsText,
+  isAgentic,
   type TestApi,
   type TestConfigurationErrors,
   type TestConfigurations,
+  usedKnowledgeBases,
 } from './test-configurations';
-import type { Sections } from './use-sections';
+import { knowledgeBaseSection, type Sections } from './use-sections';
 
-const API_OPTIONS: Array<{ value: TestApi; label: string; description: string }> = [
+interface ApiOption {
+  value: TestApi;
+  label: ReactNode;
+  description: string;
+  /** Why a Knowledge Base with its own vector store can't use it. */
+  unsupportedText?: string;
+}
+
+/** The descriptions of the first two are built without a capture. */
+const API_OPTIONS: ApiOption[] = [
+  {
+    value: 'AGENTIC_GENERATE',
+    label: (
+      <>
+        Agentic retrieval with answer generation - <i>new</i>
+      </>
+    ),
+    description:
+      'A model plans the search, retrieves relevant content and generates a response from it.',
+    unsupportedText:
+      'Not supported for this KB type. Agentic retrieval with answer generation is only available for Managed Knowledge Bases.',
+  },
+  {
+    value: 'AGENTIC_RETRIEVE',
+    label: (
+      <>
+        Agentic retrieval only - <i>new</i>
+      </>
+    ),
+    description: 'A model plans the search and retrieves relevant content from one or more KBs.',
+    unsupportedText:
+      'Not supported for this KB type. Agentic retrieval is only available for Managed Knowledge Bases.',
+  },
   {
     value: 'RETRIEVE',
     label: 'Standard retrieval only',
@@ -58,6 +95,21 @@ export function ConfigurationsPane({
   onReset,
 }: ConfigurationsPaneProps) {
   const generates = value.api === 'GENERATE';
+  const isManaged = knowledgeBase.type === 'MANAGED';
+  const added = usedKnowledgeBases(value);
+
+  function addKnowledgeBases(knowledgeBases: AddedKnowledgeBase[]): void {
+    onChange({ added: [...value.added, ...knowledgeBases] });
+    knowledgeBases.forEach(({ id }) =>
+      sections.setOpen(knowledgeBaseSection(id, 'knowledge-base'), true),
+    );
+  }
+
+  function changeAdded(id: string, changes: Partial<AddedKnowledgeBase>): void {
+    onChange({
+      added: value.added.map((other) => (other.id === id ? { ...other, ...changes } : other)),
+    });
+  }
   return (
     <Pane
       title="Configurations"
@@ -100,13 +152,28 @@ export function ConfigurationsPane({
               <RadioGroup
                 ariaLabel="Retrieval and response generation"
                 value={value.api}
-                items={API_OPTIONS}
+                items={API_OPTIONS.map(({ unsupportedText, ...option }) =>
+                  unsupportedText && !isManaged
+                    ? { ...option, description: unsupportedText, disabled: true }
+                    : option,
+                )}
                 onChange={({ detail }) => onChange({ api: detail.value as TestApi })}
               />
-              {generates && (
+              {value.api !== 'RETRIEVE' && (
                 <FormField
-                  label="Model"
+                  label={
+                    isAgentic(value.api) ? (
+                      <>
+                        Model - <i>optional</i>
+                      </>
+                    ) : (
+                      'Model'
+                    )
+                  }
                   description="Choose a model for query planning and response generation."
+                  constraintText={
+                    isAgentic(value.api) && 'Without a model, Bedrock uses one that it manages.'
+                  }
                 >
                   <ModelSelectField
                     value={value.model}
@@ -122,15 +189,43 @@ export function ConfigurationsPane({
           <Box variant="h3">
             KBs{' '}
             <Box variant="span" color="text-body-secondary" fontWeight="normal">
-              (1)
+              ({1 + added.length})
             </Box>
           </Box>
           <KnowledgeBaseSection
-            knowledgeBase={knowledgeBase}
+            id={knowledgeBase.id}
+            name={knowledgeBase.name}
+            description={
+              knowledgeBase.embeddingModelArn
+                ? 'Bedrock embeddings model'
+                : formatEmbeddingModel(knowledgeBase)
+            }
+            isManaged={isManaged}
+            isS3VectorStore={knowledgeBase.vectorStore?.type === 'S3_VECTORS'}
             sections={sections}
             value={value}
             errors={errors.retrieval}
             onChange={onChange}
+          />
+          {added.map((other) => (
+            <KnowledgeBaseSection
+              key={other.id}
+              id={other.id}
+              name={other.name}
+              description="Managed"
+              isManaged
+              isS3VectorStore={false}
+              sections={sections}
+              value={other}
+              errors={errors.added[other.id]}
+              onChange={(changes) => changeAdded(other.id, changes)}
+              onRemove={() => onChange({ added: value.added.filter(({ id }) => id !== other.id) })}
+            />
+          ))}
+          <AddManagedKnowledgeBase
+            usedIds={[knowledgeBase.id, ...value.added.map(({ id }) => id)]}
+            isAvailable={value.api === 'AGENTIC_RETRIEVE'}
+            onAdd={addKnowledgeBases}
           />
         </SpaceBetween>
         {generates && (
