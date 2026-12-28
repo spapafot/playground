@@ -29,7 +29,10 @@ interface AddAnnotationModalProps {
   onDismiss: () => void;
 }
 
-/** "Add annotation", built without a capture. Mount it only while it is open. */
+/**
+ * "Add annotation" is Playground's own dialog: AWS makes an annotation of every change to a rule.
+ * Mount it only while it is open.
+ */
 export function AddAnnotationModal({
   policyId,
   workflowId,
@@ -66,7 +69,7 @@ export function AddAnnotationModal({
   return (
     <FormModal
       header="Add annotation"
-      saveLabel="Add annotation"
+      saveLabel="Save annotation"
       saving={addAnnotation.isPending}
       error={dialogFailure(addAnnotation.error, 'Failed to add the annotation')}
       onSave={save}
@@ -112,18 +115,23 @@ export function AddAnnotationModal({
           </FormField>
         )}
         <FormField
-          label={type === ADD_RULE ? 'Rule' : 'Feedback'}
-          constraintText="Up to 1,024 characters."
+          label={type === ADD_RULE ? 'Describe rule' : 'Describe corrections to rule'}
+          description={
+            type === ADD_RULE
+              ? 'Describe rule logic in natural language'
+              : 'Describe how to update the rule. You can provide a suggested rewrite of the rule or provide instructions to improve or correct the rule.'
+          }
+          constraintText={
+            type === ADD_RULE
+              ? 'The description can have up to 1024 characters.'
+              : 'The feedback can have up to 1024 characters.'
+          }
           errorText={hasSubmitted ? error : undefined}
         >
           <Textarea
             value={text}
             rows={4}
-            placeholder={
-              type === ADD_RULE
-                ? 'If an employee is full-time and has more than 12 months of tenure, then they are eligible for parental leave.'
-                : 'Employees need at least 12 months of tenure for parental leave.'
-            }
+            placeholder={type === ADD_RULE ? 'Rule description' : 'Rule update feedback'}
             onChange={({ detail }) => setText(detail.value)}
           />
         </FormField>

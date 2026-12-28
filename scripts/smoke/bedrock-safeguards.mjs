@@ -352,7 +352,8 @@ async function openTab(page, name) {
 /** Opens a menu of the policy's header; the resize handle of a column can have the same name. */
 async function chooseFromMenu(page, menu, item) {
   await page.getByRole('button', { name: menu, exact: true }).first().click();
-  await page.getByRole('menuitem', { name: item, exact: true }).click();
+  // The items of "Actions" have a second line, which is a part of their name
+  await page.getByRole('menuitem', { name: new RegExp(`^${item}`) }).click();
 }
 
 async function createPolicy(page) {
@@ -398,9 +399,9 @@ async function createPolicy(page) {
 async function policyVersionAndDelete(page) {
   log('Create policy version');
   await page.getByRole('button', { name: 'Save as new version', exact: true }).click();
-  await expectFlash(page, `Version 1 of ${policyName} created.`);
+  await expectFlash(page, 'Version created successfully.');
   await openTab(page, 'Saved Versions');
-  await page.getByRole('rowheader', { name: 'Version 1' }).waitFor();
+  await page.getByRole('rowheader', { name: '1', exact: true }).waitFor();
   await screenshot(page, 'policy-versions');
 
   log('Delete is refused while a guardrail uses the version');
@@ -416,8 +417,9 @@ async function policyVersionAndDelete(page) {
   );
   helperGuardrailId = guardrail.id;
   expectedApiErrors.push(['DELETE', `/automated-reasoning-policies/${policyId}`, 409]);
-  await chooseFromMenu(page, 'Actions', 'Delete policy');
-  const dialog = page.getByRole('dialog', { name: 'Delete policy?' });
+  await openTab(page, 'Details');
+  await page.getByRole('button', { name: 'Delete policy', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete the entire policy' });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, 'Failed to delete policy');
@@ -439,7 +441,7 @@ async function policyVersionAndDelete(page) {
   await page.getByPlaceholder('Find policies').fill(policyName);
   await page.getByRole('radio', { name: `Select ${policyName}` }).check();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  const listDialog = page.getByRole('dialog', { name: 'Delete policy?' });
+  const listDialog = page.getByRole('dialog', { name: 'Delete the entire policy' });
   await listDialog.getByRole('textbox').fill('delete');
   await listDialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expectFlash(page, `Policy ${policyName} deleted.`);
@@ -482,12 +484,12 @@ async function definitionItems(page) {
   log('Add a custom type, a variable and a rule');
   const newerThanBuild = page.getByText('The definition is newer than the last completed build');
   await page.getByRole('button', { name: 'Add custom variable type', exact: true }).click();
-  const typeDialog = page.getByRole('dialog', { name: 'Add custom type' });
+  const typeDialog = page.getByRole('dialog', { name: 'Add custom variable type' });
   await typeDialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Season');
   await typeDialog.getByRole('textbox', { name: 'Values Value', exact: true }).fill('SUMMER');
   await screenshot(page, 'add-custom-type');
-  await typeDialog.getByRole('button', { name: 'Add custom type', exact: true }).click();
-  await expectFlash(page, 'Custom type Season was added.');
+  await typeDialog.getByRole('button', { name: 'Add custom variable type', exact: true }).click();
+  await expectFlash(page, 'Custom variable type Season was added.');
 
   await page.getByRole('button', { name: 'Add variable', exact: true }).click();
   const variableDialog = page.getByRole('dialog', { name: 'Add variable' });
@@ -509,7 +511,7 @@ async function definitionItems(page) {
   expectedApiErrors.length = 0;
   await expression.fill('(=> (= season SUMMER) mayWorkRemotely)');
   await ruleDialog
-    .getByRole('textbox', { name: /^Rule in plain words/ })
+    .getByRole('textbox', { name: /^Describe rule/ })
     .fill('Anyone may work remotely in summer.');
   await screenshot(page, 'add-rule');
   await addRule.click();
@@ -583,18 +585,17 @@ async function policyTests(page) {
   await openTab(page, 'Tests');
   await page.getByText('No tests', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const addDialog = page.getByRole('dialog', { name: 'Add tests' });
+  const addDialog = page.getByRole('dialog', { name: 'Add test' });
   await addDialog.getByRole('textbox', { name: /^Input/ }).fill('Can a contractor work remotely?');
   await addDialog.getByRole('textbox', { name: 'Output', exact: true }).fill('No.');
-  await addDialog.getByRole('button', { name: /^Expected result/ }).click();
-  await page.getByRole('option', { name: 'Valid', exact: true }).click();
+  await addDialog.getByRole('button', { name: /^Expected result Valid/ }).waitFor();
   await screenshot(page, 'add-test');
   await addDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await addDialog.waitFor({ state: 'detached' });
 
   log('Generate scenarios');
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
-  const scenarioDialog = page.getByRole('dialog', { name: 'Generate scenarios' });
+  const scenarioDialog = page.getByRole('dialog', { name: 'Generate test from policy rules' });
   await scenarioDialog
     .getByRole('button', { name: 'Regenerate scenario' })
     .click({ timeout: BUILD_TIMEOUT_MS });
@@ -604,20 +605,28 @@ async function policyTests(page) {
   await scenarioDialog.waitFor({ state: 'detached' });
 
   log('Run, edit and delete a test');
-  await page.getByRole('button', { name: 'Validate all tests' }).click();
   const table = page.getByRole('table', { name: 'Tests' });
+  const chooseTestAction = async (action) => {
+    await page
+      .getByRole('tabpanel', { name: 'Tests' })
+      .getByRole('button', { name: 'Actions', exact: true })
+      .click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+  };
+  await chooseTestAction('Validate all');
   await table.getByText('Failed', { exact: true }).nth(1).waitFor();
   await screenshot(page, 'policy-tests');
-  const [row] = await table.getByRole('button', { name: /^Actions for/ }).all();
-  await row.click();
-  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await table
+    .getByRole('checkbox', { name: /^Select / })
+    .nth(1)
+    .check();
+  await chooseTestAction('Edit');
   const editDialog = page.getByRole('dialog', { name: /^Edit test/ });
   await editDialog.getByRole('button', { name: /^Expected result/ }).click();
   await page.getByRole('option', { name: 'No translation' }).click();
   await editDialog.getByRole('button', { name: 'Save changes' }).click();
   await table.getByText('Passed', { exact: true }).waitFor();
-  await row.click();
-  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await chooseTestAction('Delete');
   const deleteDialog = page.getByRole('dialog', { name: 'Delete test' });
   await deleteDialog.getByRole('textbox').fill('delete');
   await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -645,10 +654,10 @@ async function buildResults(page) {
   await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
   const annotationDialog = page.getByRole('dialog', { name: 'Add annotation' });
   await annotationDialog
-    .getByRole('textbox', { name: 'Rule', exact: true })
+    .getByRole('textbox', { name: 'Describe rule', exact: true })
     .fill('Interns may not work remotely.');
-  await annotationDialog.getByRole('button', { name: 'Add annotation', exact: true }).click();
-  await page.getByRole('table', { name: 'Annotations' }).getByText('Interns may').waitFor();
+  await annotationDialog.getByRole('button', { name: 'Save annotation', exact: true }).click();
+  await page.getByText('Interns may not work remotely.').waitFor();
   await screenshot(page, 'build-results');
 
   await page.getByRole('button', { name: 'Delete', exact: true }).first().click();

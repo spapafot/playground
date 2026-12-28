@@ -1,6 +1,7 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
+import Popover from '@cloudscape-design/components/popover';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import type { TableProps } from '@cloudscape-design/components/table';
@@ -60,13 +61,23 @@ interface DefinitionItemsProps {
   annotations: readonly PolicyAnnotation[];
 }
 
+/** What the console says about an issue; the others have no text there that is known. */
+const ISSUE_EXPLANATIONS: Record<string, string> = {
+  'Unused variable': 'This variable is not referenced by any of the policy rules.',
+};
+
 function Issues({ issues }: { issues: readonly string[] }) {
   if (issues.length === 0) return EMPTY_VALUE;
-  return issues.map((issue) => (
-    <StatusIndicator key={issue} type="warning">
-      {issue}
-    </StatusIndicator>
-  ));
+  return issues.map((issue) => {
+    const status = <StatusIndicator type="warning">{issue}</StatusIndicator>;
+    const explanation = ISSUE_EXPLANATIONS[issue];
+    if (!explanation) return <div key={issue}>{status}</div>;
+    return (
+      <Popover key={issue} dismissButton={false} size="small" content={explanation}>
+        {status}
+      </Popover>
+    );
+  });
 }
 
 // The table knows its sorting column by the function, so it has to be the same on every render
@@ -134,7 +145,7 @@ export function DefinitionItems({
               expandToViewport
               ariaLabel={`Actions for ${name}`}
               items={[
-                { id: 'edit', text: 'Edit' },
+                { id: 'edit', text: 'Update' },
                 {
                   id: 'delete',
                   text: 'Delete',
@@ -163,9 +174,7 @@ export function DefinitionItems({
     {
       id: 'id',
       header: 'ID',
-      cell: (rule) => (
-        <ActionLink onClick={() => editRule(rule)}>{rule.id}</ActionLink>
-      ),
+      cell: (rule) => <ActionLink onClick={() => editRule(rule)}>{rule.id}</ActionLink>,
       sortingField: 'id',
       isRowHeader: true,
       width: 150,

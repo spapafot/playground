@@ -136,7 +136,7 @@ describe('PoliciesListPage', () => {
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the entire policy' });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
@@ -158,7 +158,7 @@ describe('PoliciesListPage', () => {
     renderApp(LIST_PATH);
     await user.click(await screen.findByRole('radio', { name: 'Select lc-policy' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the entire policy' });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
 
     // Act

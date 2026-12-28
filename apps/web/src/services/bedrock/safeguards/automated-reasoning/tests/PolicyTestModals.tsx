@@ -17,6 +17,7 @@ import { errorsOfChanges } from '../../../../../utils/edited-form';
 import { hasErrors } from '../../../components/form-errors';
 import {
   describeTest,
+  NEW_TEST_VALUES,
   type PolicyTestErrors,
   reapplyTestValues,
   testValues,
@@ -39,11 +40,11 @@ interface AddPolicyTestModalProps {
   onDismiss: () => void;
 }
 
-/** "Add tests", built without a capture. Mount it only while it is open. */
+/** "Add test". Mount it only while it is open. */
 export function AddPolicyTestModal({ policyId, onDismiss }: AddPolicyTestModalProps) {
   const { notify } = useNotifications();
   const createTest = useCreatePolicyTest(policyId);
-  const [values, setValues] = useState(() => testValues());
+  const [values, setValues] = useState(NEW_TEST_VALUES);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateTest(values);
@@ -61,7 +62,7 @@ export function AddPolicyTestModal({ policyId, onDismiss }: AddPolicyTestModalPr
 
   return (
     <FormModal
-      header="Add tests"
+      header="Add test"
       saveLabel="Save"
       saving={createTest.isPending}
       error={dialogFailure(createTest.error, 'Failed to create the test')}

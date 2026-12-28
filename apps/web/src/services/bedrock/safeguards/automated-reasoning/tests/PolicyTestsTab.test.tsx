@@ -74,15 +74,32 @@ function mockTestsApi(routes: Parameters<typeof mockApi>[0] = {}) {
     [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow()] } },
     [`GET ${DEFINITION_API}`]: { body: { definition: definition() } },
     [`GET ${BUILDS_API}/${WORKFLOW_ID}/results`]: { body: { results: buildResults() } },
+    [`GET ${BUILDS_API}/${WORKFLOW_ID}/annotations`]: {
+      body: { annotationSet: { hash: 'hash', annotations: [] } },
+    },
     [`GET ${RESULTS_API}`]: testsBody(),
     [`GET ${TEST_API}`]: { body: { test: policyTest() } },
     ...routes,
   });
 }
 
+/** Opens "Actions" of the table; the header of the policy has a menu with the same name. */
+async function openActions(user: UserEvent): Promise<void> {
+  await screen.findByRole('rowheader', { name: 'TEST00000001' });
+  const tab = screen.getByRole('tabpanel', { name: 'Tests' });
+  await user.click(within(tab).getByRole('button', { name: 'Actions' }));
+}
+
 async function chooseAction(user: UserEvent, action: string): Promise<void> {
-  await user.click(await screen.findByRole('button', { name: 'Actions for TEST00000001' }));
+  const checkbox = await screen.findByRole('checkbox', { name: 'Select TEST00000001' });
+  if (!(checkbox as HTMLInputElement).checked) await user.click(checkbox);
+  await openActions(user);
   await user.click(await screen.findByRole('menuitem', { name: action }));
+}
+
+async function validateAll(user: UserEvent): Promise<void> {
+  await openActions(user);
+  await user.click(await screen.findByRole('menuitem', { name: 'Validate all' }));
 }
 
 async function openEdit(user: UserEvent): Promise<HTMLElement> {
@@ -95,25 +112,52 @@ async function openEdit(user: UserEvent): Promise<HTMLElement> {
 describe('PolicyTestsTab', () => {
   it('should show the tests with the results of their last run', async () => {
     // Arrange
+    const user = userEvent.setup();
     mockTestsApi();
 
     // Act
     renderApp(PAGE_PATH);
+    const row = (await screen.findByRole('rowheader', { name: 'TEST00000001' })).closest('tr');
+    const cells = within(row as HTMLElement);
+    await user.click(cells.getByRole('button', { name: /Failed/ }));
 
     // Assert
-    const row = (await screen.findByRole('rowheader', { name: 'TEST00000001' })).closest('tr');
-    expect(row).not.toBeNull();
-    const cells = within(row as HTMLElement);
     expect(cells.getByRole('cell', { name: 'Valid' })).toBeInTheDocument();
-    expect(cells.getByRole('cell', { name: 'No translation' })).toBeInTheDocument();
-    expect(cells.getByText('Failed')).toBeInTheDocument();
+    expect(cells.getByText('Can I work remotely?')).toBeInTheDocument();
+    expect(cells.getByText('Yes, you can.')).toBeInTheDocument();
+    expect(await screen.findByText('The actual result is "No translation".')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: WORKFLOW_ID })).toBeInTheDocument();
     expect(screen.getByText(/The emulator can't translate text into logic/)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'lc-policy' })).toBeInTheDocument();
   });
 
+  it('should sum up the results, and filter the tests by them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const passed = policyTest({ id: 'TEST00000002', expectedResult: 'SATISFIABLE' });
+    mockTestsApi({
+      [`GET ${RESULTS_API}`]: testsBody([
+        { ...policyTest(), result: FAILED_RESULT },
+        { ...passed, result: { ...FAILED_RESULT, runResult: 'PASSED' } },
+      ]),
+    });
+    renderApp(PAGE_PATH);
+    await screen.findByRole('rowheader', { name: 'TEST00000001' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Result.*All$/ }));
+    await user.click(await screen.findByRole('option', { name: 'Passed' }));
+
+    // Assert
+    expect(screen.getByRole('rowheader', { name: 'TEST00000002' })).toBeInTheDocument();
+    expect(screen.queryByRole('rowheader', { name: 'TEST00000001' })).not.toBeInTheDocument();
+    expect(screen.getByText('Total pass rate').parentElement).toHaveTextContent('50%');
+    expect(screen.getByText('Total tests').parentElement).toHaveTextContent('2');
+  });
+
   it('should offer no run without a completed build', async () => {
     // Arrange
+    const user = userEvent.setup();
     mockTestsApi({
       [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [] } },
       [`GET ${TESTS_API}`]: testsBody([{ ...policyTest(), result: null }], null),
@@ -123,8 +167,8 @@ describe('PolicyTestsTab', () => {
     renderApp(PAGE_PATH);
 
     // Assert
-    await screen.findByRole('rowheader', { name: 'TEST00000001' });
-    expect(screen.getByRole('button', { name: 'Validate all tests' })).toHaveAttribute(
+    await openActions(user);
+    expect(await screen.findByRole('menuitem', { name: 'Validate all' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -139,7 +183,7 @@ describe('PolicyTestsTab', () => {
     await screen.findByRole('rowheader', { name: 'TEST00000001' });
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Validate all tests' }));
+    await validateAll(user);
     await screen.findByText('The tests are running.');
     await chooseAction(user, 'Validate');
 
@@ -154,10 +198,10 @@ describe('PolicyTestsTab', () => {
   describe('when builds run or end', () => {
     const NEWER_BUILD = buildWorkflow({ id: NEWER_BUILD_ID, type: 'IMPORT_POLICY' });
     const RUNNING_BUILD = { ...NEWER_BUILD, status: 'BUILDING' };
-    const validateAll = () => screen.getByRole('button', { name: 'Validate all tests' });
 
     it('should say that a build is running, and offer the run once it has ended', async () => {
       // Arrange
+      const user = userEvent.setup();
       let isRunning = true;
       mockTestsApi({
         [`GET ${BUILDS_API}`]: () => ({
@@ -173,7 +217,6 @@ describe('PolicyTestsTab', () => {
       renderApp(PAGE_PATH);
       await screen.findByRole('rowheader', { name: 'TEST00000001' });
       const shownWhileRunning = document.body.textContent;
-      const wasDisabled = validateAll().getAttribute('aria-disabled');
 
       // Act
       isRunning = false;
@@ -183,9 +226,11 @@ describe('PolicyTestsTab', () => {
       expect(link).toBeInTheDocument();
       expect(shownWhileRunning).toContain('A build is running. Run the tests when it has ended.');
       expect(shownWhileRunning).not.toContain('The definition has no completed build');
-      expect(wasDisabled).toBe('true');
-      expect(validateAll()).toBeEnabled();
-      expect(validateAll()).not.toHaveAttribute('aria-disabled', 'true');
+      await openActions(user);
+      expect(await screen.findByRole('menuitem', { name: 'Validate all' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
     });
 
     it('should run on a build that was made elsewhere since the page was opened', async () => {
@@ -203,7 +248,7 @@ describe('PolicyTestsTab', () => {
       builds = [NEWER_BUILD, buildWorkflow()];
 
       // Act
-      await user.click(validateAll());
+      await validateAll(user);
 
       // Assert
       expect(await screen.findByText('The tests are running.')).toBeInTheDocument();
@@ -225,11 +270,13 @@ describe('PolicyTestsTab', () => {
       builds = [RUNNING_BUILD, buildWorkflow()];
 
       // Act
-      await user.click(validateAll());
+      await validateAll(user);
 
       // Assert
       expect(await screen.findByText('Failed to run the tests')).toBeInTheDocument();
-      expect(validateAll()).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        screen.getAllByText(/^A build is running. Run the tests when it has ended./)[0],
+      ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', RUNS_API)).toHaveLength(0);
     });
 
@@ -278,11 +325,12 @@ describe('PolicyTestsTab', () => {
     renderApp(PAGE_PATH);
 
     // Assert
-    expect(await screen.findByText('In progress')).toBeInTheDocument();
-    expect(await screen.findByText('Failed', {}, { timeout: 3000 })).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Tests' });
+    expect(await within(table).findByText('In progress')).toBeInTheDocument();
+    expect(await within(table).findByText('Failed', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
-  describe('Add tests', () => {
+  describe('Add test', () => {
     it('should check the fields, then create the test', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -291,10 +339,9 @@ describe('PolicyTestsTab', () => {
       });
       renderApp(PAGE_PATH);
       await user.click(await screen.findByRole('button', { name: 'Add' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Add tests' });
+      const dialog = await screen.findByRole('dialog', { name: 'Add test' });
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       const missing = await within(dialog).findByText('Enter an output.');
-      const missingResult = within(dialog).getByText('Choose the result that you expect.');
       await user.type(within(dialog).getByRole('textbox', { name: 'Output' }), 'No.');
       await user.click(within(dialog).getByRole('button', { name: /^Expected result/ }));
       await user.click(await screen.findByRole('option', { name: 'No translation' }));
@@ -305,9 +352,8 @@ describe('PolicyTestsTab', () => {
       // Assert
       expect(await screen.findByText('Test TEST00000002 created.')).toBeInTheDocument();
       expect(missing).not.toBeInTheDocument();
-      expect(missingResult).not.toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', TESTS_API)).toEqual([
-        { output: 'No.', expectedResult: 'NO_TRANSLATION' },
+        { output: 'No.', expectedResult: 'NO_TRANSLATION', confidenceThreshold: 0 },
       ]);
     });
 
@@ -323,7 +369,7 @@ describe('PolicyTestsTab', () => {
       });
       renderApp(PAGE_PATH);
       await user.click(await screen.findByRole('button', { name: 'Add' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Add tests' });
+      const dialog = await screen.findByRole('dialog', { name: 'Add test' });
       await user.type(within(dialog).getByRole('textbox', { name: 'Output' }), 'No.');
       await user.click(within(dialog).getByRole('button', { name: /^Expected result/ }));
       await user.click(await screen.findByRole('option', { name: 'Invalid' }));
@@ -332,7 +378,7 @@ describe('PolicyTestsTab', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       // Assert
-      await expectErrorInDialog('Add tests', { header: 'Failed to create the test', message });
+      await expectErrorInDialog('Add test', { header: 'Failed to create the test', message });
     });
   });
 
@@ -343,7 +389,7 @@ describe('PolicyTestsTab', () => {
       const fetchMock = mockTestsApi({ [`PUT ${TEST_API}`]: { status: 204 } });
       renderApp(PAGE_PATH);
       const dialog = await openEdit(user);
-      await user.clear(within(dialog).getByRole('spinbutton', { name: /^Confidence threshold/ }));
+      await user.clear(within(dialog).getByRole('spinbutton', { name: 'Confidence threshold' }));
 
       // Act
       await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
@@ -380,7 +426,7 @@ describe('PolicyTestsTab', () => {
       });
       renderApp(PAGE_PATH);
       const dialog = await openEdit(user);
-      const threshold = within(dialog).getByRole('spinbutton', { name: /^Confidence threshold/ });
+      const threshold = within(dialog).getByRole('spinbutton', { name: 'Confidence threshold' });
       await user.clear(threshold);
       await user.type(threshold, '0.5');
 
@@ -424,7 +470,7 @@ describe('PolicyTestsTab', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
       const alert = await within(dialog).findByText(/^The test changed since you opened this page/);
       const shown = dialog.textContent;
-      const threshold = within(dialog).getByRole('spinbutton', { name: /^Confidence threshold/ });
+      const threshold = within(dialog).getByRole('spinbutton', { name: 'Confidence threshold' });
       const shownThreshold = (threshold as HTMLInputElement).value;
       await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
@@ -481,7 +527,7 @@ describe('PolicyTestsTab', () => {
     expect(await screen.findByText('Test TEST00000001 was deleted.')).toBeInTheDocument();
   });
 
-  describe('Generate scenarios', () => {
+  describe('Generate', () => {
     const SCENARIOS = [
       {
         expression: '(= a 1)',
@@ -534,7 +580,7 @@ describe('PolicyTestsTab', () => {
 
       // Act
       await user.click(await screen.findByRole('button', { name: 'Generate' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      const dialog = await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
       await within(dialog).findByText('Scenario one.');
       await clickOnceEnabled(user, dialog, 'Save and add another');
       await within(dialog).findByText('Scenario two.');
@@ -560,7 +606,7 @@ describe('PolicyTestsTab', () => {
       });
       renderApp(PAGE_PATH);
       await user.click(await screen.findByRole('button', { name: 'Generate' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      const dialog = await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
       await within(dialog).findByText('Scenario one.');
 
       // Act
@@ -613,7 +659,7 @@ describe('PolicyTestsTab', () => {
       await user.click(screen.getByRole('button', { name: 'Generate' }));
 
       // Assert
-      await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
       expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([
         { type: 'GENERATE_POLICY_SCENARIOS' },
       ]);
@@ -633,8 +679,8 @@ describe('PolicyTestsTab', () => {
       await user.click(await screen.findByRole('button', { name: 'Generate' }));
 
       // Assert
-      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
-      expect(within(dialog).getByText('Generating scenarios')).toBeInTheDocument();
+      const dialog = await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
+      expect(within(dialog).getByText('Generating policy scenarios...')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toHaveLength(0);
     });
 
@@ -654,8 +700,8 @@ describe('PolicyTestsTab', () => {
       await user.click(await screen.findByRole('button', { name: 'Generate' }));
 
       // Assert
-      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
-      expect(within(dialog).getByText('Generating scenarios')).toBeInTheDocument();
+      const dialog = await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
+      expect(within(dialog).getByText('Generating policy scenarios...')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toHaveLength(0);
     });
 
@@ -695,7 +741,7 @@ describe('PolicyTestsTab', () => {
       });
       renderApp(PAGE_PATH);
       await user.click(await screen.findByRole('button', { name: 'Generate' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Generate scenarios' });
+      const dialog = await screen.findByRole('dialog', { name: 'Generate test from policy rules' });
       await within(dialog).findByText('Scenario one.');
       await clickOnceEnabled(user, dialog, 'Save and add another');
       const saveAnother = within(dialog).getByRole('button', { name: 'Save and add another' });
