@@ -1,6 +1,5 @@
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Grid from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import TokenGroup from '@cloudscape-design/components/token-group';
@@ -25,38 +24,41 @@ export function StopSequencesField({ value, max, onChange }: StopSequencesFieldP
   }
 
   return (
-    <FormField
-      label="Stop sequences"
-      description="The model stops generating the response when it generates one of these."
-      constraintText={max === undefined ? undefined : `You can add up to ${max} stop sequences.`}
-    >
-      <SpaceBetween size="xs">
-        <Grid gridDefinition={[{ colspan: 8 }, { colspan: 4 }]}>
-          <Input
-            value={text}
-            placeholder="Enter a stop sequence"
-            ariaLabel="Stop sequence"
-            onChange={({ detail }) => setText(detail.value)}
-            onKeyDown={({ detail }) => {
-              if (detail.key === 'Enter') add();
-            }}
-          />
-          <Button formAction="none" disabled={!text || isFull} onClick={add}>
+    <SpaceBetween size="xs">
+      <FormField
+        label="Stop sequences"
+        description="The model stops generating the response when it generates one of these."
+        constraintText={max === undefined ? undefined : `You can add up to ${max} stop sequences.`}
+        secondaryControl={
+          <Button formAction="none" wrapText={false} disabled={!text || isFull} onClick={add}>
             Add
           </Button>
-        </Grid>
-        {value.length > 0 && (
-          <TokenGroup
-            items={value.map((sequence) => ({
-              label: sequence,
-              dismissLabel: `Remove ${sequence}`,
-            }))}
-            onDismiss={({ detail }) =>
-              onChange(value.filter((_sequence, index) => index !== detail.itemIndex))
-            }
-          />
-        )}
-      </SpaceBetween>
-    </FormField>
+        }
+      >
+        <Input
+          value={text}
+          placeholder="Enter a stop sequence"
+          ariaLabel="Stop sequence"
+          onChange={({ detail }) => setText(detail.value)}
+          onKeyDown={(event) => {
+            if (event.detail.key !== 'Enter') return;
+            // Inside a form Enter would also submit it
+            event.preventDefault();
+            add();
+          }}
+        />
+      </FormField>
+      {value.length > 0 && (
+        <TokenGroup
+          items={value.map((sequence) => ({
+            label: sequence,
+            dismissLabel: `Remove ${sequence}`,
+          }))}
+          onDismiss={({ detail }) =>
+            onChange(value.filter((_sequence, index) => index !== detail.itemIndex))
+          }
+        />
+      )}
+    </SpaceBetween>
   );
 }

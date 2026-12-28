@@ -40,8 +40,8 @@ function mockDataSource(
 
 /** The identifier field of the document with this number. */
 async function identifierField(number: number): Promise<HTMLElement> {
-  await screen.findByRole('heading', { name: `Document ${number}` });
-  const field = screen.getAllByRole('textbox', { name: 'Document identifier' })[number - 1];
+  const fields = await screen.findAllByRole('textbox', { name: 'Document identifier' });
+  const field = fields[number - 1];
   if (!field) throw new Error(`Document ${number} has no identifier field`);
   return field;
 }
@@ -64,19 +64,22 @@ describe('AddDocumentsPage', () => {
     renderApp(DIRECT_PATH);
     fill(await identifierField(1), 'cats');
     await user.upload(
-      screen.getByLabelText('File'),
+      screen.getByLabelText('Upload document'),
       new File(['Cats sleep.'], 'cats.txt', { type: 'text/plain' }),
     );
-    await user.click(screen.getByRole('button', { name: 'Add another document' }));
+    await user.click(screen.getByRole('button', { name: 'Add document' }));
     fill(await identifierField(2), 'dogs');
-    const [, inlineOfSecond] = screen.getAllByRole('radio', { name: 'Add document inline' });
+    const [, inlineOfSecond] = screen.getAllByRole('radio', { name: /^Add document inline/ });
     await user.click(inlineOfSecond as HTMLElement);
-    fill(screen.getByRole('textbox', { name: 'Text' }), 'Dogs bark.');
+    fill(screen.getByRole('textbox', { name: 'Plain text' }), 'Dogs bark.');
+
+    const titles = screen.getAllByRole('button', { name: /^(cats|dogs)$/ });
 
     // Act
     await submit(user);
 
     // Assert
+    expect(titles).toHaveLength(2);
     expect(await screen.findByText('2 documents are being added.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', DOCUMENTS_API)).toEqual([
       {
@@ -91,7 +94,7 @@ describe('AddDocumentsPage', () => {
         ],
       },
     ]);
-    expect(await screen.findByRole('heading', { name: 'lc-faq' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Data source: lc-faq' })).toBeInTheDocument();
   });
 
   it('should say that a document with a known identifier is replaced', async () => {
@@ -114,7 +117,7 @@ describe('AddDocumentsPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockDataSource(CUSTOM);
     renderApp(DIRECT_PATH);
-    await screen.findByRole('heading', { name: 'Document 1' });
+    await identifierField(1);
     expect(screen.queryByText('Choose a file.')).not.toBeInTheDocument();
 
     // Act
@@ -135,12 +138,15 @@ describe('AddDocumentsPage', () => {
     renderApp(DIRECT_PATH);
     for (const number of [1, 2, 3]) {
       if (number > 1) {
-        await user.click(screen.getByRole('button', { name: 'Add another document' }));
+        await user.click(screen.getByRole('button', { name: 'Add document' }));
       }
       fill(await identifierField(number), `document-${number}`);
       const file = new File(['Cats sleep.'], 'cats.txt', { type: 'text/plain' });
       Object.defineProperty(file, 'size', { value: 4 * 1024 * 1024 });
-      await user.upload(screen.getAllByLabelText('File')[number - 1] as HTMLElement, file);
+      await user.upload(
+        screen.getAllByLabelText('Upload document')[number - 1] as HTMLElement,
+        file,
+      );
     }
 
     // Act
@@ -151,7 +157,7 @@ describe('AddDocumentsPage', () => {
     const [message] = await screen.findAllByText(/The documents have more than 11 MB in sum/);
     expect(message).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', DOCUMENTS_API)).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Remove Document 3' }));
+    await user.click(screen.getByRole('button', { name: 'Remove document 3' }));
     expect(screen.queryByText(/The documents have more than 11 MB/)).not.toBeInTheDocument();
     await submit(user);
     expect(await screen.findByText('2 documents are being added.')).toBeInTheDocument();
@@ -163,15 +169,15 @@ describe('AddDocumentsPage', () => {
     mockDataSource(CUSTOM);
     renderApp(DIRECT_PATH);
     fill(await identifierField(1), 'cats');
-    await user.click(screen.getByRole('button', { name: 'Add another document' }));
+    await user.click(screen.getByRole('button', { name: 'Add document' }));
     fill(await identifierField(2), 'dogs');
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Remove Document 1' }));
+    await user.click(screen.getByRole('button', { name: 'Remove document 1' }));
 
     // Assert
     expect(screen.getByRole('textbox', { name: 'Document identifier' })).toHaveValue('dogs');
-    expect(screen.queryByRole('button', { name: /^Remove Document/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove document/ })).not.toBeInTheDocument();
   });
 
   it('should show a file that does not exist at its field until the URI changes', async () => {
@@ -267,11 +273,12 @@ describe('DocumentsTable', () => {
     // Assert
     const table = await screen.findByRole('table', { name: 'Documents' });
     expect(await within(table).findByText('faq')).toBeInTheDocument();
-    expect(within(table).getByText('Indexed')).toBeInTheDocument();
+    expect(within(table).getByText('INDEXED')).toBeInTheDocument();
+    expect(within(table).getAllByText('Custom')).toHaveLength(2);
     expect(within(table).getByText('It is empty.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sync' })).not.toBeInTheDocument();
     expect(screen.queryByText('Sync history')).not.toBeInTheDocument();
-    expect(screen.getByText('Default chunking')).toBeInTheDocument();
+    expect(screen.getByText('Default')).toBeInTheDocument();
   });
 
   it('should open the form for the documents of the menu', async () => {

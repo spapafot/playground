@@ -17,54 +17,66 @@ import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { matchCountText } from '../../../../utils/match-count';
 import { selectedRows } from '../../selected-rows';
-import { documentStatus, isDocumentDeleting } from '../knowledge-bases-format';
+import {
+  documentStatusType,
+  formatDataSourceType,
+  isDocumentDeleting,
+} from '../knowledge-bases-format';
 import { knowledgeBasesPaths } from '../knowledge-bases-paths';
 import { useDocuments } from '../knowledge-bases-queries';
 import type { DataSource, IngestionJob, KnowledgeBaseDocument } from '../knowledge-bases-types';
-import { SourceLink } from '../retrieval-test/SourceDetails';
+import { SourceLink } from '../retrieval-test/SourceLink';
 import { DeleteDocumentsModal } from './DeleteDocumentsModal';
 
-// With fixed widths: the side navigation opens after a form, which would cut measured columns
-const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<KnowledgeBaseDocument>[] = [
-  {
-    id: 'id',
-    header: 'Document identifier',
-    cell: ({ id }) => <SourceLink source={id} />,
-    sortingField: 'id',
-    width: 360,
-    isRowHeader: true,
-  },
-  {
-    id: 'status',
-    header: 'Status',
-    cell: (document) => {
-      const status = documentStatus(document.status);
-      return <StatusIndicator type={status.type}>{status.label}</StatusIndicator>;
+/**
+ * With fixed widths: the side navigation opens after a form, which would cut measured columns.
+ * "Status reason" is Playground's own.
+ */
+function columnDefinitions(
+  documentSource: string,
+): TableProps.ColumnDefinition<KnowledgeBaseDocument>[] {
+  return [
+    {
+      id: 'id',
+      header: 'Document identifier',
+      cell: ({ id }) => <SourceLink source={id} />,
+      sortingField: 'id',
+      width: 360,
+      isRowHeader: true,
     },
-    sortingField: 'status',
-    width: 180,
-  },
-  {
-    id: 'statusReason',
-    header: 'Status reason',
-    cell: ({ statusReason }) => statusReason ?? EMPTY_VALUE,
-    width: 220,
-  },
-  {
-    id: 'updatedAt',
-    header: 'Last updated time',
-    cell: ({ updatedAt }) => formatDateTime(updatedAt),
-    sortingField: 'updatedAt',
-    width: 240,
-  },
-];
+    {
+      id: 'status',
+      header: 'Status',
+      // The console shows the value of the API
+      cell: ({ status }) => (
+        <StatusIndicator type={documentStatusType(status)}>{status}</StatusIndicator>
+      ),
+      sortingField: 'status',
+      width: 180,
+    },
+    {
+      id: 'statusReason',
+      header: 'Status reason',
+      cell: ({ statusReason }) => statusReason ?? EMPTY_VALUE,
+      width: 220,
+    },
+    { id: 'source', header: 'Document source', cell: () => documentSource, width: 180 },
+    {
+      id: 'updatedAt',
+      header: 'Updated date',
+      cell: ({ updatedAt }) => formatDateTime(updatedAt),
+      sortingField: 'updatedAt',
+      width: 240,
+    },
+  ];
+}
 
 interface DocumentsTableProps {
   dataSource: DataSource & { type: 'CUSTOM' | 'S3' };
   latestSync: IngestionJob | null;
 }
 
-/** The "Documents" section of a data source, from the AWS guide, built without a capture. */
+/** The "Documents" section of a data source. */
 export function DocumentsTable({ dataSource, latestSync }: DocumentsTableProps) {
   const navigate = useNavigate();
   const { id: dataSourceId, knowledgeBaseId, type } = dataSource;
@@ -83,7 +95,7 @@ export function DocumentsTable({ dataSource, latestSync }: DocumentsTableProps) 
         fields: ['id'],
         empty: (
           <EmptyState
-            title="No documents"
+            title="No document"
             description={
               isCustom
                 ? 'Add documents to make them available to the Knowledge Base.'
@@ -127,7 +139,7 @@ export function DocumentsTable({ dataSource, latestSync }: DocumentsTableProps) 
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={COLUMN_DEFINITIONS}
+        columnDefinitions={columnDefinitions(formatDataSourceType(dataSource))}
         selectionType="multi"
         trackBy="id"
         loading={isPending}
@@ -162,7 +174,7 @@ export function DocumentsTable({ dataSource, latestSync }: DocumentsTableProps) 
                     variant="primary"
                     disabled={!isAvailable}
                     items={[
-                      { id: 'direct', text: 'Add documents directly' },
+                      { id: 'direct', text: 'Add document directly' },
                       { id: 's3', text: 'Add S3 documents' },
                     ]}
                     onItemClick={({ detail }) => openForm(detail.id)}
@@ -183,8 +195,8 @@ export function DocumentsTable({ dataSource, latestSync }: DocumentsTableProps) 
         filter={
           <TextFilter
             {...filterProps}
-            filteringPlaceholder="Find documents"
-            filteringAriaLabel="Find documents"
+            filteringPlaceholder="Find document"
+            filteringAriaLabel="Find document"
             countText={matchCountText(filteredItemsCount)}
           />
         }

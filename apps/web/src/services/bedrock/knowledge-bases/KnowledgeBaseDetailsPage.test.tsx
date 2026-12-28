@@ -44,15 +44,22 @@ describe('KnowledgeBaseDetailsPage', () => {
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-kb' })).toBeInTheDocument();
     expect(screen.getByText('HR documents')).toBeInTheDocument();
-    expect(screen.getByText(ROLE_ARN)).toBeInTheDocument();
-    // The type and the embedding model
-    expect(screen.getAllByText('Managed')).toHaveLength(2);
+    const roleName = ROLE_ARN.split('/').at(-1) as string;
+    expect(screen.getByRole('link', { name: roleName })).toHaveAttribute(
+      'href',
+      expect.stringContaining(roleName),
+    );
+    expect(screen.getByText('Managed vector store')).toBeInTheDocument();
+    // The embeddings model
+    expect(screen.getByText('Managed')).toBeInTheDocument();
     const link = await screen.findByRole('link', { name: 'lc-kb-data-source' });
     expect(link).toHaveAttribute('href', `/bedrock/knowledge-bases/${KB_ID}/data-sources/${DS_ID}`);
     const row = within(link.closest('tr') as HTMLElement);
     expect(row.getByText('s3://lc-docs/docs/')).toBeInTheDocument();
     expect(row.getByText('Available')).toBeInTheDocument();
     expect(row.getByText('Complete')).toBeInTheDocument();
+    expect(row.getByText('Managed parser')).toBeInTheDocument();
+    expect(row.getByText('Default')).toBeInTheDocument();
     expect(await screen.findByRole('rowheader', { name: 'team' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'lc-kb' })).toBeInTheDocument();
   });
@@ -113,7 +120,7 @@ describe('KnowledgeBaseDetailsPage', () => {
     );
     renderApp(DETAIL_PATH);
     expect(screen.queryByRole('button', { name: 'Sync' })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-kb-data-source' }));
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Sync' }));
@@ -140,10 +147,40 @@ describe('KnowledgeBaseDetailsPage', () => {
     renderApp(DETAIL_PATH);
 
     // Act
-    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-kb-data-source' }));
 
     // Assert
     expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+  });
+
+  it('should sync several data sources at once but edit and delete one at a time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const second = dataSourceWithSync({ id: 'DS2', name: 'second' });
+    const started = { status: 201, body: { ingestionJob: ingestionJob({ status: 'STARTING' }) } };
+    const secondJobsApi = `${DATA_SOURCES_API}/DS2/ingestion-jobs`;
+    const fetchMock = mockApi(
+      detailRoutes({
+        [`GET ${DATA_SOURCES_API}`]: { body: { dataSources: [dataSourceWithSync(), second] } },
+        [`POST ${INGESTION_JOBS_API}`]: started,
+        [`POST ${secondJobsApi}`]: started,
+      }),
+    );
+    renderApp(DETAIL_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all data sources' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'More data source actions' }));
+    const items = await screen.findAllByRole('menuitem');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Sync' }));
+
+    // Assert
+    expect(await screen.findByText('Sync started for second.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', INGESTION_JOBS_API)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'POST', secondJobsApi)).toHaveLength(1);
+    expect(items.map(({ textContent }) => textContent)).toEqual(['Edit', 'Delete']);
+    items.forEach((item) => expect(item).toHaveAttribute('aria-disabled', 'true'));
   });
 
   it('should delete the selected data source after the typed confirmation', async () => {
@@ -151,12 +188,11 @@ describe('KnowledgeBaseDetailsPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(detailRoutes({ [`DELETE ${DATA_SOURCE_API}`]: { status: 204 } }));
     renderApp(DETAIL_PATH);
-    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
-    // The page header's Delete comes first, the data source table's second
-    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-kb-data-source' }));
 
     // Act
-    await user.click(deleteButtons[1] as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'More data source actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', {
       name: 'Delete data source lc-kb-data-source?',
     });
@@ -204,8 +240,8 @@ describe('KnowledgeBaseDetailsPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'lc-kb' });
 
     // Act
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
-    const dialog = await screen.findByRole('dialog', { name: 'Delete Knowledge Base?' });
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Knowledge Base' });
     await user.type(within(dialog).getByRole('textbox'), 'delete');
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
@@ -238,8 +274,7 @@ describe('KnowledgeBaseDetailsPage', () => {
 
     // Act
     const indexLink = await screen.findByRole('link', { name: 'lc-vectors/lc-index' });
-    // The page header's Delete is the first, the data source table's the second
-    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     // Assert
     expect(indexLink).toHaveAttribute('href', '/s3/vector-buckets/lc-vectors/indexes/lc-index');

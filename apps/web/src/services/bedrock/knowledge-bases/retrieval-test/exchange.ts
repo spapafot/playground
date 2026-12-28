@@ -67,10 +67,11 @@ export function sourcesOf({ answer }: Exchange): RetrievedChunk[] {
   return answer.kind === 'chunks' ? answer.chunks : citeResponse(answer.response).sources;
 }
 
-/** The session that the next question goes on with. Only generated responses have one. */
+/** The session that the next question goes on with. Answers of other APIs have none. */
 export function lastSessionId(exchanges: readonly Exchange[]): string | undefined {
-  const answer = exchanges.at(-1)?.answer;
-  return answer?.kind === 'response' ? answer.response.sessionId || undefined : undefined;
+  return exchanges
+    .flatMap(({ answer }) => (answer.kind === 'response' ? answer.response.sessionId || [] : []))
+    .at(-1);
 }
 
 /**
@@ -88,17 +89,24 @@ export function conversationMessages(exchanges: readonly Exchange[]): AgenticMes
   );
 }
 
-function answerText({ answer }: Exchange): string {
-  if (answer.kind === 'response') return `${answer.modelName}: ${answer.response.text}`;
+/** An answer as plain text, without the name of its model. */
+export function answerText({ answer }: Exchange): string {
+  if (answer.kind === 'response') return answer.response.text;
   return answer.chunks
     .map(({ text, source }, index) => `[${index + 1}] ${text}\n${source ?? EMPTY_VALUE}`)
     .join('\n\n');
 }
 
+function namedAnswerText(exchange: Exchange): string {
+  const { answer } = exchange;
+  const text = answerText(exchange);
+  return answer.kind === 'response' ? `${answer.modelName}: ${text}` : text;
+}
+
 /** The whole chat window as plain text. */
 export function conversationText(exchanges: readonly Exchange[]): string {
   return exchanges
-    .map((exchange) => `User: ${exchange.question}\n\n${answerText(exchange)}`)
+    .map((exchange) => `User: ${exchange.question}\n\n${namedAnswerText(exchange)}`)
     .join('\n\n');
 }
 

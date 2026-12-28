@@ -10,7 +10,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { DataSourceFields } from './DataSourceFields';
-import { defaultDataSourceName, locationOf } from './knowledge-bases-format';
+import { defaultDataSourceName, locationOf, validateDescription } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useDataSources, useKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
@@ -39,8 +39,11 @@ function AddDataSourceForm({
   const [draft, setDraft] = useState(() =>
     initialDataSource(defaultDataSourceName(knowledgeBase.name, takenNames)),
   );
+  // Only the form of a managed Knowledge Base has it
+  const [description, setDescription] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateDataSource(draft);
+  const descriptionError = validateDescription(description);
   const sentInput = createDataSource.variables?.input;
   const refused = refusedLocation(createDataSource.error, sentInput && locationOf(sentInput));
   const shown = hasSubmitted
@@ -57,12 +60,17 @@ function AddDataSourceForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasErrors(errors)) return;
+    if (hasErrors(errors) || descriptionError) return;
     createDataSource.mutate(
       {
         knowledgeBaseId: knowledgeBase.id,
         input: isManaged
-          ? { type: 'S3', name: draft.name, s3Uri: draft.s3Uri }
+          ? {
+              type: 'S3',
+              name: draft.name,
+              description: description || undefined,
+              s3Uri: draft.s3Uri,
+            }
           : toVectorDataSourceInput(draft),
       },
       {
@@ -93,8 +101,11 @@ function AddDataSourceForm({
             onNameChange={(name) => change({ name })}
             s3Uri={draft.s3Uri}
             onS3UriChange={(s3Uri) => change({ s3Uri })}
+            description={description}
+            onDescriptionChange={setDescription}
             nameError={shown?.name ?? null}
             s3UriError={shown?.s3Uri ?? null}
+            descriptionError={hasSubmitted ? descriptionError : null}
           />
         ) : (
           <SpaceBetween size="l">

@@ -69,7 +69,7 @@ describe('EditDataSourcePage', () => {
     // Assert
     expect(await screen.findByText('Data source lc-kb-data-source updated.')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { name: 'Data source overview' }),
+      await screen.findByRole('heading', { name: 'Name and description' }),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', DATA_SOURCE_API)).toEqual([{ name: 'hr-docs' }]);
   });
@@ -84,7 +84,7 @@ describe('EditDataSourcePage', () => {
 
     // Assert
     expect(
-      await screen.findByRole('heading', { name: 'Data source overview' }),
+      await screen.findByRole('heading', { name: 'Name and description' }),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', DATA_SOURCE_API)).toEqual([]);
   });
@@ -288,12 +288,13 @@ describe('EditDataSourcePage', () => {
     await screen.findByRole('textbox', { name: 'Data source name' });
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
     await user.click(await within(crumbs).findByRole('link', { name: 'lc-kb' }));
-    await user.click(await screen.findByRole('radio', { name: 'Select lc-kb-data-source' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-kb-data-source' }));
     const table = screen.getByRole('table', { name: 'Data source' });
 
     // Act
     expect(table).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Edit' }).at(-1) as HTMLElement);
+    await user.click(screen.getByRole('button', { name: 'More data source actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
 
     // Assert
     expect(

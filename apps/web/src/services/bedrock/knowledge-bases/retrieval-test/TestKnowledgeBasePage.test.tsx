@@ -81,8 +81,8 @@ describe('TestKnowledgeBasePage', () => {
 
     // Act
     await ask(user, 'How many days of leave?');
-    await user.click(await screen.findByRole('button', { name: 'Show source details' }));
-    await user.click(screen.getByRole('button', { name: 'Source chunk 1' }));
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
+    await user.click(screen.getByRole('button', { name: 'Metadata associated with this chunk' }));
 
     // Assert
     expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toEqual([
@@ -126,7 +126,31 @@ describe('TestKnowledgeBasePage', () => {
     ]);
   });
 
-  it('should clear the chat but keep the typed question when another API is chosen', async () => {
+  it('should keep the chat and its session when another API is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    renderApp(TEST_PATH);
+    await chooseModel(user);
+    await ask(user, 'leave?');
+    await screen.findByRole('button', { name: '[1]' });
+
+    // Act
+    await chooseRetrievalOnly(user);
+    await ask(user, 'only the chunks?');
+    await waitFor(() => expect(screen.getAllByRole('group', { name: 'Answer' })).toHaveLength(2));
+    await user.click(screen.getByRole('radio', { name: /^Standard retrieval with answer/ }));
+    await ask(user, 'and travel?');
+
+    // Assert
+    await waitFor(() => expect(screen.getAllByRole('group', { name: 'Answer' })).toHaveLength(3));
+    expect(getRequestBodies(fetchMock, 'POST', GENERATE_API)).toEqual([
+      expect.not.objectContaining({ sessionId: expect.anything() }),
+      expect.objectContaining({ query: 'and travel?', sessionId: 'session-1' }),
+    ]);
+  });
+
+  it('should clear the chat but keep the typed question when another model is chosen', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(routes());
@@ -137,11 +161,34 @@ describe('TestKnowledgeBasePage', () => {
     await user.type(screen.getByRole('textbox', { name: INPUT }), 'next question');
 
     // Act
-    await chooseRetrievalOnly(user);
+    await user.click(screen.getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Select model' });
+    await user.click(await within(dialog).findByRole('option', { name: /Nova Lite/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
 
     // Assert
-    expect(screen.queryByRole('button', { name: '[1]' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Answer' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: INPUT })).toHaveValue('next question');
+  });
+
+  it('should cut a long passage in the chat and show all of it in the details', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const text = 'x'.repeat(250);
+    mockApi(routes({ [`POST ${RETRIEVE_API}`]: { body: { chunks: [{ ...CHUNK, text }] } } }));
+    renderApp(TEST_PATH);
+    await chooseRetrievalOnly(user);
+
+    // Act
+    await ask(user, 'leave?');
+    const answer = await screen.findByRole('group', { name: 'Answer' });
+    const isWholeInChat = within(answer).queryByText(text) !== null;
+    await user.click(within(answer).getByRole('button', { name: 'Details' }));
+
+    // Assert
+    expect(isWholeInChat).toBe(false);
+    expect(within(answer).getByText(`${'x'.repeat(200)}...`)).toBeVisible();
+    expect(screen.getByText(text)).toBeVisible();
   });
 
   it('should take a question only after a model is chosen', async () => {
@@ -316,18 +363,24 @@ describe('TestKnowledgeBasePage', () => {
     const hint = 'Select a response from the preview window to see the source details.';
     const showsHint = screen.queryByText(hint) !== null;
     await ask(user, 'leave?');
-    await user.click(await screen.findByRole('button', { name: 'Show source details' }));
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
 
     // Assert
     expect(showsHint).toBe(true);
     expect(screen.getByRole('button', { name: 'Source chunk 1' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Copy chunk 1' })).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Collapse all source chunks' }));
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Expand all source chunks' })).toBeVisible();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Close details' }));
 
     // Assert
     expect(toggle).not.toBeChecked();
-    expect(screen.getByRole('button', { name: 'Show source details' })).toBeVisible();
   });
 
   it('should keep the question when the query fails', async () => {
@@ -391,6 +444,55 @@ describe('TestKnowledgeBasePage', () => {
       expect(options).toHaveLength(2);
       options.forEach((option) => expect(option).toBeDisabled());
       expect(screen.getByRole('button', { name: 'Add Managed KB' })).toBeDisabled();
+      expect(
+        screen.getByText(
+          'Select Agentic retrieval only API to test multiple Knowledge Bases together.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('should be the default of a managed Knowledge Base, which has no standard generation', async () => {
+      // Arrange
+      mockApi(managedRoutes(null));
+
+      // Act
+      renderApp(TEST_PATH);
+
+      // Assert
+      expect(await screen.findByRole('radio', { name: /^Agentic retrieval with/ })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /^Standard retrieval with answer/ })).toBeDisabled();
+      expect(screen.getByRole('heading', { name: 'Managed model' })).toBeInTheDocument();
+      expect(screen.getByText('Enter a number between 1 and 10')).toBeInTheDocument();
+    });
+
+    it('should refuse more than 10 source chunks, which only standard retrieval takes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(managedRoutes(null));
+      renderApp(TEST_PATH);
+      const chunkCount = await screen.findByRole('spinbutton', {
+        name: 'Maximum number of source chunks',
+      });
+      fireEvent.change(chunkCount, { target: { value: '11' } });
+
+      // Act
+      await ask(user, 'leave?');
+
+      // Assert
+      expect(
+        await screen.findByText('The configurations have values that are not valid.'),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'POST', AGENTIC_API)).toHaveLength(0);
+
+      // Act
+      await chooseRetrievalOnly(user);
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+
+      // Assert
+      await screen.findByRole('group', { name: 'Answer' });
+      expect(getRequestBodies(fetchMock, 'POST', RETRIEVE_API)).toEqual([
+        { query: 'leave?', settings: { numberOfResults: 11 } },
+      ]);
     });
 
     it('should send the conversation with each question, without a model too', async () => {
@@ -399,8 +501,6 @@ describe('TestKnowledgeBasePage', () => {
       const response = { text: `${NOTICE} ${TEXT}`, citations: [{ text: TEXT, sources: [CHUNK] }] };
       const fetchMock = mockApi(managedRoutes(response));
       renderApp(TEST_PATH);
-      await user.click(await screen.findByRole('radio', { name: /^Agentic retrieval with/ }));
-
       // Act
       await ask(user, 'leave?');
       await screen.findByRole('button', { name: '[1]' });
@@ -424,7 +524,16 @@ describe('TestKnowledgeBasePage', () => {
           ],
         },
       ]);
-      expect(screen.getAllByText('Bedrock-managed model')).toHaveLength(2);
+
+      // Act
+      await user.click(screen.getAllByRole('button', { name: 'View source chunks' })[0]!);
+
+      // Assert
+      expect(screen.getByRole('tab', { name: 'Source chunks' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByRole('button', { name: 'Source chunk 1' })).toBeVisible();
     });
 
     it('should search several managed Knowledge Bases, each with its own settings', async () => {
@@ -436,21 +545,26 @@ describe('TestKnowledgeBasePage', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Add Managed KB' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Add Managed KB' });
-      await user.click(within(dialog).getByRole('button', { name: /^Managed Knowledge Bases/ }));
-      const options = await within(dialog).findAllByRole('option');
-      await user.click(options[0] as HTMLElement);
-      await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add Managed KB (1/2)' });
+      const used = within(dialog).getByRole('checkbox', { name: 'Select lc-kb' });
+      const isUsedLocked = used.hasAttribute('disabled') && (used as HTMLInputElement).checked;
+      const hasVectorKb = within(dialog).queryByText('lc-vector') !== null;
+      const addButton = within(dialog).getByRole('button', { name: 'Add Managed KB' });
+      const isAddDisabledAtFirst = addButton.hasAttribute('disabled');
+      await user.click(within(dialog).getByRole('checkbox', { name: 'Select lc-other' }));
+      await user.click(addButton);
       const [, chunkCount] = screen.getAllByRole('spinbutton', {
         name: 'Maximum number of source chunks',
       });
       fireEvent.change(chunkCount as HTMLElement, { target: { value: '2' } });
       await ask(user, 'leave?');
-      await user.click(await screen.findByRole('button', { name: 'Show source details' }));
-      await user.click(screen.getByRole('button', { name: 'Agent steps' }));
+      await user.click(await screen.findByRole('button', { name: 'Trace details' }));
+      await user.click(screen.getByRole('button', { name: 'Expand all iterations' }));
 
       // Assert
-      expect(options).toHaveLength(1);
+      expect(isUsedLocked).toBe(true);
+      expect(hasVectorKb).toBe(false);
+      expect(isAddDisabledAtFirst).toBe(true);
       expect(getRequestBodies(fetchMock, 'POST', AGENTIC_API)).toEqual([
         {
           messages: [{ role: 'user', text: 'leave?' }],
@@ -462,7 +576,8 @@ describe('TestKnowledgeBasePage', () => {
         },
       ]);
       expect(screen.getByText('Planned the search.')).toBeVisible();
-      expect(screen.getByText('Query: leave')).toBeVisible();
+      expect(screen.getByText('Query 1: leave')).toBeVisible();
+      expect(screen.getByText('lc-kb, lc-other')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Query configurations: lc-other' })).toBeVisible();
 
       // Act

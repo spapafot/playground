@@ -7,6 +7,8 @@ import { sliderValue } from './slider-value';
 
 /** Sliders of a probability move in hundredths. */
 export const HUNDREDTHS = 100;
+/** Where a slider for tokens ends. The field beside it takes more. */
+export const MAX_SLIDER_TOKENS = 10_000;
 
 interface SliderNumberFieldProps {
   label: string;
