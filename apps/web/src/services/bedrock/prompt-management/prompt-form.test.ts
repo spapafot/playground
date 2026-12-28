@@ -155,7 +155,7 @@ describe('prompt form', () => {
 
     it.each([
       ['TOOLS', /The prompt has no tools/],
-      ['SYSTEM', /The prompt has no system prompt/],
+      ['SYSTEM', /The prompt has no system instructions/],
     ] as const)('should refuse to cache %s that the prompt does not have', (caching, message) => {
       // Arrange
       const values = { ...valuesFromPrompt(prompt()), caching };

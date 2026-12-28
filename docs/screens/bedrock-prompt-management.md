@@ -4,7 +4,7 @@ The prompt area of the Bedrock console (see `bedrock.md` for the shared chrome, 
 
 ## Captures
 
-`31-prompt-management.html` (the empty list) and `32-create-prompt.html` (the "Create prompt" dialog), see `bedrock.md`. Every other screen is **built without a capture**: page, section, button and field names in bold come from the console steps in the AWS documentation ("Create a prompt using Prompt management" and the pages after it); everything else is a convention of the console's other pages.
+`31-prompt-management.html` (the empty list) and `32-create-prompt.html` (the "Create prompt" dialog), see `bedrock.md`. A saved console page of 2026-12-28 shows the prompt builder of a prompt without a model. Every other screen is **built without a capture**: page, section, button and field names in bold come from the console steps in the AWS documentation ("Create a prompt using Prompt management" and the pages after it); everything else is a convention of the console's other pages.
 
 ## Routes
 
@@ -44,13 +44,23 @@ A dialog:
 
 ## Prompt builder
 
-- "**Prompt**" pane: "**System prompt**" - optional, then the messages. "Add message" adds an "**Assistant message**" after a "**User message**" and the other way round. Text in double curly braces is a variable.
-- "**Configurations**" pane: "**Generative AI resource**" (the shared "Select model" dialog), "**Inference parameters**" (Temperature, Top P, Maximum length, up to 4 stop sequences; an empty field takes the model's default), "**Additional model request fields**" (JSON), "Tools" with "**Configure tools**" and "**Prompt caching**".
+Captured with a chat prompt that has no model. What the page shows once a model is chosen, the open sections "Tools" and "Caching", and an answer are built without a capture.
+
+- H1 "Prompt builder: `<name>`" (Info) with "Delete" (the dialog of the list, then back to the list), "Test" (opens the test window; disabled while it is open), "Create version" (only without unsaved changes, because Bedrock takes the saved draft) and "Save draft". After a save the page stays open. Failures and changes from elsewhere show below the heading.
+- One container with two parts, side by side, or one below the other when it is narrow:
+  - "Prompt": "Provide a text prompt. Create variables by enclosing a name with double curly braces, as in {{variable}}. In the Test variables section, you can specify values to replace the variables when testing."
+    - "System instructions - Optional" (expandable, open): "Provide context or instructions for the model to consider before generating a response.", `Enter system instructions. e.g. "You are a friendly customer service agent"`.
+    - "User message", then "Assistant message 2", "User message 3" and so on for those that "Add message" adds.
+    - "You can add a maximum of 20 variables. When adding variables, valid characters are a-z, A-Z, 0-9 and _ (underscore). The variable name must start with a letter and can have up to 100 characters." The API also takes a hyphen and a digit at the start, so Playground does not refuse them.
+  - "Configurations - Optional" (Info):
+    - "Generative AI resource" with "Select model" (the shared dialog), later the name and the ID of the model and "Change model".
+    - "Inference parameters": "Select model above to view inference configurations", later "Temperature", "Top P", "Maximum length", up to 4 stop sequences (an empty field takes the model's default) and "**Additional model request fields**" (JSON).
+    - "Tools" (expandable): the names, the tool choice and "**Configure tools**".
+    - "Caching" (expandable): "**Prompt caching**". It opens by itself when the choice has an error.
+- "Test variables (`<n>`)" (expandable, open): "The variables you define in the prompt are listed here. You can add values to test the prompt output in the test window. These values are temporary and aren't saved to your prompt." Columns "Variable name" and "Variable value - Optional" ("Enter value"). A variable without a value goes to the model as it is written.
+- "Test window" in the split panel at the side, open from the start except on a narrow screen: the icon button "Clear the test window", "Select a resource to test" until a model is chosen, "Run" below the content, in view while it scrolls (in AWS at the lower edge of the window). It sends the prompt as it stands in the form, with the variables filled in, the tools and the prompt caching, and shows the reply or the tool call with its input, the stop reason, the tokens (also those of the cache) and the latency.
 - "**Configure tools**" dialog (large): one container "Tool 1" per tool with "Remove", and in it "Name", "Description - optional" and "Input schema" (JSON); "Add tool"; "Tool choice" with "Auto" / "The model decides whether it uses a tool.", "Any" / "The model has to use one of the tools." and each tool / "The model has to use this tool."; "Cancel" and "Apply" (primary). "Apply" changes the builder only, "Save draft" stores the tools.
 - "**Prompt caching**": "**None**" / "No prompt caching is done.", "**Tools**" / "Only tools in the prompt are cached.", "**Tools, system instructions**" / "Tools and system instructions in the prompt are cached.", "**Tools, system instructions, and messages**" / "Tools, system instructions, and messages (user and assistant) in the prompt are cached."
-- "**Test variables**" pane: one "**Test value**" per variable, not saved with the prompt.
-- "**Test window**" pane with "**Run**": sends the prompt as it stands in the form, with the variables filled in, the tools and the prompt caching, and shows the reply or the tool call with its input, the stop reason, the tokens (also those of the cache) and the latency.
-- Buttons: "Exit", "**Create version**" (only without unsaved changes, because Bedrock takes the saved draft) and "**Save draft**" (primary). After a save the page stays open.
 
 ### Saving
 
@@ -64,11 +74,12 @@ A dialog:
 
 ## Left out
 
-| Console item                        | Why                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------ |
-| Compare variants                    | Not supported: the emulator runs no model, so every variant would get the same reply |
-| Reasoning, Reasoning tokens         | Not supported: a reply never has reasoning, and no model says that it can reason     |
-| Agent as the generative AI resource | The emulator creates no agents; an agent of a prompt is shown and kept               |
+| Console item                          | Why                                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Compare variants                      | Not supported: the emulator runs no model, so every variant would get the same reply                |
+| Reasoning, Reasoning tokens           | Not supported: a reply never has reasoning, and no model says that it can reason                    |
+| Optimize                              | Not supported: `OptimizePrompt` answers a fixed notice instead of a better prompt                   |
+| Select under "Generative AI resource" | It would hold "Models" only: the emulator creates no agents; an agent of a prompt is shown and kept |
 
 ## Emulator behaviour
 

@@ -1,5 +1,5 @@
 import AppLayoutToolbar from '@cloudscape-design/components/app-layout-toolbar';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ function SelectionPage({ name }: { name: string }) {
   const { isOpen, setOpen } = useSplitPanel({
     header: `${name} details`,
     content: <p>{`${name} was clicked ${count} times`}</p>,
+    position: name === 'Test' ? 'side' : undefined,
   });
   // A page that opens its panel right away, as a list with a selected row does
   useEffect(() => {
@@ -123,13 +124,40 @@ describe('useSplitPanel', () => {
     expect(screen.queryByText('Instances details')).not.toBeInTheDocument();
   });
 
+  it('should start where the page wants it and stay where the user moved it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    async function readPosition(newPosition?: 'Bottom'): Promise<string> {
+      await user.click(
+        screen.getByRole('button', { name: 'Split panel preferences', hidden: true }),
+      );
+      const dialog = within(await screen.findByRole('dialog', { name: 'Split panel preferences' }));
+      const isSide = dialog.getByRole<HTMLInputElement>('radio', { name: 'Side' }).checked;
+      if (newPosition) await user.click(dialog.getByRole('radio', { name: newPosition }));
+      await user.click(dialog.getByRole('button', { name: 'Confirm' }));
+      return isSide ? 'side' : 'bottom';
+    }
+    const { rerender } = render(<Shell pages={['Test']} />);
+    await user.click(screen.getByRole('button', { name: 'Toggle from Test' }));
+
+    // Act
+    const atStart = await readPosition('Bottom');
+    const afterMove = await readPosition();
+    rerender(<Shell pages={['none']} />);
+    rerender(<Shell pages={['Test']} />);
+    const onReturn = await readPosition();
+
+    // Assert
+    expect([atStart, afterMove, onReturn]).toEqual(['side', 'bottom', 'bottom']);
+  });
+
   it('should throw a clear error outside the shell', () => {
     // Arrange
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const renderOutside = () => render(<SelectionPage name="Orphan" />);
 
     // Act and assert
-    expect(renderOutside).toThrow('useSplitPanel must be used inside the AppShell.');
+    expect(renderOutside).toThrow('A split panel must be used inside the AppShell.');
   });
 });
 

@@ -198,6 +198,14 @@ export const help: ServiceHelp = {
       A flow connects prompts, Lambda functions, code and conditions to one process. You draw it, test
       it, and call it from your application through an alias.
     `,
+    'Prompt builder': `
+      Write the prompt on the left, choose the model that answers and its settings beside it, and try
+      it in the test window. Save the draft before you create a version of it.
+    `,
+    'Prompt configurations': `
+      The model that answers the prompt, and what it gets with it: inference parameters, tools, and
+      the part of the prompt that is cached. Your application uses these settings with the prompt.
+    `,
     'Prompt Management': `
       Keeps prompts outside your code. A prompt can have variables, a model with its settings, and
       versions, so that an application goes on using the version that you tested.

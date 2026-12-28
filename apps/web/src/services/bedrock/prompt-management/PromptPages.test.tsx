@@ -230,7 +230,7 @@ describe('Prompt Management pages', () => {
     renderApp(`${PROMPT_PATH}/versions/1`);
 
     // Assert
-    expect(await screen.findByRole('textbox', { name: 'topic' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'Value of topic' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Version 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
   });

@@ -12,12 +12,14 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
+import { useSplitPanelOpenFromStart } from '../../../shell/split-panel';
 import { formatDateTime } from '../../../utils/format';
 import { isMissingResource } from '../bedrock-errors';
-import { PromptTestPanel } from './builder/PromptTestPanel';
+import { usePromptTestWindow } from './builder/PromptTestWindow';
+import { TestVariables } from './builder/TestVariables';
 import { usePromptTest } from './builder/use-prompt-test';
 import { DeletePromptVersionModal } from './DeletePromptModal';
-import { valuesFromPrompt } from './prompt-form';
+import { valuesFromPrompt, variablesIn } from './prompt-form';
 import { promptPaths } from './prompt-paths';
 import { usePromptVersion } from './prompt-queries';
 import type { Prompt } from './prompt-types';
@@ -25,7 +27,10 @@ import { PromptContent } from './PromptContent';
 
 function VersionTest({ prompt }: { prompt: Prompt }) {
   const values = useMemo(() => valuesFromPrompt(prompt), [prompt]);
-  return <PromptTestPanel values={values} agentArn={prompt.agentArn} test={usePromptTest()} />;
+  const test = usePromptTest();
+  useSplitPanelOpenFromStart();
+  usePromptTestWindow({ values, agentArn: prompt.agentArn, test });
+  return <TestVariables variables={variablesIn(values)} test={test} />;
 }
 
 /** Version details, built without a capture from the sections in the AWS documentation. */

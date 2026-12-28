@@ -152,14 +152,16 @@ async function createPrompt(page) {
 
 async function buildPrompt(page) {
   log('Prompt builder: write, run and save');
-  await page.getByRole('textbox', { name: /^System prompt/ }).fill('Answer in {{language}}.');
-  await page.getByRole('textbox', { name: 'User message 1' }).fill('Tell me about {{topic}}.');
+  await page.getByText('Select a resource to test').waitFor();
+  await page.getByRole('textbox', { name: 'System instructions' }).fill('Answer in {{language}}.');
+  await page.getByRole('textbox', { name: 'User message' }).fill('Tell me about {{topic}}.');
+  await screenshot(page, 'prompt-builder-start');
   await selectModel(page, 'Amazon', 'Nova Pro');
   await page.getByRole('spinbutton', { name: 'Temperature' }).fill('0.4');
   await page.getByRole('button', { name: 'Add stop sequence' }).click();
   await page.getByRole('textbox', { name: 'Stop sequence 1' }).fill('END');
-  await page.getByRole('textbox', { name: 'language' }).fill('Greek');
-  await page.getByRole('textbox', { name: 'topic' }).fill('cats');
+  await page.getByRole('textbox', { name: 'Value of language' }).fill('Greek');
+  await page.getByRole('textbox', { name: 'Value of topic' }).fill('cats');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page
     .getByLabel('Model response')
@@ -183,6 +185,7 @@ async function buildPrompt(page) {
 
 async function configureTools(page) {
   log('Prompt builder: a tool, prompt caching and a tool call');
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('button', { name: 'Configure tools', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Configure tools' });
   await dialog.getByRole('button', { name: 'Add tool', exact: true }).click();
@@ -194,6 +197,7 @@ async function configureTools(page) {
   await screenshot(page, 'configure-tools');
   await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Caching', exact: true }).click();
   await page.getByRole('button', { name: /Prompt caching/ }).click();
   await page.getByRole('option', { name: /^Tools, system instructions, and messages/ }).click();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -219,7 +223,10 @@ async function configureTools(page) {
 
 async function managePrompt(page) {
   log('Prompt details: edit, tags, version page');
-  await page.getByRole('button', { name: 'Exit' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumbs' })
+    .getByRole('link', { name: promptName })
+    .click();
   await page.getByRole('heading', { level: 2, name: 'Prompt draft' }).waitFor();
   await page.getByRole('button', { name: 'Edit overview' }).click();
   const editDialog = page.getByRole('dialog', { name: 'Edit prompt' });
