@@ -19,16 +19,16 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - Service names ("Amazon S3", "Amazon SQS") are used descriptively, as the console does.
 - Service icons: no official AWS icons (AWS allows them in diagrams, not inside software). Each service has one [Lucide](https://lucide.dev) glyph, copied from the `lucide-static` package into `apps/web/public/service-icons/<service key>.svg` with its `@license` comment kept and `stroke="currentColor"` (and any `fill="currentColor"`) set to the colour of the service's AWS category below. The Lucide license (ISC) sits next to them in `apps/web/public/service-icons/LICENSE`. One file serves every size. Use `ServiceIcon` / `serviceIconUrl` from `src/components`. Each new service adds a file, its `{ name }` entry in `SERVICE_ICONS` (with the source glyph in a comment) and sets `icon` on its definition. Icons are decorative (`alt=""`) next to a visible name. Show icons only where the console does.
 
-  | AWS category                              | Colour    | Services                           |
-  | ----------------------------------------- | --------- | ---------------------------------- |
-  | Storage                                   | `#7AA116` | S3                                 |
-  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, CloudWatch  |
-  | Databases                                 | `#C925D1` | DynamoDB, RDS                      |
-  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS |
-  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS   |
-  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                   |
-  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore         |
-  | Front-end Web and Mobile                  | `#DD344C` | Amplify                            |
+  | AWS category                              | Colour    | Services                                                                           |
+  | ----------------------------------------- | --------- | ---------------------------------------------------------------------------------- |
+  | Storage                                   | `#7AA116` | S3                                                                                 |
+  | Application Integration, Management Tools | `#E7157B` | SQS, SNS, EventBridge, Step Functions, CloudWatch, CloudFormation, Systems Manager |
+  | Databases                                 | `#C925D1` | DynamoDB, RDS                                                                      |
+  | Security, Identity and Compliance         | `#DD344C` | IAM, Cognito, Secrets Manager, KMS, Certificate Manager                            |
+  | Compute, Containers                       | `#ED7100` | Lambda, EC2, Lightsail, ECR, ECS                                                   |
+  | Networking and Content Delivery           | `#8C4FFF` | API Gateway, VPC                                                                   |
+  | Artificial Intelligence                   | `#01A88D` | Bedrock, Bedrock AgentCore                                                         |
+  | Front-end Web and Mobile                  | `#DD344C` | Amplify                                                                            |
 
 ## 3. Color
 

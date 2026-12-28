@@ -30,6 +30,10 @@ export const SERVICE_ICONS = {
   bedrock: { name: 'bedrock' }, // sparkles
   'bedrock-agentcore': { name: 'bedrock-agentcore' }, // bot
   amplify: { name: 'amplify' }, // rocket
+  cloudformation: { name: 'cloudformation' }, // layers
+  stepfunctions: { name: 'stepfunctions' }, // route
+  ssm: { name: 'ssm' }, // sliders-horizontal
+  acm: { name: 'acm' }, // file-badge
 } as const satisfies Record<string, ServiceIconRef>;
 
 /** URL of the icon file. The SVG scales, so every display size uses the same file. */
