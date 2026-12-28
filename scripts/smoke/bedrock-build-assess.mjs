@@ -158,7 +158,6 @@ async function warmUp(page) {
       '/bedrock/data-automation/blueprints',
       '/bedrock/data-automation/blueprints/create',
       '/bedrock/data-automation/libraries',
-      '/bedrock/data-automation/libraries/create',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -187,9 +186,9 @@ async function waitForResourcePage(page, pattern) {
   return decodeURIComponent(pattern.exec(new URL(page.url()).pathname)?.[1] ?? '');
 }
 
-async function confirmTypedDelete(page, dialogName) {
+async function confirmTypedDelete(page, dialogName, word = 'delete') {
   const dialog = page.getByRole('dialog', { name: dialogName });
-  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('textbox').fill(word);
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 }
 
@@ -381,6 +380,7 @@ async function projects(page, { blueprintArn, photoArn }) {
 }
 
 async function waitForIngestionJobs(page, count) {
+  await page.getByRole('tab', { name: 'Ingestion jobs' }).click();
   await page.getByRole('heading', { name: `Ingestion jobs (${count})` }).waitFor();
   // The page refreshes by itself while a job runs
   await page
@@ -411,31 +411,35 @@ async function libraries(page) {
   await page.getByRole('heading', { level: 1, name: 'Libraries' }).waitFor();
   await expectTitle(page, 'Data Automation Libraries | Amazon Bedrock');
   await page.getByRole('button', { name: 'Create library' }).first().click();
-  await page.getByPlaceholder('Enter a library name').fill(libraryName);
-  await page.getByRole('textbox', { name: /Description/ }).fill('Playground smoke test');
+  const createDialog = page.getByRole('dialog', { name: 'Create library' });
+  await createDialog.getByPlaceholder('Enter a library name').fill(libraryName);
+  await createDialog.getByRole('textbox', { name: /Description/ }).fill('Playground smoke test');
   await screenshot(page, 'library-create');
-  await page.getByRole('button', { name: 'Create library', exact: true }).click();
+  await createDialog.getByRole('button', { name: 'Create library', exact: true }).click();
   const libraryArn = await waitForResourcePage(page, LIBRARY_ARN_IN_URL);
   await expectFlash(page, `Library ${libraryName} created.`);
 
   log('Add a custom vocabulary list and edit it');
   await page.getByRole('button', { name: 'Add custom vocabulary list' }).click();
-  await page.getByPlaceholder('medical-en').fill('medical-en');
+  await page.getByPlaceholder('my_vocabulary_list').fill('medical-en');
   await page.getByRole('button', { name: /^Language/ }).click();
   await page.getByRole('option', { name: 'English' }).click();
   await page.getByRole('textbox', { name: 'Phrase 1', exact: true }).fill('ibuprofen');
-  await page.getByRole('button', { name: 'Add phrase' }).click();
+  await page.getByRole('button', { name: 'Add new phrase' }).click();
   await page.getByRole('textbox', { name: 'Phrase 2', exact: true }).fill('sheesha');
   await page.getByRole('textbox', { name: 'Display phrase 2 as' }).fill('Shisha');
   await page.getByPlaceholder('s3://bucket/prefix/').fill(`s3://${resultsBucketName}/results/`);
   await screenshot(page, 'library-add-vocabulary');
   await page.getByRole('button', { name: 'Add custom vocabulary list' }).click();
-  await expectFlash(page, 'Ingestion job started. It adds the custom vocabulary list medical-en.');
+  await expectFlash(page, 'An ingestion job adds the list medical-en.');
   await page.getByRole('link', { name: 'medical-en', exact: true }).click();
-  await page.getByRole('heading', { level: 1, name: 'Edit custom vocabulary list' }).waitFor();
-  await page.getByRole('button', { name: 'Remove sheesha' }).click();
+  await page.getByRole('heading', { level: 1, name: 'medical-en' }).waitFor();
+  await page.getByRole('checkbox', { name: 'Select sheesha' }).check();
+  await page.getByRole('button', { name: 'Delete phrases' }).click();
+  await page.getByText('Phrases to delete (1): sheesha (shown as "Shisha")').waitFor();
+  await screenshot(page, 'library-vocabulary');
   await page.getByRole('button', { name: 'Save updates' }).click();
-  await expectFlash(page, 'It updates the custom vocabulary list medical-en.');
+  await expectFlash(page, 'An ingestion job updates the list medical-en.');
   await waitForIngestionJobs(page, 2);
   const libraryPath = `/bedrock/data-automation/libraries/${encodeURIComponent(libraryArn)}`;
   const { vocabulary } = await api(`${libraryPath}/vocabularies/medical-en`);
@@ -444,7 +448,8 @@ async function libraries(page) {
   }
 
   log('Associate the library with a project and take it out on the page of the project');
-  await page.getByRole('button', { name: 'Associate projects' }).click();
+  await page.getByRole('button', { name: /^Associated projects/ }).click();
+  await page.getByRole('button', { name: 'Associate projects' }).first().click();
   const associateDialog = page.getByRole('dialog', { name: 'Associate projects' });
   await associateDialog.getByRole('button', { name: /Projects/ }).click();
   await page.getByRole('option', { name: new RegExp(callsProjectName) }).click();
@@ -483,7 +488,7 @@ async function libraries(page) {
   await page.getByText('No custom vocabulary lists').waitFor({ timeout: PROJECT_TIMEOUT_MS });
   await waitForIngestionJobs(page, 3);
   await page.getByRole('button', { name: 'Delete library' }).click();
-  await confirmTypedDelete(page, `Delete library ${libraryName}?`);
+  await confirmTypedDelete(page, `Delete "${libraryName}" library`, 'confirm');
   await expectFlash(page, `Library ${libraryName} deleted.`);
   await page.getByRole('heading', { level: 1, name: 'Libraries' }).waitFor();
 }

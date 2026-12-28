@@ -4,7 +4,7 @@ import { type RefusedLocation, refusedLocationError } from '../../../components/
 import { isS3Uri } from '../../../components/s3-location';
 import { validateName } from '../project-form';
 import { validateDescription } from './library-form';
-import { isVocabularyLanguage } from './library-format';
+import { describePhrase, formatLanguage, isVocabularyLanguage } from './library-format';
 import type {
   Library,
   SaveVocabularyInput,
@@ -15,7 +15,7 @@ import type {
 /** Bedrock's limit for the phrases that a request holds itself, without a manifest file. */
 export const MAX_PHRASES = 100;
 const MAX_PHRASE_LENGTH = 256;
-const PHRASE_TOO_LONG = 'Up to 256 characters.';
+export const PHRASE_CONSTRAINT = 'Max of 256 characters.';
 
 export interface PhraseDraft {
   text: string;
@@ -79,13 +79,13 @@ export function locationError(
   return refusedLocationError(refused, outputUri) ?? validateOutputUri(outputUri);
 }
 
-function validatePhrase({ text, displayAsText }: PhraseDraft): PhraseErrors {
+export function validatePhrase({ text, displayAsText }: PhraseDraft): PhraseErrors {
   let textError: string | null = null;
   if (!text.trim()) textError = 'Enter a word or a phrase.';
-  else if (text.length > MAX_PHRASE_LENGTH) textError = PHRASE_TOO_LONG;
+  else if (text.length > MAX_PHRASE_LENGTH) textError = PHRASE_CONSTRAINT;
   return {
     text: textError,
-    displayAsText: displayAsText.length > MAX_PHRASE_LENGTH ? PHRASE_TOO_LONG : null,
+    displayAsText: displayAsText.length > MAX_PHRASE_LENGTH ? PHRASE_CONSTRAINT : null,
   };
 }
 
@@ -102,7 +102,7 @@ export function validateVocabularyForm(
   storedPhraseCount = 0,
 ): VocabularyFormErrors {
   return {
-    id: values.id ? validateName(values.id, 'custom vocabulary list') : 'Enter an entity ID.',
+    id: values.id ? validateName(values.id, 'custom vocabulary list') : 'Enter a list name.',
     description: validateDescription(values.description),
     language: values.language ? null : 'Choose a language.',
     phraseCount: validatePhraseCount(values.phrases.length, storedPhraseCount),
@@ -111,15 +111,28 @@ export function validateVocabularyForm(
   };
 }
 
-/** Whether the form holds something else than what it was opened with, apart from the location. */
-export function hasContentChanges(
+function phrasesMissingIn(others: PhraseDraft[], phrases: PhraseDraft[]): PhraseDraft[] {
+  const known = new Set(others.map((phrase) => hashKey([phrase])));
+  return phrases.filter((phrase) => !known.has(hashKey([phrase])));
+}
+
+function phraseNames(phrases: PhraseDraft[]): string {
+  return phrases.map(describePhrase).join(', ');
+}
+
+/** What the form changes in the list, one line for each kind of change; none without a change. */
+export function vocabularyUpdates(
   openedWith: VocabularyFormValues,
   { description, language, phrases }: VocabularyFormValues,
-): boolean {
-  return (
-    hashKey([description, language, phrases]) !==
-    hashKey([openedWith.description, openedWith.language, openedWith.phrases])
-  );
+): string[] {
+  const added = phrasesMissingIn(openedWith.phrases, phrases);
+  const deleted = phrasesMissingIn(phrases, openedWith.phrases);
+  return [
+    language !== openedWith.language && `Language: ${formatLanguage(language)}`,
+    description !== openedWith.description && `Description: ${description || 'None'}`,
+    added.length > 0 && `Phrases to add (${added.length}): ${phraseNames(added)}`,
+    deleted.length > 0 && `Phrases to delete (${deleted.length}): ${phraseNames(deleted)}`,
+  ].filter((update) => update !== false);
 }
 
 export function toSaveVocabularyInput(

@@ -12,7 +12,7 @@ See `bedrock.md` "Captures" for how to read them. Values seen in them (account, 
 | `admin/bedrock/02-custom-models-jobs.html` | Custom models, Jobs tab, empty, with the console's "Unknown Operation" banner |
 | `bedrock/42-settings.html`                 | Settings, model invocation logging off                                        |
 
-`bedrock/19-custom-models-jobs.html` is replaced by the later recapture. The list of models follows a saved console page of 2026-12-24, in which one table holds the models and their jobs; the two tabs of the older captures are gone.
+`bedrock/19-custom-models-jobs.html` is replaced by the later recapture. The list of models follows a saved console page of 2026-12-24, in which one table holds the models and their jobs; the two tabs of the older captures are gone. Saved console pages of 2026-12-28 add the items of "Actions" and "Create".
 
 ## Playground routes
 
@@ -79,7 +79,7 @@ An expandable container, open at first, with one column per technique. Each has 
 One table of the models and the jobs that made them.
 
 - Header "Models" with "Info" and a counter; description "View all your custom models together in one unified table. Each model shows its training job, with easy setup for deployment and throughput." Playground ends it after "its training job": it has no deployment and no throughput for custom models.
-- Actions: refresh, "Stop Job", "Setup inference" (left out), "Actions" (its items are not captured), "Create" (a primary menu: "Reinforcement fine tuning job - new", left out, "Supervised fine-tuning job", "Distillation job").
+- Actions: refresh, "Stop Job", "Setup inference" (left out), "Actions" ("Open in playground" and "Share", both left out, "Copy", "Delete"), "Create" (a primary menu: "Reinforcement fine tuning job - new", left out, "Supervised fine-tuning job", "Distillation job").
 - Filter placeholder "Find model"; pagination; a selection column.
 - Columns: "Custom model name", "Model Status", "Job name", "Job status", "Creation time (UTC-07:00)" (the browser's offset), "Customized model", "Type", "Inference set up" and "Share status" (the last two left out).
 - Empty state: "No models" / "Create your first model to get started." with a "Create" menu.
@@ -235,6 +235,7 @@ The list with models, the fields of a chosen VPC, both detail pages, the copy, d
 | Training and validation metrics                                               | The emulator returns none.                                                                                                                                                                                                |
 | "Learn more" on the continued pre-training banner                             | Its target is not in the capture.                                                                                                                                                                                         |
 | Where retained data is stored (`PutAccountDataRetentionStorage`)              | A stub, like the calls for the organization and for projects.                                                                                                                                                             |
+| "Share" for a custom model                                                    | The emulator has one account.                                                                                                                                                                                             |
 | "Open in playground" for a custom model                                       | Converse refuses custom model ARNs (404).                                                                                                                                                                                 |
 
 ## Emulator behaviour

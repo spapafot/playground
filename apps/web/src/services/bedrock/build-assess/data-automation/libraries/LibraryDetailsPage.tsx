@@ -1,10 +1,12 @@
 import Button from '@cloudscape-design/components/button';
+import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -21,35 +23,47 @@ import { useDataAutomationTags, useSetDataAutomationTags } from '../../build-ass
 import { AssociatedProjectsTable } from './AssociatedProjectsTable';
 import { DeleteLibraryModal } from './DeleteLibraryModal';
 import { EditLibraryModal } from './EditLibraryModal';
-import { formatOperation, jobStatus, libraryStatus } from './library-format';
+import { ENTITY_TYPES, formatOperation, jobStatus, libraryStatus } from './library-format';
 import { useLibrary } from './library-queries';
 import type { IngestionJob, Library } from './library-types';
 import { LibraryNotFound } from './LibraryNotFound';
 import { VocabulariesTable } from './VocabulariesTable';
 
+/** "Description" and "KMS key" are Playground's own. */
 function LibraryOverview({ library }: { library: Library }) {
   return (
-    <Container header={<Header variant="h2">Library details</Header>}>
-      <KeyValuePairs
-        columns={3}
-        items={[
-          { label: 'Library name', value: library.name },
-          { label: 'Library ID', value: library.id },
-          {
-            label: 'Library ARN',
-            value: <CopyableValue label="Library ARN" value={library.arn} />,
-          },
-          { label: 'Description', value: library.description ?? EMPTY_VALUE },
-          { label: 'Status', value: <StatusCell status={libraryStatus(library.status)} /> },
-          { label: 'KMS key', value: library.kmsKeyId ?? EMPTY_VALUE },
-          { label: 'Created', value: formatDateTime(library.createdAt) },
-        ]}
-      />
+    <Container>
+      <ColumnLayout columns={4} variant="text-grid">
+        <KeyValuePairs
+          items={[
+            {
+              label: 'Library ID',
+              value: <CopyableValue label="Library ID" value={library.id} />,
+            },
+            { label: 'Status', value: <StatusCell status={libraryStatus(library.status)} /> },
+          ]}
+        />
+        <KeyValuePairs
+          items={[{ label: 'ARN', value: <CopyableValue label="ARN" value={library.arn} /> }]}
+        />
+        <KeyValuePairs
+          items={[
+            { label: 'Entity types', value: ENTITY_TYPES },
+            { label: 'Description', value: library.description ?? EMPTY_VALUE },
+          ]}
+        />
+        <KeyValuePairs
+          items={[
+            { label: 'Created on', value: formatDateTime(library.createdAt) },
+            { label: 'KMS key', value: library.kmsKeyId ?? EMPTY_VALUE },
+          ]}
+        />
+      </ColumnLayout>
     </Container>
   );
 }
 
-/** Playground adds this table: a change of a list shows only when its job has ended. */
+/** The tab is Playground's own: a change of a list shows only when its job has ended. */
 function IngestionJobsTable({ jobs }: { jobs: readonly IngestionJob[] }) {
   return (
     <Table
@@ -103,7 +117,7 @@ function LibraryTags({ arn }: { arn: string }) {
   );
 }
 
-/** Built without a capture, from the steps in the AWS docs. Refreshes while a job runs. */
+/** Refreshes while a job runs. */
 export function LibraryDetailsPage() {
   const { libraryArn = '' } = useParams();
   const navigate = useNavigate();
@@ -118,10 +132,22 @@ export function LibraryDetailsPage() {
       return (
         <SpaceBetween size="l">
           <LibraryOverview library={library} />
-          <VocabulariesTable library={library} />
           <AssociatedProjectsTable library={library} />
-          <IngestionJobsTable jobs={library.ingestionJobs} />
-          <LibraryTags arn={library.arn} />
+          <Tabs
+            tabs={[
+              {
+                id: 'vocabulary',
+                label: 'Custom vocabulary',
+                content: <VocabulariesTable library={library} />,
+              },
+              {
+                id: 'jobs',
+                label: 'Ingestion jobs',
+                content: <IngestionJobsTable jobs={library.ingestionJobs} />,
+              },
+              { id: 'tags', label: 'Tags', content: <LibraryTags arn={library.arn} /> },
+            ]}
+          />
         </SpaceBetween>
       );
     }

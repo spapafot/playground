@@ -11,7 +11,7 @@ import { isJobRunning } from './library-format';
 import { useCreateVocabulary, useLibrary } from './library-queries';
 import type { Library } from './library-types';
 import { LibraryNotFound } from './LibraryNotFound';
-import { EMPTY_PHRASE, lastOutputUri } from './vocabulary-form';
+import { lastOutputUri } from './vocabulary-form';
 import { VocabularyForm } from './VocabularyForm';
 
 function AddVocabularyForm({ library }: { library: Library }) {
@@ -20,19 +20,11 @@ function AddVocabularyForm({ library }: { library: Library }) {
   const createVocabulary = useCreateVocabulary(library.arn);
   const refused = refusedLocation(createVocabulary.error, createVocabulary.variables?.outputUri);
   const libraryPath = buildAssessPaths.library(library.arn);
-  const [initialValues] = useState(() => ({
-    id: '',
-    description: '',
-    language: null,
-    phrases: [EMPTY_PHRASE],
-    outputUri: lastOutputUri(library),
-  }));
+  const [outputUri] = useState(() => lastOutputUri(library));
 
   return (
     <VocabularyForm
-      title="Add custom vocabulary list"
-      initialValues={initialValues}
-      submitLabel="Add custom vocabulary list"
+      outputUri={outputUri}
       isSubmitting={createVocabulary.isPending}
       isJobRunning={library.ingestionJobs.some(isJobRunning)}
       saveError={refused ? undefined : createVocabulary.error?.message}
@@ -43,8 +35,8 @@ function AddVocabularyForm({ library }: { library: Library }) {
           {
             onSuccess: () => {
               notify({
-                type: 'success',
-                content: `Ingestion job started. It adds the custom vocabulary list ${id}.`,
+                type: 'info',
+                content: `Custom vocabulary update in progress. An ingestion job adds the list ${id}.`,
               });
               navigate(libraryPath);
             },

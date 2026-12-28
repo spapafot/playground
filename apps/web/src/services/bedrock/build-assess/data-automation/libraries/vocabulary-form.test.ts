@@ -42,7 +42,7 @@ describe('validateVocabularyForm', () => {
     expect(validateVocabularyForm(valuesWith(0)).phraseCount).toBe('Add at least one phrase.');
     expect(validateVocabularyForm(values).phrases).toEqual([
       { text: 'Enter a word or a phrase.', displayAsText: null },
-      { text: 'Up to 256 characters.', displayAsText: 'Up to 256 characters.' },
+      { text: 'Max of 256 characters.', displayAsText: 'Max of 256 characters.' },
     ]);
   });
 });
