@@ -116,7 +116,7 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - Only for a public hosted zone. Container "DNSSEC signing" with "DNSSEC signing status" and "Enable DNSSEC signing". While it is off, the note "You have not enabled DNSSEC signing for this hosted zone".
 - Table "Key-signing keys (KSKs)": Name, Status, Creation date, "View details" and "Switch to advanced view". Empty: "No key-signing keys created."
 - **Built without a capture:** everything after signing is enabled. The container then has "View information to create DS record" and "Disable DNSSEC signing". The advanced view adds "Create KSK" and "Actions" (Activate KSK, Deactivate KSK, Delete KSK).
-- **Enable:** a hosted zone with an active KSK is signed with it. Otherwise the dialog creates one: its name, and a customer managed key that exists (`ECC_NIST_P256`, signs, not used by another KSK of the hosted zone) or a new one with an alias and the key policy of the Route 53 guide. If a step fails, the finished ones are taken back.
+- **Enable:** a hosted zone with an active KSK is signed with it. Otherwise the dialog creates one: its name, and a customer managed key that exists (`ECC_NIST_P256`, signs, not used by another KSK of the hosted zone) or a new one with an alias and the key policy of the Route 53 guide. If a step fails, the finished ones are taken back, also the new customer managed key. The error says what stayed when that fails.
 - **Order of the way back:** disable signing, deactivate the KSK, delete it. The page switches off an action until its turn comes and says why. The customer managed key stays in KMS, and the dialog says so.
 
 ### Change guardrails

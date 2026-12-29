@@ -54,6 +54,12 @@ export interface NewKeySigningKey {
   kmsKey: { arn: string } | { newAlias: string };
 }
 
+/** A key that was made in KMS: how to take it back, and what to say when that fails. */
+interface NewKmsKey {
+  remove: () => Promise<void>;
+  leftover: string;
+}
+
 function toKeySigningKey(key: KeySigningKey): KeySigningKeyDto {
   return {
     name: key.Name ?? '',
@@ -109,12 +115,14 @@ export function createDnssecService(
     );
   }
 
-  async function createKey(
+  /** Answers with the KMS key when it made one, so that a later step can still take it back. */
+  async function addKey(
     hostedZoneId: string,
     { name, isActive, kmsKey }: NewKeySigningKey,
-  ): Promise<void> {
-    await withReportedRollback('Delete it in KMS.', async (onFailure) => {
+  ): Promise<NewKmsKey | null> {
+    return withReportedRollback('Delete it in KMS.', async (onFailure) => {
       let arn: string;
+      let newKmsKey: NewKmsKey | null = null;
       if ('arn' in kmsKey) {
         arn = kmsKey.arn;
       } else {
@@ -129,11 +137,15 @@ export function createDnssecService(
           origin: 'AWS_KMS',
         });
         arn = created.arn;
-        onFailure(async () => {
-          // The alias would keep its name from being used again
-          await kms.deleteAlias(alias);
-          await kms.scheduleDeletion(created.keyId, KEY_DELETION_DAYS);
-        }, `The customer managed key ${alias} was created.`);
+        newKmsKey = {
+          remove: async () => {
+            // The alias would keep its name from being used again
+            await kms.deleteAlias(alias);
+            await kms.scheduleDeletion(created.keyId, KEY_DELETION_DAYS);
+          },
+          leftover: `The customer managed key ${alias} was created.`,
+        };
+        onFailure(newKmsKey.remove, newKmsKey.leftover);
       }
       await withReason(
         getClient().send(
@@ -146,7 +158,12 @@ export function createDnssecService(
           }),
         ),
       );
+      return newKmsKey;
     });
+  }
+
+  async function createKey(hostedZoneId: string, key: NewKeySigningKey): Promise<void> {
+    await addKey(hostedZoneId, key);
   }
 
   /** Signs the zone with its active keys, or with a new one that is made first. */
@@ -154,13 +171,23 @@ export function createDnssecService(
     hostedZoneId: string,
     newKey: Omit<NewKeySigningKey, 'isActive'> | null,
   ): Promise<void> {
-    await withReportedRollback('Check the key-signing keys.', async (onFailure) => {
+    const leftoverText = 'Check the key-signing keys of the hosted zone and the keys in KMS.';
+    await withReportedRollback(leftoverText, async (onFailure) => {
       if (newKey) {
         const { name } = newKey;
-        await createKey(hostedZoneId, { ...newKey, isActive: true });
+        const newKmsKey = await addKey(hostedZoneId, { ...newKey, isActive: true });
+        let isRemoved = false;
+        // The undo steps run newest first, so the key-signing key goes before its KMS key
+        if (newKmsKey) {
+          onFailure(async () => {
+            if (!isRemoved) throw new Error(`The key-signing key ${name} still needs its KMS key.`);
+            await newKmsKey.remove();
+          }, newKmsKey.leftover);
+        }
         onFailure(async () => {
           await changeKeyStatus(hostedZoneId, name, false);
           await deleteKey(hostedZoneId, name);
+          isRemoved = true;
         }, `The key-signing key ${name} was created.`);
       }
       await withReason(

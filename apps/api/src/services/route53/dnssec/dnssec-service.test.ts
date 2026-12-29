@@ -97,6 +97,54 @@ describe('enableSigning', () => {
     expect(route53Mock.commandCalls(DeleteKeySigningKeyCommand)).toHaveLength(1);
     expect(kms.scheduleDeletion).not.toHaveBeenCalled();
   });
+
+  it('should delete the new KMS key after the key that uses it when the zone is not signed', async () => {
+    // Arrange
+    const steps: string[] = [];
+    route53Mock.on(CreateKeySigningKeyCommand).resolves({});
+    route53Mock.on(DeactivateKeySigningKeyCommand).resolves({});
+    route53Mock.on(DeleteKeySigningKeyCommand).callsFake(() => {
+      steps.push('delete the key-signing key');
+      return {};
+    });
+    route53Mock.on(EnableHostedZoneDNSSECCommand).rejects(new Error('Not now'));
+    kms.deleteAlias.mockImplementation((alias: string) => steps.push(`delete alias ${alias}`));
+    kms.scheduleDeletion.mockImplementation((id: string) => steps.push(`delete KMS key ${id}`));
+
+    // Act
+    const enabling = service.enableSigning(ZONE_ID, {
+      name: 'ksk_1',
+      kmsKey: { newAlias: 'dnssec' },
+    });
+
+    // Assert
+    await expect(enabling).rejects.toThrow(/^Not now$/);
+    expect(steps).toEqual([
+      'delete the key-signing key',
+      'delete alias dnssec',
+      'delete KMS key key-1',
+    ]);
+  });
+
+  it('should keep the new KMS key and name it when the key that uses it stays', async () => {
+    // Arrange
+    route53Mock.on(CreateKeySigningKeyCommand).resolves({});
+    route53Mock.on(DeactivateKeySigningKeyCommand).rejects(new Error('No'));
+    route53Mock.on(EnableHostedZoneDNSSECCommand).rejects(new Error('Not now'));
+
+    // Act
+    const enabling = service.enableSigning(ZONE_ID, {
+      name: 'ksk_1',
+      kmsKey: { newAlias: 'dnssec' },
+    });
+
+    // Assert
+    await expect(enabling).rejects.toThrow(
+      'Not now. The key-signing key ksk_1 was created. The customer managed key dnssec was created. Check the key-signing keys of the hosted zone and the keys in KMS.',
+    );
+    expect(kms.deleteAlias).not.toHaveBeenCalled();
+    expect(kms.scheduleDeletion).not.toHaveBeenCalled();
+  });
 });
 
 describe('createKey', () => {
