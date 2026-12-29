@@ -1,0 +1,19 @@
+/* The status filter has its label above, so the other controls stand at its lower edge. */
+.cloudformation-stack-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+}
+
+.cloudformation-stack-filters > :first-child {
+  flex: 1 1 260px;
+}
+
+.cloudformation-stack-filters > :nth-child(2) {
+  min-width: 200px;
+}
+
+.cloudformation-stack-filters > :nth-child(3) {
+  padding-bottom: 6px;
+}
