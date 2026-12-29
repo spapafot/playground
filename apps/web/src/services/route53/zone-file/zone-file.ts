@@ -285,7 +285,7 @@ function addLine(records: Map<string, NewRecord>, line: Line): void {
       `The ${line.type} records of ${line.name} need the same TTL. A line above has ${existing.ttl}.`,
     );
   }
-  // DNS has no record twice, and Route 53 refuses it
+  // In DNS the same value twice says nothing more, so it counts once
   if (existing?.values.includes(line.value)) return;
   const values = existing ? [...existing.values, line.value] : record.values;
   // On its own the value has a message without a number that would count inside of the record
