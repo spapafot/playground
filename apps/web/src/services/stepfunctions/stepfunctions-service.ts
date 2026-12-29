@@ -67,7 +67,7 @@ export const stepFunctionsService: ServiceDefinition = {
   name: 'Step Functions',
   fullName: 'Step Functions',
   documentTitleName: 'Step Functions',
-  description: 'Coordinate functions, queues and other services in workflows',
+  description: 'Coordinate distributed applications',
   category: 'Application Integration',
   icon: SERVICE_ICONS.stepfunctions,
   basePath: STEP_FUNCTIONS_BASE_PATH,
