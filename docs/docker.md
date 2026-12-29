@@ -11,7 +11,7 @@ release the image holds and was tested with. You can also build the image from t
 ### From Docker Hub
 
 ```bash
-docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.5.0-aws1.0.1407-amd64
+docker run --detach --name playground --memory 2g -p 127.0.0.1:8787:8787 -p 127.0.0.1:4566:4566 spapafot/playground:1.6.0-aws1.0.1502-amd64
 ```
 
 The container is healthy once the console has connected to the emulator. Stop it with
