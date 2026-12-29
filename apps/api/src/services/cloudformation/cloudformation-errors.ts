@@ -5,7 +5,7 @@ const HTTP_CONFLICT = 409;
 const VALIDATION_ERROR = 'ValidationError';
 // "Stack with id <id> does not exist", "Stack [<id>] does not exist", "Stack: <id> does not exist"
 const MISSING_STACK_MESSAGE = /^Stack\b.* does not exist/s;
-const NOT_IMPORTED_MESSAGE = /is not imported by any stack/;
+const NOT_IMPORTED_MESSAGE = /^Export .* (is not imported|does not exist)/;
 
 function cloudFormationError(name: string, httpStatusCode: number, message: string): Error {
   return Object.assign(new Error(message), { name, $metadata: { httpStatusCode } });
@@ -47,7 +47,10 @@ export async function withMissingStack<Result>(call: () => Promise<Result>): Pro
   }
 }
 
-/** ListImports refuses an export that no stack imports instead of answering an empty list. */
+/**
+ * ListImports refuses an export that no stack imports instead of answering an empty list, and one
+ * that went with its stack while a page still shows it.
+ */
 export function isNotImportedError(error: unknown): boolean {
   return (
     error instanceof Error &&

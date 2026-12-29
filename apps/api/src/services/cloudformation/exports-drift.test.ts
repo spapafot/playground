@@ -46,20 +46,21 @@ describe('exports', () => {
     expect(await service.listImports('shop-url')).toEqual(['a', 'b']);
   });
 
-  it('should answer no stack for an export that nobody imports', async () => {
+  it.each(["Export 'x' is not imported by any stack.", "Export 'x' does not exist."])(
+    'should answer no stack when CloudFormation says "%s"',
+    async (message) => {
+      cloudFormation.on(ListImportsCommand).rejects(awsError('ValidationError', message));
+
+      expect(await service.listImports('x')).toEqual([]);
+    },
+  );
+
+  it('should pass another refusal on', async () => {
     cloudFormation
       .on(ListImportsCommand)
-      .rejects(awsError('ValidationError', "Export 'x' is not imported by any stack."));
+      .rejects(awsError('ValidationError', 'The export name is not valid.'));
 
-    expect(await service.listImports('x')).toEqual([]);
-  });
-
-  it('should pass the refusal of a missing export on', async () => {
-    cloudFormation
-      .on(ListImportsCommand)
-      .rejects(awsError('ValidationError', "Export 'x' does not exist."));
-
-    await expect(service.listImports('x')).rejects.toThrow('does not exist');
+    await expect(service.listImports('x')).rejects.toThrow('not valid');
   });
 });
 
