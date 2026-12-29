@@ -5,6 +5,7 @@ import {
   DescribeSnapshotsCommand,
   type LaunchPermissionModifications,
   ModifyImageAttributeCommand,
+  RunInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
@@ -232,6 +233,49 @@ describeLive('EC2 image writes against the emulator', () => {
     expect(past.status).toBe(400);
     expect(disabled.status).toBe(HTTP_NO_CONTENT);
     expect((await getImage(imageId)).deprecationTime).toBeNull();
+  });
+
+  it('should disable the image, take its permissions away and enable it again', async () => {
+    // Arrange
+    await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: { public: false, accountIds: [] },
+      public: false,
+      accountIds: [SHARED_ACCOUNT],
+    });
+    const idsOf = async (scope: string) => (await listImages(scope)).map((item) => item.imageId);
+
+    // Act
+    const disabled = await send(`/${imageId}/state`, 'PUT', { enabled: false });
+    const whileDisabled = {
+      image: await getImage(imageId),
+      permissions: await getLaunchPermissions(imageId),
+      own: await idsOf('self'),
+      disabled: await idsOf('disabled'),
+    };
+    const launch = await getSeedClient()
+      .send(
+        new RunInstancesCommand({
+          ImageId: imageId,
+          InstanceType: 't3.micro',
+          MinCount: 1,
+          MaxCount: 1,
+        }),
+      )
+      .catch((error: Error) => error.name);
+    const enabled = await send(`/${imageId}/state`, 'PUT', { enabled: true });
+
+    // Assert
+    expect(disabled.status).toBe(HTTP_NO_CONTENT);
+    expect(whileDisabled.image.state).toBe('disabled');
+    expect(whileDisabled.permissions.accountIds).toEqual([]);
+    expect(whileDisabled.own).not.toContain(imageId);
+    expect(whileDisabled.disabled).toContain(imageId);
+    expect(launch).toBe('InvalidAMIID.Unavailable');
+    expect(enabled.status).toBe(HTTP_NO_CONTENT);
+    expect((await getImage(imageId)).state).toBe('available');
+    expect((await getLaunchPermissions(imageId)).accountIds).toEqual([]);
+    expect(await idsOf('private')).toContain(imageId);
+    expect(await idsOf('disabled')).not.toContain(imageId);
   });
 
   it('should copy the image with its tags in the same Region', async () => {

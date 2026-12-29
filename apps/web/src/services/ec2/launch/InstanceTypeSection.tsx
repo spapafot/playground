@@ -12,6 +12,7 @@ import type { ApiError } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
 import { lookupStatusProps } from '../components/network-select-status';
 import { ec2Paths } from '../ec2-paths';
+import { InstanceTypeFinderModal } from '../instance-types/InstanceTypeFinderModal';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import {
@@ -47,6 +48,7 @@ export function InstanceTypeSection({
   problem = null,
 }: InstanceTypeSectionProps) {
   const [allGenerations, setAllGenerations] = useState(false);
+  const [isFinding, setIsFinding] = useState(false);
   const offered = offeredInstanceTypes(instanceTypes.data ?? [], {
     architecture,
     allGenerations,
@@ -57,7 +59,26 @@ export function InstanceTypeSection({
   return (
     <Container
       header={
-        <Header variant="h2" info={<InfoLink topic="Instance type" />}>
+        <Header
+          variant="h2"
+          info={
+            // Inline, because a block would go below the heading
+            <>
+              <InfoLink topic="Instance type" />
+              <Box
+                variant="span"
+                color="text-body-secondary"
+                padding={{ horizontal: 'xxs' }}
+                fontSize="body-s"
+              >
+                |
+              </Box>
+              <Link variant="info" onFollow={() => setIsFinding(true)}>
+                Get advice
+              </Link>
+            </>
+          }
+        >
           Instance type
         </Header>
       }
@@ -101,6 +122,17 @@ export function InstanceTypeSection({
           </Box>
         </SpaceBetween>
       </SpaceBetween>
+      {isFinding && (
+        <InstanceTypeFinderModal
+          architecture={architecture}
+          chooseLabel="Select instance type"
+          onChoose={(instanceType) => {
+            onChange({ instanceType });
+            setIsFinding(false);
+          }}
+          onDismiss={() => setIsFinding(false)}
+        />
+      )}
     </Container>
   );
 }

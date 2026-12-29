@@ -25,6 +25,7 @@ import {
   useListPreferences,
   type ColumnOption,
 } from '../volumes/list-preferences';
+import { isDisabledImage, LAUNCH_DISABLED_REASON } from './ami-rules';
 import { AmiActions } from './AmiActions';
 import { AmiDetails, blockDevicesText, visibilityLabel } from './AmiDetails';
 import { isImagePending, useImages } from './images-queries';
@@ -32,8 +33,17 @@ import type { ImageScope, ImageSummary } from './images-types';
 
 const SCOPE_OPTIONS: Array<{ value: ImageScope; label: string }> = [
   { value: 'self', label: 'Owned by me' },
+  { value: 'private', label: 'Private images' },
   { value: 'public', label: 'Public images' },
+  { value: 'disabled', label: 'Disabled images' },
 ];
+
+const EMPTY_TEXTS: Readonly<Record<ImageScope, string>> = {
+  self: "You don't own any AMIs in this Region.",
+  private: 'There are no private AMIs in this Region.',
+  public: 'There are no public AMIs in this Region.',
+  disabled: "You don't have any disabled AMIs in this Region.",
+};
 
 // The page belongs to the storage areas, which own its routes
 const RECYCLE_BIN_PATH = '/ec2/recycle-bin?type=EC2_IMAGE';
@@ -155,16 +165,7 @@ export function AmiListPage() {
   const collection = useEc2Collection(images.data, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Search',
-    empty: (
-      <EmptyState
-        title="No AMIs found"
-        description={
-          scope === 'self'
-            ? "You don't own any AMIs in this Region."
-            : 'There are no public AMIs in this Region.'
-        }
-      />
-    ),
+    empty: <EmptyState title="No AMIs found" description={EMPTY_TEXTS[scope]} />,
     trackBy: 'imageId',
     pageSize: preferences.pageSize,
     defaultSorting: { sortingColumn: { sortingField: 'creationDate' }, isDescending: true },
@@ -228,7 +229,10 @@ export function AmiListPage() {
               />
               <Button
                 variant="primary"
-                disabled={!selected || isImagePending(selected)}
+                disabled={!selected || isImagePending(selected) || isDisabledImage(selected)}
+                disabledReason={
+                  selected && isDisabledImage(selected) ? LAUNCH_DISABLED_REASON : undefined
+                }
                 onClick={() =>
                   selected && navigate(ec2Paths.launchInstance({ imageId: selected.imageId }))
                 }

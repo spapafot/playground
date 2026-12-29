@@ -10,6 +10,7 @@ import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { FlowLogsTab } from '../flow-logs/FlowLogsTab';
 import { GatewayAttachmentsTab } from '../transit-gateway-attachments/GatewayAttachmentsTab';
 import { formatEnabled } from '../vpc-format';
 import { transitGatewayPaths, transitGatewayRouteTablePaths } from '../vpc-paths';
@@ -87,6 +88,7 @@ function TransitGatewayDetails({ gateway }: { gateway: TransitGatewaySummary }) 
             label: 'Site-to-Site VPN connections',
             content: <GatewayVpnConnectionsTab gatewayKey="transitGatewayId" gatewayId={id} />,
           },
+          { id: 'flow-logs', label: 'Flow logs', content: <FlowLogsTab resourceId={id} /> },
           {
             id: 'tags',
             label: 'Tags',

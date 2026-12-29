@@ -15,6 +15,7 @@ import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { createTestDomainCertificate } from '../../apigateway/domain-names/test-domain-certificate.js';
+import type { ClassicLoadBalancerDetail } from './classic-load-balancers-service.js';
 import type { RuleSummary } from './listener-actions.js';
 import type {
   ListenerCertificate,
@@ -530,5 +531,31 @@ describeLive('EC2 listeners against the emulator', () => {
         listeners: [{ protocol: 'HTTPS', certificateArn: expect.stringContaining('certificate') }],
       },
     });
+  });
+
+  it('should change the certificate of a listener of a Classic Load Balancer', async () => {
+    const path = `/load-balancers/classic/${classicName}`;
+    const other = createTestDomainCertificate(`classic-2.${domainName}`);
+    const body = {
+      importedCertificate: {
+        privateKey: other.privateKey,
+        certificateBody: other.certificate,
+      },
+    };
+    const readCertificate = async () =>
+      (await readJson<{ loadBalancer: ClassicLoadBalancerDetail }>(await send(path), 200))
+        .loadBalancer.listeners[0]?.certificateArn;
+    const before = await readCertificate();
+
+    const changed = await send(`${path}/listeners/443/certificate`, 'PUT', body);
+    const missing = await send(`${path}/listeners/8443/certificate`, 'PUT', {
+      certificateArn: before,
+    });
+
+    expect(changed.status).toBe(204);
+    expect(missing.status).toBe(404);
+    const after = await readCertificate();
+    expect(after).toContain('certificate');
+    expect(after).not.toBe(before);
   });
 });

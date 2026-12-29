@@ -1,8 +1,10 @@
 import { type ServiceRoleChoice, serviceRoleError } from '../../../components/service-role';
-import { DEFAULT_LOG_FIELDS, toLogFormat } from './flow-log-fields';
+import { DEFAULT_LOG_FIELDS, toLogFormat, TRANSIT_GATEWAY_LOG_FIELDS } from './flow-log-fields';
+import { resourceKindOf } from './flow-log-resources';
 import type {
   CreateFlowLogInput,
   FlowLogDestination,
+  FlowLogFileFormat,
   FlowLogInterval,
   FlowLogTrafficType,
 } from './flow-logs-api';
@@ -10,12 +12,14 @@ import type {
 export type FlowLogDestinationType = FlowLogDestination['type'];
 
 export interface FlowLogDraft {
+  /** This and the interval are not used for a transit gateway. */
   trafficType: FlowLogTrafficType;
   maxAggregationInterval: FlowLogInterval;
   destinationType: FlowLogDestinationType;
   logGroupName: string;
   role: ServiceRoleChoice;
   bucketArn: string;
+  fileFormat: FlowLogFileFormat;
   hiveCompatiblePartitions: boolean;
   perHourPartition: boolean;
   isCustomFormat: boolean;
@@ -30,10 +34,16 @@ export interface FlowLogErrors {
   fields?: string;
 }
 
+/** EC2 takes no other for a transit gateway. */
+const TRANSIT_GATEWAY_INTERVAL: FlowLogInterval = 60;
 const LOG_GROUP_NAME_PATTERN = /^[\w./#-]{1,512}$/;
 const BUCKET_ARN_PATTERN = /^arn:aws:s3:::[a-z0-9.-]{3,63}(\/\S*)?$/;
 
-export function createFlowLogDraft(roleName: string): FlowLogDraft {
+export function defaultLogFields(isTransitGateway: boolean): readonly string[] {
+  return isTransitGateway ? TRANSIT_GATEWAY_LOG_FIELDS : DEFAULT_LOG_FIELDS;
+}
+
+export function createFlowLogDraft(roleName: string, isTransitGateway = false): FlowLogDraft {
   return {
     trafficType: 'ALL',
     maxAggregationInterval: 600,
@@ -41,10 +51,11 @@ export function createFlowLogDraft(roleName: string): FlowLogDraft {
     logGroupName: '',
     role: { mode: 'new', roleName },
     bucketArn: '',
+    fileFormat: 'plain-text',
     hiveCompatiblePartitions: false,
     perHourPartition: false,
     isCustomFormat: false,
-    fields: DEFAULT_LOG_FIELDS,
+    fields: defaultLogFields(isTransitGateway),
   };
 }
 
@@ -78,6 +89,7 @@ function toDestination(draft: FlowLogDraft): FlowLogDestination {
     return {
       type: 's3',
       bucketArn: draft.bucketArn.trim(),
+      fileFormat: draft.fileFormat,
       hiveCompatiblePartitions: draft.hiveCompatiblePartitions,
       perHourPartition: draft.perHourPartition,
     };
@@ -92,18 +104,27 @@ function toDestination(draft: FlowLogDraft): FlowLogDestination {
   };
 }
 
+function toLogFormatInput(draft: FlowLogDraft, isTransitGateway: boolean): string | undefined {
+  if (draft.isCustomFormat) return toLogFormat(draft.fields);
+  // The default of the emulator is the one of a VPC, which has no field of a transit gateway
+  return isTransitGateway ? toLogFormat(TRANSIT_GATEWAY_LOG_FIELDS) : undefined;
+}
+
 /** Call it with a valid draft only. */
 export function toCreateFlowLogInput(
   draft: FlowLogDraft,
   resourceIds: readonly string[],
   nameAndTags: Pick<CreateFlowLogInput, 'name' | 'tags'>,
 ): CreateFlowLogInput {
+  const { isTransitGateway } = resourceKindOf(resourceIds);
   return {
     ...nameAndTags,
     resourceIds: [...resourceIds],
-    trafficType: draft.trafficType,
-    maxAggregationInterval: draft.maxAggregationInterval,
+    trafficType: isTransitGateway ? undefined : draft.trafficType,
+    maxAggregationInterval: isTransitGateway
+      ? TRANSIT_GATEWAY_INTERVAL
+      : draft.maxAggregationInterval,
     destination: toDestination(draft),
-    logFormat: draft.isCustomFormat ? toLogFormat(draft.fields) : undefined,
+    logFormat: toLogFormatInput(draft, isTransitGateway),
   };
 }

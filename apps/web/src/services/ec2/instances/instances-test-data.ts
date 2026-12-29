@@ -71,6 +71,7 @@ export function createInstanceDetail(overrides: Partial<InstanceDetail> = {}): I
     affinity: null,
     hostResourceGroupName: null,
     vcpus: 2,
+    cpuOptions: { coreCount: 1, threadsPerCore: 2 },
     bootMode: 'uefi-preferred',
     currentInstanceBootMode: 'uefi',
     usageOperation: 'RunInstances',

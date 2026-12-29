@@ -215,26 +215,32 @@ describe('Network interfaces', () => {
       expect(await reopened.findByText('2001:db8::9')).toBeInTheDocument();
     });
 
-    it('should not offer to unassign an IPv6 address', async () => {
+    it('should unassign an IPv6 address', async () => {
       // Arrange
       const user = userEvent.setup();
-      mockApi({
+      const fetchMock = mockApi({
         [API]: {
           body: { networkInterfaces: [networkInterface({ ipv6Addresses: ['2001:db8::4'] })] },
         },
+        [`PUT ${API}/${ENI_ID}/ip-addresses`]: { status: 204 },
       });
       renderApp(ec2Paths.networkInterfaces);
       await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+      await openAction(user, 'Manage IP addresses');
+      const dialog = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
 
       // Act
-      await openAction(user, 'Manage IP addresses');
+      await user.click(dialog.getByRole('button', { name: 'Unassign 2001:db8::4' }));
+      expect(dialog.getByText('2001:db8::4 (will be unassigned)')).toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
 
       // Assert
-      const dialog = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
-      expect(dialog.getByText('2001:db8::4')).toBeInTheDocument();
       expect(
-        dialog.queryByRole('button', { name: 'Unassign 2001:db8::4' }),
-      ).not.toBeInTheDocument();
+        await screen.findByText(`Successfully updated the IP addresses of ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ip-addresses`)).toEqual([
+        expect.objectContaining({ unassignIpv4: [], unassignIpv6: ['2001:db8::4'] }),
+      ]);
     });
 
     it('should associate a free Elastic IP address with a chosen private address', async () => {
@@ -693,7 +699,7 @@ describe('Network interfaces', () => {
         [`/api/ec2/network/subnets?vpcId=${VPC_ID}`]: {
           body: { subnets: [subnet({ ipv6CidrBlock: '2001:db8::/64' })] },
         },
-        [`POST ${API}/${ENI_ID}/ipv6-prefixes`]: { status: 204 },
+        [`PUT ${API}/${ENI_ID}/ipv6-prefixes`]: { status: 204 },
       });
       renderApp(ec2Paths.networkInterface(ENI_ID));
       await screen.findByText('02:00:00:00:00:01');
@@ -710,11 +716,81 @@ describe('Network interfaces', () => {
 
       // Assert
       expect(
-        await screen.findByText(`Successfully assigned IPv6 prefixes to ${ENI_ID}`),
+        await screen.findByText(`Successfully updated the IPv6 prefixes of ${ENI_ID}`),
       ).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'POST', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
-        { count: 2 },
+      expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
+        { unassign: [], assign: { count: 2 } },
       ]);
+    });
+
+    it('should unassign an IPv6 prefix, and undo that until it is saved', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const [first, second] = ['2001:db8:0:0:1::/80', '2001:db8:0:0:2::/80'] as const;
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: {
+          body: { networkInterface: networkInterface({ ipv6Prefixes: [first, second] }) },
+        },
+        [`/api/ec2/network/subnets?vpcId=${VPC_ID}`]: {
+          body: { subnets: [subnet({ ipv6CidrBlock: '2001:db8::/64' })] },
+        },
+        [`PUT ${API}/${ENI_ID}/ipv6-prefixes`]: { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Manage prefixes');
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: `Unassign ${first}` }));
+      await user.click(dialog.getByRole('button', { name: `Unassign ${second}` }));
+      await user.click(dialog.getByRole('button', { name: `Undo unassign ${second}` }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully updated the IPv6 prefixes of ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
+        { unassign: [first] },
+      ]);
+    });
+
+    it('should show the prefixes as they are now after a refused save', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const [gone, kept] = ['2001:db8:0:0:1::/80', '2001:db8:0:0:2::/80'] as const;
+      let ipv6Prefixes: string[] = [gone, kept];
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: () => ({
+          body: { networkInterface: networkInterface({ ipv6Prefixes }) },
+        }),
+        [`PUT ${API}/${ENI_ID}/ipv6-prefixes`]: {
+          status: 409,
+          body: errorBody('ChangedSinceOpened', 'The IPv6 prefixes changed.'),
+        },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Manage prefixes');
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: `Unassign ${gone}` }));
+      await user.click(dialog.getByRole('button', { name: `Unassign ${kept}` }));
+      ipv6Prefixes = [kept];
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await dialog.findByText('The IPv6 prefixes changed.');
+      expect(dialog.queryByText(new RegExp(gone))).not.toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
+          { unassign: [gone, kept] },
+          { unassign: [kept] },
+        ]),
+      );
     });
 
     it('should change the description with one PATCH', async () => {

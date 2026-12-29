@@ -1,5 +1,6 @@
 import type { ApiError } from '../../../api/client';
 import { isNotFound } from '../../../api/client';
+import { isDisabledImage } from '../images/ami-rules';
 import { useImage, useImages } from '../images/images-queries';
 import type { ImageSummary } from '../images/images-types';
 
@@ -34,19 +35,33 @@ function unknownImageText(imageId: string): string {
   return `The AMI ${imageId} does not exist in this Region, or you have no permission to use it. Select another AMI.`;
 }
 
-/** Why a form has no AMI for an ID, or null. */
-export function missingImageText(imageId: string | null, error: ApiError | null): string | null {
-  if (!imageId || !error) return null;
+function disabledImageText(imageId: string): string {
+  return `The AMI ${imageId} is disabled, so it can't launch instances. Enable it on the AMIs page or select another AMI.`;
+}
+
+/** Why a form can't launch from the AMI of an ID, or null. */
+export function imageProblemText(
+  imageId: string | null,
+  { image, error }: Pick<LaunchImage, 'image' | 'error'>,
+): string | null {
+  if (!imageId) return null;
+  if (image) return isDisabledImage(image) ? disabledImageText(imageId) : null;
+  if (!error) return null;
   return isNotFound(error)
     ? unknownImageText(imageId)
     : `The AMI ${imageId} could not be loaded: ${error.message}`;
 }
 
+/** The AMI of a link that a form starts with: none when it is disabled. */
+export function linkedImageOf({ image }: LaunchImage): ImageSummary | undefined {
+  return image && !isDisabledImage(image) ? image : undefined;
+}
+
 /** The same for the ?imageId= of a link, which names an AMI and never a parameter. */
-export function missingLinkedImageText(
+export function linkedImageProblemText(
   imageId: string | null,
-  { image, isReady, error }: LaunchImage,
+  launchImage: LaunchImage,
 ): string | null {
-  if (!imageId || !isReady || image) return null;
-  return missingImageText(imageId, error) ?? unknownImageText(imageId);
+  if (!imageId || !launchImage.isReady || linkedImageOf(launchImage)) return null;
+  return imageProblemText(imageId, launchImage) ?? unknownImageText(imageId);
 }

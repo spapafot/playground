@@ -8,7 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
-import { defaultCpuCounts, type CpuCountDraft } from './launch-advanced';
+import { initialCpuCounts, type CpuCountDraft } from './launch-advanced';
 
 const DEFAULT = 'default';
 const SPECIFY = 'specify';
@@ -44,10 +44,20 @@ interface CpuOptionsFieldsProps {
   instanceType: InstanceTypeSummary | undefined;
   counts: CpuCountDraft | null;
   onChange: (counts: CpuCountDraft | null) => void;
+  /** Why "Specify CPU options" is off. */
+  unsupportedText?: string;
+  /** Why "Use default CPU options" is off. */
+  noDefaultText?: string;
 }
 
 /** "CPU options": the default vCPUs, or fewer cores or threads than the type has. */
-export function CpuOptionsFields({ instanceType, counts, onChange }: CpuOptionsFieldsProps) {
+export function CpuOptionsFields({
+  instanceType,
+  counts,
+  onChange,
+  unsupportedText = 'Select an instance type that supports configuring CPUs.',
+  noDefaultText,
+}: CpuOptionsFieldsProps) {
   const total = instanceType?.vcpus ?? null;
   const canSpecify = Boolean(instanceType?.launchSupport.validCores.length);
   return (
@@ -56,23 +66,24 @@ export function CpuOptionsFields({ instanceType, counts, onChange }: CpuOptionsF
         label="CPU options"
         info={<InfoLink topic="CPU options" />}
         description="Configure CPUs for your instance to optimize performance and save on licensing costs."
-        constraintText={
-          canSpecify || counts
-            ? undefined
-            : 'Select an instance type that supports configuring CPUs.'
-        }
+        constraintText={canSpecify || counts ? undefined : unsupportedText}
         stretch
       >
         <RadioGroup
           ariaLabel="CPU options"
           value={counts ? SPECIFY : DEFAULT}
           items={[
-            { value: DEFAULT, label: 'Use default CPU options' },
+            {
+              value: DEFAULT,
+              label: 'Use default CPU options',
+              description: noDefaultText,
+              disabled: noDefaultText !== undefined,
+            },
             { value: SPECIFY, label: 'Specify CPU options', disabled: !canSpecify && !counts },
           ]}
           onChange={({ detail }) =>
             onChange(
-              detail.value === SPECIFY && instanceType ? defaultCpuCounts(instanceType) : null,
+              detail.value === SPECIFY && instanceType ? initialCpuCounts(instanceType) : null,
             )
           }
         />
