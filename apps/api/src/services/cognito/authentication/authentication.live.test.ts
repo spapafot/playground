@@ -338,6 +338,20 @@ describeLive('Cognito authentication settings (live)', () => {
     expect((await readPool()).deviceConfiguration).toBeNull();
   });
 
+  it('should turn session tracking on, keep its limit and turn it off', async () => {
+    const readTracking = async () => (await send('GET', '/session-tracking')).body;
+    expect(await readTracking()).toEqual({
+      sessionTracking: { isEnabled: false, maxSessionsPerUser: 20 },
+    });
+
+    await save('PUT', '/session-tracking', { isEnabled: true, maxSessionsPerUser: 5 });
+    await save('PUT', '/session-tracking', { isEnabled: false });
+
+    expect(await readTracking()).toEqual({
+      sessionTracking: { isEnabled: false, maxSessionsPerUser: 5 },
+    });
+  });
+
   it('should save user account recovery', async () => {
     await save('PUT', '/account-recovery', { enabled: true, deliveryMethod: 'sms-then-email' });
     expect((await readPool()).accountRecovery).toEqual([

@@ -142,6 +142,29 @@ describe('ObjectPage', () => {
       },
     );
 
+    it('should offer Download by itself once a running restore is done', async () => {
+      // Arrange
+      let restore: ObjectDetail['restore'] = { isOngoing: true, expiresAt: null };
+      mockObjectPage(
+        {},
+        {
+          [OBJECT_ROUTE]: () => ({
+            body: { object: createObject({ storageClass: 'GLACIER', restore }) },
+          }),
+        },
+      );
+      renderApp(OBJECT_PATH);
+      await screen.findByText('s3://demo/docs/hello.txt');
+
+      // Act
+      restore = { isOngoing: false, expiresAt: '2027-01-01T00:00:00.000Z' };
+
+      // Assert
+      expect(
+        await screen.findByRole('link', { name: 'Download' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+    });
+
     it('should offer a restore for an archived object', async () => {
       // Arrange
       mockObjectPage({ storageClass: 'GLACIER' });
@@ -217,6 +240,32 @@ describe('ObjectPage', () => {
 
   describe('Versions tab', () => {
     const version = { key: 'docs/hello.txt', lastModified: null, etag: null, storageClass: null };
+
+    it('should read the versions again while one of them is being restored', async () => {
+      // Arrange
+      const versionsRoute = 'GET /api/s3/buckets/demo/object/versions?key=docs%2Fhello.txt';
+      let isOngoing = true;
+      const api = mockObjectPage(
+        {},
+        {
+          [versionsRoute]: () => {
+            const restore = { isOngoing, expiresAt: null };
+            isOngoing = false;
+            const current = { ...version, versionId: 'v2', size: 17, isLatest: true };
+            return { body: { versions: [{ ...current, isDeleteMarker: false, restore }] } };
+          },
+        },
+      );
+
+      // Act
+      renderApp(`${OBJECT_PATH}&tab=versions`);
+      await screen.findByRole('link', { name: 'v2 (Current version)' });
+
+      // Assert
+      await waitFor(() => expect(api.requestsTo(versionsRoute)).toHaveLength(2), {
+        timeout: 5_000,
+      });
+    });
 
     it('should list the versions and delete the chosen one', async () => {
       // Arrange

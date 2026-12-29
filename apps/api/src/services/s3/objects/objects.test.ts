@@ -70,6 +70,53 @@ describe('S3 objects routes', () => {
     });
   });
 
+  it('should tell a running restore from a finished one in both lists', async () => {
+    const running = { IsRestoreInProgress: true };
+    const finished = { IsRestoreInProgress: false, RestoreExpiryDate: NEWER };
+    s3Mock.on(ListObjectsV2Command).resolves({
+      Contents: [
+        { Key: 'running.txt', StorageClass: 'GLACIER', RestoreStatus: running },
+        { Key: 'frozen.txt', StorageClass: 'GLACIER' },
+      ],
+    });
+    s3Mock.on(ListObjectVersionsCommand).resolves({
+      Versions: [{ Key: 'done.txt', VersionId: 'v1', RestoreStatus: finished }],
+    });
+
+    const objects = await call('GET', '/objects');
+    const versions = await call('GET', '/object-versions');
+
+    expect(objects.body).toMatchObject({
+      objects: [
+        { key: 'running.txt', restore: { isOngoing: true, expiresAt: null } },
+        { key: 'frozen.txt', restore: null },
+      ],
+    });
+    expect(versions.body).toMatchObject({
+      versions: [
+        { key: 'done.txt', restore: { isOngoing: false, expiresAt: NEWER.toISOString() } },
+      ],
+    });
+    const inputs = [ListObjectsV2Command, ListObjectVersionsCommand].map(
+      (command) => s3Mock.commandCalls(command as typeof ListObjectsV2Command)[0]?.args[0].input,
+    );
+    expect(inputs).toEqual([
+      expect.objectContaining({ OptionalObjectAttributes: ['RestoreStatus'] }),
+      expect.objectContaining({ OptionalObjectAttributes: ['RestoreStatus'] }),
+    ]);
+  });
+
+  it('should not ask a directory bucket for restore states', async () => {
+    s3Mock.on(ListObjectsV2Command).resolves({});
+    const routes = withApiErrors(createObjectsRoutes(createTestS3Context()));
+
+    await callRoute(routes, '/buckets/fast--use1-az4--x-s3/objects', 'GET');
+
+    expect(
+      s3Mock.commandCalls(ListObjectsV2Command)[0]?.args[0].input.OptionalObjectAttributes,
+    ).toBeUndefined();
+  });
+
   it('should leave the versions of longer keys out of an object page', async () => {
     s3Mock.on(ListObjectVersionsCommand).resolves({
       Versions: [

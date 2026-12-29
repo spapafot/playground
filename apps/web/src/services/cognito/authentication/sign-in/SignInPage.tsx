@@ -22,7 +22,7 @@ import {
   recoveryDeliveryMethod,
 } from '../authentication-format';
 import { authenticationPaths } from '../authentication-paths';
-import { useMfaConfig } from '../authentication-queries';
+import { useMfaConfig, useSessionTracking } from '../authentication-queries';
 import { PoolSettingsContent } from '../components/PoolSettingsContent';
 import { SettingsContainer } from '../components/SettingsContainer';
 import { ValueList } from '../components/ValueList';
@@ -140,6 +140,51 @@ function DeviceTrackingContainer({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
+function SessionTrackingDetails({ poolId }: { poolId: string }) {
+  const { data: sessionTracking, error, refetch } = useSessionTracking(poolId);
+  if (error) {
+    return (
+      <ResourceErrorAlert
+        error={error}
+        resourceLabel="session tracking"
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+  if (!sessionTracking) return <LoadingState text="Loading session tracking" />;
+  return (
+    <KeyValuePairs
+      columns={2}
+      items={[
+        { label: 'User session tracking', value: formatEnabled(sessionTracking.isEnabled) },
+        ...(sessionTracking.isEnabled
+          ? [
+              {
+                label: 'Maximum active token sessions per user',
+                value: sessionTracking.maxSessionsPerUser,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+}
+
+function SessionTrackingContainer({ pool }: { pool: UserPoolDetail }) {
+  return (
+    <SettingsContainer
+      title="Session tracking"
+      description="Choose whether Cognito tracks your users' token sessions and SSO sessions. With session tracking you can list and revoke a user's sessions, and limit active token sessions per user."
+      edit={{
+        href: authenticationPaths.edit(pool.id, 'sessionTracking'),
+        ariaLabel: 'Edit session tracking',
+      }}
+    >
+      <SessionTrackingDetails poolId={pool.id} />
+    </SettingsContainer>
+  );
+}
+
 function AccountRecoveryContainer({ pool }: { pool: UserPoolDetail }) {
   const method = recoveryDeliveryMethod(pool);
   return (
@@ -204,6 +249,7 @@ export function SignInPage() {
             <ChoiceBasedSignInContainer pool={pool} />
             <MfaContainer pool={pool} />
             <DeviceTrackingContainer pool={pool} />
+            <SessionTrackingContainer pool={pool} />
             <AccountRecoveryContainer pool={pool} />
             <AcrContainer pool={pool} />
           </SpaceBetween>

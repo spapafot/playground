@@ -175,12 +175,20 @@ export interface ObjectFolder {
   prefix: string;
 }
 
+/** The temporary copy of an archived object. */
+export interface ObjectRestore {
+  isOngoing: boolean;
+  expiresAt: string | null;
+}
+
 export interface ObjectSummary {
   key: string;
   size: number;
   lastModified: string | null;
   etag: string;
   storageClass: string | null;
+  /** Null for an object that was never restored. */
+  restore: ObjectRestore | null;
 }
 
 export interface ObjectListPage {
@@ -253,8 +261,7 @@ export interface ObjectDetail {
   } | null;
   checksum: ObjectChecksum | null;
   owner: string | null;
-  /** The temporary copy of an archived object. */
-  restore: { isOngoing: boolean; expiresAt: string | null } | null;
+  restore: ObjectRestore | null;
   replicationStatus: string | null;
   expiration: { date: string; ruleName: string } | null;
   legalHold: boolean;
@@ -301,8 +308,7 @@ export interface FileRow {
   storageClass: string | null;
   /** Set on the rows of a versions table. */
   version?: { id: string; isLatest: boolean; isDeleteMarker: boolean };
-  /** True on the object page once a restore is done; object lists can't tell. */
-  isRestored?: boolean;
+  restore: ObjectRestore | null;
 }
 
 /** A row of an objects table: a folder (common prefix) or a file (object). */

@@ -2,9 +2,11 @@ import {
   type AcrLevelConfigType,
   type AuthFactorType,
   type CognitoIdentityProviderClient,
+  GetUserPoolSessionConfigurationCommand,
   type GetUserPoolMfaConfigResponse,
   type RecoveryOptionNameType,
   type RecoveryOptionType,
+  SetUserPoolSessionConfigurationCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
@@ -34,6 +36,16 @@ export interface DeviceTrackingSettings {
   mode: DeviceTrackingMode;
   /** Not on the console's form; the pool's current value stays when it is left out. */
   challengeRequiredOnNewDevice?: boolean;
+}
+
+/** The highest limit of token sessions that Cognito takes. */
+export const MAX_SESSIONS_PER_USER = 100;
+const DEFAULT_SESSIONS_PER_USER = 20;
+
+export interface SessionTracking {
+  isEnabled: boolean;
+  /** Token sessions only. A sign-in above the limit ends the least recently used one. */
+  maxSessionsPerUser: number;
 }
 
 export const RECOVERY_DELIVERY_METHODS = [
@@ -131,6 +143,36 @@ export async function setDeviceTracking(
             DeviceOnlyRememberedOnUserPrompt: settings.mode === 'opt-in',
           },
   }));
+}
+
+export async function getSessionTracking(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+): Promise<SessionTracking> {
+  const { UserSessionTracking, TokenSession } = await client.send(
+    new GetUserPoolSessionConfigurationCommand({ UserPoolId: userPoolId }),
+  );
+  return {
+    isEnabled: UserSessionTracking === 'ENABLED',
+    maxSessionsPerUser: TokenSession?.MaxPerUser ?? DEFAULT_SESSIONS_PER_USER,
+  };
+}
+
+/** Cognito wants both settings in every request, so one that is left out is sent as it is now. */
+export async function setSessionTracking(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+  changes: Partial<SessionTracking>,
+): Promise<void> {
+  const current = await getSessionTracking(client, userPoolId);
+  const isEnabled = changes.isEnabled ?? current.isEnabled;
+  await client.send(
+    new SetUserPoolSessionConfigurationCommand({
+      UserPoolId: userPoolId,
+      UserSessionTracking: isEnabled ? 'ENABLED' : 'DISABLED',
+      TokenSession: { MaxPerUser: changes.maxSessionsPerUser ?? current.maxSessionsPerUser },
+    }),
+  );
 }
 
 export function toRecoveryMechanisms(settings: AccountRecoverySettings): RecoveryOptionType[] {

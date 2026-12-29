@@ -126,6 +126,31 @@ async function checkObjects(smoke) {
   await smoke.screenshot('edit-storage-class-status');
 }
 
+/** The list keeps Download off for an archived object, and turns it on when a restore is done. */
+async function checkRestore(smoke) {
+  const { page } = smoke;
+  await putTextObject(source, 'ice.txt', 'ice');
+  await s3Api('POST', `/buckets/${source}/object-actions/storage-class`, {
+    targets: { objects: [{ key: 'ice.txt' }] },
+    storageClass: 'GLACIER',
+  });
+  const select = page.getByRole('checkbox', { name: 'Select ice.txt' });
+  await smoke.open(bucketPath, select);
+  await select.click();
+  if (await page.getByRole('link', { name: 'Download' }).count()) {
+    throw new Error('Download is on for an archived object');
+  }
+  await smoke.chooseAction('Actions', 'Initiate restore');
+  await smoke.heading('Initiate restore').waitFor();
+  await page.getByRole('spinbutton').fill('1');
+  await smoke.button('Initiate restore').click();
+  await smoke.expectText('Successfully initiated restore');
+  await smoke.open(bucketPath, select);
+  await select.click();
+  await page.getByRole('link', { name: 'Download' }).waitFor();
+  await smoke.screenshot('objects-restored');
+}
+
 async function checkPropertiesAndPermissions(smoke) {
   const { page } = smoke;
   await smoke.open(`${bucketPath}?tab=properties`, smoke.heading('Event notifications'));
@@ -236,6 +261,7 @@ await runSmoke({
     'uploading with settings': checkUpload,
     'creating a folder': checkCreateFolder,
     'objects, versions and object actions': checkObjects,
+    'restoring an archived object': checkRestore,
     'bucket properties and permissions': checkPropertiesAndPermissions,
     'lifecycle, replication and inventory': checkManagement,
     'metrics and metadata': checkMetricsAndMetadata,

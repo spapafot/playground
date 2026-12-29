@@ -35,6 +35,9 @@ const EditMfaPage = lazy(async () => ({
 const EditDeviceTrackingPage = lazy(async () => ({
   default: (await import('./sign-in/EditDeviceTrackingPage')).EditDeviceTrackingPage,
 }));
+const EditSessionTrackingPage = lazy(async () => ({
+  default: (await import('./sign-in/EditSessionTrackingPage')).EditSessionTrackingPage,
+}));
 const EditAccountRecoveryPage = lazy(async () => ({
   default: (await import('./sign-in/EditAccountRecoveryPage')).EditAccountRecoveryPage,
 }));
@@ -112,6 +115,7 @@ export const authenticationRoutes: ServiceRoute[] = [
   ),
   editRoute('mfa', 'Edit multi-factor authentication', EditMfaPage),
   editRoute('deviceTracking', 'Edit device tracking', EditDeviceTrackingPage),
+  editRoute('sessionTracking', 'Edit session tracking', EditSessionTrackingPage),
   editRoute('accountRecovery', 'Edit user account recovery', EditAccountRecoveryPage),
   editRoute('acr', 'Edit ACR configuration', EditAcrPage),
   poolSectionRoute('signIn', SECTION_TEXT.signIn, SignInPage),
