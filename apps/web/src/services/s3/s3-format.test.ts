@@ -119,8 +119,15 @@ describe('toObjectRows', () => {
     const listing = {
       folders: [{ prefix: 'docs/img/' }],
       objects: [
-        { key: 'docs/', size: 0, lastModified: null, etag: '', storageClass: null },
-        { key: 'docs/hello.txt', size: 17, lastModified: null, etag: '', storageClass: null },
+        { key: 'docs/', size: 0, lastModified: null, etag: '', storageClass: null, restore: null },
+        {
+          key: 'docs/hello.txt',
+          size: 17,
+          lastModified: null,
+          etag: '',
+          storageClass: null,
+          restore: null,
+        },
       ],
       isTruncated: false,
     };

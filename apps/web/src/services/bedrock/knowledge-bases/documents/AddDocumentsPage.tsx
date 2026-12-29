@@ -1,6 +1,7 @@
 import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
@@ -23,7 +24,6 @@ import {
   emptyDocument,
   isMissingFile,
   MAX_NEW_DOCUMENTS,
-  MAX_TOTAL_MEGABYTES,
   missingFileError,
   toNewDocument,
   totalSizeError,
@@ -103,7 +103,7 @@ function AddDocumentsForm({
         header={
           <Header
             variant="h1"
-            description={`Add up to ${MAX_NEW_DOCUMENTS} documents${origin === 'DIRECT' ? ` with up to ${MAX_TOTAL_MEGABYTES} MB in sum` : ''} to the data source ${dataSource.name}. They are indexed at once, without a sync.`}
+            description="Configure the documents that you want to add to this data source."
           >
             {TITLES[origin]}
           </Header>
@@ -120,12 +120,13 @@ function AddDocumentsForm({
         <SpaceBetween size="l">
           <Alert type="info">
             The emulator reads every document as plain text, so it finds no text in PDF, Word or
-            Excel files, and a query returns only the beginning of a document.
+            Excel files, and a query returns only the beginning of a document. The documents are
+            indexed at once, without a sync.
           </Alert>
           {drafts.map((draft, index) => (
             <DocumentFields
               key={draft.key}
-              title={`Document ${index + 1}`}
+              number={index + 1}
               kind={kind}
               value={draft}
               errors={{
@@ -143,14 +144,15 @@ function AddDocumentsForm({
               }
             />
           ))}
-          <Button
-            formAction="none"
-            iconName="add-plus"
-            disabled={drafts.length >= MAX_NEW_DOCUMENTS}
-            onClick={addDraft}
-          >
-            Add another document
-          </Button>
+          <FormField constraintText={`You can add up to ${MAX_NEW_DOCUMENTS} documents`}>
+            <Button
+              formAction="none"
+              disabled={drafts.length >= MAX_NEW_DOCUMENTS}
+              onClick={addDraft}
+            >
+              Add document
+            </Button>
+          </FormField>
         </SpaceBetween>
       </Form>
     </form>
@@ -199,7 +201,7 @@ function AddDocuments({ origin }: { origin: DocumentOrigin }) {
   return <AddDocumentsForm dataSource={dataSource} origin={origin} />;
 }
 
-/** "Add documents directly", from the AWS guide, built without a capture. */
+/** "Add documents directly" (docs/screens/bedrock-knowledge-bases.md). */
 export function AddDocumentsPage() {
   return <AddDocuments origin="DIRECT" />;
 }

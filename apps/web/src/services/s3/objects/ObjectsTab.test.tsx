@@ -182,6 +182,40 @@ describe('Objects tab', () => {
       expect(screen.queryByRole('link', { name: 'Download' })).not.toBeInTheDocument();
     });
 
+    it('should turn download on by itself once the restore of an archived object is done', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isOngoing = true;
+      mockBucket({
+        [ROOT_LISTING_ROUTE]: () => ({
+          body: {
+            ...rootListing,
+            objects: [
+              {
+                ...rootListing.objects[0],
+                key: 'old.txt',
+                storageClass: 'GLACIER',
+                restore: { isOngoing, expiresAt: isOngoing ? null : '2026-12-30T00:00:00.000Z' },
+              },
+            ],
+          },
+        }),
+      });
+      renderApp(BUCKET_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select old.txt' }));
+      expect(screen.getByRole('button', { name: 'Download' })).toHaveAccessibleDescription(
+        /The object is being restored/,
+      );
+
+      // Act
+      isOngoing = false;
+
+      // Assert
+      expect(
+        await screen.findByRole('link', { name: 'Download' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
+    });
+
     it.each([
       { ownership: 'BucketOwnerEnforced', isOff: true },
       { ownership: 'BucketOwnerPreferred', isOff: false },
@@ -260,6 +294,46 @@ describe('Objects tab', () => {
       );
       consoleError.mockRestore();
       expect(keyWarnings).toEqual([]);
+    });
+
+    it('should turn download on by itself once the restore of a version is done', async () => {
+      // Arrange
+      let isOngoing = true;
+      mockS3Api({
+        ...bucketRoute('demo'),
+        [ROOT_LISTING_ROUTE]: { body: rootListing },
+        [versionsRoute]: () => ({
+          body: {
+            folders: [],
+            versions: [
+              {
+                ...version,
+                versionId: 'v1',
+                storageClass: 'GLACIER',
+                isLatest: true,
+                isDeleteMarker: false,
+                restore: { isOngoing, expiresAt: isOngoing ? null : '2026-12-30T00:00:00.000Z' },
+              },
+            ],
+            nextMarker: null,
+          },
+        }),
+      });
+      const user = userEvent.setup();
+      renderApp('/s3/buckets/demo');
+      await user.click(await screen.findByRole('checkbox', { name: 'Show versions' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Select a.txt version v1' }));
+      expect(screen.getByRole('button', { name: 'Download' })).toHaveAccessibleDescription(
+        /The object is being restored/,
+      );
+
+      // Act
+      isOngoing = false;
+
+      // Assert
+      expect(
+        await screen.findByRole('link', { name: 'Download' }, { timeout: 5_000 }),
+      ).toBeInTheDocument();
     });
 
     it('should list every version and keep edits for current objects only', async () => {

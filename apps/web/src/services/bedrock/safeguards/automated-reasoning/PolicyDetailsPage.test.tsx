@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import {
@@ -25,7 +25,6 @@ import {
 
 const DETAILS_PATH = `/bedrock/automated-reasoning/${POLICY_ID}`;
 const DETAILS_TAB_PATH = `${DETAILS_PATH}?tab=details`;
-const VERSIONS_TAB_PATH = `${DETAILS_PATH}?tab=versions`;
 const BUILDS_API = `${POLICY_API}/build-workflows`;
 const ANNOTATIONS_API = `${BUILDS_API}/${WORKFLOW_ID}/annotations`;
 const VERSIONS_API = `${POLICY_API}/versions`;
@@ -48,8 +47,15 @@ async function openMenuItem(user: UserEvent, menu: string, item: string): Promis
   // The handles that resize the "Actions" columns have the same name
   const [button] = await screen.findAllByRole('button', { name: menu });
   await user.click(button as HTMLElement);
-  await user.click(await screen.findByRole('menuitem', { name: item }));
+  // A menu item with a second line has it in its name
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${item}`) }));
 }
+
+// jsdom has neither
+afterEach(() => {
+  Reflect.deleteProperty(URL, 'createObjectURL');
+  Reflect.deleteProperty(URL, 'revokeObjectURL');
+});
 
 describe('PolicyDetailsPage', () => {
   it('should show the overview, the rules, the variables and the custom types', async () => {
@@ -96,7 +102,23 @@ describe('PolicyDetailsPage', () => {
     // Assert
     expect(build).toHaveAttribute('href', `${DETAILS_PATH}/builds/${WORKFLOW_ID}`);
     expect(document).not.toBeInTheDocument();
-    expect(await screen.findByRole('rowheader', { name: 'Version 1' })).toBeInTheDocument();
+    expect(await screen.findByRole('rowheader', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'DRAFT' })).toBeInTheDocument();
+  });
+
+  it('should show the start of the definition hash and copy all of it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailsApi();
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Details' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy Definition hash' }));
+
+    // Assert
+    expect(screen.getByText(`${DEFINITION_HASH.slice(0, 16)}...`)).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(DEFINITION_HASH);
   });
 
   it('should offer the document of the build as the source content', async () => {
@@ -146,8 +168,11 @@ describe('PolicyDetailsPage', () => {
     // Act
     await openMenuItem(user, 'Refine policy', 'Add annotation');
     const dialog = await screen.findByRole('dialog', { name: 'Add annotation' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'Rule' }), 'Interns get 1 day.');
-    await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Describe rule' }),
+      'Interns get 1 day.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save annotation' }));
 
     // Assert
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -187,16 +212,53 @@ describe('PolicyDetailsPage', () => {
     const fetchMock = mockDetailsApi({
       [`POST ${VERSIONS_API}`]: { status: 201, body: { version: policyVersion('2') } },
     });
-    renderApp(VERSIONS_TAB_PATH);
+    renderApp(DETAILS_PATH);
 
     // Act
     await user.click(await screen.findByRole('button', { name: 'Save as new version' }));
 
     // Assert
-    expect(await screen.findByText('Version 2 of lc-policy created.')).toBeInTheDocument();
+    expect(await screen.findByText('Version created successfully.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', VERSIONS_API)).toEqual([
       { definitionHash: DEFINITION_HASH },
     ]);
+  });
+
+  it('should save the definition as a JSON file', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetailsApi();
+    const createObjectURL = vi.fn<(file: Blob) => string>(() => 'blob:definition');
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = () => undefined;
+    renderApp(DETAILS_PATH);
+    await screen.findByRole('rowheader', { name: 'monthlyAccrual' });
+
+    // Act
+    await openMenuItem(user, 'Actions', 'Export');
+
+    // Assert
+    const file = createObjectURL.mock.calls[0]?.[0] as Blob;
+    const exported = JSON.parse(await file.text()) as { variables: Array<{ name: string }> };
+    expect(exported.variables[0]?.name).toBe('monthlyAccrual');
+  });
+
+  it('should delete the policy from its details and open the list', async () => {
+    // Arrange
+    const deletePath = `${POLICY_API}?force=true`;
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi({ [`DELETE ${deletePath}`]: { status: 204 } });
+    renderApp(DETAILS_TAB_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Delete policy' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the entire policy' });
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Policy lc-policy deleted.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'DELETE', deletePath)).toHaveLength(1);
   });
 
   it('should start another build from typed text', async () => {

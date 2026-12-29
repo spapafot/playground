@@ -2,6 +2,8 @@ import type { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import {
   AdminCreateUserCommand,
   AdminDisableUserCommand,
+  AdminListUserSessionsCommand,
+  AdminRevokeUserSessionCommand,
   CognitoIdentityProviderClient,
   GetGroupCommand,
   ListUsersCommand,
@@ -126,6 +128,59 @@ describe('users routes', () => {
     const response = await call('/user-pools/not-a-pool/users');
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe('user sessions routes', () => {
+  const SESSION_ID = 'tkn0123456789abcdefghijklmno';
+
+  it('should list the sessions of a user, also those without an app client', async () => {
+    const createDate = new Date('2026-12-28T10:00:00Z');
+    cognitoMock.on(AdminListUserSessionsCommand).resolves({
+      Sessions: [
+        {
+          SessionId: SESSION_ID,
+          SessionType: 'TOKEN',
+          ClientId: 'client-1',
+          CreateDate: createDate,
+          LastActiveDate: createDate,
+        },
+        { SessionId: 'sso0123456789abcdefghijklmno', SessionType: 'SSO', CreateDate: createDate },
+      ],
+    });
+
+    const { body } = await call(`${BASE}/users/anna/sessions`);
+
+    expect(body).toEqual({
+      sessions: [
+        {
+          sessionId: SESSION_ID,
+          type: 'TOKEN',
+          clientId: 'client-1',
+          createdDate: createDate.toISOString(),
+          lastActiveDate: createDate.toISOString(),
+        },
+        {
+          sessionId: 'sso0123456789abcdefghijklmno',
+          type: 'SSO',
+          clientId: null,
+          createdDate: createDate.toISOString(),
+          lastActiveDate: null,
+        },
+      ],
+    });
+  });
+
+  it('should revoke one session and refuse an ID that is none', async () => {
+    cognitoMock.on(AdminRevokeUserSessionCommand).resolves({});
+
+    const revoked = await call(`${BASE}/users/anna/sessions/${SESSION_ID}`, 'DELETE');
+    const refused = await call(`${BASE}/users/anna/sessions/x`, 'DELETE');
+
+    expect([revoked.status, refused.status]).toEqual([HTTP_NO_CONTENT, 400]);
+    expect(
+      cognitoMock.commandCalls(AdminRevokeUserSessionCommand).map(({ args }) => args[0].input),
+    ).toEqual([{ UserPoolId: POOL_ID, Username: 'anna', SessionId: SESSION_ID }]);
   });
 });
 

@@ -476,7 +476,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
     // Assert
     expect(await screen.findByText('Failed to create the data source')).toBeInTheDocument();
     expect(
-      await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
+      await screen.findByRole('heading', { level: 2, name: /^Knowledge Base \(KB\) overview/ }),
     ).toBeInTheDocument();
   });
 });

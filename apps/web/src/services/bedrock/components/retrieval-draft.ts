@@ -1,6 +1,6 @@
 import type { FilterScalar, RetrievalSettings, SearchType } from '../bedrock-types';
 
-const MAX_SOURCE_CHUNKS = 100;
+export const MAX_SOURCE_CHUNKS = 100;
 const NUMBER_PATTERN = /^-?\d+(\.\d+)?$/;
 const QUOTED_PATTERN = /^"(.*)"$/;
 // The values between commas; a comma inside of quotes belongs to the value
@@ -59,11 +59,11 @@ export const DEFAULT_RETRIEVAL_DRAFT: RetrievalDraft = {
   filterValue: '',
 };
 
-function chunkCountError(text: string): string | undefined {
+function chunkCountError(text: string, maxCount: number): string | undefined {
   if (!text) return undefined;
   const count = Number(text);
-  const isValid = Number.isInteger(count) && count >= 1 && count <= MAX_SOURCE_CHUNKS;
-  return isValid ? undefined : `Enter a number between 1 and ${MAX_SOURCE_CHUNKS}`;
+  const isValid = Number.isInteger(count) && count >= 1 && count <= maxCount;
+  return isValid ? undefined : `Enter a number between 1 and ${maxCount}`;
 }
 
 function splitList(text: string): string[] {
@@ -86,13 +86,16 @@ function filterValueError(value: string, operator: string | null): string | unde
     : 'Enter one or more values with commas between them.';
 }
 
-export function validateRetrievalDraft(draft: RetrievalDraft): RetrievalErrors {
+export function validateRetrievalDraft(
+  draft: RetrievalDraft,
+  maxSourceChunks = MAX_SOURCE_CHUNKS,
+): RetrievalErrors {
   const { filterKey, filterOperator, filterValue } = draft;
   const key = filterKey.trim();
   const value = filterValue.trim();
   const hasFilter = Boolean(key || filterOperator || value);
   return {
-    numberOfResults: chunkCountError(draft.numberOfResults.trim()),
+    numberOfResults: chunkCountError(draft.numberOfResults.trim(), maxSourceChunks),
     filterKey: hasFilter && !key ? 'Enter a key.' : undefined,
     filterOperator: hasFilter && !filterOperator ? 'Select an operator.' : undefined,
     filterValue: hasFilter ? filterValueError(value, filterOperator) : undefined,

@@ -2,7 +2,9 @@ import {
   CognitoIdentityProviderClient,
   DescribeUserPoolCommand,
   GetUserPoolMfaConfigCommand,
+  GetUserPoolSessionConfigurationCommand,
   SetUserPoolMfaConfigCommand,
+  SetUserPoolSessionConfigurationCommand,
   UpdateUserPoolCommand,
   type UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -13,6 +15,7 @@ import {
   setAcrConfiguration,
   setDeviceTracking,
   setMfa,
+  setSessionTracking,
   setSignInFactors,
   toAcrConfiguration,
   toRecoveryMechanisms,
@@ -217,6 +220,29 @@ describe('setDeviceTracking', () => {
       ChallengeRequiredOnNewDevice: false,
       DeviceOnlyRememberedOnUserPrompt: onUserPrompt,
     });
+  });
+});
+
+describe('setSessionTracking', () => {
+  it.each([
+    [{ isEnabled: true }, { UserSessionTracking: 'ENABLED', TokenSession: { MaxPerUser: 7 } }],
+    [
+      { maxSessionsPerUser: 3 },
+      { UserSessionTracking: 'DISABLED', TokenSession: { MaxPerUser: 3 } },
+    ],
+  ])('should send %j together with the setting that stays', async (changes, expected) => {
+    cognitoMock.on(GetUserPoolSessionConfigurationCommand).resolves({
+      UserPoolId: POOL_ID,
+      UserSessionTracking: 'DISABLED',
+      TokenSession: { MaxPerUser: 7 },
+    });
+    cognitoMock.on(SetUserPoolSessionConfigurationCommand).resolves({});
+
+    await setSessionTracking(client, POOL_ID, changes);
+
+    expect(
+      cognitoMock.commandCalls(SetUserPoolSessionConfigurationCommand)[0]?.args[0].input,
+    ).toEqual({ UserPoolId: POOL_ID, ...expected });
   });
 });
 

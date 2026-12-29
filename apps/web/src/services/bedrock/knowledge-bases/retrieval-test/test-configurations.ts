@@ -3,6 +3,7 @@ import { hasErrors } from '../../components/form-errors';
 import type { ModelSelection } from '../../components/model-selection';
 import {
   DEFAULT_RETRIEVAL_DRAFT,
+  MAX_SOURCE_CHUNKS,
   type RetrievalDraft,
   type RetrievalErrors,
   toRetrievalSettings,
@@ -17,6 +18,7 @@ const MAX_TOKENS = 65_536;
 
 /** The console tests up to 5 together. */
 export const MAX_KNOWLEDGE_BASES = 5;
+const MAX_AGENTIC_SOURCE_CHUNKS = 10;
 
 export type TestApi = Question['api'];
 
@@ -81,22 +83,29 @@ export const DEFAULT_SEARCH: SearchDraft = {
   usesManualFilters: false,
 };
 
-export const DEFAULT_TEST_CONFIGURATIONS: TestConfigurations = {
-  ...DEFAULT_SEARCH,
-  api: 'GENERATE',
-  model: null,
-  added: [],
-  generation: DEFAULT_MODEL_STEP,
-  orchestration: DEFAULT_MODEL_STEP,
-};
+/** Only a managed Knowledge Base takes agentic retrieval, and it takes no standard generation. */
+export function defaultTestConfigurations(isManaged: boolean): TestConfigurations {
+  return {
+    ...DEFAULT_SEARCH,
+    api: isManaged ? 'AGENTIC_GENERATE' : 'GENERATE',
+    model: null,
+    added: [],
+    generation: DEFAULT_MODEL_STEP,
+    orchestration: DEFAULT_MODEL_STEP,
+  };
+}
 
 export function isAgentic(api: TestApi): boolean {
   return api === 'AGENTIC_GENERATE' || api === 'AGENTIC_RETRIEVE';
 }
 
+export function maxSourceChunks(api: TestApi): number {
+  return isAgentic(api) ? MAX_AGENTIC_SOURCE_CHUNKS : MAX_SOURCE_CHUNKS;
+}
+
 /** The Knowledge Bases that the chosen API searches next to the one of the page. */
 export function usedKnowledgeBases({ api, added }: TestConfigurations): AddedKnowledgeBase[] {
-  return api === 'AGENTIC_RETRIEVE' ? added : [];
+  return isAgentic(api) ? added : [];
 }
 
 function usedRetrieval({ retrieval, usesManualFilters }: SearchDraft): RetrievalDraft {
@@ -137,12 +146,13 @@ export function validateTestConfigurations(
   configurations: TestConfigurations,
 ): TestConfigurationErrors {
   const generates = configurations.api === 'GENERATE';
+  const maxChunks = maxSourceChunks(configurations.api);
   return {
-    retrieval: validateRetrievalDraft(usedRetrieval(configurations)),
+    retrieval: validateRetrievalDraft(usedRetrieval(configurations), maxChunks),
     added: Object.fromEntries(
       usedKnowledgeBases(configurations).map((knowledgeBase) => [
         knowledgeBase.id,
-        validateRetrievalDraft(usedRetrieval(knowledgeBase)),
+        validateRetrievalDraft(usedRetrieval(knowledgeBase), maxChunks),
       ]),
     ),
     generation: generates ? validateModelStep(configurations.generation) : {},

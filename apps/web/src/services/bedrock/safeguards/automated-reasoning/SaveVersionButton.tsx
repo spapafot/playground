@@ -17,8 +17,7 @@ export function SaveVersionButton({ policy }: { policy: Policy }) {
   function create(): void {
     if (!policy.definitionHash) return;
     createVersion.mutate(policy.definitionHash, {
-      onSuccess: ({ version }) =>
-        notify({ type: 'success', content: `Version ${version} of ${policy.name} created.` }),
+      onSuccess: () => notify({ type: 'success', content: 'Version created successfully.' }),
       onError: (error) => reportError(error, 'Failed to create version'),
     });
   }

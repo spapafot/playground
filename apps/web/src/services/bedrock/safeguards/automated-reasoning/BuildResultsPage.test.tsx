@@ -183,14 +183,17 @@ describe('BuildResultsPage', () => {
       await user.click(add);
       const dialog = await screen.findByRole('dialog', { name: 'Add annotation' });
       await user.click(within(dialog).getByRole('radio', { name: /^Feedback on rules/ }));
-      await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save annotation' }));
       const missing = await within(dialog).findByText('Enter a text.');
       await user.click(within(dialog).getByRole('button', { name: /^Rules/ }));
       await user.click(await screen.findByRole('option', { name: /A00000000001/ }));
-      await user.type(within(dialog).getByRole('textbox', { name: 'Feedback' }), 'Too strict.');
+      await user.type(
+        within(dialog).getByRole('textbox', { name: 'Describe corrections to rule' }),
+        'Too strict.',
+      );
 
       // Act
-      await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save annotation' }));
 
       // Assert
       expect(await screen.findByText('Annotation added.')).toBeInTheDocument();
@@ -208,10 +211,10 @@ describe('BuildResultsPage', () => {
         [`DELETE ${ANNOTATIONS_API}/1?hash=hash-1`]: { status: 204 },
       });
       renderApp(PAGE_PATH);
-      const table = await screen.findByRole('table', { name: 'Annotations' });
-      const otherKind = await within(table).findByText('{"name":"bonusDays"}');
-      await user.click(within(table).getByRole('radio', { name: 'Select Too strict.' }));
-      await user.click(screen.getAllByRole('button', { name: 'Delete' })[1] as HTMLElement);
+      const otherKind = await screen.findByText('Delete variable');
+      await user.click(screen.getByRole('radio', { name: /Too strict\./ }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
       const dialog = await screen.findByRole('dialog', { name: 'Delete annotation' });
       await user.type(within(dialog).getByRole('textbox'), 'delete');
 
@@ -241,9 +244,9 @@ describe('BuildResultsPage', () => {
         },
       });
       renderApp(PAGE_PATH);
-      const table = await screen.findByRole('table', { name: 'Annotations' });
-      await user.click(await within(table).findByRole('radio', { name: /bonusDays/ }));
-      await user.click(screen.getAllByRole('button', { name: 'Delete' })[1] as HTMLElement);
+      await user.click(await screen.findByRole('radio', { name: /bonusDays/ }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
       const dialog = await screen.findByRole('dialog', { name: 'Delete annotation' });
       await user.type(within(dialog).getByRole('textbox'), 'delete');
 
@@ -252,8 +255,8 @@ describe('BuildResultsPage', () => {
 
       // Assert
       expect(await screen.findByText('The list of annotations changed.')).toBeInTheDocument();
-      await waitFor(() => expect(within(table).queryByText('Too strict.')).not.toBeInTheDocument());
-      expect(within(table).getByRole('radio', { name: /bonusDays/ })).not.toBeChecked();
+      await waitFor(() => expect(screen.queryByText('Too strict.')).not.toBeInTheDocument());
+      expect(screen.getByRole('radio', { name: /bonusDays/ })).not.toBeChecked();
     });
   });
 

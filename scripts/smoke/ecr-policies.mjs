@@ -56,20 +56,28 @@ async function walk(smoke) {
   await createDialog.getByRole('button', { name: /^Image status/ }).click();
   await page.getByRole('option', { name: 'Any' }).click();
   await createDialog.getByRole('button', { name: /^Match criteria/ }).click();
-  await page.getByRole('option', { name: 'Image count more than' }).click();
+  await page.getByRole('option', { name: 'Image count', exact: true }).click();
   await createDialog.getByRole('spinbutton', { name: 'Image count' }).fill('1');
+  await createDialog.getByRole('button', { name: /^Rule action/ }).click();
+  await page.getByRole('option', { name: 'Archive' }).click();
   await screenshot('create-lifecycle-rule');
   await createDialog.getByRole('button', { name: 'Create rule' }).click();
   await expectText('Lifecycle rule 1 was created.');
 
   await page.getByRole('button', { name: 'Preview' }).click();
-  await page.getByRole('link', { name: 'v1', exact: true }).waitFor();
+  await page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'v1', exact: true }) })
+    .getByRole('cell', { name: 'Archive' })
+    .waitFor();
   await screenshot('lifecycle-preview');
 
   await page.getByRole('radio', { name: 'Select rule 1' }).click();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const editDialog = page.getByRole('dialog', { name: 'Edit lifecycle rule' });
   await editDialog.getByRole('spinbutton', { name: 'Image count' }).fill('2');
+  await editDialog.getByRole('button', { name: /^Rule action/ }).click();
+  await page.getByRole('option', { name: 'Expire' }).click();
   await editDialog.getByRole('button', { name: 'Save changes' }).click();
   await expectText('Lifecycle rule 1 was updated.');
   await page.getByRole('button', { name: 'Preview' }).click();

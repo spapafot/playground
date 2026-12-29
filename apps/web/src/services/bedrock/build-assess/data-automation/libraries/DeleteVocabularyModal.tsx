@@ -35,8 +35,8 @@ export function DeleteVocabularyModal({
     deleteVocabulary.mutate(outputUri, {
       onSuccess: () => {
         notify({
-          type: 'success',
-          content: `Ingestion job started. It deletes the custom vocabulary list ${vocabularyId}.`,
+          type: 'info',
+          content: `Custom vocabulary update in progress. An ingestion job deletes the list ${vocabularyId}.`,
         });
         onDismiss();
       },

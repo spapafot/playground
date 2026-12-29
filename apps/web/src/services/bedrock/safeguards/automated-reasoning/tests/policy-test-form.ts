@@ -27,12 +27,20 @@ export interface PolicyTestValues {
 
 export type PolicyTestErrors = Partial<Record<keyof PolicyTestValues, string>>;
 
-export function testValues(test?: PolicyTest): PolicyTestValues {
+/** A new test starts as in the console: it expects "Valid" and shows every finding. */
+export const NEW_TEST_VALUES: PolicyTestValues = {
+  input: '',
+  output: '',
+  expectedResult: 'VALID',
+  confidenceThreshold: '0.0',
+};
+
+export function testValues(test: PolicyTest): PolicyTestValues {
   return {
-    input: test?.input ?? '',
-    output: test?.output ?? '',
-    expectedResult: test?.expectedResult ?? '',
-    confidenceThreshold: test?.confidenceThreshold?.toString() ?? '',
+    input: test.input ?? '',
+    output: test.output ?? '',
+    expectedResult: test.expectedResult ?? '',
+    confidenceThreshold: test.confidenceThreshold?.toString() ?? '',
   };
 }
 

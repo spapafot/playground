@@ -1,11 +1,15 @@
 import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Textarea from '@cloudscape-design/components/textarea';
 import Tiles from '@cloudscape-design/components/tiles';
+import { useState } from 'react';
 
 import { S3LocationField } from '../components/S3LocationField';
 import { DataSourceNameField } from './DataSourceNameField';
+import { descriptionConstraint } from './knowledge-bases-format';
 
 const S3_TYPE = 'S3';
 
@@ -14,8 +18,11 @@ interface DataSourceFieldsProps {
   onNameChange: (name: string) => void;
   s3Uri: string;
   onS3UriChange: (s3Uri: string) => void;
+  description: string;
+  onDescriptionChange: (description: string) => void;
   nameError: string | null;
   s3UriError: string | null;
+  descriptionError: string | null;
 }
 
 /**
@@ -27,11 +34,40 @@ export function DataSourceFields({
   onNameChange,
   s3Uri,
   onS3UriChange,
+  description,
+  onDescriptionChange,
   nameError,
   s3UriError,
+  descriptionError,
 }: DataSourceFieldsProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
   return (
     <Container
+      footer={
+        <ExpandableSection
+          variant="footer"
+          headerText={
+            <>
+              Additional configurations - <i>optional</i>
+            </>
+          }
+          // An error must not stay hidden in the closed section
+          expanded={isExpanded || descriptionError !== null}
+          onChange={({ detail }) => setIsExpanded(detail.expanded)}
+        >
+          <FormField
+            label="Data source description"
+            constraintText={descriptionConstraint(description)}
+            errorText={descriptionError}
+          >
+            <Textarea
+              value={description}
+              placeholder="Enter description"
+              onChange={({ detail }) => onDescriptionChange(detail.value)}
+            />
+          </FormField>
+        </ExpandableSection>
+      }
       header={
         <Header
           variant="h2"

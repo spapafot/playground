@@ -9,7 +9,7 @@ import { validateName } from '../project-form';
 import type { CreateLibraryInput } from './library-types';
 
 const MAX_DESCRIPTION_LENGTH = 300;
-export const DESCRIPTION_CONSTRAINT = 'The description can have up to 300 characters.';
+export const DESCRIPTION_CONSTRAINT = 'Maximum of 300 characters.';
 
 export interface LibraryFormValues {
   name: string;

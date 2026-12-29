@@ -1,12 +1,14 @@
 import { useCollection } from '@cloudscape-design/collection-hooks';
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 
 import { EMPTY_VALUE } from '../../../../../config';
 import type { EvaluationRecord, EvaluationResult } from '../../build-assess-types';
-import { formatMetric } from '../evaluation-options';
+import { formatDatasetName, formatMetric } from '../evaluation-options';
 import { formatScore } from './format-score';
 
 const PAGE_SIZE = 10;
@@ -18,20 +20,20 @@ function ResponseCell({ record }: { record: EvaluationRecord }) {
 
 /** What the model answered to each prompt of the dataset. */
 export function PromptsTable({ result }: { result: EvaluationResult }) {
-  const { recordCount, records, datasetName } = result;
+  const { recordCount, records, datasetName, unreadableCount } = result;
   const { items, collectionProps, paginationProps } = useCollection(records, {
     pagination: { pageSize: PAGE_SIZE },
   });
-  return (
+  const table = (
     <Table
       {...collectionProps}
-      variant="embedded"
+      variant="container"
       items={items}
       wrapLines
       ariaLabels={{ tableLabel: `Prompts of ${datasetName}` }}
       header={
         <Header
-          variant="h3"
+          variant="h2"
           counter={`(${recordCount})`}
           description={
             records.length < recordCount
@@ -39,7 +41,7 @@ export function PromptsTable({ result }: { result: EvaluationResult }) {
               : undefined
           }
         >
-          Prompts
+          Prompts of {formatDatasetName(datasetName)}
         </Header>
       }
       empty="No prompts"
@@ -73,5 +75,16 @@ export function PromptsTable({ result }: { result: EvaluationResult }) {
         },
       ]}
     />
+  );
+  if (unreadableCount === 0) return table;
+  return (
+    <SpaceBetween size="s">
+      <Alert type="warning">
+        {unreadableCount === 1
+          ? '1 line of the result file is not a result and is left out.'
+          : `${unreadableCount} lines of the result file are not results and are left out.`}
+      </Alert>
+      {table}
+    </SpaceBetween>
   );
 }

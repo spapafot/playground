@@ -1,7 +1,7 @@
 // Browser smoke test for the Cognito users, groups and user import pages. Needs the API, the web
 // dev server and the emulator running. It creates an email-sign-in user pool with the SDK, then
 // in the browser creates a user and a group, adds the user to the group, disables, enables and
-// resets the user, remembers and forgets a device, gives feedback about a sign-in event, imports
+// resets the user, remembers and forgets a device, revokes a session, gives feedback about a sign-in event, imports
 // two users from a CSV file (with a new IAM role and password hashes) and reads the job's log,
 // deletes the group and the user, and finally deletes the pool and the role.
 // Usage: node scripts/smoke/cognito-users-groups.mjs [screenshot directory]
@@ -19,6 +19,7 @@ import {
   CreateUserPoolClientCommand,
   CreateUserPoolCommand,
   DeleteUserPoolCommand,
+  SetUserPoolSessionConfigurationCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { DeleteRoleCommand, DeleteRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
@@ -141,6 +142,13 @@ async function createPool() {
   );
   created.poolId = UserPool?.Id ?? '';
   if (!created.poolId) throw new Error('CreateUserPool returned no pool ID.');
+  await cognito.send(
+    new SetUserPoolSessionConfigurationCommand({
+      UserPoolId: created.poolId,
+      UserSessionTracking: 'ENABLED',
+      TokenSession: { MaxPerUser: 20 },
+    }),
+  );
   log(`Created user pool ${created.poolId}`);
 }
 
@@ -314,6 +322,13 @@ async function deviceAndEvents(page) {
   await expectFlash(page, 'Event marked as invalid.');
   await page.getByRole('cell', { name: 'Invalid', exact: true }).waitFor();
   await screenshot(page, 'device-and-events');
+
+  log('Revoke a session');
+  await page.getByRole('radio', { name: /^Select tkn/ }).click();
+  await page.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await confirmDialog(page, 'Revoke session?', 'Revoke');
+  await expectFlash(page, /^Session tkn\w+ revoked\.$/);
+  await page.getByText('No sessions', { exact: true }).waitFor();
 
   await page.getByRole('button', { name: 'Forget', exact: true }).click();
   await confirmDialog(page, 'Forget device?', 'Forget');

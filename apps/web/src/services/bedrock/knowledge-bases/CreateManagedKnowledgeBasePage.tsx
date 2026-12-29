@@ -24,6 +24,7 @@ import { DataSourceFields } from './DataSourceFields';
 import {
   defaultDataSourceName,
   defaultKnowledgeBaseName,
+  descriptionConstraint,
   knowledgeBaseNameConstraint,
   ROLE_NAME_PREFIX,
   validateDescription,
@@ -41,6 +42,7 @@ interface FormValues {
   /** Null while the data source name follows the KB name, as in the console. */
   dataSourceName: string | null;
   s3Uri: string;
+  dataSourceDescription: string;
 }
 
 function createDefaultValues(roleName: string): FormValues {
@@ -51,10 +53,11 @@ function createDefaultValues(roleName: string): FormValues {
     tags: [],
     dataSourceName: null,
     s3Uri: '',
+    dataSourceDescription: '',
   };
 }
 
-/** Create Managed Knowledge Base (KB), from 26-create-managed-knowledge-base.html. */
+/** Create Managed Knowledge Base (KB). The tags are Playground's own. */
 export function CreateManagedKnowledgeBasePage() {
   const navigate = useNavigate();
   const creation = useKnowledgeBaseCreation();
@@ -72,6 +75,7 @@ export function CreateManagedKnowledgeBasePage() {
     tags: validateBedrockTags(values.tags),
     dataSourceName: validateResourceName(dataSourceName),
     s3Uri: validateS3Uri(values.s3Uri),
+    dataSourceDescription: validateDescription(values.dataSourceDescription),
   };
   const hasAdditionalErrors =
     errors.description !== null || errors.role !== null || errors.tags.some(Boolean);
@@ -79,7 +83,8 @@ export function CreateManagedKnowledgeBasePage() {
     hasAdditionalErrors ||
     errors.name !== null ||
     errors.dataSourceName !== null ||
-    errors.s3Uri !== null;
+    errors.s3Uri !== null ||
+    errors.dataSourceDescription !== null;
   const shown = hasSubmitted ? errors : null;
 
   function change(changes: Partial<FormValues>): void {
@@ -102,7 +107,12 @@ export function CreateManagedKnowledgeBasePage() {
         roleArn,
         tags: values.tags.length > 0 ? toTagMap(values.tags) : undefined,
       }),
-      dataSource: { type: 'S3', name: dataSourceName, s3Uri: values.s3Uri },
+      dataSource: {
+        type: 'S3',
+        name: dataSourceName,
+        description: values.dataSourceDescription || undefined,
+        s3Uri: values.s3Uri,
+      },
     });
   }
 
@@ -136,7 +146,7 @@ export function CreateManagedKnowledgeBasePage() {
                         KB description - <i>optional</i>
                       </>
                     }
-                    constraintText="The description can have up to 200 characters."
+                    constraintText={descriptionConstraint(values.description)}
                     errorText={shown?.description}
                   >
                     <Textarea
@@ -147,8 +157,8 @@ export function CreateManagedKnowledgeBasePage() {
                     />
                   </FormField>
                   <FormField
-                    label="IAM permissions"
-                    description="Choose the service role Amazon Bedrock assumes to read your data sources."
+                    label="IAM Permissions"
+                    description="Select the correct permissions to access other AWS services or perform actions needed for this resource."
                   >
                     <ServiceRoleField
                       value={values.role}
@@ -192,6 +202,9 @@ export function CreateManagedKnowledgeBasePage() {
             onNameChange={(name) => change({ dataSourceName: name })}
             s3Uri={values.s3Uri}
             onS3UriChange={(s3Uri) => change({ s3Uri })}
+            description={values.dataSourceDescription}
+            onDescriptionChange={(dataSourceDescription) => change({ dataSourceDescription })}
+            descriptionError={shown?.dataSourceDescription ?? null}
             nameError={shown?.dataSourceName ?? null}
             s3UriError={
               shown?.s3Uri ?? refusedLocationError(creation.refusedLocation, values.s3Uri) ?? null

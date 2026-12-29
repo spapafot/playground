@@ -1,0 +1,35 @@
+/* The buttons below an answer: Copy at the start, the links to the details at the end */
+.kb-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.kb-chat-actions__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-inline-start: auto;
+}
+
+.kb-chat-chunk {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* The model that agentic retrieval uses, with the pencil that changes it */
+.kb-model-card {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  width: min(304px, 100%);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 8px;
+}

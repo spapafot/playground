@@ -20,6 +20,8 @@ interface KnowledgeBaseSectionProps {
   description: string;
   isManaged: boolean;
   isS3VectorStore: boolean;
+  isAgentic: boolean;
+  maxSourceChunks: number;
   sections: Sections;
   value: SearchDraft;
   errors?: RetrievalErrors;
@@ -55,6 +57,8 @@ export function KnowledgeBaseSection({
   description,
   isManaged,
   isS3VectorStore,
+  isAgentic,
+  maxSourceChunks,
   sections,
   value,
   errors = {},
@@ -83,11 +87,7 @@ export function KnowledgeBaseSection({
       headerText={name}
       headerDescription={description}
       headerActions={
-        onRemove && (
-          <Button ariaLabel={`Remove ${name}`} onClick={onRemove}>
-            Remove
-          </Button>
-        )
+        onRemove && <Button iconName="remove" ariaLabel={`Remove ${name}`} onClick={onRemove} />
       }
       {...sectionProps('knowledge-base')}
     >
@@ -98,7 +98,7 @@ export function KnowledgeBaseSection({
           {...sectionProps('source-chunks')}
         >
           <FormField
-            constraintText="Enter a number between 1 and 100"
+            constraintText={`Enter a number between 1 and ${maxSourceChunks}`}
             errorText={errors.numberOfResults}
           >
             <Input
@@ -123,7 +123,15 @@ export function KnowledgeBaseSection({
           </ExpandableSection>
         )}
         <ExpandableSection
-          headerText="Metadata filters"
+          headerText={
+            isAgentic ? (
+              <>
+                Metadata filters - <i>optional</i>
+              </>
+            ) : (
+              'Metadata filters'
+            )
+          }
           headerSecondaryContent={<InfoLink topic="Metadata filters" />}
           {...sectionProps('metadata-filters')}
         >

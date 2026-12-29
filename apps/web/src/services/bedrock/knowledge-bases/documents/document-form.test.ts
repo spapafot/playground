@@ -91,6 +91,31 @@ describe('validateDocuments', () => {
     expect(validateDocuments([draft({ file })], DIRECT)[0]?.file).toBe(message);
   });
 
+  it.each([
+    ['cats.txt', 'Use only letters, numbers, _ and -.'],
+    ['a'.repeat(101), 'The identifier can have up to 100 characters.'],
+  ])('should refuse the identifier %s', (id, message) => {
+    const [errors] = validateDocuments([draft({ id, input: 'INLINE', text: 'Cats' })], DIRECT);
+
+    expect(errors?.id).toBe(message);
+  });
+
+  it.each([
+    ['', 'Enter the Base64-encoded content of the document.'],
+    ['Q2F0', undefined],
+    [` ${btoa('Cats')}\n`, undefined],
+    ['Q2F', 'Enter a valid Base64-encoded string.'],
+    ['<p>Cats</p>', 'Enter a valid Base64-encoded string.'],
+    ['Q'.repeat(7_000_000), 'The document can have up to 5 MB.'],
+  ])('should check the Base64-encoded string %#', (base64, message) => {
+    const [errors] = validateDocuments(
+      [draft({ input: 'INLINE', format: 'BASE64', base64 })],
+      DIRECT,
+    );
+
+    expect(errors?.base64).toBe(message);
+  });
+
   it('should check only the kind of content that is chosen', () => {
     const [errors] = validateDocuments([draft({ input: 'INLINE', text: ' ' })], DIRECT);
 
@@ -128,19 +153,25 @@ describe('toNewDocument', () => {
     });
   });
 
-  it('should send plain text as text and another format as a file', async () => {
-    const text = draft({ input: 'INLINE', text: ' <p>Cats</p> ' });
+  it('should send plain text as text and a Base64-encoded string as a file', async () => {
+    const text = draft({ input: 'INLINE', text: ' Cats ' });
+    const encoded = draft({
+      input: 'INLINE',
+      format: 'BASE64',
+      base64: `${btoa('<p>Cats</p>')}\n`,
+      base64MimeType: 'text/html',
+    });
 
     expect(await toNewDocument(text, DIRECT)).toEqual({
       source: 'TEXT',
       id: 'faq',
-      text: ' <p>Cats</p> ',
+      text: ' Cats ',
     });
-    expect(await toNewDocument({ ...text, format: 'text/html' }, DIRECT)).toEqual({
+    expect(await toNewDocument(encoded, DIRECT)).toEqual({
       source: 'FILE',
       id: 'faq',
       mimeType: 'text/html',
-      contentBase64: btoa(' <p>Cats</p> '),
+      contentBase64: btoa('<p>Cats</p>'),
     });
   });
 

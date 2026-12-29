@@ -96,8 +96,8 @@ describe('DefinitionItems', () => {
     const fetchMock = mockPolicyApi();
     renderApp(PAGE_PATH);
     await user.click(await screen.findByRole('link', { name: RULE.id }));
-    const dialog = await screen.findByRole('dialog', { name: `Edit rule ${RULE.id}` });
-    const text = within(dialog).getByRole('textbox', { name: /^Rule in plain words/ });
+    const dialog = await screen.findByRole('dialog', { name: 'Update rule' });
+    const text = within(dialog).getByRole('textbox', { name: /^Describe rule/ });
 
     // Act
     await user.clear(text);
@@ -116,7 +116,7 @@ describe('DefinitionItems', () => {
     const user = userEvent.setup();
     const fetchMock = mockPolicyApi();
     renderApp(PAGE_PATH);
-    await chooseAction(user, 'monthlyAccrual', 'Edit');
+    await chooseAction(user, 'monthlyAccrual', 'Update');
 
     // Act
     await user.click(await screen.findByRole('button', { name: 'Save changes' }));
@@ -159,11 +159,11 @@ describe('DefinitionItems', () => {
     const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' });
 
     // Act
-    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Update' }));
 
     // Assert
     expect(deleteItem).toHaveAttribute('aria-disabled', 'true');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit variable monthlyAccrual' });
+    const dialog = await screen.findByRole('dialog', { name: 'Update variable' });
     expect(within(dialog).getByRole('textbox', { name: 'Name' })).toBeDisabled();
   });
 
@@ -172,15 +172,15 @@ describe('DefinitionItems', () => {
     const user = userEvent.setup();
     const fetchMock = mockPolicyApi();
     renderApp(PAGE_PATH);
-    await chooseAction(user, 'EmploymentType', 'Edit');
-    const dialog = await screen.findByRole('dialog', { name: 'Edit custom type EmploymentType' });
+    await chooseAction(user, 'EmploymentType', 'Update');
+    const dialog = await screen.findByRole('dialog', { name: 'Update custom variable type' });
     const save = within(dialog).getByRole('button', { name: 'Save changes' });
     const name = within(dialog).getByRole('textbox', { name: 'Name' });
     await user.clear(name);
     await user.type(name, 'Contract');
 
     // Act
-    await user.click(within(dialog).getByRole('button', { name: 'Add value' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add new' }));
     const newValue = within(dialog).getAllByRole('textbox', {
       name: 'Values Value',
     })[2] as HTMLElement;
@@ -192,7 +192,9 @@ describe('DefinitionItems', () => {
     await user.click(save);
 
     // Assert
-    expect(await screen.findByText('Custom type Contract was updated.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Custom variable type Contract was updated.'),
+    ).toBeInTheDocument();
     expect(refusal).not.toBeInTheDocument();
     const [request] = savedDefinitions(fetchMock);
     expect(request?.definition.types).toEqual([
@@ -240,7 +242,7 @@ describe('DefinitionItems', () => {
     );
     renderApp(PAGE_PATH);
     await user.click(await screen.findByRole('link', { name: RULE.id }));
-    const dialog = await screen.findByRole('dialog', { name: `Edit rule ${RULE.id}` });
+    const dialog = await screen.findByRole('dialog', { name: 'Update rule' });
     const expression = within(dialog).getByRole('textbox', { name: 'Expression' });
     await user.clear(expression);
     await user.type(expression, 'false');
@@ -273,7 +275,7 @@ describe('DefinitionItems', () => {
     });
     renderApp(PAGE_PATH);
     await user.click(await screen.findByRole('link', { name: RULE.id }));
-    const dialog = await screen.findByRole('dialog', { name: `Edit rule ${RULE.id}` });
+    const dialog = await screen.findByRole('dialog', { name: 'Update rule' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Expression' }), ' x');
 
     // Act

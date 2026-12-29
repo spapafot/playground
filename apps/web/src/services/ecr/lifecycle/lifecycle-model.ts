@@ -3,7 +3,8 @@ import { EMPTY_VALUE } from '../../../config';
 export type LifecycleTagStatus = 'any' | 'untagged' | 'tagged';
 export type LifecycleCountType = 'sinceImagePushed' | 'imageCountMoreThan';
 
-/** The form makes rules that expire images. Archive rules come from the JSON or another tool. */
+/** The console calls the transition to the archive storage class "Archive". */
+export type LifecycleActionType = 'expire' | 'transition';
 export type LifecycleAction =
   { type: 'expire' } | { type: 'transition'; targetStorageClass: string };
 
@@ -18,6 +19,8 @@ export interface LifecycleRule {
     countType: LifecycleCountType;
     countUnit?: 'days';
     countNumber: number;
+    /** Not on the form, which keeps what another client stored. */
+    storageClass?: string;
   };
   action: LifecycleAction;
 }
@@ -32,8 +35,7 @@ export interface LifecycleRuleValues {
   tags: string;
   countType: LifecycleCountType;
   count: string;
-  /** Not in the form: an edit keeps what the rule does. */
-  action: LifecycleAction;
+  action: LifecycleActionType;
 }
 
 export type LifecycleRuleErrors = Partial<Record<'priority' | 'tags' | 'count', string>>;
@@ -45,9 +47,16 @@ export const IMAGE_STATUS_LABELS: Record<ImageStatusId, string> = {
   any: 'Any',
 };
 export const COUNT_TYPE_LABELS: Record<LifecycleCountType, string> = {
-  sinceImagePushed: 'Since image pushed',
-  imageCountMoreThan: 'Image count more than',
+  sinceImagePushed: 'Days since image created',
+  imageCountMoreThan: 'Image count',
 };
+export const ACTION_LABELS: Record<LifecycleActionType, string> = {
+  expire: 'Expire',
+  transition: 'Archive',
+};
+
+/** The only class that ECR moves images to. */
+const ARCHIVE_STORAGE_CLASS = 'archive';
 
 const DEFAULT_COUNT = '14';
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
@@ -81,7 +90,7 @@ export function newLifecycleRuleValues(rules: readonly LifecycleRule[]): Lifecyc
     tags: '',
     countType: 'sinceImagePushed',
     count: DEFAULT_COUNT,
-    action: { type: 'expire' },
+    action: 'expire',
   };
 }
 
@@ -99,7 +108,7 @@ export function toLifecycleRuleValues(rule: LifecycleRule): LifecycleRuleValues 
     tags: (selection.tagPatternList ?? selection.tagPrefixList ?? []).join(', '),
     countType: selection.countType,
     count: String(selection.countNumber),
-    action: rule.action,
+    action: rule.action.type,
   };
 }
 
@@ -169,7 +178,12 @@ export function validateLifecycleRule(
   };
 }
 
-export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
+/** The rule that the form describes. An edited rule keeps what the form doesn't show. */
+export function toLifecycleRule(
+  values: LifecycleRuleValues,
+  openedRule?: LifecycleRule | null,
+): LifecycleRule {
+  const storageClass = openedRule?.selection.storageClass;
   const isTagged = values.imageStatus === 'prefix' || values.imageStatus === 'pattern';
   const description = values.description.trim();
   return {
@@ -182,8 +196,12 @@ export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
       countType: values.countType,
       ...(values.countType === 'sinceImagePushed' && { countUnit: 'days' as const }),
       countNumber: Number(values.count),
+      ...(storageClass && { storageClass }),
     },
-    action: values.action,
+    action:
+      values.action === 'transition'
+        ? { type: 'transition', targetStorageClass: ARCHIVE_STORAGE_CLASS }
+        : { type: 'expire' },
   };
 }
 
@@ -212,5 +230,6 @@ export function formatRuleCount(count: number): string {
 
 /** "Expire", for the "expire" of a rule and the "EXPIRE" of a preview. */
 export function formatLifecycleAction(action: string): string {
-  return action ? `${action.charAt(0).toUpperCase()}${action.slice(1).toLowerCase()}` : EMPTY_VALUE;
+  const label = ACTION_LABELS[action.toLowerCase() as LifecycleActionType] as string | undefined;
+  return label ?? (action || EMPTY_VALUE);
 }

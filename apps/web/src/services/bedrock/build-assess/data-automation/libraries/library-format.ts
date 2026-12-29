@@ -2,18 +2,22 @@ import { EMPTY_VALUE } from '../../../../../config';
 import type { Option, StatusDisplay } from '../../build-assess-format';
 import type { IngestionJob, Phrase, VocabularyLanguage } from './library-types';
 
+/** The only kind of entity that Bedrock has for a library. */
+export const ENTITY_TYPES = 'Custom vocabulary';
+
+/** In the order of the console. */
 const LANGUAGE_LABELS: Record<VocabularyLanguage, string> = {
   EN: 'English',
+  DE: 'German',
   ES: 'Spanish',
   FR: 'French',
-  DE: 'German',
   IT: 'Italian',
   PT: 'Portuguese',
   JA: 'Japanese',
   KO: 'Korean',
-  CN: 'Chinese, Simplified',
-  TW: 'Chinese, Traditional',
-  HK: 'Chinese, Hong Kong',
+  CN: 'Chinese',
+  TW: 'Taiwanese',
+  HK: 'Cantonese',
 };
 
 export const LANGUAGE_OPTIONS = Object.entries(LANGUAGE_LABELS).map(([value, label]) => ({

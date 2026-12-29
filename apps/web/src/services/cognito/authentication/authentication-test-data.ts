@@ -52,7 +52,7 @@ export function createSmsConfiguration(
   };
 }
 
-/** The pool detail and MFA configuration routes every page of the area reads. */
+/** The pool detail, MFA and session tracking routes every page of the area reads. */
 export function poolMocks(
   pool: Partial<UserPoolDetail> = {},
   mfaConfig: Partial<MfaConfigDetail> = {},
@@ -60,6 +60,9 @@ export function poolMocks(
   return {
     [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail(pool) } },
     [authenticationApiUrls.mfaConfig()]: { body: { mfaConfig: createMfaConfig(mfaConfig) } },
+    [authenticationApiUrls.setting('session-tracking')]: {
+      body: { sessionTracking: { isEnabled: false, maxSessionsPerUser: 20 } },
+    },
   };
 }
 

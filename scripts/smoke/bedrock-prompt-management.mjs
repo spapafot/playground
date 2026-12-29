@@ -158,8 +158,8 @@ async function buildPrompt(page) {
   await screenshot(page, 'prompt-builder-start');
   await selectModel(page, 'Amazon', 'Nova Pro');
   await page.getByRole('spinbutton', { name: 'Temperature' }).fill('0.4');
-  await page.getByRole('button', { name: 'Add stop sequence' }).click();
-  await page.getByRole('textbox', { name: 'Stop sequence 1' }).fill('END');
+  await page.getByRole('textbox', { name: 'Stop sequence' }).fill('END');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('textbox', { name: 'Value of language' }).fill('Greek');
   await page.getByRole('textbox', { name: 'Value of topic' }).fill('cats');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -172,10 +172,7 @@ async function buildPrompt(page) {
   await screenshot(page, 'prompt-builder');
 
   log('Create version from the builder');
-  await page.getByRole('button', { name: 'Create version' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create version' });
-  await dialog.getByRole('textbox').fill('First version');
-  await dialog.getByRole('button', { name: 'Create version' }).click();
+  await page.getByRole('button', { name: 'Create version', exact: true, disabled: false }).click();
   await expectFlash(page, `Version 1 of ${promptName} created.`);
   const { prompt } = await api(`/bedrock/prompts/${promptId}`);
   if (prompt.temperature !== 0.4 || prompt.template?.variables.join() !== 'language,topic') {
@@ -186,20 +183,15 @@ async function buildPrompt(page) {
 async function configureTools(page) {
   log('Prompt builder: a tool, prompt caching and a tool call');
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
-  await page.getByRole('button', { name: 'Configure tools', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Configure tools' });
-  await dialog.getByRole('button', { name: 'Add tool', exact: true }).click();
-  const tool = dialog.getByRole('group', { name: 'Tool 1', exact: true });
-  await tool.getByRole('textbox', { name: 'Name', exact: true }).fill('get_weather');
-  await tool.getByRole('textbox', { name: /^Description/ }).fill('The weather in a city');
-  await dialog.getByRole('button', { name: /Tool choice/ }).click();
-  await page.getByRole('option', { name: /^get_weather/ }).click();
+  await page.getByRole('button', { name: 'Configure Tools', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Configure Tools' });
+  await dialog.getByRole('button', { name: 'Add an example', exact: true }).click();
+  await dialog.getByText('"get_weather"').waitFor();
   await screenshot(page, 'configure-tools');
-  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Caching', exact: true }).click();
-  await page.getByRole('button', { name: /Prompt caching/ }).click();
-  await page.getByRole('option', { name: /^Tools, system instructions, and messages/ }).click();
+  await page.getByRole('radio', { name: 'Tools + System instructions + Messages' }).check();
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await page.getByText('Tool call: get_weather').waitFor();
   await page.getByText('Tokens written to cache').waitFor();
@@ -213,7 +205,7 @@ async function configureTools(page) {
   const { tools, toolChoice } = prompt.toolConfiguration;
   if (
     tools[0]?.name !== 'get_weather' ||
-    toolChoice.name !== 'get_weather' ||
+    toolChoice.type !== 'auto' ||
     prompt.caching !== 'MESSAGES' ||
     prompt.template?.hasOtherContent
   ) {
@@ -254,7 +246,7 @@ async function deletePrompt(page) {
   await confirmTypedDelete(page, 'Delete version 1?');
   await expectFlash(page, `Version 1 of ${promptName} deleted.`);
   await page.getByText('No versions').waitFor();
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete prompt', exact: true }).click();
   await confirmTypedDelete(page, 'Delete prompt?');
   await expectFlash(page, `Prompt ${promptName} deleted.`);
   promptId = '';

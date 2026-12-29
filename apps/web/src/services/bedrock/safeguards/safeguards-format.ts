@@ -145,7 +145,7 @@ const CANCELLABLE_BUILD_STATUSES = new Set(['SCHEDULED', 'PREPROCESSING', 'BUILD
 const BUILD_TYPE_LABELS: Record<string, string> = {
   INGEST_CONTENT: 'Ingest content',
   IMPORT_POLICY: 'Policy import',
-  REFINE_POLICY: 'Refine policy',
+  REFINE_POLICY: 'Refinement',
   ITERATIVELY_REFINE_POLICY: 'Iteratively refine policy',
   GENERATE_FIDELITY_REPORT: 'Generate fidelity report',
   GENERATE_POLICY_SCENARIOS: 'Generate policy scenarios',

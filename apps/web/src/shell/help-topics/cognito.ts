@@ -129,6 +129,11 @@ export const help: ServiceHelp = {
       The pool can remember the devices of a user. A sign-in from a remembered device can then skip
       the second factor.
     `,
+    'Session tracking': `
+      Cognito keeps a record of the active sessions of each user, so that you can see them on the
+      page of the user and revoke one. You also set how many token sessions a user can have at the
+      same time. The tokens then name their session in the claim sid.
+    `,
     'User account recovery': `
       How users who forgot their password get a code to set a new one: by email or by SMS. The
       address or number has to be verified. Without a method, an administrator resets the password.
@@ -207,6 +212,11 @@ export const help: ServiceHelp = {
     Devices: `
       The devices that the user signed in with and that the pool remembers. Forget one to make its
       next sign-in ask for a second factor again.
+    `,
+    Sessions: `
+      The active sessions of the user. A token session belongs to one app client and lasts as long
+      as its refresh token. An SSO session is the browser session of managed login. Revoke one to
+      end it before it expires.
     `,
     'Group memberships': `
       The groups of this user. The token lists them in the claim cognito:groups, so that your

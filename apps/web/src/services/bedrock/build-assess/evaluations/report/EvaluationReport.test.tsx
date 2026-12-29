@@ -23,14 +23,17 @@ function renderJob(results: EvaluationResult[], job: Partial<EvaluationJob> = {}
   return fetchMock;
 }
 
+function metricRows(metricName: string): HTMLElement[] {
+  return within(screen.getByRole('table', { name: metricName })).getAllByRole('row');
+}
+
 describe('EvaluationReport', () => {
   it('should show the average of each metric and why another one has no score', async () => {
     renderJob([createResult()]);
 
-    const metrics = await screen.findByRole('table', { name: 'Metrics of Builtin.BoolQ' });
-    const [, accuracy, robustness] = within(metrics).getAllByRole('row');
-    expect(accuracy).toHaveTextContent(/Accuracy.*0\.25.*1 of 1/);
-    expect(robustness).toHaveTextContent(/Robustness.*Not scored.*0 of 1.*No robustness/);
+    expect(await screen.findByText('1 of 1: No robustness is computed.')).toBeInTheDocument();
+    expect(metricRows('Builtin.Accuracy')[1]).toHaveTextContent(/^BoolQ0\.2511$/);
+    expect(metricRows('Builtin.Robustness')[1]).toHaveTextContent(/^BoolQNot scored111 of 1:/);
   });
 
   it('should show the prompts with their response, ground truth and scores', async () => {
@@ -63,11 +66,25 @@ describe('EvaluationReport', () => {
     expect(await screen.findByText(/The first 1 prompts\. The scores above/)).toBeInTheDocument();
   });
 
-  it('should show one summary for each dataset', async () => {
-    renderJob([createResult(), createResult({ datasetName: 'prompts' })]);
+  it('should show each dataset of a metric in its table, with a link to an own dataset', async () => {
+    const [builtInDataset] = createJob().datasetMetricConfigs;
+    const ownDataset = {
+      taskType: 'QuestionAndAnswer',
+      datasetName: 'prompts',
+      datasetS3Uri: 's3://lc-bucket/in/prompts.jsonl',
+      metricNames: ['Builtin.Accuracy'],
+    };
+    const ownResult = createResult({ datasetName: 'prompts', recordCount: 7, responseCount: 6 });
 
-    expect(await screen.findByRole('table', { name: 'Metrics of prompts' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: 'Metrics summary' })).toHaveLength(2);
+    renderJob([createResult(), ownResult], { datasetMetricConfigs: [builtInDataset!, ownDataset] });
+
+    expect(await screen.findByRole('table', { name: 'Prompts of prompts' })).toBeInTheDocument();
+    expect(metricRows('Builtin.Accuracy')[2]).toHaveTextContent(/prompts\.jsonl0\.2576$/);
+    expect(metricRows('Builtin.Robustness')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: ownDataset.datasetS3Uri })).toHaveAttribute(
+      'href',
+      `/s3/buckets/lc-bucket/object?prefix=${encodeURIComponent('in/prompts.jsonl')}`,
+    );
   });
 
   it.each<[string, Partial<EvaluationJob>, string]>([
@@ -113,8 +130,8 @@ describe('EvaluationReport', () => {
   it('should not ask for results while the job runs', async () => {
     const fetchMock = renderJob([], { status: 'InProgress' });
 
-    expect(await screen.findByText('Task type and metrics')).toBeInTheDocument();
-    expect(screen.queryByText('Metrics summary')).toBeNull();
+    expect(await screen.findByText('Job configuration summary')).toBeInTheDocument();
+    expect(metricRows('Builtin.Accuracy')[1]).toHaveTextContent(/^BoolQ---$/);
     const paths = fetchMock.mock.calls.map(([input]) => String(input));
     expect(paths.some((path) => path.includes('/report'))).toBe(false);
   });
@@ -123,8 +140,10 @@ describe('EvaluationReport', () => {
 describe('formatScore', () => {
   it.each([
     [0.00021876, '0.000219'],
-    [1, '1'],
-    [0, '0'],
+    [-0.0051, '-0.0051'],
+    [0.254, '0.25'],
+    [1, '1.00'],
+    [0, '0.00'],
     [null, 'Not scored'],
   ])('should show %s as %s', (score, expected) => {
     expect(formatScore(score)).toBe(expected);

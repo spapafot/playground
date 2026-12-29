@@ -376,7 +376,7 @@ async function askAgent(
     modelArn: model?.invocationArn,
   });
   if (!response) return { kind: 'chunks', chunks, steps };
-  const modelName = model?.model.modelName ?? 'Bedrock-managed model';
+  const modelName = model?.model.modelName ?? 'Managed model';
   return { kind: 'response', modelName, response, steps };
 }
 

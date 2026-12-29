@@ -299,6 +299,17 @@ async function signIn(page) {
   );
   await expectText(page, 'User opt-in');
 
+  log('Edit session tracking');
+  await openEditPage(page, section, heading, 'Edit session tracking', 'Edit session tracking');
+  await page.getByRole('checkbox', { name: /Track the sessions of users/ }).check();
+  await page.getByRole('spinbutton', { name: /^Maximum active token sessions/ }).fill('5');
+  await saveAndExpect(
+    page,
+    'edit-session-tracking',
+    `Session tracking for user pool ${poolName} updated.`,
+  );
+  await expectText(page, 'Maximum active token sessions per user');
+
   log('Edit user account recovery');
   await openEditPage(
     page,

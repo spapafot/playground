@@ -16,6 +16,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { iamPaths } from '../../iam/iam-paths';
 import { vectorBucketPaths } from '../../s3/vector-buckets/vector-buckets-paths';
 import { ResourceTags } from '../components/ResourceTags';
 import { DataSourcesTable } from './DataSourcesTable';
@@ -78,39 +79,92 @@ function indexItems({
 }
 
 /** Only a Knowledge Base with its own vector store has these. */
-function vectorStoreItems({ vectorStore, embeddingDimensions }: KnowledgeBase) {
+function vectorStoreItems({ vectorStore }: KnowledgeBase) {
   if (!vectorStore) return [];
   return [
-    { label: 'Vector dimensions', value: embeddingDimensions ?? EMPTY_VALUE },
     { label: 'Vector store', value: formatVectorStoreType(vectorStore.type) },
     ...indexItems(vectorStore),
   ];
 }
 
+function RoleLink({ roleArn }: { roleArn: string | null }) {
+  const roleName = roleArn?.split('/').at(-1);
+  if (!roleName) return <>{EMPTY_VALUE}</>;
+  return <RouterLink href={iamPaths.role(roleName)}>{roleName}</RouterLink>;
+}
+
 function KnowledgeBaseOverview({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
+  const navigate = useNavigate();
   const status = knowledgeBaseStatus(knowledgeBase.status);
   return (
-    <Container header={<Header variant="h2">Knowledge Base overview</Header>}>
+    <Container
+      header={
+        <Header
+          variant="h2"
+          actions={
+            <Button
+              disabled={knowledgeBase.status === 'DELETING'}
+              onClick={() => navigate(knowledgeBasesPaths.edit(knowledgeBase.id))}
+            >
+              Edit
+            </Button>
+          }
+        >
+          Knowledge Base (KB) overview
+        </Header>
+      }
+    >
       <KeyValuePairs
         columns={3}
         items={[
-          { label: 'Knowledge Base name', value: knowledgeBase.name },
-          { label: 'Knowledge Base ID', value: copyable('Knowledge Base ID', knowledgeBase.id) },
           {
-            label: 'Status',
-            value: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>,
+            type: 'group',
+            items: [
+              { label: 'Knowledge Base name', value: knowledgeBase.name },
+              { label: 'Service role', value: <RoleLink roleArn={knowledgeBase.roleArn} /> },
+              {
+                label: 'Knowledge base type',
+                value:
+                  knowledgeBase.type === 'MANAGED'
+                    ? 'Managed vector store'
+                    : formatKnowledgeBaseType(knowledgeBase.type),
+              },
+              {
+                label: 'Knowledge Base description',
+                value: knowledgeBase.description ?? EMPTY_VALUE,
+              },
+            ],
           },
-          { label: 'Type', value: formatKnowledgeBaseType(knowledgeBase.type) },
           {
-            label: 'Knowledge Base ARN',
-            value: copyable('Knowledge Base ARN', knowledgeBase.arn),
+            type: 'group',
+            items: [
+              { label: 'Embeddings model', value: formatEmbeddingModel(knowledgeBase) },
+              {
+                label: 'Vector dimensions',
+                value: knowledgeBase.embeddingDimensions ?? EMPTY_VALUE,
+              },
+              ...vectorStoreItems(knowledgeBase),
+            ],
           },
-          { label: 'Service role', value: copyable('Service role', knowledgeBase.roleArn) },
-          { label: 'Embedding model', value: formatEmbeddingModel(knowledgeBase) },
-          ...vectorStoreItems(knowledgeBase),
-          { label: 'Description', value: knowledgeBase.description ?? EMPTY_VALUE },
-          { label: 'Creation time', value: formatDateTime(knowledgeBase.createdAt) },
-          { label: 'Last updated time', value: formatDateTime(knowledgeBase.updatedAt) },
+          {
+            type: 'group',
+            items: [
+              {
+                label: 'Status',
+                value: <StatusIndicator type={status.type}>{status.label}</StatusIndicator>,
+              },
+              { label: 'Created date', value: formatDateTime(knowledgeBase.createdAt) },
+              {
+                label: 'Knowledge Base ID',
+                value: copyable('Knowledge Base ID', knowledgeBase.id),
+              },
+              {
+                label: 'Knowledge Base ARN',
+                value: copyable('Knowledge Base ARN', knowledgeBase.arn),
+              },
+              { label: 'Last updated time', value: formatDateTime(knowledgeBase.updatedAt) },
+            ],
+          },
         ]}
       />
     </Container>
@@ -127,7 +181,7 @@ function KnowledgeBaseTags({ knowledgeBaseId }: { knowledgeBaseId: string }) {
   );
 }
 
-/** Knowledge Base details, built without a capture (docs/screens/bedrock-knowledge-bases.md). */
+/** Knowledge Base details (docs/screens/bedrock-knowledge-bases.md). */
 export function KnowledgeBaseDetailsPage() {
   const { knowledgeBaseId = '' } = useParams();
   const navigate = useNavigate();
@@ -202,13 +256,6 @@ export function KnowledgeBaseDetailsPage() {
                   onClick={() => navigate(knowledgeBasesPaths.test(knowledgeBase.id))}
                 >
                   Test
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={knowledgeBase.status === 'DELETING'}
-                  onClick={() => navigate(knowledgeBasesPaths.edit(knowledgeBase.id))}
-                >
-                  Edit
                 </Button>
               </SpaceBetween>
             )

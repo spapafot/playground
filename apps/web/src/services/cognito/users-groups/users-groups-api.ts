@@ -13,6 +13,7 @@ import type {
   EventFeedback,
   UserAuthEventPage,
   UserDevice,
+  UserSession,
   UserFilter,
   UserImportJob,
 } from './users-groups-types';
@@ -93,6 +94,15 @@ export const usersGroupsApi = {
 
   listUserDevices: async (poolId: string, userName: string): Promise<UserDevice[]> =>
     (await request<{ devices: UserDevice[] }>(`${userApiPath(poolId, userName)}/devices`)).devices,
+
+  listUserSessions: async (poolId: string, userName: string): Promise<UserSession[]> =>
+    (await request<{ sessions: UserSession[] }>(`${userApiPath(poolId, userName)}/sessions`))
+      .sessions,
+
+  revokeUserSession: (poolId: string, userName: string, sessionId: string): Promise<void> =>
+    request<void>(`${userApiPath(poolId, userName)}/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    }),
 
   setDeviceRemembered: (
     poolId: string,

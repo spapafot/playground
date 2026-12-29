@@ -3,27 +3,18 @@ import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table, { type TableProps } from '@cloudscape-design/components/table';
+import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { type ReactNode, useState } from 'react';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
-import { EMPTY_VALUE } from '../../../../config';
-import {
-  evaluationStatus,
-  formatEvaluationType,
-  formatGmtDateTime,
-  isEvaluationJobDeletable,
-  isEvaluationJobStoppable,
-} from '../build-assess-format';
-import { buildAssessPaths } from '../build-assess-paths';
+import { isEvaluationJobDeletable, isEvaluationJobStoppable } from '../build-assess-format';
 import { useEvaluationJobs } from '../build-assess-queries';
 import type { EvaluationApplicationType, EvaluationJobSummary } from '../build-assess-types';
-import { StatusCell } from '../../components/StatusCell';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
+import { type EvaluationJobRow, JOB_COLUMNS, toJobRow } from './evaluation-job-columns';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
 import { selectedRows } from '../../selected-rows';
@@ -31,56 +22,26 @@ import { selectedRows } from '../../selected-rows';
 const RESOURCE_LABEL = 'evaluations';
 const COMPARED_JOB_COUNT = 2;
 
-function jobColumns(
-  describeSource: (job: EvaluationJobSummary) => string,
-): TableProps.ColumnDefinition<EvaluationJobSummary>[] {
-  return [
-    {
-      id: 'name',
-      width: 280,
-      header: 'Evaluation name',
-      cell: (job) => (
-        <RouterLink href={buildAssessPaths.evaluation(job.arn)}>{job.name}</RouterLink>
-      ),
-      sortingField: 'name',
-      isRowHeader: true,
-    },
-    {
-      id: 'createdAt',
-      width: 280,
-      header: 'Creation time (GMT)',
-      cell: (job) => formatGmtDateTime(job.createdAt),
-      sortingField: 'createdAt',
-    },
-    {
-      id: 'status',
-      width: 150,
-      header: 'Status',
-      cell: (job) => <StatusCell status={evaluationStatus(job.status)} />,
-      sortingField: 'status',
-    },
-    {
-      id: 'inferenceSource',
-      width: 220,
-      header: 'Inference source',
-      cell: (job) => describeSource(job) || EMPTY_VALUE,
-    },
-    {
-      id: 'evaluationType',
-      width: 220,
-      header: 'Evaluation type',
-      cell: (job) => formatEvaluationType(job),
-    },
-  ];
-}
+const COLUMN_WIDTHS: Record<string, number> = {
+  name: 280,
+  createdAt: 240,
+  status: 150,
+  inferenceSource: 260,
+  evaluationType: 220,
+};
 
-function matchesJob(job: EvaluationJobSummary, source: string, filteringText: string): boolean {
+const LIST_COLUMNS = JOB_COLUMNS.map((column) => ({
+  ...column,
+  width: COLUMN_WIDTHS[column.id],
+}));
+
+function matchesJob(job: EvaluationJobRow, filteringText: string): boolean {
   const searchText = filteringText.trim().toLowerCase();
   return [
     job.name,
     job.id,
     job.status ?? '',
-    source,
+    job.inferenceSource,
     ...job.modelIdentifiers,
     ...job.knowledgeBaseIds,
   ].some((field) => field.toLowerCase().includes(searchText));
@@ -95,7 +56,7 @@ interface EvaluationJobsTableProps {
   createControl: ReactNode;
   /** Shows "Compare" for two completed jobs. */
   onCompare?: (jobs: readonly EvaluationJobSummary[]) => void;
-  /** What a job evaluates, by name. */
+  /** What a job evaluates. */
   describeSource: (job: EvaluationJobSummary) => string;
 }
 
@@ -115,11 +76,12 @@ export function EvaluationJobsTable({
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialogs are done
   const [stoppingJobs, setStoppingJobs] = useState<readonly EvaluationJobSummary[]>([]);
-  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobSummary[]>([]);
+  const [deletingJobs, setDeletingJobs] = useState<readonly EvaluationJobRow[]>([]);
+  const rows = (jobs ?? []).map((job) => toJobRow(job, describeSource(job)));
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
-    useCollection(jobs ?? [], {
+    useCollection(rows, {
       filtering: {
-        filteringFunction: (job, text) => matchesJob(job, describeSource(job), text),
+        filteringFunction: matchesJob,
         empty: <EmptyState title={`No ${label}`} description={`No ${label} to display`} />,
         noMatch: (
           <EmptyState
@@ -135,7 +97,7 @@ export function EvaluationJobsTable({
       },
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.arn);
+  const selected = selectedRows(rows, collectionProps.selectedItems, (job) => job.arn);
   const canCompare =
     selected.length === COMPARED_JOB_COUNT &&
     selected.every(({ status }) => status === 'Completed');
@@ -152,7 +114,7 @@ export function EvaluationJobsTable({
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={jobColumns(describeSource)}
+        columnDefinitions={LIST_COLUMNS}
         variant="container"
         resizableColumns
         selectionType="multi"

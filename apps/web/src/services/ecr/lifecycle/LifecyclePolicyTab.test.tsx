@@ -65,7 +65,9 @@ describe('LifecyclePolicyTab', () => {
     expect(within(row).getByText('14 days since pushed')).toBeInTheDocument();
     expect(within(row).getByText('Expire')).toBeInTheDocument();
     expect(screen.getByText('More than 5')).toBeInTheDocument();
-    expect(screen.getByText(/does not run them, so no image expires/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/does not run them, so no image expires or is archived/),
+    ).toBeInTheDocument();
   });
 
   it('should create the first rule after checking the form', async () => {
@@ -126,6 +128,36 @@ describe('LifecyclePolicyTab', () => {
     expect(await screen.findByText('Lifecycle rule 1 was updated.')).toBeInTheDocument();
     const { rulePriority, selection, action } = UNTAGGED_RULE;
     expect(savedRules(fetchMock)).toEqual([[{ rulePriority, selection, action }, COUNT_RULE]]);
+  });
+
+  it('should create a rule that archives images', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes(null));
+    openTab();
+    await screen.findByText('No lifecycle policy');
+    await user.click(screen.getAllByRole('button', { name: 'Create rule' })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: 'Create lifecycle rule' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: /^Rule action/ }));
+    await user.click(await screen.findByRole('option', { name: 'Archive' }));
+    expect(
+      within(dialog).getByText('Selected images that are older are archived.'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Create rule' }));
+
+    // Assert
+    expect(await screen.findByText('Lifecycle rule 1 was created.')).toBeInTheDocument();
+    expect(savedRules(fetchMock)).toEqual([
+      [
+        {
+          rulePriority: 1,
+          selection: UNTAGGED_RULE.selection,
+          action: { type: 'transition', targetStorageClass: 'archive' },
+        },
+      ],
+    ]);
   });
 
   it('should keep the archive action of a rule that is edited', async () => {

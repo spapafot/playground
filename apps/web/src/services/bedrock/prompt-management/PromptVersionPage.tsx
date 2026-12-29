@@ -62,16 +62,19 @@ export function PromptVersionPage() {
       <SpaceBetween size="l">
         <Container header={<Header variant="h2">Overview</Header>}>
           <KeyValuePairs
-            columns={3}
+            columns={4}
             items={[
               { label: 'Prompt', value: prompt.name },
-              { label: 'ARN', value: <CopyableValue label="ARN" value={prompt.arn} /> },
+              {
+                label: 'Prompt ARN',
+                value: <CopyableValue label="Prompt ARN" value={prompt.arn} />,
+              },
               { label: 'Description', value: prompt.description ?? EMPTY_VALUE },
-              { label: 'Creation time', value: formatDateTime(prompt.createdAt) },
+              { label: 'Date created', value: formatDateTime(prompt.createdAt) },
             ]}
           />
         </Container>
-        <Container header={<Header variant="h2">Prompt</Header>}>
+        <Container header={<Header variant="h2">Prompt version</Header>}>
           <PromptContent prompt={prompt} />
         </Container>
         {prompt.template && <VersionTest prompt={prompt} />}
