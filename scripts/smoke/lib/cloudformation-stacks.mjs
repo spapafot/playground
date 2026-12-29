@@ -45,14 +45,14 @@ export async function settleStack(stackId) {
   throw new Error(`${stackId} did not settle in time`);
 }
 
-/** Waits until the operation that runs has finished with one resource. */
-export async function waitForResource(stackId, logicalId, status) {
+/** Waits until an operation has begun with a resource: the list of resources comes too late. */
+export async function waitForEvent(stackId, logicalId) {
   for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
-    const { resources } = await (await api('GET', stackPath(stackId, '/resources'))).json();
-    if (resources.find((resource) => resource.logicalId === logicalId)?.status === status) return;
+    const { events } = await (await api('GET', stackPath(stackId, '/events'))).json();
+    if (events.some((event) => event.logicalId === logicalId)) return;
     await sleep(POLL_INTERVAL_MS);
   }
-  throw new Error(`${logicalId} did not reach ${status} in time`);
+  throw new Error(`${logicalId} had no event in time`);
 }
 
 export async function createStack(name, body) {

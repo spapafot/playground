@@ -8,7 +8,7 @@ import {
   settleStack,
   stackPage,
   startUpdate,
-  waitForResource,
+  waitForEvent,
 } from './lib/cloudformation-stacks.mjs';
 import { putTextObject, removeBucket } from './lib/s3-smoke.mjs';
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
@@ -32,12 +32,12 @@ ${more}`;
 }
 
 /** Each condition keeps the update busy for about two seconds. */
-function waitConditions(count) {
+function waitConditions(count, name) {
   const conditions = Array.from(
     { length: count },
-    (_, index) => `  Wait${index}:
+    (_, index) => `  ${name}${index}:
     Type: AWS::CloudFormation::WaitCondition
-    DependsOn: ${index === 0 ? 'Queue' : `Wait${index - 1}`}
+    DependsOn: ${index === 0 ? 'Queue' : `${name}${index - 1}`}
     Properties: {Handle: !Ref Handle, Timeout: '20', Count: 1}
 `,
   );
@@ -117,7 +117,7 @@ await runSmoke({
     await screenshot('drift');
 
     log('Cancel an update');
-    await startUpdate(queueStackId, queueTemplate(40, waitConditions(WAITS_FOR_A_CANCEL)));
+    await startUpdate(queueStackId, queueTemplate(40, waitConditions(WAITS_FOR_A_CANCEL, 'Wait')));
     await openPage(stackPage(queueStackId));
     await chooseAction('Cancel update stack');
     await button('Cancel update', dialog).click();
@@ -127,10 +127,10 @@ await runSmoke({
     log('Continue a rollback that is stuck');
     await startUpdate(
       queueStackId,
-      queueTemplate(50, waitConditions(1) + bucketResource(NOT_A_BUCKET_NAME, 'Wait0')),
+      queueTemplate(50, waitConditions(1, 'Last') + bucketResource(NOT_A_BUCKET_NAME, 'Last0')),
     );
     // The rollback fails when the queue goes after its update and before the update fails
-    await waitForResource(queueStackId, 'Wait0', 'CREATE_IN_PROGRESS');
+    await waitForEvent(queueStackId, 'Last0');
     await api('DELETE', `/sqs/queues/${names.queue}`);
     await openPage(stackPage(queueStackId));
     await expectText('UPDATE_ROLLBACK_FAILED');
