@@ -32,4 +32,24 @@ describe('listWebAcls', () => {
     ]);
     expect(wafMock.commandCalls(ListWebACLsCommand)).toHaveLength(2);
   });
+
+  it('should read on with the marker after a full page', async () => {
+    // Arrange
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({ Id: `${index}` }));
+    wafMock
+      .on(ListWebACLsCommand)
+      .resolves({ WebACLs: [] })
+      .on(ListWebACLsCommand, { Scope: 'REGIONAL', NextMarker: undefined })
+      .resolves({ WebACLs: fullPage, NextMarker: 'last of page 1' })
+      .on(ListWebACLsCommand, { Scope: 'REGIONAL', NextMarker: 'last of page 1' })
+      .resolves({ WebACLs: [{ Id: '100' }], NextMarker: 'last of page 2' });
+
+    // Act
+    const webAcls = await service.listWebAcls();
+
+    // Assert
+    expect(webAcls.map((webAcl) => webAcl.id)).toEqual(
+      Array.from({ length: 101 }, (_, index) => `${index}`),
+    );
+  });
 });

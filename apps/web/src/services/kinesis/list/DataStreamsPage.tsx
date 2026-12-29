@@ -4,6 +4,11 @@ import { ResourceTable } from '../../../components/ResourceTable';
 import { useDataStreams } from '../kinesis-queries';
 import type { DataStream } from '../kinesis-types';
 
+const CAPACITY_MODE_LABELS: Readonly<Record<string, string>> = {
+  ON_DEMAND: 'On-demand',
+  PROVISIONED: 'Provisioned',
+};
+
 const COLUMNS: TableProps.ColumnDefinition<DataStream>[] = [
   {
     id: 'name',
@@ -16,7 +21,7 @@ const COLUMNS: TableProps.ColumnDefinition<DataStream>[] = [
   {
     id: 'capacityMode',
     header: 'Capacity mode',
-    cell: (stream) => (stream.capacityMode === 'ON_DEMAND' ? 'On-demand' : 'Provisioned'),
+    cell: (stream) => CAPACITY_MODE_LABELS[stream.capacityMode ?? ''] ?? '-',
     sortingField: 'capacityMode',
   },
 ];
