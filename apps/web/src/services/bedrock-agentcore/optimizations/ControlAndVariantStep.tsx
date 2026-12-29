@@ -237,7 +237,7 @@ function EvaluationField({
   return (
     <SpaceBetween size="s">
       {select}
-      {arn && <Evaluators configurationId={idOfArn(arn)} />}
+      {arn !== '' && <Evaluators configurationId={idOfArn(arn)} />}
     </SpaceBetween>
   );
 }
