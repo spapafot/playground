@@ -71,6 +71,7 @@ export const lambdaService: ServiceDefinition = {
   homePath: lambdaPaths.functions,
   navItems: [
     { type: 'link', text: 'Dashboard', href: lambdaPaths.dashboard },
+    { type: 'link', text: 'Applications', href: lambdaPaths.applications },
     { type: 'divider' },
     { type: 'link', text: FUNCTIONS_TITLE, href: lambdaPaths.functions },
     {

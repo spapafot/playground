@@ -72,6 +72,8 @@ describe('resourceHref', () => {
     [
       `${STATES_PREFIX}:execution:orders:order-17`,
       '/stepfunctions/state-machines/orders/executions/order-17',
+    ],
+    [
       'arn:aws:cloudformation:us-east-1:000000000000:stack/shop/0f1e2d3c',
       '/cloudformation/stacks/arn%3Aaws%3Acloudformation%3Aus-east-1%3A000000000000%3Astack%2Fshop%2F0f1e2d3c',
     ],

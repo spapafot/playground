@@ -17,6 +17,7 @@ import { resourceHref } from '../resource-pages';
 import { s3Paths } from '../s3/s3-paths';
 import { snsPaths } from '../sns/sns-paths';
 import { sqsPaths } from '../sqs/sqs-paths';
+import { ssmPaths } from '../ssm/ssm-paths';
 import {
   egressOnlyGatewayPaths,
   endpointPaths,
@@ -75,6 +76,7 @@ const PAGES = new Map<string, FindPage>(
     'AWS::ApiGateway::UsagePlan': apigatewayPaths.usagePlan,
     'AWS::AutoScaling::AutoScalingGroup': ec2Paths.autoScalingGroup,
     'AWS::Bedrock::Guardrail': afterArnPart(':guardrail/', safeguardsPaths.guardrail),
+    'AWS::CertificateManager::Certificate': (arn) => resourceHref(arn),
     'AWS::CloudFormation::Stack': (stackId) => cloudformationPaths.stack(stackId),
     'AWS::CloudWatch::Alarm': cloudwatchPaths.alarm,
     'AWS::CloudWatch::Dashboard': cloudwatchPaths.dashboard,
@@ -121,8 +123,10 @@ const PAGES = new Map<string, FindPage>(
     'AWS::SNS::Subscription': snsPaths.subscription,
     'AWS::SNS::Topic': snsPaths.topic,
     'AWS::SQS::Queue': (url) => sqsPaths.queue(lastSegment(url, '/')),
+    'AWS::SSM::Parameter': (name) => ssmPaths.parameter(name),
     'AWS::Scheduler::ScheduleGroup': eventbridgePaths.scheduleGroup,
     'AWS::SecretsManager::Secret': (arn) => resourceHref(arn),
+    'AWS::StepFunctions::StateMachine': (arn) => resourceHref(arn),
   } satisfies Record<string, FindPage>),
 );
 

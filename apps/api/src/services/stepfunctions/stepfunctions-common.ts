@@ -14,9 +14,6 @@ export interface StepFunctionsContext {
 
 const HTTP_CONFLICT = 409;
 
-/** Describe calls per list: one for each state machine, version or alias. */
-const CONCURRENT_CALLS = 10;
-
 export function toIso(date: Date | undefined): string | null {
   return date?.toISOString() ?? null;
 }
@@ -59,18 +56,6 @@ export function conflictError(name: string, message: string): Error {
     name,
     $metadata: { httpStatusCode: HTTP_CONFLICT },
   });
-}
-
-/** Runs `read` for every item, a few at a time, and keeps the order of the items. */
-export async function readEach<Item, Result>(
-  items: readonly Item[],
-  read: (item: Item) => Promise<Result>,
-): Promise<Result[]> {
-  const results: Result[] = [];
-  for (let start = 0; start < items.length; start += CONCURRENT_CALLS) {
-    results.push(...(await Promise.all(items.slice(start, start + CONCURRENT_CALLS).map(read))));
-  }
-  return results;
 }
 
 /** The answer of `read`, or null when the resource was deleted after it was listed. */

@@ -14,9 +14,9 @@ import {
   UpdateStateMachineAliasCommand,
 } from '@aws-sdk/client-sfn';
 import { changedSinceOpenedError } from '../shared/loaded-state.js';
+import { readEach } from '../shared/read-each.js';
 import {
   lastArnPart,
-  readEach,
   stateMachineArn,
   type StepFunctionsContext,
   toIso,

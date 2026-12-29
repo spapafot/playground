@@ -12,6 +12,7 @@ import {
   deleteStackSchema,
   executeChangeSetSchema,
   operationSchema,
+  stacksQuerySchema,
   storeTemplateSchema,
   templateQuerySchema,
   templateSummarySchema,
@@ -35,7 +36,12 @@ export interface CloudFormationServices {
 /** The ID of a stack or a change set is an ARN with slashes, so it is one URL-encoded segment. */
 function createStackRoutes({ stacks, templates, drift }: CloudFormationServices) {
   return new Hono()
-    .get('/', async (context) => context.json({ stacks: await stacks.listStacks() }))
+    .get('/', validate('query', stacksQuerySchema), async (context) => {
+      const { resourceType } = context.req.valid('query');
+      return context.json({
+        stacks: await (resourceType ? stacks.listStacksWith(resourceType) : stacks.listStacks()),
+      });
+    })
     .post('/', validate('json', createStackSchema), async (context) =>
       context.json({ stack: await stacks.createStack(context.req.valid('json')) }, 201),
     )

@@ -3,6 +3,10 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../types';
 import { lambdaPaths } from './lambda-paths';
 
+const ApplicationListPage = lazy(async () => ({
+  default: (await import('./applications/ApplicationListPage')).ApplicationListPage,
+}));
+
 const CapacityProviderListPage = lazy(async () => ({
   default: (await import('./capacity-providers/CapacityProviderListPage')).CapacityProviderListPage,
 }));
@@ -125,6 +129,7 @@ function idFromArn(arn = ''): string {
   return arn.split(/[:/]/).pop() ?? arn;
 }
 
+const APPLICATIONS: Breadcrumb = { text: 'Applications', href: lambdaPaths.applications };
 const CAPACITY_PROVIDERS: Breadcrumb = {
   text: 'Capacity providers',
   href: lambdaPaths.capacityProviders,
@@ -166,6 +171,7 @@ const codeSigningCrumb = ({ arn = '' }: RouteParams): Breadcrumb => ({
 
 /** The resources of the side navigation next to functions. Static segments come before params. */
 export const RESOURCE_ROUTES: ServiceRoute[] = [
+  listRoute(APPLICATIONS, ApplicationListPage),
   listRoute(CAPACITY_PROVIDERS, CapacityProviderListPage),
   childRoute(
     CAPACITY_PROVIDERS,

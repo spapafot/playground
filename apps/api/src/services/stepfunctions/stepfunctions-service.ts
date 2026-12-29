@@ -22,9 +22,9 @@ import { saveTags, type TagMap, type TagsChange } from '../shared/save-tags.js';
 import { withReportedRollback } from '../shared/reported-rollback.js';
 import { deleteLogGroup, ensureLogGroup, logGroupNameOf } from './log-groups.js';
 import { callsFunction } from './role-permissions.js';
+import { readEach } from '../shared/read-each.js';
 import {
   conflictError,
-  readEach,
   stateMachineArn,
   type StepFunctionsContext,
   toIso,

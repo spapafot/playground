@@ -73,6 +73,13 @@ export const help: ServiceHelp = {
 
       Compiled dependencies have to match the architecture.
     `,
+    Applications: `
+      An application is a stack of CloudFormation with at least one Lambda function, together with
+      its triggers, tables and other resources. A template of AWS SAM makes one too.
+
+      The name opens the resources of the stack. Change or delete an application there, so that its
+      resources stay together.
+    `,
     Layers: `
       A layer is a ZIP archive with libraries, a custom runtime or data that several functions
       share. Its content is available under /opt. A function can use up to five layers.

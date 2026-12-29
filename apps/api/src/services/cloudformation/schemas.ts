@@ -152,6 +152,14 @@ export const executeChangeSetSchema = z.object({
   loaded: loadedSchema,
 });
 
+/** `resourceType` leaves only the stacks that hold a resource of this type. */
+export const stacksQuerySchema = z.object({
+  resourceType: z
+    .string()
+    .regex(/^\w+(::\w+){1,3}$/)
+    .optional(),
+});
+
 export const templateQuerySchema = z.object({
   stage: z.enum(['Original', 'Processed']).default('Original'),
 });

@@ -16,6 +16,16 @@ const PLAIN_SECRET = 'live-plain-secret';
 const PLAIN_DEFAULT = 'live-plain-default';
 const LONG_TEMPLATE_PADDING = 60_000;
 
+const SAM_TEMPLATE = `Transform: AWS::Serverless-2016-10-31
+Resources:
+  Resize:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: index.handler
+      InlineCode: exports.handler = async () => 'done';
+`;
+
 const app = liveApp();
 const createdStacks = new Set<string>();
 
@@ -291,6 +301,35 @@ describeLive('CloudFormation against the emulator', () => {
 
     expect(stacks[0].id).toBe(stacks[1].id);
   });
+
+  it(
+    'should find the stacks with a function, also one that a SAM template makes',
+    async () => {
+      // Arrange
+      const [withFunction, withoutFunction] = [
+        uniqueName('f3-cfn-sam'),
+        uniqueName('f3-cfn-plain'),
+      ];
+      const created = await Promise.all([
+        createStack(withFunction, SAM_TEMPLATE, {
+          capabilities: ['CAPABILITY_IAM', 'CAPABILITY_AUTO_EXPAND'],
+        }),
+        createStack(withoutFunction, queueTemplate(withoutFunction)),
+      ]);
+      expect(created.map(({ status }) => status)).toEqual(['CREATE_COMPLETE', 'CREATE_COMPLETE']);
+
+      // Act
+      const { stacks } = await read<{ stacks: StackSummaryDto[] }>(
+        '/stacks?resourceType=AWS::Lambda::Function',
+      );
+
+      // Assert
+      const names = stacks.map(({ name }) => name);
+      expect(names).toContain(withFunction);
+      expect(names).not.toContain(withoutFunction);
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   describe('templates', () => {
     it('should summarize a template without the default of its NoEcho parameter', async () => {

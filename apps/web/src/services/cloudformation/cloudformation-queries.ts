@@ -70,6 +70,16 @@ export function useStacks(): UseQueryResult<StackSummary[], ApiError> {
   });
 }
 
+/** The stacks that hold a resource of a type. */
+export function useStacksWith(resourceType: string): UseQueryResult<StackSummary[], ApiError> {
+  return useQuery<StackSummary[], ApiError>({
+    queryKey: [...cloudformationKeys.stacks, { resourceType }],
+    queryFn: () => cloudformationApi.listStacksWith(resourceType),
+    refetchInterval: ({ state }) =>
+      pollInterval(state.data?.map(({ status }) => status) ?? [], state.error),
+  });
+}
+
 export function useStack(stackId: string): UseQueryResult<StackDetail, ApiError> {
   return useQuery<StackDetail, ApiError>({
     queryKey: cloudformationKeys.stack(stackId),

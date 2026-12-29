@@ -18,6 +18,7 @@ import {
   UpdateTerminationProtectionCommand,
 } from '@aws-sdk/client-cloudformation';
 import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
+import { readEach } from '../shared/read-each.js';
 import {
   isRepeatedRequestError,
   stackNotFoundError,
@@ -173,6 +174,17 @@ export function createStacksService(getClient: () => CloudFormationClient) {
       stacks.push(...(page.StackSummaries ?? []).map(toStackSummary));
     }
     return stacks;
+  }
+
+  /** The stacks that hold a resource of a type. Those of deleted stacks are gone. */
+  async function listStacksWith(resourceType: string): Promise<StackSummaryDto[]> {
+    const stacks = (await listStacks()).filter(({ status }) => status !== DELETE_COMPLETE);
+    const matches = await readEach(stacks, async ({ id }) =>
+      (await listResources(id)).some(
+        ({ type, status }) => type === resourceType && status !== DELETE_COMPLETE,
+      ),
+    );
+    return stacks.filter((_stack, index) => matches[index]);
   }
 
   async function countStacks(): Promise<number> {
@@ -340,6 +352,7 @@ export function createStacksService(getClient: () => CloudFormationClient) {
     listEvents,
     listResources,
     listStacks,
+    listStacksWith,
     rollbackStack,
     setTerminationProtection,
     updateStack,

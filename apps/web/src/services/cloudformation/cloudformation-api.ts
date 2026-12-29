@@ -36,6 +36,14 @@ export const cloudformationApi = {
   listStacks: async (): Promise<StackSummary[]> =>
     (await request<{ stacks: StackSummary[] }>(`${API_ROOT}/stacks`)).stacks,
 
+  /** The stacks that hold a resource of a type, for example "AWS::Lambda::Function". */
+  listStacksWith: async (resourceType: string): Promise<StackSummary[]> =>
+    (
+      await request<{ stacks: StackSummary[] }>(
+        `${API_ROOT}/stacks?resourceType=${encodeURIComponent(resourceType)}`,
+      )
+    ).stacks,
+
   getStack: async (stackId: string): Promise<StackDetail> =>
     (await request<{ stack: StackDetail }>(stackPath(stackId))).stack,
 

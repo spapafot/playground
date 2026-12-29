@@ -71,6 +71,8 @@ export const lambdaPaths = {
   dashboard: DASHBOARD_PATH,
   searchFunctions: `${FUNCTIONS_PATH}?${SEARCH_SEARCH_PARAM}=`,
 
+  applications: `${LAMBDA_BASE_PATH}/applications`,
+
   layers: LAYERS_PATH,
   createLayer: `${LAYERS_PATH}/create`,
   layerPattern: `${LAYERS_PATH}/:layer`,

@@ -18,6 +18,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { createStack, deleteStacks } from './lib/cloudformation-stacks.mjs';
 import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -71,6 +72,7 @@ const statementId = `lc-lw-a-smoke-sns-${suffix}`;
 const topicArn = `arn:aws:sns:${REGION}:${ACCOUNT_ID}:lc-lw-a-smoke-topic-${suffix}`;
 const durableFunction = `lc-lambda-smoke-durable-${suffix}`;
 const stateMachineName = `lc-lambda-smoke-machine-${suffix}`;
+const applicationName = `lc-lambda-smoke-app-${suffix}`;
 const shareableEventName = 'smoke-shared';
 // IoT rule names take letters, digits and underscores only
 const iotRuleName = `lc_lambda_smoke_${suffix.replace(/-/g, '_')}`;
@@ -673,6 +675,35 @@ async function checkStateMachines(page, functionName) {
   await screenshot(page, 'state-machines');
 }
 
+async function checkApplications(page) {
+  log('Applications: a stack with a function, and the way to its resources');
+  const stack = await createStack(
+    applicationName,
+    JSON.stringify({
+      Description: 'Smoke test application',
+      Resources: {
+        Resize: {
+          Type: 'AWS::Lambda::Function',
+          Properties: {
+            Runtime: 'nodejs22.x',
+            Handler: 'index.handler',
+            Role: sqsRoleArn,
+            Code: { ZipFile: "exports.handler = async () => 'done';" },
+          },
+        },
+      },
+    }),
+  );
+  if (stack.status !== 'CREATE_COMPLETE') throw new Error(`The stack is ${stack.status}`);
+  await page.goto(`${BASE_URL}/lambda/applications`);
+  await page.getByRole('heading', { level: 1, name: /Applications/ }).waitFor();
+  const link = page.getByRole('link', { name: applicationName });
+  await link.waitFor();
+  await screenshot(page, 'applications');
+  await link.click();
+  await page.getByRole('grid', { name: 'Resources' }).getByRole('link').first().waitFor();
+}
+
 async function deleteFunctionThroughDialog(page, functionName) {
   log(`Delete function ${functionName}`);
   await page.goto(`${BASE_URL}/lambda/functions/${functionName}`);
@@ -783,6 +814,7 @@ async function cleanUp(iam) {
     'DELETE',
     `/lambda/functions/${nodeFunction}/shareable-test-events/${shareableEventName}`,
   ).catch(() => {});
+  await deleteStacks(applicationName).catch(() => {});
   await api('DELETE', `/stepfunctions/state-machines/${stateMachineName}`).catch(() => {});
   await api('DELETE', `/stepfunctions/service-roles/${stateMachineName}`).catch(() => {});
   for (const functionName of [nodeFunction, pythonFunction, durableFunction]) {
@@ -860,6 +892,7 @@ async function run(iam) {
     await checkVersionPage(page, nodeFunction);
     await checkDurableExecutions(page);
     await checkStateMachines(page, nodeFunction);
+    await checkApplications(page);
     await checkSideNavigationPages(page);
     await deleteFunctionThroughDialog(page, nodeFunction);
     await deleteFunctionThroughDialog(page, pythonFunction);

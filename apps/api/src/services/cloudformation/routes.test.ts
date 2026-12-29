@@ -12,6 +12,7 @@ function createStubs() {
   return {
     stacks: {
       listStacks: vi.fn(async () => []),
+      listStacksWith: vi.fn(async () => []),
       getStack: vi.fn(async () => ({ id: STACK_ID })),
       createStack: vi.fn(async () => ({ id: STACK_ID })),
       updateStack: vi.fn(async () => ({ id: STACK_ID })),
@@ -98,6 +99,14 @@ describe('CloudFormation routes', () => {
       expect((await send('x'.repeat(LONGEST_BODY))).status).toBe(201);
       expect((await send(`${'x'.repeat(LONGEST_BODY - 1)}é`)).status).toBe(400);
     });
+  });
+
+  it('should list only the stacks with a type of resource when one is given', async () => {
+    await routes.request('/stacks?resourceType=AWS::Lambda::Function');
+
+    expect(stubs.stacks.listStacksWith).toHaveBeenCalledWith('AWS::Lambda::Function');
+    expect(stubs.stacks.listStacks).not.toHaveBeenCalled();
+    expect((await routes.request('/stacks?resourceType=lambda')).status).toBe(400);
   });
 
   it('should take the ID of a stack as one segment', async () => {

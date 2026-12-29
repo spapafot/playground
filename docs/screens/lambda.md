@@ -32,6 +32,14 @@ Capture limitations, not features: every admin page shows a green flash `The tes
 - Optional fields render as "Label - _optional_". "Info" is an info-variant link. External links carry the new-tab icon (aria-label "Opens in a new tab").
 - Detail pages have no primary button except "Test" on the Test tab; header and container actions are all normal buttons.
 
+## Applications (built without a capture)
+
+- Route `/lambda/applications`. h1 "Applications (n)" + Info, "The CloudFormation stacks that hold a Lambda function.", refresh and "Create stack" (the create page of CloudFormation).
+- Columns: "Name" (opens the tab "Resources" of the stack), "Description", "Status", "Last modified". Search over the name, the description and the status.
+- Empty: "No applications", "There are no applications to display.", with "Create stack".
+- An application is each stack that has a resource of the type `AWS::Lambda::Function` now, nested stacks included. A SAM template gives such resources too. A stack that is created shows up when its creation ends, because the emulator lists its resources only then.
+- Left out: the page of one application with its "Monitoring" tab, and "Create application". The page of the stack takes its place.
+
 ## Functions list
 
 - Breadcrumbs: Lambda > Event Functions.
@@ -634,7 +642,7 @@ Built without a capture, from console conventions. "Layers" is a link of the sid
 
 ## Left out of Playground
 
-- Side nav: "Applications", "Replicas" (the emulator makes no Lambda@Edge replicas), and the external links "Documentation" and "Serverless workshops".
+- Side nav: "Replicas" (the emulator makes no Lambda@Edge replicas), and the external links "Documentation" and "Serverless workshops".
 - Create function: "Container image".
 - Function overview: "Export to Infrastructure Composer".
 - Code tab: the VS Code shell (activity bar, Search, Run and Debug, Extensions, Amazon Q, Terminal, Code reference log), "Open in Visual Studio Code", Code storage mode / S3 location.
