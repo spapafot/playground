@@ -10,7 +10,12 @@ import { useHealthCheckMetrics } from '../health-checks-queries';
 
 /** The emulator publishes this metric only: no latency and no percentage of healthy checkers. */
 const WIDGETS: readonly MetricWidget[] = [
-  { id: 'status', title: 'Health check status', unit: '1 = healthy, 0 = unhealthy' },
+  {
+    id: 'status',
+    title: 'Health check status',
+    unit: '1 = healthy, 0 = unhealthy',
+    yDomain: [0, 1],
+  },
 ];
 
 interface HealthCheckMetricsProps {

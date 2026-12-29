@@ -36,6 +36,8 @@ interface MetricChartProps {
   /** Horizontal lines such as an alarm threshold. */
   thresholds?: readonly MetricThreshold[];
   valueFormatter?: (value: number) => string;
+  /** The ends of the y axis. Without them it follows the values. */
+  yDomain?: readonly [number, number];
   height?: number;
   hideLegend?: boolean;
 }
@@ -77,6 +79,7 @@ export function MetricChart({
   onRecoveryClick,
   thresholds = [],
   valueFormatter = formatMetricValue,
+  yDomain,
   height = DEFAULT_HEIGHT,
   hideLegend,
 }: MetricChartProps) {
@@ -109,6 +112,7 @@ export function MetricChart({
       series={chartSeries}
       xScaleType="time"
       xDomain={[startTime, endTime]}
+      yDomain={yDomain}
       xTickFormatter={(date) => formatTick(date, showDate)}
       yTickFormatter={(value) => valueFormatter(value)}
       yTitle={unit}

@@ -196,7 +196,7 @@ List with the tabs "Health checks" and "Health check sources".
 
 - Title: the name, or the ID without one. Buttons Delete, Invert, Disable, Edit. An inverted health check has "Stop inverting" and a disabled one "Enable" (convention).
 - "Configuration": ID, State, Status, URL, Specified endpoint by, Endpoint visibility, Inverted. "Advanced configuration" has Request interval, Failure threshold, Search string, Protocol, IP address, Domain name or Host name, Port, Path, SNI, Latency graphs and Health checker Regions, or the health check source of a private endpoint.
-- Tab "Metrics" with "View metrics in CloudWatch". One chart: the status, 1 for healthy.
+- Tab "Metrics" with "View metrics in CloudWatch". One chart: the status, 1 for healthy, with an axis from 0 to 1.
 - Tab "Alarms": "CloudWatch alarms that are triggered when the health check is not healthy.", with "Create a CloudWatch alarm", Name and State. Empty: "No alarms to display." The button opens the form of CloudWatch without the metric. The help of the tab names the metric and its dimension.
 - Tab "Health checkers": "View current status" or "View last failed check", then Region, IP, Last checked and Status. A calculated health check and one of an alarm have none, and the tab says so.
 - Tab "Tags" as in a hosted zone.
