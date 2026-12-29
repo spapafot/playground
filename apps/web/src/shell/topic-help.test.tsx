@@ -116,6 +116,7 @@ describe('topic help', () => {
     'bedrock',
     'bedrock-agentcore',
     'cloudwatch',
+    'acm',
     'cognito',
     'dynamodb',
     'ec2',

@@ -154,7 +154,7 @@ export function CreateDomainNamePage() {
           <Container header={<Header variant="h2">Certificate</Header>}>
             <FormField
               label="ACM certificate"
-              description="API Gateway serves the domain name with this certificate. The emulator never validates requested certificates, so import one into ACM."
+              description="API Gateway serves the domain name with this certificate. It has to be issued, and an imported certificate is issued at once."
               errorText={shownErrors.certificateArn}
             >
               <CertificateSelect
