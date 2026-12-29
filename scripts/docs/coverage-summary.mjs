@@ -45,6 +45,7 @@ const SERVICES = [
   'bedrock',
   'agentcore',
   'ssm',
+  'stepfunctions',
 ];
 
 function splitRow(line) {

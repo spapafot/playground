@@ -30,6 +30,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [Amazon Bedrock](service-coverage/bedrock.md)             | 72    | 3       | 0       | 18            | 17           |
 | [Amazon Bedrock AgentCore](service-coverage/agentcore.md) | 67    | 0       | 0       | 18            | 32           |
 | [Parameter Store](service-coverage/ssm.md)                | 28    | 0       | 0       | 2             | 4            |
+| [Step Functions](service-coverage/stepfunctions.md)       | 35    | 0       | 0       | 0             | 12           |
 
 <!-- coverage:end -->
 

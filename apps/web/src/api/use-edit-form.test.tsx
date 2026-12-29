@@ -69,6 +69,41 @@ describe('useEditForm', () => {
     expect(result.current.firstOpened).toEqual({ state: 'ENABLED', pattern: '{}' });
   });
 
+  it('should start from the stored state after a save, with what was typed meanwhile', () => {
+    // Arrange: a save that was refused once and then went through
+    const { result, queryClient } = renderEditForm();
+    act(() => result.current.change({ state: 'DISABLED' }));
+    act(() => {
+      result.current.reloadAfter(new ApiError(HTTP_CONFLICT, 'ChangedSinceOpened', 'Changed.'));
+    });
+    const saved = result.current.values;
+    act(() => result.current.change({ pattern: '{"source":["mine"]}' }));
+    queryClient.setQueryData(QUERY_KEY, { ...OPENED, state: 'DISABLED' });
+
+    // Act
+    act(() => result.current.continueAfterSave(saved));
+
+    // Assert
+    expect(result.current.opened).toEqual({ state: 'DISABLED', pattern: '{}' });
+    expect(result.current.values).toEqual({ state: 'DISABLED', pattern: '{"source":["mine"]}' });
+    expect(result.current.hasChanged).toBe(false);
+    expect(result.current.replaced).toEqual([]);
+  });
+
+  it('should not take an old state for the saved one when it could not be read again', async () => {
+    // Arrange
+    const { result, queryClient } = renderEditForm();
+    queryClient.setQueryData(QUERY_KEY, OPENED);
+    act(() => result.current.change({ state: 'DISABLED' }));
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+
+    // Act
+    act(() => result.current.continueAfterSave(result.current.values));
+
+    // Assert
+    expect(result.current.values).toEqual({ state: 'DISABLED', pattern: '{}' });
+  });
+
   it('should keep the opened values after any other failure', () => {
     // Arrange
     const { result, queryClient } = renderEditForm();

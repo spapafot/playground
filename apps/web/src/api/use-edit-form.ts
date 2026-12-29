@@ -29,6 +29,11 @@ interface EditForm<State, Values> {
    * second save goes through and still undoes nothing else.
    */
   reloadAfter: (error: ApiError) => boolean;
+  /**
+   * For the onSuccess of a save whose form stays open. `saved` are the values that were sent: what
+   * the user changed since then stays, as a new change of what is stored now.
+   */
+  continueAfterSave: (saved: Values) => void;
 }
 
 interface EditRules<Values> {
@@ -48,8 +53,11 @@ export function useEditForm<State, Values extends object>(
   toValues: (state: State) => Values,
   { reapply = reapplyFields, describe = () => ({}) }: EditRules<Values> = {},
 ): EditForm<State, Values> {
-  const { state, hasChanged, reloadAfter } = useLoadedState(queryKey, openedWith);
-  const [firstOpened] = useState(() => toValues(openedWith));
+  const { state, hasChanged, reloadAfter, continueAfterSave } = useLoadedState(
+    queryKey,
+    openedWith,
+  );
+  const [firstOpened, setFirstOpened] = useState(() => toValues(openedWith));
   const [opened, setOpened] = useState(firstOpened);
   const [values, setValues] = useState(firstOpened);
 
@@ -70,5 +78,12 @@ export function useEditForm<State, Values extends object>(
       ? replacedValues(describe(firstOpened), describe(opened), describe(values))
       : [],
     reloadAfter: (error) => reloadAfter(error, takeOver),
+    continueAfterSave: (saved) =>
+      continueAfterSave((newState) => {
+        const reopened = toValues(newState);
+        setFirstOpened(reopened);
+        setOpened(reopened);
+        setValues((current) => reapply(saved, current, reopened));
+      }),
   };
 }

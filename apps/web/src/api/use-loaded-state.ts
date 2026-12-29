@@ -15,6 +15,11 @@ export interface LoadedState<State> {
    * answers whether it was. The save has to have refreshed the query by then.
    */
   reloadAfter: (error: ApiError, onReload?: (newState: State) => void) => boolean;
+  /**
+   * After a save whose form stays open: takes the stored state as the one that the form starts
+   * from. The save has to have refreshed the query by then. When that failed, all stays as it is.
+   */
+  continueAfterSave: (onReload?: (newState: State) => void) => void;
 }
 
 /**
@@ -47,6 +52,13 @@ export function useLoadedState<State>(queryKey: QueryKey, openedWith: State): Lo
       }
       setHasChanged(true);
       return true;
+    },
+    continueAfterSave: (onReload) => {
+      const newState = queryClient.getQueryData<State>(queryKey);
+      if (newState === undefined || queryClient.getQueryState(queryKey)?.isInvalidated) return;
+      setState(newState);
+      setHasChanged(false);
+      onReload?.(newState);
     },
   };
 }
