@@ -1,4 +1,3 @@
-import AppLayoutToolbar from '@cloudscape-design/components/app-layout-toolbar';
 import Flashbar, { type FlashbarProps } from '@cloudscape-design/components/flashbar';
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -25,6 +24,7 @@ import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
 import { ServicesMenuContext, useServicesMenuState } from './services-menu-state';
 import { SplitPanelContext, useSplitPanelController } from './split-panel';
+import { SplitPanelLayout } from './SplitPanelLayout';
 import { TopicHelpPanel } from './TopicHelpPanel';
 import { TopNav, TOP_NAV_ELEMENT_ID } from './TopNav';
 import { useNarrowScreen } from './use-narrow-screen';
@@ -204,7 +204,7 @@ export function AppShell() {
     <HelpPanelContext.Provider value={helpPanel.contextValue}>
       <ServicesMenuContext.Provider value={servicesMenu}>
         <TopNav activeService={activeService} />
-        <AppLayoutToolbar
+        <SplitPanelLayout
           {...splitPanel.layoutProps}
           headerSelector={`#${TOP_NAV_ELEMENT_ID}`}
           footerSelector={`#${FOOTER_ELEMENT_ID}`}

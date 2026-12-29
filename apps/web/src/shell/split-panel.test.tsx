@@ -1,8 +1,7 @@
-import AppLayoutToolbar from '@cloudscape-design/components/app-layout-toolbar';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { mockApi, renderApp } from '../test/test-utils';
 import {
@@ -11,6 +10,7 @@ import {
   useSplitPanel,
   useSplitPanelController,
 } from './split-panel';
+import { SplitPanelLayout } from './SplitPanelLayout';
 
 function SelectionPage({ name }: { name: string }) {
   const [count, setCount] = useState(0);
@@ -41,7 +41,7 @@ function PageWithoutPanel() {
 function Shell({ pages }: { pages: string[] }) {
   const splitPanel = useSplitPanelController();
   return (
-    <AppLayoutToolbar
+    <SplitPanelLayout
       {...splitPanel.layoutProps}
       navigationHide
       toolsHide
@@ -157,32 +157,35 @@ describe('useSplitPanel', () => {
   });
 
   describe('when the page sets how the panel starts', () => {
-    const WINDOW_WIDTH = 1500;
-    const WINDOW_HEIGHT = 900;
+    const PAGE_UP_KEY_CODE = 33;
+    const onPageRender = vi.fn();
 
     function PanelPage({ panel }: { panel: SplitPanelDefinition }) {
       const { setOpen } = useSplitPanel(panel);
+      onPageRender();
       return <button onClick={() => setOpen(true)}>Open it</button>;
     }
 
     function PanelShell({ panel }: { panel?: SplitPanelDefinition }) {
       const { contextValue, layoutProps } = useSplitPanelController();
-      const { splitPanelSize, onSplitPanelResize } = layoutProps;
+      const { splitPanelPreferences, splitPanelShare, onSplitPanelPreferencesChange } = layoutProps;
       return (
         <SplitPanelContext.Provider value={contextValue}>
-          <AppLayoutToolbar
+          <SplitPanelLayout
             {...layoutProps}
             navigationHide
             toolsHide
             content={panel && <PanelPage panel={panel} />}
           />
-          <output>{splitPanelSize}</output>
+          <output>{`${splitPanelPreferences.position} ${splitPanelShare}`}</output>
           <button
             onClick={() =>
-              onSplitPanelResize?.(new CustomEvent('resize', { detail: { size: 640 } }) as never)
+              onSplitPanelPreferencesChange?.(
+                new CustomEvent('change', { detail: { position: 'bottom' } }) as never,
+              )
             }
           >
-            Drag to 640
+            Move to the bottom
           </button>
         </SplitPanelContext.Provider>
       );
@@ -195,35 +198,48 @@ describe('useSplitPanel', () => {
       size: 0.5,
     };
 
-    beforeEach(() => {
-      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(WINDOW_WIDTH);
-      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(WINDOW_HEIGHT);
-    });
-
     it.each([
-      ['half of the width for a side panel that asks for it', HALF, 750],
-      ['a third of the width for another side panel', { ...HALF, size: undefined }, 500],
-      ['half of the height at the bottom', { header: 'Volumes', content: '' }, 450],
-    ])('should take %s', (_case, panel, expectedSize) => {
+      ['the part that it asks for', HALF, 'side 0.5'],
+      ['a third of the width at the side', { ...HALF, size: undefined }, `side ${1 / 3}`],
+      ['half of the height at the bottom', { header: 'Volumes', content: '' }, 'bottom 0.5'],
+    ])('should give a panel %s', (_case, panel, expected) => {
       // Act
       render(<PanelShell panel={panel} />);
 
       // Assert
-      expect(screen.getByRole('status')).toHaveTextContent(String(expectedSize));
+      expect(screen.getByRole('status')).toHaveTextContent(expected);
     });
 
-    it('should keep the size that the user dragged the panel to when it comes back', async () => {
+    it('should keep a panel without the gear at the side when another one was moved', async () => {
       // Arrange
       const user = userEvent.setup();
       const { rerender } = render(<PanelShell panel={HALF} />);
+      await user.click(screen.getByRole('button', { name: 'Move to the bottom' }));
+      expect(screen.getByRole('status')).toHaveTextContent('bottom 0.5');
 
       // Act
-      await user.click(screen.getByRole('button', { name: 'Drag to 640' }));
-      rerender(<PanelShell />);
-      rerender(<PanelShell panel={HALF} />);
+      rerender(<PanelShell panel={{ ...HALF, hidesPreferences: true }} />);
 
       // Assert
-      expect(screen.getByRole('status')).toHaveTextContent('640');
+      expect(screen.getByRole('status')).toHaveTextContent('side 0.5');
+    });
+
+    it('should not render the page again while the user drags the panel', async () => {
+      // Arrange: at the bottom, because the panel can't grow to the side without a real layout
+      vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(900);
+      const user = userEvent.setup();
+      render(<PanelShell panel={{ header: 'Volumes', content: 'All volumes' }} />);
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+      const handle = screen.getByRole('slider', { name: 'Resize split panel', hidden: true });
+      const sizeAtStart = handle.getAttribute('aria-valuenow');
+      onPageRender.mockClear();
+
+      // Act
+      fireEvent.keyDown(handle, { keyCode: PAGE_UP_KEY_CODE });
+
+      // Assert
+      expect(handle.getAttribute('aria-valuenow')).not.toBe(sizeAtStart);
+      expect(onPageRender).not.toHaveBeenCalled();
     });
 
     it('should tell the page when the user closes the panel, and not when it opens', async () => {
