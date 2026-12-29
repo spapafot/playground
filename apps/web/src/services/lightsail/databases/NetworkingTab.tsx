@@ -51,7 +51,7 @@ export function NetworkingTab({ database }: { database: DatabaseSummary }) {
           </Toggle>
         </DoubleClickGuard>
         <Alert type="info">
-          The emulator records the setting only: the endpoint stays reachable from this machine
+          The emulator records the setting only: the database stays reachable from this machine
           either way.
         </Alert>
       </SpaceBetween>

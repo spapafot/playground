@@ -86,7 +86,12 @@ export function testDatabase(overrides: Partial<DatabaseSummary> = {}): Database
     secondaryAvailabilityZone: null,
     masterUsername: 'dbmasteruser',
     masterDatabaseName: 'dbmaster',
-    endpoint: { address: '127.0.0.1', port: 9300, emulatorAddress: '0.0.0.0' },
+    endpoint: {
+      address: '127.0.0.1',
+      port: 9300,
+      emulatorAddress: '0.0.0.0',
+      hasUnknownPort: false,
+    },
     publiclyAccessible: false,
     backupRetentionEnabled: true,
     preferredBackupWindow: '01:00-01:30',

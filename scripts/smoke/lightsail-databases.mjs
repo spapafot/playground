@@ -140,7 +140,13 @@ async function createDatabaseInForm(page) {
 async function checkConnectTab(page) {
   await openTab(page, 'connect', page.getByRole('heading', { name: 'Connection details' }));
   const { database } = await api('GET', `/lightsail/databases/${encodeURIComponent(databaseName)}`);
-  await page.getByText(`127.0.0.1:${database.endpoint.port}`, { exact: true }).waitFor();
+  const { address, port, hasUnknownPort } = database.endpoint;
+  await page.getByText(`${address}:${port}`, { exact: true }).waitFor();
+  await page
+    .getByText(
+      hasUnknownPort ? 'The port of this database is not known' : 'Connecting from this machine',
+    )
+    .waitFor();
   await page.getByRole('button', { name: 'Show password' }).click();
   await page.getByText(PASSWORD, { exact: true }).waitFor();
   await screenshot(page, 'connect-tab');

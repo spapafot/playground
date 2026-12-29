@@ -31,10 +31,13 @@ import {
 import { collectPages } from '../lightsail-pages.js';
 
 /**
- * The emulator answers every database endpoint as 0.0.0.0 (it listens on all interfaces); a
- * client on this machine reaches the published port on the emulator's host.
+ * Up to release 1.0.1407 the emulator answers the endpoint of a database as 0.0.0.0 (it listens on
+ * all interfaces) with the port it listens on, which a client on this machine reaches on the
+ * emulator's host. Later releases answer a name under .localhost with the usual port of the engine,
+ * but still listen on a port of their listener range that no operation reports.
  */
 const WILDCARD_ADDRESSES = new Set(['0.0.0.0', '::']);
+const ANNOUNCED_NAME_SUFFIX = '.localhost';
 // GetRelationalDatabaseEvents reads the last 60 minutes by default; 20160 (14 days) is its maximum
 const MAX_EVENT_WINDOW_MINUTES = 20160;
 
@@ -44,6 +47,8 @@ export interface DatabaseEndpoint {
   port: number;
   /** The address exactly as the emulator answered it. */
   emulatorAddress: string;
+  /** Nothing answers on the port: the emulator listens on another one and doesn't report it. */
+  hasUnknownPort: boolean;
 }
 
 export interface DatabaseSummary {
@@ -155,6 +160,7 @@ export function toDatabaseEndpoint(
     address: WILDCARD_ADDRESSES.has(endpoint.address) ? emulatorHost : endpoint.address,
     port: endpoint.port,
     emulatorAddress: endpoint.address,
+    hasUnknownPort: endpoint.address.toLowerCase().endsWith(ANNOUNCED_NAME_SUFFIX),
   };
 }
 

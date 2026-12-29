@@ -81,7 +81,12 @@ describe('Lightsail databases service', () => {
         secondaryAvailabilityZone: null,
         masterUsername: 'dbmasteruser',
         masterDatabaseName: 'dbmaster',
-        endpoint: { address: '127.0.0.1', port: 9300, emulatorAddress: '0.0.0.0' },
+        endpoint: {
+          address: '127.0.0.1',
+          port: 9300,
+          emulatorAddress: '0.0.0.0',
+          hasUnknownPort: false,
+        },
         publiclyAccessible: false,
         backupRetentionEnabled: true,
         preferredBackupWindow: '01:00-01:30',
@@ -117,6 +122,18 @@ describe('Lightsail databases service', () => {
         address: '10.0.0.5',
         port: 3306,
         emulatorAddress: '10.0.0.5',
+        hasUnknownPort: false,
+      });
+    });
+
+    it('should keep a name under .localhost and say that its port is not the real one', () => {
+      const address = 'ls-0123.4567.us-east-1.rds.localhost';
+
+      expect(toDatabaseEndpoint({ address, port: 3306 }, '127.0.0.1')).toEqual({
+        address,
+        port: 3306,
+        emulatorAddress: address,
+        hasUnknownPort: true,
       });
     });
 

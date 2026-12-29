@@ -7,6 +7,8 @@ export interface DatabaseEndpoint {
   port: number;
   /** The address exactly as the emulator answered it. */
   emulatorAddress: string;
+  /** Nothing answers on the port: the emulator listens on another one and doesn't report it. */
+  hasUnknownPort: boolean;
 }
 
 export interface DatabaseSummary {

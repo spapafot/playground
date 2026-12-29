@@ -1,4 +1,3 @@
-import net from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { DatabaseSnapshotSummary } from './database-snapshots-service.js';
@@ -13,8 +12,6 @@ const ERROR_STREAM = 'error';
 const PASSWORD = 'LcTest-Pass1';
 const POLL_INTERVAL_MS = 150;
 const SETTLE_TIMEOUT_MS = 10_000;
-const GREETING_TIMEOUT_MS = 3000;
-const MYSQL_HEADER_LENGTH = 4;
 
 const app = liveApp();
 const databaseName = uniqueName('lc-ls-db');
@@ -59,33 +56,6 @@ const waitForState = (name: string, state: string) =>
     (database) => database?.state === state,
   );
 
-/**
- * The first packet the engine sends on connect: MySQL's greeting names the server version. A
- * packet starts with a 3-byte little-endian length and a sequence byte, and can arrive in parts.
- */
-function readGreeting(host: string, port: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const socket = net.connect(port, host);
-    let received = Buffer.alloc(0);
-    const timer = setTimeout(() => {
-      socket.destroy();
-      reject(new Error(`No greeting from ${host}:${port}`));
-    }, GREETING_TIMEOUT_MS);
-    socket.on('data', (data) => {
-      received = Buffer.concat([received, Buffer.from(data)]);
-      if (received.length < MYSQL_HEADER_LENGTH) return;
-      if (received.length < MYSQL_HEADER_LENGTH + received.readUIntLE(0, 3)) return;
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(received.subarray(MYSQL_HEADER_LENGTH).toString('latin1'));
-    });
-    socket.once('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-  });
-}
-
 describeLive('Lightsail databases (live emulator)', () => {
   beforeAll(async () => {
     const response = await call('/databases', 'POST', {
@@ -110,7 +80,7 @@ describeLive('Lightsail databases (live emulator)', () => {
     }
   });
 
-  it('should list the new database with its loopback endpoint, zone and tags', async () => {
+  it('should list the new database with the announced endpoint, zone and tags', async () => {
     // Act
     const response = await call('/databases');
 
@@ -125,7 +95,11 @@ describeLive('Lightsail databases (live emulator)', () => {
       location: { availabilityZone: 'us-east-1b' },
       masterUsername: 'dbmasteruser',
       masterDatabaseName: 'dbmaster',
-      endpoint: { address: '127.0.0.1', emulatorAddress: '0.0.0.0' },
+      endpoint: {
+        address: expect.stringMatching(/^ls-\w+\.\w+\.us-east-1\.rds\.localhost$/) as string,
+        port: 3306,
+        hasUnknownPort: true,
+      },
       tags: [
         { key: 'env', value: 'live' },
         { key: 'solo', value: null },
@@ -133,18 +107,10 @@ describeLive('Lightsail databases (live emulator)', () => {
     });
   });
 
-  it('should answer the generated password and greet a client on the endpoint port', async () => {
-    // Arrange
-    const database = await getDatabase(databaseName);
-    if (!database?.endpoint) throw new Error('The database has no endpoint');
-
-    // Act
+  it('should answer the generated password', async () => {
     const password = await call(`/databases/${databaseName}/password`);
-    const greeting = await readGreeting(database.endpoint.address, database.endpoint.port);
 
-    // Assert
     expect((password.body?.password as MasterPassword).value.length).toBeGreaterThanOrEqual(8);
-    expect(greeting).toContain(database.engineVersion);
   });
 
   it('should apply public mode, backups and a new password, and record the changes', async () => {
