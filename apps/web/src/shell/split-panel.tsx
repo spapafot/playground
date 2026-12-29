@@ -30,6 +30,11 @@ export interface SplitPanelDefinition {
   size?: number;
   /** Leaves out the gear that moves the panel. It then stays where the page wants it. */
   hidesPreferences?: boolean;
+  /**
+   * Closes the side navigation while the panel is open, to leave room for the page beside it. The
+   * same option of a route does this for a whole page.
+   */
+  closesNavigation?: boolean;
   /** Runs when the user closes the panel, for a page that keeps the open panel in its address. */
   onClose?: () => void;
 }
@@ -56,17 +61,19 @@ interface SplitPanelStore {
   unregister: (ownerId: string) => void;
 }
 
-/** How a panel starts, and whether the user can move it from there. */
+/** What the shell itself has to know about a panel. */
 interface SplitPanelStart {
   position: SplitPanelPosition;
   share: number;
   isMovable: boolean;
+  closesNavigation: boolean;
 }
 
 const START_WITHOUT_PANEL: SplitPanelStart = {
   position: 'bottom',
   share: DEFAULT_SPLIT_PANEL_SHARE.bottom,
   isMovable: true,
+  closesNavigation: false,
 };
 
 /** Null without a panel. */
@@ -77,6 +84,7 @@ function startOf(panel: SplitPanelDefinition | null): SplitPanelStart | null {
     position,
     share: panel.size ?? DEFAULT_SPLIT_PANEL_SHARE[position],
     isMovable: !panel.hidesPreferences,
+    closesNavigation: panel.closesNavigation ?? false,
   };
 }
 
@@ -84,7 +92,8 @@ function isSameStart(first: SplitPanelStart | null, second: SplitPanelStart | nu
   return (
     first?.position === second?.position &&
     first?.share === second?.share &&
-    first?.isMovable === second?.isMovable
+    first?.isMovable === second?.isMovable &&
+    first?.closesNavigation === second?.closesNavigation
   );
 }
 
@@ -173,6 +182,8 @@ type SplitPanelControllerProps = Pick<
 export function useSplitPanelController(): {
   contextValue: SplitPanelContextValue;
   layoutProps: SplitPanelControllerProps;
+  /** An open panel wants the side navigation closed. */
+  closesNavigation: boolean;
 } {
   const [start, setStart] = useState<SplitPanelStart | null>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -180,7 +191,12 @@ export function useSplitPanelController(): {
     Partial<Record<SplitPanelPosition, SplitPanelPosition>>
   >({});
   const [store] = useState(() => createSplitPanelStore(setStart));
-  const { position: startPosition, share, isMovable } = start ?? START_WITHOUT_PANEL;
+  const {
+    position: startPosition,
+    share,
+    isMovable,
+    closesNavigation,
+  } = start ?? START_WITHOUT_PANEL;
   const position = (isMovable && chosenPositions[startPosition]) || startPosition;
   const contextValue = useMemo(() => ({ store, isOpen, setIsOpen }), [store, isOpen]);
 
@@ -199,7 +215,7 @@ export function useSplitPanelController(): {
     onSplitPanelPreferencesChange: ({ detail }) =>
       setChosenPositions((current) => ({ ...current, [startPosition]: detail.position })),
   };
-  return { contextValue, layoutProps };
+  return { contextValue, layoutProps, closesNavigation: isOpen && closesNavigation };
 }
 
 function useSplitPanelContext(): SplitPanelContextValue {

@@ -2,6 +2,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { wafPaths } from '../services/waf/waf-paths';
+import { webAclKey, webAclRoutes } from '../services/waf/waf-test-data';
 import { errorBody, mockApi, renderApp } from '../test/test-utils';
 import { NARROW_SCREEN_QUERY } from './use-narrow-screen';
 
@@ -289,6 +291,44 @@ describe('AppShell', () => {
     // Assert
     const toggle = await screen.findByRole('button', { name: 'Open service navigation' });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  describe('when a page opens a panel that needs the room of the side navigation', () => {
+    const TOGGLE = { name: 'Open service navigation' };
+
+    it('should close the side navigation until the panel closes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(webAclRoutes);
+      renderApp(wafPaths.webAcls);
+      const toggle = await screen.findByRole('button', TOGGLE);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      // Act
+      await user.click(await screen.findByRole('link', { name: 'shop' }));
+
+      // Assert
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+      await user.click(screen.getByRole('button', { name: 'Close panel' }));
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+    });
+
+    it('should keep the side navigation that the user opened for the next panel', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(webAclRoutes);
+      renderApp(wafPaths.webAcl(webAclKey));
+      const toggle = await screen.findByRole('button', TOGGLE);
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+      await user.click(toggle);
+
+      // Act
+      await user.click(await screen.findByRole('link', { name: /Manage details/ }));
+
+      // Assert
+      expect(await screen.findByText('Manage shop details')).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    });
   });
 
   describe('when the window is as narrow as a phone', () => {

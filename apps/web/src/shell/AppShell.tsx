@@ -92,8 +92,9 @@ export function AppShell() {
   const hidesPanels = !activeService && !isHome;
   const region = connection.health?.region ?? DEFAULT_REGION;
   const documentTitle = buildDocumentTitle(activeRoute, searchParams, region, loadedPageTitle);
-  // Form pages and Console Home open with the side navigation closed, as in the console.
-  const opensWithNavigationClosed = isHome || (activeRoute?.route.closesNavigation ?? false);
+  // Form pages, Console Home and some panels open with the side navigation closed, as in the console.
+  const opensWithNavigationClosed =
+    isHome || activeRoute?.route.closesNavigation || splitPanel.closesNavigation;
   const { resetTopic: resetHelpTopic } = helpPanel;
   const isStandalone = activeService?.layout === 'standalone';
 
@@ -101,7 +102,8 @@ export function AppShell() {
     document.title = documentTitle;
   }, [documentTitle]);
 
-  // Only entering or leaving such a page changes the side navigation; elsewhere the user's choice stays
+  // Only entering or leaving such a page or panel changes the side navigation; elsewhere the user's
+  // choice stays
   useEffect(() => {
     setIsNavigationOpenBeside(!opensWithNavigationClosed);
   }, [opensWithNavigationClosed]);

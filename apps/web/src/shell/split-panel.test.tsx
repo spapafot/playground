@@ -172,7 +172,7 @@ describe('useSplitPanel', () => {
     }
 
     function PanelShell({ panel }: { panel?: SplitPanelDefinition }) {
-      const { contextValue, layoutProps } = useSplitPanelController();
+      const { contextValue, layoutProps, closesNavigation } = useSplitPanelController();
       const { splitPanelPreferences, splitPanelShare, onSplitPanelPreferencesChange } = layoutProps;
       return (
         <SplitPanelContext.Provider value={contextValue}>
@@ -183,6 +183,7 @@ describe('useSplitPanel', () => {
             content={panel && <PanelPage panel={panel} />}
           />
           <output>{`${splitPanelPreferences.position} ${splitPanelShare}`}</output>
+          <p>{closesNavigation ? 'Navigation closed' : 'Navigation as chosen'}</p>
           <button
             onClick={() =>
               onSplitPanelPreferencesChange?.(
@@ -262,6 +263,68 @@ describe('useSplitPanel', () => {
 
       // Assert
       expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('should want the side navigation closed only while a panel with that option is open', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      render(<PanelShell panel={{ ...HALF, closesNavigation: true }} />);
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+
+      // Assert
+      expect(screen.getByText('Navigation closed')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Close it from the page' }));
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+    });
+
+    it('should leave the side navigation alone for a panel without that option', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      render(<PanelShell panel={HALF} />);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Open it' }));
+
+      // Assert
+      expect(screen.getByText('Navigation as chosen')).toBeInTheDocument();
+    });
+
+    it('should not render the shell again when only the content of the panel changes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const onShellRender = vi.fn();
+      function PageWithText() {
+        const [text, setText] = useState('First text');
+        const { setOpen } = useSplitPanel({ ...HALF, content: text, closesNavigation: true });
+        useEffect(() => setOpen(true), [setOpen]);
+        return <button onClick={() => setText('Second text')}>Change the text</button>;
+      }
+      function CountingShell() {
+        const { contextValue, layoutProps } = useSplitPanelController();
+        onShellRender();
+        return (
+          <SplitPanelContext.Provider value={contextValue}>
+            <SplitPanelLayout
+              {...layoutProps}
+              navigationHide
+              toolsHide
+              content={<PageWithText />}
+            />
+          </SplitPanelContext.Provider>
+        );
+      }
+      render(<CountingShell />);
+      onShellRender.mockClear();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Change the text' }));
+
+      // Assert
+      expect(screen.getByText('Second text')).toBeInTheDocument();
+      expect(onShellRender).not.toHaveBeenCalled();
     });
 
     it('should leave out the gear when the page asks for that', async () => {

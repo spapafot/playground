@@ -129,6 +129,7 @@ export function usePanels(
       position: 'side',
       size: HALF_OF_THE_WINDOW,
       hidesPreferences: true,
+      closesNavigation: true,
       onClose: () => {
         // The shell has closed the panel, which would lose the input before the user agreed to it
         if (hasUnsavedInput) splitPanel.setOpen(true);
