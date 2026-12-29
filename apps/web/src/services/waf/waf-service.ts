@@ -4,12 +4,13 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition, ServiceRoute } from '../types';
 import { WEB_ACL_LIST_TITLE } from './waf-labels';
 import {
-  readPanelQuery,
+  RULE_GROUP_PANELS,
   WAF_BASE_PATH,
   WAF_KEY_PATTERN,
   wafKeyFromParams,
   wafKeyText,
   wafPaths,
+  WEB_ACL_PANELS,
 } from './waf-paths';
 
 const WebAclsPage = lazy(async () => ({
@@ -21,6 +22,9 @@ const CreateWebAclPage = lazy(async () => ({
 
 const DashboardPage = lazy(async () => ({
   default: (await import('./dashboard/DashboardPage')).DashboardPage,
+}));
+const LoggingPage = lazy(async () => ({
+  default: (await import('./logging/LoggingPage')).LoggingPage,
 }));
 const IpSetsPage = lazy(async () => ({
   default: (await import('./sets/ip-set-pages')).IpSetsPage,
@@ -137,7 +141,7 @@ export const wafService: ServiceDefinition = {
       pageTitle: () => WEB_ACL_LIST_TITLE,
       // A web ACL has no page of its own: its panels are on the list
       breadcrumbs: (_params, searchParams) => {
-        const address = readPanelQuery('webAcl', searchParams);
+        const address = WEB_ACL_PANELS.read(searchParams);
         if (!address) return [webAclsCrumb];
         return [webAclsCrumb, { text: address.key.name, href: wafPaths.webAcl(address.key) }];
       },
@@ -162,6 +166,19 @@ export const wafService: ServiceDefinition = {
           webAclsCrumb,
           { text: key.name, href: wafPaths.webAcl(key) },
           { text: 'Dashboard', href: wafPaths.dashboard(key) },
+        ];
+      },
+    },
+    {
+      path: `${wafPaths.webAcls}/${WAF_KEY_PATTERN}/logging`,
+      component: LoggingPage,
+      pageTitle: () => 'Configure logging',
+      breadcrumbs: (params) => {
+        const key = wafKeyFromParams(params);
+        return [
+          webAclsCrumb,
+          { text: key.name, href: wafPaths.webAcl(key) },
+          { text: 'Configure logging', href: wafPaths.logging(key) },
         ];
       },
     },
@@ -191,7 +208,7 @@ export const wafService: ServiceDefinition = {
       pageTitle: () => ruleGroupsCrumb.text,
       // As for web ACLs: the panels are on the list
       breadcrumbs: (_params, searchParams) => {
-        const address = readPanelQuery('ruleGroup', searchParams);
+        const address = RULE_GROUP_PANELS.read(searchParams);
         if (!address) return [ruleGroupsCrumb];
         return [ruleGroupsCrumb, { text: address.key.name, href: wafPaths.ruleGroup(address.key) }];
       },

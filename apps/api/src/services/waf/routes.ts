@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../validation.js';
+import { listFirehoseDestinations } from './logging/firehose-destinations.js';
+import { createLoggingRoutes } from './logging/routes.js';
 import { createResourcesService } from './resources/resources-service.js';
 import { createRuleGroupRoutes } from './rule-groups/routes.js';
 import { createRuleGroupsService } from './rule-groups/rule-groups-service.js';
@@ -52,6 +54,7 @@ export function createWafRoutes(context: WafContext) {
     .route('/web-acls', createWebAclRoutes(webAcls, resources))
     .route('/web-acls', createRuleRoutes(webAclRules))
     .route('/web-acls', createTrafficRoutes(context))
+    .route('/web-acls', createLoggingRoutes(context))
     .route('/rule-groups', createRuleGroupRoutes(ruleGroups))
     .route('/rule-groups', createRuleRoutes(ruleGroupRules))
     .route('/ip-sets', createIpSetRoutes(ipSets))
@@ -61,6 +64,9 @@ export function createWafRoutes(context: WafContext) {
     )
     .get('/resources', validate('query', scopeQuerySchema), async (hono) =>
       hono.json({ resources: await resources.listCandidates(hono.req.valid('query').scope) }),
+    )
+    .get('/firehose-destinations', async (hono) =>
+      hono.json({ firehoseDestinations: await listFirehoseDestinations(context.firehose()) }),
     )
     .post(
       '/capacity',

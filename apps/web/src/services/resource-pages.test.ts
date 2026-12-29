@@ -4,6 +4,7 @@ import { resourceHref, resourceNameFromArn } from './resource-pages';
 
 const PREFIX = 'arn:aws:events:us-east-1:000000000000';
 const LOAD_BALANCER_PREFIX = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer';
+const WAF_PREFIX = 'arn:aws:wafv2:us-east-1:000000000000';
 const STATES_PREFIX = 'arn:aws:states:us-east-1:000000000000';
 
 describe('resourceNameFromArn', () => {
@@ -67,6 +68,10 @@ describe('resourceHref', () => {
       '/ssm/parameters/%2Fapp%2Fprod%2Furl/overview',
     ],
     ['arn:aws:ssm:us-east-1:000000000000:parameter/api.key', '/ssm/parameters/api.key/overview'],
+    [`${WAF_PREFIX}:regional/webacl/shop/1a-2b`, '/waf/web-acls?webAcl=regional%2Fshop%2F1a-2b'],
+    [`${WAF_PREFIX}:global/rulegroup/own/1a`, '/waf/rule-groups?ruleGroup=global%2Fown%2F1a'],
+    [`${WAF_PREFIX}:regional/ipset/office/1a`, '/waf/ip-sets/regional/office/1a'],
+    [`${WAF_PREFIX}:regional/regexpatternset/bots/1a`, '/waf/regex-pattern-sets/regional/bots/1a'],
     [`${STATES_PREFIX}:stateMachine:orders`, '/stepfunctions/state-machines/orders'],
     [`${STATES_PREFIX}:stateMachine:orders:live`, '/stepfunctions/state-machines/orders'],
     [

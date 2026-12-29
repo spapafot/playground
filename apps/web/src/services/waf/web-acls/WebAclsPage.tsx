@@ -14,7 +14,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { PanelTable } from '../components/PanelTable';
 import { usePanels } from '../panels/use-panels';
 import { SCOPE_LABELS, WEB_ACL_LIST_TITLE } from '../waf-labels';
-import { wafKeyText, wafPaths } from '../waf-paths';
+import { WEB_ACL_PANELS, wafKeyText, wafPaths } from '../waf-paths';
 import { useWebAcls } from '../waf-queries';
 import type { WafKey, WebAclRow } from '../waf-types';
 import { DeleteWebAclDialog } from './DeleteWebAclDialog';
@@ -146,7 +146,7 @@ const MENU_TARGETS = new Map<string, (key: WafKey) => string>([
 export function WebAclsPage() {
   const navigate = useNavigate();
   const query = useWebAcls();
-  const { address, open, discard, leaveDialog } = usePanels('webAcl', webAclPanel);
+  const { address, open, discard, leaveDialog } = usePanels(WEB_ACL_PANELS, webAclPanel);
   const [deletedKey, setDeletedKey] = useState<WafKey | null>(null);
   const openKey = address && wafKeyText(address.key);
   const selected = query.data?.find((webAcl) => wafKeyText(webAcl) === openKey);

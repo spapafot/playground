@@ -3,13 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useSplitPanel } from '../../../shell/split-panel';
 import { ConfirmModal } from '../components/ConfirmModal';
-import {
-  isCreatePanelQuery,
-  type PanelAddress,
-  type PanelResourceParam,
-  readPanelQuery,
-  toPanelQuery,
-} from '../waf-paths';
+import type { PanelAddress, PanelAddressing } from '../waf-paths';
 import { type PanelNavigation, PanelNavigationContext } from './panel-navigation';
 
 const HALF_OF_THE_WINDOW = 0.5;
@@ -62,12 +56,12 @@ function useLeavePageGuard(isActive: boolean, onLinkToOtherPage: (href: string) 
 }
 
 /**
- * The side panels of a list page. The address of the open panel is in the query, so a link to it,
+ * The side panels of a page. The address of the open panel is in the query, so a link to it,
  * a reload and the back button work, and the list keeps its filter. Whatever changes the address,
  * a panel with unsaved input stays on the screen until the user agrees to leave it.
  */
 export function usePanels(
-  param: PanelResourceParam,
+  addressing: PanelAddressing,
   render: (address: PanelAddress) => PanelDefinition,
   /** The panel for a new resource, when the list creates it in one. */
   createPanel?: PanelDefinition,
@@ -83,8 +77,16 @@ export function usePanels(
   const isHeld = hasUnsavedInput && (search !== shownSearch || heldHref !== null);
 
   const address = useMemo(
-    () => readPanelQuery(param, new URLSearchParams(shownSearch)),
-    [param, shownSearch],
+    () => addressing.read(new URLSearchParams(shownSearch)),
+    [addressing, shownSearch],
+  );
+
+  const hrefOfPanel = useCallback(
+    (panelAddress: PanelAddress) => {
+      const query = addressing.toQuery(panelAddress).toString();
+      return query ? `${pathname}?${query}` : pathname;
+    },
+    [addressing, pathname],
   );
 
   const discard = useCallback(() => {
@@ -94,7 +96,7 @@ export function usePanels(
 
   const navigation = useMemo((): PanelNavigation => {
     const hrefOf = (panel?: string, item?: string) =>
-      address ? `${pathname}?${toPanelQuery(param, { key: address.key, panel, item })}` : pathname;
+      address ? hrefOfPanel({ key: address.key, panel, item }) : pathname;
     return {
       hrefOf,
       open: (panel, item) => navigate(hrefOf(panel, item)),
@@ -104,14 +106,14 @@ export function usePanels(
       },
       finishCreation: (created) => {
         setHasUnsavedInput(false);
-        navigate(`${pathname}?${toPanelQuery(param, created)}`);
+        navigate(hrefOfPanel(created));
       },
       finishAndClose: discard,
       setHasUnsavedInput,
     };
-  }, [address, discard, navigate, param, pathname]);
+  }, [address, discard, hrefOfPanel, navigate, pathname]);
 
-  const isCreating = isCreatePanelQuery(param, new URLSearchParams(shownSearch));
+  const isCreating = addressing.isCreating(new URLSearchParams(shownSearch));
   const definition = address ? render(address) : (isCreating && createPanel) || null;
   const isOpen = definition !== null;
   const splitPanel = useSplitPanel(
@@ -154,7 +156,7 @@ export function usePanels(
 
   return {
     address,
-    open: (nextAddress) => navigate(`${pathname}?${toPanelQuery(param, nextAddress)}`),
+    open: (nextAddress) => navigate(hrefOfPanel(nextAddress)),
     discard,
     leaveDialog: isHeld && (
       <ConfirmModal title="Leave page" confirmLabel="Leave" onConfirm={leave} onDismiss={stay}>

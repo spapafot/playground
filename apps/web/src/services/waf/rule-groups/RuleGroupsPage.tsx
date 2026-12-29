@@ -14,7 +14,7 @@ import { EMPTY_VALUE } from '../../../config';
 import { PanelTable } from '../components/PanelTable';
 import { usePanels } from '../panels/use-panels';
 import { SCOPE_LABELS } from '../waf-labels';
-import { wafKeyText, wafPaths } from '../waf-paths';
+import { RULE_GROUP_PANELS, wafKeyText, wafPaths } from '../waf-paths';
 import { useRuleGroups } from '../waf-queries';
 import type { RuleGroupRow, WafKey } from '../waf-types';
 import { DeleteRuleGroupDialog } from './DeleteRuleGroupDialog';
@@ -82,7 +82,7 @@ export function RuleGroupsPage() {
   const navigate = useNavigate();
   const query = useRuleGroups();
   const { address, open, discard, leaveDialog } = usePanels(
-    'ruleGroup',
+    RULE_GROUP_PANELS,
     ruleGroupPanel,
     CREATE_RULE_GROUP_PANEL,
   );

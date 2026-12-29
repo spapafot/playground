@@ -16,6 +16,7 @@ Built without a capture (from console conventions):
 - The page and the edit page of a regex pattern set, which follow those of an IP set, the bulk field of both kinds, and the question before one entry is deleted.
 - The panel with the details of a rule group.
 - The dialog with one sampled request.
+- On the logging page: what it shows once logging is on, the fields of a filter, the other destination types, the panels of "Sampled requests" and "CloudWatch metrics", and the questions before something is turned on or off.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
@@ -27,21 +28,22 @@ Built without a capture (from console conventions):
 
 ## Playground routes
 
-| Path                                      | Page                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------- |
-| `/waf`                                    | Redirects to the list                                                  |
-| `/waf/web-acls`                           | List of web ACLs                                                       |
-| `/waf/web-acls?webAcl=<key>&panel=&item=` | The same list with a panel of the web ACL open; no `panel` = the first |
-| `/waf/web-acls/create`                    | Create protection pack (web ACL)                                       |
-| `/waf/web-acls/<key>/dashboard`           | Dashboard; `?sampledRequests=open` opens it with the sampled requests  |
-| `/waf/ip-sets`                            | List of IP sets                                                        |
-| `/waf/ip-sets/create`                     | Create IP set                                                          |
-| `/waf/ip-sets/<key>`                      | One IP set                                                             |
-| `/waf/ip-sets/<key>/edit`                 | Edit IP set                                                            |
-| `/waf/regex-pattern-sets`                 | List of regex pattern sets, with the same three pages below it         |
-| `/waf/rule-groups`                        | List of rule groups                                                    |
-| `/waf/rule-groups?ruleGroup=<key>&panel=` | The same list with a panel of the rule group open                      |
-| `/waf/rule-groups?panel=create`           | The same list with the panel for a new rule group open                 |
+| Path                                      | Page                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `/waf`                                    | Redirects to the list                                                    |
+| `/waf/web-acls`                           | List of web ACLs                                                         |
+| `/waf/web-acls?webAcl=<key>&panel=&item=` | The same list with a panel of the web ACL open; no `panel` = the first   |
+| `/waf/web-acls/create`                    | Create protection pack (web ACL)                                         |
+| `/waf/web-acls/<key>/dashboard`           | Dashboard; `?sampledRequests=open` opens it with the sampled requests    |
+| `/waf/web-acls/<key>/logging`             | Configure logging; `?panel=destination`, `sampled-requests` or `metrics` |
+| `/waf/ip-sets`                            | List of IP sets                                                          |
+| `/waf/ip-sets/create`                     | Create IP set                                                            |
+| `/waf/ip-sets/<key>`                      | One IP set                                                               |
+| `/waf/ip-sets/<key>/edit`                 | Edit IP set                                                              |
+| `/waf/regex-pattern-sets`                 | List of regex pattern sets, with the same three pages below it           |
+| `/waf/rule-groups`                        | List of rule groups                                                      |
+| `/waf/rule-groups?ruleGroup=<key>&panel=` | The same list with a panel of the rule group open                        |
+| `/waf/rule-groups?panel=create`           | The same list with the panel for a new rule group open                   |
 
 `<key>` is `regional/<name>/<id>` or `global/<name>/<id>`, as the ARN ends. The API uses the same three parts.
 
@@ -132,6 +134,21 @@ A page of its own. Breadcrumb "`<name>` / Dashboard".
 - When the CloudWatch metrics of the web ACL are off, the page says so and leads to the setting.
 - **Left out:** the recommended rules, "Protection pack (web ACL) activity", the filter bar, "Overlay last 3 hours", and "Overview" with the world map, attack types, client devices and bots.
 
+## Configure logging
+
+A page of its own. Breadcrumb "`<name>` / Configure logging". Its forms are side panels with their address in the query, like those of the list.
+
+- **Logging:** "Enable, edit, and disable protection pack (web ACL) traffic logging." The menus Enable, Edit and Disable each have "Logging destination" and "Sampled requests". An item that changes nothing is disabled. "Logging destination" ("Send logs to CloudWatch, S3, or Kinesis for single account/region visibility.") and "Sampled requests" ("Choose this option to view sample requests within the protection pack's (web ACL's) interface for free visibility into your traffic.") each with their Status. When logging is on, the destination as a link, the redacted fields and the filters follow. The question before "Disable" says that the redacted fields and filters are deleted too.
+- **Sampled requests:** Edit; "If you enable sampled requests, samples from the last 3 hours of requests that match the protection pack (web ACL) rules are stored. Sampled requests are free of charge."; "Sampled requests for protection pack (web ACL) default actions" with its status, and the rules without samples. The panel has a checkbox for the default action and each rule.
+- **CloudWatch metrics:** Edit; Rule, Metric name. Playground adds the default action, and whether the metrics are on. The panel has both for each rule.
+- **Panel "Configure logging destination":**
+  - **Logging destination:** "Logging destination type" (Amazon CloudWatch Logs, Amazon Data Firehose, Amazon S3), then "Amazon CloudWatch Logs log group" with refresh and "Create new". The lists have only names that begin with `aws-waf-logs-`. A stream that isn't active can't be chosen.
+  - **Redacted fields:** "Select the data fields that you want to omit from the logs." HTTP method, URI path, Query string. "Redacted headers": "Specify the headers you want to redact from the logs.", "No redacted headers", "Add header".
+  - **Filter logs:** "Add filters to control which web requests are logged. If you add multiple filters, AWS WAF evaluates them starting from the top.", "No filters added", "Add filter". A filter has a requirement (all conditions or at least one), conditions (the action or a label of the request) and a behavior (Keep in logs, Drop from logs). With a filter, "Default logging behavior" appears.
+- **Left out:** "Security Lake integration", "Data protection settings" and "Cross-Region analytics".
+
+WAF has no lock token for the logging configuration. A save compares it with a read right before the write, sends only what the user changed, and is refused when somebody else changed the same setting or turned logging on or off.
+
 ## IP sets and regex pattern sets
 
 Both kinds have the same four pages. They are pages of their own, not panels.
@@ -164,5 +181,7 @@ Both kinds have the same four pages. They are pages of their own, not panels.
 - IP sets: an address needs its prefix length, `/0` is refused, and IPv6 addresses are stored in their long form. A changed set acts on the next requests.
 - A set or rule group that a rule uses can't be deleted (`WAFAssociatedItemException`).
 - The metrics are in `AWS/WAFV2` with the dimensions Region, Rule and WebACL, seconds after the request. Rule is `ALL` or a metric name, and the default action has the metric name of the web ACL. For a CloudFront web ACL the Region is `Global`. `GetSampledRequests` takes one metric name at a time and answers nothing for `ALL`, so the page asks for each rule.
+- Logs reach a log group within seconds, and a bucket in about 2 seconds as `AWSLogs/<account id>/WAFLogs/<region>/<web ACL>/...log.gz`. Filters and redacted fields act. A log group that doesn't exist answers "your resource doesn't exist", and a redacted field of another type is refused.
+- Turning the CloudWatch metrics or the sampled requests off stops them at once.
 - The body size limit acts on a load balancer: text after the limit is not found.
 - A web ACL that protected a load balancer, user pool or Amplify app keeps the association after that resource was deleted. It can't be removed any more (`DisassociateWebACL` answers "not found"), and so the web ACL can't be deleted until the emulator starts again. The delete dialog says so. A deleted REST API takes its association with it.

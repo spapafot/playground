@@ -1,3 +1,4 @@
+import { findHeaderNameError } from '../waf-fields';
 import type { WafJson } from '../waf-types';
 
 export type ActionType = 'Block' | 'Challenge' | 'Captcha' | 'Count' | 'Allow';
@@ -30,9 +31,6 @@ const ACTION_TYPES = Object.keys(ACTION_LABELS) as ActionType[];
 const DEFAULT_RESPONSE_CODE = '403';
 const RESPONSE_CODE_MIN = 200;
 const RESPONSE_CODE_MAX = 599;
-/** Letters, digits and the other characters of a header name in HTTP. */
-const HEADER_NAME_PATTERN = /^[\w!#$%&'*+.^`|~-]+$/;
-
 export function newActionDraft(type: ActionType): ActionDraft {
   return {
     type,
@@ -138,11 +136,7 @@ export function findActionErrors(draft: ActionDraft): ActionErrors {
         ? `Enter a whole number from ${RESPONSE_CODE_MIN} to ${RESPONSE_CODE_MAX}.`
         : undefined,
     headers: needsHeader ? 'Add at least one header.' : undefined,
-    headerNames: draft.headers.map(({ name }) =>
-      HEADER_NAME_PATTERN.test(name.trim())
-        ? undefined
-        : 'Enter a header name without spaces, such as x-order-type.',
-    ),
+    headerNames: draft.headers.map(({ name }) => findHeaderNameError(name)),
   };
 }
 

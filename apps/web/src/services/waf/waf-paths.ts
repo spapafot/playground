@@ -72,9 +72,9 @@ export interface PanelAddress {
 
 const WEB_ACL_PARAM = 'webAcl';
 const RULE_GROUP_PARAM = 'ruleGroup';
-export type PanelResourceParam = typeof WEB_ACL_PARAM | typeof RULE_GROUP_PARAM;
+type PanelResourceParam = typeof WEB_ACL_PARAM | typeof RULE_GROUP_PARAM;
 
-export function toPanelQuery(param: PanelResourceParam, address: PanelAddress): URLSearchParams {
+function toPanelQuery(param: PanelResourceParam, address: PanelAddress): URLSearchParams {
   const { key, panel, item } = address;
   return new URLSearchParams({
     [param]: wafKeyText(key),
@@ -84,10 +84,7 @@ export function toPanelQuery(param: PanelResourceParam, address: PanelAddress): 
 }
 
 /** Null when no panel is open. */
-export function readPanelQuery(
-  param: PanelResourceParam,
-  query: URLSearchParams,
-): PanelAddress | null {
+function readPanelQuery(param: PanelResourceParam, query: URLSearchParams): PanelAddress | null {
   const key = parseWafKey(query.get(param));
   if (!key) return null;
   return { key, panel: query.get('panel') ?? undefined, item: query.get('item') ?? undefined };
@@ -95,9 +92,36 @@ export function readPanelQuery(
 
 const CREATE_PANEL = 'create';
 
-/** Whether the panel for a new resource is open, which has no key yet. */
-export function isCreatePanelQuery(param: PanelResourceParam, query: URLSearchParams): boolean {
-  return !query.has(param) && query.get('panel') === CREATE_PANEL;
+/** How the open panel of a page stands in the query of the page. */
+export interface PanelAddressing {
+  /** Null when no panel is open. */
+  read: (query: URLSearchParams) => PanelAddress | null;
+  toQuery: (address: PanelAddress) => URLSearchParams;
+  /** Whether the panel for a new resource is open, which has no key yet. */
+  isCreating: (query: URLSearchParams) => boolean;
+}
+
+function panelsOfList(param: PanelResourceParam): PanelAddressing {
+  return {
+    read: (query) => readPanelQuery(param, query),
+    toQuery: (address) => toPanelQuery(param, address),
+    isCreating: (query) => !query.has(param) && query.get('panel') === CREATE_PANEL,
+  };
+}
+
+export const WEB_ACL_PANELS = panelsOfList(WEB_ACL_PARAM);
+export const RULE_GROUP_PANELS = panelsOfList(RULE_GROUP_PARAM);
+
+/** The panels of a page about one resource, whose path has the key. */
+export function panelsOfPage(key: WafKey, panels: readonly string[]): PanelAddressing {
+  return {
+    read: (query) => {
+      const panel = query.get('panel');
+      return panel && panels.includes(panel) ? { key, panel } : null;
+    },
+    toQuery: ({ panel }) => new URLSearchParams(panel && { panel }),
+    isCreating: () => false,
+  };
 }
 
 export const SAMPLED_REQUESTS_PARAM = 'sampledRequests';

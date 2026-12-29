@@ -92,7 +92,7 @@ export interface RuleGroupDetail extends WafResource {
 }
 
 /** The settings of a web ACL that forms edit, as the API takes them. */
-export interface WebAclSettings {
+export interface WebAclSettings extends Partial<VisibilitySettings> {
   description?: string | null;
   defaultAction?: WafJson;
   /** In seconds; null for the 300 seconds that WAF uses without a setting. */
@@ -101,9 +101,15 @@ export interface WebAclSettings {
   tokenDomains?: string[];
   /** By resource type; null for the default. */
   bodySizeLimits?: Record<string, BodySizeLimit | null>;
-  sampledRequests?: boolean;
-  cloudWatchMetrics?: boolean;
-  metricName?: string;
+  /** The settings of the requests that get the default action, and of rules by their names. */
+  ruleVisibility?: Record<string, Partial<VisibilitySettings>>;
+}
+
+/** What WAF keeps of the requests that a rule matches, and under which name. */
+export interface VisibilitySettings {
+  sampledRequests: boolean;
+  cloudWatchMetrics: boolean;
+  metricName: string;
 }
 
 export interface SettingsEdit {
@@ -236,6 +242,32 @@ export interface CreateRuleGroupInput {
 export interface RuleGroupSettings {
   description: string | null;
   metricName: string;
+}
+
+/** Where the logs of a web ACL go and what is in them, in the JSON form of AWS. */
+export interface Logging {
+  /** A log group, a bucket or a Firehose stream. */
+  destinationArn: string;
+  redactedFields: WafJson[];
+  /** Null when every request is logged. */
+  filter: WafJson | null;
+}
+
+export interface LoggingState {
+  /** Null when logging is off. */
+  logging: Logging | null;
+}
+
+export interface LoggingEdit {
+  settings: Partial<Logging>;
+  /** What the form was opened with. */
+  loaded: Logging | null;
+}
+
+export interface FirehoseDestination {
+  name: string;
+  arn: string;
+  isActive: boolean;
 }
 
 export interface Traffic {

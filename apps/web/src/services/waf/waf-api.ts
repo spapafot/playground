@@ -6,8 +6,11 @@ import type {
   CreateRegexPatternSetInput,
   CreateRuleGroupInput,
   CreateWebAclInput,
+  FirehoseDestination,
   IpSet,
   IpSetContent,
+  LoggingEdit,
+  LoggingState,
   ManagedRuleGroup,
   ManagedRuleGroupDetail,
   NewRule,
@@ -63,6 +66,14 @@ export const wafApi = {
   listResourceCandidates: async (scope: Scope): Promise<ResourceCandidate[]> =>
     (await request<{ resources: ResourceCandidate[] }>(`/waf/resources?scope=${scope}`)).resources,
 
+  getLogging: (key: WafKey): Promise<LoggingState> => request(pathOf('web-acls', key, '/logging')),
+  saveLogging: (key: WafKey, body: LoggingEdit): Promise<void> =>
+    request(pathOf('web-acls', key, '/logging'), { method: 'PUT', body }),
+  disableLogging: (key: WafKey): Promise<void> =>
+    request(pathOf('web-acls', key, '/logging'), { method: 'DELETE' }),
+  listFirehoseDestinations: async (): Promise<FirehoseDestination[]> =>
+    (await request<{ firehoseDestinations: FirehoseDestination[] }>('/waf/firehose-destinations'))
+      .firehoseDestinations,
   getTraffic: async (key: WafKey, window: MetricTimeWindow): Promise<Traffic> => {
     const query = new URLSearchParams({
       startTime: String(window.startTime.getTime()),

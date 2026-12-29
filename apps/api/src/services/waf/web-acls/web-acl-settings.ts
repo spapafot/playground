@@ -5,6 +5,7 @@ import type {
   CaptchaConfig,
   ChallengeConfig,
   DefaultAction,
+  Rule,
   SizeInspectionLimit,
   VisibilityConfig,
   WebACL,
@@ -31,6 +32,15 @@ export const defaultActionSchema = z
   ])
   .transform((action): WafJson => action);
 
+/** What a web ACL or a rule keeps of its requests, and under which name. */
+const visibilitySchema = z.strictObject({
+  sampledRequests: z.boolean().optional(),
+  cloudWatchMetrics: z.boolean().optional(),
+  metricName: z.string().min(1).max(255).optional(),
+});
+
+type VisibilitySettings = z.output<typeof visibilitySchema>;
+
 /** The settings of a web ACL that forms edit. A request has only those of its form. */
 export const webAclSettingsSchema = z.strictObject({
   description: descriptionSchema.optional(),
@@ -41,9 +51,10 @@ export const webAclSettingsSchema = z.strictObject({
   tokenDomains: z.array(z.string().min(1).max(253)).optional(),
   /** How much of a request body WAF inspects, by resource type; null for the default. */
   bodySizeLimits: z.record(z.string(), z.enum(SIZE_LIMITS).nullable()).optional(),
-  sampledRequests: z.boolean().optional(),
-  cloudWatchMetrics: z.boolean().optional(),
-  metricName: z.string().min(1).max(255).optional(),
+  /** Of the requests that get the default action. */
+  ...visibilitySchema.shape,
+  /** The same settings of rules, by the name of the rule. */
+  ruleVisibility: z.record(z.string(), visibilitySchema).optional(),
 });
 
 export type WebAclSettings = z.output<typeof webAclSettingsSchema>;
@@ -60,6 +71,7 @@ export const loadedSettingsSchema = z
     sampledRequests: z.boolean().optional(),
     cloudWatchMetrics: z.boolean().optional(),
     metricName: z.string().optional(),
+    ruleVisibility: z.record(z.string(), visibilitySchema).optional(),
   })
   .transform((settings) => settings as WebAclSettings);
 
@@ -74,7 +86,15 @@ function toBodySizeLimits(
   return Object.fromEntries(limits);
 }
 
-export function toWebAclSettings(webAcl: WebACL): Required<WebAclSettings> {
+function toVisibilitySettings(config: VisibilityConfig | undefined): Required<VisibilitySettings> {
+  return {
+    sampledRequests: config?.SampledRequestsEnabled ?? false,
+    cloudWatchMetrics: config?.CloudWatchMetricsEnabled ?? false,
+    metricName: config?.MetricName ?? '',
+  };
+}
+
+export function toWebAclSettings(webAcl: WebACL): Required<Omit<WebAclSettings, 'ruleVisibility'>> {
   return {
     description: webAcl.Description || null,
     defaultAction: toWafJson<WafJson>(webAcl.DefaultAction ?? {}),
@@ -82,9 +102,7 @@ export function toWebAclSettings(webAcl: WebACL): Required<WebAclSettings> {
     challengeImmunityTime: webAcl.ChallengeConfig?.ImmunityTimeProperty?.ImmunityTime ?? null,
     tokenDomains: webAcl.TokenDomains ?? [],
     bodySizeLimits: toBodySizeLimits(webAcl.AssociationConfig),
-    sampledRequests: webAcl.VisibilityConfig?.SampledRequestsEnabled ?? false,
-    cloudWatchMetrics: webAcl.VisibilityConfig?.CloudWatchMetricsEnabled ?? false,
-    metricName: webAcl.VisibilityConfig?.MetricName ?? '',
+    ...toVisibilitySettings(webAcl.VisibilityConfig),
   };
 }
 
@@ -128,7 +146,7 @@ function withBodySizeLimits(
 
 function withVisibility(
   config: VisibilityConfig | undefined,
-  { sampledRequests, cloudWatchMetrics, metricName }: WebAclSettings,
+  { sampledRequests, cloudWatchMetrics, metricName }: VisibilitySettings,
 ): VisibilityConfig | undefined {
   const changes: Partial<VisibilityConfig> = {
     ...(sampledRequests !== undefined && { SampledRequestsEnabled: sampledRequests }),
@@ -193,11 +211,34 @@ function changedEntries<Settings extends object>(
   return Object.fromEntries(names.map((name) => [name, edited[name]])) as Partial<Settings>;
 }
 
+/** The rules with the changed settings of some of them. */
+function withRuleVisibility(
+  rules: readonly Rule[],
+  subject: string,
+  edited: NonNullable<WebAclSettings['ruleVisibility']>,
+  loaded: WebAclSettings['ruleVisibility'],
+): Rule[] {
+  const removed = Object.keys(edited).find((name) => !rules.some((rule) => rule.Name === name));
+  if (removed !== undefined) {
+    throw changedSinceOpenedError(`The rule ${removed}`, 'was removed');
+  }
+  return rules.map((rule) => {
+    const settings = edited[rule.Name ?? ''];
+    if (!settings) return rule;
+    const changes = changedEntries<VisibilitySettings>(subject, {
+      current: toVisibilitySettings(rule.VisibilityConfig),
+      edited: settings,
+      loaded: loaded?.[rule.Name ?? ''] ?? {},
+    });
+    return { ...rule, VisibilityConfig: withVisibility(rule.VisibilityConfig, changes) };
+  });
+}
+
 /** Puts what the form changed on the web ACL, unless somebody else changed the same setting. */
 export function changeSettings(webAcl: WebACL, key: WafKey, edit: SettingsEdit): WebACL {
   const subject = `The setting of ${webAclSubject(key)}`;
   const current = toWebAclSettings(webAcl);
-  const { tokenDomains, bodySizeLimits, ...edited } = edit.settings;
+  const { tokenDomains, bodySizeLimits, ruleVisibility, ...edited } = edit.settings;
   const changes: WebAclSettings = changedEntries<WebAclSettings>(subject, {
     current,
     edited,
@@ -217,5 +258,13 @@ export function changeSettings(webAcl: WebACL, key: WafKey, edit: SettingsEdit):
       loaded: edit.loaded.bodySizeLimits ?? {},
     }) as Record<string, SizeInspectionLimit | null>;
   }
-  return withSettings(webAcl, changes);
+  const changed = withSettings(webAcl, changes);
+  if (!ruleVisibility) return changed;
+  const rules = withRuleVisibility(
+    webAcl.Rules ?? [],
+    subject,
+    ruleVisibility,
+    edit.loaded.ruleVisibility,
+  );
+  return { ...changed, Rules: rules };
 }

@@ -116,6 +116,21 @@ describe('saves of a web ACL', () => {
       expected: { Description: 'New' },
     },
     {
+      change: 'the sampled requests of one rule',
+      settings: { ruleVisibility: { last: { sampledRequests: false } } },
+      loaded: { ruleVisibility: { last: { sampledRequests: true } } },
+      expected: {
+        Rules: [
+          countryRule('first', 0),
+          SEARCH_RULE,
+          {
+            ...countryRule('last', 9),
+            VisibilityConfig: { ...visibility('last'), SampledRequestsEnabled: false },
+          },
+        ],
+      },
+    },
+    {
       change: 'no description any more',
       settings: { description: null },
       loaded: { description: 'The shop' },

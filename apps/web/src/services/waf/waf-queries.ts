@@ -18,6 +18,8 @@ import {
   type MetricTimeWindow,
 } from '../../components/metric-time-range';
 import type {
+  FirehoseDestination,
+  LoggingState,
   ManagedRuleGroup,
   ManagedRuleGroupDetail,
   ProtectedResource,
@@ -45,6 +47,7 @@ export const wafKeys = {
   capacities: (kind: RuleHolderKind, key: WafKey) =>
     [...wafKeys.detail(kind, key), 'capacities'] as const,
   resources: (key: WafKey) => [...wafKeys.detail('web-acls', key), 'resources'] as const,
+  logging: (key: WafKey) => [...wafKeys.detail('web-acls', key), 'logging'] as const,
   candidates: (scope: Scope) => ['waf', 'candidates', scope] as const,
   /** Not below "waf": AWS's groups don't change with the resources of the user. */
   managedRuleGroups: (scope: Scope) => ['waf-managed-rule-groups', scope] as const,
@@ -110,6 +113,20 @@ export function useResourceCandidates(scope: Scope): UseQueryResult<ResourceCand
   return useQuery<ResourceCandidate[], ApiError>({
     queryKey: wafKeys.candidates(scope),
     queryFn: () => wafApi.listResourceCandidates(scope),
+  });
+}
+
+export function useLogging(key: WafKey): UseQueryResult<LoggingState, ApiError> {
+  return useQuery<LoggingState, ApiError>({
+    queryKey: wafKeys.logging(key),
+    queryFn: () => wafApi.getLogging(key),
+  });
+}
+
+export function useFirehoseDestinations(): UseQueryResult<FirehoseDestination[], ApiError> {
+  return useQuery<FirehoseDestination[], ApiError>({
+    queryKey: ['waf', 'firehose-destinations'],
+    queryFn: wafApi.listFirehoseDestinations,
   });
 }
 
