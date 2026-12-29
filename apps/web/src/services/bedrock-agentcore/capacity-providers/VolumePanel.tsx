@@ -171,7 +171,7 @@ export function VolumePanel({
           errorText={shownErrors?.size}
           onChange={(size) => change({ size })}
         />
-        {(type === 'gp3' || throughput) && (
+        {(type === 'gp3' || throughput !== '') && (
           <AmountField
             label="Throughput"
             description="Specify how much data transfers to and from this volume per second."
@@ -182,7 +182,7 @@ export function VolumePanel({
             onChange={(value) => change({ throughput: value, droppedNote: null })}
           />
         )}
-        {(takesIops(type) || iops) && (
+        {(takesIops(type) || iops !== '') && (
           <AmountField
             label="IOPS"
             description="Specify input/output operations per second to control volume performance. Higher values enable faster read/write speeds for agents."
@@ -200,7 +200,7 @@ export function VolumePanel({
             change({ encryption: chosen, ...(chosen === 'off' ? { kmsKeyArn: '' } : {}) });
           }}
         />
-        {(encryption !== 'off' || kmsKeyArn) && (
+        {(encryption !== 'off' || kmsKeyArn !== '') && (
           <FormField
             label={<OptionalLabel>KMS key</OptionalLabel>}
             description="The data for this volume is encrypted by default with a key that AWS owns and manages for you. To choose a different key, customize your encryption settings."

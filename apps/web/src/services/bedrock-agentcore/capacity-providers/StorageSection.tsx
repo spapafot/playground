@@ -22,9 +22,11 @@ interface StorageSectionProps {
 }
 
 interface OpenPanel {
+  /** A new panel, with its own draft, for each opening. */
+  key: string;
   volume: VolumeDraft;
-  /** Null for a volume that is new. */
-  index: number | null;
+  /** The volume of the form that the panel changes, null for a new one. */
+  replaced: VolumeDraft | null;
 }
 
 /** The fields are in a panel, so the section names the volume that a message belongs to. */
@@ -46,12 +48,17 @@ export function StorageSection({ volumes, errors = [], onChange }: StorageSectio
   const selected = rows.find(({ index }) => index === selectedIndex);
   const errorText = errorTexts(volumes, errors);
 
+  function open(volume: VolumeDraft, replaced: VolumeDraft | null): void {
+    setPanel({ key: crypto.randomUUID(), volume, replaced });
+  }
+
   function save(volume: VolumeDraft): void {
     if (!panel) return;
+    const { replaced } = panel;
     onChange(
-      panel.index === null
-        ? [...volumes, volume]
-        : volumes.map((other, index) => (index === panel.index ? volume : other)),
+      replaced
+        ? volumes.map((other) => (other === replaced ? volume : other))
+        : [...volumes, volume],
     );
     setPanel(null);
   }
@@ -81,9 +88,8 @@ export function StorageSection({ volumes, errors = [], onChange }: StorageSectio
               formAction="none"
               disabled={!selected}
               onClick={() => {
-                if (!selected) return;
-                const { index, ...volume } = selected;
-                setPanel({ volume, index });
+                const volume = selected && volumes[selected.index];
+                if (volume) open(volume, volume);
               }}
             >
               Edit
@@ -91,7 +97,7 @@ export function StorageSection({ volumes, errors = [], onChange }: StorageSectio
             <Button
               formAction="none"
               disabled={volumes.length >= MAX_VOLUMES}
-              onClick={() => setPanel({ volume: newVolume(), index: null })}
+              onClick={() => open(newVolume(), null)}
             >
               Add volume
             </Button>
@@ -128,11 +134,10 @@ export function StorageSection({ volumes, errors = [], onChange }: StorageSectio
       </CollapsibleSection>
       {panel && (
         <VolumePanel
+          key={panel.key}
           volume={panel.volume}
-          otherNames={volumes
-            .filter((_volume, index) => index !== panel.index)
-            .map(({ name }) => name)}
-          saveLabel={panel.index === null ? 'Add volume' : 'Save changes'}
+          otherNames={volumes.filter((other) => other !== panel.replaced).map(({ name }) => name)}
+          saveLabel={panel.replaced ? 'Save changes' : 'Add volume'}
           onSave={save}
           onDismiss={() => setPanel(null)}
         />

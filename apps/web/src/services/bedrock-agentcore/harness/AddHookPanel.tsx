@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { CollapsibleSection } from '../components/CollapsibleSection';
 import { FormPanel } from '../components/FormPanel';
+import { useListEdits } from '../components/use-list-edits';
 import type { HookDecision } from './harness-types';
 import {
   FAILURE_MODE_LABELS,
@@ -114,17 +115,13 @@ interface AddHookPanelProps {
 
 /** "Add lifecycle hooks" with the Lambda functions. Mount it only while it is open. */
 export function AddHookPanel({ hooks, onSave, onDismiss }: AddHookPanelProps) {
-  const [drafts, setDrafts] = useState(hooks);
+  const { entries, values, add, change, remove } = useListEdits(hooks);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateHooks(drafts, hooks);
-
-  function update(index: number, changes: Partial<HookValues>): void {
-    setDrafts(drafts.map((draft, other) => (other === index ? { ...draft, ...changes } : draft)));
-  }
+  const errors = validateHooks(values, hooks);
 
   function save(): void {
     setHasSubmitted(true);
-    if (!errors) onSave(drafts);
+    if (!errors) onSave(values);
   }
 
   return (
@@ -133,17 +130,17 @@ export function AddHookPanel({ hooks, onSave, onDismiss }: AddHookPanelProps) {
         <Box color="text-body-secondary">
           {`Add lifecycle hooks to determine when certain actions happen at specified points in the agent loop. You can add a maximum of ${MAX_HOOKS} hooks per Harness.`}
         </Box>
-        <CollapsibleSection header="Lambda" count={drafts.filter(({ kept }) => !kept).length}>
+        <CollapsibleSection header="Lambda" count={values.filter(({ kept }) => !kept).length}>
           <SpaceBetween size="l">
             <Box color="text-body-secondary">
               Run your code automatically when lifecycle events occur. AWS Lambda lets you add
               approval steps to your agent without managing servers or infrastructure.
             </Box>
             {/* The other hooks keep their place in the list, but have no fields */}
-            {drafts.map(
-              (draft, index) =>
-                !draft.kept && (
-                  <SpaceBetween key={index} size="s">
+            {entries.map(
+              ({ key, value }, index) =>
+                !value.kept && (
+                  <SpaceBetween key={key} size="s">
                     <Header
                       variant="h3"
                       actions={
@@ -151,18 +148,16 @@ export function AddHookPanel({ hooks, onSave, onDismiss }: AddHookPanelProps) {
                           formAction="none"
                           iconName="remove"
                           ariaLabel={`Remove Lambda hook ${index + 1}`}
-                          onClick={() =>
-                            setDrafts(drafts.filter((_draft, other) => other !== index))
-                          }
+                          onClick={() => remove(key)}
                         />
                       }
                     >
                       {`Hook ${index + 1}`}
                     </Header>
                     <HookFields
-                      hook={draft}
+                      hook={value}
                       errors={hasSubmitted ? errors?.[index] : undefined}
-                      onChange={(changes) => update(index, changes)}
+                      onChange={(changes) => change(key, { ...value, ...changes })}
                     />
                   </SpaceBetween>
                 ),
@@ -170,8 +165,8 @@ export function AddHookPanel({ hooks, onSave, onDismiss }: AddHookPanelProps) {
             <SpaceBetween size="xxs">
               <Button
                 formAction="none"
-                disabled={drafts.length >= MAX_HOOKS}
-                onClick={() => setDrafts([...drafts, NEW_HOOK])}
+                disabled={values.length >= MAX_HOOKS}
+                onClick={() => add(NEW_HOOK)}
               >
                 Add Lambda hook
               </Button>

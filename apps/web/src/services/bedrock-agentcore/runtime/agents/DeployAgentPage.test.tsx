@@ -317,6 +317,8 @@ describe('DeployAgentPage', () => {
     expect(screen.queryByRole('radio', { name: 'VPC (Virtual Private Cloud)' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Additional configurations' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add filesystem' })).toBeNull();
+    // The filled form stays while the user creates one
+    expect(screen.getByRole('link', { name: /^create new/ })).toHaveAttribute('target', '_blank');
     await user.click(screen.getByRole('button', { name: /^Capacity provider/ }));
     await user.click(await screen.findByRole('option', { name: /lc_gpu/ }));
     await submit();
@@ -339,14 +341,20 @@ describe('DeployAgentPage', () => {
     // Arrange
     const { user, fetchMock, submit } = await openForm();
     fillInCode();
-    await user.click(screen.getByRole('button', { name: 'Additional configurations' }));
+    const section = screen.getByRole('button', { name: 'Additional configurations' });
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+    await user.click(section);
     setText(screen.getByRole('textbox', { name: 'Port' }), '80');
-    await user.click(screen.getByRole('button', { name: 'Additional configurations' }));
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
 
     // Act
     await submit();
+    expect(section).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Enter a value between 8000 and 12000, except 8443.')).toBeVisible();
     setText(screen.getByRole('textbox', { name: 'Port' }), '8090');
+    // The right value does not close it over the field that the user is in
+    expect(section).toHaveAttribute('aria-expanded', 'true');
     await user.click(screen.getByRole('checkbox', { name: 'Enable remote access' }));
     expect(screen.getByRole('textbox', { name: 'Port value 1' })).toHaveValue('8090');
     await user.click(screen.getByRole('button', { name: 'Add port' }));
@@ -355,8 +363,12 @@ describe('DeployAgentPage', () => {
     await user.click(await screen.findByRole('option', { name: 'Port range' }));
     setText(screen.getByRole('textbox', { name: 'Port value 2' }), '9000-9010');
     await user.click(screen.getByRole('radio', { name: 'V2 - recommended' }));
-    await user.click(screen.getByRole('button', { name: 'Add filesystem' }));
+    const opener = screen.getByRole('button', { name: 'Add filesystem' });
+    const fileSystems = screen.getByRole('button', { name: /^Filesystem configuration/ });
+    expect(fileSystems).toHaveAttribute('aria-expanded', 'false');
+    await user.click(opener);
     const panel = within(await screen.findByRole('region', { name: 'Add filesystem' }));
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
     await user.click(panel.getByRole('radio', { name: 'S3 bucket - new' }));
     await user.click(panel.getByRole('button', { name: /^S3 bucket/ }));
     await user.click(await screen.findByRole('option', { name: 'lc-data' }));
@@ -364,6 +376,8 @@ describe('DeployAgentPage', () => {
     await user.click(panel.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('s3://lc-data/')).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Add filesystem' })).toBeNull();
+    expect(fileSystems).toHaveAttribute('aria-expanded', 'true');
+    expect(opener).toHaveFocus();
     await submit();
 
     // Assert

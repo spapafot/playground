@@ -29,6 +29,15 @@ async function choose(page, label, option) {
   await page.keyboard.press('Escape');
 }
 
+/** While a panel is open, not even the keyboard gets to the form behind it. */
+async function expectFormOutOfReach(page) {
+  const submit = page.locator('main button[type="submit"]');
+  await submit.focus();
+  if (await submit.evaluate((button) => button.matches(':focus'))) {
+    throw new Error('The form behind the open panel can still be used.');
+  }
+}
+
 async function creation({ page, log, openPage, screenshot, expectText }) {
   log('Create a capacity provider');
   await openPage(PAGE_PATH);
@@ -49,6 +58,7 @@ async function creation({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('radio', { name: /^Select volume_/ }).check();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const volume = page.getByRole('region', { name: /^Volume: / });
+  await expectFormOutOfReach(page);
   await volume.getByRole('textbox', { name: 'Name' }).fill('data');
   await volume.getByRole('textbox', { name: 'Volume size' }).fill('20');
   await volume.getByRole('textbox', { name: 'IOPS' }).fill('4000');
@@ -96,10 +106,7 @@ async function agent({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('radio', { name: 'ECR Container' }).check();
   await page.getByPlaceholder('Enter image URI').fill(IMAGE);
   await page.getByRole('radio', { name: 'Use another role' }).check();
-  await page
-    .getByRole('button', { name: /Choose a service role|Service role/ })
-    .last()
-    .click();
+  await page.getByRole('button', { name: /^Service role/ }).click();
   await page.getByRole('option', { name: roleName }).click();
   await page.getByRole('radio', { name: /^Instances/ }).check();
   await page.getByRole('button', { name: /^Capacity provider/ }).click();

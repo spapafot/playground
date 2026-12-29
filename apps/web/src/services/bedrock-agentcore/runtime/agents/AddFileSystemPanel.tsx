@@ -88,7 +88,14 @@ export function AddFileSystemPanel({
     source: type === 'SESSION_STORAGE' ? null : source.trim(),
     prefix: isBucket && prefix.trim() ? prefix.trim() : null,
   };
-  const errors = validateFileSystem(fileSystem, others);
+  const found = validateFileSystem(fileSystem, others);
+  const errors = {
+    ...found,
+    type:
+      isBucket && !offersBuckets
+        ? 'Choose another type. An S3 bucket requires runtime platform version V2.'
+        : found.type,
+  };
   const shownErrors = hasSubmitted ? errors : null;
 
   function save(): void {

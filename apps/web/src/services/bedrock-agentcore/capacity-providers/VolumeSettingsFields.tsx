@@ -26,7 +26,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
 
   return (
     <ColumnLayout columns={2}>
-      {(takesIops(type) || iops) && (
+      {(takesIops(type) || iops !== '') && (
         <NumberField
           label="IOPS"
           constraintText={iopsConstraint(type)}
@@ -35,7 +35,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
           onChange={(value) => onChange({ iops: value, droppedNote: null })}
         />
       )}
-      {(type === 'gp3' || throughput) && (
+      {(type === 'gp3' || throughput !== '') && (
         <NumberField
           label="Throughput"
           constraintText={THROUGHPUT_CONSTRAINT}
@@ -51,7 +51,7 @@ export function VolumeSettingsFields({ settings, onChange, errors }: VolumeSetti
           onChange({ encryption: chosen, ...(chosen === 'off' ? { kmsKeyArn: '' } : {}) })
         }
       />
-      {(encryption !== 'off' || kmsKeyArn) && (
+      {(encryption !== 'off' || kmsKeyArn !== '') && (
         <KmsKeyField
           label="AWS KMS key"
           description="Choose a key or enter its ARN. Without one, EBS uses its default key."

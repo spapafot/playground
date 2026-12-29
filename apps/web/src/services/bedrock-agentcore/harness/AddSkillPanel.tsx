@@ -8,6 +8,7 @@ import { CollapsibleSection } from '../components/CollapsibleSection';
 import { FormPanel } from '../components/FormPanel';
 import { S3FolderInput } from '../components/S3FolderInput';
 import type { ServiceRoleChoice } from '../components/service-role';
+import { useListEdits } from '../components/use-list-edits';
 import { NEW_SKILL, type SkillValues, validateSkills } from './skill-values';
 
 export const SKILLS_DESCRIPTION =
@@ -22,18 +23,14 @@ interface AddSkillPanelProps {
 
 /** "Add skill" with the skills in Amazon S3. Mount it only while it is open. */
 export function AddSkillPanel({ skills, role, onSave, onDismiss }: AddSkillPanelProps) {
-  const [drafts, setDrafts] = useState(skills);
+  const { entries, values, add, change, remove } = useListEdits(skills);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateSkills(drafts, role, skills);
-  const uriCount = drafts.filter(({ kept, uri }) => !kept && uri.trim()).length;
-
-  function update(index: number, uri: string): void {
-    setDrafts(drafts.map((draft, other) => (other === index ? { ...draft, uri } : draft)));
-  }
+  const errors = validateSkills(values, role, skills);
+  const uriCount = values.filter(({ kept, uri }) => !kept && uri.trim()).length;
 
   function save(): void {
     setHasSubmitted(true);
-    if (!errors) onSave(drafts);
+    if (!errors) onSave(values);
   }
 
   return (
@@ -44,28 +41,28 @@ export function AddSkillPanel({ skills, role, onSave, onDismiss }: AddSkillPanel
           <SpaceBetween size="m">
             <Box color="text-body-secondary">Select skills from Amazon S3.</Box>
             {/* The other skills keep their place in the list, but have no fields */}
-            {drafts.map((draft, index) => {
-              if (draft.kept) return null;
+            {entries.map(({ key, value }, index) => {
+              if (value.kept) return null;
               const error = hasSubmitted ? errors?.[index]?.uri : undefined;
               return (
-                <FormField key={index} errorText={error} stretch>
+                <FormField key={key} errorText={error} stretch>
                   <S3FolderInput
                     ariaLabel={`S3 URI of skill ${index + 1}`}
-                    value={draft.uri}
+                    value={value.uri}
                     invalid={Boolean(error)}
-                    onChange={(uri) => update(index, uri)}
+                    onChange={(uri) => change(key, { ...value, uri })}
                   >
                     <Button
                       formAction="none"
                       iconName="remove"
                       ariaLabel={`Remove S3 URI ${index + 1}`}
-                      onClick={() => setDrafts(drafts.filter((_draft, other) => other !== index))}
+                      onClick={() => remove(key)}
                     />
                   </S3FolderInput>
                 </FormField>
               );
             })}
-            <Button formAction="none" onClick={() => setDrafts([...drafts, NEW_SKILL])}>
+            <Button formAction="none" onClick={() => add(NEW_SKILL)}>
               Add S3 URL
             </Button>
           </SpaceBetween>

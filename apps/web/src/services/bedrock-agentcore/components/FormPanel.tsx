@@ -23,8 +23,9 @@ interface FormPanelProps {
 }
 
 /**
- * The panel over the right side of a form that adds one part of it, such as "Add filesystem". The
- * page behind it stays in use, as in the console. Its fields are not part of the form of the page.
+ * The panel over the right side of a form that adds one part of it, such as "Add filesystem". Its
+ * fields are not part of the form of the page. The page behind it cannot be used meanwhile, unlike
+ * in the console: a change or a submit of the form would lose or misplace what the panel holds.
  */
 export function FormPanel({
   header,
@@ -41,8 +42,12 @@ export function FormPanel({
 
   useEffect(() => {
     const opener = document.activeElement;
+    // The one of the shell. The panel itself is in the body, outside it.
+    const page = document.querySelector('main');
+    page?.toggleAttribute('inert', true);
     drawerRef.current?.focus();
     return () => {
+      page?.toggleAttribute('inert', false);
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
   }, []);

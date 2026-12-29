@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
@@ -219,6 +219,8 @@ describe('CreateCapacityProviderPage', () => {
     expect(screen.getByText('Choose at least one instance type.')).toBeVisible();
     await user.click(button('Choose instance types'));
     const types = within(screen.getByRole('region', { name: 'Choose instance types' }));
+    // Another operating system would leave the chosen types of this one in the panel
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
     await user.click(await types.findByRole('checkbox', { name: 'Select m5.large' }));
     expect(types.getByRole('row', { name: /m5\.large 2 8192 x86_64/ })).toBeVisible();
     expect(types.queryByRole('row', { name: /m7g\.large/ })).not.toBeInTheDocument();
@@ -416,9 +418,31 @@ describe('CreateCapacityProviderPage', () => {
     ]);
   });
 
+  it('should block the form behind an open panel and start each panel anew', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(providerRoutes());
+    renderApp(DUPLICATE_PAGE);
+    await user.click(await screen.findByRole('radio', { name: 'Select data' }));
+
+    // Act
+    await user.click(button('Edit'));
+    const edited = within(screen.getByRole('region', { name: 'Volume: data' }));
+    expect(screen.getByRole('main')).toHaveAttribute('inert');
+    await user.type(edited.getByRole('textbox', { name: 'Name' }), '-changed');
+    await user.click(edited.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('main')).not.toHaveAttribute('inert');
+    await user.click(button('Edit'));
+
+    // Assert
+    const reopened = within(screen.getByRole('region', { name: 'Volume: data' }));
+    expect(reopened.getByRole('textbox', { name: 'Name' })).toHaveValue('data');
+  });
+
   it('should drop only IOPS and throughput with another volume type, and say so', async () => {
     // Arrange
     const user = userEvent.setup();
+    const logged = vi.spyOn(console, 'error');
     const fetchMock = mockApi(
       providerRoutes({
         [CAPACITY_API.provider]: {
@@ -438,6 +462,8 @@ describe('CreateCapacityProviderPage', () => {
     expect(
       panel.getByText('Removed: 5000 IOPS and 300 MiB/s, which belonged to the type gp3.'),
     ).toBeVisible();
+    // A field that is left out must not leave an empty text without a key behind
+    expect(logged).not.toHaveBeenCalled();
     await user.click(panel.getByRole('button', { name: 'Save changes' }));
     await user.click(button('Create capacity provider'));
 
