@@ -305,8 +305,9 @@ export const help: ServiceHelp = {
       Checks of an advanced hosted zone that refuse to delete a record that is still needed. All of
       them have to be off before the hosted zone can go back to the standard tier.
 
-      The emulator runs the alias target check. It keeps the settings of the two checks for active
-      records and delegations, but doesn't refuse a deletion because of them.
+      The emulator runs the alias target check: a record can't be deleted alone while an alias record
+      of the same hosted zone points to it. It keeps the settings of the two checks for active records
+      and delegations, but doesn't refuse a deletion because of them.
     `,
     'Change history': `
       Every change of an advanced hosted zone with its records, for 365 days. Select a change to see
