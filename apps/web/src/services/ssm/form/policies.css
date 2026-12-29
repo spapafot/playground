@@ -1,0 +1,4 @@
+/* The console keeps the fields of a notification policy short instead of filling the container. */
+.ssm-policy-rows {
+  max-width: 864px;
+}

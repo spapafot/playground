@@ -13,6 +13,7 @@ import { s3Paths } from './s3/s3-paths';
 import { secretsManagerPaths } from './secretsmanager/secretsmanager-paths';
 import { snsPaths } from './sns/sns-paths';
 import { sqsPaths } from './sqs/sqs-paths';
+import { parameterNameFromArn, ssmPaths } from './ssm/ssm-paths';
 
 const SERVICE_SEGMENT = 2;
 const ACCOUNT_SEGMENT = 4;
@@ -28,8 +29,8 @@ const TABLE_STREAM_PATTERN = /^table\/([^/]+)\/stream\//;
  * The name of the resource that an ARN points at: the queue, topic, function or bus name.
  * Lambda ARNs can end in a version or alias, so the name is the segment after "function".
  * A table stream is known by its table: its own name is only a timestamp. Log group names and
- * API paths hold slashes of their own. API destinations, connections and load balancers end in an
- * ID.
+ * API paths hold slashes of their own, and so do the names of parameters. API destinations,
+ * connections and load balancers end in an ID.
  */
 export function resourceNameFromArn(arn: string): string {
   const segments = arn.split(':');
@@ -40,6 +41,7 @@ export function resourceNameFromArn(arn: string): string {
   const resource = segments.slice(5).join(':');
   if (!resource) return arn;
   if (segments[2] === 'execute-api') return resource;
+  if (segments[2] === 'ssm' && resource.startsWith('parameter/')) return parameterNameFromArn(arn);
   if (resource.startsWith(LOG_GROUP_PREFIX)) {
     return resource.slice(LOG_GROUP_PREFIX.length).replace(/:\*$/, '');
   }
@@ -98,6 +100,7 @@ const PAGES = new Map<string, FindPage>(
       resourceOf(arn).startsWith('/domainnames/')
         ? apigatewayPaths.domainName(arn.split(':')[ACCOUNT_SEGMENT] ? 'rest' : 'http', name)
         : null,
+    ssm: (arn, name) => (arn.includes(':parameter/') ? ssmPaths.parameter(name) : null),
   } satisfies Record<string, FindPage>),
 );
 
