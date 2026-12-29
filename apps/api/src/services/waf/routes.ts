@@ -11,6 +11,7 @@ import { checkCapacity, createRulesService } from './rules/rules-service.js';
 import { createIpSetsService } from './sets/ip-sets.js';
 import { createRegexPatternSetsService } from './sets/regex-pattern-sets.js';
 import { createIpSetRoutes, createRegexPatternSetRoutes } from './sets/routes.js';
+import { createTrafficRoutes } from './traffic/routes.js';
 import { scopeSchema } from './waf-common.js';
 import type { WafContext } from './waf-context.js';
 import { createWebAclRoutes } from './web-acls/routes.js';
@@ -50,6 +51,7 @@ export function createWafRoutes(context: WafContext) {
   const routes = new Hono()
     .route('/web-acls', createWebAclRoutes(webAcls, resources))
     .route('/web-acls', createRuleRoutes(webAclRules))
+    .route('/web-acls', createTrafficRoutes(context))
     .route('/rule-groups', createRuleGroupRoutes(ruleGroups))
     .route('/rule-groups', createRuleRoutes(ruleGroupRules))
     .route('/ip-sets', createIpSetRoutes(ipSets))

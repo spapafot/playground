@@ -1,5 +1,6 @@
 import type { AmplifyClient } from '@aws-sdk/client-amplify';
 import type { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { GetWafClient } from './waf-common.js';
@@ -12,5 +13,7 @@ export interface WafContext {
   apiGateway: () => APIGatewayClient;
   cognito: () => CognitoIdentityProviderClient;
   amplify: () => AmplifyClient;
+  /** For the counts of the requests. */
+  cloudwatch: () => CloudWatchClient;
   region: string;
 }

@@ -1,5 +1,6 @@
 import { AmplifyClient } from '@aws-sdk/client-amplify';
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { WAFV2Client } from '@aws-sdk/client-wafv2';
@@ -19,6 +20,7 @@ export function createTestRoutes() {
     apiGateway: () => new APIGatewayClient({}),
     cognito: () => new CognitoIdentityProviderClient({}),
     amplify: () => new AmplifyClient({}),
+    cloudwatch: () => new CloudWatchClient({}),
     region: 'us-east-1',
   });
   routes.onError((error, context) => {

@@ -1,3 +1,5 @@
+import type { MetricSeries } from '../../components/MetricChart';
+
 /** "CLOUDFRONT" for distributions and Amplify apps, "REGIONAL" for everything else. */
 export type Scope = 'REGIONAL' | 'CLOUDFRONT';
 
@@ -234,4 +236,26 @@ export interface CreateRuleGroupInput {
 export interface RuleGroupSettings {
   description: string | null;
   metricName: string;
+}
+
+export interface Traffic {
+  /** The requests by what WAF did with them. */
+  actions: MetricSeries[];
+  /** What each rule did, by its metric name. The default action has that of the web ACL. */
+  rules: MetricSeries[];
+}
+
+export interface SampledRequest {
+  metricName: string;
+  timestamp: string;
+  action: string;
+  clientIp: string;
+  country: string | null;
+  method: string;
+  uri: string;
+  httpVersion: string;
+  headers: { name: string; value: string }[];
+  labels: string[];
+  ruleWithinRuleGroup: string | null;
+  responseCode: number | null;
 }

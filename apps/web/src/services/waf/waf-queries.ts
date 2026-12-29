@@ -12,6 +12,11 @@ import { queryKeys } from '../../api/queries';
 import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { wafApi } from './waf-api';
 import { wafKeyText } from './waf-paths';
+import {
+  metricTimeWindow,
+  type MetricTimeRangeId,
+  type MetricTimeWindow,
+} from '../../components/metric-time-range';
 import type {
   ManagedRuleGroup,
   ManagedRuleGroupDetail,
@@ -20,7 +25,9 @@ import type {
   RuleGroupDetail,
   RuleGroupRow,
   RuleHolderKind,
+  SampledRequest,
   Scope,
+  Traffic,
   WafKey,
   WafResource,
   WebAclDetail,
@@ -103,6 +110,31 @@ export function useResourceCandidates(scope: Scope): UseQueryResult<ResourceCand
   return useQuery<ResourceCandidate[], ApiError>({
     queryKey: wafKeys.candidates(scope),
     queryFn: () => wafApi.listResourceCandidates(scope),
+  });
+}
+
+export interface TrafficInWindow extends Traffic {
+  window: MetricTimeWindow;
+}
+
+/** The counts over a range that ends when the query runs. */
+export function useTraffic(
+  key: WafKey,
+  range: MetricTimeRangeId,
+): UseQueryResult<TrafficInWindow, ApiError> {
+  return useQuery<TrafficInWindow, ApiError>({
+    queryKey: [...wafKeys.detail('web-acls', key), 'traffic', range],
+    queryFn: async () => {
+      const window = metricTimeWindow(range);
+      return { window, ...(await wafApi.getTraffic(key, window)) };
+    },
+  });
+}
+
+export function useSampledRequests(key: WafKey): UseQueryResult<SampledRequest[], ApiError> {
+  return useQuery<SampledRequest[], ApiError>({
+    queryKey: [...wafKeys.detail('web-acls', key), 'sampled-requests'],
+    queryFn: () => wafApi.listSampledRequests(key),
   });
 }
 

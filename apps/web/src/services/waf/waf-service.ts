@@ -19,6 +19,9 @@ const CreateWebAclPage = lazy(async () => ({
   default: (await import('./web-acls/CreateWebAclPage')).CreateWebAclPage,
 }));
 
+const DashboardPage = lazy(async () => ({
+  default: (await import('./dashboard/DashboardPage')).DashboardPage,
+}));
 const IpSetsPage = lazy(async () => ({
   default: (await import('./sets/ip-set-pages')).IpSetsPage,
 }));
@@ -148,6 +151,19 @@ export const wafService: ServiceDefinition = {
         { text: CREATE_WEB_ACL_TITLE, href: wafPaths.createWebAcl },
       ],
       closesNavigation: true,
+    },
+    {
+      path: `${wafPaths.webAcls}/${WAF_KEY_PATTERN}/dashboard`,
+      component: DashboardPage,
+      pageTitle: () => 'Dashboard',
+      breadcrumbs: (params) => {
+        const key = wafKeyFromParams(params);
+        return [
+          webAclsCrumb,
+          { text: key.name, href: wafPaths.webAcl(key) },
+          { text: 'Dashboard', href: wafPaths.dashboard(key) },
+        ];
+      },
     },
     ...setRoutes({
       listCrumb: ipSetsCrumb,

@@ -15,6 +15,7 @@ Built without a capture (from console conventions):
 - The dialogs for the body size limit and for disassociating a resource.
 - The page and the edit page of a regex pattern set, which follow those of an IP set, the bulk field of both kinds, and the question before one entry is deleted.
 - The panel with the details of a rule group.
+- The dialog with one sampled request.
 - The scope on the create page, and its section "Customize protection pack (web ACL)" when it is open.
 
 ## Shared chrome
@@ -32,6 +33,7 @@ Built without a capture (from console conventions):
 | `/waf/web-acls`                           | List of web ACLs                                                       |
 | `/waf/web-acls?webAcl=<key>&panel=&item=` | The same list with a panel of the web ACL open; no `panel` = the first |
 | `/waf/web-acls/create`                    | Create protection pack (web ACL)                                       |
+| `/waf/web-acls/<key>/dashboard`           | Dashboard; `?sampledRequests=open` opens it with the sampled requests  |
 | `/waf/ip-sets`                            | List of IP sets                                                        |
 | `/waf/ip-sets/create`                     | Create IP set                                                          |
 | `/waf/ip-sets/<key>`                      | One IP set                                                             |
@@ -118,6 +120,18 @@ One page. Left out on purpose: "Tell us about your app", the packs of recommende
 - **Customize protection pack (web ACL) - optional:** default action, CloudWatch metrics with their name (the name of the web ACL until it is edited), sampled requests.
 - Afterwards the list opens with the panel of the new web ACL.
 
+## Dashboard
+
+A page of its own. Breadcrumb "`<name>` / Dashboard".
+
+- **Header:** the name, "Edit protection pack (web ACL)", which opens the first panel. Below it a select with the web ACLs and the time range. The console has a date range picker with "Last 3 hours"; Playground has the range buttons of its other graphs, and shows times in UTC.
+- **Summary** Info: "Request counts for all traffic during the specified time range." Total, Allowed, Blocked, CAPTCHA, Challenged. "Monetized" is left out.
+- **Action totals:** "Action totals for the specified time range.", "View in CloudWatch"; the series ALLOW, BLOCK, CAPTCHA, CHALLENGE and TOTAL.
+- **All rules:** "Metrics for all rules protecting your application."; one series per rule and metric, such as "block-coffee - BlockedRequests".
+- **Sampled requests:** the panel at the bottom, closed at first. "Metric name" with "All metrics", "Search requests", refresh; Metric name, Source IP, URI, Rule inside rule group, Action, Time. The URI opens a dialog with the headers, labels and country of the request (convention).
+- When the CloudWatch metrics of the web ACL are off, the page says so and leads to the setting.
+- **Left out:** the recommended rules, "Protection pack (web ACL) activity", the filter bar, "Overlay last 3 hours", and "Overview" with the world map, attack types, client devices and bots.
+
 ## IP sets and regex pattern sets
 
 Both kinds have the same four pages. They are pages of their own, not panels.
@@ -149,5 +163,6 @@ Both kinds have the same four pages. They are pages of their own, not panels.
 - WAF takes a description only from 3 characters on, with letters, digits, spaces and `+ = : # @ / - , . _`. AWS has the same rule.
 - IP sets: an address needs its prefix length, `/0` is refused, and IPv6 addresses are stored in their long form. A changed set acts on the next requests.
 - A set or rule group that a rule uses can't be deleted (`WAFAssociatedItemException`).
+- The metrics are in `AWS/WAFV2` with the dimensions Region, Rule and WebACL, seconds after the request. Rule is `ALL` or a metric name, and the default action has the metric name of the web ACL. For a CloudFront web ACL the Region is `Global`. `GetSampledRequests` takes one metric name at a time and answers nothing for `ALL`, so the page asks for each rule.
 - The body size limit acts on a load balancer: text after the limit is not found.
 - A web ACL that protected a load balancer, user pool or Amplify app keeps the association after that resource was deleted. It can't be removed any more (`DisassociateWebACL` answers "not found"), and so the web ACL can't be deleted until the emulator starts again. The delete dialog says so. A deleted REST API takes its association with it.

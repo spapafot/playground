@@ -25,5 +25,11 @@ export const help: ServiceHelp = {
       Block refuses it, on request with your own response. CloudWatch metrics count the requests for
       the dashboard. Sampled requests keep some of them, so that you can see what the rules did.
     `,
+    Summary: `
+      How many requests came to the resources of the web ACL in the time range, and what AWS WAF did
+      with them in the end. A rule that only counts doesn't stop a request, so its requests are also
+      in one of the other numbers. The numbers come from CloudWatch and can be a minute late. The
+      sampled requests at the bottom of the page show single requests of the last 3 hours.
+    `,
   },
 };

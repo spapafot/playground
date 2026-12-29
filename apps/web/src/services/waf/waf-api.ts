@@ -1,5 +1,6 @@
 import { request } from '../../api/client';
 import { wafKeyText } from './waf-paths';
+import type { MetricTimeWindow } from '../../components/metric-time-range';
 import type {
   CreateIpSetInput,
   CreateRegexPatternSetInput,
@@ -23,8 +24,10 @@ import type {
   RuleGroupSettings,
   RuleHolderKind,
   RuleJson,
+  SampledRequest,
   Scope,
   SettingsEdit,
+  Traffic,
   WafKey,
   WafResource,
   WebAclDetail,
@@ -59,6 +62,22 @@ export const wafApi = {
     }),
   listResourceCandidates: async (scope: Scope): Promise<ResourceCandidate[]> =>
     (await request<{ resources: ResourceCandidate[] }>(`/waf/resources?scope=${scope}`)).resources,
+
+  getTraffic: async (key: WafKey, window: MetricTimeWindow): Promise<Traffic> => {
+    const query = new URLSearchParams({
+      startTime: String(window.startTime.getTime()),
+      endTime: String(window.endTime.getTime()),
+      period: String(window.period),
+    });
+    const path = pathOf('web-acls', key, `/metrics?${query}`);
+    return (await request<{ traffic: Traffic }>(path)).traffic;
+  },
+  listSampledRequests: async (key: WafKey): Promise<SampledRequest[]> =>
+    (
+      await request<{ sampledRequests: SampledRequest[] }>(
+        pathOf('web-acls', key, '/sampled-requests'),
+      )
+    ).sampledRequests,
 
   addRule: (kind: RuleHolderKind, key: WafKey, body: NewRule): Promise<void> =>
     request(pathOf(kind, key, '/rules'), { method: 'POST', body }),
