@@ -596,10 +596,14 @@ describe('Gateway pages', () => {
       expect(deleteButton).toBeEnabled();
     });
 
-    it('should keep Edit and Delete disabled while the gateway is being created', async () => {
+    it('should keep every change disabled while the gateway is being created', async () => {
       // Arrange
       mockApi({
-        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ status: 'CREATING' }) } },
+        [API.gateway(GATEWAY_ID)]: {
+          body: {
+            gateway: gateway({ status: 'CREATING', authorizerType: 'CUSTOM_JWT' }),
+          },
+        },
         [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
       });
 
@@ -608,6 +612,11 @@ describe('Gateway pages', () => {
 
       // Assert
       expect(await screen.findByText('Creating')).toBeVisible();
+      // A button with a reason stays reachable for the keyboard
+      expect(screen.getByRole('button', { name: 'Create consent portal' })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
       for (const name of [
         'Edit gateway details',
         'Edit inbound auth',

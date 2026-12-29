@@ -23,7 +23,7 @@ import { formatPolicyEngineMode } from '../../policy/policy-format';
 import { PolicyEngineLink } from '../../policy/PolicyEngineLink';
 import { StatusCell } from '../components/StatusCell';
 import { StatusReasons } from '../components/StatusReasons';
-import { isSettling } from '../tools-format';
+import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
@@ -99,6 +99,14 @@ function InboundAuth({ gateway, editButton }: SectionProps) {
   );
 }
 
+function portalDisabledReason(gateway: Gateway | undefined): string | undefined {
+  if (!gateway) return undefined;
+  if (gateway.authorizerType !== 'CUSTOM_JWT') {
+    return 'A consent portal needs a gateway with JSON Web Tokens (JWT) as inbound auth.';
+  }
+  return isSettling(gateway.status) ? NO_CHANGE_WHILE_SETTLING : undefined;
+}
+
 /** The settings of a gateway and its targets. The console has these on the tab "Configuration". */
 export function GatewayDetailsPage() {
   const { gatewayId = '' } = useParams();
@@ -160,12 +168,8 @@ export function GatewayDetailsPage() {
           actions={
             <SpaceBetween direction="horizontal" size="xs">
               <Button
-                disabled={gateway?.authorizerType !== 'CUSTOM_JWT'}
-                disabledReason={
-                  gateway
-                    ? 'A consent portal needs a gateway with JSON Web Tokens (JWT) as inbound auth.'
-                    : undefined
-                }
+                disabled={busy || gateway.authorizerType !== 'CUSTOM_JWT'}
+                disabledReason={portalDisabledReason(gateway)}
                 onClick={() => navigate(consentPortalPaths.createPortalFor(gatewayId))}
               >
                 Create consent portal
