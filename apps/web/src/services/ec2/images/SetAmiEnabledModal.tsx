@@ -26,7 +26,7 @@ const TEXTS = {
     effects: [
       "You can't launch new instances from a disabled AMI. Instances that are already running stay as they are.",
       'Accounts that the AMI is shared with lose their access. A public AMI becomes private.',
-      'The AMI and its snapshots stay, and you still pay for the snapshots. Choose Disabled images on the AMIs page to find the AMI and enable it again.',
+      'The AMI and its snapshots stay. Choose Disabled images on the AMIs page to find the AMI and enable it again.',
     ],
   },
 } as const;

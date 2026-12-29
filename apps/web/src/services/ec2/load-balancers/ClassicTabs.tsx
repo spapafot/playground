@@ -267,9 +267,9 @@ function DeleteClassicListenerModal({
 function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
   const [selectedPort, setSelectedPort] = useState<number | undefined>();
   const [isAdding, setIsAdding] = useState(false);
-  const [isChangingCertificate, setIsChangingCertificate] = useState(false);
+  // The dialogs keep their listener: a refreshed list can drop it, or show its new certificate
+  const [changingListener, setChangingListener] = useState<ClassicListener | undefined>();
   const [deletingListener, setDeletingListener] = useState<ClassicListener | undefined>();
-  // As loaded now: a changed certificate shows up in the next dialog
   const selected = loadBalancer.listeners.find((listener) => listener.port === selectedPort);
 
   return (
@@ -299,7 +299,7 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
                 <Button
                   disabled={!selected || !isSecureProtocol(selected.protocol)}
                   disabledReason="Select an HTTPS or SSL listener. The other ones have no certificate."
-                  onClick={() => setIsChangingCertificate(true)}
+                  onClick={() => setChangingListener(selected)}
                 >
                   Change certificate
                 </Button>
@@ -346,11 +346,11 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
       {isAdding && (
         <AddClassicListenerModal loadBalancer={loadBalancer} onDismiss={() => setIsAdding(false)} />
       )}
-      {isChangingCertificate && selected && (
+      {changingListener && (
         <ChangeClassicCertificateModal
           loadBalancer={loadBalancer}
-          listener={selected}
-          onDismiss={() => setIsChangingCertificate(false)}
+          listener={changingListener}
+          onDismiss={() => setChangingListener(undefined)}
         />
       )}
       {deletingListener && (

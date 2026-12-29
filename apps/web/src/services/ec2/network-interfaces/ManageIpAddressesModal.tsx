@@ -23,6 +23,7 @@ import {
   toIpAddressChange,
   validateNewIpv4,
   validateNewIpv6,
+  withoutGoneAddresses,
   type AddressFamilyDraft,
   type IpAddressDraft,
 } from './ip-address-drafts';
@@ -140,7 +141,7 @@ export function ManageIpAddressesModal({
 }: ManageIpAddressesModalProps) {
   const { notify } = useNotifications();
   const [selectedId, setSelectedId] = useState(networkInterfaces[0]?.networkInterfaceId ?? '');
-  const [draft, setDraft] = useState<IpAddressDraft>(EMPTY_IP_ADDRESS_DRAFT);
+  const [edited, setDraft] = useState<IpAddressDraft>(EMPTY_IP_ADDRESS_DRAFT);
   const change = useChangeIpAddresses(selectedId);
   const instances = useInstanceOptions();
   const instanceTypes = useInstanceTypes();
@@ -158,6 +159,12 @@ export function ManageIpAddressesModal({
     (type) => type.instanceType === instanceType,
   )?.details;
   const ipv4Addresses = ipv4AddressesOf(networkInterface);
+  // An address that was unassigned elsewhere has no row to undo, and would fail every save
+  const draft: IpAddressDraft = {
+    ...edited,
+    ipv4: withoutGoneAddresses(edited.ipv4, ipv4Addresses),
+    ipv6: withoutGoneAddresses(edited.ipv6, networkInterface.ipv6Addresses),
+  };
   const ipv4Errors = addedAddressErrors(draft.ipv4, ipv4Addresses, (address) =>
     validateNewIpv4(address, subnet?.cidrBlock ?? null),
   );
@@ -167,6 +174,8 @@ export function ManageIpAddressesModal({
     validateNewIpv6,
   );
   const hasErrors = [...ipv4Errors, ...ipv6Errors].some(Boolean);
+  // The interface is read again before a save ends, and holds the new addresses then
+  const shownErrors = (errors: ReadonlyArray<string | null>) => (change.isPending ? [] : errors);
 
   function save(): void {
     change.mutate(toIpAddressChange(draft), {
@@ -206,7 +215,7 @@ export function ManageIpAddressesModal({
           existing={ipv4Addresses}
           primaryAddress={networkInterface.privateIpAddress}
           draft={draft.ipv4}
-          errors={ipv4Errors}
+          errors={shownErrors(ipv4Errors)}
           limit={limits?.ipv4AddressesPerInterface ?? null}
           onChange={(ipv4) => setDraft({ ...draft, ipv4 })}
         />
@@ -214,7 +223,7 @@ export function ManageIpAddressesModal({
           family="IPv6"
           existing={networkInterface.ipv6Addresses}
           draft={draft.ipv6}
-          errors={ipv6Errors}
+          errors={shownErrors(ipv6Errors)}
           limit={limits?.ipv6AddressesPerInterface ?? null}
           unavailableText={
             subnet && !subnet.ipv6CidrBlock ? 'The subnet has no IPv6 CIDR block.' : undefined

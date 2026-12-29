@@ -391,6 +391,39 @@ describe('A change that the API refuses', () => {
     expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
   });
 
+  it('should keep the certificate dialog and its error when the listener is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const secure = { ...classicListener(443), protocol: 'HTTPS', certificateArn: CERTIFICATE_ARN };
+    let listeners = [classicListener(80), secure];
+    mockLoadBalancing({
+      [classic('old')]: () => ({
+        body: { loadBalancer: createClassicLoadBalancer({ listeners, instanceIds: [] }) },
+      }),
+      [`PUT ${classic('old', '/listeners/443/certificate')}`]: {
+        status: 404,
+        body: errorBody('ListenerNotFound', MESSAGE),
+      },
+    });
+    renderApp(PAGES.classic);
+    await press(user, 'radio', 'Select HTTPS:443')();
+    await press(user, 'button', 'Change certificate')();
+    const dialog = within(screen.getByRole('dialog', { name: 'Change certificate' }));
+    await chooseCertificate(user, dialog);
+    listeners = [classicListener(80)];
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: another listener does not open the dialog by itself later
+    await waitFor(() =>
+      expect(screen.queryByRole('radio', { name: 'Select HTTPS:443' })).not.toBeInTheDocument(),
+    );
+    expect(await dialog.findByText(MESSAGE)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('should close the typed confirmation of a load balancer and report the error', async () => {
     // Arrange
     const user = userEvent.setup();

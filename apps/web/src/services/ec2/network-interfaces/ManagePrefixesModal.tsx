@@ -33,11 +33,13 @@ export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefi
   const id = networkInterface.networkInterfaceId;
   const subnets = useSubnets(networkInterface.vpcId ?? undefined);
   const change = useChangeIpv6Prefixes(id);
-  const [unassigned, setUnassigned] = useState<string[]>([]);
+  const [marked, setMarked] = useState<string[]>([]);
   const [draft, setDraft] = useState(EMPTY_PREFIX_DRAFT);
   const subnet = subnets.data?.find((item) => item.subnetId === networkInterface.subnetId);
   const errors = prefixErrors('IPv6', draft);
   const { ipv4Prefixes, ipv6Prefixes } = networkInterface;
+  // A prefix that was unassigned elsewhere has no row to undo, and would fail every save
+  const unassigned = marked.filter((prefix) => ipv6Prefixes.includes(prefix));
   const assignment = toPrefixAssignment(draft);
   const hasChanges = unassigned.length > 0 || assignment !== undefined;
 
@@ -82,7 +84,7 @@ export function ManagePrefixesModal({ networkInterface, onDismiss }: ManagePrefi
                 key={prefix}
                 item={prefix}
                 isUnassigned={unassigned.includes(prefix)}
-                onToggle={() => setUnassigned(toggled(unassigned, prefix))}
+                onToggle={() => setMarked(toggled(unassigned, prefix))}
               />
             ))}
           </SpaceBetween>

@@ -25,7 +25,10 @@ export function useInstanceTypes(): UseQueryResult<InstanceTypeList, ApiError> {
   return useQuery<InstanceTypeList, ApiError>(INSTANCE_TYPES_QUERY);
 }
 
-/** The types of the catalog with these attributes: the search itself answers only names. */
+/**
+ * The current types of the catalog with these attributes. The search itself answers only names,
+ * and some of the previous generation with them.
+ */
 export function useFindInstanceTypes(): UseMutationResult<
   InstanceTypeSummary[],
   ApiError,
@@ -39,7 +42,7 @@ export function useFindInstanceTypes(): UseMutationResult<
         queryClient.ensureQueryData<InstanceTypeList, ApiError>(INSTANCE_TYPES_QUERY),
       ]);
       const found = new Set(names);
-      return instanceTypes.filter((type) => found.has(type.instanceType));
+      return instanceTypes.filter((type) => type.currentGeneration && found.has(type.instanceType));
     },
   });
 }

@@ -14,12 +14,16 @@ function rangeSchema(limit: z.ZodNumber) {
     });
 }
 
+/** The emulator reads vCPUs and memory in MiB as 32-bit numbers. */
+const MAX_VCPUS = 2_147_483_647;
+const MAX_MEMORY_GIB = 2_097_151;
+
 const amount = z.number().min(0);
 const searchSchema = z.object({
   architecture: z.enum(['i386', 'x86_64', 'arm64', 'x86_64_mac', 'arm64_mac']).optional(),
   cpuManufacturer: z.enum(['amazon-web-services', 'amd', 'apple', 'intel']).optional(),
-  vcpus: rangeSchema(z.number().int().min(0)).optional(),
-  memoryGiB: rangeSchema(amount).optional(),
+  vcpus: rangeSchema(z.number().int().min(0).max(MAX_VCPUS)).optional(),
+  memoryGiB: rangeSchema(amount.max(MAX_MEMORY_GIB)).optional(),
   storageGb: rangeSchema(amount).optional(),
   networkGbps: rangeSchema(amount).optional(),
 });

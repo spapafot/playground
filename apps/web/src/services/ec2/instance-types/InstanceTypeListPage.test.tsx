@@ -161,6 +161,7 @@ describe('InstanceTypeListPage', () => {
       createInstanceType('c5.large', { vcpus: 2, memoryGiB: 4, networkPerformance: '25 Gigabit' }),
       createInstanceType('m5.large', { vcpus: 2, memoryGiB: 8, networkPerformance: '100 Gigabit' }),
       createInstanceType('t3.micro', { vcpus: 2, memoryGiB: 1 }),
+      createInstanceType('r6i.large', { currentGeneration: false }),
     ];
 
     async function openFinder(user: UserEvent, found: string[]) {
@@ -220,6 +221,32 @@ describe('InstanceTypeListPage', () => {
       expect(
         await screen.findByRole('heading', { level: 1, name: /Launch an instance/ }),
       ).toBeInTheDocument();
+    });
+
+    it('should leave out the previous generation, which the search answers too', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { dialog } = await openFinder(user, ['c5.large', 'r6i.large']);
+
+      // Act
+      await user.click(dialog().getByRole('button', { name: 'Get instance type advice' }));
+
+      // Assert
+      await dialog().findByRole('table', { name: 'Matching instance types' });
+      expect(dialog().getByText('(1)')).toBeInTheDocument();
+      expect(dialog().queryByText('r6i.large')).not.toBeInTheDocument();
+    });
+
+    it('should keep the keyboard in the dialog when a parameter comes or goes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { dialog, addParameter } = await openFinder(user, []);
+
+      // Act and assert
+      await addParameter('Memory (GiB)');
+      expect(dialog().getByRole('spinbutton', { name: 'Memory (GiB) minimum' })).toHaveFocus();
+      await user.click(dialog().getByRole('button', { name: 'Remove Memory (GiB)' }));
+      expect(dialog().getByRole('button', { name: /^Add parameters/ })).toHaveFocus();
     });
 
     it('should say what to change when no type matches, and keep the fields', async () => {

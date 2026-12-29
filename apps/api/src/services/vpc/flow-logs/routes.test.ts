@@ -334,6 +334,7 @@ describe('POST /api/vpc/flow-logs', () => {
     ['another aggregation interval', { maxAggregationInterval: 90 }],
     ['no role', { destination: logsDestination({}) }],
     ['a bucket name', { destination: { ...S3_DESTINATION, bucketArn: 'flow-logs' } }],
+    ['a misspelled setting', { destination: { ...S3_DESTINATION, fileFormats: 'parquet' } }],
   ])('should refuse %s', async (_case, overrides) => {
     const { status } = await call('/', 'POST', createInput(overrides));
 

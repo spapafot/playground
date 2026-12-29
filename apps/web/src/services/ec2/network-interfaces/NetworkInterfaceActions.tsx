@@ -48,6 +48,8 @@ const PRIMARY_DEVICE_INDEX = 0;
 const NOT_ATTACHED_REASON = 'The network interface is not attached.';
 const MANAGED_REASON =
   'An AWS service manages this network interface, such as a NAT gateway or an endpoint. You can only change its tags and flow logs.';
+/** Their rows are what the interface holds now, so a save after a refused one can go through. */
+const LIVE_ACTIONS = new Set<ActionId>(['ip-addresses', 'prefixes']);
 const MANAGED_INTERFACE_ACTIONS = new Set<string | undefined>([CREATE_FLOW_LOG_ID, 'tags']);
 
 /** The dialog keeps its interfaces, as the list drops deleted ones before the dialog is done. */
@@ -86,6 +88,16 @@ function disableForManagedInterface(items: ButtonDropdownProps.Items): ButtonDro
     if (MANAGED_INTERFACE_ACTIONS.has(item.id)) return item;
     return { ...item, disabled: true, disabledReason: MANAGED_REASON };
   });
+}
+
+function currentOf(
+  opened: NetworkInterfaceSummary,
+  selected: readonly NetworkInterfaceSummary[],
+): NetworkInterfaceSummary {
+  return (
+    selected.find(({ networkInterfaceId }) => networkInterfaceId === opened.networkInterfaceId) ??
+    opened
+  );
 }
 
 interface NetworkInterfaceActionModalProps extends OpenAction {
@@ -265,7 +277,16 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
         Actions
       </ButtonDropdown>
       {openAction && (
-        <NetworkInterfaceActionModal {...openAction} onDismiss={close} onDeleted={onDeleted} />
+        <NetworkInterfaceActionModal
+          id={openAction.id}
+          networkInterfaces={
+            LIVE_ACTIONS.has(openAction.id)
+              ? openAction.networkInterfaces.map((opened) => currentOf(opened, selected))
+              : openAction.networkInterfaces
+          }
+          onDismiss={close}
+          onDeleted={onDeleted}
+        />
       )}
     </>
   );

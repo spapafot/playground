@@ -7,14 +7,16 @@ interface FinderParameterInfo {
   /** As the console words it, with the unit. */
   label: string;
   isWhole?: boolean;
+  /** The highest number that the emulator can read. */
+  highest?: number;
   /** What the numbers are compared with, where that is not plain. */
   hint?: string;
 }
 
 /** The "Advanced parameters" of the console, in its order. */
 export const FINDER_PARAMETERS: readonly FinderParameterInfo[] = [
-  { id: 'vcpus', label: 'Number of vCPUs', isWhole: true },
-  { id: 'memoryGiB', label: 'Memory (GiB)' },
+  { id: 'vcpus', label: 'Number of vCPUs', isWhole: true, highest: 2_147_483_647 },
+  { id: 'memoryGiB', label: 'Memory (GiB)', highest: 2_097_151 },
   {
     id: 'storageGb',
     label: 'Instance storage (GB)',
@@ -58,12 +60,15 @@ function toLimit(text: string): number | undefined {
 }
 
 export function parameterError({ id, min, max }: FinderParameterDraft): string | undefined {
-  const { isWhole = false } = parameterInfo(id);
+  const { isWhole = false, highest = Number.POSITIVE_INFINITY } = parameterInfo(id);
   const limits = [toLimit(min), toLimit(max)];
   const isValid = (limit: number | undefined) =>
     limit === undefined || (isWhole ? Number.isSafeInteger(limit) : Number.isFinite(limit));
   if (!limits.every((limit) => isValid(limit) && (limit ?? 0) >= 0)) {
     return isWhole ? 'Enter whole numbers, 0 or more.' : 'Enter numbers, 0 or more.';
+  }
+  if (limits.some((limit) => (limit ?? 0) > highest)) {
+    return `Enter ${highest.toLocaleString('en-US')} or less.`;
   }
   const [from = 0, to = Number.POSITIVE_INFINITY] = limits;
   return from > to ? 'The minimum is above the maximum.' : undefined;

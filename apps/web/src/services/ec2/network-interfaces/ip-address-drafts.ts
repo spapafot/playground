@@ -60,6 +60,17 @@ export function addedAddressErrors(
   });
 }
 
+/** The draft without the addresses that the interface lost since they were marked. */
+export function withoutGoneAddresses(
+  family: AddressFamilyDraft,
+  existing: readonly string[],
+): AddressFamilyDraft {
+  return {
+    ...family,
+    unassigned: family.unassigned.filter((address) => existing.includes(address)),
+  };
+}
+
 /** How many addresses of the family the interface holds after the change. */
 export function addressCountAfter(family: AddressFamilyDraft, existingCount: number): number {
   return existingCount - family.unassigned.length + family.added.length;

@@ -14,6 +14,13 @@ describe('parameterError', () => {
     expect(parameterError({ id: 'networkGbps', min: '-1', max: '' })).toMatch(/0 or more/);
     expect(parameterError({ id: 'memoryGiB', min: '8', max: '4' })).toMatch(/above the maximum/);
   });
+
+  it('should refuse a number that the emulator cannot read', () => {
+    expect(parameterError({ id: 'vcpus', min: '99999999999', max: '' })).toBe(
+      'Enter 2,147,483,647 or less.',
+    );
+    expect(parameterError({ id: 'memoryGiB', min: '', max: '9000000' })).toMatch(/2,097,151/);
+  });
 });
 
 describe('toInstanceTypeSearch', () => {

@@ -180,13 +180,29 @@ export function validateReservation(
   return undefined;
 }
 
-/** The CPU counts "Specify CPU options" starts from: what the type runs with by default. */
+/** The CPU counts that the type runs with by default. */
 export function defaultCpuCounts(instanceType: InstanceTypeSummary): CpuCountDraft {
   const { validCores, validThreadsPerCore } = instanceType.launchSupport;
   return {
     coreCount: instanceType.details.cores ?? validCores.at(-1) ?? 1,
     threadsPerCore: instanceType.details.threadsPerCore ?? validThreadsPerCore.at(-1) ?? 1,
   };
+}
+
+/**
+ * False for the types whose default the emulator refuses: it reports more cores for them than it
+ * accepts. A type without a choice takes its default.
+ */
+export function acceptsDefaultCpuCounts(instanceType: InstanceTypeSummary): boolean {
+  const { validCores } = instanceType.launchSupport;
+  return validCores.length === 0 || validCores.includes(defaultCpuCounts(instanceType).coreCount);
+}
+
+/** What "Specify CPU options" starts from: the default, or the most cores that are accepted. */
+export function initialCpuCounts(instanceType: InstanceTypeSummary): CpuCountDraft {
+  const counts = defaultCpuCounts(instanceType);
+  if (acceptsDefaultCpuCounts(instanceType)) return counts;
+  return { ...counts, coreCount: Math.max(...instanceType.launchSupport.validCores) };
 }
 
 /** What of the draft stays when the instance type changes: only what the new type supports. */

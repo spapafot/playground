@@ -35,9 +35,9 @@ const HTTP_BAD_REQUEST = 400;
 /** The states in which an instance can take an interface or an Elastic IP address. */
 const LIVE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
 const STANDARD_INTERFACE_TYPE = 'interface';
+/** One interface holds this many IPv6 addresses, and as many prefixes, whatever its type. */
+const MAX_IPV6_ITEMS = 50;
 /** An interface has as many private addresses as its instance type allows. */
-/** One network interface holds at most this many IPv6 addresses, whatever its instance type. */
-const MAX_IPV6_ADDRESSES = 50;
 const ADDRESS_LIMIT_ERROR = 'PrivateIpAddressLimitExceeded';
 
 export type CreatableInterfaceType = 'interface' | 'efa' | 'efa-only';
@@ -739,8 +739,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       const removesIpv6 = change.unassignIpv6.length > 0;
       const newIpv6Count = change.assignIpv6.length + change.assignIpv6Count;
       // Removed last, unless the new addresses only fit in the place of the old ones
-      const removesIpv6First =
-        removesIpv6 && ipv6Addresses.length + newIpv6Count > MAX_IPV6_ADDRESSES;
+      const removesIpv6First = removesIpv6 && ipv6Addresses.length + newIpv6Count > MAX_IPV6_ITEMS;
       if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
       if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
       if (removesIpv6First) await removeIpv6();
@@ -751,18 +750,33 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     });
   }
 
-  /** IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. */
+  /**
+   * IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. The
+   * old prefixes go last, unless the new ones only fit in their place.
+   */
   async function changeIpv6Prefixes(
     networkInterfaceId: string,
     { unassign, assign }: Ipv6PrefixChange,
   ): Promise<void> {
     const client = getClient();
-    if (unassign.length > 0) {
+    const isRemoving = unassign.length > 0;
+    let heldCount = 0;
+    if (isRemoving) {
       const { ipv6Prefixes } = await getNetworkInterface(networkInterfaceId);
       if (unassign.some((prefix) => !ipv6Prefixes.includes(prefix))) {
         throw changedSinceOpenedError(`The IPv6 prefixes of ${networkInterfaceId}`);
       }
+      heldCount = ipv6Prefixes.length;
     }
+    const add = (source: NonNullable<Ipv6PrefixChange['assign']>) =>
+      client.send(
+        new AssignIpv6AddressesCommand({
+          NetworkInterfaceId: networkInterfaceId,
+          ...('count' in source
+            ? { Ipv6PrefixCount: source.count }
+            : { Ipv6Prefixes: source.prefixes }),
+        }),
+      );
     const remove = (prefixes: string[]) =>
       client.send(
         new UnassignIpv6AddressesCommand({
@@ -772,21 +786,24 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       );
     const leftoverText = `Check the IPv6 prefixes of ${networkInterfaceId} before you save again.`;
     await withReportedRollback(leftoverText, async (onFailure) => {
-      if (assign) {
-        const { AssignedIpv6Prefixes: assigned = [] } = await client.send(
-          new AssignIpv6AddressesCommand({
-            NetworkInterfaceId: networkInterfaceId,
-            ...('count' in assign
-              ? { Ipv6PrefixCount: assign.count }
-              : { Ipv6Prefixes: assign.prefixes }),
-          }),
+      const removeOld = async () => {
+        await remove(unassign);
+        onFailure(
+          () => add({ prefixes: unassign }),
+          `${unassign.join(', ')} is no longer on ${networkInterfaceId}.`,
         );
+      };
+      const newCount = assign && 'count' in assign ? assign.count : (assign?.prefixes.length ?? 0);
+      const removesFirst = isRemoving && heldCount + newCount > MAX_IPV6_ITEMS;
+      if (removesFirst) await removeOld();
+      if (assign) {
+        const { AssignedIpv6Prefixes: assigned = [] } = await add(assign);
         onFailure(
           () => remove(assigned),
           `${assigned.join(', ')} stayed on ${networkInterfaceId}.`,
         );
       }
-      if (unassign.length > 0) await remove(unassign);
+      if (isRemoving && !removesFirst) await removeOld();
     });
   }
 

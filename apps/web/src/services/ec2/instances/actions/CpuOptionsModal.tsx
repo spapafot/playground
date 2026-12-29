@@ -6,7 +6,11 @@ import { useState } from 'react';
 
 import { formatValue } from '../../ec2-format';
 import { CpuOptionsFields } from '../../launch/CpuOptionsFields';
-import { defaultCpuCounts, type CpuCountDraft } from '../../launch/launch-advanced';
+import {
+  acceptsDefaultCpuCounts,
+  defaultCpuCounts,
+  type CpuCountDraft,
+} from '../../launch/launch-advanced';
 import { formatCpuCounts } from '../../launch-templates/launch-template-format';
 import type { InstanceTypeSummary } from '../../shared/ec2-shared-types';
 import { useInstanceTypes } from '../../shared/instance-types-queries';
@@ -49,6 +53,8 @@ function CpuOptionsForm({
   const defaults = instanceType && defaultCpuCounts(instanceType);
   const counts = edited === undefined ? (areSameCounts(loaded, defaults) ? null : loaded) : edited;
   const next = counts ?? defaults;
+  const isDefaultRefused =
+    instanceType && !acceptsDefaultCpuCounts(instanceType) && !areSameCounts(loaded, defaults);
   const save = useSaveSetting(
     (value: InstanceCpuCounts) => instancesApi.setCpuOptions(instance.instanceId, value),
     {
@@ -89,6 +95,11 @@ function CpuOptionsForm({
           counts={counts}
           onChange={setEdited}
           unsupportedText="The instance type has no other CPU options."
+          noDefaultText={
+            isDefaultRefused
+              ? 'The emulator refuses the default of this instance type once it was changed.'
+              : undefined
+          }
         />
       )}
     </InstanceSettingModal>

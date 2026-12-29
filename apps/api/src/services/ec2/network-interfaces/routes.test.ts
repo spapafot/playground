@@ -916,6 +916,35 @@ describe('EC2 network interfaces routes', () => {
       ]);
     });
 
+    it('should make room first when the interface holds all the prefixes it can', async () => {
+      // Arrange
+      const held = Array.from({ length: 50 }, (_item, index) => `2001:db8:0:0:${index + 1}::/80`);
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [
+          {
+            NetworkInterfaceId: NETWORK_INTERFACE_ID,
+            Ipv6Prefixes: held.map((prefix) => ({ Ipv6Prefix: prefix })),
+          },
+        ],
+      });
+      ec2Mock.on(AssignIpv6AddressesCommand).rejectsOnce(new Error('refused')).resolves({});
+
+      // Act
+      await callRoutes(routes, path, 'PUT', { unassign: [PREFIX], assign: { count: 1 } });
+
+      // Assert: the refused new prefix gives the old one back
+      expect(
+        ec2Mock
+          .calls()
+          .slice(1)
+          .map((call) => call.args[0].input),
+      ).toEqual([
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Prefixes: [PREFIX] },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6PrefixCount: 1 },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Prefixes: [PREFIX] },
+      ]);
+    });
+
     it('should take the new prefixes back when an old one cannot be unassigned', async () => {
       // Arrange
       ec2Mock.on(UnassignIpv6AddressesCommand).rejectsOnce(new Error('refused')).resolves({});

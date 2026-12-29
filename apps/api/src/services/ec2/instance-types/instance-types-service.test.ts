@@ -328,6 +328,18 @@ describe('POST /search', () => {
     expect(searches()[0]?.InstanceRequirements?.TotalLocalStorageGB).toBeUndefined();
   });
 
+  it.each([{ vcpus: { min: 2_147_483_648 } }, { memoryGiB: { max: 2_097_152 } }])(
+    'should refuse the number of %j, which the emulator cannot read',
+    async (search) => {
+      // Act
+      const response = await callRoutes(routes, '/search', 'POST', search);
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(searches()).toHaveLength(0);
+    },
+  );
+
   it('should refuse a minimum above the maximum', async () => {
     // Act
     const response = await callRoutes(routes, '/search', 'POST', { vcpus: { min: 8, max: 2 } });

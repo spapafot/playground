@@ -187,7 +187,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Modal `Disable AMI`: "Are you sure that you want to disable the following AMI?" with `<ami id> (<name>)` and what it means:
   - "You can't launch new instances from a disabled AMI. Instances that are already running stay as they are."
   - "Accounts that the AMI is shared with lose their access. A public AMI becomes private."
-  - "The AMI and its snapshots stay, and you still pay for the snapshots. Choose Disabled images on the AMIs page to find the AMI and enable it again."
+  - "The AMI and its snapshots stay. Choose Disabled images on the AMIs page to find the AMI and enable it again."
 - Modal `Enable AMI`: "Are you sure that you want to enable the following AMI?" with "You can launch new instances from the AMI again." and "The AMI stays private. Accounts that could use it before it was disabled do not get their access back: share it with them again."
 - Buttons `Cancel` and the name of the dialog. Flashes `Successfully disabled AMI <id>.` and `Successfully enabled AMI <id>.` The dialog stays open with the error.
 - The launch and template forms never start with a disabled AMI: see `ec2-launch.md`.

@@ -756,6 +756,43 @@ describe('Network interfaces', () => {
       ]);
     });
 
+    it('should show the prefixes as they are now after a refused save', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const [gone, kept] = ['2001:db8:0:0:1::/80', '2001:db8:0:0:2::/80'] as const;
+      let ipv6Prefixes: string[] = [gone, kept];
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: () => ({
+          body: { networkInterface: networkInterface({ ipv6Prefixes }) },
+        }),
+        [`PUT ${API}/${ENI_ID}/ipv6-prefixes`]: {
+          status: 409,
+          body: errorBody('ChangedSinceOpened', 'The IPv6 prefixes changed.'),
+        },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Manage prefixes');
+      const dialog = within(await screen.findByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: `Unassign ${gone}` }));
+      await user.click(dialog.getByRole('button', { name: `Unassign ${kept}` }));
+      ipv6Prefixes = [kept];
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await dialog.findByText('The IPv6 prefixes changed.');
+      expect(dialog.queryByText(new RegExp(gone))).not.toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'PUT', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
+          { unassign: [gone, kept] },
+          { unassign: [kept] },
+        ]),
+      );
+    });
+
     it('should change the description with one PATCH', async () => {
       // Arrange
       const user = userEvent.setup();

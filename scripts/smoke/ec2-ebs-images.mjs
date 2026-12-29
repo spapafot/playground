@@ -527,7 +527,6 @@ async function setImageEnabled(page, imageId, action, done) {
 async function disableAndEnableImage(page, imageId) {
   log(`Disable ${imageId}, find it under Disabled images and enable it again`);
   await setImageEnabled(page, imageId, 'Disable AMI', 'disabled');
-  await page.getByRole('button', { name: 'Launch instance from AMI', disabled: true }).waitFor();
   await openPage(
     page,
     `${BASE_URL}/ec2/instances/launch?imageId=${imageId}`,
@@ -542,6 +541,7 @@ async function disableAndEnableImage(page, imageId) {
   const row = page.getByRole('row').filter({ hasText: imageId });
   await row.getByText('Disabled', { exact: true }).waitFor();
   await row.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Launch instance from AMI', disabled: true }).waitFor();
   await screenshot(page, 'amis-disabled');
   await setImageEnabled(page, imageId, 'Enable AMI', 'enabled');
   await row.waitFor({ state: 'detached' });

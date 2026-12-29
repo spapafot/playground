@@ -8,10 +8,10 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Modal from '@cloudscape-design/components/modal';
 import Pagination from '@cloudscape-design/components/pagination';
-import Select from '@cloudscape-design/components/select';
+import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
@@ -92,11 +92,14 @@ const ARCHITECTURE_COLUMN: TableProps.ColumnDefinition<InstanceTypeSummary> = {
 
 function ParameterField({
   parameter,
+  isNew,
   showErrors,
   onChange,
   onRemove,
 }: {
   parameter: FinderParameterDraft;
+  /** The user just added it: the keyboard goes on in its first field. */
+  isNew: boolean;
   showErrors: boolean;
   onChange: (parameter: FinderParameterDraft) => void;
   onRemove: () => void;
@@ -111,6 +114,7 @@ function ParameterField({
       placeholder={sideLabel}
       ariaLabel={`${label} ${sideLabel.toLowerCase()}`}
       invalid={Boolean(error)}
+      autoFocus={isNew && side === 'min'}
       value={parameter[side]}
       onChange={({ detail }) => onChange({ ...parameter, [side]: detail.value })}
     />
@@ -136,6 +140,8 @@ function FinderFields({
   onChange: (draft: FinderDraft) => void;
 }) {
   const [toAdd, setToAdd] = useState<FinderParameterId | null>(null);
+  const [lastAdded, setLastAdded] = useState<FinderParameterId | null>(null);
+  const parameterSelect = useRef<SelectProps.Ref>(null);
   const { cpuManufacturer, parameters } = draft;
   const manufacturers = [NO_PREFERENCE, ...CPU_MANUFACTURERS];
   const open = FINDER_PARAMETERS.filter(({ id }) => !parameters.some((added) => added.id === id));
@@ -164,6 +170,7 @@ function FinderFields({
             <ParameterField
               key={parameter.id}
               parameter={parameter}
+              isNew={parameter.id === lastAdded}
               showErrors={showErrors}
               onChange={(changed) =>
                 onChange({
@@ -173,12 +180,14 @@ function FinderFields({
                   ),
                 })
               }
-              onRemove={() =>
+              onRemove={() => {
                 onChange({
                   ...draft,
                   parameters: parameters.filter((entry) => entry.id !== parameter.id),
-                })
-              }
+                });
+                // Its button is gone with it
+                parameterSelect.current?.focus();
+              }}
             />
           ))}
           <FormField
@@ -188,6 +197,7 @@ function FinderFields({
           >
             <Grid gridDefinition={ADD_PARAMETER_GRID}>
               <Select
+                ref={parameterSelect}
                 controlId="finder-parameter"
                 placeholder="Select a parameter"
                 empty="All parameters are added"
@@ -205,6 +215,7 @@ function FinderFields({
                     ...draft,
                     parameters: [...parameters, { id: toAdd, min: '', max: '' }],
                   });
+                  setLastAdded(toAdd);
                   setToAdd(null);
                 }}
               >

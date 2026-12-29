@@ -645,6 +645,53 @@ describe('Instance setting modals', () => {
         { coreCount: 4, threadsPerCore: 2 },
       ]);
     });
+
+    it('should start from the counts that were set elsewhere since the page was opened', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let cpuOptions = { coreCount: 4, threadsPerCore: 2 };
+      renderInstance(
+        {},
+        {
+          [instancesApiUrls.detail(INSTANCE_ID)]: () => ({
+            body: {
+              instance: createInstanceDetail({ state: 'stopped', statusChecks: null, cpuOptions }),
+            },
+          }),
+          [instancesApiUrls.instanceTypes]: { body: instanceTypesBody([largeType]) },
+        },
+      );
+      await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+      cpuOptions = { coreCount: 2, threadsPerCore: 2 };
+
+      // Act
+      const dialog = await openAction(user, 'Change CPU options');
+
+      // Assert
+      expect(await dialog.findByRole('radio', { name: 'Specify CPU options' })).toBeChecked();
+      await user.click(dialog.getByRole('radio', { name: 'Use default CPU options' }));
+      expect(dialog.getByRole('button', { name: 'Change' })).toBeEnabled();
+    });
+
+    it('should not offer a default that the emulator refuses', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const refusingType = {
+        ...largeType,
+        details: { ...largeType.details, cores: 8, threadsPerCore: 1 },
+      };
+      renderInstance(
+        { state: 'stopped', statusChecks: null, cpuOptions: { coreCount: 2, threadsPerCore: 1 } },
+        { [instancesApiUrls.instanceTypes]: { body: instanceTypesBody([refusingType]) } },
+      );
+
+      // Act
+      const dialog = await openAction(user, 'Change CPU options');
+
+      // Assert
+      expect(await dialog.findByRole('radio', { name: 'Use default CPU options' })).toBeDisabled();
+      expect(dialog.getByText(/^The emulator refuses the default/)).toBeInTheDocument();
+    });
   });
 
   describe('Associate Elastic IP address', () => {
@@ -788,6 +835,33 @@ describe('Instance setting modals', () => {
           allowReassignment: false,
         },
       ]);
+    });
+
+    it('should forget an address that was unassigned elsewhere after a refused save', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let ipv6Addresses = ['2001:db8::4'];
+      renderInstance(
+        {},
+        {
+          [ENI_API]: () => ({ body: { networkInterfaces: [networkInterface({ ipv6Addresses })] } }),
+          [`PUT ${ENI_API}/${ENI_ID}/ip-addresses`]: {
+            status: 409,
+            body: errorBody('ChangedSinceOpened', 'The IP addresses changed.'),
+          },
+        },
+      );
+      const dialog = await openAction(user, 'Manage IP addresses');
+      await user.click(await dialog.findByRole('button', { name: 'Unassign 2001:db8::4' }));
+      ipv6Addresses = [];
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert: nothing is left to save, so the address is not sent again
+      expect(await dialog.findByText('The IP addresses changed.')).toBeInTheDocument();
+      expect(dialog.queryByText(/2001:db8::4/)).not.toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
     it('should let EC2 choose an address of the chosen interface', async () => {
