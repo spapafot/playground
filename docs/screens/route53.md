@@ -177,7 +177,7 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 ## Test record
 
 - "Record to test": Hosted zone, Record name - optional (with the names of the hosted zone as suggestions), Record type.
-- "Settings to simulate DNS queries - optional": Resolver IP address, and under "Additional configuration" EDNS0 client subnet IP and Subnet mask - optional. The console calls the settings useful for latency records and says that a resolver in US East (N. Virginia) stands in for a missing address. Neither is true in the emulator, so the page names IP-based records and the default record instead.
+- "Settings to simulate DNS queries - optional": Resolver IP address, and under "Additional configuration" EDNS0 client subnet IP and Subnet mask - optional. The console calls the settings useful for latency records and says that a resolver in US East (N. Virginia) stands in for a missing address. Neither is true in the emulator, so the page names IP-based records and the default record instead, and says that the emulator doesn't choose by the latency, distance or Availability Zone of the client.
 - "Cancel", "Get response". Then "Response returned by Route 53" with the question, DNS response code ("No Error"), Protocol and the values, one on each line.
 - A private hosted zone can't be tested. The button on its page is disabled, and the page says why.
 

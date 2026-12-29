@@ -45,6 +45,21 @@ describe('TestRecordPage', () => {
     expect(screen.getByText(/203\.0\.113\.1\s203\.0\.113\.2/)).toBeInTheDocument();
   });
 
+  it('should say what the emulator does not choose the answer by', async () => {
+    // Arrange
+    mockApi(zoneRoutes(STATE));
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(
+      await screen.findByText(
+        /doesn't choose by the latency, distance or Availability Zone of the client/,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should check the addresses before it asks', async () => {
     // Arrange
     const user = userEvent.setup();

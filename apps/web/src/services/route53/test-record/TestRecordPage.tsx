@@ -169,7 +169,7 @@ function QuerySettings({ values, errors, onChange }: FieldProps) {
       header={
         <Header
           variant="h2"
-          description="Simulate the response that Route 53 returns to a specific IP address. This is useful for testing geolocation and IP-based records."
+          description="Simulate the response that Route 53 returns to a specific IP address. This is useful for testing geolocation and IP-based records. The emulator doesn't choose by the latency, distance or Availability Zone of the client."
         >
           Settings to simulate DNS queries - <i>optional</i>
         </Header>
