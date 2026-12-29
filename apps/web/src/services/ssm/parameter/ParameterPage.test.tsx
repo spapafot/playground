@@ -15,7 +15,7 @@ import {
 
 const NAME = '/app/prod/api.key';
 const PLAIN_SECRET = 'plain-secret';
-const VALUE_URL = parameterUrl(NAME, '/value');
+const VALUE_URL = parameterUrl(NAME, '/value?version=1');
 
 function valueOf(label: string): string | null | undefined {
   return screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
@@ -132,7 +132,9 @@ describe('ParameterPage', () => {
     const fetchMock = mockApi({
       [parameterUrl(NAME)]: { body: { parameter: createParameter(NAME) } },
       [PARAMETERS_URL]: { body: { parameters: [] } },
-      [DELETE_URL]: { body: { deletion: { deletedNames: [NAME], missingNames: [] } } },
+      [DELETE_URL]: {
+        body: { deletion: { deletedNames: [NAME], missingNames: [], failure: null } },
+      },
     });
     renderApp(ssmPaths.parameter(NAME));
     await screen.findByText('Parameter details');
@@ -184,6 +186,53 @@ describe('ParameterPage', () => {
         { labels: ['new', 'prod'], loaded: ['new'] },
       ]);
       expect(document.title).toContain(`History: ${NAME}`);
+    });
+
+    it('should say that a label moves when it was attached elsewhere meanwhile', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let versions = [createVersion(2), createVersion(1)];
+      mockApi({
+        [parameterUrl(NAME)]: { body: { parameter: createParameter(NAME, { version: 2 }) } },
+        [parameterUrl(NAME, '/history')]: () => ({ body: { versions } }),
+      });
+      renderApp(ssmPaths.parameter(NAME, 'history'));
+      await user.click(await screen.findByRole('radio', { name: 'Version 1' }));
+      versions = [createVersion(2, ['prod']), createVersion(1)];
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Manage labels' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Manage labels of version 1' }));
+      await user.type(dialog.getByPlaceholderText('Enter a label'), 'prod');
+
+      // Assert
+      expect(await dialog.findByText('Moves from version 2.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Remove prod' })).toBeInTheDocument();
+    });
+
+    it('should show that the parameter is gone when its history is', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isGone = false;
+      const gone = {
+        status: 404,
+        body: errorBody('ParameterNotFound', `The parameter ${NAME} does not exist.`),
+      };
+      mockApi({
+        [parameterUrl(NAME)]: () =>
+          isGone ? gone : { body: { parameter: createParameter(NAME) } },
+        [parameterUrl(NAME, '/history')]: () => gone,
+      });
+      renderApp(ssmPaths.parameter(NAME));
+      const historyTab = await screen.findByRole('tab', { name: 'History' });
+      isGone = true;
+
+      // Act
+      await user.click(historyTab);
+
+      // Assert
+      expect(await screen.findByText('Parameter not found')).toBeInTheDocument();
+      expect(screen.queryByText('No versions')).toBeNull();
     });
 
     it('should refuse a label that AWS does not take', async () => {

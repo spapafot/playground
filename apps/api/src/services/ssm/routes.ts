@@ -80,7 +80,9 @@ const updateParameterSchema = z
   .object({
     value: valueSchema.optional(),
     ...settingsShape,
-    loaded: z.object({ version: z.number().int() }).optional(),
+    loaded: z
+      .object({ version: z.number().int(), lastModifiedDate: z.string().nullable() })
+      .optional(),
   })
   .refine(
     (input) =>
@@ -117,10 +119,14 @@ const deleteSchema = z.object({ names: z.array(z.string().min(1)).min(1) });
 
 const publicQuerySchema = z.object({ service: z.enum(PUBLIC_PARAMETER_SERVICES) });
 
-const versionParamSchema = z.object({
-  name: z.string().min(1),
-  version: z.string().regex(WHOLE_NUMBER_PATTERN, 'Expected a version number').transform(Number),
-});
+const versionSchema = z
+  .string()
+  .regex(WHOLE_NUMBER_PATTERN, 'Expected a version number')
+  .transform(Number);
+
+const versionParamSchema = z.object({ name: z.string().min(1), version: versionSchema });
+
+const valueQuerySchema = z.object({ version: versionSchema.optional() });
 
 const labelsSchema = z.object({
   labels: z
@@ -176,8 +182,11 @@ export function createSsmRoutes(service: SsmService, settings: SettingsService) 
           ),
         }),
       )
-      .get('/parameters/:name/value', async (context) => {
-        const value = await service.getDecryptedValue(context.req.param('name'));
+      .get('/parameters/:name/value', validate('query', valueQuerySchema), async (context) => {
+        const value = await service.getDecryptedValue(
+          context.req.param('name'),
+          context.req.valid('query').version,
+        );
         context.header('Cache-Control', NO_STORE);
         return context.json({ value });
       })

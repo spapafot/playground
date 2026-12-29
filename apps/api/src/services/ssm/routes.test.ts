@@ -17,12 +17,18 @@ function createStubService() {
     getHistory: vi.fn(async () => []),
     createParameter: vi.fn(async () => ({ name: NAME, version: 1, tier: 'Standard' })),
     updateParameter: vi.fn(async () => ({ name: NAME, version: 2, tier: 'Standard' })),
-    deleteParameters: vi.fn(async () => ({ deletedNames: [NAME], missingNames: [] })),
+    deleteParameters: vi.fn(async () => ({
+      deletedNames: [NAME],
+      missingNames: [],
+      failure: null,
+    })),
     setLabels: vi.fn(async () => undefined),
     getTags: vi.fn(async () => ({})),
     setTags: vi.fn(async () => undefined),
   };
 }
+
+const LOADED = { version: 1, lastModifiedDate: '2026-01-02T10:00:00.000Z' };
 
 function createStubSettings() {
   return {
@@ -137,17 +143,26 @@ describe('Parameter Store routes', () => {
 
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(await response.json()).toEqual({ value: { value: 'plain', version: 1 } });
+      expect(service.getDecryptedValue).toHaveBeenCalledWith(NAME, undefined);
+    });
+
+    it('should decrypt the version that the page shows', async () => {
+      await routes.request(`${NAME_PATH}/value?version=2`);
+      const refused = await routes.request(`${NAME_PATH}/value?version=latest`);
+
+      expect(service.getDecryptedValue).toHaveBeenCalledExactlyOnceWith(NAME, 2);
+      expect(refused.status).toBe(400);
     });
 
     it('should refuse an update without a change', async () => {
-      const response = await routes.request(NAME_PATH, json('PUT', { loaded: { version: 1 } }));
+      const response = await routes.request(NAME_PATH, json('PUT', { loaded: LOADED }));
 
       expect(response.status).toBe(400);
       expect(service.updateParameter).not.toHaveBeenCalled();
     });
 
     it('should pass a change and the loaded version on', async () => {
-      const change = { description: '', loaded: { version: 1 } };
+      const change = { description: '', loaded: LOADED };
 
       const response = await routes.request(NAME_PATH, json('PUT', change));
 
@@ -186,7 +201,7 @@ describe('Parameter Store routes', () => {
     );
 
     expect(await response.json()).toEqual({
-      deletion: { deletedNames: [NAME], missingNames: [] },
+      deletion: { deletedNames: [NAME], missingNames: [], failure: null },
     });
     expect(service.deleteParameters).toHaveBeenCalledWith([NAME, 'key']);
   });

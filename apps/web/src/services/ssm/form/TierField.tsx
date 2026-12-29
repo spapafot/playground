@@ -18,9 +18,9 @@ const STANDARD_FEATURES = [
   'No additional charge',
   'Supports common validated data types',
 ];
-// "Cross-account sharing" is left out: the emulator has one account
+// Left out: "Cross-account sharing", as the emulator has one account, and "Store up to 100,000
+// parameters", as it takes 10,000 in both tiers
 const ADVANCED_FEATURES = [
-  'Store up to 100,000 parameters',
   'Parameter size up to 8 KB (2x storage)',
   'Support expiration and "no change" notifications',
   'Supports all Standard data types plus additional validated types',

@@ -85,7 +85,7 @@ export interface CreateParameterInput extends ParameterChanges {
 }
 
 export interface UpdateParameterInput extends ParameterChanges {
-  loaded: { version: number };
+  loaded: Pick<ParameterSummary, 'version' | 'lastModifiedDate'>;
 }
 
 export interface SavedParameter {
@@ -94,9 +94,16 @@ export interface SavedParameter {
   tier: string | null;
 }
 
+export interface UpdatedParameter extends SavedParameter {
+  /** A version that another client saved during this save, which this one replaced. */
+  replacedVersion: number | null;
+}
+
 export interface DeletedParameters {
   deletedNames: string[];
   missingNames: string[];
+  /** What is still there after a deletion that stopped halfway. */
+  failure: { names: string[]; message: string } | null;
 }
 
 export interface TagsChange {

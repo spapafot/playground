@@ -33,11 +33,12 @@ const TIER_OPTIONS = [
     description: 'Values of up to 8 KB, parameter policies and more data types.',
   },
 ];
-/** Offered only when it is stored, as the emulator never chooses a tier by itself. */
+/** Offered only when it is stored, as the emulator never reads the setting. */
 const INTELLIGENT_TIERING_OPTION = {
   value: INTELLIGENT_TIERING,
   label: INTELLIGENT_TIERING,
-  description: 'AWS chooses the tier of each parameter. The emulator does not do this.',
+  description:
+    'AWS chooses the tier of a parameter that an API call creates without one. The emulator makes a standard one.',
 };
 const HIGHER = 'higher';
 const STANDARD = 'standard';

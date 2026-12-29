@@ -6,7 +6,7 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { SettingsContainer } from '../settings/SettingsContainer';
-import { type ListTabId, readListTab, ssmPaths } from '../ssm-paths';
+import { LIST_TAB_TITLES, type ListTabId, readListTab, ssmPaths } from '../ssm-paths';
 import { useAnnouncementDismissal } from './announcement-dismissal';
 import { MyParametersTable } from './MyParametersTable';
 import { PublicParametersTable } from './PublicParametersTable';
@@ -43,13 +43,17 @@ export function ParameterStorePage() {
             navigate(ssmPaths.listTab(detail.activeTabId as ListTabId), { replace: true })
           }
           tabs={[
-            { id: 'my-parameters', label: 'My parameters', content: <MyParametersTable /> },
+            {
+              id: 'my-parameters',
+              label: LIST_TAB_TITLES['my-parameters'],
+              content: <MyParametersTable />,
+            },
             {
               id: 'public-parameters',
-              label: 'Public parameters',
+              label: LIST_TAB_TITLES['public-parameters'],
               content: <PublicParametersTable />,
             },
-            { id: 'settings', label: 'Settings', content: <SettingsContainer /> },
+            { id: 'settings', label: LIST_TAB_TITLES.settings, content: <SettingsContainer /> },
           ]}
         />
       </ContentLayout>

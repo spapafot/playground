@@ -1,4 +1,5 @@
 import Alert from '@cloudscape-design/components/alert';
+import ContentLayout from '@cloudscape-design/components/content-layout';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -21,6 +22,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { ParameterNotFound } from '../components/ParameterNotFound';
 import { PublicParameterAlert } from '../components/PublicParameterAlert';
 import { dataTypesForEdit } from '../data-types';
+import { hasLineBreaks, withLineBreaksOf } from '../line-breaks';
 import { type ParameterSettings, refusedField } from '../parameter-validation';
 import { isPublicParameter, ssmPaths } from '../ssm-paths';
 import {
@@ -59,7 +61,14 @@ function EditParameterForm({ name, openedWith }: { name: string; openedWith: Par
   function change(changes: Partial<ParameterSettings>): void {
     // What was refused may be gone with this change
     if (updateParameter.isError) updateParameter.reset();
-    form.change(changes);
+    const { value, description } = changes;
+    form.change({
+      ...changes,
+      ...(value !== undefined && { value: withLineBreaksOf(opened.value, value) }),
+      ...(description !== undefined && {
+        description: withLineBreaksOf(opened.description, description),
+      }),
+    });
   }
 
   function focusError(): void {
@@ -78,14 +87,20 @@ function EditParameterForm({ name, openedWith }: { name: string; openedWith: Par
       navigate(detailsPath);
       return;
     }
+    const { version: loadedVersion, lastModifiedDate } = state.parameter;
     updateParameter.mutate(
-      { ...changes, loaded: { version: state.parameter.version } },
+      { ...changes, loaded: { version: loadedVersion, lastModifiedDate } },
       {
-        onSuccess: ({ version }) => {
-          notify({
-            type: 'success',
-            content: `Parameter ${name} was updated. Its version is now ${version}.`,
-          });
+        onSuccess: ({ version, replacedVersion }) => {
+          const saved = `Parameter ${name} was updated. Its version is now ${version}.`;
+          notify(
+            replacedVersion === null
+              ? { type: 'success', content: saved }
+              : {
+                  type: 'warning',
+                  content: `${saved} It replaces version ${replacedVersion}, which was saved elsewhere at the same moment. "History" has both.`,
+                },
+          );
           navigate(detailsPath);
         },
         onError: (error) => {
@@ -133,6 +148,7 @@ function EditParameterForm({ name, openedWith }: { name: string; openedWith: Par
             isSecure={type === 'SecureString'}
             dataTypes={dataTypesForEdit(type, opened.dataType)}
             storedTier={opened.tier}
+            hasLongDescription={hasLineBreaks(opened.description)}
             values={values}
             errors={errors}
             onChange={change}
@@ -180,5 +196,11 @@ function OwnParameterEditor({ name }: { name: string }) {
 /** A new version of a parameter. For a SecureString the form holds the decrypted value. */
 export function EditParameterPage() {
   const { name = '' } = useParams();
-  return isPublicParameter(name) ? <PublicParameterAlert /> : <OwnParameterEditor name={name} />;
+  return isPublicParameter(name) ? (
+    <ContentLayout header={<Header variant="h1">Edit parameter</Header>}>
+      <PublicParameterAlert />
+    </ContentLayout>
+  ) : (
+    <OwnParameterEditor name={name} />
+  );
 }

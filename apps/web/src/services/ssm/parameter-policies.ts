@@ -78,6 +78,15 @@ function parsePolicy(text: string): AwsParameterPolicy | null {
   }
 }
 
+/** When the parameter deletes itself, in milliseconds, or null for never. */
+export function expirationTime(policies: readonly ParameterPolicy[]): number | null {
+  const expiration = policies
+    .map(({ text }) => parsePolicy(text))
+    .find((policy) => policy?.Type === 'Expiration');
+  const time = Date.parse(expiration?.Attributes.Timestamp ?? '');
+  return Number.isNaN(time) ? null : time;
+}
+
 function toUnit(unit: string | undefined): TimeUnit | null {
   return unit === 'Hours' || unit === 'Days' ? unit : null;
 }

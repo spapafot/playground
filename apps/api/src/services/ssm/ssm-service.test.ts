@@ -19,6 +19,8 @@ import { createSsmService } from './ssm-service.js';
 const NAME = '/app/prod/url';
 const ARN = `arn:aws:ssm:us-east-1:000000000000:parameter${NAME}`;
 const PLAIN_SECRET = 'plain-secret';
+/** The state of metadata() without a change. */
+const LOADED = { version: 3, lastModifiedDate: '2026-01-02T10:00:00.000Z' };
 
 const ssmMock = mockClient(SSMClient);
 const wait = vi.fn(async () => undefined);
@@ -188,6 +190,20 @@ describe('getHistory', () => {
     expect(versions[1]?.labels).toEqual(['old']);
     expect(JSON.stringify(versions)).not.toContain('cipher');
   });
+
+  it('should follow every page', async () => {
+    // Arrange
+    ssmMock
+      .on(GetParameterHistoryCommand)
+      .resolvesOnce({ Parameters: [{ Version: 1 }], NextToken: 'next' })
+      .resolvesOnce({ Parameters: [{ Version: 2 }] });
+
+    // Act
+    const versions = await service.getHistory(NAME);
+
+    // Assert
+    expect(versions.map((version) => version.version)).toEqual([2, 1]);
+  });
 });
 
 describe('createParameter', () => {
@@ -279,9 +295,35 @@ describe('updateParameter', () => {
 
     // Act and Assert
     await expect(
-      service.updateParameter(NAME, { value: 'new', loaded: { version: 3 } }),
+      service.updateParameter(NAME, { value: 'new', loaded: LOADED }),
     ).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
     expect(ssmMock.commandCalls(PutParameterCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a save when the parameter was deleted and created again', async () => {
+    // Arrange
+    const LastModifiedDate = new Date('2026-01-02T11:00:00.000Z');
+    ssmMock
+      .on(DescribeParametersCommand)
+      .resolves({ Parameters: [metadata({ LastModifiedDate })] });
+
+    // Act and Assert
+    await expect(
+      service.updateParameter(NAME, { value: 'new', loaded: LOADED }),
+    ).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(ssmMock.commandCalls(PutParameterCommand)).toHaveLength(0);
+  });
+
+  it('should name the version that another client saved during the save', async () => {
+    // Arrange
+    ssmMock.on(DescribeParametersCommand).resolves({ Parameters: [metadata()] });
+    ssmMock.on(PutParameterCommand).resolves({ Version: 5, Tier: 'Standard' });
+
+    // Act
+    const saved = await service.updateParameter(NAME, { value: 'new', loaded: LOADED });
+
+    // Assert
+    expect(saved).toMatchObject({ version: 5, replacedVersion: 4 });
   });
 
   it('should keep the value when only a setting changes', async () => {
@@ -293,10 +335,10 @@ describe('updateParameter', () => {
     ssmMock.on(PutParameterCommand).resolves({ Version: 4, Tier: 'Standard' });
 
     // Act
-    const saved = await service.updateParameter(NAME, { description: 'x', loaded: { version: 3 } });
+    const saved = await service.updateParameter(NAME, { description: 'x', loaded: LOADED });
 
     // Assert
-    expect(saved).toEqual({ name: NAME, version: 4, tier: 'Standard' });
+    expect(saved).toEqual({ name: NAME, version: 4, tier: 'Standard', replacedVersion: null });
     const [read] = ssmMock.commandCalls(GetParameterCommand);
     expect(read?.args[0].input).toEqual({ Name: `${NAME}:3`, WithDecryption: true });
     const [put] = ssmMock.commandCalls(PutParameterCommand);
@@ -350,7 +392,32 @@ describe('deleteParameters', () => {
     // Assert
     expect(result.deletedNames).toHaveLength(11);
     expect(result.missingNames).toEqual(['/app/p11']);
+    expect(result.failure).toBeNull();
     expect(ssmMock.commandCalls(DeleteParametersCommand)).toHaveLength(2);
+  });
+
+  it('should say what is left when a later call fails', async () => {
+    // Arrange
+    const names = Array.from({ length: 12 }, (_unused, index) => `/app/p${index}`);
+    ssmMock
+      .on(DeleteParametersCommand)
+      .resolvesOnce({ DeletedParameters: names.slice(0, 10) })
+      .rejects(awsError('ThrottlingException', 'Slow down.'));
+
+    // Act
+    const result = await service.deleteParameters(names);
+
+    // Assert
+    expect(result.deletedNames).toHaveLength(10);
+    expect(result.failure).toEqual({ names: ['/app/p10', '/app/p11'], message: 'Slow down.' });
+  });
+
+  it('should fail as a whole when nothing was deleted', async () => {
+    // Arrange
+    ssmMock.on(DeleteParametersCommand).rejects(awsError('ThrottlingException', 'Slow down.'));
+
+    // Act and Assert
+    await expect(service.deleteParameters([NAME])).rejects.toThrow('Slow down.');
   });
 });
 

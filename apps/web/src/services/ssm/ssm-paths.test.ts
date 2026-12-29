@@ -37,6 +37,7 @@ describe('tabs in the URL', () => {
   it('should open the first tab for an unknown one', () => {
     expect(readParameterTab('history')).toBe('history');
     expect(readParameterTab('nope')).toBe('overview');
+    expect(readParameterTab('constructor')).toBe('overview');
     expect(readListTab(new URLSearchParams('tab=settings'))).toBe('settings');
     expect(readListTab(new URLSearchParams('tab=nope'))).toBe('my-parameters');
   });

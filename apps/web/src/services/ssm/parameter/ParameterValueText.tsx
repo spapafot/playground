@@ -13,8 +13,8 @@ function PlainText({ children }: { children: string }) {
 }
 
 /** The plain text lives in this component only, and goes when it is hidden or unmounted. */
-function SecureValue({ name }: { name: string }) {
-  const decryption = useDecryptValue(name);
+function SecureValue({ parameter }: { parameter: ParameterDetail }) {
+  const decryption = useDecryptValue(parameter);
   const value = decryption.data?.value;
 
   return (
@@ -40,7 +40,7 @@ function SecureValue({ name }: { name: string }) {
 export function ParameterValueText({ parameter }: { parameter: ParameterDetail }) {
   return parameter.value === null ? (
     // A new version starts hidden again
-    <SecureValue key={parameter.version} name={parameter.name} />
+    <SecureValue key={parameter.version} parameter={parameter} />
   ) : (
     <PlainText>{parameter.value}</PlainText>
   );

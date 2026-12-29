@@ -11,6 +11,11 @@ export const LIST_TAB_SEARCH_PARAM = 'tab';
 export const PUBLIC_SERVICE_SEARCH_PARAM = 'service';
 export type ListTabId = 'my-parameters' | 'public-parameters' | 'settings';
 export const DEFAULT_LIST_TAB: ListTabId = 'my-parameters';
+export const LIST_TAB_TITLES: Record<ListTabId, string> = {
+  'my-parameters': 'My parameters',
+  'public-parameters': 'Public parameters',
+  settings: 'Settings',
+};
 
 export type ParameterTabId = 'overview' | 'history' | 'tags';
 export const DEFAULT_PARAMETER_TAB: ParameterTabId = 'overview';
@@ -51,7 +56,7 @@ export const ssmPaths = {
 };
 
 export function readParameterTab(tab: string | undefined): ParameterTabId {
-  return tab !== undefined && tab in PARAMETER_TAB_TITLES
+  return tab !== undefined && Object.hasOwn(PARAMETER_TAB_TITLES, tab)
     ? (tab as ParameterTabId)
     : DEFAULT_PARAMETER_TAB;
 }

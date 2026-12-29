@@ -8,9 +8,10 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import { ApiError } from '../../api/client';
+import { ApiError, isNotFound } from '../../api/client';
 import { queryKeys } from '../../api/queries';
 import { removeQueriesOnceUnused } from '../../api/remove-queries-once-unused';
+import { expirationTime } from './parameter-policies';
 import { ssmApi } from './ssm-api';
 import type {
   CreateParameterInput,
@@ -24,6 +25,7 @@ import type {
   ParameterVersion,
   SavedParameter,
   TagsChange,
+  UpdatedParameter,
   UpdateParameterInput,
 } from './ssm-types';
 
@@ -33,6 +35,10 @@ import type {
  */
 const FORGET_WITH_PAGE = { gcTime: 0 } as const;
 const INVALID_KEY_CODE = 'InvalidKeyId';
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Parameter Store deletes an expired parameter some seconds after its time. */
+const EXPIRED_POLL_INTERVAL_MS = 2000;
+const EXPIRED_POLL_PERIOD_MS = 60_000;
 
 export const ssmKeys = {
   all: ['ssm'] as const,
@@ -60,10 +66,25 @@ export function useParameters(
   });
 }
 
+/** When to look whether a parameter with an expiration is still there. */
+export function expirationPollInterval(
+  { policies }: Pick<ParameterDetail, 'policies'>,
+  now = Date.now(),
+): number | false {
+  const expiresAt = expirationTime(policies);
+  if (expiresAt === null) return false;
+  const remaining = expiresAt - now;
+  // No page is open for days, and a timer can't wait for months
+  if (remaining > DAY_MS || remaining < -EXPIRED_POLL_PERIOD_MS) return false;
+  return Math.max(remaining, EXPIRED_POLL_INTERVAL_MS);
+}
+
 export function useParameter(name: string): UseQueryResult<ParameterDetail, ApiError> {
   return useQuery<ParameterDetail, ApiError>({
     queryKey: ssmKeys.parameter(name),
     queryFn: () => ssmApi.getParameter(name),
+    refetchInterval: ({ state }) =>
+      state.data && !isNotFound(state.error) ? expirationPollInterval(state.data) : false,
   });
 }
 
@@ -82,7 +103,7 @@ async function readEditState(name: string): Promise<ParameterEditState> {
     return { parameter, value: parameter.value, decryptionError: null };
   }
   try {
-    const { value } = await ssmApi.getDecryptedValue(name);
+    const { value } = await ssmApi.getDecryptedValue(name, parameter.version);
     return { parameter, value, decryptionError: null };
   } catch (error) {
     // A new value and another key can still be saved
@@ -101,18 +122,34 @@ export function useParameterEditState(name: string): UseQueryResult<ParameterEdi
   });
 }
 
-export function useParameterHistory(name: string): UseQueryResult<ParameterVersion[], ApiError> {
-  return useQuery<ParameterVersion[], ApiError>({
-    queryKey: ssmKeys.history(name),
-    queryFn: () => ssmApi.getHistory(name),
+/** For a tab of the page: when the parameter is gone meanwhile, the page finds out too. */
+function usePartOfParameter<Part>(
+  name: string,
+  queryKey: QueryKey,
+  readPart: () => Promise<Part>,
+): UseQueryResult<Part, ApiError> {
+  const queryClient = useQueryClient();
+  return useQuery<Part, ApiError>({
+    queryKey,
+    queryFn: async () => {
+      try {
+        return await readPart();
+      } catch (error) {
+        if (isNotFound(error)) {
+          void queryClient.invalidateQueries({ queryKey: ssmKeys.parameter(name), exact: true });
+        }
+        throw error;
+      }
+    },
   });
 }
 
+export function useParameterHistory(name: string): UseQueryResult<ParameterVersion[], ApiError> {
+  return usePartOfParameter(name, ssmKeys.history(name), () => ssmApi.getHistory(name));
+}
+
 export function useParameterTags(name: string): UseQueryResult<Record<string, string>, ApiError> {
-  return useQuery<Record<string, string>, ApiError>({
-    queryKey: ssmKeys.tags(name),
-    queryFn: () => ssmApi.getTags(name),
-  });
+  return usePartOfParameter(name, ssmKeys.tags(name), () => ssmApi.getTags(name));
 }
 
 export function usePublicServices(): UseQueryResult<string[], ApiError> {
@@ -163,7 +200,7 @@ export function useCreateParameter() {
 }
 
 export function useUpdateParameter(name: string) {
-  return useSsmMutation<UpdateParameterInput, SavedParameter>(
+  return useSsmMutation<UpdateParameterInput, UpdatedParameter>(
     (input) => ssmApi.updateParameter(name, input),
     [ssmKeys.parameterLists, ssmKeys.parameter(name)],
   );
@@ -192,8 +229,9 @@ export function useDeleteParameters(): UseMutationResult<DeletedParameters, ApiE
   const queryClient = useQueryClient();
   return useMutation<DeletedParameters, ApiError, string[]>({
     mutationFn: ssmApi.deleteParameters,
-    onSuccess: (_deletion, names) => {
-      for (const name of names) removeQueriesOnceUnused(queryClient, ssmKeys.parameter(name));
+    onSuccess: ({ failure }, names) => {
+      const goneNames = names.filter((name) => !failure?.names.includes(name));
+      for (const name of goneNames) removeQueriesOnceUnused(queryClient, ssmKeys.parameter(name));
     },
     onSettled: async () => {
       await Promise.all(
@@ -209,9 +247,12 @@ export function useDeleteParameters(): UseMutationResult<DeletedParameters, ApiE
  * Decrypts the value only when asked. A mutation, so that the plain text lives with the component
  * that asked for it: reset() hides it again.
  */
-export function useDecryptValue(name: string): UseMutationResult<ParameterValue, ApiError, void> {
+export function useDecryptValue({
+  name,
+  version,
+}: Pick<ParameterDetail, 'name' | 'version'>): UseMutationResult<ParameterValue, ApiError, void> {
   return useMutation<ParameterValue, ApiError, void>({
-    mutationFn: () => ssmApi.getDecryptedValue(name),
+    mutationFn: () => ssmApi.getDecryptedValue(name, version),
     ...FORGET_WITH_PAGE,
   });
 }

@@ -108,13 +108,54 @@ describe('ParameterStorePage', () => {
         header: 'Failed to delete the parameters',
         message: 'The emulator is not reachable.',
       });
-      answer = { body: { deletion: { deletedNames: ['/app/prod/url'], missingNames: ['flag'] } } };
+      answer = {
+        body: {
+          deletion: { deletedNames: ['/app/prod/url'], missingNames: ['flag'], failure: null },
+        },
+      };
       await user.click(within(dialog).getByRole('button', { name: 'Delete parameters' }));
       expect(await screen.findByText('2 parameters were deleted.')).toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Delete parameters' })).not.toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', DELETE_URL)[1]).toEqual({
         names: ['/app/prod/url', 'flag'],
       });
+    });
+
+    it('should keep only what is left when a deletion stops halfway', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [PARAMETERS_URL]: { body: { parameters: PARAMETERS } },
+        [DELETE_URL]: {
+          body: {
+            deletion: {
+              deletedNames: ['/app/prod/url'],
+              missingNames: [],
+              failure: { names: ['flag'], message: 'Slow down.' },
+            },
+          },
+        },
+      });
+      renderApp(ssmPaths.parameters);
+      await select(user, '/app/prod/url');
+      await select(user, 'flag');
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Delete parameters' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Delete parameters' }));
+
+      // Assert
+      expect(await screen.findByText('Parameter /app/prod/url was deleted.')).toBeInTheDocument();
+      await expectErrorInDialog('Delete parameters', {
+        header: 'Failed to delete the parameters',
+        message: 'Slow down.',
+      });
+      expect(dialog.queryByText('/app/prod/url')).toBeNull();
+      await user.click(dialog.getByRole('button', { name: 'Delete parameters' }));
+      await waitFor(() =>
+        expect(getRequestBodies(fetchMock, 'POST', DELETE_URL)[1]).toEqual({ names: ['flag'] }),
+      );
     });
 
     it('should offer a retry when the list cannot be read', async () => {
@@ -191,6 +232,7 @@ describe('ParameterStorePage', () => {
 
       // Assert
       expect(await screen.findByText('Standard throughput')).toBeInTheDocument();
+      expect(document.title).toMatch(/^Settings \|/);
       expect(screen.getByRole('link', { name: 'Manage settings' })).toHaveAttribute(
         'href',
         ssmPaths.manageSettings,

@@ -1,10 +1,13 @@
 import Box from '@cloudscape-design/components/box';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { useDeleteParameters } from '../ssm-queries';
+
+const FAILURE_HEADER = 'Failed to delete the parameters';
 
 interface DeleteParametersModalProps {
   names: readonly string[];
@@ -22,12 +25,20 @@ function successText(names: readonly string[]): string {
 export function DeleteParametersModal({ names, onDismiss, onDeleted }: DeleteParametersModalProps) {
   const { notify } = useNotifications();
   const deletion = useDeleteParameters();
+  // After a deletion that stopped halfway only those that are still there stay in the dialog
+  const [remaining, setRemaining] = useState(names);
+  const failure = deletion.data?.failure;
 
   function confirmDelete(): void {
-    deletion.mutate([...names], {
+    deletion.mutate([...remaining], {
       // One that is gone already is what the user asked for too
-      onSuccess: () => {
-        notify({ type: 'success', content: successText(names) });
+      onSuccess: ({ failure }) => {
+        const gone = remaining.filter((name) => !failure?.names.includes(name));
+        notify({ type: 'success', content: successText(gone) });
+        if (failure) {
+          setRemaining(failure.names);
+          return;
+        }
         onDeleted?.();
         onDismiss();
       },
@@ -39,7 +50,11 @@ export function DeleteParametersModal({ names, onDismiss, onDeleted }: DeletePar
       header="Delete parameters"
       saveLabel="Delete parameters"
       saving={deletion.isPending}
-      error={dialogFailure(deletion.error, 'Failed to delete the parameters')}
+      error={
+        failure
+          ? { type: 'error', header: FAILURE_HEADER, content: failure.message }
+          : dialogFailure(deletion.error, FAILURE_HEADER)
+      }
       onSave={confirmDelete}
       onDismiss={onDismiss}
     >
@@ -48,7 +63,7 @@ export function DeleteParametersModal({ names, onDismiss, onDeleted }: DeletePar
         <div>
           <Box variant="awsui-key-label">Names</Box>
           <ul>
-            {names.map((name) => (
+            {remaining.map((name) => (
               <li key={name}>{name}</li>
             ))}
           </ul>

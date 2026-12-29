@@ -139,6 +139,7 @@ function NotificationsField({
           items={rows}
           addButtonText="Add policy"
           removeButtonText="Remove policy"
+          removeButtonAriaLabel={(row) => `Remove policy ${rows.indexOf(row) + 1}`}
           empty="No notification policies."
           gridLayout={[{ rows: [[2, 2, 2]], removeButton: { width: 'auto' } }]}
           definition={[

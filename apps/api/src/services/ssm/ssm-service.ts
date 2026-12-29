@@ -82,8 +82,8 @@ export interface CreateParameterInput extends ParameterSettings {
 export interface UpdateParameterInput extends ParameterSettings {
   /** Without one the new version keeps the value. */
   value?: string | undefined;
-  /** The version that the form was opened with. */
-  loaded?: { version: number } | undefined;
+  /** What the form was opened with. A parameter that was created again starts at version 1 too. */
+  loaded?: { version: number; lastModifiedDate: string | null } | undefined;
 }
 
 export interface SavedParameter {
@@ -92,10 +92,17 @@ export interface SavedParameter {
   tier: string | null;
 }
 
+export interface UpdatedParameter extends SavedParameter {
+  /** A version that another client saved during this save, which this one replaced. */
+  replacedVersion: number | null;
+}
+
 export interface DeletedParameters {
   deletedNames: string[];
   /** Gone before this delete. */
   missingNames: string[];
+  /** What is still there after a call failed that came after a successful one. */
+  failure: { names: string[]; message: string } | null;
 }
 
 export interface LabelsChange {
@@ -230,8 +237,9 @@ export function createSsmService({ getClient, wait = delay }: ServiceDependencie
       return toParameterDetail(metadata, value);
     },
 
-    getDecryptedValue: (name: string): Promise<ParameterValueDto> =>
-      readValue(name, { decrypt: true }),
+    /** Of the newest version, or of the one that the page shows. */
+    getDecryptedValue: (name: string, version?: number): Promise<ParameterValueDto> =>
+      readValue(name, { version, decrypt: true }),
 
     /** Newest first. */
     async getHistory(name: string): Promise<ParameterVersionDto[]> {
@@ -266,9 +274,10 @@ export function createSsmService({ getClient, wait = delay }: ServiceDependencie
     async updateParameter(
       name: string,
       { value, loaded, ...settings }: UpdateParameterInput,
-    ): Promise<SavedParameter> {
+    ): Promise<UpdatedParameter> {
       const current = await describeParameter(name);
-      assertLoadedState(`The parameter ${name}`, loaded?.version, current.Version);
+      const { version, lastModifiedDate } = toParameterSummary(current);
+      assertLoadedState(`The parameter ${name}`, loaded, { version, lastModifiedDate });
       // AWS takes no new version without a value
       const keptValue = async () =>
         (await readValue(name, { version: current.Version, decrypt: true })).value;
@@ -282,17 +291,34 @@ export function createSsmService({ getClient, wait = delay }: ServiceDependencie
       );
       const dataType = settings.dataType ?? current.DataType;
       if (dataType === IMAGE_DATA_TYPE) await assertImageStored(name, Version);
-      return { name, version: Version, tier: Tier ?? null };
+      return {
+        name,
+        version: Version,
+        tier: Tier ?? null,
+        // AWS has no conditional save, so a change in the last moment can only be reported
+        replacedVersion: Version > version + 1 ? Version - 1 : null,
+      };
     },
 
     async deleteParameters(names: readonly string[]): Promise<DeletedParameters> {
-      const result: DeletedParameters = { deletedNames: [], missingNames: [] };
-      for (const Names of chunk(names, MAX_NAMES_PER_DELETE)) {
-        const { DeletedParameters = [], InvalidParameters = [] } = await getClient().send(
-          new DeleteParametersCommand({ Names }),
-        );
-        result.deletedNames.push(...DeletedParameters);
-        result.missingNames.push(...InvalidParameters);
+      const result: DeletedParameters = { deletedNames: [], missingNames: [], failure: null };
+      for (const [index, Names] of chunk(names, MAX_NAMES_PER_DELETE).entries()) {
+        try {
+          const { DeletedParameters = [], InvalidParameters = [] } = await getClient().send(
+            new DeleteParametersCommand({ Names }),
+          );
+          result.deletedNames.push(...DeletedParameters);
+          result.missingNames.push(...InvalidParameters);
+        } catch (error) {
+          if (index === 0) throw error;
+          return {
+            ...result,
+            failure: {
+              names: names.slice(index * MAX_NAMES_PER_DELETE),
+              message: error instanceof Error ? error.message : String(error),
+            },
+          };
+        }
       }
       return result;
     },

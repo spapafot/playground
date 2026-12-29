@@ -14,14 +14,19 @@ import { createParameter, createSecureParameter, parameterUrl } from '../ssm-tes
 import type { ParameterDetail } from '../ssm-types';
 
 const NAME = '/app/prod/url';
-const SAVED = { body: { parameter: { name: NAME, version: 2, tier: 'Standard' } } };
+const SAVED = {
+  body: { parameter: { name: NAME, version: 2, tier: 'Standard', replacedVersion: null } },
+};
+const LOADED_DATE = '2026-01-02T10:00:00.000Z';
 const PLAIN_SECRET = 'plain-secret';
 
 function setUp(parameter: ParameterDetail, answer: MockApiResponse = SAVED) {
   return mockApi({
     [`GET ${parameterUrl(NAME)}`]: { body: { parameter } },
     [`PUT ${parameterUrl(NAME)}`]: answer,
-    [parameterUrl(NAME, '/value')]: { body: { value: { value: PLAIN_SECRET, version: 1 } } },
+    [parameterUrl(NAME, '/value?version=1')]: {
+      body: { value: { value: PLAIN_SECRET, version: 1 } },
+    },
   });
 }
 
@@ -47,8 +52,46 @@ describe('EditParameterPage', () => {
       await screen.findByText(`Parameter ${NAME} was updated. Its version is now 2.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', parameterUrl(NAME))).toEqual([
-      { value: 'new', loaded: { version: 1 } },
+      { value: 'new', loaded: { version: 1, lastModifiedDate: LOADED_DATE } },
     ]);
+  });
+
+  it('should keep the Windows line breaks of a value and the lines of a description', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = setUp(
+      createParameter(NAME, { value: 'a=1\r\nb=2\r\n', description: 'one\ntwo' }),
+    );
+    renderApp(ssmPaths.editParameter(NAME));
+
+    // Act
+    await user.type(await valueInput(), 'c=3');
+    await user.type(screen.getByRole('textbox', { name: /^Description/ }), '!');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(/was updated/);
+    expect(getRequestBodies(fetchMock, 'PUT', parameterUrl(NAME))).toMatchObject([
+      { value: 'a=1\r\nb=2\r\nc=3', description: 'one\ntwo!' },
+    ]);
+  });
+
+  it('should name a version that was saved elsewhere at the same moment', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    setUp(createParameter(NAME), {
+      body: { parameter: { name: NAME, version: 3, tier: 'Standard', replacedVersion: 2 } },
+    });
+    renderApp(ssmPaths.editParameter(NAME));
+    fireEvent.change(await valueInput(), { target: { value: 'new' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(/It replaces version 2, which was saved elsewhere/),
+    ).toBeVisible();
   });
 
   it('should make no new version without a change', async () => {
@@ -82,7 +125,7 @@ describe('EditParameterPage', () => {
     // Assert
     await screen.findByText(/was updated/);
     expect(getRequestBodies(fetchMock, 'PUT', parameterUrl(NAME))).toEqual([
-      { keyId: 'alias/app', loaded: { version: 1 } },
+      { keyId: 'alias/app', loaded: { version: 1, lastModifiedDate: LOADED_DATE } },
     ]);
   });
 
@@ -143,7 +186,7 @@ describe('EditParameterPage', () => {
     await screen.findByText(/was updated/);
     expect(getRequestBodies(fetchMock, 'PUT', parameterUrl(NAME))[1]).toEqual({
       value: 'mine',
-      loaded: { version: 2 },
+      loaded: { version: 2, lastModifiedDate: LOADED_DATE },
     });
   });
 
@@ -152,7 +195,7 @@ describe('EditParameterPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [`GET ${parameterUrl(NAME)}`]: { body: { parameter: createSecureParameter(NAME) } },
-      [parameterUrl(NAME, '/value')]: {
+      [parameterUrl(NAME, '/value?version=1')]: {
         status: 400,
         body: errorBody('InvalidKeyId', 'The key is disabled.'),
       },
@@ -192,6 +235,7 @@ describe('EditParameterPage', () => {
 
     // Assert
     expect(await screen.findByText(/This is a public parameter/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit parameter' })).toBeInTheDocument();
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/ssm/'))).toBe(false),
     );

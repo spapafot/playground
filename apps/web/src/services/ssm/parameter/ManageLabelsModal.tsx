@@ -77,6 +77,7 @@ export function ManageLabelsModal({
           items={rows}
           addButtonText="Add new label"
           removeButtonText="Remove"
+          removeButtonAriaLabel={(label) => `Remove ${label.trim() || 'the empty label'}`}
           disableAddButton={rows.length >= MAX_LABELS}
           additionalInfo={`A version can have up to ${MAX_LABELS} labels.`}
           empty="This version has no labels."

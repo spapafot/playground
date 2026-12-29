@@ -79,6 +79,17 @@ export function HistoryTab({ parameterName }: { parameterName: string }) {
     ({ version }) => version === collectionProps.selectedItems?.[0]?.version,
   );
 
+  function manageLabels(version: ParameterVersion): void {
+    setLabelledVersion(version);
+    // The dialog says which version loses a label, also one that was attached elsewhere
+    void refetch();
+  }
+
+  if (error && !data) {
+    return (
+      <ResourceErrorAlert error={error} resourceLabel="versions" onRetry={() => void refetch()} />
+    );
+  }
   return (
     <SpaceBetween size="m">
       {error && (
@@ -114,7 +125,7 @@ export function HistoryTab({ parameterName }: { parameterName: string }) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setLabelledVersion(selected ?? null)}>
+                <Button disabled={!selected} onClick={() => selected && manageLabels(selected)}>
                   Manage labels
                 </Button>
               </SpaceBetween>

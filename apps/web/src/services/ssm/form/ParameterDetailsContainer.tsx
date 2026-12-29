@@ -12,6 +12,7 @@ import {
   type ParameterErrors,
   type ParameterSettings,
 } from '../parameter-validation';
+import { toTextareaValue } from '../line-breaks';
 import type { ParameterTier } from '../ssm-types';
 import { DataTypeField } from './DataTypeField';
 import { KeyField } from './KeyField';
@@ -27,6 +28,8 @@ interface ParameterDetailsContainerProps {
   isSecure: boolean;
   dataTypes: readonly string[];
   storedTier?: ParameterTier;
+  /** Another client stored line breaks, which a field of one line would take out. */
+  hasLongDescription?: boolean;
   values: ParameterSettings;
   errors: ParameterErrors;
   onChange: (changes: Partial<ParameterSettings>) => void;
@@ -38,6 +41,7 @@ export function ParameterDetailsContainer({
   isSecure,
   dataTypes,
   storedTier,
+  hasLongDescription = false,
   values,
   errors,
   onChange,
@@ -51,11 +55,18 @@ export function ParameterDetailsContainer({
           errorText={errors.description}
           stretch
         >
-          <Input
-            value={values.description}
-            ariaLabel="Description"
-            onChange={({ detail }) => onChange({ description: detail.value })}
-          />
+          {hasLongDescription ? (
+            <Textarea
+              value={toTextareaValue(values.description)}
+              onChange={({ detail }) => onChange({ description: detail.value })}
+            />
+          ) : (
+            <Input
+              value={values.description}
+              ariaLabel="Description"
+              onChange={({ detail }) => onChange({ description: detail.value })}
+            />
+          )}
         </FormField>
         <TierField
           value={values.tier}
@@ -86,7 +97,7 @@ export function ParameterDetailsContainer({
           stretch
         >
           <Textarea
-            value={values.value}
+            value={toTextareaValue(values.value)}
             rows={VALUE_ROWS}
             placeholder={
               isSecure

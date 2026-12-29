@@ -53,6 +53,10 @@ async function getParameter(name: string): Promise<ParameterDetail> {
   return ((await response.json()) as { parameter: ParameterDetail }).parameter;
 }
 
+function loadedStateOf({ version, lastModifiedDate }: ParameterDetail) {
+  return { version, lastModifiedDate };
+}
+
 async function listNames(filters: object[]): Promise<string[]> {
   const query = encodeURIComponent(JSON.stringify(filters));
   const response = await app.request(`${BASE}/parameters?filters=${query}`);
@@ -97,7 +101,7 @@ describeLive('Parameter Store against the emulator', () => {
         dataType: 'text',
       });
       const { deletion } = (await deleted.json()) as { deletion: DeletedParameters };
-      expect(deletion).toEqual({ deletedNames: [storedAs], missingNames: [] });
+      expect(deletion).toEqual({ deletedNames: [storedAs], missingNames: [], failure: null });
       const after = await app.request(parameterPath(name));
       expect(after.status).toBe(404);
       expect((await errorOf(after)).message).toBe(`The parameter ${name} does not exist.`);
@@ -155,11 +159,12 @@ describeLive('Parameter Store against the emulator', () => {
       // Arrange
       const name = `${ROOT}/secret-described`;
       await create(name, { type: 'SecureString', value: PLAIN_SECRET });
+      const loaded = loadedStateOf(await getParameter(name));
 
       // Act
       const response = await sendJson('PUT', parameterPath(name), {
         description: 'changed',
-        loaded: { version: 1 },
+        loaded,
       });
 
       // Assert
@@ -181,15 +186,16 @@ describeLive('Parameter Store against the emulator', () => {
       // Arrange
       const name = `${ROOT}/edited`;
       await create(name, { description: 'first', allowedPattern: 'v.*' });
+      const loaded = loadedStateOf(await getParameter(name));
 
       // Act
       const saved = await sendJson('PUT', parameterPath(name), {
         value: 'v2',
-        loaded: { version: 1 },
+        loaded,
       });
       const late = await sendJson('PUT', parameterPath(name), {
         value: 'v3',
-        loaded: { version: 1 },
+        loaded,
       });
 
       // Assert
@@ -203,10 +209,27 @@ describeLive('Parameter Store against the emulator', () => {
       });
     });
 
+    it('should refuse an edit of a parameter that was created again meanwhile', async () => {
+      // Arrange
+      const name = `${ROOT}/recreated`;
+      await create(name);
+      const loaded = loadedStateOf(await getParameter(name));
+      await sendJson('POST', `${BASE}/parameters/delete`, { names: [name] });
+      await create(name, { value: 'theirs' });
+
+      // Act
+      const response = await sendJson('PUT', parameterPath(name), { value: 'mine', loaded });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(await getParameter(name)).toMatchObject({ value: 'theirs', version: 1 });
+    });
+
     it('should clear the description and the pattern with empty texts', async () => {
       // Arrange
       const name = `${ROOT}/cleared`;
       await create(name, { description: 'first', allowedPattern: 'v.*' });
+      const loaded = loadedStateOf(await getParameter(name));
 
       // Act
       await sendJson('PUT', parameterPath(name), { description: '', allowedPattern: '' });

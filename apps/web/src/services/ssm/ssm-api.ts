@@ -12,6 +12,7 @@ import type {
   ParameterVersion,
   SavedParameter,
   TagsChange,
+  UpdatedParameter,
   UpdateParameterInput,
 } from './ssm-types';
 
@@ -33,8 +34,9 @@ export const ssmApi = {
     (await request<{ parameter: ParameterDetail }>(parameterPath(name))).parameter,
 
   /** The plain text of a SecureString. Never keep it longer than its page is open. */
-  getDecryptedValue: async (name: string): Promise<ParameterValue> =>
-    (await request<{ value: ParameterValue }>(parameterPath(name, '/value'))).value,
+  getDecryptedValue: async (name: string, version: number): Promise<ParameterValue> =>
+    (await request<{ value: ParameterValue }>(parameterPath(name, `/value?version=${version}`)))
+      .value,
 
   createParameter: async (input: CreateParameterInput): Promise<SavedParameter> =>
     (
@@ -44,9 +46,9 @@ export const ssmApi = {
       })
     ).parameter,
 
-  updateParameter: async (name: string, input: UpdateParameterInput): Promise<SavedParameter> =>
+  updateParameter: async (name: string, input: UpdateParameterInput): Promise<UpdatedParameter> =>
     (
-      await request<{ parameter: SavedParameter }>(parameterPath(name), {
+      await request<{ parameter: UpdatedParameter }>(parameterPath(name), {
         method: 'PUT',
         body: input,
       })

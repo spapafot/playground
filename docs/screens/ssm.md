@@ -62,7 +62,7 @@ Built without a capture (from the AWS guide and console conventions):
 | Data type        | Equals                        | `DataType`                           |
 
 - **Columns:** "Name" (link), "Tier" (grey badge), "Type", "Data type", "Last modified" ("Fri, 02 Jan 2026 10:00:00 GMT"). All sort, and none is sorted at first. Pages and the preferences of the page size.
-- **Delete dialog:** "Delete parameters", "Are you sure you want to delete the parameters?", "Names" with a list, "Cancel" and the primary "Delete parameters".
+- **Delete dialog:** "Delete parameters", "Are you sure you want to delete the parameters?", "Names" with a list, "Cancel" and the primary "Delete parameters". After a deletion that stops halfway the dialog keeps the names that are left.
 
 Left out: "Ready to scale? Enable higher throughput to handle more API calls", because the emulator limits no requests.
 
@@ -82,7 +82,7 @@ Container "Parameter details":
 - **Description - Optional**.
 - **Tier:** "Parameter Store offers standard and advanced parameters." The tip "Tip: Set your preferred default tier" / "Enable Advanced Tier to support larger parameter sizes and unlock additional features." with "Manage settings". Two tiles:
   - "Standard": "Use for: Configuration values"; "Store up to 10,000 parameters", "Parameter size up to 4 KB", "No additional charge", "Supports common validated data types".
-  - "Advanced" with the badge "Premium": "Use for: Production workloads, large configurations, compliance"; "Store up to 100,000 parameters", "Parameter size up to 8 KB (2x storage)", "Support expiration and "no change" notifications", "Supports all Standard data types plus additional validated types".
+  - "Advanced" with the badge "Premium": "Use for: Production workloads, large configurations, compliance"; "Parameter size up to 8 KB (2x storage)", "Support expiration and "no change" notifications", "Supports all Standard data types plus additional validated types".
 - **Type:** "String" ("Any string value."), "StringList" ("Separate strings using commas."), "SecureString" ("Encrypt sensitive data using KMS keys from your account."). SecureString adds the note "Use SecureString for configuration values that require encryption such as service endpoints and account identifiers." about AWS Secrets Manager.
 - **Data type:** the data types that AWS has for the chosen type. A data type of the advanced tier on a standard parameter shows "Switch to advanced".
 - **KMS Key ID** (SecureString): the shared key field, with `alias/aws/ssm` at first and the note "You have selected the default AWS managed key".
@@ -98,11 +98,11 @@ Container "Tags - Optional": "You can use tags to organize and restrict access t
 
 After the save the list opens. A refusal of Parameter Store shows at its field.
 
-Left out: "KMS key source" with "Another account", "Cross-account sharing" in the Advanced tile and "or another account" in the description of SecureString, because the emulator has one account. The data type `aws:ssm:integration` belongs to the integrations of Automation.
+Left out: "KMS key source" with "Another account", "Cross-account sharing" in the Advanced tile and "or another account" in the description of SecureString, because the emulator has one account; "Store up to 100,000 parameters" in the Advanced tile, because it takes 10,000 in both tiers. The data type `aws:ssm:integration` belongs to the integrations of Automation.
 
 ## Edit parameter
 
-The same fields without the tags. "Name" and "Type" are disabled. Each save makes a new version, and a save without a change makes none.
+The same fields without the tags. "Name" and "Type" are disabled. Each save makes a new version, and a save without a change makes none. A save is refused when the parameter has another version or another date than the form was opened with, so one that was deleted and created again counts as changed too. A version that another client saves during the save itself is named after it. A value keeps its Windows line breaks, and a description with line breaks gets a field of several lines.
 
 - An advanced parameter cannot go back: "Standard" is disabled.
 - `aws:ec2:image` and `aws:ssm:integration` cannot change to another data type, and no other can change to them.
@@ -116,8 +116,9 @@ Title: the name. Actions "Edit" and "Delete".
 
 - **Overview**, container "Parameter details", two columns: "Name", "Description", "ARN" (copy), "Data type", "Tier" (badge), "Last modified user", "Type", "Last modified date", "Value", "Version". A SecureString shows a mask, "Show decrypted value" and "KMS Key ID". "Allowed pattern" shows when there is one. Policies have a table of their own.
 - **History**, table "Versions": refresh, "Manage labels" (needs a selected version), columns "Version" (newest first), "Tier", "Labels", "Key ID", "Last modified date", "Last modified user". It has no values.
-- **Manage labels** dialog: "Add new label", "Remove", "Save changes". A row says when its label moves from another version.
+- **Manage labels** dialog: "Add new label", "Remove", "Save changes". A row says when its label moves from another version; the dialog reads the versions anew when it opens.
 - **Tags**, table with "Manage tags", a search box, "Key" and "Value".
+- The page looks again when the expiration of the parameter has passed, and shows "Parameter not found" once it is gone. A tab that finds the parameter gone does the same.
 
 ## SecureString values
 
@@ -130,7 +131,8 @@ Title: the name. Actions "Edit" and "Delete".
 - **Values:** counted in characters, not bytes. An empty value and `{{ }}` are refused.
 - **Data types:** all of AWS's are accepted, with every parameter type. `url`, `json`, `jsonc` and `aws:ssm:integration` are stored without a check of the value, so the form checks the first three itself.
 - **`aws:ec2:image`:** the call answers a version at once. The parameter appears after about 25 ms when the AMI exists, and never when it does not. A new version with an unknown AMI is dropped the same way. The API waits for the version and says when it does not come.
-- **Default tier:** the setting is stored and not read. A parameter without a tier is always standard, also with Intelligent-Tiering, and Intelligent-Tiering refuses a value over 4 KB.
+- **Default tier:** the setting is stored and not read. A parameter that a call creates without a tier is always standard, whatever the setting. A call that asks for Intelligent-Tiering itself gets a standard parameter up to 4,096 characters, and an advanced one above that or with a policy.
+- **Number of parameters:** 10,000 in both tiers.
 - **Throughput:** no limit, with or without the setting.
 - **Policies:** the expiration deletes the parameter within a few seconds of its time. A time in the past is accepted. EventBridge gets "Parameter Store Change" and "Parameter Store Policy Action" events.
 - **Labels:** a label moves when another version gets it. A version has up to ten.

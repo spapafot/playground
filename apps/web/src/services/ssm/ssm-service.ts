@@ -2,7 +2,14 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import { PARAMETER_TAB_TITLES, readParameterTab, SSM_BASE_PATH, ssmPaths } from './ssm-paths';
+import {
+  LIST_TAB_TITLES,
+  PARAMETER_TAB_TITLES,
+  readListTab,
+  readParameterTab,
+  SSM_BASE_PATH,
+  ssmPaths,
+} from './ssm-paths';
 
 const ParameterStorePage = lazy(async () => ({
   default: (await import('./list/ParameterStorePage')).ParameterStorePage,
@@ -52,7 +59,7 @@ export const ssmService: ServiceDefinition = {
     {
       path: ssmPaths.parameters,
       component: ParameterStorePage,
-      pageTitle: () => 'My parameters',
+      pageTitle: (_params, searchParams) => LIST_TAB_TITLES[readListTab(searchParams)],
       breadcrumbs: () => [LIST_BREADCRUMB],
     },
     {
