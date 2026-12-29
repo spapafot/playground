@@ -1,5 +1,7 @@
+import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../config';
 import { acmPaths } from './acm/acm-paths';
 import { apigatewayPaths } from './apigateway/apigateway-paths';
+import { cloudformationPaths } from './cloudformation/cloudformation-paths';
 import { cloudwatchPaths } from './cloudwatch/cloudwatch-paths';
 import { dynamodbPaths } from './dynamodb/dynamodb-paths';
 import { ec2Paths } from './ec2/ec2-paths';
@@ -17,8 +19,10 @@ import { parameterNameFromArn, ssmPaths } from './ssm/ssm-paths';
 import { stepFunctionsPaths } from './stepfunctions/stepfunctions-paths';
 
 const SERVICE_SEGMENT = 2;
+const REGION_SEGMENT = 3;
 const ACCOUNT_SEGMENT = 4;
 const RESOURCE_SEGMENT = 5;
+const SECRET_ARN_LENGTH = 7;
 const LOG_GROUP_PREFIX = 'log-group:';
 // "api-destination/<name>/<id>", "connection/<name>/<id>" and "loadbalancer/app/<name>/<id>" end in
 // an ID, not the name. A Classic Load Balancer is "loadbalancer/<name>"
@@ -73,10 +77,13 @@ const PAGES = new Map<string, FindPage>(
     iam: (arn, name) => {
       if (arn.includes(':policy/')) return iamPaths.policy(arn);
       if (arn.includes(':user/')) return iamPaths.user(name);
-      return arn.includes(':group/') ? iamPaths.group(name) : iamPaths.role(name);
+      if (arn.includes(':group/')) return iamPaths.group(name);
+      return arn.includes(':role/') ? iamPaths.role(name) : null;
     },
     kms: (arn, name) => (arn.includes(':key/') ? kmsPaths.customerKey(name) : null),
-    secretsmanager: (arn) => secretsManagerPaths.secret(arn),
+    // ECS adds ":<key>:<version stage>:<version>" to the ARN
+    secretsmanager: (arn) =>
+      secretsManagerPaths.secret(arn.split(':').slice(0, SECRET_ARN_LENGTH).join(':')),
     ecr: (arn) => ecrPaths.repository(resourceOf(arn).replace(/^repository\//, '')),
     ecs: (arn, name) => {
       if (arn.includes(':cluster/')) return ecsPaths.cluster(name);
@@ -110,11 +117,25 @@ const PAGES = new Map<string, FindPage>(
         ? stepFunctionsPaths.execution(machineName, executionName)
         : null;
     },
+    // The ID of a stack is its ARN, which also finds a stack that was deleted
+    cloudformation: (arn) => (arn.includes(':stack/') ? cloudformationPaths.stack(arn) : null),
   } satisfies Record<string, FindPage>),
 );
 
-/** The Playground page of the resource behind an ARN, or null when Playground has none. */
+/** The emulator has one Region and one account. IAM has none of the former, and AWS policies "aws". */
+function isOfEmulator(arn: string): boolean {
+  const [region = '', accountId = ''] = arn.split(':').slice(REGION_SEGMENT, RESOURCE_SEGMENT);
+  return (
+    ['', DEFAULT_REGION].includes(region) && ['', 'aws', DEFAULT_ACCOUNT_ID].includes(accountId)
+  );
+}
+
+/**
+ * The Playground page of the resource behind an ARN, or null when Playground has none. A resource
+ * of another Region or account has none either: its name could be that of another resource here.
+ */
 export function resourceHref(arn: string): string | null {
+  if (!isOfEmulator(arn)) return null;
   const findPage = PAGES.get(arn.split(':')[SERVICE_SEGMENT] ?? '');
   return findPage ? findPage(arn, resourceNameFromArn(arn)) : null;
 }

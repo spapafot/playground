@@ -4,6 +4,7 @@ import { isReservedTagKey, RESERVED_TAG_PREFIX } from '../shared/tags.js';
 
 // The limits of the Step Functions API
 const MAX_DEFINITION_LENGTH = 1_048_576;
+const MAX_FUNCTION_NAME_LENGTH = 64;
 const MAX_INPUT_LENGTH = 262_144;
 const MAX_DESCRIPTION_LENGTH = 256;
 const MAX_ERROR_LENGTH = 256;
@@ -177,6 +178,11 @@ export const stopExecutionSchema = z.object({
 });
 
 /** The API makes ARNs from these, so a name with a colon would address something else. */
+/** `functionName` leaves only the state machines that call this Lambda function. */
+export const stateMachinesQuery = z.object({
+  functionName: z.string().min(1).max(MAX_FUNCTION_NAME_LENGTH).optional(),
+});
+
 export const stateMachineParams = z.object({ name: storedNameSchema });
 export const versionParams = stateMachineParams.extend({ version: versionSchema });
 export const aliasParams = stateMachineParams.extend({ alias: aliasSchema });

@@ -21,9 +21,10 @@ import { changedSinceOpenedError } from '../shared/loaded-state.js';
 import { saveTags, type TagMap, type TagsChange } from '../shared/save-tags.js';
 import { withReportedRollback } from '../shared/reported-rollback.js';
 import { deleteLogGroup, ensureLogGroup, logGroupNameOf } from './log-groups.js';
+import { callsFunction } from './role-permissions.js';
+import { readEach } from '../shared/read-each.js';
 import {
   conflictError,
-  readEach,
   stateMachineArn,
   type StepFunctionsContext,
   toIso,
@@ -42,6 +43,12 @@ export interface StateMachineSummaryDto {
   status: string;
   /** ISO 8601, as every date here. */
   createdAt: string | null;
+}
+
+export interface StateMachinesOfFunctionDto {
+  stateMachines: StateMachineSummaryDto[];
+  /** Those that could not be checked, because the KMS key of their definition can't be used. */
+  unreadableNames: string[];
 }
 
 export interface LoggingSettings {
@@ -143,6 +150,11 @@ function toSummary(
   };
 }
 
+/** An encrypted definition can only be read with its key. */
+function isKmsError(error: unknown): boolean {
+  return error instanceof Error && error.name.startsWith('Kms');
+}
+
 export function toTagMap(tags: Tag[] | undefined): TagMap {
   return Object.fromEntries((tags ?? []).map(({ key, value }) => [key ?? '', value ?? '']));
 }
@@ -162,23 +174,54 @@ export async function countStateMachines(context: StepFunctionsContext): Promise
   return (await listItems(context)).length;
 }
 
+async function listDescribed<Result>(
+  context: StepFunctionsContext,
+  read: (item: StateMachineListItem) => Promise<Result | null>,
+): Promise<Result[]> {
+  const described = await readEach(await listItems(context), (item) =>
+    unlessGone(() => read(item)),
+  );
+  return described.filter((result) => result !== null);
+}
+
 export async function listStateMachines(
   context: StepFunctionsContext,
 ): Promise<StateMachineSummaryDto[]> {
-  const items = await listItems(context);
   // The list has no status, and a state machine with running executions stays in it after a delete
-  const stateMachines = await readEach(items, async (item) => {
-    const described = await unlessGone(() =>
-      context.sfn().send(
-        new DescribeStateMachineCommand({
-          stateMachineArn: item.stateMachineArn,
-          includedData: 'METADATA_ONLY',
-        }),
-      ),
+  return listDescribed(context, async (item) => {
+    const { status } = await context.sfn().send(
+      new DescribeStateMachineCommand({
+        stateMachineArn: item.stateMachineArn,
+        includedData: 'METADATA_ONLY',
+      }),
     );
-    return described && toSummary(item, described.status ?? 'ACTIVE');
+    return toSummary(item, status ?? 'ACTIVE');
   });
-  return stateMachines.filter((stateMachine) => stateMachine !== null);
+}
+
+/** The state machines whose definition calls a Lambda function. */
+export async function listStateMachinesOfFunction(
+  context: StepFunctionsContext,
+  functionName: string,
+): Promise<StateMachinesOfFunctionDto> {
+  const account = { region: context.region, accountId: await context.getAccountId() };
+  const unreadableNames: string[] = [];
+  const stateMachines = await listDescribed(context, async (item) => {
+    try {
+      const { definition = '', status } = await context
+        .sfn()
+        .send(new DescribeStateMachineCommand({ stateMachineArn: item.stateMachineArn }));
+      return callsFunction(definition, functionName, account)
+        ? toSummary(item, status ?? 'ACTIVE')
+        : null;
+    } catch (error) {
+      // One key that is disabled or deleted must not hide the other state machines
+      if (!isKmsError(error)) throw error;
+      unreadableNames.push(item.name ?? '');
+      return null;
+    }
+  });
+  return { stateMachines, unreadableNames: unreadableNames.sort() };
 }
 
 export async function getStateMachine(

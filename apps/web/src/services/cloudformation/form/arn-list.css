@@ -1,0 +1,11 @@
+.cloudformation-arn-list {
+  display: grid;
+  gap: 12px;
+  max-width: 1000px;
+}
+
+.cloudformation-arn-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}

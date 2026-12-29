@@ -12,7 +12,7 @@ import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useRef, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { CopyableValue } from '../../../components/CopyableValue';
+import { CertificateArn } from '../../../components/CertificateArn';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
@@ -336,7 +336,7 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
             header: 'SSL certificate',
             cell: (listener) =>
               listener.certificateArn ? (
-                <CopyableValue label="Certificate ARN" value={listener.certificateArn} />
+                <CertificateArn arn={listener.certificateArn} />
               ) : (
                 'Not applicable'
               ),

@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { CertificateActions } from '../../../components/CertificateActions';
 import { CertificateSelect } from '../../../components/CertificateSelect';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
@@ -116,7 +117,11 @@ export function EditDomainNameModal({
             {describeMutualTls(stored)} Saving again replaces that with yours.
           </ChangedElsewhereAlert>
         )}
-        <FormField label="ACM certificate" errorText={hasSubmitted ? certificateError : undefined}>
+        <FormField
+          label="ACM certificate"
+          errorText={hasSubmitted ? certificateError : undefined}
+          secondaryControl={<CertificateActions />}
+        >
           <CertificateSelect
             notIssuedReason="API Gateway needs an issued certificate."
             certificateArn={certificateArn}

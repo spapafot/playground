@@ -13,12 +13,12 @@ import {
   StartSyncExecutionCommand,
   StopExecutionCommand,
 } from '@aws-sdk/client-sfn';
+import { readEach } from '../shared/read-each.js';
 import {
   conflictError,
   executionArn,
   lastArnPart,
   qualifierOf,
-  readEach,
   stateMachineArn,
   type StepFunctionsContext,
   toIso,

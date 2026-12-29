@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import type { TableProps } from '@cloudscape-design/components/table';
 
+import { CertificateArn } from '../../../components/CertificateArn';
 import { RouterLink } from '../../../components/RouterLink';
 import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import { formatDetailDate, formatValue } from '../../ec2/ec2-format';
@@ -59,7 +60,7 @@ const COLUMNS: TableProps.ColumnDefinition<NumberedTunnel>[] = [
   {
     id: 'certificateArn',
     header: 'Certificate ARN',
-    cell: (tunnel) => formatValue(tunnel.certificateArn),
+    cell: (tunnel) => <CertificateArn arn={tunnel.certificateArn} />,
   },
   { id: 'details', header: 'Details', cell: (tunnel) => formatValue(tunnel.statusMessage) },
 ];

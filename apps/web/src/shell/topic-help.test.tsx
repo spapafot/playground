@@ -132,6 +132,7 @@ describe('topic help', () => {
     'sqs',
     'stepfunctions',
     'vpc',
+    'cloudformation',
   ])('should have a text for every Info topic of %s', async (serviceId) => {
     const topics = await findTopics(serviceId);
 

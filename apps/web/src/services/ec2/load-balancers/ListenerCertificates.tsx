@@ -4,7 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useRef, useState } from 'react';
 
-import { CopyableValue } from '../../../components/CopyableValue';
+import { CertificateArn } from '../../../components/CertificateArn';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
@@ -190,9 +190,7 @@ export function ListenerCertificates({ loadBalancerName, listener }: ListenerCer
           {
             id: 'arn',
             header: 'Certificate ARN',
-            cell: (certificate) => (
-              <CopyableValue label="Certificate ARN" value={certificate.certificateArn} />
-            ),
+            cell: (certificate) => <CertificateArn arn={certificate.certificateArn} />,
             isRowHeader: true,
           },
           {

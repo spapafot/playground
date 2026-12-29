@@ -50,6 +50,22 @@ describe('SecretPage', () => {
     );
   });
 
+  it('should go on to the name of a secret that a link names by its ARN', async () => {
+    // Arrange
+    const secret = createSecretDetail(SECRET_NAME);
+    mockApi({ ...secretPageRoutes(secret), [secretApiUrl(secret.arn)]: { body: { secret } } });
+
+    // Act
+    renderApp(secretsManagerPaths.secret(secret.arn, 'tags'));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: SECRET_NAME })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Tags' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
   it('should show the secret details on the Overview tab', async () => {
     // Arrange
     const secret = createSecretDetail(SECRET_NAME, { kmsKeyId: CUSTOMER_KEY_ARN });

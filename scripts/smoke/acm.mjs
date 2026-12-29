@@ -123,7 +123,9 @@ await runSmoke({
     await screenshot('certificate-in-use');
     await dialog.getByRole('link', { name: new RegExp(`/domainnames/${importedName}$`) }).click();
     await page.waitForURL(`**/apigateway/domain-names/rest/${importedName}`);
-    // The page of the domain name would report that it is gone
+    await page.getByRole('link', { name: imported.certificate.arn }).click();
+    await page.waitForURL(`**/acm/certificates/${created.importedId}`);
+    // The page of the certificate would report that the domain name is gone
     await openPage('/acm/certificates');
     await deleteDomainName();
     await waitUntilUnused(created.importedId);

@@ -16,6 +16,7 @@ import type {
   StartedExecution,
   StartExecutionInput,
   StateMachineDetail,
+  StateMachinesOfFunction,
   StateMachineSummary,
   StateMachineType,
   StopExecutionInput,
@@ -51,6 +52,11 @@ function queryText(values: Record<string, string | undefined>): string {
 export const stepFunctionsApi = {
   listStateMachines: async (): Promise<StateMachineSummary[]> =>
     (await request<{ stateMachines: StateMachineSummary[] }>(STATE_MACHINES_PATH)).stateMachines,
+
+  listStateMachinesOfFunction: (functionName: string): Promise<StateMachinesOfFunction> =>
+    request<StateMachinesOfFunction>(
+      `${STATE_MACHINES_PATH}?functionName=${encodeURIComponent(functionName)}`,
+    ),
 
   countExecutions: async (): Promise<ExecutionCounts> =>
     (await request<{ counts: ExecutionCounts }>(`${ROOT}/execution-counts`)).counts,

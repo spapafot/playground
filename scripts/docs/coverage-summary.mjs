@@ -46,6 +46,7 @@ const SERVICES = [
   'agentcore',
   'ssm',
   'stepfunctions',
+  'cloudformation',
 ];
 
 function splitRow(line) {

@@ -1,0 +1,16 @@
+/* The console's light pills: red under the first failure, blue for the action of a change. */
+.cloudformation-pill {
+  --pill-color: var(--playground-color-accent);
+
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pill-color) 15%, transparent);
+  color: var(--pill-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.cloudformation-pill--error {
+  --pill-color: var(--playground-color-status-error);
+}

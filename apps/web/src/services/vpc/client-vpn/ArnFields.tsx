@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { CertificateActions } from '../../../components/CertificateActions';
 import {
   type CertificateOption,
   certificateOptionsQueryKey,
@@ -31,7 +32,13 @@ export function CertificateField({
   value,
   errorText,
   onChange,
-}: PickerFieldProps & { label: string; description: ReactNode }) {
+  showsActions = false,
+}: PickerFieldProps & {
+  label: string;
+  description: ReactNode;
+  /** For one of several fields: they share the list, and the buttons load it for all of them. */
+  showsActions?: boolean;
+}) {
   const certificates = useQuery<CertificateOption[], ApiError>({
     queryKey: certificateOptionsQueryKey,
     queryFn: listCertificateOptions,
@@ -44,7 +51,13 @@ export function CertificateField({
     disabledReason: 'The certificate is not issued.',
   }));
   return (
-    <FormField label={label} description={description} controlId={controlId} errorText={errorText}>
+    <FormField
+      label={label}
+      description={description}
+      controlId={controlId}
+      errorText={errorText}
+      secondaryControl={showsActions && <CertificateActions />}
+    >
       <LookupSelect
         controlId={controlId}
         lookup={certificates}

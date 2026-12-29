@@ -8,7 +8,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - **Create:** "Name - optional", "BGP ASN" (65000 at first), "IP address", "Certificate ARN - optional", "Device - optional".
   - The ASN is a whole number from 1 to 4294967294. The IP address is an IPv4 or IPv6 address and may stay empty with a certificate. A private address works; 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, everything from 224.0.0.0, ::, ::1, fe80::/10 and ff00::/8 do not. An IPv6 address is saved in its short spelling, because EC2 compares the text to find a gateway with the same settings.
   - Messages: "Enter a whole number from 1 to 4294967294.", "Enter an IP address such as 203.0.113.10, or a certificate ARN below.", "Enter the address of a device, not a loopback, link-local, multicast or reserved address.", "Enter the ARN of an ACM certificate.", "Enter up to 255 characters."
-- **Details:** Customer gateway ID, State, Type, IP address, BGP ASN, Device, Certificate ARN. Tabs "Site-to-Site VPN connections" (with the column "Target gateway", a virtual private gateway or a transit gateway) and "Tags".
+- **Details:** Customer gateway ID, State, Type, IP address, BGP ASN, Device, Certificate ARN. Tabs "Site-to-Site VPN connections" (with the column "Target gateway", a virtual private gateway or a transit gateway) and "Tags". Certificate ARNs link to their pages in ACM.
 - The delete is refused while a VPN connection uses the gateway; the message names the connection.
 
 ## Virtual private gateways

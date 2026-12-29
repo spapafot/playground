@@ -1,6 +1,7 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { CertificateArn } from '../../../components/CertificateArn';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { formatValue } from '../../ec2/ec2-format';
 import { DetailsContainer } from '../components/DetailsContainer';
@@ -40,7 +41,7 @@ export function CustomerGatewayDetailPage() {
               { label: 'IP address', value: formatValue(details.ipAddress) },
               { label: 'BGP ASN', value: formatValue(details.bgpAsn) },
               { label: 'Device', value: formatValue(details.deviceName) },
-              { label: 'Certificate ARN', value: formatValue(details.certificateArn) },
+              { label: 'Certificate ARN', value: <CertificateArn arn={details.certificateArn} /> },
             ]}
           />
           <DetailTabs

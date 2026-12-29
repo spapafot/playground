@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { CertificateActions } from '../../../components/CertificateActions';
 import { CertificateSelect } from '../../../components/CertificateSelect';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
@@ -156,6 +157,7 @@ export function CreateDomainNamePage() {
               label="ACM certificate"
               description="API Gateway serves the domain name with this certificate. It has to be issued, and an imported certificate is issued at once."
               errorText={shownErrors.certificateArn}
+              secondaryControl={<CertificateActions />}
             >
               <CertificateSelect
                 notIssuedReason="API Gateway needs an issued certificate."

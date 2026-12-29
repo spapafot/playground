@@ -28,6 +28,7 @@ import type {
   StartedExecution,
   StartExecutionInput,
   StateMachineDetail,
+  StateMachinesOfFunction,
   StateMachineSummary,
   StopExecutionInput,
   SyncExecution,
@@ -95,6 +96,16 @@ export function useStateMachines(): UseQueryResult<StateMachineSummary[], ApiErr
     queryKey: stepFunctionsKeys.stateMachines,
     queryFn: stepFunctionsApi.listStateMachines,
     refetchInterval: ({ state }) => (state.data?.some(isDeleting) ? POLL_INTERVAL_MS : false),
+  });
+}
+
+/** The state machines whose definition calls a Lambda function. */
+export function useStateMachinesOfFunction(
+  functionName: string,
+): UseQueryResult<StateMachinesOfFunction, ApiError> {
+  return useQuery<StateMachinesOfFunction, ApiError>({
+    queryKey: [...stepFunctionsKeys.stateMachines, { functionName }],
+    queryFn: () => stepFunctionsApi.listStateMachinesOfFunction(functionName),
   });
 }
 

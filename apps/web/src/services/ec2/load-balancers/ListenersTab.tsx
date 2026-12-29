@@ -6,6 +6,7 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { CertificateArn } from '../../../components/CertificateArn';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
@@ -374,7 +375,7 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
                   header: 'Default SSL/TLS certificate',
                   cell: (listener: ListenerSummary) =>
                     listener.certificateArn ? (
-                      <CopyableValue label="Certificate ARN" value={listener.certificateArn} />
+                      <CertificateArn arn={listener.certificateArn} />
                     ) : (
                       'Not applicable'
                     ),

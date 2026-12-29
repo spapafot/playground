@@ -99,6 +99,7 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
                 value={draft.serverCertificateArn}
                 errorText={showErrors ? errors.serverCertificateArn : undefined}
                 onChange={(serverCertificateArn) => onChange({ serverCertificateArn })}
+                showsActions
               />
             </SpaceBetween>
           </Container>

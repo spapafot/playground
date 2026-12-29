@@ -3,6 +3,7 @@ import { apigatewayService } from './apigateway/apigateway-service';
 import { bedrockService } from './bedrock/bedrock-service';
 import { amplifyService } from './amplify/amplify-service';
 import { agentCoreService } from './bedrock-agentcore/agentcore-service';
+import { cloudformationService } from './cloudformation/cloudformation-service';
 import { cloudwatchService } from './cloudwatch/cloudwatch-service';
 import { cognitoService } from './cognito/cognito-service';
 import { dynamodbService } from './dynamodb/dynamodb-service';
@@ -54,6 +55,7 @@ export const serviceRegistry: ServiceDefinition[] = [
   acmService,
   ssmService,
   stepFunctionsService,
+  cloudformationService,
 ];
 
 export function findServiceById(id: string): ServiceDefinition | undefined {
