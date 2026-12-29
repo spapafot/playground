@@ -229,7 +229,6 @@ describeLive('Parameter Store against the emulator', () => {
       // Arrange
       const name = `${ROOT}/cleared`;
       await create(name, { description: 'first', allowedPattern: 'v.*' });
-      const loaded = loadedStateOf(await getParameter(name));
 
       // Act
       await sendJson('PUT', parameterPath(name), { description: '', allowedPattern: '' });
