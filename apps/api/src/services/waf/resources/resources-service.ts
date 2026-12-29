@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/client-wafv2';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { readEach } from '../../shared/read-each.js';
-import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
+import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { WafContext } from '../waf-context.js';
 import {
   listProtectableResources,
@@ -98,7 +98,10 @@ export async function associateResources(
     const before = current[index]?.arn;
     if (before === webAclArn) continue;
     await setWebAcl(context, arn, webAclArn);
-    onFailure(() => setWebAcl(context, arn, before ?? null));
+    onFailure(
+      () => setWebAcl(context, arn, before ?? null),
+      `The new web ACL could not be taken off ${arn} again.`,
+    );
   }
 }
 
@@ -123,7 +126,7 @@ export function createResourcesService(context: WafContext) {
     },
 
     associate(webAclArn: string, choices: readonly ResourceChoice[]): Promise<void> {
-      return withRollback((onFailure) =>
+      return withReportedRollback('Reload the page to see what it protects now.', (onFailure) =>
         associateResources(context, webAclArn, choices, onFailure),
       );
     },

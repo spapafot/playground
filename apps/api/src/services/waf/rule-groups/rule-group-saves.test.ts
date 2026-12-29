@@ -130,6 +130,41 @@ describe('saves of a rule group', () => {
   });
 });
 
+describe('the name of a metric', () => {
+  const metricName = 'shop.eu:web#1/a-b';
+
+  it('should be kept when only the description changes, whatever characters it has', async () => {
+    storeRuleGroup({ VisibilityConfig: { ...visibility, MetricName: metricName } });
+    const loaded = { description: 'Used everywhere', metricName };
+
+    const { status } = await send('PATCH', PATH, { ...loaded, description: 'New', loaded });
+
+    expect(status).toBe(204);
+    expect(sent()[0]).toMatchObject({
+      Description: 'New',
+      VisibilityConfig: { MetricName: metricName },
+    });
+  });
+
+  it.each([
+    [metricName, 201],
+    ['with space', 400],
+  ])('should be as WAF takes it for a new rule group: %s', async (name, expected) => {
+    wafMock.on(CreateRuleGroupCommand).resolves({ Summary: { Id: '3', Name: 'g' } });
+
+    const { status } = await send('POST', '/rule-groups', {
+      name: 'g',
+      scope: 'REGIONAL',
+      description: null,
+      capacity: 10,
+      metricName: name,
+      rules: [],
+    });
+
+    expect(status).toBe(expected);
+  });
+});
+
 describe('a rule with new addresses', () => {
   const ARN = 'arn:aws:wafv2:us-east-1:000000000000:regional/ipset/ips/2';
   const body = {
@@ -164,9 +199,46 @@ describe('a rule with new addresses', () => {
       LockToken: 'ips-token',
     });
   });
+
+  it('should say when that IP set stays because it could not be deleted', async () => {
+    wafMock.on(UpdateRuleGroupCommand).rejects(wafError('WAFInvalidParameterException', 'Full'));
+    wafMock.on(DeleteIPSetCommand).rejects(wafError('WAFInternalErrorException', 'Busy'));
+
+    const { body: answer } = await send('POST', `${PATH}/rules`, body);
+
+    expect(answer.error.message).toBe('Full. The new IP set ips could not be deleted again.');
+  });
+
+  it('should say what to do when an earlier rule left an IP set with this name', async () => {
+    wafMock.on(CreateIPSetCommand).rejects(wafError('WAFDuplicateItemException', 'Duplicate'));
+
+    const { status, body: answer } = await send('POST', `${PATH}/rules`, body);
+
+    expect(status).toBe(409);
+    expect(answer.error.message).toBe(
+      'An IP set with the name ips already exists. Choose it in the rule, or give the rule another name.',
+    );
+    expect(sent()).toEqual([]);
+  });
 });
 
 describe('the list of rule groups', () => {
+  it('should read on with the marker after a full page', async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({ Id: `${index}` }));
+    wafMock
+      .on(ListRuleGroupsCommand, { Scope: 'REGIONAL', NextMarker: undefined })
+      .resolves({ RuleGroups: fullPage, NextMarker: 'page 1' })
+      .on(ListRuleGroupsCommand, { Scope: 'REGIONAL', NextMarker: 'page 1' })
+      .resolves({ RuleGroups: [{ Id: '100' }], NextMarker: 'page 2' })
+      .on(ListRuleGroupsCommand, { Scope: 'CLOUDFRONT' })
+      .resolves({});
+
+    const { body } = await send('GET', '/rule-groups');
+
+    expect(body.ruleGroups).toHaveLength(101);
+    expect(body.ruleGroups[100].id).toBe('100');
+  });
+
   it('should leave out a group that was deleted since the list was read', async () => {
     wafMock
       .on(ListRuleGroupsCommand, { Scope: 'REGIONAL' })

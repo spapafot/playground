@@ -32,6 +32,10 @@ export const scopeSchema = z.enum(['REGIONAL', 'CLOUDFRONT']);
 export const nameSchema = z
   .string()
   .regex(/^[\w-]{1,128}$/, 'Use 1 to 128 letters, numbers, hyphens and underscores');
+/** WAF allows more in the name of a metric than in other names. */
+export const metricNameSchema = z
+  .string()
+  .regex(/^[\w#:./-]{1,255}$/, 'Use 1 to 255 letters, numbers and # : . / - _');
 export const descriptionSchema = z.string().max(256).nullable();
 
 /** The members of a request that name the resource. */

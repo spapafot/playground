@@ -1,13 +1,14 @@
 import { CheckCapacityCommand, DeleteIPSetCommand, type Scope } from '@aws-sdk/client-wafv2';
 import { readEach } from '../../shared/read-each.js';
-import { withRollback } from '../../shared/with-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { fromRuleJson, type RuleJson, type WafJson } from '../rule-json.js';
-import type { CreateIpSetInput, IpSetsService } from '../sets/ip-sets.js';
+import type { CreatedIpSetDto, CreateIpSetInput, IpSetsService } from '../sets/ip-sets.js';
 import { type GetWafClient, toKeyInput, type WafKey } from '../waf-common.js';
 import {
   addRule,
   deleteResponseBody,
   deleteRule,
+  duplicateError,
   type OrderEdit,
   putResponseBody,
   replaceRule,
@@ -52,15 +53,25 @@ export function createRulesService(
   store: RuleStore,
   { createIpSet }: Pick<IpSetsService, 'createIpSet'>,
 ) {
+  /** The set stays when its rule is deleted, and it may belong to a rule of another web ACL. */
+  async function createSetOfRule(input: CreateIpSetInput): Promise<CreatedIpSetDto> {
+    try {
+      return await createIpSet(input);
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'WAFDuplicateItemException') throw error;
+      throw duplicateError(
+        `An IP set with the name ${input.name} already exists. Choose it in the rule, or give the rule another name.`,
+      );
+    }
+  }
+
   return {
     /** When the rule can't be added, the IP set goes too. */
-    addRule(key: WafKey, { rule, newIpSet }: NewRule): Promise<void> {
-      return withRollback(async (onFailure) => {
-        if (!newIpSet) {
-          await store.save(key, (holder) => addRule(holder, rule));
-          return;
-        }
-        const ipSet = await createIpSet({ ...newIpSet, scope: key.scope, description: null });
+    async addRule(key: WafKey, { rule, newIpSet }: NewRule): Promise<void> {
+      if (!newIpSet) return store.save(key, (holder) => addRule(holder, rule));
+      const leftoverText = `The new IP set ${newIpSet.name} could not be deleted again.`;
+      return withReportedRollback(leftoverText, async (onFailure) => {
+        const ipSet = await createSetOfRule({ ...newIpSet, scope: key.scope, description: null });
         onFailure(() =>
           getClient().send(
             new DeleteIPSetCommand({ ...toKeyInput(ipSet), LockToken: ipSet.lockToken }),

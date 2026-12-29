@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { ruleSchema } from '../rule-json.js';
-import { descriptionSchema, nameSchema, scopeSchema, wafKeyParamSchema } from '../waf-common.js';
+import {
+  descriptionSchema,
+  metricNameSchema,
+  nameSchema,
+  scopeSchema,
+  wafKeyParamSchema,
+} from '../waf-common.js';
 import type { RuleGroupsService } from './rule-groups-service.js';
 
 const MAX_CAPACITY = 5000;
@@ -12,13 +18,14 @@ const createSchema = z.object({
   scope: scopeSchema,
   description: descriptionSchema,
   capacity: z.number().int().min(1).max(MAX_CAPACITY),
-  metricName: nameSchema,
+  metricName: metricNameSchema,
   rules: z.array(ruleSchema),
 });
 
 const updateSchema = z.object({
   description: descriptionSchema,
-  metricName: nameSchema,
+  // The stored name comes back with every change, whatever WAF took when it was made
+  metricName: z.string().min(1).max(255),
   loaded: z.object({ description: z.string().nullable(), metricName: z.string() }),
 });
 

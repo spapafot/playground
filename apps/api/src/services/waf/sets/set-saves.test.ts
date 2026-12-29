@@ -4,6 +4,7 @@ import {
   GetIPSetCommand,
   GetRegexPatternSetCommand,
   ListIPSetsCommand,
+  ListRegexPatternSetsCommand,
   UpdateIPSetCommand,
   UpdateRegexPatternSetCommand,
   WAFV2Client,
@@ -128,6 +129,22 @@ describe('saves of an IP set', () => {
     ]);
   });
 
+  it('should read on with the marker after a full page', async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({ Id: `${index}` }));
+    wafMock
+      .on(ListIPSetsCommand, { Scope: 'REGIONAL', NextMarker: undefined })
+      .resolves({ IPSets: fullPage, NextMarker: 'page 1' })
+      .on(ListIPSetsCommand, { Scope: 'REGIONAL', NextMarker: 'page 1' })
+      .resolves({ IPSets: [{ Id: '100' }], NextMarker: 'page 2' })
+      .on(ListIPSetsCommand, { Scope: 'CLOUDFRONT' })
+      .resolves({});
+
+    const { body } = await send('GET', '/ip-sets');
+
+    expect(body.ipSets).toHaveLength(101);
+    expect(body.ipSets[100].id).toBe('100');
+  });
+
   it('should create a set without a description', async () => {
     wafMock.on(CreateIPSetCommand).resolves({ Summary: { Id: '2', Name: 'new' } });
 
@@ -222,6 +239,56 @@ describe('saves of a regex pattern set', () => {
       '^other',
       '^mine',
     ]);
+  });
+
+  it('should apply the change again after a stale lock token', async () => {
+    wafMock
+      .on(UpdateRegexPatternSetCommand)
+      .rejectsOnce(wafError('WAFOptimisticLockException'))
+      .resolves({});
+    let reads = 0;
+    wafMock.on(GetRegexPatternSetCommand).callsFake(() => {
+      reads += 1;
+      const patterns = reads === 1 ? loaded.patterns : [...loaded.patterns, '^other'];
+      return {
+        RegexPatternSet: {
+          Name: 'bots',
+          Id: '1',
+          RegularExpressionList: patterns.map((pattern) => ({ RegexString: pattern })),
+        },
+        LockToken: `token-${reads}`,
+      };
+    });
+
+    const { status } = await send('PATCH', PATH, {
+      description: null,
+      patterns: ['^a', '^b', '^mine'],
+      loaded,
+    });
+
+    expect(status).toBe(204);
+    expect(sent().map((input) => input.LockToken)).toEqual(['token-1', 'token-2']);
+    expect(sent()[1]?.RegularExpressionList?.map((regex) => regex.RegexString)).toEqual([
+      '^a',
+      '^b',
+      '^other',
+      '^mine',
+    ]);
+  });
+
+  it('should read the second page of the list', async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({ Id: `${index}` }));
+    wafMock
+      .on(ListRegexPatternSetsCommand, { Scope: 'REGIONAL', NextMarker: undefined })
+      .resolves({ RegexPatternSets: fullPage, NextMarker: 'page 1' })
+      .on(ListRegexPatternSetsCommand, { Scope: 'REGIONAL', NextMarker: 'page 1' })
+      .resolves({ RegexPatternSets: [{ Id: '100' }], NextMarker: 'page 2' })
+      .on(ListRegexPatternSetsCommand, { Scope: 'CLOUDFRONT' })
+      .resolves({});
+
+    const { body } = await send('GET', '/regex-pattern-sets');
+
+    expect(body.regexPatternSets).toHaveLength(101);
   });
 
   it('should refuse more patterns than a set holds after a change elsewhere', async () => {

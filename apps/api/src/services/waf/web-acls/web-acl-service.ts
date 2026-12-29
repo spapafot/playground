@@ -10,7 +10,7 @@ import {
   type WebACLSummary,
 } from '@aws-sdk/client-wafv2';
 import { readEach } from '../../shared/read-each.js';
-import { withRollback } from '../../shared/with-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { associateResources, type ResourceChoice } from '../resources/resources-service.js';
 import { fromWafJson, type RuleJson, toWafJson, type WafJson } from '../rule-json.js';
 import { addRules } from '../rules/rule-changes.js';
@@ -136,7 +136,8 @@ export function createWebAclService(context: WafContext) {
 
     /** A create that can't protect one of the resources leaves nothing behind. */
     async createWebAcl(input: CreateWebAclInput): Promise<WebAclDto> {
-      return withRollback(async (onFailure) => {
+      const leftoverText = `The new web ACL ${input.name} could not be deleted again.`;
+      return withReportedRollback(leftoverText, async (onFailure) => {
         const { Summary: summary = {} } = await waf().send(
           new CreateWebACLCommand({
             Name: input.name,

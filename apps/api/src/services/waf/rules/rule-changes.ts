@@ -10,12 +10,16 @@ export interface RuleHolder {
   CustomResponseBodies?: Record<string, CustomResponseBody>;
 }
 
-function nameTakenError(what: string, name: string): Error {
-  return Object.assign(new Error(`A ${what} with the name ${name} already exists.`), {
+/** As WAF answers for a name that is taken. */
+export function duplicateError(message: string): Error {
+  return Object.assign(new Error(message), {
     name: 'WAFDuplicateItemException',
     $metadata: { httpStatusCode: 409 },
   });
 }
+
+const nameTakenError = (what: string, name: string) =>
+  duplicateError(`A ${what} with the name ${name} already exists.`);
 
 function sortedRules({ Rules: rules = [] }: RuleHolder): Rule[] {
   return [...rules].sort((first, second) => (first.Priority ?? 0) - (second.Priority ?? 0));

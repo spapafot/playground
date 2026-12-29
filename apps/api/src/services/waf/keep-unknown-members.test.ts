@@ -5,7 +5,7 @@ import {
   type UpdateWebACLCommandInput,
   WAFV2Client,
 } from '@aws-sdk/client-wafv2';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keepUnknownMembers, restoreDroppedMembers } from './keep-unknown-members.js';
 
 /** A client whose emulator answers with `answer`, and the bodies that it was sent. */
@@ -48,6 +48,23 @@ const RULE = {
 };
 
 describe('keepUnknownMembers', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('should not use the bytes of a request as text, which the SDK warns about', async () => {
+    // The SDK warns once a minute, so another test may have used up the warning
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_600_000 });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { client, requests } = clientAnswering({ WebACLs: [] });
+
+    await client.send(new GetWebACLCommand({ Name: 'shop', Scope: 'REGIONAL', Id: '1' }));
+
+    expect(requests[0]?.body).toBe('{"Name":"shop","Scope":"REGIONAL","Id":"1"}');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('should answer with members that the SDK does not know, at every depth', async () => {
     // Arrange
     const { client } = clientAnswering({

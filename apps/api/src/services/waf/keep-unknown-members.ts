@@ -42,9 +42,14 @@ function parseObject(json: string): JsonObject {
   }
 }
 
-/** The SDK writes a body as bytes or as text, depending on its version. */
+/**
+ * The SDK writes a body as bytes or as text, depending on its version. Its bytes pose as a string
+ * too and warn when they are used as one, which `Buffer.from(body)` does.
+ */
 function readRequestBody(body: unknown): string {
-  return body instanceof Uint8Array ? Buffer.from(body).toString('utf8') : String(body);
+  return body instanceof Uint8Array
+    ? Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString('utf8')
+    : String(body);
 }
 
 /**

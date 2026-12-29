@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { ruleSchema } from '../rule-json.js';
 import type { ResourcesService } from '../resources/resources-service.js';
-import { descriptionSchema, nameSchema, scopeSchema, wafKeyParamSchema } from '../waf-common.js';
+import {
+  descriptionSchema,
+  metricNameSchema,
+  nameSchema,
+  scopeSchema,
+  wafKeyParamSchema,
+} from '../waf-common.js';
 import type { WebAclService } from './web-acl-service.js';
 import {
   defaultActionSchema,
@@ -23,7 +29,7 @@ const createSchema = z.object({
   defaultAction: defaultActionSchema,
   cloudWatchMetrics: z.boolean(),
   sampledRequests: z.boolean(),
-  metricName: nameSchema,
+  metricName: metricNameSchema,
   rules: z.array(ruleSchema),
   resources: z.array(resourceChoiceSchema),
 });

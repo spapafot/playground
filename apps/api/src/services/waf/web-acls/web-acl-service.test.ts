@@ -166,6 +166,24 @@ describe('POST /web-acls', () => {
     });
   });
 
+  it('should say what stays when it can not be undone', async () => {
+    wafMock
+      .on(AssociateWebACLCommand, { ResourceArn: STAGE, WebACLArn: SHOP.ARN })
+      .rejects(wafError('WAFUnavailableEntityException', 'Not ready'))
+      .on(DeleteWebACLCommand)
+      .rejects(wafError('WAFInternalErrorException', 'Busy'));
+
+    const { body } = await send('POST', '/web-acls', input);
+
+    expect(body.error.message).toBe('Not ready. The new web ACL shop could not be deleted again.');
+  });
+
+  it('should take a metric name with all the characters of WAF', async () => {
+    const { status } = await send('POST', '/web-acls', { ...input, metricName: 'shop.eu:web#1/a' });
+
+    expect(status).toBe(201);
+  });
+
   it('should change no resource when one got another web ACL meanwhile', async () => {
     const resources = input.resources.map(({ arn }) => ({ arn, webAclArn: null }));
 
