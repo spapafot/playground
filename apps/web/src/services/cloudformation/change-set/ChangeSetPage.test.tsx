@@ -230,6 +230,30 @@ describe('ChangeSetPage', () => {
     ]);
   });
 
+  it('should ask for the change set again before it can execute', async () => {
+    const user = userEvent.setup();
+    let answer = Promise.resolve({ body: { changeSet: BIGGER } });
+    mockApi(routesFor(BIGGER, { [`GET ${changeSetApi('shop', 'bigger')}`]: () => answer }));
+    open();
+    const execute = await screen.findByRole('button', { name: 'Execute change set' });
+    await waitFor(() => expect(execute).toBeEnabled());
+    let release: (value: Awaited<typeof answer>) => void = () => {};
+    answer = new Promise((resolve) => {
+      release = resolve;
+    });
+
+    await user.click(execute);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Execute change set?' }));
+    const confirm = dialog.getByRole('button', { name: 'Execute change set' });
+    expect(confirm).toBeDisabled();
+    release({ body: { changeSet: { ...BIGGER, executionStatus: 'OBSOLETE' } } });
+
+    expect(
+      await dialog.findByText(/The stack was changed after this change set was created/),
+    ).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+  });
+
   it('should keep the dialog open when the stack was changed elsewhere', async () => {
     const user = userEvent.setup();
     const message = 'The stack shop changed since you opened this page. Nothing was saved.';

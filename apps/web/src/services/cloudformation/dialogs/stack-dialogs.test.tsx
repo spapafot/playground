@@ -120,6 +120,27 @@ describe('DeleteStackModal', () => {
     expect(confirm).toBeDisabled();
   });
 
+  it('should wait for the current state of the stack before it can delete', async () => {
+    const user = userEvent.setup();
+    let answer = Promise.resolve({ body: { stack: stackDetail('shop') } });
+    openStack({}, { [`GET ${stackApi('shop')}`]: () => answer });
+    await screen.findByRole('heading', { level: 1, name: 'shop' });
+    let release: (value: Awaited<typeof answer>) => void = () => {};
+    answer = new Promise((resolve) => {
+      release = resolve;
+    });
+
+    const dialog = await openDelete(user);
+    const confirm = await confirmName(user, dialog);
+    expect(confirm).toBeDisabled();
+    release({ body: { stack: stackDetail('shop', { terminationProtection: true }) } });
+
+    expect(
+      await within(dialog).findByText('Termination protection is activated'),
+    ).toBeInTheDocument();
+    expect(confirm).toBeDisabled();
+  });
+
   it('should name the stacks that import an output', async () => {
     const user = userEvent.setup();
     openStack(

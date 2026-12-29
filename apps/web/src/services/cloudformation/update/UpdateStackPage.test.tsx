@@ -206,6 +206,19 @@ describe('UpdateStackPage', () => {
     );
   });
 
+  it('should go on with the ID when the address has the name', async () => {
+    const fetchMock = mockApi(
+      routesFor(() => SHOP, {
+        'GET /api/cloudformation/stacks/shop': { body: { stack: SHOP } },
+        'GET /api/cloudformation/stacks/shop/policy': { body: { policy: null } },
+      }),
+    );
+    renderApp(cloudformationPaths.updateStack('shop'));
+
+    expect(await screen.findByRole('button', { name: 'Next' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'GET', stackApi('shop', '/policy'))).toHaveLength(1);
+  });
+
   it('should show why an update was refused', async () => {
     const user = userEvent.setup();
     const message = 'No updates are to be performed.';

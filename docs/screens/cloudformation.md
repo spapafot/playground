@@ -141,7 +141,6 @@ The text as it was sent, with its comments, line numbers and the colours of the 
 - **Options** begin with those of the stack. "Use existing role" and "Use existing stack policy" leave both as they are. The timeout and the termination protection belong to the creation only.
 - A stack with the status CREATE_FAILED or UPDATE_FAILED takes only "Disable rollback".
 - **Changed elsewhere:** the update names the status, the time of the last update and, when the policy is replaced, the policy that the page showed. When they are not the current ones, nothing is saved: the form keeps the user's edits, takes the rest anew and starts at step 1.
-- A page that is left with edits asks first.
 
 ## Create change set
 
