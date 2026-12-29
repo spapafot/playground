@@ -101,9 +101,7 @@ function StartingPositionFields({ mode, source, errors, onChange }: SourceFields
   );
 }
 
-function StreamFailureFields({ mode, source, errors, onChange }: SourceFieldsProps) {
-  // EventBridge Pipes has no way to turn the setting off again
-  const isSplitFixed = mode === 'edit' && source.splitsFailedBatches;
+function StreamFailureFields({ source, errors, onChange }: Omit<SourceFieldsProps, 'mode'>) {
   return (
     <SpaceBetween size="l">
       <NumberField
@@ -133,12 +131,7 @@ function StreamFailureFields({ mode, source, errors, onChange }: SourceFieldsPro
       />
       <Checkbox
         checked={source.splitsFailedBatches}
-        disabled={isSplitFixed}
-        description={
-          isSplitFixed
-            ? "It can't be turned off once the pipe uses it."
-            : 'Halves a batch that failed and tries each half on its own.'
-        }
+        description="Halves a batch that failed and tries each half on its own."
         onChange={({ detail }) => onChange({ ...source, splitsFailedBatches: detail.checked })}
       >
         Split batch on error
