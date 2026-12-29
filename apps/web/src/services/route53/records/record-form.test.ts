@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { HEAVY_RECORD, dnsRecord, hostedZone, ZONE_ID } from '../route53-test-data';
+import { dnsRecord, HEAVY_RECORD, hostedZone, LIGHT_RECORD, ZONE_ID } from '../route53-test-data';
 import type { DnsRecord, RecordInput, RecordRouting } from '../route53-types';
 import {
+  countRecordsWithSameTtl,
   NEW_RECORD,
   reapplyRecord,
   type RecordFormValues,
@@ -203,6 +204,73 @@ describe('validateRecord', () => {
     expect(validateRecord({ ...values, latitude: '-90', longitude: '180', bias: '-99' })).toEqual(
       {},
     );
+  });
+});
+
+describe('validateRecord with the coordinates of a pole and of the date line', () => {
+  it('should say that Route 53 takes them only without decimals', () => {
+    // Arrange
+    const values: RecordFormValues = {
+      ...NEW_RECORD,
+      valueText: '203.0.113.1',
+      policy: 'geoproximity',
+      recordId: 'a',
+      geoproximityType: 'coordinates',
+      latitude: '90.00',
+      longitude: '-180.00',
+    };
+
+    // Act
+    const errors = validateRecord(values);
+
+    // Assert
+    expect(errors.latitude).toContain('Enter 90 and -90 without decimals.');
+    expect(errors.longitude).toContain('Enter 180 and -180 without decimals.');
+  });
+});
+
+describe('validateRecord of an edit', () => {
+  const stored = dnsRecord({ type: 'CAA', values: ['0 issue ca.example.com'] });
+  const opened = toFormValues(stored, ZONE);
+
+  it('should accept a second value next to a stored one that the form would refuse', () => {
+    const valueText = `${opened.valueText}\n0 issue "b.example"`;
+
+    expect(validateRecord({ ...opened, valueText }, stored)).toEqual({});
+  });
+
+  it('should check the stored values again for another type', () => {
+    expect(Object.keys(validateRecord({ ...opened, type: 'A' }, stored))).toEqual(['valueText']);
+  });
+});
+
+describe('countRecordsWithSameTtl', () => {
+  const ALIAS_RECORD = dnsRecord({
+    ...LIGHT_RECORD,
+    setIdentifier: 'alias',
+    ttl: null,
+    values: [],
+    alias: { hostedZoneId: ZONE.id, dnsName: 'www.shop.test', evaluateTargetHealth: false },
+  });
+  const RECORDS = [dnsRecord(), HEAVY_RECORD, LIGHT_RECORD, ALIAS_RECORD];
+  const count = (changes: Partial<RecordFormValues> = {}, record = HEAVY_RECORD) =>
+    countRecordsWithSameTtl({ ...toFormValues(record, ZONE), ...changes }, record, RECORDS, ZONE);
+
+  it('should count the weighted records of the name that have a TTL', () => {
+    expect(count()).toBe(2);
+    expect(count({ subdomain: 'SHARES', recordId: 'spare' })).toBe(2);
+  });
+
+  it.each<[string, Partial<RecordFormValues>]>([
+    ['another name', { subdomain: 'other' }],
+    ['another type', { type: 'AAAA' }],
+    ['another policy', { policy: 'multivalue' }],
+  ])('should count only the record itself when it gets %s', (_, changes) => {
+    expect(count(changes)).toBe(1);
+  });
+
+  it('should count only the record itself without a routing policy', () => {
+    expect(count({}, dnsRecord())).toBe(1);
   });
 });
 

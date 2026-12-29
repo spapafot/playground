@@ -166,14 +166,31 @@ export function valuePlaceholder(type: RecordType): string {
   return TYPE_RULES[type].placeholder;
 }
 
-/** The first problem of the values, with its line when there are several. */
-export function checkValues(type: RecordType, values: readonly string[]): string | undefined {
+/**
+ * The first problem of the values, with its line when there are several. The record works with its
+ * `storedValues`, so these must not block a change of the others.
+ */
+export function checkValues(
+  type: RecordType,
+  values: readonly string[],
+  storedValues: readonly string[] = [],
+): string | undefined {
   if (values.length === 0) return 'Enter a value.';
   if (values.length > 1 && SINGLE_VALUE_TYPES.includes(type)) {
     return `A record of the type ${type} can have only one value.`;
   }
+  const untouchedValues = [...storedValues];
   for (const [index, value] of values.entries()) {
-    const problem = TYPE_RULES[type].check(value, value.split(/\s+/));
+    const storedIndex = untouchedValues.indexOf(value);
+    if (storedIndex !== -1) {
+      untouchedValues.splice(storedIndex, 1);
+      continue;
+    }
+    // The same value twice says nothing more, and DNS has no such record
+    const problem =
+      values.indexOf(value) < index
+        ? 'This value is there already. Enter each value once.'
+        : TYPE_RULES[type].check(value, value.split(/\s+/));
     if (problem) return values.length > 1 ? `Line ${index + 1}: ${problem}` : problem;
   }
   return undefined;

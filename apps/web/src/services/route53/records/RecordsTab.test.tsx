@@ -86,6 +86,32 @@ describe('RecordsTab', () => {
     ]);
   });
 
+  it('should say that a new TTL applies to every weighted record of the name', async () => {
+    // Arrange
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));
+    renderApp(ZONE_PATH);
+
+    // Act
+    await openEditOf('A record shares.shop.test (heavy)');
+
+    // Assert
+    expect(screen.getByRole('spinbutton', { name: 'TTL (seconds)' })).toHaveAccessibleDescription(
+      expect.stringContaining('A new TTL applies to all 2 records.'),
+    );
+  });
+
+  it('should say nothing about other records for the TTL of a simple record', async () => {
+    // Arrange
+    mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));
+    renderApp(ZONE_PATH);
+
+    // Act
+    await openEditOf('A record www.shop.test');
+
+    // Assert
+    expect(screen.queryByText(/A new TTL applies/)).not.toBeInTheDocument();
+  });
+
   it('should send nothing when the user changed nothing', async () => {
     // Arrange
     const fetchMock = mockApi(zoneRoutes({ zone: zoneDetail(), records: RECORDS }));

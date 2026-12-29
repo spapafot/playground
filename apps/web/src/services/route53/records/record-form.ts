@@ -12,7 +12,7 @@ import type {
   RoutingPolicy,
 } from '../route53-types';
 import { type AliasEndpoint, endpointOf } from './alias-endpoints';
-import { toFullName, toSubdomain } from './record-names';
+import { recordKey, toFullName, toSubdomain } from './record-names';
 import { checkValues, readValues } from './record-values';
 
 const DEFAULT_TTL_SECONDS = 300;
@@ -20,7 +20,7 @@ export const MAX_TTL_SECONDS = 2_147_483_647;
 const MAX_WEIGHT = 255;
 const MAX_BIAS = 99;
 const MAX_RECORD_ID_LENGTH = 128;
-/** What Route 53 takes: up to two decimals and six characters. */
+/** What Route 53 takes: up to two decimals, but none after 90 and 180. */
 const LATITUDE_PATTERN = /^[-+]?(90|[0-8]?\d(\.\d{0,2})?)$/;
 const LONGITUDE_PATTERN = /^[-+]?(180|(1[0-7]|\d)?\d(\.\d{0,2})?)$/;
 
@@ -289,10 +289,12 @@ function checkRouting(values: RecordFormValues): RecordFormErrors {
           !values.localZoneGroup && { localZoneGroup: 'Choose a Local Zone group.' }),
         ...(values.geoproximityType === 'coordinates' && {
           ...(!LONGITUDE_PATTERN.test(values.longitude.trim()) && {
-            longitude: 'Enter a number between -180 and 180 with up to two decimals.',
+            longitude:
+              'Enter a number between -180 and 180 with up to two decimals. Enter 180 and -180 without decimals.',
           }),
           ...(!LATITUDE_PATTERN.test(values.latitude.trim()) && {
-            latitude: 'Enter a number between -90 and 90 with up to two decimals.',
+            latitude:
+              'Enter a number between -90 and 90 with up to two decimals. Enter 90 and -90 without decimals.',
           }),
         }),
         ...(!isInteger(values.bias, -MAX_BIAS, MAX_BIAS) && {
@@ -308,15 +310,45 @@ function checkRouting(values: RecordFormValues): RecordFormErrors {
   }
 }
 
-/** Every rule of the form. What only Route 53 knows, such as a name that is taken, it answers. */
+/**
+ * How many records get a new TTL together with an edited one, itself included. Route 53 wants one
+ * TTL for all weighted records of a name and type.
+ */
+export function countRecordsWithSameTtl(
+  values: RecordFormValues,
+  record: DnsRecord,
+  records: readonly DnsRecord[],
+  zone: HostedZone,
+): number {
+  const groupKey = ({ name, type }: Pick<DnsRecord, 'name' | 'type'>) =>
+    recordKey({ name, type, setIdentifier: null });
+  const isInGroup = (candidate: DnsRecord) =>
+    candidate.routing.policy === 'weighted' &&
+    candidate.ttl !== null &&
+    groupKey(candidate) === groupKey(record);
+  const staysInGroup =
+    isInGroup(record) &&
+    values.policy === 'weighted' &&
+    groupKey({ name: toFullName(values.subdomain, zone), type: values.type }) === groupKey(record);
+  return staysInGroup ? records.filter(isInGroup).length : 1;
+}
+
+/**
+ * Every rule of the form. What only Route 53 knows, such as a name that is taken, it answers.
+ * `stored` is the record that an edit was opened with.
+ */
 export function validateRecord(
   values: RecordFormValues,
-  loadedValues: readonly string[] = [],
+  stored?: Pick<DnsRecord, 'type' | 'values'>,
 ): RecordFormErrors {
   const recordId = values.recordId.trim();
   const valueError = values.isAlias
     ? undefined
-    : checkValues(values.type, readValues(values.valueText, loadedValues));
+    : checkValues(
+        values.type,
+        readValues(values.valueText, stored?.values),
+        stored?.type === values.type ? stored.values : [],
+      );
   return {
     ...(/\s/.test(values.subdomain.trim()) && {
       subdomain: "The record name can't contain a blank.",

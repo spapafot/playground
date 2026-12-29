@@ -37,6 +37,7 @@ describe('checkValues', () => {
     ['A', ['192.0.2.300'], 'Enter an IPv4 address on each line.'],
     ['A', ['2001:db8::1'], 'Enter an IPv4 address on each line.'],
     ['A', ['203.0.113.1', '192.0.2'], 'Line 2: Enter an IPv4 address on each line.'],
+    ['A', ['203.0.113.1', '203.0.113.2', '203.0.113.1'], 'Line 3: This value is there already.'],
     ['AAAA', ['203.0.113.1'], 'Enter an IPv6 address on each line.'],
     ['CNAME', ['a.example.com', 'b.example.com'], 'can have only one value'],
     ['MX', ['mx.example.com'], 'Enter a priority and a mail server'],
@@ -51,6 +52,19 @@ describe('checkValues', () => {
     ['DS', ['12345 13 2 xyz'], 'Enter key tag'],
   ])('should refuse %s %j', (type, values, message) => {
     expect(checkValues(type, values)).toContain(message);
+  });
+
+  it('should check only the values that the record does not have yet', () => {
+    // Arrange
+    const stored = ['0 issue ca.example.com', '0 issue "a.example"', '0 issue "a.example"'];
+
+    // Act and assert
+    expect(checkValues('CAA', stored, stored)).toBeUndefined();
+    expect(checkValues('CAA', [...stored, '0 issue "b.example"'], stored)).toBeUndefined();
+    expect(checkValues('CAA', [...stored, '0 issue b.example'], stored)).toContain('Line 4: Enter');
+    expect(checkValues('CAA', [...stored, '0 issue "a.example"'], stored)).toContain(
+      'Line 4: This value is there already.',
+    );
   });
 });
 

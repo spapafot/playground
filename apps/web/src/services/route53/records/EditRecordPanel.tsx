@@ -18,6 +18,7 @@ import { route53Keys, useRecords, useUpdateRecord } from '../route53-queries';
 import type { DnsRecord, HostedZone, RecordInput } from '../route53-types';
 import { RecordFields } from './fields/RecordFields';
 import {
+  countRecordsWithSameTtl,
   describeRecordValues,
   ERROR_SOURCES,
   reapplyRecord,
@@ -72,12 +73,13 @@ function EditRecordForm({
   const stored = findRecord(state);
   const record = (stored ?? firstRecord) as DnsRecord;
   const currentErrors = errorsOfChanges(
-    validateRecord(values, record.values),
+    validateRecord(values, record),
     values,
     opened,
     ERROR_SOURCES,
   );
   const failure = saveFailure(updateRecord.error, 'Failed to update record');
+  const ttlCount = countRecordsWithSameTtl(values, record, state, zone);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -110,6 +112,10 @@ function EditRecordForm({
           values={values}
           errors={hasSubmitted ? currentErrors : {}}
           hasFixedIdentity={isZoneRecord(record, zone)}
+          ttlDescription={
+            ttlCount > 1 &&
+            `The weighted records of one name and type have the same TTL. A new TTL applies to all ${ttlCount} records.`
+          }
           onChange={change}
         />
         {failure && <DialogError error={failure} />}

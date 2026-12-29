@@ -452,6 +452,82 @@ describe('updateRecord', () => {
     ]);
   });
 
+  describe('of a weighted record', () => {
+    const OTHER_TYPE: ResourceRecordSet = {
+      ...HEAVY,
+      Type: 'AAAA',
+      ResourceRecords: [{ Value: '2001:db8::1' }],
+    };
+    const WEIGHTED_ALIAS: ResourceRecordSet = {
+      Name: HEAVY.Name,
+      Type: 'A',
+      SetIdentifier: 'alias',
+      Weight: 1,
+      AliasTarget: ALIAS.AliasTarget,
+    };
+
+    it('should give a new TTL to all records of the group in one batch', async () => {
+      // Arrange
+      storeRecords(HEAVY, LIGHT, WEIGHTED_ALIAS, OTHER_TYPE, TEXT);
+
+      // Act
+      await service.updateRecord('Z1', editOf(HEAVY, { ttl: 120 }));
+
+      // Assert
+      expect(sentChanges()).toEqual([
+        [
+          { Action: 'UPSERT', ResourceRecordSet: { ...HEAVY, TTL: 120 } },
+          { Action: 'UPSERT', ResourceRecordSet: { ...LIGHT, TTL: 120 } },
+        ],
+      ]);
+    });
+
+    it('should give the new TTL to the others also when the record ID changes', async () => {
+      // Arrange
+      storeRecords(HEAVY, LIGHT);
+
+      // Act
+      await service.updateRecord('Z1', editOf(HEAVY, { ttl: 120, setIdentifier: 'spare' }));
+
+      // Assert
+      expect(sentChanges()).toEqual([
+        [
+          { Action: 'DELETE', ResourceRecordSet: HEAVY },
+          { Action: 'CREATE', ResourceRecordSet: { ...HEAVY, TTL: 120, SetIdentifier: 'spare' } },
+          { Action: 'UPSERT', ResourceRecordSet: { ...LIGHT, TTL: 120 } },
+        ],
+      ]);
+    });
+
+    it.each<[string, Partial<RecordInput>]>([
+      ['the TTL stays', { routing: { policy: 'weighted', weight: 1 } }],
+      ['the record leaves it', { ttl: 120, name: 'other.shop.test' }],
+    ])('should leave the others of the group alone when %s', async (_, change) => {
+      // Arrange
+      storeRecords(HEAVY, LIGHT);
+
+      // Act
+      await service.updateRecord('Z1', editOf(HEAVY, change));
+
+      // Assert
+      const ids = sentChanges()[0]?.map((entry) => entry.ResourceRecordSet?.SetIdentifier);
+      expect(ids).not.toContain('light');
+    });
+  });
+
+  it('should change the TTL of one latency record alone', async () => {
+    // Arrange
+    const near: ResourceRecordSet = { ...HEAVY, Weight: undefined, Region: 'us-east-1' };
+    const far: ResourceRecordSet = { ...LIGHT, Weight: undefined, Region: 'eu-west-1' };
+    storeRecords(near, far);
+
+    // Act
+    await service.updateRecord('Z1', editOf(near, { ttl: 120 }));
+
+    // Assert
+    expect(sentChanges()[0]).toHaveLength(1);
+  });
+
   it('should refuse when the record was removed elsewhere', async () => {
     // Arrange
     storeRecords(LIGHT);

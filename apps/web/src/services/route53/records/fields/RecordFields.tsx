@@ -4,7 +4,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import type { RoutingPolicy } from '../../route53-types';
@@ -49,6 +49,8 @@ interface RecordFieldsProps extends RecordFieldProps, ZoneRecords {
   hasFixedIdentity?: boolean;
   /** Only a new record can be protected here. A protected one can't be edited. */
   hasProtection?: boolean;
+  /** What a change of the TTL means for other records. */
+  ttlDescription?: ReactNode;
 }
 
 /** The fields of one record, for the create page and for the edit panel. */
@@ -56,6 +58,7 @@ export function RecordFields({
   columns,
   hasFixedIdentity = false,
   hasProtection = false,
+  ttlDescription,
   zone,
   records,
   ...props
@@ -64,7 +67,7 @@ export function RecordFields({
   const { isAlias, policy } = values;
   const hasPolicy = policy !== 'simple';
   const cells: ReactElement[] = [];
-  if (!isAlias) cells.push(<TtlField key="ttl" {...props} />);
+  if (!isAlias) cells.push(<TtlField key="ttl" {...props} description={ttlDescription} />);
   if (!hasFixedIdentity) cells.push(<RoutingPolicyField key="policy" {...props} />);
   if (isAlias) cells.push(<EvaluateTargetHealthField key="evaluate-target-health" {...props} />);
   cells.push(...policyFields(props));

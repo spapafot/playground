@@ -83,6 +83,31 @@ function targetUnits(edited: RecordInput, loaded: RecordInput) {
   ] as const;
 }
 
+/**
+ * The changes that give a new TTL to the other weighted records of the same name and type. Route 53
+ * wants one TTL for all of them. AWS changes the others itself, and the emulator refuses a change
+ * of only one.
+ */
+function changesOfGroupTtl(
+  recordSets: readonly ResourceRecordSet[],
+  stored: ResourceRecordSet,
+  edited: ResourceRecordSet,
+): Change[] {
+  const groupOf = (set: ResourceRecordSet) =>
+    toRecordKey({ ...toRecord(set), setIdentifier: null });
+  const isGroupChange =
+    stored.Weight !== undefined &&
+    edited.Weight !== undefined &&
+    stored.TTL !== undefined &&
+    edited.TTL !== undefined &&
+    stored.TTL !== edited.TTL &&
+    groupOf(stored) === groupOf(edited);
+  if (!isGroupChange) return [];
+  return recordSets
+    .filter((set) => set !== stored && set.TTL !== undefined && groupOf(set) === groupOf(stored))
+    .map((set) => ({ Action: 'UPSERT', ResourceRecordSet: { ...set, TTL: edited.TTL } }));
+}
+
 export function createRecordsService(getClient: () => Route53Client) {
   /** The record sets as Route 53 has them, which a change of one needs. */
   async function readRecordSets(hostedZoneId: string): Promise<ResourceRecordSet[]> {
@@ -206,7 +231,10 @@ export function createRecordsService(getClient: () => Route53Client) {
           { Action: 'DELETE', ResourceRecordSet: stored },
           { Action: 'CREATE', ResourceRecordSet: edited },
         ];
-    await changeRecords(hostedZoneId, changes);
+    await changeRecords(hostedZoneId, [
+      ...changes,
+      ...changesOfGroupTtl(recordSets, stored, edited),
+    ]);
   }
 
   async function testRecord(hostedZoneId: string, query: TestQuery): Promise<TestAnswerDto> {

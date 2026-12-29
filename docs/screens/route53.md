@@ -97,6 +97,8 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 "Edit record" in the side panel has the fields of "Create record" below each other, with "Cancel" and "Save".
 
 - What the user leaves alone is sent exactly as it is stored: values with their quoting, TTL, weight, health check, alias settings.
+- A new TTL of a weighted record goes to all weighted records of the same name and type in the same change, as AWS does. The field says so when there are others.
+- A stored value that the form would refuse, such as a CAA value without quotation marks, doesn't block a change of the others. A value that is there twice is refused.
 - The API compares the record with what the form was opened with, and refuses the change with the current state if it differs (409). The form then puts the change of the user on top of that state.
 - Another name, type or record ID replaces the record: the old one is deleted and the new one is created in one change, so a refused change leaves the old record.
 - The NS and SOA records of the hosted zone itself keep their name, type and routing.
@@ -246,11 +248,11 @@ In the side nav under "IP-based routing". Built without a capture.
 - **A delete isn't compared with the stored values.** In AWS a wrong value is refused. The API of Playground compares them itself.
 - **Values:** the emulator accepts a CAA record without quotation marks and an HTTPS record without a priority, so the form checks them. It checks the values of the other types and its reason is shown as it is. The same value twice is accepted.
 - **TXT:** each string needs quotation marks and can have up to 255 characters. Quoting, several strings and blanks come back as they were sent.
-- **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. The primary record of a failover needs a health check, or an alias that evaluates its target.
+- **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. In AWS a record with another TTL changes that of all; the emulator refuses it. The primary record of a failover needs a health check, or an alias that evaluates its target.
 - **Answers:** weighted, failover, multivalue and IP-based records are answered as in AWS. Geolocation knows the place of only a few addresses (`8.8.8.8` is in the United States, `1.1.1.1` in Australia) and gives every other client the default record. Latency, geoproximity and Availability Zone affinity give every client the same answer; for the first two it is the record of `us-east-1` if there is one.
 - **Test record:** the client subnet IP counts more than the resolver IP. IP-based records look only at the client subnet IP. A name without a record answers `NXDOMAIN`, and a name without a record of the type answers `NOERROR` without values.
 - **Alias targets** are checked only inside of the hosted zone. A load balancer answers with `127.0.0.1`; an S3 website endpoint and a VPC endpoint answer with their name.
-- **Coordinates** can have two decimals and six characters. The emulator answers a longer one with an XML error, so the form checks them.
+- **Coordinates** can have two decimals, but 90 and 180 none (`90.00` is refused). The emulator answers a wrong one with an XML error, so the form checks them.
 - **A hosted zone with records** can't be deleted (`HostedZoneNotEmpty`), with the reason of Route 53.
 - **Public DNS fallback** needs a private hosted zone of the advanced tier. Going back to the standard tier is refused while it is on.
 - **Accelerated recovery** goes to `ENABLING` and is `ENABLED` after less than a second. A private hosted zone can't have it.

@@ -172,6 +172,31 @@ describeLive('Route 53 records', () => {
     expect(await answers()).toEqual(new Set(['203.0.113.20']));
   });
 
+  it('should change the TTL of all weighted records of a name together', async () => {
+    // Arrange
+    const weighted = (setIdentifier: string, weight: number) =>
+      record({
+        name: `group.${zone.name}`,
+        setIdentifier,
+        routing: { policy: 'weighted', weight },
+      });
+    const readGroup = async () =>
+      (await listRecords(zone)).filter(({ name }) => name === `group.${zone.name}`);
+    await createRecords(zone, [weighted('heavy', 3), weighted('light', 1)]);
+    const before = await readGroup();
+    const loaded = before.find(({ setIdentifier }) => setIdentifier === 'heavy')!;
+
+    // Act
+    const update = await send('PUT', `/hosted-zones/${zone.id}/records`, {
+      loaded,
+      record: { ...weighted('heavy', 3), ttl: 120 },
+    });
+
+    // Assert
+    expect(update.status, await update.text()).toBe(NO_CONTENT);
+    expect(await readGroup()).toEqual(before.map((entry) => ({ ...entry, ttl: 120 })));
+  });
+
   it('should answer a geolocation record by the client subnet', async () => {
     // Arrange
     const name = `geo.${zone.name}`;
