@@ -51,6 +51,7 @@ export function RedactionFields({ draft, headerErrors, onChange }: RedactionFiel
             itemLabel="Redacted header"
             emptyText="No redacted headers"
             addLabel="Add header"
+            hasAddIcon
             placeholder="authorization"
             errors={headerErrors}
             onChange={(redactedHeaders) => onChange({ redactedHeaders })}

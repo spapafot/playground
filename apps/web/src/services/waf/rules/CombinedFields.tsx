@@ -13,6 +13,7 @@ import {
 } from './combined-draft';
 import { NEW_STATEMENT, type StatementDraft } from './statement-draft';
 import { StatementFields } from './StatementFields';
+import './combined-fields.css';
 
 const COMBINATION_OPTIONS: { value: Combination; label: string }[] = [
   { value: 'one', label: 'matches the statement' },
@@ -68,19 +69,19 @@ export function CombinedFields({ draft, errors, scope, onChange }: CombinedField
               errors={errors?.statements[index] ?? {}}
               scope={scope}
               canBeNegated={isList}
-              footer={
-                isList && (
-                  <Button
-                    formAction="none"
-                    ariaLabel={`Remove statement ${index + 1}`}
-                    onClick={() => removeStatement(index)}
-                  >
-                    Remove
-                  </Button>
-                )
-              }
               onChange={(changes) => changeStatement(index, changes)}
             />
+            {isList && (
+              <div className="waf-statement-end">
+                <Button
+                  formAction="none"
+                  ariaLabel={`Remove statement ${index + 1}`}
+                  onClick={() => removeStatement(index)}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
           </SpaceBetween>
         </div>
       ))}

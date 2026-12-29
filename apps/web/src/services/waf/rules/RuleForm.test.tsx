@@ -213,6 +213,22 @@ describe('a new rule', () => {
     ]);
   });
 
+  it('should open the configuration of a rate-based rule when it has the error', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    openPanel('add-rate-rule');
+    await user.type(await screen.findByRole('textbox', { name: 'Rule name' }), 'slow-down');
+    await user.click(screen.getByRole('radio', { name: /^Count all/ }));
+    const section = screen.getByRole('button', { name: 'Rule configuration' });
+    await user.click(section);
+    expect(section).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+
+    expect(section).toHaveAttribute('aria-expanded', 'true');
+    expect(getRequestBodies(fetchMock, 'POST', RULES_ROUTE)).toEqual([]);
+  });
+
   it('should build a rule from two statements', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(routes);
@@ -291,6 +307,24 @@ describe('a new rule', () => {
         },
       },
     ]);
+  });
+
+  it('should say that a managed group blocks the local address of a load balancer', async () => {
+    const name = 'AWSManagedRulesKnownBadInputsRuleSet';
+    mockApi({
+      ...routes,
+      [`/api/waf/managed-rule-groups/AWS/${name}?scope=REGIONAL`]: {
+        body: { managedRuleGroup: { vendorName: 'AWS', name, capacity: 200, rules: [] } },
+      },
+    });
+
+    renderApp(wafPaths.webAcl(webAclKey, 'managed-group', `AWS/${name}`));
+
+    expect(
+      await screen.findByText(
+        /blocks every request whose Host header is localhost or 127\.0\.0\.1/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should not give the metric of a new rule a name that WAF uses itself', async () => {

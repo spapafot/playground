@@ -20,10 +20,11 @@ import { InfoLink } from '../../../components/InfoLink';
 import { useFormFlash } from '../../../shell/use-form-flash';
 import { ResourceChoiceTable } from '../resources/ResourceChoiceTable';
 import { ResourcePickerDialog } from '../resources/ResourcePickerDialog';
+import { hasActionErrors } from '../rules/action-draft';
 import { CustomActionFields } from '../rules/CustomActionFields';
 import { ManagedGroupsTable } from '../rules/ManagedGroupsTable';
 import { wafApi } from '../waf-api';
-import { MAX_CAPACITY, SCOPE_LABELS } from '../waf-labels';
+import { ADD_RESOURCES_LABELS, MAX_CAPACITY, SCOPE_LABELS } from '../waf-labels';
 import { wafPaths } from '../waf-paths';
 import { useWafSave } from '../waf-queries';
 import type { ResourceCandidate, Scope } from '../waf-types';
@@ -54,14 +55,10 @@ function ResourcesSection({ draft, change }: SectionProps) {
     if (newScope !== scope) change({ scope: newScope, managedGroups: [] });
   }
 
-  function addResources(added: ResourceCandidate[]): void {
+  function addResources(addedScope: Scope, added: ResourceCandidate[]): void {
+    changeScope(addedScope);
     change({ resources: [...resources, ...added] });
     setPickerScope(null);
-  }
-
-  function openPicker(newScope: Scope): void {
-    changeScope(newScope);
-    setPickerScope(newScope);
   }
 
   function removeSelected(): void {
@@ -90,7 +87,7 @@ function ResourcesSection({ draft, change }: SectionProps) {
                   items: [
                     {
                       id: 'REGIONAL',
-                      text: 'Add regional resources',
+                      text: ADD_RESOURCES_LABELS.REGIONAL,
                       disabled: hasResources && scope !== 'REGIONAL',
                     },
                   ],
@@ -100,14 +97,14 @@ function ResourcesSection({ draft, change }: SectionProps) {
                   items: [
                     {
                       id: 'CLOUDFRONT',
-                      text: 'Add CloudFront or Amplify resources',
+                      text: ADD_RESOURCES_LABELS.CLOUDFRONT,
                       disabled: hasResources && scope !== 'CLOUDFRONT',
                     },
                   ],
                 },
               ]}
               onItemClick={({ detail }) =>
-                openPicker(detail.id === 'CLOUDFRONT' ? 'CLOUDFRONT' : 'REGIONAL')
+                setPickerScope(detail.id === 'CLOUDFRONT' ? 'CLOUDFRONT' : 'REGIONAL')
               }
             >
               Add resources
@@ -139,7 +136,7 @@ function ResourcesSection({ draft, change }: SectionProps) {
               {
                 value: 'CLOUDFRONT',
                 label: SCOPE_LABELS.CLOUDFRONT,
-                description: 'CloudFront distributions and Amplify apps',
+                description: 'Amplify apps',
                 disabled: hasResources,
               },
             ]}
@@ -153,7 +150,7 @@ function ResourcesSection({ draft, change }: SectionProps) {
         <ResourcePickerDialog
           scope={pickerScope}
           excludedArns={resources.map(({ arn }) => arn)}
-          onAdd={addResources}
+          onAdd={(added) => addResources(pickerScope, added)}
           onDismiss={() => setPickerScope(null)}
         />
       )}
@@ -230,12 +227,14 @@ function NameSection({ draft, change, errors }: FieldsSectionProps) {
 function CustomizeSection({ draft, change, errors }: FieldsSectionProps) {
   const { defaultAction, cloudWatchMetrics, sampledRequests } = draft;
   const [isExpanded, setIsExpanded] = useState(false);
-  const hasError = Boolean(errors?.metricName) || errors?.defaultAction.responseCode;
+  const hasError =
+    errors !== undefined &&
+    (errors.metricName !== undefined || hasActionErrors(errors.defaultAction));
   return (
     <ExpandableSection
       variant="container"
       // An error must not hide in a closed section
-      expanded={isExpanded || Boolean(hasError)}
+      expanded={isExpanded || hasError}
       onChange={({ detail }) => setIsExpanded(detail.expanded)}
       headerText={
         <>

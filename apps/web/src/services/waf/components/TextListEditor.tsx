@@ -13,6 +13,8 @@ interface TextListEditorProps {
   placeholder?: string;
   /** The console shows some of these buttons as links. */
   addVariant?: 'inline-link' | 'normal';
+  /** The console has a plus sign on some of them. */
+  hasAddIcon?: boolean;
   /** By the position of the entry. */
   errors?: readonly (string | undefined)[];
   onChange: (values: string[]) => void;
@@ -26,6 +28,7 @@ export function TextListEditor({
   addLabel,
   placeholder,
   addVariant = 'normal',
+  hasAddIcon = false,
   errors = [],
   onChange,
 }: TextListEditorProps) {
@@ -58,7 +61,7 @@ export function TextListEditor({
         </FormField>
       ))}
       <Button
-        iconName="add-plus"
+        iconName={hasAddIcon ? 'add-plus' : undefined}
         variant={addVariant}
         formAction="none"
         onClick={() => onChange([...values, ''])}

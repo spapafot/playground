@@ -14,23 +14,12 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { usePanelNavigation } from '../panels/panel-navigation';
 import { PanelBody } from '../panels/PanelBody';
 import { wafApi } from '../waf-api';
-import { RESOURCE_TYPE_LABELS } from '../waf-labels';
+import { ADD_RESOURCES_LABELS, RESOURCE_TYPE_LABELS } from '../waf-labels';
 import { useProtectedResources, useWafSave } from '../waf-queries';
-import type {
-  ProtectedResource,
-  ResourceCandidate,
-  Scope,
-  WafKey,
-  WebAclDetail,
-} from '../waf-types';
+import type { ProtectedResource, ResourceCandidate, WafKey, WebAclDetail } from '../waf-types';
 import { WebAclState } from '../web-acls/WebAclState';
 import { BodySizeLimits } from './BodySizeLimits';
 import { ResourcePickerDialog } from './ResourcePickerDialog';
-
-const ADD_LABELS: Readonly<Record<Scope, string>> = {
-  REGIONAL: 'Add regional resources',
-  CLOUDFRONT: 'Add CloudFront or Amplify resources',
-};
 
 interface AddResourcesDialogProps {
   webAclKey: WafKey;
@@ -122,7 +111,7 @@ function ResourceList({ webAcl, resources }: ResourceListProps) {
           <Button disabled={!selected} onClick={() => setDisassociated(selected ?? null)}>
             Disassociate
           </Button>
-          <Button onClick={() => setIsAdding(true)}>{ADD_LABELS[webAcl.scope]}</Button>
+          <Button onClick={() => setIsAdding(true)}>{ADD_RESOURCES_LABELS[webAcl.scope]}</Button>
         </SpaceBetween>
       }
     >

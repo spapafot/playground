@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
@@ -19,7 +20,7 @@ import { actionTypeOf } from './action-draft';
 import { NEW_COMBINED } from './combined-draft';
 import { CombinedFields } from './CombinedFields';
 import type { GroupDraft, GroupErrors, GroupRef } from './group-draft';
-import { managedGroupTitle } from './managed-group-texts';
+import { managedGroupNote, managedGroupTitle } from './managed-group-texts';
 import { OverrideFields } from './OverrideFields';
 import { SetSelect } from './SetSelect';
 
@@ -48,6 +49,7 @@ function ManagedGroupFields({
   });
   const { defaultVersion, versions = [], capacity, rules = [], labels = [] } = detail.data ?? {};
   const description = groups.data?.find((listed) => listed.name === name)?.description;
+  const note = managedGroupNote(name);
   const versionOptions = [
     { value: '', label: defaultVersion ? `Default (using ${defaultVersion})` : 'Default' },
     ...versions.map((value) => ({ value, label: value })),
@@ -79,6 +81,7 @@ function ManagedGroupFields({
             />
           )}
           {description && <Box variant="p">{description}</Box>}
+          {note && <Alert type="info">{note}</Alert>}
         </SpaceBetween>
       </ExpandableSection>
       <ExpandableSection variant="container" headerText="Inspection" defaultExpanded>

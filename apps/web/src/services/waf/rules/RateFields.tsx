@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
@@ -18,11 +19,13 @@ import {
   hasKeyFallback,
   hasKeyName,
   hasKeyTransformations,
+  hasRateErrors,
   NEW_CUSTOM_KEY,
   type RateDraft,
   type RateErrors,
   usesAddressHeader,
 } from './rate-draft';
+import { RuleConfigurationSection } from './RuleConfigurationSection';
 import { FALLBACK_OPTIONS } from './statement-options';
 import { TransformationFields } from './TransformationFields';
 
@@ -176,9 +179,12 @@ function CustomKeysField({ draft, errors, onChange }: Omit<RateFieldsProps, 'sco
 /** What a rate-based rule counts, and how many requests are too many. */
 export function RateFields({ draft, errors, scope, onChange }: RateFieldsProps) {
   const { scopeDown } = draft;
+  const hasConfigurationError =
+    errors !== undefined && hasRateErrors({ ...errors, limit: undefined });
   return (
     <Container>
-      <SpaceBetween size="l">
+      <SpaceBetween size="m">
+        <Box variant="h3">Statement</Box>
         <FormField
           label="Rate limit"
           constraintText="Rate limit must be between 10 and 2,000,000,000."
@@ -197,55 +203,57 @@ export function RateFields({ draft, errors, scope, onChange }: RateFieldsProps) 
           options={WINDOW_OPTIONS}
           onChange={(evaluationWindow) => onChange({ evaluationWindow })}
         />
-        <FormField label="Request aggregation">
-          <RadioGroup
-            value={draft.aggregation}
-            items={AGGREGATION_ITEMS}
-            onChange={({ detail }) => onChange({ aggregation: detail.value as Aggregation })}
-          />
-        </FormField>
-        {draft.aggregation === 'CUSTOM_KEYS' && (
-          <CustomKeysField draft={draft} errors={errors} onChange={onChange} />
-        )}
-        {usesAddressHeader(draft) && (
-          <AddressHeaderFields
-            header={draft.addressHeader}
-            fallback={draft.addressFallback}
-            error={errors?.addressHeader}
-            onChange={({ header, fallback }) =>
-              onChange({
-                ...(header !== undefined && { addressHeader: header }),
-                ...(fallback !== undefined && { addressFallback: fallback }),
-              })
-            }
-          />
-        )}
-        <FormField
-          label="Scope of inspection and rate limiting"
-          errorText={errors?.missingScopeDown}
-        >
-          <RadioGroup
-            value={scopeDown ? 'statement' : 'all'}
-            items={[
-              { value: 'all', label: 'Consider all requests' },
-              {
-                value: 'statement',
-                label: 'Only consider requests that match the criteria in a rule statement',
-              },
-            ]}
-            onChange={({ detail }) =>
-              onChange({ scopeDown: detail.value === 'all' ? null : NEW_COMBINED })
-            }
-          />
-        </FormField>
-        {scopeDown && (
-          <CombinedFields
-            draft={scopeDown}
-            errors={errors?.scopeDown}
-            scope={scope}
-            onChange={(changed) => onChange({ scopeDown: changed })}
-          />
-        )}
+        <RuleConfigurationSection hasError={hasConfigurationError}>
+          <FormField label="Request aggregation">
+            <RadioGroup
+              value={draft.aggregation}
+              items={AGGREGATION_ITEMS}
+              onChange={({ detail }) => onChange({ aggregation: detail.value as Aggregation })}
+            />
+          </FormField>
+          {draft.aggregation === 'CUSTOM_KEYS' && (
+            <CustomKeysField draft={draft} errors={errors} onChange={onChange} />
+          )}
+          {usesAddressHeader(draft) && (
+            <AddressHeaderFields
+              header={draft.addressHeader}
+              fallback={draft.addressFallback}
+              error={errors?.addressHeader}
+              onChange={({ header, fallback }) =>
+                onChange({
+                  ...(header !== undefined && { addressHeader: header }),
+                  ...(fallback !== undefined && { addressFallback: fallback }),
+                })
+              }
+            />
+          )}
+          <FormField
+            label="Scope of inspection and rate limiting"
+            errorText={errors?.missingScopeDown}
+          >
+            <RadioGroup
+              value={scopeDown ? 'statement' : 'all'}
+              items={[
+                { value: 'all', label: 'Consider all requests' },
+                {
+                  value: 'statement',
+                  label: 'Only consider requests that match the criteria in a rule statement',
+                },
+              ]}
+              onChange={({ detail }) =>
+                onChange({ scopeDown: detail.value === 'all' ? null : NEW_COMBINED })
+              }
+            />
+          </FormField>
+          {scopeDown && (
+            <CombinedFields
+              draft={scopeDown}
+              errors={errors?.scopeDown}
+              scope={scope}
+              onChange={(changed) => onChange({ scopeDown: changed })}
+            />
+          )}
+        </RuleConfigurationSection>
       </SpaceBetween>
     </Container>
   );

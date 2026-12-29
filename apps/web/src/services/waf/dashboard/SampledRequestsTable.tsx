@@ -27,6 +27,9 @@ const TIME_COLUMN: TableProps.ColumnDefinition<SampledRequest> = {
   sortingField: 'timestamp',
 };
 
+/** A long URI must not push the action and the time out of view. The dialog has it in full. */
+const MAX_TEXT_WIDTH = 320;
+
 function toColumnDefinitions(
   onOpen: (request: SampledRequest) => void,
 ): TableProps.ColumnDefinition<SampledRequest>[] {
@@ -37,6 +40,7 @@ function toColumnDefinitions(
       cell: ({ metricName }) => metricName,
       sortingField: 'metricName',
       isRowHeader: true,
+      maxWidth: MAX_TEXT_WIDTH,
     },
     {
       id: 'clientIp',
@@ -60,6 +64,7 @@ function toColumnDefinitions(
         </Link>
       ),
       sortingField: 'uri',
+      maxWidth: MAX_TEXT_WIDTH,
     },
     {
       id: 'ruleWithinRuleGroup',

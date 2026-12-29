@@ -170,7 +170,7 @@ function BehaviorContainer({ draft, errors, responseBodies, onChange }: Behavior
         <FieldGroup
           label="Default immunity time"
           isOptional
-          description="Specify how long CAPTCHA and Challenge tokens can be used after they are created. These values apply for rules which do not have their own settings."
+          description="Specify how long CAPTCHA and Challenge tokens can be used after they are created. These values apply for rules which do not have their own settings. The emulator stores them, but gives out no tokens."
         >
           <ColumnLayout columns={2}>
             <FormField
@@ -200,7 +200,7 @@ function BehaviorContainer({ draft, errors, responseBodies, onChange }: Behavior
         <FieldGroup
           label="Token domains"
           isOptional
-          description="Enable the use of tokens across multiple protected applications by entering the application domains here. Tokens are used by the Challenge and CAPTCHA rule actions, the application integration SDKs, and the ATP and Bot Control managed rule groups."
+          description="Enable the use of tokens across multiple protected applications by entering the application domains here. Tokens are used by the Challenge and CAPTCHA rule actions, the application integration SDKs, and the ATP and Bot Control managed rule groups. The emulator stores the domains, but gives out no tokens."
         >
           <TextListEditor
             values={draft.tokenDomains}
@@ -208,6 +208,7 @@ function BehaviorContainer({ draft, errors, responseBodies, onChange }: Behavior
             emptyText="No token domains"
             addLabel="Add token domain"
             addVariant="inline-link"
+            hasAddIcon
             placeholder="example.com"
             errors={errors.tokenDomains}
             onChange={(tokenDomains) => onChange({ tokenDomains })}

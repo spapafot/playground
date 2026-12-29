@@ -34,6 +34,7 @@ import type { WafKey, WebAclDetail } from '../waf-types';
 import { WebAclState } from '../web-acls/WebAclState';
 import { SampledRequestsTable } from './SampledRequestsTable';
 import { countRequests, toTotal, withZeros } from './traffic-series';
+import './dashboard-page.css';
 
 const DEFAULT_RANGE: MetricTimeRangeId = '3h';
 const CHART_HEIGHT = 260;
@@ -52,16 +53,18 @@ function WebAclSelect({ webAclKey }: { webAclKey: WafKey }) {
   const { data = [], isPending } = useWebAcls();
   const value = wafKeyText(webAclKey);
   return (
-    <Select
-      ariaLabel="Protection pack (web ACL)"
-      selectedOption={{ value, label: webAclKey.name }}
-      options={data.map((webAcl) => ({ value: wafKeyText(webAcl), label: webAcl.name }))}
-      statusType={isPending ? 'loading' : 'finished'}
-      onChange={({ detail }) => {
-        const key = parseWafKey(detail.selectedOption.value ?? null);
-        if (key) navigate(wafPaths.dashboard(key));
-      }}
-    />
+    <div className="waf-dashboard-select">
+      <Select
+        ariaLabel="Protection pack (web ACL)"
+        selectedOption={{ value, label: webAclKey.name }}
+        options={data.map((webAcl) => ({ value: wafKeyText(webAcl), label: webAcl.name }))}
+        statusType={isPending ? 'loading' : 'finished'}
+        onChange={({ detail }) => {
+          const key = parseWafKey(detail.selectedOption.value ?? null);
+          if (key) navigate(wafPaths.dashboard(key));
+        }}
+      />
+    </div>
   );
 }
 

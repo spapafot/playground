@@ -11,6 +11,7 @@ import type { AddressVersion, Scope } from '../waf-types';
 import { AddressSourceFields } from './AddressSourceFields';
 import type { CombinedDraft, CombinedErrors } from './combined-draft';
 import { NEW_IP_SET_ARN, type NewAddresses, newIpSetName } from './new-addresses';
+import { RuleConfigurationSection } from './RuleConfigurationSection';
 import { NEW_STATEMENT, type StatementDraft } from './statement-draft';
 import { CountryField, IpSetField, NegateField } from './StatementFields';
 
@@ -47,13 +48,14 @@ export function GeoRuleFields(props: SimpleRuleFieldsProps) {
       <SpaceBetween size="m">
         <Box variant="h3">Statement</Box>
         <CountryField draft={statement} errors={statementErrors} onChange={changeStatement} />
-        <Box variant="h3">Rule configuration</Box>
-        <NegateField isNegated={isNegated} onChange={changeNegated} />
-        <AddressSourceFields
-          draft={statement}
-          headerError={statementErrors.addressHeader}
-          onChange={changeStatement}
-        />
+        <RuleConfigurationSection hasError={statementErrors.addressHeader !== undefined}>
+          <NegateField isNegated={isNegated} onChange={changeNegated} />
+          <AddressSourceFields
+            draft={statement}
+            headerError={statementErrors.addressHeader}
+            onChange={changeStatement}
+          />
+        </RuleConfigurationSection>
       </SpaceBetween>
     </Container>
   );
@@ -149,13 +151,14 @@ export function IpRuleFields({
             onChange={onAddressesChange}
           />
         )}
-        <Box variant="h3">Rule configuration</Box>
-        <NegateField isNegated={isNegated} onChange={changeNegated} />
-        <AddressSourceFields
-          draft={statement}
-          headerError={statementErrors.addressHeader}
-          onChange={changeStatement}
-        />
+        <RuleConfigurationSection hasError={statementErrors.addressHeader !== undefined}>
+          <NegateField isNegated={isNegated} onChange={changeNegated} />
+          <AddressSourceFields
+            draft={statement}
+            headerError={statementErrors.addressHeader}
+            onChange={changeStatement}
+          />
+        </RuleConfigurationSection>
       </SpaceBetween>
     </Container>
   );

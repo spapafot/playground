@@ -7,7 +7,6 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import type { ReactNode } from 'react';
 
 import { FieldGroup } from '../components/FieldGroup';
 import { ValueSelect } from '../components/ValueSelect';
@@ -16,6 +15,7 @@ import type { Scope } from '../waf-types';
 import { AddressSourceFields } from './AddressSourceFields';
 import { ComponentFields } from './ComponentFields';
 import { COUNTRY_OPTIONS, toCountryOption } from './countries';
+import { RuleConfigurationSection } from './RuleConfigurationSection';
 import { SetSelect } from './SetSelect';
 import {
   type InspectKind,
@@ -230,8 +230,6 @@ const hasAddressSource = (inspect: InspectKind) => ['geo', 'ip', 'asn'].includes
 interface StatementFieldsProps extends StatementPartProps {
   /** One of several statements can be negated on its own. */
   canBeNegated: boolean;
-  /** Such as the button that removes the statement. */
-  footer?: ReactNode;
 }
 
 /** One statement: what it inspects, and what it compares that with. */
@@ -241,7 +239,6 @@ export function StatementFields({
   scope,
   onChange,
   canBeNegated,
-  footer,
 }: StatementFieldsProps) {
   return (
     <SpaceBetween size="m">
@@ -251,25 +248,26 @@ export function StatementFields({
         options={INSPECT_OPTIONS}
         onChange={(inspect) => onChange({ inspect: inspect as InspectKind })}
       />
-      <Container footer={footer}>
+      <Container>
         <SpaceBetween size="m">
           <Box variant="h3">Statement</Box>
           <StatementContent draft={draft} errors={errors} scope={scope} onChange={onChange} />
           {(canBeNegated || hasAddressSource(draft.inspect)) && (
-            <Box variant="h3">Rule configuration</Box>
-          )}
-          {canBeNegated && (
-            <NegateField
-              isNegated={draft.isNegated}
-              onChange={(isNegated) => onChange({ isNegated })}
-            />
-          )}
-          {hasAddressSource(draft.inspect) && (
-            <AddressSourceFields
-              draft={draft}
-              headerError={errors.addressHeader}
-              onChange={onChange}
-            />
+            <RuleConfigurationSection hasError={errors.addressHeader !== undefined}>
+              {canBeNegated && (
+                <NegateField
+                  isNegated={draft.isNegated}
+                  onChange={(isNegated) => onChange({ isNegated })}
+                />
+              )}
+              {hasAddressSource(draft.inspect) && (
+                <AddressSourceFields
+                  draft={draft}
+                  headerError={errors.addressHeader}
+                  onChange={onChange}
+                />
+              )}
+            </RuleConfigurationSection>
           )}
         </SpaceBetween>
       </Container>

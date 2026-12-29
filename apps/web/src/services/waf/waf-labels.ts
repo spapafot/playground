@@ -18,6 +18,11 @@ export const RESOURCE_TYPE_LABELS: Readonly<Record<ProtectableType, string>> = {
   AMPLIFY: 'AWS Amplify app',
 };
 
+export const ADD_RESOURCES_LABELS: Readonly<Record<Scope, string>> = {
+  REGIONAL: 'Add regional resources',
+  CLOUDFRONT: 'Add Amplify resources',
+};
+
 export const WEB_ACL_LIST_TITLE = 'Protection packs (web ACLs)';
 export const WEB_ACL_LABEL = 'protection pack (web ACL)';
 /** The most capacity that AWS gives a web ACL or a rule group. */

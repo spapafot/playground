@@ -88,18 +88,19 @@ Title: the name. "JSON" downloads the web ACL as WAF stores it. ARN and Id with 
 - **Choose rule type for `<name>`:** "IP-based rule", "Geo-based rule", "Rate-based rule", "Custom rule".
 - **Every rule form:** "Visual" and "JSON"; Action (Block, Challenge, CAPTCHA, Count, Allow, each with the console's text); Rule name; the statement; "Custom response - optional"; "Add labels - optional"; the capacity of the rule and of the web ACL with it; "Cancel", "Add rule" or "Delete" and "Save rule".
 - **JSON and visual editor** carry their content over to each other. A rule that has a part without a field opens as JSON, "Visual" is off and says why, and a save sends that part unchanged. Settings without a field in a rule that can be shown, such as its immunity times or its metric, stay as they are. So the visual editor only opens a rule that it can write back exactly as it was.
-- **IP-based:** "Use existing IP set" or "IP address version" and "IP addresses (CIDR format)", which go into a new IP set `<rule>-addresses` (the form says so); "Negate statement (NOT)"; "Source IP address for origin".
+- **IP-based:** "Use existing IP set" or "IP address version" and "IP addresses (CIDR format)", which go into a new IP set `<rule>-addresses` (the form says so). When there is an IP set with that name already, the save is refused and the message names it; "Negate statement (NOT)"; "Source IP address for origin".
 - **Geo-based:** Country, "Negate statement (NOT)", "Source IP address for origin". It says that local requests count as the United States.
 - **Rate-based:** Rate limit (10 to 2,000,000,000), Evaluation window (1, 2, 5 or 10 minutes), Request aggregation (Source IP address, IP address in header, Custom keys, Count all), "Scope of inspection and rate limiting" with the same statement editor as a custom rule. "Count all" needs a statement. Up to 5 custom keys, and an IP address only together with another one.
+- **Statement and "Rule configuration"** are the two parts of every statement; the second one can be closed, and opens for an error.
 - **Custom:** "If a request" (matches the statement, AND, OR, NOT), "Inspect" and the fields of the component, "Match type", "Text transformations". With AND and OR every statement can be negated on its own. AND inside OR is only for the JSON editor.
-- **AWS-managed rule groups:** "Free" and "Paid" with the groups that the emulator lists. The form has Details with the version, Inspection ("All requests" or "Match statement"), Rule overrides and Available labels. The name of the rule can be changed here (convention).
+- **AWS-managed rule groups:** "Free" and "Paid" with the groups that the emulator lists. The form has Details with the version and, for some groups, a sentence about how they act locally, Inspection ("All requests" or "Match statement"), Rule overrides and Available labels. The name of the rule can be changed here (convention).
 - **Own rule group:** the group, the override to Count and the overrides of its rules.
 - **A new rule** comes after all others, unless its JSON has a priority.
 - **Changed elsewhere:** the form shows the stored rule and offers to replace it. A deleted rule is added again as the last one. For the order, added rules go to the end of the user's order.
 
 ## Manage resources
 
-- The protected resources with a radio button, their name and type. "Cancel", "Disassociate" (asks first, convention), "Add regional resources" or "Add CloudFront or Amplify resources" with the dialog of the create page.
+- The protected resources with a radio button, their name and type. "Cancel", "Disassociate" (asks first, convention), "Add regional resources" or "Add Amplify resources" with the dialog of the create page. The console says "Add CloudFront or Amplify resources"; Playground names only what can be chosen.
 - **Web request body inspection:** "Body size limit", "The default is 8 KB for Application Load Balancer and 16 KB for other resources.", one line for every type that the web ACL protects, with a pencil that opens a select (convention).
 - A resource that no longer exists shows its ARN and can't be chosen. The panel says why.
 
@@ -116,9 +117,9 @@ Title: the name. "JSON" downloads the web ACL as WAF stores it. ARN and Id with 
 
 One page. Left out on purpose: "Tell us about your app", the packs of recommended rules and the price estimate.
 
-- **Select resources to protect (n):** "Search for a resource by its name or type", Name, Type, "Remove", "Add resources" with "Add regional resources" and "Add CloudFront or Amplify resources", "No resources to display", "You can add regional or global resources, or skip this step to continue." The dialog has the same title, "Resources (n)", "Cancel" and "Add". The column "Protected by" (convention) names the web ACL that a resource has now: a resource has only one, so the dialog says which one it leaves.
-- **Scope** (convention): "Regional" or "CloudFront (Global)". The first resource decides it.
-- **Choose initial protections:** the AWS-managed rule groups with their capacity, or none. A chosen group becomes the rule `AWS-<group>` with its default version and its own actions.
+- **Select resources to protect (n):** "Search for a resource by its name or type", Name, Type, "Remove", "Add resources" with "Add regional resources" and "Add Amplify resources", "No resources to display", "You can add regional or global resources, or skip this step to continue." The dialog has the same title, "Resources (n)", "Cancel" and "Add". The column "Protected by" (convention) names the web ACL that a resource has now: a resource has only one, so the dialog says which one it leaves.
+- **Scope** (convention): "Regional" or "CloudFront (Global)". The first resource that is added decides it.
+- **Choose initial protections:** the AWS-managed rule groups under the console's names with their capacity, or none. Some have a sentence about how they act locally. A chosen group becomes the rule `AWS-<group>` with its default version and its own actions.
 - **Name and describe:** Name, "Used to identify this app protection and its CloudWatch metrics", "Name cannot be changed later. Valid characters are letters, numbers, and hyphens (-)." (the emulator and AWS take underscores too); "Description - optional", up to 256 characters.
 - **Customize protection pack (web ACL) - optional:** default action, CloudWatch metrics with their name (the name of the web ACL until it is edited), sampled requests.
 - Afterwards the list opens with the panel of the new web ACL.
@@ -173,11 +174,16 @@ Both kinds have the same four pages. They are pages of their own, not panels.
 
 ## Emulator behaviour
 
-- The rules act on real requests: all statement types, labels, own responses, own rule groups and AWS-managed rule groups were tried on a load balancer. Exceptions:
+- The rules act on real requests: all statement types, labels, own responses and own rule groups were tried on a load balancer, and a block also on a stage of a REST API. Exceptions:
   - Local requests come from 127.0.0.1, which counts as the United States. An address in a header has no country, so a country statement about it never matches.
   - No address has an ASN, so an ASN statement never matches.
   - CAPTCHA answers 405 and Challenge 202 with the headers of AWS, but the page has nothing to solve.
   - A rate-based rule acts about 10 seconds after the limit was passed.
+- AWS-managed rule groups, tried with typical attacks:
+  - "Core rule set", "Admin protection", "SQL database" and "Bot Control" match.
+  - "Linux", "POSIX", "Windows", "PHP" and "WordPress" match nothing, neither in Count nor with their own actions. The create page and the form of the group say so.
+  - "Known bad inputs" has the rule `Host_localhost_HEADER`, which blocks every request with the Host header `localhost` or `127.0.0.1`. A local load balancer is called that way, so it answers 403 to everything. With another Host header, or with that rule in Count, requests pass. The pages say so.
+- The immunity times and token domains are stored without an effect, because nothing gives out tokens. "Manage details" says so.
 - WAF takes a description only from 3 characters on, with letters, digits, spaces and `+ = : # @ / - , . _`. AWS has the same rule.
 - IP sets: an address needs its prefix length, `/0` is refused, and IPv6 addresses are stored in their long form. A changed set acts on the next requests.
 - A set or rule group that a rule uses can't be deleted (`WAFAssociatedItemException`).

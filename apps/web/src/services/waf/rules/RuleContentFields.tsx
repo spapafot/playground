@@ -147,7 +147,11 @@ export function RuleContentFields(props: RuleContentFieldsProps) {
       {!isGroup && (
         <ExpandableSection
           variant="container"
-          headerText="Custom response - optional"
+          headerText={
+            <>
+              Custom response - <i>optional</i>
+            </>
+          }
           defaultExpanded
         >
           <CustomActionFields
@@ -159,7 +163,15 @@ export function RuleContentFields(props: RuleContentFieldsProps) {
         </ExpandableSection>
       )}
       {!isGroup && (
-        <ExpandableSection variant="container" headerText="Add labels - optional" defaultExpanded>
+        <ExpandableSection
+          variant="container"
+          headerText={
+            <>
+              Add labels - <i>optional</i>
+            </>
+          }
+          defaultExpanded
+        >
           <LabelsField
             labels={labels}
             errors={errors?.labels ?? []}

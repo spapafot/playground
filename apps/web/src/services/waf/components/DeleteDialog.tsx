@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseMutationResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -63,10 +64,10 @@ export function DeleteDialog<Variables>({
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">
-        <div>
-          Are you sure you want to delete the {resourceType} <b>{name}</b>? This will delete the
-          selected {resourceType}. Deleting the {resourceType} cannot be undone.
-        </div>
+        <Alert type="warning">
+          Are you sure you want to delete the {resourceType} {name}? This will delete the selected{' '}
+          {resourceType}. Deleting the {resourceType} cannot be undone.
+        </Alert>
         {children}
         {failure && <DialogError error={failure} />}
       </SpaceBetween>

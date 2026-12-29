@@ -131,6 +131,19 @@ describe('DetailsPanel', () => {
     });
   });
 
+  it('should say which settings have no effect in the emulator', async () => {
+    mockApi(webAclRoutes);
+
+    await openDetails();
+
+    expect(screen.getByRole('group', { name: /Default immunity time/ })).toHaveTextContent(
+      'The emulator stores them, but gives out no tokens.',
+    );
+    expect(screen.getByRole('group', { name: /Token domains/ })).toHaveTextContent(
+      'The emulator stores the domains, but gives out no tokens.',
+    );
+  });
+
   it('should show the capacity and the tags', async () => {
     mockApi(webAclRoutes);
 
