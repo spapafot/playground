@@ -1,13 +1,10 @@
 import Alert from '@cloudscape-design/components/alert';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
-import { useEditForm } from '../../../api/use-edit-form';
 import { saveFailure } from '../../../api/use-loaded-state';
-import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { DialogError } from '../../../components/DialogError';
 import { FormWizard } from '../../../components/FormWizard';
 import { LoadingState } from '../../../components/LoadingState';
@@ -17,27 +14,17 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { WIZARD_I18N_STRINGS } from '../../../components/use-wizard-steps';
 import { useNotifications } from '../../../shell/notifications';
 import { cloudformationPaths } from '../cloudformation-paths';
-import {
-  cloudformationKeys,
-  useStack,
-  useStackPolicy,
-  useUpdateStack,
-} from '../cloudformation-queries';
+import { useStack, useStackPolicy, useUpdateStack } from '../cloudformation-queries';
 import type { StackDetail } from '../cloudformation-types';
 import { useClientRequestToken } from '../dialogs/stack-dialog';
 import { toParameterInputs } from '../form/parameter-drafts';
 import { ParametersSection } from '../form/ParametersSection';
 import { ParametersReview, ReviewHeading, TemplateReview } from '../form/ReviewSections';
-import {
-  changedPolicy,
-  describeOptions,
-  reapplyOptions,
-  toSettings,
-  toStackOptions,
-  validateOptions,
-} from '../form/stack-options';
+import { changedPolicy, toSettings, validateOptions } from '../form/stack-options';
+import { StackChangedAlert } from '../form/StackChangedAlert';
 import { StackOptionsReview, StackOptionsStep } from '../form/StackOptionsStep';
 import { TemplateSections } from '../form/TemplateSections';
+import { restartAfter, useStackOptionsForm } from '../form/use-stack-options-form';
 import { useStackWizard, useTemplateForm } from '../form/use-template-form';
 import { updateBlocker } from '../stack-status';
 
@@ -45,26 +32,15 @@ const STEP = { template: 0, details: 1, options: 2, review: 3 } as const;
 
 function UpdateStackForm({ openedWith }: { openedWith: StackDetail }) {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const updateStack = useUpdateStack(openedWith.id);
   const clientRequestToken = useClientRequestToken();
-  const optionsForm = useEditForm(
-    cloudformationKeys.stack(openedWith.id),
-    openedWith,
-    // The page has read the policy before this form, and a refused update reads it again
-    (stack) =>
-      toStackOptions(
-        stack,
-        queryClient.getQueryData<string | null>(cloudformationKeys.policy(stack.id)) ?? null,
-      ),
-    { reapply: reapplyOptions, describe: describeOptions },
-  );
+  const optionsForm = useStackOptionsForm(openedWith);
   const { state: stack, values: options } = optionsForm;
   const storedPolicy = optionsForm.opened.stackPolicy || null;
   const form = useTemplateForm(stack);
   const { prepared, isPreparing, error } = form.preparation;
-  const optionErrors = prepared ? validateOptions(options, prepared.summary) : {};
+  const optionErrors = prepared ? validateOptions(options, prepared.summary, stack) : {};
   const steps = useStackWizard(
     form,
     (stepIndex) =>
@@ -97,12 +73,7 @@ function UpdateStackForm({ openedWith }: { openedWith: StackDetail }) {
           notify({ type: 'info', content: `Update initiated for ${stack.id}` });
           navigate(cloudformationPaths.stack(stack.id, 'events'));
         },
-        onError: (updateError) => {
-          if (!optionsForm.reloadAfter(updateError)) return;
-          // The template can be another one too, so the form begins with it again
-          form.restart();
-          steps.setActiveStepIndex(STEP.template);
-        },
+        onError: (updateError) => restartAfter(updateError, optionsForm, form, steps),
       },
     );
   }
@@ -112,15 +83,6 @@ function UpdateStackForm({ openedWith }: { openedWith: StackDetail }) {
     errors: steps.showsErrors(STEP.options) ? optionErrors : {},
     onChange: optionsForm.change,
   };
-  const changedAlert = optionsForm.hasChanged && (
-    <ChangedFieldsAlert
-      setting={`The stack ${stack.name}`}
-      replaced={optionsForm.replaced}
-      notes={[
-        'Go through the steps again: the template and the parameters of the stack can be other ones now.',
-      ]}
-    />
-  );
 
   return (
     <FormWizard
@@ -137,7 +99,7 @@ function UpdateStackForm({ openedWith }: { openedWith: StackDetail }) {
           title: 'Update stack',
           content: (
             <SpaceBetween size="l">
-              {changedAlert}
+              <StackChangedAlert form={optionsForm} />
               {blocker && (
                 <Alert type="warning" header="The stack cannot be updated now">
                   {blocker}
@@ -187,8 +149,8 @@ function UpdateStackForm({ openedWith }: { openedWith: StackDetail }) {
               <ReviewHeading stepNumber={3} onEdit={() => steps.setActiveStepIndex(STEP.options)}>
                 Configure stack options
               </ReviewHeading>
-              <StackOptionsReview options={options} stack={stack} />
-              {changedAlert}
+              <StackOptionsReview options={options} stack={stack} storedPolicy={storedPolicy} />
+              <StackChangedAlert form={optionsForm} />
               {failure && <DialogError error={failure} />}
             </SpaceBetween>
           ),

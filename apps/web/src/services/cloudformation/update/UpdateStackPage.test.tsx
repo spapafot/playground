@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -178,6 +178,106 @@ describe('UpdateStackPage', () => {
       tags: { team: 'orders' },
       loaded: { updatedTime: '2026-12-03T10:00:00.000Z' },
     });
+  });
+
+  it('should ask for a role once the user wants to change it, and name the chosen one', async () => {
+    const user = userEvent.setup();
+    const roleArn = 'arn:aws:iam::000000000000:role/deployer';
+    const roles = [{ arn: roleArn, name: 'deployer', servicePrincipals: [] }];
+    const fetchMock = mockApi(
+      routesFor(() => SHOP, {
+        'GET /api/cloudformation/service-roles': { body: { roles } },
+      }),
+    );
+    open();
+    await goToParameters(user);
+    await next(user);
+    await user.click(await screen.findByRole('radio', { name: 'Change IAM role' }));
+
+    await next(user);
+
+    expect(screen.getByText(/^Choose a role/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Configure stack options' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Service role/ }));
+    await user.click(await screen.findByRole('option', { name: 'deployer' }));
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: 'Submit' }));
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', stackApi('shop'))[0]).toMatchObject({ roleArn }),
+    );
+  });
+
+  it('should accept the capability that the present template needs', async () => {
+    const user = userEvent.setup();
+    const capability = 'CAPABILITY_AUTO_EXPAND';
+    const summary = { ...SUMMARY, capabilities: [capability], transforms: ['AWS::Serverless'] };
+    const fetchMock = mockApi(
+      routesFor(() => SHOP, { [`POST ${SUMMARY_API}`]: { body: { summary } } }),
+    );
+    open();
+    await goToParameters(user);
+    await next(user);
+    await user.click(await screen.findByRole('checkbox', { name: new RegExp(capability) }));
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: 'Submit' }));
+
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', stackApi('shop'))[0]).toMatchObject({
+        template: { kind: 'previous' },
+        capabilities: [capability],
+      }),
+    );
+  });
+
+  it('should keep the URL and the file while the user looks at the other choices', async () => {
+    const user = userEvent.setup();
+    const url = 'https://templates.s3.us-east-1.amazonaws.com/shop.yaml';
+    mockApi(routesFor(() => SHOP));
+    open();
+    await user.click(await screen.findByRole('radio', { name: /Replace existing template/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Amazon S3 URL' }), url);
+    await user.click(screen.getByRole('radio', { name: /Upload a template file/ }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('There is no field for a file');
+    await user.upload(input, new File(['Resources: {}'], 'shop.yaml'));
+
+    await user.click(screen.getByRole('radio', { name: /Use existing template/ }));
+    await user.click(screen.getByRole('radio', { name: /Replace existing template/ }));
+
+    expect(screen.getByText('shop.yaml')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /Amazon S3 URL/ }));
+    expect(screen.getByRole('textbox', { name: 'Amazon S3 URL' })).toHaveValue(url);
+  });
+
+  it('should keep the typed policy and the file while the user looks at the other', async () => {
+    const user = userEvent.setup();
+    const typed = '{"Statement":[{"Effect":"Deny"}]}';
+    mockApi(routesFor(() => SHOP));
+    open();
+    await goToParameters(user);
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: /^Stack policy/ }));
+    await user.click(screen.getByRole('radio', { name: 'Enter stack policy' }));
+    fireEvent.change(await screen.findByLabelText('Stack policy document'), {
+      target: { value: typed },
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'Upload a file' }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('There is no field for a file');
+    await user.upload(input, new File(['{"Statement":[]}'], 'policy.json'));
+    await screen.findByText('policy.json');
+    await user.click(screen.getByRole('radio', { name: 'Enter stack policy' }));
+    expect(await screen.findByLabelText('Stack policy document')).toHaveValue(typed);
+    await user.click(screen.getByRole('radio', { name: 'Upload a file' }));
+    expect(screen.getByText('policy.json')).toBeInTheDocument();
+
+    // The stack has no policy, so the review must not speak of one
+    await user.click(screen.getByRole('radio', { name: 'Use existing stack policy' }));
+    await next(user);
+    expect(await screen.findByText('No stack policy')).toBeInTheDocument();
   });
 
   it('should send the policy that it replaces with a new one', async () => {

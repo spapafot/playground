@@ -27,7 +27,7 @@ import {
   usesHiddenDefault,
 } from './parameter-drafts';
 
-import { type StackOptions, toRollbackConfiguration } from './stack-options';
+import { chosenPolicy, type StackOptions, toRollbackConfiguration } from './stack-options';
 import type { PreparedTemplate } from './template-draft';
 
 interface ReviewHeadingProps {
@@ -160,12 +160,19 @@ export function DeploymentReview({ options, hidesDeletion = false }: DeploymentR
   );
 }
 
-export function PolicyReview({ options, stack }: OptionsReviewProps) {
+interface PolicyReviewProps {
+  options: StackOptions;
+  /** The policy that the stack has. Null for none and for a new stack. */
+  storedPolicy: string | null;
+}
+
+export function PolicyReview({ options, storedPolicy }: PolicyReviewProps) {
+  const policy = chosenPolicy(options);
   return (
     <Container header={<Header variant="h3">Stack policy</Header>}>
-      {options.policySource !== 'keep' ? (
-        <JsonBlock text={options.stackPolicy} label="Stack policy" />
-      ) : stack && options.stackPolicy ? (
+      {policy !== null ? (
+        <JsonBlock text={policy} label="Stack policy" />
+      ) : storedPolicy !== null ? (
         <Box>Use existing stack policy</Box>
       ) : (
         <EmptyState title="No stack policy" description="There is no stack policy defined" />

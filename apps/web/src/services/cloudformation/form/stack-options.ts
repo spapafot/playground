@@ -18,6 +18,11 @@ import { needsDisabledRollback } from '../stack-status';
 
 export type PolicySource = 'keep' | 'text' | 'file';
 
+export interface PolicyFile {
+  file: File;
+  text: string;
+}
+
 /** The fields of "Configure stack options" of all three forms. Each form shows its own part. */
 export interface StackOptions {
   tags: TagDraft[];
@@ -28,7 +33,10 @@ export interface StackOptions {
   deletesNewResources: boolean;
   /** "keep" is no policy for a new stack, and the present one for another. */
   policySource: PolicySource;
+  /** The text of "Enter stack policy", which starts with the policy that the stack has. */
   stackPolicy: string;
+  /** The choice of "Upload a file". */
+  policyFile: PolicyFile | null;
   monitoringTime: string;
   alarmArns: string[];
   topicArns: string[];
@@ -68,6 +76,7 @@ export const NEW_STACK_OPTIONS: StackOptions = {
   deletesNewResources: false,
   policySource: 'keep',
   stackPolicy: '',
+  policyFile: null,
   monitoringTime: '',
   alarmArns: [],
   topicArns: [],
@@ -109,15 +118,31 @@ function validateMinutes(text: string, minimum: number, maximum: number): string
     : `Enter a whole number of minutes from ${minimum} to ${maximum}.`;
 }
 
-function validatePolicy({ policySource, stackPolicy }: StackOptions): string | undefined {
-  if (policySource === 'keep') return undefined;
-  if (!stackPolicy.trim()) {
-    return policySource === 'file' ? 'Choose a file with a stack policy.' : 'Enter a stack policy.';
+/** The policy from the source that the user chose, or null for "keep". */
+export function chosenPolicy(options: StackOptions): string | null {
+  if (options.policySource === 'keep') return null;
+  return options.policySource === 'file' ? (options.policyFile?.text ?? '') : options.stackPolicy;
+}
+
+function validatePolicy(options: StackOptions): string | undefined {
+  const policy = chosenPolicy(options);
+  if (policy === null) return undefined;
+  if (!policy.trim()) {
+    return options.policySource === 'file'
+      ? 'Choose a file with a stack policy.'
+      : 'Enter a stack policy.';
   }
-  if (stackPolicy.length > MAX_POLICY_LENGTH) {
+  if (policy.length > MAX_POLICY_LENGTH) {
     return `A stack policy can have up to ${MAX_POLICY_LENGTH} characters.`;
   }
-  return getJsonErrorText(stackPolicy);
+  return getJsonErrorText(policy);
+}
+
+/** A stack keeps its role when a request names none, so "Change IAM role" needs another one. */
+function validateRole({ changesRole, roleArn }: StackOptions, stack: StackDetail | null) {
+  return stack && changesRole && !roleArn
+    ? 'Choose a role, or "Use existing role". CloudFormation cannot take the role of a stack away.'
+    : undefined;
 }
 
 function validateAlarms(alarmArns: readonly string[]): string | undefined {
@@ -127,11 +152,19 @@ function validateAlarms(alarmArns: readonly string[]): string | undefined {
   return hasRepeated(arns) ? 'Enter each alarm only once.' : undefined;
 }
 
-/** The errors of the options. `summary` says which capabilities the template needs. */
-export function validateOptions(options: StackOptions, summary: TemplateSummary): OptionErrors {
+/**
+ * The errors of the options. `summary` says which capabilities the template needs, and `stack` is
+ * null for a new one.
+ */
+export function validateOptions(
+  options: StackOptions,
+  summary: TemplateSummary,
+  stack: StackDetail | null,
+): OptionErrors {
   const tagErrors = validateTags(options.tags);
   const errors: OptionErrors = {
     ...(tagErrors.some(Boolean) && { tags: tagErrors }),
+    role: validateRole(options, stack),
     stackPolicy: validatePolicy(options),
     monitoringTime: validateMinutes(options.monitoringTime, 0, MAX_MONITORING_MINUTES),
     alarmArns: validateAlarms(options.alarmArns),
@@ -181,9 +214,9 @@ export function toSettings(
 
 /** The policy to send, or undefined to leave it as it is. */
 export function changedPolicy(options: StackOptions, storedPolicy: string | null) {
-  const { policySource, stackPolicy } = options;
-  if (policySource === 'keep') return undefined;
-  return storedPolicy !== null && isSameJson(stackPolicy, storedPolicy) ? undefined : stackPolicy;
+  const policy = chosenPolicy(options);
+  if (policy === null) return undefined;
+  return storedPolicy !== null && isSameJson(policy, storedPolicy) ? undefined : policy;
 }
 
 /** After a refused update: the options as they are now, with what the user changed. */
@@ -195,7 +228,7 @@ export function reapplyOptions(
   return {
     ...reapplyFields(opened, current, reopened, [
       ['changesRole', 'roleArn'],
-      ['policySource', 'stackPolicy'],
+      ['policySource', 'stackPolicy', 'policyFile'],
     ]),
     tags: reapplyEntries(opened.tags, current.tags, reopened.tags, ({ key }) => key),
     // A stack that failed meanwhile takes no other answer
@@ -207,7 +240,7 @@ export function reapplyOptions(
 export function describeOptions(options: StackOptions): FieldTexts {
   return {
     ...Object.fromEntries(options.tags.map(({ key, value }) => [`Tag ${key}`, value])),
-    'Stack policy': options.stackPolicy,
+    'Stack policy': chosenPolicy(options) ?? options.stackPolicy,
     'Monitoring time': options.monitoringTime,
     'CloudWatch alarm ARN': withoutBlanks(options.alarmArns).join(', '),
     'SNS topic ARN': withoutBlanks(options.topicArns).join(', '),

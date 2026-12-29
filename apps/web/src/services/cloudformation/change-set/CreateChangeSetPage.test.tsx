@@ -19,6 +19,7 @@ import type { StackDetail } from '../cloudformation-types';
 type User = ReturnType<typeof userEvent.setup>;
 
 const CHANGE_SETS_API = stackApi('shop', '/change-sets');
+const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:operations';
 const SHOP = stackDetail('shop', {
   description: 'Orders of the shop',
   tags: { team: 'web' },
@@ -96,9 +97,91 @@ describe('CreateChangeSetPage', () => {
         rollbackConfiguration: { monitoringTimeInMinutes: null, triggers: [] },
         disableRollback: false,
         includeNestedStacks: false,
+        loaded: { status: 'CREATE_COMPLETE', updatedTime: null },
         clientRequestToken: expect.stringMatching(/^[0-9a-f-]{36}$/),
       },
     ]);
+  });
+
+  it('should begin again with the new options when the stack was changed elsewhere', async () => {
+    const user = userEvent.setup();
+    let stack = SHOP;
+    const fetchMock = mockApi(
+      routesFor(SHOP, {
+        [`GET ${stackApi('shop')}`]: () => ({ body: { stack } }),
+        [`POST ${CHANGE_SETS_API}`]: ({ body }) =>
+          (body as { loaded: { updatedTime: string } }).loaded.updatedTime === stack.updatedTime
+            ? {
+                status: 201,
+                body: { changeSet: { id: changeSetIdOf('longer'), stackId: stackIdOf('shop') } },
+              }
+            : {
+                status: 409,
+                body: errorBody('ChangedSinceOpened', 'The stack shop changed since then.'),
+              },
+      }),
+    );
+    open();
+    await goToReview(user);
+    stack = {
+      ...SHOP,
+      status: 'UPDATE_COMPLETE',
+      updatedTime: '2026-12-03T10:00:00.000Z',
+      tags: { team: 'orders', cost: 'shop' },
+      notificationArns: [TOPIC_ARN],
+    };
+
+    await user.click(screen.getByRole('button', { name: 'Create change set' }));
+
+    expect(await screen.findByText(/Go through the steps again/)).toBeInTheDocument();
+    await next(user);
+    expect(await screen.findByRole('textbox', { name: 'Change set name' })).toHaveValue('longer');
+    expect(screen.getByRole('textbox', { name: 'Retention' })).toHaveValue('7200');
+    await next(user);
+    await screen.findByRole('heading', { level: 1, name: /Configure change set options/ });
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: 'Create change set' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'longer' })).toBeInTheDocument();
+    const [first, second] = getRequestBodies(fetchMock, 'POST', CHANGE_SETS_API);
+    expect(first).toMatchObject({ tags: { team: 'web' }, loaded: { updatedTime: null } });
+    expect(second).toMatchObject({
+      name: 'longer',
+      parameters: [{ key: 'ApiKey' }, { key: 'Retention', value: '7200' }],
+      tags: { team: 'orders', cost: 'shop' },
+      notificationArns: [TOPIC_ARN],
+      loaded: { status: 'UPDATE_COMPLETE', updatedTime: '2026-12-03T10:00:00.000Z' },
+    });
+  });
+
+  it('should go on with the ID when the address has the name', async () => {
+    const fetchMock = mockApi(
+      routesFor(SHOP, { 'GET /api/cloudformation/stacks/shop': { body: { stack: SHOP } } }),
+    );
+    renderApp(cloudformationPaths.createChangeSet('shop'));
+
+    expect(await screen.findByRole('button', { name: 'Next' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'GET', stackApi('shop'))).toHaveLength(1);
+  });
+
+  it('should ask for a role once the user wants to change it', async () => {
+    const user = userEvent.setup();
+    mockApi(routesFor(SHOP));
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'Create change set for shop' });
+    await next(user);
+    await screen.findByRole('textbox', { name: 'Change set name' });
+    await next(user);
+    await user.click(await screen.findByRole('radio', { name: 'Change IAM role' }));
+
+    await next(user);
+
+    expect(screen.getByText(/^Choose a role/)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Use existing role' }));
+    await next(user);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Review change set' }),
+    ).toBeInTheDocument();
   });
 
   it('should open the folded section that has an error', async () => {

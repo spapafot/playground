@@ -102,16 +102,22 @@ export function StackOptionsStep({ summary, stack, ...section }: StackOptionsSte
 
 interface StackOptionsReviewProps {
   options: StackOptions;
+  /** Null for a new stack. */
   stack: StackDetail | null;
+  storedPolicy?: string | null;
 }
 
-export function StackOptionsReview({ options, stack }: StackOptionsReviewProps) {
+export function StackOptionsReview({
+  options,
+  stack,
+  storedPolicy = null,
+}: StackOptionsReviewProps) {
   return (
     <SpaceBetween size="l">
       <TagsReview options={options} />
       <PermissionsReview options={options} stack={stack} />
       <DeploymentReview options={options} />
-      <PolicyReview options={options} stack={stack} />
+      <PolicyReview options={options} storedPolicy={storedPolicy} />
       <RollbackReview options={options} stack={stack} />
       <NotificationReview options={options} />
       {!stack && <CreationReview options={options} />}

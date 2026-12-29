@@ -174,6 +174,7 @@ describe('ChangeSetPage', () => {
     );
     open();
     expect(await screen.findByText('CREATE_IN_PROGRESS')).toBeInTheDocument();
+    expect(screen.getByText('No changes yet')).toBeInTheDocument();
 
     changeSet = BIGGER;
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS));

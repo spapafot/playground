@@ -16,6 +16,7 @@ import type {
   ChangeSetSummary,
   CreateChangeSetInput,
   CreatedChangeSet,
+  ExistingStackChangeSetInput,
   CreateStackInput,
   DeleteStackInput,
   DriftDetection,
@@ -33,6 +34,7 @@ import type {
   TemplateSummarySource,
   UpdateStackInput,
 } from './cloudformation-types';
+import { isUnfinished } from './change-set/change-set-state';
 import { isMoving } from './stack-status';
 
 const POLL_INTERVAL_MS = 2000;
@@ -140,8 +142,7 @@ function changeSetPollInterval(
   error: unknown,
 ): number | false {
   const isPending = changeSets.some(
-    ({ status, executionStatus }) =>
-      /_(PENDING|IN_PROGRESS)$/.test(status) || executionStatus === 'EXECUTE_IN_PROGRESS',
+    (changeSet) => isUnfinished(changeSet) || changeSet.executionStatus === 'EXECUTE_IN_PROGRESS',
   );
   return isPending && !isNotFound(error) ? POLL_INTERVAL_MS : false;
 }
@@ -294,9 +295,10 @@ export function useContinueRollback(stackId: string) {
 }
 
 export function useCreateChangeSet(stackId: string) {
-  return useCloudFormationMutation<CreateChangeSetInput, CreatedChangeSet>(
+  return useCloudFormationMutation<ExistingStackChangeSetInput, CreatedChangeSet>(
     (input) => cloudformationApi.createChangeSet(stackId, input),
-    [cloudformationKeys.part(stackId, 'change-sets')],
+    // A refusal can mean that the stack was changed elsewhere
+    [cloudformationKeys.part(stackId, 'change-sets'), cloudformationKeys.stack(stackId)],
   );
 }
 

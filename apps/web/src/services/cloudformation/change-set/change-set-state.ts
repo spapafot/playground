@@ -2,6 +2,11 @@ import type { ChangeSetDetail, ChangeSetSummary } from '../cloudformation-types'
 
 type ChangeSetState = Pick<ChangeSetSummary, 'status' | 'executionStatus' | 'rootChangeSetId'>;
 
+/** CloudFormation still creates or deletes the change set, so its changes are not known yet. */
+export function isUnfinished({ status }: Pick<ChangeSetSummary, 'status'>): boolean {
+  return /_(PENDING|IN_PROGRESS)$/.test(status);
+}
+
 /** Why a change set can't be executed now, or null when it can. */
 export function executionBlocker({
   status,

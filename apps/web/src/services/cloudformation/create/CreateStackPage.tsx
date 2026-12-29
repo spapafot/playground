@@ -45,7 +45,7 @@ export function CreateStackPage() {
   const form = useTemplateForm(null);
   const { prepared, isPreparing, error } = form.preparation;
   const nameError = validateName(name, 'stack');
-  const optionErrors = prepared ? validateOptions(options, prepared.summary) : {};
+  const optionErrors = prepared ? validateOptions(options, prepared.summary, null) : {};
   const steps = useStackWizard(
     form,
     (stepIndex) =>

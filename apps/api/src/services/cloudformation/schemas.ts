@@ -137,6 +137,7 @@ const changeSetShape = {
 export const createChangeSetSchema = z.object({
   template: changedTemplateSchema,
   ...changeSetShape,
+  loaded: loadedSchema,
 });
 
 /** For a stack that does not exist yet. */

@@ -12,6 +12,7 @@ import { cloudformationPaths, nameFromId } from '../cloudformation-paths';
 import type { ChangeSetDetail, ResourceChange } from '../cloudformation-types';
 import { ListTable } from '../components/ListTable';
 import { Pill } from '../components/Pill';
+import { isUnfinished } from './change-set-state';
 import { ResourceDiff } from './ResourceDiff';
 
 type DiffView = 'json' | 'table';
@@ -196,8 +197,12 @@ export function ResourceChangesTab({
         replacement ?? null,
       ]}
       searchPlaceholder="Find changes"
-      emptyTitle="No changes"
-      emptyDescription="No resource changes to display"
+      emptyTitle={isUnfinished(changeSet) ? 'No changes yet' : 'No changes'}
+      emptyDescription={
+        isUnfinished(changeSet)
+          ? 'CloudFormation still creates the change set.'
+          : 'No resource changes to display'
+      }
       selection={{
         selectedKey,
         onSelect: (key) => {

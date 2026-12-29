@@ -181,7 +181,10 @@ describe('CloudFormation routes', () => {
     const input = { ...SETTINGS, name: 'bigger', includeNestedStacks: false };
     const template = { kind: 'url', url: 'https://example.com/a.yaml' };
 
-    const existing = await routes.request(`${STACK_PATH}/change-sets`, json('POST', input));
+    const existing = await routes.request(
+      `${STACK_PATH}/change-sets`,
+      json('POST', { ...input, loaded: LOADED }),
+    );
     const created = await routes.request(
       '/change-sets',
       json('POST', { ...input, template, stackName: 'shop' }),
@@ -190,7 +193,7 @@ describe('CloudFormation routes', () => {
     expect([existing.status, created.status]).toEqual([201, 201]);
     expect(stubs.changeSets.createChangeSet).toHaveBeenNthCalledWith(
       1,
-      { kind: 'existing', stackId: STACK_ID },
+      { kind: 'existing', stackId: STACK_ID, loaded: LOADED },
       input,
     );
     expect(stubs.changeSets.createChangeSet).toHaveBeenNthCalledWith(

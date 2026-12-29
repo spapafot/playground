@@ -8,7 +8,7 @@ import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { DialogError } from '../../../components/DialogError';
@@ -17,7 +17,6 @@ import { InfoLink } from '../../../components/InfoLink';
 import { SAMPLE_TEMPLATES_URL, TEMPLATES_URL } from '../documentation';
 import { FILE_UPLOAD_STRINGS } from './file-upload-strings';
 import {
-  emptyTemplateDraft,
   MAX_TEMPLATE_BODY_BYTES,
   type PreparedTemplate,
   type TemplateDraft,
@@ -161,6 +160,16 @@ export function TemplateSections({
   hasPreviousTemplate,
 }: TemplateSectionsProps) {
   const failure = dialogFailure(error, 'The template cannot be used');
+  /** Where "Replace existing template" goes back to. */
+  const [newSource, setNewSource] = useState<TemplateSource>(
+    draft.source === 'previous' ? 'url' : draft.source,
+  );
+
+  function change(changed: TemplateDraft): void {
+    if (changed.source !== 'previous') setNewSource(changed.source);
+    onChange(changed);
+  }
+
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Prerequisite - Prepare template</Header>}>
@@ -187,11 +196,7 @@ export function TemplateSections({
                 },
               ]}
               onChange={({ detail }) =>
-                onChange(
-                  detail.value === 'previous'
-                    ? { ...draft, source: 'previous' }
-                    : emptyTemplateDraft('url'),
-                )
+                change({ ...draft, source: detail.value === 'previous' ? 'previous' : newSource })
               }
             />
           ) : (
@@ -211,7 +216,7 @@ export function TemplateSections({
       {draft.source !== 'previous' && (
         <NewTemplate
           draft={draft}
-          onChange={onChange}
+          onChange={change}
           prepared={prepared}
           isDisabled={isPreparing}
           errorText={showsErrors ? validateTemplateDraft(draft) : null}

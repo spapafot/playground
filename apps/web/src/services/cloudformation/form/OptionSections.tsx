@@ -240,11 +240,10 @@ interface PolicyFieldsProps extends OptionSectionProps {
 }
 
 export function PolicyFields({ options, errors, onChange, isExistingStack }: PolicyFieldsProps) {
-  const [file, setFile] = useState<File | null>(null);
+  const { policyFile } = options;
 
-  async function readFile(chosen: File | null): Promise<void> {
-    setFile(chosen);
-    onChange({ stackPolicy: chosen ? await chosen.text() : '' });
+  async function readFile(file: File | undefined): Promise<void> {
+    onChange({ policyFile: file ? { file, text: await file.text() } : null });
   }
 
   return (
@@ -264,13 +263,7 @@ export function PolicyFields({ options, errors, onChange, isExistingStack }: Pol
             { value: 'text', label: 'Enter stack policy' },
             { value: 'file', label: 'Upload a file' },
           ]}
-          onChange={({ detail }) => {
-            const policySource = detail.value as PolicySource;
-            setFile(null);
-            onChange(
-              policySource === 'file' ? { policySource, stackPolicy: '' } : { policySource },
-            );
-          }}
+          onChange={({ detail }) => onChange({ policySource: detail.value as PolicySource })}
         />
       </FormField>
       {options.policySource === 'text' && (
@@ -286,16 +279,16 @@ export function PolicyFields({ options, errors, onChange, isExistingStack }: Pol
       {options.policySource === 'file' && (
         <FormField label="Stack policy file" errorText={errors.stackPolicy}>
           <FileUpload
-            value={file ? [file] : []}
+            value={policyFile ? [policyFile.file] : []}
             i18nStrings={FILE_UPLOAD_STRINGS}
             constraintText="JSON formatted file"
             accept=".json,.txt"
-            onChange={({ detail }) => void readFile(detail.value[0] ?? null)}
+            onChange={({ detail }) => void readFile(detail.value[0])}
           />
         </FormField>
       )}
-      {options.policySource === 'file' && options.stackPolicy && (
-        <JsonBlock text={options.stackPolicy} label="Stack policy of the file" />
+      {options.policySource === 'file' && policyFile && (
+        <JsonBlock text={policyFile.text} label="Stack policy of the file" />
       )}
     </SpaceBetween>
   );

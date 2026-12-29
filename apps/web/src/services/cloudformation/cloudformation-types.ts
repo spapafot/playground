@@ -242,6 +242,11 @@ export interface CreateChangeSetInput extends StackSettingsInput {
   includeNestedStacks: boolean;
 }
 
+/** For a stack that exists. The options come from the state that the form was opened with. */
+export interface ExistingStackChangeSetInput extends CreateChangeSetInput {
+  loaded: LoadedStackState;
+}
+
 export interface CreatedChangeSet {
   id: string;
   stackId: string;

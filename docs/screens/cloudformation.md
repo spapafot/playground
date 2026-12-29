@@ -69,6 +69,7 @@ Steps: "Create stack", "Specify stack details", "Configure stack options", "Revi
 - **Footer of the section:** "S3 URL: Will be generated when template file is uploaded" as in the console, for a file of more than 51,200 bytes. Playground sends a smaller file without storing it and says so.
 - **Large files:** Playground stores them in the private bucket `playground-cf-templates-<account id>-<region>`, which it makes when it is needed first. An info alert says so before the user goes on.
 - "Next" asks CloudFormation for a summary of the template. A template that it refuses keeps the page with the reason.
+- A typed URL and a chosen file stay when the user looks at the other source, or at "Use existing template" of an update.
 
 ### Specify stack details
 
@@ -83,7 +84,7 @@ Steps: "Create stack", "Specify stack details", "Configure stack options", "Revi
 - **"Permissions - optional"**, "IAM role - optional": the roles that CloudFormation can assume.
 - **"Stack deployment options"**: "Behavior on provisioning failure" with "Roll back all resources" and "Disable rollback"; "Delete newly created resources during a rollback" with "Use deletion policy" and "Delete all newly created resources". The second question is only for a rollback.
 - **"Additional settings"**, closed sections:
-  - "Stack policy - optional": "No stack policy", "Enter stack policy", "Upload a file".
+  - "Stack policy - optional": "No stack policy", "Enter stack policy", "Upload a file". The typed text and the file both stay when the other one is chosen.
   - "Rollback configuration - optional": "Monitoring time - optional" (0 to 180 minutes), "CloudWatch alarm - optional" (up to 5 ARNs).
   - "Notification options - optional": "SNS topic ARN - optional" (up to 5), "Create new SNS topic".
   - "Stack creation options - optional": "Timeout", "Termination protection" with "Deactivated" and "Activated".
@@ -138,7 +139,7 @@ The text as it was sent, with its comments, line numbers and the colours of the 
 
 - **Step 1**, "Update stack": "Use existing template", "Proceed with the template you are already using for this stack.", or "Replace existing template", "Replace your existing template with a new template." with the sections of "Create stack".
 - **Parameters** begin with the values of the stack. A NoEcho parameter has "Use previous value", which is on at first. What the user does not change goes out as `UsePreviousValue`, never as `****`.
-- **Options** begin with those of the stack. "Use existing role" and "Use existing stack policy" leave both as they are. The timeout and the termination protection belong to the creation only.
+- **Options** begin with those of the stack. "Use existing role" and "Use existing stack policy" leave both as they are. "Change IAM role" needs a role: CloudFormation keeps the old one when an update names none, so a stack cannot lose its role. The timeout and the termination protection belong to the creation only.
 - A stack with the status CREATE_FAILED or UPDATE_FAILED takes only "Disable rollback".
 - **Changed elsewhere:** the update names the status, the time of the last update and, when the policy is replaced, the policy that the page showed. When they are not the current ones, nothing is saved: the form keeps the user's edits, takes the rest anew and starts at step 1.
 
@@ -150,12 +151,14 @@ Steps: "Create change set for `<stack>`", "Specify change set details", "Configu
 - **Step 2:** "Change set details" with "Change set name" ("Change set name can include letters (A-Z and a-z), numbers (0-9), and hyphens.", filled with a proposal) and "Change set description - optional", then "Parameters".
 - **Step 3:** "Tags", "Permissions", "Stack deployment options", "Additional settings" with "Rollback configuration", "Notification options" and "Change sets for nested stacks". A closed section with an error opens.
 - **Step 4:** the review, and "Create change set". Playground says "Change set `<name>` was requested.", because it can still fail then.
+- **The role** and **a stack that was changed elsewhere** work as on "Update stack". A change set holds every option of the form, so an old form would take an update back that was made since.
 
 ## Change set
 
 - **Header:** the name, "Delete change set", "Execute change set". A disabled button says why.
 - **"Overview":** "Change set ID" (copy), "Created time", "Description", "Change set type", "Behavior on provisioning failure", "Change sets for nested stacks", "Change set status", "Change set status reason", "Execution status".
 - **An empty change set** has the status FAILED. An info alert (convention) says that the template and the parameters are the same as those of the stack.
+- **While it is created**, the page has no changes yet and looks again every 2 seconds.
 - **"Resource changes (n)":** "Find changes", the columns "Logical ID", "Action", "Resource type", "Replacement", "Nested change set", "Policy action". A chosen row opens "Logical ID: `<ID>`" below with "JSON view" ("Previous template" beside "Proposed resource state", changed lines marked) and "Table view".
 - **"Input":** "Parameters", "Tags", "Rollback configuration", "Notification options", "Capabilities".
 - **"Template"**, **"JSON changes"**.
@@ -209,15 +212,17 @@ Built without a capture. "Exports (n)" with "Export name", "Export value" and "E
 - **Events:** within an operation, those of the stack come before those of its resources, so the API sorts them by time. One page has 100 events.
 - **The list of resources** gets a resource only after its operation ends. The events have it at once.
 - **Parameters** come in the order of the template.
+- **The summary of a stack's template** describes it after its transforms: it names no transform and leaves `CAPABILITY_AUTO_EXPAND` out, but an update with the existing template needs it. The API compares the original with the processed template, which differ only with a transform, and adds both.
+- **The summary of a new template** is refused when `Fn::ForEach` repeats resources ("Every Resources object must contain a Type member."), so the forms cannot use such a template. CloudFormation in the emulator itself creates the stack.
 - **NoEcho:** the template summary answers the default in clear text. Change sets with property values, drift results and the properties in events hold the value too.
+- **Drift of a secret reference:** a property with `{{resolve:secretsmanager:...}}` counts as changed, because the reference is compared with the value of the secret.
 - **YAML anchors and aliases** are refused. Template URLs begin with `https://`; both forms of an S3 address work, `s3://` does not.
 - **The processed template** of a transform is JSON with its references. Without a transform it is the original text.
 - **An update without changes** is refused with "No updates are to be performed.". What an update leaves out stays as it is: parameters, tags, topics, the rollback configuration and the role. An empty list clears it.
 - **Request tokens:** a second create with the same token answers the same stack. A second update is refused with `TokenAlreadyExistsException`, which the API takes as done.
+- **A change set by the stack ID** fails when a property uses the ARN or the name of a resource whose name CloudFormation makes: the emulator builds that name from what the request calls the stack, so from the ID. The API sends the name of the stack. An update, and the execution of a change set, work with the ID.
+- **A pending change set** answers its changes already, but not its processed template: "The Processed template is not available for change set ... in CREATE_PENDING state".
 - **Change sets:** a change set can still be executed after a direct update, and then takes the update back. The API refuses that. A change set that only gives another value to a parameter without use is complete and has no changes. A failed execution leaves it with `EXECUTE_FAILED`. `OnStackFailure` and `DisableRollback` don't go together at execution. When the only change set of a stack in review is deleted, the empty stack stays, and creating a stack with its name is refused. The change set of a nested stack can't be executed by itself.
-- **Drift of a secret reference:** a property with `{{resolve:secretsmanager:...}}` counts as changed, because the reference is compared with the value of the secret.
-- **The summary of a stack's template** describes it after its transforms: it names no transform and leaves `CAPABILITY_AUTO_EXPAND` out, but an update with the existing template needs it. The API compares the original with the processed template, which differ only with a transform, and adds both.
-- **The summary of a new template** is refused when `Fn::ForEach` repeats resources ("Every Resources object must contain a Type member."), so the forms cannot use such a template. CloudFormation in the emulator itself creates the stack.
 - **Failed operations:** a stack with the status ROLLBACK_COMPLETE can only be deleted. CREATE_FAILED and UPDATE_FAILED take an update only with rollback disabled, or a rollback.
 - **Cancelling an update** rolls it back. With rollback disabled, the stack stays at UPDATE_FAILED.
 - **UPDATE_ROLLBACK_FAILED** happens when a resource was deleted behind the stack. Continuing fails again until the resource is skipped.

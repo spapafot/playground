@@ -13,7 +13,11 @@ import {
   type ResourceChangeDetail,
   type Stack,
 } from '@aws-sdk/client-cloudformation';
-import { staleChangeSetError, withMissingStack } from './cloudformation-errors.js';
+import {
+  stackNotFoundError,
+  staleChangeSetError,
+  withMissingStack,
+} from './cloudformation-errors.js';
 import {
   findSecretResources,
   isSecretPath,
@@ -45,7 +49,9 @@ import {
 import type { TemplatesService } from './templates-service.js';
 
 const NEW_STACK_STATUS = 'REVIEW_IN_PROGRESS';
+const DELETED_STACK_STATUS = 'DELETE_COMPLETE';
 const FAILED = 'FAILED';
+const UNFINISHED_STATUS = /_(?:PENDING|IN_PROGRESS)$/;
 const NO_CHANGES_REASON = /didn't contain changes|no updates are to be performed/i;
 
 export interface ChangeSetSummaryDto {
@@ -76,6 +82,7 @@ export interface ChangeSetDto extends ChangeSetSummaryDto {
   capabilities: string[];
   notificationArns: string[];
   rollbackConfiguration: RollbackConfigurationDto;
+  /** Empty while CloudFormation still creates the change set. */
   changes: ChangeDto[];
   validationFailures: ValidationFailureDto[];
 }
@@ -96,6 +103,16 @@ export interface CreatedChangeSetDto {
   id: string;
   stackId: string;
 }
+
+/** A change set of a stack that exists, or the first one of a stack that it will create. */
+export type ChangeSetTarget =
+  | {
+      kind: 'existing';
+      stackId: string;
+      /** The state that the form was opened with, as its options come from there. */
+      loaded: LoadedStackState;
+    }
+  | { kind: 'new'; stackName: string };
 
 interface Secrets {
   resources: SecretResources;
@@ -233,7 +250,8 @@ export function createChangeSetsService({ getClient, stacks, templates }: Servic
     changeSetId: string,
     changeSet: DescribeChangeSetOutput & { changes: Change[] },
   ): Promise<Change[]> {
-    if (changeSet.changes.length === 0) return [];
+    // The template that says what to mask can be read only once the change set is ready
+    if (changeSet.changes.length === 0 || UNFINISHED_STATUS.test(changeSet.Status ?? '')) return [];
     const stack = await stacks.describeStack(stackId);
     const sides = await Promise.all([
       // A stack that a change set is about to create has no template yet
@@ -277,16 +295,32 @@ export function createChangeSetsService({ getClient, stacks, templates }: Servic
     };
   }
 
+  /**
+   * The emulator builds the names of new resources, and of those that others refer to, from what
+   * the request calls the stack. With the ID they are not valid, so the change set fails. The name
+   * of a deleted stack can belong to another one by now.
+   */
+  async function readStackName(stackId: string, loaded: LoadedStackState): Promise<string> {
+    const stack = await stacks.describeStack(stackId);
+    if (stack.StackStatus === DELETED_STACK_STATUS) {
+      throw stackNotFoundError(`The stack ${stack.StackName} was deleted.`);
+    }
+    assertLoadedStack(stack, loaded);
+    return stack.StackName ?? stackId;
+  }
+
   async function createChangeSet(
-    stack: { kind: 'existing'; stackId: string } | { kind: 'new'; stackName: string },
+    target: ChangeSetTarget,
     input: CreateChangeSetInput,
   ): Promise<CreatedChangeSetDto> {
+    const stackName =
+      target.kind === 'new' ? target.stackName : await readStackName(target.stackId, target.loaded);
     const response = await withMissingStack(() =>
       getClient().send(
         new CreateChangeSetCommand({
           ...toAwsSettings(input),
-          StackName: stack.kind === 'new' ? stack.stackName : stack.stackId,
-          ChangeSetType: stack.kind === 'new' ? 'CREATE' : 'UPDATE',
+          StackName: stackName,
+          ChangeSetType: target.kind === 'new' ? 'CREATE' : 'UPDATE',
           ChangeSetName: input.name,
           Description: input.description,
           IncludeNestedStacks: input.includeNestedStacks,

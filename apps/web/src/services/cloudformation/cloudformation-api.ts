@@ -8,6 +8,7 @@ import type {
   DeleteStackInput,
   DriftDetection,
   ExecuteChangeSetInput,
+  ExistingStackChangeSetInput,
   ResourceDrift,
   StackDetail,
   StackEvents,
@@ -107,7 +108,7 @@ export const cloudformationApi = {
 
   createChangeSet: async (
     stackId: string,
-    input: CreateChangeSetInput,
+    input: ExistingStackChangeSetInput,
   ): Promise<CreatedChangeSet> =>
     (
       await request<{ changeSet: CreatedChangeSet }>(stackPath(stackId, '/change-sets'), {

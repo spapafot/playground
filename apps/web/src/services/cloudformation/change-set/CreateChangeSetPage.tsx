@@ -9,12 +9,12 @@ import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { saveFailure } from '../../../api/use-loaded-state';
 import { DialogError } from '../../../components/DialogError';
-import { dialogFailure } from '../../../components/dialog-failure';
 import { FormWizard } from '../../../components/FormWizard';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -58,13 +58,10 @@ import {
   RollbackReview,
   TagsReview,
 } from '../form/ReviewSections';
-import {
-  type StackOptions,
-  toSettings,
-  toStackOptions,
-  validateOptions,
-} from '../form/stack-options';
+import { type StackOptions, toSettings, validateOptions } from '../form/stack-options';
+import { StackChangedAlert } from '../form/StackChangedAlert';
 import { TemplateSections } from '../form/TemplateSections';
+import { restartAfter, useStackOptionsForm } from '../form/use-stack-options-form';
 import { useStackWizard, useTemplateForm } from '../form/use-template-form';
 import { updateBlocker } from '../stack-status';
 
@@ -147,19 +144,20 @@ function ChangeSetOptionsReview({ options, stack }: { options: StackOptions; sta
   );
 }
 
-function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
+function CreateChangeSetForm({ openedWith }: { openedWith: StackDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const createChangeSet = useCreateChangeSet(stack.id);
+  const createChangeSet = useCreateChangeSet(openedWith.id);
   const clientRequestToken = useClientRequestToken();
-  const [name, setName] = useState(() => suggestChangeSetName(stack.name));
-  const [description, setDescription] = useState(stack.description ?? '');
-  const [options, setOptions] = useState(() => toStackOptions(stack, null));
+  const [name, setName] = useState(() => suggestChangeSetName(openedWith.name));
+  const [description, setDescription] = useState(openedWith.description ?? '');
+  const optionsForm = useStackOptionsForm(openedWith);
+  const { state: stack, values: options } = optionsForm;
   const form = useTemplateForm(stack);
   const { prepared, isPreparing, error } = form.preparation;
   const nameError = validateName(name, 'change set');
   const descriptionError = validateDescription(description);
-  const optionErrors = prepared ? validateOptions(options, prepared.summary) : {};
+  const optionErrors = prepared ? validateOptions(options, prepared.summary, stack) : {};
   const steps = useStackWizard(
     form,
     (stepIndex) =>
@@ -168,7 +166,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
         : Object.keys(optionErrors).length === 0,
     STEP.review,
   );
-  const failure = dialogFailure(createChangeSet.error, 'Failed to create the change set');
+  const failure = saveFailure(createChangeSet.error, 'Failed to create the change set');
   const blocker = updateBlocker(stack);
   const firstTitle = `Create change set for ${stack.name}`;
 
@@ -182,6 +180,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
         template: prepared.input,
         parameters: toParameterInputs(form.fields),
         includeNestedStacks: options.includesNestedStacks,
+        loaded: { status: stack.status, updatedTime: stack.updatedTime },
         clientRequestToken,
       },
       {
@@ -190,6 +189,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
           notify({ type: 'success', content: `Change set ${name} was requested.` });
           navigate(cloudformationPaths.changeSet(stack.id, id));
         },
+        onError: (createError) => restartAfter(createError, optionsForm, form, steps),
       },
     );
   }
@@ -197,8 +197,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
   const optionProps = {
     options,
     errors: steps.showsErrors(STEP.options) ? optionErrors : {},
-    onChange: (changes: Partial<StackOptions>) =>
-      setOptions((current) => ({ ...current, ...changes })),
+    onChange: optionsForm.change,
   };
 
   return (
@@ -218,6 +217,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
             'A change set is a preview of how the stack will be configured before starting a stack update. This allows you to examine configuration changes before executing the change set.',
           content: (
             <SpaceBetween size="l">
+              <StackChangedAlert form={optionsForm} />
               {blocker && (
                 <Alert type="warning" header="The stack cannot be updated now">
                   {blocker}
@@ -339,6 +339,7 @@ function CreateChangeSetForm({ stack }: { stack: StackDetail }) {
                 Creation of the change set does not impact your stack. You can review the change set
                 and decide whether to execute the changes.
               </Alert>
+              <StackChangedAlert form={optionsForm} />
               {failure && <DialogError error={failure} />}
             </SpaceBetween>
           ),
@@ -363,10 +364,14 @@ export function CreateChangeSetPage() {
       />
     );
   }
+  // The form finds the stack in the cache by the ID
+  if (stack && stack.id !== stackId) {
+    return <Navigate to={cloudformationPaths.createChangeSet(stack.id)} replace />;
+  }
   if (stack) {
     return (
       <OpenedForm openedWith={stack}>
-        {(openedStack) => <CreateChangeSetForm stack={openedStack} />}
+        {(openedStack) => <CreateChangeSetForm openedWith={openedStack} />}
       </OpenedForm>
     );
   }

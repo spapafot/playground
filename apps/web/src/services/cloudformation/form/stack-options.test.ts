@@ -80,8 +80,8 @@ describe('validateOptions', () => {
   const accepted = { ...NEW_STACK_OPTIONS, acknowledged: ['CAPABILITY_IAM'] };
 
   it('should accept the options of a new stack once the capabilities are accepted', () => {
-    expect(validateOptions(accepted, summary)).toEqual({});
-    expect(validateOptions(NEW_STACK_OPTIONS, summary)).toEqual({
+    expect(validateOptions(accepted, summary, null)).toEqual({});
+    expect(validateOptions(NEW_STACK_OPTIONS, summary, null)).toEqual({
       capabilities: 'Select every checkbox to continue.',
     });
   });
@@ -96,7 +96,7 @@ describe('validateOptions', () => {
     ['stackPolicy', { policySource: 'text' as const }, 'Enter a stack policy.'],
     ['stackPolicy', { policySource: 'file' as const }, 'Choose a file'],
   ])('should find a wrong %s', (field, change, message) => {
-    const errors = validateOptions({ ...accepted, ...change }, summary);
+    const errors = validateOptions({ ...accepted, ...change }, summary, null);
 
     expect(Object.keys(errors)).toEqual([field]);
     expect(errors[field as keyof typeof errors]).toContain(message);
@@ -105,7 +105,16 @@ describe('validateOptions', () => {
   it('should find a stack policy that is no JSON', () => {
     const options = { ...accepted, policySource: 'text' as const, stackPolicy: '{' };
 
-    expect(validateOptions(options, summary).stackPolicy).toBeTruthy();
+    expect(validateOptions(options, summary, null).stackPolicy).toBeTruthy();
+  });
+
+  it('should ask for a role once the user changes the one of a stack', () => {
+    const options = { ...toStackOptions(STACK, null), acknowledged: ['CAPABILITY_IAM'] };
+    const changed = { ...options, changesRole: true };
+
+    expect(validateOptions(options, summary, STACK)).toEqual({});
+    expect(validateOptions(changed, summary, STACK).role).toContain('Choose a role');
+    expect(validateOptions({ ...changed, roleArn: 'arn:role' }, summary, STACK)).toEqual({});
   });
 });
 
@@ -118,6 +127,15 @@ describe('changedPolicy', () => {
     ).toBeUndefined();
     expect(changedPolicy({ ...options, stackPolicy: POLICY }, null)).toBe(POLICY);
     expect(changedPolicy({ ...NEW_STACK_OPTIONS, stackPolicy: POLICY }, null)).toBeUndefined();
+  });
+
+  it('should take the policy from the source that the user chose', () => {
+    const policyFile = { file: new File([POLICY], 'policy.json'), text: POLICY };
+    const both = { ...options, stackPolicy: '{"Statement":[{}]}', policyFile };
+
+    expect(changedPolicy(both, null)).toBe('{"Statement":[{}]}');
+    expect(changedPolicy({ ...both, policySource: 'file' }, null)).toBe(POLICY);
+    expect(changedPolicy({ ...both, policySource: 'keep' }, null)).toBeUndefined();
   });
 });
 

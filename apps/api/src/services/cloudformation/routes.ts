@@ -120,9 +120,10 @@ function createChangeSetRoutes({ changeSets, templates }: CloudFormationServices
       context.json({ changeSets: await changeSets.listChangeSets(context.req.param('stackId')) }),
     )
     .post('/:stackId/change-sets', validate('json', createChangeSetSchema), async (context) => {
+      const { loaded, ...input } = context.req.valid('json');
       const changeSet = await changeSets.createChangeSet(
-        { kind: 'existing', stackId: context.req.param('stackId') },
-        context.req.valid('json'),
+        { kind: 'existing', stackId: context.req.param('stackId'), loaded },
+        input,
       );
       return context.json({ changeSet }, 201);
     })

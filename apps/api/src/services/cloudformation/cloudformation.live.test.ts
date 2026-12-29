@@ -4,7 +4,12 @@ import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { ChangeSetDto, CreatedChangeSetDto } from './change-sets-service.js';
 import type { DriftDetectionDto, ResourceDriftDto } from './drift-service.js';
 import type { StackExportDto } from './exports-service.js';
-import type { StackDto, StackEventDto, StackSummaryDto } from './stack-mappers.js';
+import type {
+  StackDto,
+  StackEventDto,
+  StackResourceDto,
+  StackSummaryDto,
+} from './stack-mappers.js';
 import type { StoredTemplateDto } from './template-source.js';
 import type { TemplateDto, TemplateSummaryDto } from './templates-service.js';
 
@@ -113,6 +118,28 @@ function loadedState({ status, updatedTime }: StackDto) {
   return { status, updatedTime };
 }
 
+/** Stores a template in Amazon S3 for a test, and takes it away again. */
+async function withStoredTemplate(body: string, use: (url: string) => Promise<void>) {
+  const { buckets } = (await (await app.request('/api/s3/buckets')).json()) as {
+    buckets: { name: string }[];
+  };
+  const hadBucket = buckets.some((bucket) => bucket.name.startsWith('playground-cf-templates-'));
+  const response = await sendJson('POST', '/templates', { fileName: 'my shop.yaml', body });
+  expect(response.status).toBe(201);
+  const { template } = (await response.json()) as { template: StoredTemplateDto };
+  try {
+    await use(template.url);
+  } finally {
+    await app.request(`/api/s3/buckets/${template.bucket}/objects`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keys: [template.key] }),
+    });
+    // Only a bucket that this test made: the user's own one may hold templates
+    if (!hadBucket) await app.request(`/api/s3/buckets/${template.bucket}`, { method: 'DELETE' });
+  }
+}
+
 async function getChangeSet(stackId: string, changeSetId: string): Promise<ChangeSetDto> {
   const path = stackPath(stackId, `/change-sets/${encodeURIComponent(changeSetId)}`);
   return waitUntil(
@@ -121,17 +148,44 @@ async function getChangeSet(stackId: string, changeSetId: string): Promise<Chang
   );
 }
 
-async function createChangeSet(stackId: string, input: object): Promise<ChangeSetDto> {
-  const response = await sendJson('POST', stackPath(stackId, '/change-sets'), {
+async function requestChangeSet(stack: StackDto, input: object): Promise<Response> {
+  return sendJson('POST', stackPath(stack.id, '/change-sets'), {
     ...settings,
     template: { kind: 'previous' },
     includeNestedStacks: false,
     clientRequestToken: newToken(),
+    loaded: loadedState(stack),
     ...input,
   });
+}
+
+async function createChangeSet(stack: StackDto, input: object): Promise<ChangeSetDto> {
+  const response = await requestChangeSet(stack, input);
   expect(response.status).toBe(201);
   const { changeSet } = (await response.json()) as { changeSet: CreatedChangeSetDto };
-  return getChangeSet(stackId, changeSet.id);
+  return getChangeSet(stack.id, changeSet.id);
+}
+
+async function summarizeStack(stackId: string): Promise<TemplateSummaryDto> {
+  const response = await sendJson('POST', '/template-summary', {
+    template: { kind: 'stack', stackId },
+  });
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { summary: TemplateSummaryDto }).summary;
+}
+
+/** An update with the template that the stack has, as the form sends it. */
+async function updateWithPreviousTemplate(stack: StackDto, input: object): Promise<StackDto> {
+  const response = await sendJson('PUT', stackPath(stack.id), {
+    ...settings,
+    template: { kind: 'previous' },
+    retainExceptOnCreate: false,
+    clientRequestToken: newToken(),
+    loaded: loadedState(stack),
+    ...input,
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  return settle(stack.id);
 }
 
 function queueTemplate(queueName: string, extra = ''): string {
@@ -203,7 +257,7 @@ describeLive('CloudFormation against the emulator', () => {
       expect(stored.body).toBe(template);
 
       // Act: a change set that changes the property that holds the password too
-      const changeSet = await createChangeSet(created.id, {
+      const changeSet = await createChangeSet(created, {
         name: 'bigger',
         parameters: [{ key: 'Size', value: '40' }, { key: 'Password' }],
         tags: { team: 'web' },
@@ -280,6 +334,63 @@ describeLive('CloudFormation against the emulator', () => {
     expect((await getStack(stack.id)).status).toBe('CREATE_COMPLETE');
   });
 
+  it('should refuse a change set from an older state of the stack', async () => {
+    const name = uniqueName('f3-cfn-old-set');
+    const stack = await createStack(name, queueTemplate(name));
+    await updateWithPreviousTemplate(stack, { tags: { team: 'web' } });
+
+    const response = await requestChangeSet(stack, { name: 'late' });
+
+    expect(response.status).toBe(409);
+    expect((await errorOf(response)).code).toBe('ChangedSinceOpened');
+    const path = stackPath(stack.id, '/change-sets');
+    expect((await read<{ changeSets: unknown[] }>(path)).changeSets).toEqual([]);
+  });
+
+  it(
+    'should create a change set for resources whose names CloudFormation makes',
+    async () => {
+      // Arrange
+      const template = (memorySize: number) => `Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+  Resize:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: index.handler
+      MemorySize: ${memorySize}
+      Role: !GetAtt Role.Arn
+      Code: {ZipFile: 'exports.handler = async () => 1;'}
+`;
+      const capabilities = ['CAPABILITY_IAM'];
+      const stack = await createStack(uniqueName('f3-cfn-names'), template(128), { capabilities });
+      expect(stack.status).toBe('CREATE_COMPLETE');
+
+      // Act
+      const changeSet = await createChangeSet(stack, {
+        name: 'memory',
+        template: { kind: 'body', body: template(256) },
+        capabilities,
+      });
+
+      // Assert
+      expect(changeSet).toMatchObject({
+        status: 'CREATE_COMPLETE',
+        stackId: stack.id,
+        validationFailures: [],
+        changes: [{ resourceChange: { logicalResourceId: 'Resize', action: 'Modify' } }],
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
   it('should start one stack for two equal requests', async () => {
     const name = uniqueName('f3-cfn-twice');
     const token = { clientRequestToken: newToken() };
@@ -312,31 +423,101 @@ describeLive('CloudFormation against the emulator', () => {
       // Arrange
       const name = uniqueName('f3-cfn-long');
       const body = `# ${'x'.repeat(LONG_TEMPLATE_PADDING)}\n${queueTemplate(name)}`;
-      const { buckets } = (await (await app.request('/api/s3/buckets')).json()) as {
-        buckets: { name: string }[];
-      };
-      const hadBucket = buckets.some((bucket) =>
-        bucket.name.startsWith('playground-cf-templates-'),
-      );
 
-      // Act
-      const response = await sendJson('POST', '/templates', { fileName: 'my shop.yaml', body });
-      const { template } = (await response.json()) as { template: StoredTemplateDto };
-      const stack = await createStack(name, '', {
-        template: { kind: 'url', url: template.url },
-      });
+      await withStoredTemplate(body, async (url) => {
+        // Act
+        const stack = await createStack(name, '', { template: { kind: 'url', url } });
 
-      // Assert
-      expect(response.status).toBe(201);
-      expect(stack.status).toBe('CREATE_COMPLETE');
-      await app.request(`/api/s3/buckets/${template.bucket}/objects`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys: [template.key] }),
+        // Assert
+        expect(stack.status).toBe('CREATE_COMPLETE');
       });
-      // Only a bucket that this test made: the user's own one may hold templates
-      if (!hadBucket) await app.request(`/api/s3/buckets/${template.bucket}`, { method: 'DELETE' });
     });
+
+    it(
+      'should name the capability that the transform of a stack needs for its next update',
+      async () => {
+        // Arrange
+        const capabilities = ['CAPABILITY_IAM', 'CAPABILITY_AUTO_EXPAND'];
+        const stack = await createStack(
+          uniqueName('f3-cfn-sam'),
+          `Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Password: {Type: String, NoEcho: true, Default: ${PLAIN_DEFAULT}}
+Resources:
+  Resize:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: index.handler
+      InlineCode: 'exports.handler = async () => 1;'
+      Environment: {Variables: {KEY: !Ref Password}}
+`,
+          { capabilities },
+        );
+        expect(stack.status).toBe('CREATE_COMPLETE');
+
+        // Act
+        const summary = await summarizeStack(stack.id);
+        const input = {
+          capabilities: summary.capabilities,
+          parameters: [{ key: 'Password' }],
+        };
+        const response = await requestChangeSet(stack, { ...input, name: 'tag', tags: { a: 'b' } });
+        const { changeSet: created } = (await response.json()) as {
+          changeSet: CreatedChangeSetDto;
+        };
+        // The first look comes before CloudFormation has run the transform
+        const early = await app.request(
+          `${BASE}${stackPath(stack.id, `/change-sets/${encodeURIComponent(created.id)}`)}`,
+        );
+        const changeSet = await getChangeSet(stack.id, created.id);
+        const updated = await updateWithPreviousTemplate(stack, { ...input, tags: { a: 'c' } });
+
+        // Assert
+        expect(summary).toMatchObject({ capabilities, transforms: ['AWS::Serverless-2016-10-31'] });
+        expect(early.status).toBe(200);
+        expect(changeSet.status).toBe('CREATE_COMPLETE');
+        expect(changeSet.changes.length).toBeGreaterThan(0);
+        expect(JSON.stringify(changeSet)).not.toContain(PLAIN_DEFAULT);
+        expect(updated).toMatchObject({ status: 'UPDATE_COMPLETE', tags: { a: 'c' } });
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'should name it for a long template with language extensions too',
+      async () => {
+        // Arrange
+        const capabilities = ['CAPABILITY_AUTO_EXPAND'];
+        const body = `# ${'x'.repeat(LONG_TEMPLATE_PADDING)}
+Transform: AWS::LanguageExtensions
+Resources:
+  Fn::ForEach::Queues:
+    - Name
+    - [One, Two]
+    - Queue\${Name}: {Type: AWS::SQS::Queue}
+`;
+        await withStoredTemplate(body, async (url) => {
+          const stack = await createStack(uniqueName('f3-cfn-each'), '', {
+            template: { kind: 'url', url },
+            capabilities,
+          });
+          expect(stack.status).toBe('CREATE_COMPLETE');
+
+          // Act
+          const summary = await summarizeStack(stack.id);
+          const updated = await updateWithPreviousTemplate(stack, {
+            capabilities: summary.capabilities,
+            tags: { a: 'b' },
+          });
+
+          // Assert
+          expect(summary).toMatchObject({ capabilities, transforms: ['AWS::LanguageExtensions'] });
+          expect(updated.status).toBe('UPDATE_COMPLETE');
+        });
+      },
+      TEST_TIMEOUT_MS,
+    );
   });
 
   describe('failures', () => {
@@ -393,7 +574,7 @@ describeLive('CloudFormation against the emulator', () => {
       const name = uniqueName('f3-cfn-empty');
       const stack = await createStack(name, queueTemplate(name));
 
-      const changeSet = await createChangeSet(stack.id, {
+      const changeSet = await createChangeSet(stack, {
         name: 'same',
         parameters: [{ key: 'Size' }, { key: 'Password' }],
       });
@@ -428,7 +609,7 @@ Outputs: {Arn: {Value: !GetAtt Queue.Arn, Export: {Name: '${exportName}'}}}`;
       const importer = await createStack(`${name}-user`, importing);
 
       // Act
-      const changeSet = await createChangeSet(stack.id, {
+      const changeSet = await createChangeSet(stack, {
         name: 'bigger',
         template: { kind: 'body', body: exporting(31) },
       });
@@ -466,6 +647,60 @@ Outputs: {Arn: {Value: !GetAtt Queue.Arn, Export: {Name: '${exportName}'}}}`;
   );
 
   it(
+    'should mask a hidden value also where it goes through a resource or a function',
+    async () => {
+      // Arrange
+      const template = (description: string) => `Parameters:
+  Password: {Type: String, NoEcho: true}
+  Stage: {Type: String, Default: test}
+Conditions:
+  IsLarge: !Equals [!Ref Stage, large]
+Resources:
+  First:
+    Type: AWS::SSM::Parameter
+    Properties: {Type: String, Value: !Ref Password}
+  Second:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Description: ${description}
+      Value: !Sub 'x-\${First.Value}'
+  Third:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Description: ${description}
+      Value: !GetAtt Second.Value
+  Around:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Fn::If:
+        - IsLarge
+        - {Type: String, Value: large}
+        - {Type: String, Description: ${description}, Value: !Ref Password}
+`;
+      const stack = await createStack(uniqueName('f3-cfn-hide'), template('one'), {
+        parameters: [{ key: 'Password', value: PLAIN_SECRET }],
+      });
+      expect(stack.status).toBe('CREATE_COMPLETE');
+
+      // Act
+      const changeSet = await createChangeSet(stack, {
+        name: 'describe',
+        template: { kind: 'body', body: template('two') },
+        parameters: [{ key: 'Password' }],
+      });
+
+      // Assert
+      const text = JSON.stringify(changeSet);
+      expect(changeSet.changes).toHaveLength(3);
+      expect(text).not.toContain(PLAIN_SECRET);
+      expect(text).toContain('"beforeValue":"one","afterValue":"two"');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should find the drift of a resource and mask its secret property',
     async () => {
       // Arrange
@@ -474,6 +709,9 @@ Outputs: {Arn: {Value: !GetAtt Queue.Arn, Export: {Name: '${exportName}'}}}`;
         name,
         `Parameters:
   Retention: {Type: Number, NoEcho: true, Default: 120}
+  Stage: {Type: String, Default: test}
+Conditions:
+  IsLarge: !Equals [!Ref Stage, large]
 Resources:
   Queue:
     Type: AWS::SQS::Queue
@@ -481,16 +719,38 @@ Resources:
       QueueName: ${name}
       VisibilityTimeout: 30
       MessageRetentionPeriod: !Ref Retention
+  Limit:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: !Ref Retention
+  Reader:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: !GetAtt Limit.Value
+  Around:
+    Type: AWS::SQS::Queue
+    Properties:
+      Fn::If:
+        - IsLarge
+        - {MessageRetentionPeriod: 60}
+        - {MessageRetentionPeriod: !Ref Retention}
 `,
       );
-      const change = await app.request(`/api/sqs/queues/${name}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attributes: { VisibilityTimeout: '77', MessageRetentionPeriod: '180' },
-        }),
-      });
-      expect(change.ok).toBe(true);
+      expect(stack).toMatchObject({ status: 'CREATE_COMPLETE', statusReason: null });
+      const attributes = { VisibilityTimeout: '77', MessageRetentionPeriod: '180' };
+      const { resources } = await read<{ resources: StackResourceDto[] }>(
+        stackPath(stack.id, '/resources'),
+      );
+      for (const { physicalId, type } of resources) {
+        if (type !== 'AWS::SQS::Queue') continue;
+        const change = await app.request(`/api/sqs/queues/${physicalId?.split('/').at(-1)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ attributes }),
+        });
+        expect(change.ok).toBe(true);
+      }
 
       // Act
       const started = await app.request(`${BASE}${stackPath(stack.id, '/drift-detections')}`, {
@@ -505,13 +765,22 @@ Resources:
       );
 
       // Assert
-      expect(finished).toMatchObject({ stackDriftStatus: 'DRIFTED', driftedResourceCount: 1 });
+      expect(finished).toMatchObject({ stackDriftStatus: 'DRIFTED', driftedResourceCount: 3 });
       const { resourceDrifts } = await read<{ resourceDrifts: ResourceDriftDto[] }>(
         stackPath(stack.id, '/resource-drifts'),
       );
-      expect(resourceDrifts).toMatchObject([{ logicalId: 'Queue', status: 'MODIFIED' }]);
-      expect(resourceDrifts[0]?.differences).toHaveLength(2);
-      expect(resourceDrifts[0]?.differences).toEqual(
+      const differencesOf = (id: string) =>
+        resourceDrifts.find(({ logicalId }) => logicalId === id)?.differences;
+      for (const id of ['Reader', 'Around']) {
+        expect(differencesOf(id), id).toContainEqual({
+          path: '/MessageRetentionPeriod',
+          expected: '****',
+          actual: '****',
+          type: 'NOT_EQUAL',
+        });
+      }
+      expect(differencesOf('Queue')).toHaveLength(2);
+      expect(differencesOf('Queue')).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ path: '/VisibilityTimeout', expected: '30', actual: '77' }),
           expect.objectContaining({
