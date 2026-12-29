@@ -1,0 +1,20 @@
+/* The search box takes what the three filters beside it leave. */
+.pg-r53-record-filters {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) repeat(3, minmax(6rem, 9rem));
+  gap: 8px;
+  align-items: start;
+}
+
+@media (max-width: 700px) {
+  .pg-r53-record-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* One value on each line, as they are stored. A long TXT value breaks inside of a word. */
+.pg-r53-record-value {
+  max-inline-size: 28rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,121 @@
+# Route 53 screen specs
+
+Route 53: hosted zones with their records, health checks and CIDR collections. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/route53.md` records what is built and what is left out.
+
+## Captures
+
+Saved console pages of 2026-12-29: the list of hosted zones, the page of a public and of a private hosted zone with its tabs, "Create hosted zone", "Edit hosted zone", "Create record" with every record type, alias target and routing policy, the edit panel, the delete dialogs, "Import zone file", "Test record", the health checks with their forms, and the dashboard. They are private: they hold domain names, an account and the user. Never copy a value from them.
+
+Built without a capture (from console conventions):
+
+- The dialogs "Upgrade to advanced" and "Change to standard tier".
+- The dialogs that add and remove a record protection, and "Manage tags".
+- Every message after a save, and every message about an input that is not valid.
+- The warning about a change that was made elsewhere, in the edit panel and on "Edit hosted zone".
+- What the side panel shows for an alias, and for more than one selected record.
+
+## Shared chrome
+
+- **Browser title:** "Hosted zones", "Create hosted zone", "`<zone>` - details", "`<zone>` - edit" and "Create record", each followed by "| Route 53 | `<region>`". Playground has the ID of the hosted zone where the console has its name.
+- **Breadcrumbs:** "Route 53" > "Hosted zones" > `<zone name>` > "Edit" or "Create record".
+- **Side nav:** "Hosted zones". The forms open with the nav closed.
+- **Missing values** are "-".
+
+## Playground routes
+
+| Path                                      | Page                  |
+| ----------------------------------------- | --------------------- |
+| `/route53`                                | Redirects to the list |
+| `/route53/hosted-zones`                   | Hosted zones          |
+| `/route53/hosted-zones/create`            | Create hosted zone    |
+| `/route53/hosted-zones/:id`               | Page of a hosted zone |
+| `/route53/hosted-zones/:id/edit`          | Edit hosted zone      |
+| `/route53/hosted-zones/:id/create-record` | Create record         |
+
+The API is mounted at `/api/route53`.
+
+## Hosted zones
+
+- Buttons: Refresh, "View details", "Edit", "Manage tier" ("Upgrade to advanced", "Change to standard tier"), "Delete", "Create hosted zone".
+- Filter "Filter records by property or value".
+- Columns: Hosted zone name, Tier (Standard, Advanced), Type (Public, Private), Created by, Record count, Description, Hosted zone ID.
+- Empty: "No hosted zones", "There are no hosted zones created for this account."
+- The side panel of the selected hosted zone has its details with the name servers, or the VPCs of a private one.
+
+### Delete
+
+"Delete hosted zone `<name>`?", "Delete the hosted zone permanently? This action cannot be undone. Your domain might become unavailable on the internet.", a warning with what has to be done first, and a field for the word "delete". The console lists only the steps that the hosted zone still needs. Playground lists the records.
+
+## Create hosted zone
+
+- "Hosted zone configuration": Domain name, Description - optional, Type (Public hosted zone, Private hosted zone), the tier, and for a private hosted zone of the advanced tier "Public DNS fallback".
+- "VPCs to associate with the hosted zone" for a private hosted zone: rows with Region and VPC ID, "Add VPC", "Remove VPC".
+- "Tags".
+- A new hosted zone opens its page.
+
+## Edit hosted zone
+
+The description, the tags, and for a private hosted zone its VPCs and "Public DNS fallback". Only what the user changed is saved. If the same setting changed elsewhere meanwhile, the form takes over the new state, puts the change of the user on top, and says what it would replace.
+
+## Page of a hosted zone
+
+- Title with the badges Standard or Advanced and Public or Private. Buttons "Upgrade to advanced" (standard tier only), "Delete zone" and "Test record", which is disabled for a private hosted zone.
+- "Hosted zone details", closed at first, with the button "Edit hosted zone". A public hosted zone: Hosted zone name, Hosted zone ID, Description, Type, Record count, Tier, Change history, Name servers. A private one has Public DNS fallback and Associated VPCs ("`<vpc id>` | `<region>`") in place of the name servers.
+- Tabs: "Records (n)", "Hosted zone tags (n)".
+
+### Records
+
+- Buttons: Refresh, "Manage record protection" ("Add record protection", "Remove record protection"), "Delete record", "Import zone file", "Create record".
+- Filter "Filter records by property or value", and the selects Type, Routing policy and Alias.
+- Columns: Record name, Type, Routing policy, Differentiator, Alias (Yes, No), Value/Route traffic to (one value on each line), TTL (seconds) with thousands separators, Health check ID, Evaluate target health (Yes, No, "-" without an alias), Record ID, Record protection (Protected, Not protected).
+- Differentiator: the weight, the Region, "Primary" or "Secondary", the location, or the CIDR location.
+- **Identity:** name, type and record ID together. Two records with the same name and type are two rows, and selecting, editing and deleting one leaves the other alone.
+- The NS and SOA records of the hosted zone itself can't be deleted, so "Delete record" is disabled while one is selected.
+- The side panel is open from the start: "0 records selected", "Select a record to see its details". For one record it has "Record details" with "Edit record" and "Add record protection".
+- While an edit has input that is not saved, another record can't be selected. A message says so.
+
+### Edit record
+
+"Edit record" in the side panel has the fields of "Create record" below each other, with "Cancel" and "Save".
+
+- What the user leaves alone is sent exactly as it is stored: values with their quoting, TTL, weight, health check, alias settings.
+- The API compares the record with what the form was opened with, and refuses the change with the current state if it differs (409). The form then puts the change of the user on top of that state.
+- Another name, type or record ID replaces the record: the old one is deleted and the new one is created in one change, so a refused change leaves the old record.
+- The NS and SOA records of the hosted zone itself keep their name, type and routing.
+- An alias to a target that Playground has no list for, such as a distribution, shows as "Alias to another target" (convention) and stays as it is.
+
+### Delete record
+
+"Delete selected record?", "Delete the record permanently? This action cannot be undone. Your domain might become unavailable on the internet.", a search field, and a table with Record name, Type and Value/Route traffic to. Playground adds the column Record ID when a record has one, because the records of a routing policy are the same otherwise. All records are deleted in one change: all or none.
+
+## Create record
+
+- "Quick create record" with "Record 1" and its button "Delete", "Add another record", "Cancel" and "Create records". All records are created in one change: all or none.
+- Fields: Record name (placeholder "subdomain", "Keep blank to create a record for the root domain."), Record type, Alias, Value ("Enter multiple values on separate lines.") or "Route traffic to", TTL (seconds) with 1m, 1h and 1d ("Recommended values: 60 to 172800 (two days)"), Routing policy, Record protection ("Enable record protection").
+- Record types: A, AAAA, CNAME, MX, TXT, PTR, SRV, SPF, NAPTR, CAA, NS, DS, TLSA, SSHFP, HTTPS, SVCB.
+- "Route traffic to": another record of the hosted zone, an API of API Gateway, an Application or Classic Load Balancer, a Network Load Balancer, an S3 website endpoint, a VPC endpoint. Most record types have only the first one.
+- Routing policies: Simple, Weighted, Geolocation, Latency, Failover, Multivalue answer, IP-based, Geoproximity, Availability Zone affinity. Every policy but the simple one has "Health check ID" and "Record ID".
+- "View existing records" has the table of the hosted zone.
+
+## Left out
+
+- "Automatic mode" of the search field.
+- "Configure query logging": the emulator keeps the setting but never writes a log.
+- "Switch to wizard" and the record creation method.
+- Alias targets that Playground has no pages for: Elastic Beanstalk, Global Accelerator, App Runner, AppSync, OpenSearch Service, VPC Lattice, Lambda function URLs and others. An alias to a distribution of CloudFront can't be chosen yet.
+- Registered domains, traffic policies, profiles, the resolver and its DNS firewall.
+
+## Emulator behaviour
+
+- **No DNS server.** A name resolves only inside of the emulator and with `TestDNSAnswer`.
+- **Names** come back in lower case, and every character but letters, digits, `-`, `_` and `.` as `\ooo`. Playground shows them readable and sends them readable.
+- **A delete isn't compared with the stored values.** In AWS a wrong value is refused. The API of Playground compares them itself.
+- **Values:** the emulator accepts a CAA record without quotation marks and an HTTPS record without a priority, so the form checks them. It checks the values of the other types and its reason is shown as it is. The same value twice is accepted.
+- **TXT:** each string needs quotation marks and can have up to 255 characters. Quoting, several strings and blanks come back as they were sent.
+- **Policies:** the records of one name and type need the same policy, and weighted ones the same TTL. The primary record of a failover needs a health check, or an alias that evaluates its target.
+- **Answers:** weighted, failover, multivalue and IP-based records are answered as in AWS. Geolocation knows the place of only a few addresses (`8.8.8.8` is in the United States, `1.1.1.1` in Australia) and gives every other client the default record. Latency, geoproximity and Availability Zone affinity give every client the same answer; for the first two it is the record of `us-east-1` if there is one.
+- **Alias targets** are checked only inside of the hosted zone. A load balancer answers with `127.0.0.1`; an S3 website endpoint and a VPC endpoint answer with their name.
+- **Coordinates** can have two decimals and six characters. The emulator answers a longer one with an XML error, so the form checks them.
+- **A hosted zone with records** can't be deleted (`HostedZoneNotEmpty`), with the reason of Route 53.
+- **Public DNS fallback** needs a private hosted zone of the advanced tier. Going back to the standard tier is refused while it is on.
+- **Record protections** can exist before their record, and then also refuse to create it.

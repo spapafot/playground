@@ -1,0 +1,145 @@
+import type { ServiceHelp } from '../topic-help';
+
+export const help: ServiceHelp = {
+  documentationUrl: 'https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/Welcome.html',
+  topics: {
+    'Hosted zones': `
+      A hosted zone holds the records of a domain, such as example.com, and of its subdomains. A
+      public hosted zone answers the internet, a private one the VPCs that you associate with it.
+
+      The emulator runs no DNS server on this machine. A name of a public hosted zone resolves only
+      inside of the emulator, and on the page Test record. Your browser and your system can't
+      resolve it.
+
+      A name needs no registration here: any domain works, also one that ends in .test. Playground
+      has no page for registered domains.
+    `,
+    'Create hosted zone': `
+      Create one hosted zone for each domain whose records you want to manage. Route 53 adds the NS
+      and SOA records.
+
+      Two hosted zones can have the same name. Each one has an ID and name servers of its own.
+    `,
+    'Domain name': `
+      The name of the domain or subdomain, such as example.com. It can't be changed later. Any name
+      works in the emulator, and it needs no registration.
+    `,
+    Description: `
+      A text that tells hosted zones with the same name apart. It can have up to 256 characters.
+    `,
+    Type: `
+      A public hosted zone says how traffic of the internet is routed for a domain. A private one
+      does so inside of the VPCs that you associate with it. The type can't be changed later.
+
+      Test record can ask only a public hosted zone.
+    `,
+    'Public DNS fallback': `
+      What a private hosted zone does with a name that it has no record for. With the fallback, the
+      name is looked up in the public DNS. Without it, the answer is that the name doesn't exist.
+
+      It needs the advanced tier. Turn it off before you go back to the standard tier.
+    `,
+    'VPCs to associate with the hosted zone': `
+      The VPCs whose resources can resolve the names of the private hosted zone. A private hosted
+      zone needs at least one, so the last one can't be removed.
+    `,
+    Region: `
+      The Region of the VPC. The emulator runs in one Region.
+    `,
+    'VPC ID': `
+      The VPC that can resolve the names of the hosted zone. Two private hosted zones with the same
+      name can't have the same VPC.
+    `,
+    Tags: `
+      Keys and values that you give a resource to find it or to assign its cost. A resource can have
+      up to 50 tags.
+    `,
+    'Edit hosted zone': `
+      You can change the description, the tags and, for a private hosted zone, its VPCs and the
+      public DNS fallback. The name and the type stay as they are.
+
+      Only what you change is saved. A change made elsewhere since you opened the page stays.
+    `,
+    'Hosted zone details': `
+      The records of the hosted zone and its settings. Select a record to see its details and to
+      edit it.
+
+      Records resolve inside of the emulator and on the page Test record. The emulator runs no DNS
+      server on this machine.
+    `,
+    Records: `
+      Name, type and record ID together tell one record from another. The records of a routing
+      policy have the same name and type, and differ in their record ID.
+
+      The NS and SOA records of the hosted zone itself can't be deleted. You can change their values
+      and TTL.
+    `,
+    'Create record': `
+      Create one record or several. Route 53 takes all of them together: if one is refused, none is
+      created.
+
+      For a routing policy, add one record for each target with the same name and type and a record
+      ID of its own.
+    `,
+    'Record name': `
+      The part of the name in front of the hosted zone. Leave it blank for the domain itself. An
+      asterisk as the first part, such as *.dev, answers for every name that has no record of its
+      own.
+    `,
+    'Record type': `
+      What the record holds. A and AAAA hold addresses, CNAME another name, MX mail servers and TXT
+      text. A CNAME record can't have the name of the hosted zone itself, and no other record can
+      have the same name as a CNAME record. An alias can.
+    `,
+    Value: `
+      One value on each line, in the format of the type that the placeholder shows.
+
+      Enclose each string of a TXT record in quotation marks. A string can have up to 255
+      characters. For longer text, put several strings on one line, with a blank between them.
+    `,
+    'Route traffic to': `
+      An alias takes its answer from an AWS resource, or from another record of the same type in this
+      hosted zone. It has no TTL of its own, and it works for the domain itself.
+
+      In the emulator a load balancer answers with 127.0.0.1. The endpoint of an S3 website or of a
+      VPC endpoint answers with its name.
+    `,
+    'TTL (seconds)': `
+      How long a resolver can keep the answer before it asks again. A short time makes a change
+      visible sooner. All records of one name and type need the same TTL.
+    `,
+    'Routing policy': `
+      How Route 53 picks its answer when several records have the same name and type.
+
+      Simple routing answers with all values of the one record. The other policies choose between
+      records by weight, by the place of the client, or by the state of a health check.
+
+      The emulator answers by weight, failover, multivalue and IP address as Route 53 does. For
+      geolocation it knows the place of only a few addresses, such as 8.8.8.8 (United States) and
+      1.1.1.1 (Australia), and gives every other client the default record. For latency,
+      geoproximity and Availability Zone affinity every client gets the same answer: for latency
+      and geoproximity the record of us-east-1 if there is one.
+    `,
+    'Health check ID': `
+      Route 53 leaves the record out of its answers while the health check is unhealthy. A record
+      without a health check counts as healthy.
+
+      Health checks of the emulator reach only what the emulator itself serves.
+    `,
+    'Record ID': `
+      Tells the records with the same name and type apart. It can have up to 128 characters. A
+      record with a new ID replaces the old one in one step.
+    `,
+    'Record protection': `
+      A protected record can't be changed or deleted until its protection is removed. The protection
+      belongs to the name and type, so it covers all records of a routing policy.
+    `,
+    'Location type': `
+      Where the clients are that get this record: in one Availability Zone, one group of zones, one
+      Region, one partition, or anywhere. Route 53 takes the closest record.
+
+      You can create and edit these records here, but the emulator doesn't look at the zone of the
+      client when it answers.
+    `,
+  },
+};
