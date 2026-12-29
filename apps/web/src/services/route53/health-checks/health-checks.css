@@ -1,0 +1,37 @@
+.pg-r53-status-history {
+  display: inline-flex;
+  gap: 1px;
+  block-size: 16px;
+  vertical-align: middle;
+}
+
+.pg-r53-status-history > * {
+  inline-size: 3px;
+}
+
+/* The colours of the status indicators beside it. */
+.pg-r53-status-healthy {
+  background-color: #00802f;
+}
+
+/* Shorter too, so that the status doesn't depend on the colour alone. */
+.pg-r53-status-unhealthy {
+  align-self: flex-end;
+  block-size: 50%;
+  background-color: #db0000;
+}
+
+.pg-r53-endpoint-row {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.pg-r53-endpoint-row > :first-child {
+  flex: 0 0 146px;
+}
+
+.pg-r53-endpoint-row > :last-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}

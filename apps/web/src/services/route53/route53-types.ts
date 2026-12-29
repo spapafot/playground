@@ -1,3 +1,5 @@
+import type { MetricPoint } from '../../components/MetricChart';
+
 export type HostedZoneTier = 'STANDARD' | 'ADVANCED';
 export type FeatureStatus = 'ENABLED' | 'DISABLED';
 
@@ -207,10 +209,11 @@ export type HealthCheckType =
   | 'CLOUDWATCH_METRIC'
   | 'RECOVERY_CONTROL';
 
-export interface HealthCheck {
-  id: string;
-  name: string | null;
-  version: number;
+/** What an alarm without enough data counts as. */
+export type InsufficientDataStatus = 'LastKnownStatus' | 'Healthy' | 'Unhealthy';
+
+/** The settings of a health check, null for one that its type doesn't have. */
+export interface HealthCheckSettings {
   type: HealthCheckType;
   isPrivateEndpoint: boolean;
   healthCheckSourceId: string | null;
@@ -223,13 +226,67 @@ export interface HealthCheck {
   failureThreshold: number | null;
   measuresLatency: boolean;
   sendsServerName: boolean;
+  /** Empty for the Regions that Route 53 chooses. */
   regions: string[];
   isInverted: boolean;
   isDisabled: boolean;
   childHealthCheckIds: string[];
   healthThreshold: number | null;
   alarm: { name: string; region: string } | null;
-  insufficientDataStatus: string | null;
+  insufficientDataStatus: InsufficientDataStatus | null;
+}
+
+export interface HealthCheck extends HealthCheckSettings {
+  id: string;
+  /** From the tag "Name". */
+  name: string | null;
+  version: number;
+}
+
+export interface CreateHealthCheckInput {
+  settings: HealthCheckSettings;
+  /** With the name as the tag "Name". */
+  tags: Record<string, string>;
+}
+
+export interface NamedHealthCheckSettings {
+  name: string | null;
+  settings: HealthCheckSettings;
+}
+
+export interface HealthStatus {
+  healthCheckId: string;
+  /** null while there is no datapoint. */
+  isHealthy: boolean | null;
+  /** The last 24 hours: 1 for a period in which the health check was always healthy. */
+  history: MetricPoint[];
+}
+
+export interface CheckerObservation {
+  region: string;
+  ipAddress: string;
+  checkedAt: string | null;
+  status: string;
+}
+
+export interface HealthCheckers {
+  current: CheckerObservation[];
+  lastFailure: CheckerObservation[];
+}
+
+export interface SourceSubnet {
+  subnetId: string;
+  availabilityZoneId: string;
+  securityGroupIds: string[];
+}
+
+export interface HealthCheckSource {
+  id: string;
+  name: string | null;
+  status: string;
+  statusReason: string | null;
+  vpcId: string;
+  subnets: SourceSubnet[];
 }
 
 /** The resources of Route 53 that take tags, as its API names them. */

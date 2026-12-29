@@ -126,6 +126,7 @@ describe('topic help', () => {
     'lambda',
     'lightsail',
     'rds',
+    'route53',
     's3',
     'secretsmanager',
     'sns',

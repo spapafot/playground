@@ -13,6 +13,8 @@ Built without a capture (from console conventions):
 - Every message after a save, and every message about an input that is not valid.
 - The warning about a change that was made elsewhere, in the edit panel and on "Edit hosted zone".
 - What the side panel shows for an alias, and for more than one selected record.
+- "Edit health check", the dialogs that enable a health check and stop inverting it, and everything about health check sources.
+- The page of a calculated health check and of one that follows an alarm.
 
 ## Shared chrome
 
@@ -146,12 +148,57 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - "Cancel", "Get response". Then "Response returned by Route 53" with the question, DNS response code ("No Error"), Protocol and the values, one on each line.
 - A private hosted zone can't be tested. The button on its page is disabled, and the page says why.
 
+## Health checks
+
+List with the tabs "Health checks" and "Health check sources".
+
+- "Health checks (n)" with refresh and "Create health check": "Route 53 health checks monitor the health and performance of your application's servers and endpoints." Search field "Filter health checks".
+- Columns: ID (link), Name, State (Enabled, Disabled), Resource, Health check source, Details, Status in last 24 hours, Current status (Healthy, Unhealthy, Unknown), Alarm ("None, Create alarm") and Actions, a menu that stays at the right edge: Edit, Invert, Disable, Delete.
+- Details is the URL of an endpoint, "2 of 3 health checks" of a calculated health check (convention), or the name of the alarm.
+- Status in last 24 hours has one bar for each half hour (convention). A bar is green when every minute was healthy.
+- The panel "Select a health check" or "1 health check selected" shows the metrics. The console's tab "Latency" is left out: the emulator measures no latency.
+- The list, the statuses and the health checkers are read again every 10 seconds.
+
+### Health check
+
+- Title: the name, or the ID without one. Buttons Delete, Invert, Disable, Edit. An inverted health check has "Stop inverting" and a disabled one "Enable" (convention).
+- "Configuration": ID, State, Status, URL, Specified endpoint by, Endpoint visibility, Inverted. "Advanced configuration" has Request interval, Failure threshold, Search string, Protocol, IP address, Domain name or Host name, Port, Path, SNI, Latency graphs and Health checker Regions, or the health check source of a private endpoint.
+- Tab "Metrics" with "View metrics in CloudWatch". One chart: the status, 1 for healthy.
+- Tab "Alarms": "CloudWatch alarms that are triggered when the health check is not healthy.", with "Create a CloudWatch alarm", Name and State. Empty: "No alarms to display."
+- Tab "Health checkers": "View current status" or "View last failed check", then Region, IP, Last checked and Status. A calculated health check and one of an alarm have none, and the tab says so.
+- Tab "Tags" as in a hosted zone.
+- **Dialogs:** "Delete health check" asks for the word "confirm". "Disable health check X?" and "Invert health check status for X?" ask once.
+
+### Create health check
+
+- "Create a new health check to monitor the health of a specified resource.", with "Restore defaults".
+- "Configuration": Name, and Resource with the tiles "Public endpoint", "Private endpoint", "Calculated health check" and "CloudWatch alarm".
+- **Endpoint:** Specify endpoint by (IP address, Domain name), the protocol (HTTP, HTTPS, TCP) next to one text for the address with port and path, and Request interval (Standard, Fast). Without a port, HTTP takes 80 and HTTPS 443.
+- **Additional configurations of an endpoint:** Failure threshold, String matching with Search string, Latency graphs, Invert health check status, Disable health check, Server Name Indication (SNI) for HTTPS, Host name for an IP address, and Health checker Regions, where none means all.
+- **Private endpoint:** Health check source with "Create health check source". It has no latency graphs and no Regions.
+- **Calculated health check:** Health checks to monitor, and Report healthy when (all, or a minimum number).
+- **CloudWatch alarm:** CloudWatch Region, CloudWatch alarm, and the status for the INSUFFICIENT state. The emulator has one Region. Only alarms on one metric can be chosen.
+- "Tags - optional", "Cancel", "Create health check".
+
+### Edit health check
+
+- The same fields. What can't be changed is disabled: protocol, how the endpoint is specified, request interval, String matching and Latency graphs. The resource isn't shown.
+- Calculated health checks and those of an alarm get the two switches here, because they are not on the form that creates them.
+- The form sends the stored settings with what the user changed. The endpoint is one text, but its parts stay as they are stored when the text stays.
+
+### Health check sources
+
+- Table: ID, Name, Status (Creating, Available, Deleting and the failures with their reason), VPC, Subnets, Security groups. "Delete" and "Create health check source".
+- The dialog asks for a name, a VPC, two subnets or more, and security groups, which count for all of the subnets.
+- The table is read every 3 seconds while a source is created or deleted.
+
 ## Left out
 
 - "Automatic mode" of the search field.
 - "Configure query logging": the emulator keeps the setting but never writes a log.
 - "Switch to wizard" and the record creation method.
 - Alias targets that Playground has no pages for: Elastic Beanstalk, Global Accelerator, App Runner, AppSync, OpenSearch Service, VPC Lattice, Lambda function URLs and others. An alias to a distribution of CloudFront can't be chosen yet.
+- The chart and the setting of latency on the pages of a health check: the setting is kept, but nothing is measured.
 - Registered domains, traffic policies, profiles, the resolver and its DNS firewall.
 
 ## Emulator behaviour
@@ -174,3 +221,8 @@ The description, the tags, and for a private hosted zone its VPCs and "Public DN
 - **Tier:** going back to standard is refused while a deletion check is on. The change history is lost then.
 - **Change history:** `ListResourceRecordSetChanges` answers with the records of all changes, so Playground picks those of one change itself.
 - **Record protections** can exist before their record, and then also refuse to create it.
+- **Health checks** ask only what the emulator serves: a load balancer at `localhost` with the port of its listener, and an API at `<api id>.execute-api.us-east-1.amazonaws.com` over HTTPS. Every other endpoint answers "Failure: Connection timed out". A public endpoint with a private IP address is refused.
+- **Status:** the metric `HealthCheckStatus` in `AWS/Route53` has a datapoint a minute for every kind of health check, also for a disabled one (1, or 0 when it is inverted). `GetHealthCheckStatus` answers nothing for a disabled health check and for one of an alarm, and refuses a calculated one. So Playground takes the status from the metric. There is no metric for latency or for the share of healthy checkers.
+- **Edit of a health check:** the domain name of an endpoint that is specified by it can't be reset. A search string is refused for a health check without string matching. The version makes the emulator refuse a save over a newer state.
+- **A health check that a record or a calculated health check uses** can be deleted.
+- **Health check sources** go from `CREATE_PENDING` to `CREATE_COMPLETED` in up to 45 seconds. They take tags with the resource type `healthchecksource`.

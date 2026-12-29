@@ -7,7 +7,9 @@ import { createDnssecRoutes } from './dnssec/routes.js';
 import { createFeaturesService } from './features/features-service.js';
 import { createProtectionsService } from './features/protections-service.js';
 import { createFeatureRoutes } from './features/routes.js';
+import { createHealthCheckSourcesService } from './health-checks/health-check-sources-service.js';
 import { createHealthChecksService } from './health-checks/health-checks-service.js';
+import { createHealthStatusService } from './health-checks/health-status-service.js';
 import { createHealthCheckRoutes } from './health-checks/routes.js';
 import { createHostedZoneRoutes } from './hosted-zones/routes.js';
 import type { HostedZonesService } from './hosted-zones/hosted-zones-service.js';
@@ -47,7 +49,14 @@ export function createRoute53Routes(
         createDnssecService(context.route53, createKmsService({ getClient: context.kms })),
       ),
     )
-    .route('/', createHealthCheckRoutes(createHealthChecksService(context.route53, tags)))
+    .route(
+      '/',
+      createHealthCheckRoutes(
+        createHealthChecksService(context.route53, tags),
+        createHealthStatusService(context.route53, context.cloudWatch),
+        createHealthCheckSourcesService(context.route53, tags),
+      ),
+    )
     .route('/', createCidrCollectionRoutes(createCidrCollectionsService(context.route53)))
     .route('/', createLocationRoutes(context.ec2))
     .route('/', createTagRoutes(tags));

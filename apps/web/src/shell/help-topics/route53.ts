@@ -202,6 +202,59 @@ export const help: ServiceHelp = {
       The advanced view has the actions to create, activate, deactivate and delete a KSK. The key in
       KMS stays when its KSK is deleted.
     `,
+    'Health checks': `
+      A health check says whether an endpoint, a group of other health checks or a CloudWatch alarm
+      is healthy. Records can use one, so that Route 53 answers only with healthy resources.
+
+      The status comes from the CloudWatch metric HealthCheckStatus, which has one datapoint a
+      minute. A change can take about a minute to show here.
+    `,
+    'Create health check': `
+      In the emulator, a health check reaches only what the emulator serves: a load balancer at
+      localhost with the port of its listener, and an API of API Gateway at its execute-api domain
+      over HTTPS. Every other endpoint reports a connection timeout.
+    `,
+    'Edit health check': `
+      The resource, the protocol, the request interval, latency graphs, string matching and the way
+      that the endpoint is specified can't be changed. Create a new health check for another one.
+    `,
+    'Health check details': `
+      The configuration of the health check and its current status. A disabled health check counts as
+      healthy, or as unhealthy when it is inverted.
+    `,
+    'Endpoint of a health check': `
+      The address or name that the health checkers ask, with a port and a path if needed. Without a
+      port, HTTP uses 80 and HTTPS uses 443. TCP needs one and has no path.
+
+      The emulator reaches a load balancer at localhost with the port of its listener, such as
+      localhost:9301, and an API at its execute-api domain over HTTPS. It reaches nothing else, and a
+      public endpoint can't have a private IP address.
+    `,
+    'Failure threshold': `
+      How many checks in a row have to fail before a healthy endpoint counts as unhealthy, and to
+      succeed before an unhealthy one counts as healthy. From 1 to 10.
+    `,
+    'Health check source': `
+      A source is a set of subnets of a VPC from which Route 53 asks a private endpoint. It needs two
+      subnets or more, and it takes up to a minute until it is available.
+    `,
+    'Calculated health check': `
+      A calculated health check is healthy while enough of the health checks that it monitors are. It
+      asks no endpoint itself.
+    `,
+    'CloudWatch alarm': `
+      Route 53 follows the metric of the alarm. It takes alarms on one metric, no composite alarms.
+      The emulator has alarms in one Region only.
+    `,
+    'Health checkers': `
+      The servers in several Regions that ask the endpoint, with the answer that each one got last.
+      Calculated health checks and those of an alarm have none.
+    `,
+    'Alarms of a health check': `
+      Alarms on the metrics in the namespace AWS/Route53 with the ID of this health check. To create
+      one, choose the metric HealthCheckStatus with the dimension HealthCheckId. An alarm for less
+      than 1 reports an unhealthy endpoint.
+    `,
     'Name server integrity checks': `
       Checks that refuse a change of NS records that would break how names are resolved.
 

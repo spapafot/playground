@@ -1,9 +1,19 @@
 export const ROUTE53_BASE_PATH = '/route53';
 
 const HOSTED_ZONES = `${ROUTE53_BASE_PATH}/hosted-zones`;
+const HEALTH_CHECKS = `${ROUTE53_BASE_PATH}/health-checks`;
+
+export const HEALTH_CHECKS_TAB_PARAM = 'tab';
+export const SOURCES_TAB = 'sources';
 
 function hostedZone(zoneId: string): string {
   return `${HOSTED_ZONES}/${encodeURIComponent(zoneId)}`;
+}
+
+/** With one of its tabs open, if one is given. */
+function healthCheck(healthCheckId: string, tab?: 'alarms' | 'checkers' | 'tags'): string {
+  const path = `${HEALTH_CHECKS}/${encodeURIComponent(healthCheckId)}`;
+  return tab ? `${path}?${HEALTH_CHECKS_TAB_PARAM}=${tab}` : path;
 }
 
 export const route53Paths = {
@@ -14,4 +24,9 @@ export const route53Paths = {
   createRecord: (zoneId: string) => `${hostedZone(zoneId)}/create-record`,
   importZoneFile: (zoneId: string) => `${hostedZone(zoneId)}/import`,
   testRecord: (zoneId: string) => `${hostedZone(zoneId)}/test-record`,
+  healthChecks: HEALTH_CHECKS,
+  healthCheckSources: `${HEALTH_CHECKS}?${HEALTH_CHECKS_TAB_PARAM}=${SOURCES_TAB}`,
+  createHealthCheck: `${HEALTH_CHECKS}/create`,
+  healthCheck,
+  editHealthCheck: (healthCheckId: string) => `${healthCheck(healthCheckId)}/edit`,
 };

@@ -47,7 +47,7 @@ function toOption(
     : [];
 }
 
-export function createAliasTargetsService(context: Omit<Route53Context, 'kms'>) {
+export function createAliasTargetsService(context: Omit<Route53Context, 'kms' | 'cloudWatch'>) {
   async function listLoadBalancers(type: LoadBalancer['Type']): Promise<AliasTargetOption[]> {
     const targets: AliasTargetOption[] = [];
     for await (const page of paginateDescribeLoadBalancers(

@@ -1,14 +1,16 @@
-import type { HealthCheck, HealthCheckConfig } from '@aws-sdk/client-route-53';
+import type {
+  HealthCheck,
+  HealthCheckConfig,
+  HealthCheckRegion,
+  HealthCheckType,
+  InsufficientDataHealthStatus,
+} from '@aws-sdk/client-route-53';
 
 const NAME_TAG = 'Name';
 
 /** The settings of a health check, null for one that its type doesn't have. */
-export interface HealthCheckDto {
-  id: string;
-  /** From the tag "Name", as the console shows it. */
-  name: string | null;
-  version: number;
-  type: NonNullable<HealthCheckConfig['Type']>;
+export interface HealthCheckSettings {
+  type: HealthCheckType;
   isPrivateEndpoint: boolean;
   healthCheckSourceId: string | null;
   ipAddress: string | null;
@@ -21,25 +23,25 @@ export interface HealthCheckDto {
   measuresLatency: boolean;
   sendsServerName: boolean;
   /** Empty for the Regions that Route 53 chooses. */
-  regions: string[];
+  regions: HealthCheckRegion[];
   isInverted: boolean;
   isDisabled: boolean;
   childHealthCheckIds: string[];
   healthThreshold: number | null;
   alarm: { name: string; region: string } | null;
-  insufficientDataStatus: string | null;
+  insufficientDataStatus: InsufficientDataHealthStatus | null;
 }
 
-export function toHealthCheck(
-  check: HealthCheck,
-  tags: Readonly<Record<string, string>> | undefined,
-): HealthCheckDto {
-  const config = check.HealthCheckConfig as HealthCheckConfig;
+export interface HealthCheckDto extends HealthCheckSettings {
+  id: string;
+  /** From the tag "Name", as the console shows it. */
+  name: string | null;
+  version: number;
+}
+
+function toSettings(config: HealthCheckConfig): HealthCheckSettings {
   return {
-    id: check.Id ?? '',
-    name: tags?.[NAME_TAG] || null,
-    version: check.HealthCheckVersion ?? 0,
-    type: config.Type as HealthCheckDto['type'],
+    type: config.Type as HealthCheckType,
     isPrivateEndpoint: config.EndpointType === 'PRIVATE',
     healthCheckSourceId: config.HealthCheckSourceId ?? null,
     ipAddress: config.IPAddress ?? null,
@@ -63,5 +65,17 @@ export function toHealthCheck(
         }
       : null,
     insufficientDataStatus: config.InsufficientDataHealthStatus ?? null,
+  };
+}
+
+export function toHealthCheck(
+  check: HealthCheck,
+  tags: Readonly<Record<string, string>> | undefined,
+): HealthCheckDto {
+  return {
+    id: check.Id ?? '',
+    name: tags?.[NAME_TAG] || null,
+    version: check.HealthCheckVersion ?? 0,
+    ...toSettings(check.HealthCheckConfig as HealthCheckConfig),
   };
 }

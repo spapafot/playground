@@ -1,5 +1,6 @@
 import { APIGatewayClient } from '@aws-sdk/client-api-gateway';
 import { ApiGatewayV2Client } from '@aws-sdk/client-apigatewayv2';
+import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
@@ -30,6 +31,7 @@ export const route53Module: ServiceModule = {
       restApis: clients.provider('route53-apigateway', (base) => new APIGatewayClient(base)),
       httpApis: clients.provider('route53-apigatewayv2', (base) => new ApiGatewayV2Client(base)),
       kms: clients.provider('route53-kms', (base) => new KMSClient(base)),
+      cloudWatch: clients.provider('route53-cloudwatch', (base) => new CloudWatchClient(base)),
     };
     const tags = createTagsService(context.route53);
     const hostedZones = createHostedZonesService(context.route53, tags);

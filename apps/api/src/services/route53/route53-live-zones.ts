@@ -77,6 +77,9 @@ export async function ask(
 
 async function deleteZone(zoneId: string): Promise<void> {
   const { hostedZone } = await read<{ hostedZone: HostedZoneDetail }>(`/hosted-zones/${zoneId}`);
+  const protectionsPath = `/hosted-zones/${zoneId}/record-protections`;
+  const { protections } = await read<{ protections: unknown[] }>(protectionsPath);
+  if (protections.length > 0) await send('POST', `${protectionsPath}/delete`, { protections });
   const isOfZone = ({ name, type }: RecordDto) =>
     name === hostedZone.name && (type === 'NS' || type === 'SOA');
   const others = (await listRecords(hostedZone)).filter((entry) => !isOfZone(entry));
