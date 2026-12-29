@@ -1,7 +1,8 @@
 // Browser smoke test for WAF: a web ACL that protects a load balancer, its side panels with their
-// addresses, rules that block and count, the dashboard with sampled requests, logging, an IP set,
-// a regex pattern set and a rule group. Uses the installed Microsoft Edge. Needs the emulator, the
-// API and the web dev server running.
+// addresses, rules that block and count, a changed rule with an own response, the order of the
+// rules, a rule of several statements, the dashboard with sampled requests, logging, an IP set, a
+// regex pattern set and a rule group that the web ACL uses. Uses the installed Microsoft Edge.
+// Needs the emulator, the API and the web dev server running.
 // Usage: node scripts/smoke/waf.mjs [screenshot-dir]
 // Env: PLAYGROUND_WEB_URL, PLAYGROUND_API_URL, and EMULATOR_DIR and EMULATOR_ENDPOINT for the
 // subnets, which are read from the emulator itself.
@@ -13,7 +14,11 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const POLL_INTERVAL_MS = 1000;
 const POLL_ATTEMPTS = 30;
+/** Cloudscape's drag and drop misses keys that follow each other faster than anybody types. */
+const KEY_PAUSE_MS = 200;
 const LIST = '/waf/web-acls';
+const OWN_STATUS = 418;
+const OWN_BODY = 'Not from this shop';
 
 const suffix = uniqueSuffix();
 const aclName = `pg-waf-${suffix}`;
@@ -181,6 +186,91 @@ async function addRules({ page, log, openPage, screenshot, expectText, chooseOpt
   log('the load balancer blocks a request');
 }
 
+/** An own response body, and a stored rule that answers with it from now on. */
+async function editRule({ page, log, openPage, screenshot, chooseOption }) {
+  const key = await findKey('web-acls', 'webAcls', aclName);
+  await openPage(panelAddress(LIST, 'webAcl', key, 'response-body'));
+  await page.getByRole('textbox', { name: 'Response body object name' }).fill('refusal');
+  await page.getByRole('radio', { name: 'Plain text' }).check();
+  await page.getByRole('textbox', { name: 'Response body', exact: true }).fill(OWN_BODY);
+  await screenshot('response-body');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('link', { name: 'refusal' }).waitFor();
+
+  await openPage(panelAddress(LIST, 'webAcl', key, 'rules'));
+  await page.getByRole('link', { name: 'block-bad' }).click();
+  await page.getByRole('checkbox', { name: 'Enable' }).check();
+  await page.getByRole('textbox', { name: 'Response code' }).fill(String(OWN_STATUS));
+  await chooseOption(/^Response body/, 'refusal');
+  await screenshot('edit-rule');
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await page.getByRole('link', { name: 'office', exact: true }).waitFor();
+  await pollFor('The own response', async () => {
+    const answer = await callShop('/bad');
+    return answer.status === OWN_STATUS && (await answer.text()) === OWN_BODY;
+  });
+  log('a changed rule answers with an own response');
+}
+
+async function readRuleNames() {
+  const key = await findKey('web-acls', 'webAcls', aclName);
+  const { webAcl } = await (await api('GET', `/waf/web-acls/${key}`)).json();
+  return [...webAcl.document.Rules]
+    .sort((first, second) => first.Priority - second.Priority)
+    .map((rule) => rule.Name);
+}
+
+async function changeOrder({ page, log, openPage, screenshot, expectText }) {
+  const before = await readRuleNames();
+  const aclKey = await findKey('web-acls', 'webAcls', aclName);
+  await openPage(panelAddress(LIST, 'webAcl', aclKey, 'rules'));
+  await page.getByRole('button', { name: 'Edit rule order' }).click();
+  await page
+    .getByRole('button', { name: /Drag handle/ })
+    .first()
+    .focus();
+  for (const key of ['Enter', 'ArrowDown', 'Enter']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(KEY_PAUSE_MS);
+  }
+  await screenshot('rule-order');
+  await page.getByRole('button', { name: 'Save rule order' }).click();
+  await expectText('The order of the rules was saved.');
+  const after = await readRuleNames();
+  const expected = [before[1], before[0], ...before.slice(2)];
+  if (after.join() !== expected.join()) throw new Error(`The order is ${after.join()}`);
+  log('order of the rules changed');
+}
+
+/** Blocks /orders for everybody but the client that names itself. */
+async function addCombinedRule({ page, log, openPage, screenshot, chooseOption }) {
+  const key = await findKey('web-acls', 'webAcls', aclName);
+  await openPage(panelAddress(LIST, 'webAcl', key, 'build-rule'));
+  await page.getByRole('textbox', { name: 'Rule name' }).fill('only-our-app');
+  await chooseOption(/If a request/, /\(AND\)/);
+  const statement = (number) => page.getByRole('group', { name: `Statement ${number}` });
+  await statement(1)
+    .getByRole('button', { name: /^Inspect/ })
+    .click();
+  await page.getByRole('option', { name: 'URI path' }).click();
+  await statement(1).getByRole('textbox', { name: 'String to match' }).fill('/orders');
+  await statement(2)
+    .getByRole('button', { name: /^Inspect/ })
+    .click();
+  await page.getByRole('option', { name: 'Single header' }).click();
+  await statement(2).getByRole('textbox', { name: 'Header field name' }).fill('x-client');
+  await statement(2).getByRole('textbox', { name: 'String to match' }).fill('our-app');
+  await statement(2).getByRole('checkbox', { name: 'Negate statement results' }).check();
+  await screenshot('and-not-rule');
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await page.getByRole('link', { name: 'only-our-app' }).waitFor();
+
+  await pollFor('The block of AND and NOT', async () => (await callShop('/orders')).status === 403);
+  const allowed = await callShop('/orders', { 'x-client': 'our-app' });
+  if (allowed.status !== 200) throw new Error('The rule ignores its negated statement');
+  log('rule with AND and NOT acts');
+}
+
 async function checkDashboard({ page, log, openPage, screenshot, expectText }) {
   const key = await findKey('web-acls', 'webAcls', aclName);
   await openPage(`${LIST}/${key}/dashboard?sampledRequests=open`);
@@ -251,7 +341,8 @@ async function createSets({ page, log, openPage, screenshot, expectText }) {
   log('IP set and regex pattern set created');
 }
 
-async function checkRuleGroup({ page, log, openPage, screenshot, expectText }) {
+async function checkRuleGroup(tools) {
+  const { page, log, openPage, screenshot, expectText, chooseOption, confirmDeletion } = tools;
   await openPage('/waf/rule-groups?panel=create');
   await page.getByRole('textbox', { name: 'Rule group name' }).fill(ruleGroupName);
   await page.getByRole('spinbutton', { name: 'Capacity' }).fill('50');
@@ -259,13 +350,35 @@ async function checkRuleGroup({ page, log, openPage, screenshot, expectText }) {
   // Goes on with the rules of the new group
   await expectAddress(page, `ruleGroup=regional%2F${ruleGroupName}`);
   await page.getByRole('button', { name: 'Add rule' }).waitFor();
-  await screenshot('rule-group');
   const key = await findKey('rule-groups', 'ruleGroups', ruleGroupName);
+  await openPage(panelAddress('/waf/rule-groups', 'ruleGroup', key, 'build-rule'));
+  await page.getByRole('textbox', { name: 'Rule name' }).fill('block-old');
+  await chooseOption(/^Inspect/, 'URI path');
+  await page.getByRole('textbox', { name: 'String to match' }).fill('/old');
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await page.getByRole('link', { name: 'block-old' }).waitFor();
+  await screenshot('rule-group');
+
+  const aclKey = await findKey('web-acls', 'webAcls', aclName);
+  await openPage(panelAddress(LIST, 'webAcl', aclKey, 'add-own-group'));
+  await page.getByRole('textbox', { name: 'Rule name' }).fill('shared');
+  await chooseOption(/^Rule group/, new RegExp(ruleGroupName));
+  await expectText('block-old');
+  await screenshot('own-group-in-web-acl');
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  const sharedRule = page.getByRole('link', { name: 'shared', exact: true });
+  await sharedRule.waitFor();
+  await pollFor('The block of the group', async () => (await callShop('/old')).status === 403);
+  log('rule of a rule group acts in the web ACL');
+
+  // A group that is in use can't be deleted
+  await sharedRule.click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDeletion();
+  await sharedRule.waitFor({ state: 'hidden' });
   await openPage(panelAddress('/waf/rule-groups', 'ruleGroup', key, 'details'));
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: `Delete ${ruleGroupName}` });
-  await dialog.getByRole('textbox').fill('delete');
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDeletion();
   await page.waitForFunction(() => globalThis.location.search === '');
   await expectText('Rule groups');
   log('rule group created and deleted');
@@ -298,6 +411,9 @@ async function walk(tools) {
   await createWebAcl(tools);
   await checkPanelAddresses(tools);
   await addRules(tools);
+  await editRule(tools);
+  await changeOrder(tools);
+  await addCombinedRule(tools);
   await checkDashboard(tools);
   await checkLogging(tools);
   await checkRuleGroup(tools);
